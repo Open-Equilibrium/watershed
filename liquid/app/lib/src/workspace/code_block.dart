@@ -104,7 +104,9 @@ TextEditingValue indentLines(TextEditingValue value, {required bool out}) {
 }
 
 class _CodeText extends TextEditingController {
-  _CodeText.fromValue(super.value) : super.fromValue();
+  _CodeText.fromValue(super.value, this.language) : super.fromValue();
+
+  final String Function() language;
 
   @override
   TextSpan buildTextSpan({
@@ -119,7 +121,7 @@ class _CodeText extends TextEditingController {
         withComposing: withComposing,
       );
     }
-    return highlight(context, text);
+    return highlight(context, text, language: language());
   }
 }
 
@@ -141,7 +143,10 @@ class CodeBlock extends StatefulWidget {
 }
 
 class _CodeBlockState extends State<CodeBlock> {
-  TextEditingController _text = _CodeText.fromValue(TextEditingValue.empty);
+  late TextEditingController _text = _CodeText.fromValue(
+    TextEditingValue.empty,
+    () => _language,
+  );
   late final _focus = LiveFocusNode(
     debugLabel: 'Code Block',
     onKeyEvent: (_, event) => _key(event),
@@ -579,7 +584,7 @@ class _CodeBlockState extends State<CodeBlock> {
       _text = adoptController(
         _text,
         listener: _typed,
-        create: _CodeText.fromValue,
+        create: (value) => _CodeText.fromValue(value, () => _language),
       );
     }
     final small = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);

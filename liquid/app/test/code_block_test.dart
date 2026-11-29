@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 
 import 'page_kit.dart';
@@ -20,6 +21,15 @@ void main() {
   ];
   String codeOf(int index) =>
       kit.fake.texts[kit.fake.views[kit.page]![index].block]!;
+
+  Color? colourOf(WidgetTester tester, String token) {
+    final shown = codeField(tester).controller!
+        .buildTextSpan(context: tester.element(code), withComposing: false);
+    return [
+      for (final run in shown.children ?? const <InlineSpan>[])
+        if (run is TextSpan && run.text == token) run.style?.color,
+    ].single;
+  }
 
   TextEditingValue valueOf(String text, [int? offset]) => TextEditingValue(
     text: text,
@@ -117,6 +127,20 @@ void main() {
     expect(kit.fake.languages[block], 'typescript');
     expect(find.byKey(const Key('language search')), findsNothing);
     expect(find.text('TypeScript'), findsOneWidget, reason: 'in the header');
+  });
+
+  testWidgets('the language picked colours the code', (tester) async {
+    await kit.show(tester, [const CodePart('# Title')]);
+    await tester.tap(find.text('Plain text'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('language search')),
+      'markdown',
+    );
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+
+    expect(colourOf(tester, '# Title'), tester.element(code).ws.synKw);
   });
 
   testWidgets('the caret moves in and out of code; esc leaves', (tester) async {
