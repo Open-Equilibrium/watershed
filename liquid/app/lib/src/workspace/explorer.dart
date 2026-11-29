@@ -586,7 +586,7 @@ class _PageRow extends StatelessWidget {
     final ws = context.ws;
     return RowMenu(
       actions: [RowAction('Add a page inside', onAddInside)],
-      builder: (context, menu, _) => Shortcuts(
+      builder: (context, menu, shown) => Shortcuts(
         shortcuts: activateKeys,
         child: _RowShell(
           selected: selected,
@@ -629,12 +629,45 @@ class _PageRow extends StatelessWidget {
                 ),
               ),
             ),
+            _AddInside(shown: shown, onAdd: onAddInside),
             menu,
           ],
         ),
       ),
     );
   }
+}
+
+class _AddInside extends StatefulWidget {
+  const _AddInside({required this.shown, required this.onAdd});
+
+  final bool shown;
+  final VoidCallback onAdd;
+
+  @override
+  State<_AddInside> createState() => _AddInsideState();
+}
+
+class _AddInsideState extends State<_AddInside> {
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: widget.shown || _focused ? 1 : 0,
+    alwaysIncludeSemantics: true,
+    child: Tooltip(
+      message: 'Add a page inside',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        onTap: widget.onAdd,
+        child: Padding(
+          padding: const EdgeInsets.all(WsMetrics.space1),
+          child: Icon(LucideIcons.plus, size: 14, color: context.ws.textMuted),
+        ),
+      ),
+    ),
+  );
 }
 
 class _SourceRow extends StatelessWidget {

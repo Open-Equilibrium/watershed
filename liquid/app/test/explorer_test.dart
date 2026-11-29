@@ -176,6 +176,48 @@ void main() {
     expect(find.bySemanticsLabel('Expand'), findsOneWidget);
   });
 
+  testWidgets('a Page row’s + adds a Page inside it, shown on hover or focus', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final add = find.byTooltip('Add a page inside');
+    double opacity() => tester
+        .widget<Opacity>(
+          find.ancestor(of: add, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    expect(opacity(), 0);
+    await mouse.moveTo(tester.getCenter(inSidebar('Trip')));
+    await tester.pumpAndSettle();
+    expect(opacity(), 1);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    final area = kit.fake.areas.single.id;
+    final trip = kit.fake.pages[area]!.first.id;
+    expect(kit.fake.pages[area]![1].parent, trip);
+    expect(kit.workspace.open.value?.page, kit.fake.pages[area]![1].id);
+  });
+
+  testWidgets('a Page row’s + shows while keyboard focus is on it', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final add = find.byTooltip('Add a page inside');
+    double opacity() => tester
+        .widget<Opacity>(
+          find.ancestor(of: add, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    expect(opacity(), 0);
+    await tabTo(tester, add);
+    expect(opacity(), 1);
+  });
+
   testWidgets('a Page and the agent session take turns', (tester) async {
     await show(tester, session: agent());
     expect(find.byType(ChatView), findsOneWidget);
