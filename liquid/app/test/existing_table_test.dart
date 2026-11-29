@@ -69,6 +69,50 @@ void main() {
     );
   });
 
+  testWidgets('↑↓ move the highlight between Tables, ⏎ chooses one', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await kit.show(tester, [TablePart(expenses), const TextPart('')]);
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.createTable,
+        area: kit.workspace.areas.value.single.id,
+        text: 'Trips',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await choose(tester);
+    final [first, second] = [for (final table in kit.fake.tables) table.id];
+    void highlighted(String table) => expect(
+      tester.getSemantics(find.byKey(Key('table $table'))),
+      isSemantics(isButton: true, isSelected: true),
+    );
+    highlighted(first);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    highlighted(second);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    highlighted(first);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(find.text('Add a View of “Trips”'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('esc closes the list of Tables without adding a View', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses), const TextPart('')]);
+    await choose(tester);
+    expect(find.text('Add a View of a Table'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Add a View of a Table'), findsNothing);
+    expect(
+      kit.fake.applied.map((mutation) => mutation.kind),
+      isNot(contains(BridgeMutationKind.addTableView)),
+    );
+  });
+
   testWidgets('a new View may copy the tabs of another, once', (tester) async {
     await kit.show(tester, [TablePart(expenses), const TextPart('')]);
     final table = kit.fake.tables.single.id;

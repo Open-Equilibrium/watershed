@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/database.dart';
@@ -69,33 +72,141 @@ class _ChooseTable extends StatelessWidget {
       actions: const [],
       dismiss: 'Cancel',
       children: [
-        for (final table in tables)
-          InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            onTap: () => Navigator.of(context).pop(table),
-            child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-              child: Row(
-                children: [
-                  Icon(LucideIcons.table, size: 14, color: ws.textFaint),
-                  const SizedBox(width: WsMetrics.space3),
-                  Expanded(
-                    child: Text(
-                      _named(table.name),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsUi,
-                        color: ws.text,
-                      ),
-                    ),
+        ChoiceList(
+          count: tables.length,
+          onChoose: (index) => Navigator.of(context).pop(tables[index]),
+          itemBuilder: (context, index, chosen) {
+            final table = tables[index];
+            return MergeSemantics(
+              child: Semantics(
+                key: Key('table ${table.id}'),
+                label: _named(table.name),
+                button: true,
+                selected: chosen,
+                child: Container(
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WsMetrics.space2,
                   ),
-                ],
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.table, size: 14, color: ws.textFaint),
+                      const SizedBox(width: WsMetrics.space3),
+                      Expanded(
+                        child: Text(
+                          _named(table.name),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: WsMetrics.fsUi,
+                            color: ws.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class ChoiceList extends StatefulWidget {
+  const ChoiceList({
+    super.key,
+    required this.count,
+    required this.itemBuilder,
+    required this.onChoose,
+  });
+
+  final int count;
+  final Widget Function(BuildContext context, int index, bool chosen)
+  itemBuilder;
+  final ValueChanged<int> onChoose;
+
+  @override
+  State<ChoiceList> createState() => _ChoiceListState();
+}
+
+class _ChoiceListState extends State<ChoiceList> {
+  final _focus = FocusNode(debugLabel: 'Choices');
+  final _rows = <GlobalKey>[];
+  var _chosen = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _move(int by) {
+    if (widget.count == 0) return;
+    setState(() => _chosen = (_chosen + by) % widget.count);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _rows[_chosen].currentContext;
+      if (mounted && row != null) unawaited(Scrollable.ensureVisible(row));
+    });
+  }
+
+  KeyEventResult _key(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+        _move(1);
+      case LogicalKeyboardKey.arrowUp:
+        _move(-1);
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+        if (event is! KeyRepeatEvent && widget.count > 0) {
+          widget.onChoose(_chosen);
+        }
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    while (_rows.length < widget.count) {
+      _rows.add(GlobalKey());
+    }
+    return Focus(
+      focusNode: _focus,
+      onKeyEvent: _key,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < widget.count; index++)
+            MouseRegion(
+              key: _rows[index],
+              onEnter: (_) => setState(() => _chosen = index),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => widget.onChoose(index),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: index == _chosen ? ws.hover : null,
+                    borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  ),
+                  child: widget.itemBuilder(context, index, index == _chosen),
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
