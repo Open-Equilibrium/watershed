@@ -86,6 +86,23 @@ void main() {
     );
   });
 
+  testWidgets('a Table takes an icon beside its title and in Tables, and loses '
+      'it on Remove', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    await tap(tester, inSidebar(find.text('Expenses')));
+    await tap(tester, find.byKey(const Key('add page icon')));
+    await tap(tester, find.text('💰').last);
+    expect(kit.fake.tables.single.icon, '💰');
+    expect(inSidebar(find.text('💰')), findsOneWidget);
+    expect(onTablePage(find.text('💰')), findsOneWidget);
+
+    await tap(tester, find.byKey(const Key('page icon')));
+    await tap(tester, find.text('Remove'));
+    expect(kit.fake.tables.single.icon, '');
+    expect(inSidebar(find.text('💰')), findsNothing);
+    expect(onTablePage(find.text('💰')), findsNothing);
+  });
+
   testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Expenses')));

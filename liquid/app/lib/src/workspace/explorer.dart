@@ -252,7 +252,9 @@ class _TableRow extends StatelessWidget {
         const SizedBox(width: 12 + WsMetrics.space2),
         SizedBox(
           width: 18,
-          child: Icon(LucideIcons.table, size: 14, color: ws.textFaint),
+          child: Center(
+            child: PageIcon(table.icon, fallback: LucideIcons.table),
+          ),
         ),
         const SizedBox(width: WsMetrics.space2),
         Expanded(

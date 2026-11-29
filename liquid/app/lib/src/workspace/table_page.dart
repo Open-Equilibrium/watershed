@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'page_icon.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
@@ -219,6 +220,18 @@ class _TablePageState extends State<TablePage> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: WsMetrics.space2,
+                            ),
+                            child: TitleIconButton(
+                              state: widget.state,
+                              icon: table.icon,
+                              shown: true,
+                              onIcon: (icon) =>
+                                  widget.state.setTableIcon(widget.table, icon),
+                            ),
+                          ),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,

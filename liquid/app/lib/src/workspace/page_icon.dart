@@ -203,11 +203,18 @@ final _emojiWords = {
 };
 
 class PageIcon extends StatelessWidget {
-  const PageIcon(this.icon, {super.key, this.size = 14, this.color});
+  const PageIcon(
+    this.icon, {
+    super.key,
+    this.size = 14,
+    this.color,
+    this.fallback = LucideIcons.file,
+  });
 
   final String icon;
   final double size;
   final Color? color;
+  final IconData fallback;
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +226,7 @@ class PageIcon extends StatelessWidget {
         color: tint,
       );
     }
-    if (icon.isEmpty) return Icon(LucideIcons.file, size: size, color: tint);
+    if (icon.isEmpty) return Icon(fallback, size: size, color: tint);
     return Text(
       icon,
       style: TextStyle(fontSize: size, height: 1.15),
@@ -231,7 +238,7 @@ class PageIcon extends StatelessWidget {
   }
 }
 
-class PageIconButton extends StatefulWidget {
+class PageIconButton extends StatelessWidget {
   const PageIconButton({
     super.key,
     required this.state,
@@ -246,18 +253,39 @@ class PageIconButton extends StatefulWidget {
   final bool shown;
 
   @override
-  State<PageIconButton> createState() => _PageIconButtonState();
+  Widget build(BuildContext context) => TitleIconButton(
+    state: state,
+    icon: icon,
+    shown: shown,
+    onIcon: (icon) => state.setPageIcon(page, icon),
+  );
 }
 
-class _PageIconButtonState extends State<PageIconButton> {
+class TitleIconButton extends StatefulWidget {
+  const TitleIconButton({
+    super.key,
+    required this.state,
+    required this.icon,
+    required this.shown,
+    required this.onIcon,
+  });
+
+  final WorkspaceState state;
+  final String icon;
+  final bool shown;
+  final Future<void> Function(String icon) onIcon;
+
+  @override
+  State<TitleIconButton> createState() => _TitleIconButtonState();
+}
+
+class _TitleIconButtonState extends State<TitleIconButton> {
   final _menu = MenuController();
   var _focused = false;
 
   Future<void> _set(String icon) async {
     _menu.close();
-    await widget.state
-        .setPageIcon(widget.page, icon)
-        .then<void>((_) {}, onError: (Object _) {});
+    await widget.onIcon(icon).then<void>((_) {}, onError: (Object _) {});
   }
 
   @override
