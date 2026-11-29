@@ -265,7 +265,10 @@ impl<S: Store> Workspace<S> {
             } => self.write_add_table_view(page, after.as_ref(), table, title, tabs),
             Mutation::RenameView { page, view, title } => self.write_rename_view(page, view, title),
             Mutation::DeleteTable { block } => self.write_delete_table(block),
-            Mutation::RenameDatabase { block, name } => self.write_rename_database(block, name),
+            Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
+            Mutation::SetTableIcon { block, icon } => {
+                self.write_table_field(block, ICON, checked_icon(icon)?)
+            }
             Mutation::AddField {
                 block,
                 place,

@@ -367,6 +367,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::RenameDatabase { name, .. } => {
                     format!("Renamed a Table to {}", quoted(name))
                 }
+                Mutation::SetTableIcon { block, .. } => {
+                    format!("Changed the icon of {}", table(self, block))
+                }
                 Mutation::AddField { block, .. }
                 | Mutation::RenameField { block, .. }
                 | Mutation::SetFieldFormula { block, .. }

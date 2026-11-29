@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, AreaId, BlockId, Cell, Changed, Created, Error, FieldKind, Filter, Layout, Match,
-    Mutation, PageId, RowId, RowQuery, Sort, TabSetup, View, ViewId,
+    Applied, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error, FieldKind, Filter, Layout,
+    Match, Mutation, PageId, RowId, RowQuery, Sort, TabSetup, View, ViewId,
 };
 
 struct Home {
@@ -95,6 +95,38 @@ impl Home {
             .map(|table| table.name)
             .collect()
     }
+}
+
+#[test]
+fn a_table_s_icon_is_set_listed_bounded_and_removed() {
+    let mut home = Home::new();
+    let table = home.table.clone();
+    let icon = |home: &mut Home| home.workspace.tables().unwrap()[0].icon.clone();
+    let set = |icon: String| Mutation::SetTableIcon {
+        block: table.clone(),
+        icon,
+    };
+    home.edit(set("📊".into())).unwrap();
+    assert_eq!(icon(&mut home), "📊");
+    assert_eq!(home.edit(set("x".repeat(65))).unwrap_err(), Error::TooLong);
+    home.edit(set(String::new())).unwrap();
+    assert_eq!(icon(&mut home), "");
+    let listed = home
+        .workspace
+        .entries(&EntryQuery {
+            page: None,
+            actor: None,
+            origin: None,
+            before: None,
+            limit: 10,
+        })
+        .unwrap()
+        .entries;
+    assert!(
+        listed
+            .iter()
+            .any(|entry| entry.title == "Changed the icon of “Expenses”")
+    );
 }
 
 #[test]

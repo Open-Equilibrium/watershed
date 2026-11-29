@@ -499,6 +499,7 @@ enum BridgeMutationKind {
   renameView,
   deleteTable,
   renameDatabase,
+  setTableIcon,
   addField,
   renameField,
   setFieldFormula,
@@ -701,18 +702,24 @@ class BridgeTable {
   final String id;
   final String area;
   final String name;
+  final String icon;
   final bool protected;
 
   const BridgeTable({
     required this.id,
     required this.area,
     required this.name,
+    required this.icon,
     required this.protected,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ area.hashCode ^ name.hashCode ^ protected.hashCode;
+      id.hashCode ^
+      area.hashCode ^
+      name.hashCode ^
+      icon.hashCode ^
+      protected.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -722,6 +729,7 @@ class BridgeTable {
           id == other.id &&
           area == other.area &&
           name == other.name &&
+          icon == other.icon &&
           protected == other.protected;
 }
 

@@ -9,7 +9,19 @@ extension _FakeTables on FakeWorkspace {
           id: tables[at].id,
           area: tables[at].area,
           name: tables[at].name,
+          icon: tables[at].icon,
           protected: mutation.kind == BridgeMutationKind.protectTable,
+        );
+        _tablesChanged();
+        return _done();
+      case BridgeMutationKind.setTableIcon:
+        final at = tables.indexWhere((table) => table.id == mutation.block);
+        tables[at] = BridgeTable(
+          id: tables[at].id,
+          area: tables[at].area,
+          name: tables[at].name,
+          icon: mutation.text!,
+          protected: tables[at].protected,
         );
         _tablesChanged();
         return _done();
@@ -372,7 +384,9 @@ extension _FakeTables on FakeWorkspace {
       );
 
   void _newTable(String id, String area, String name) {
-    tables.add(BridgeTable(id: id, area: area, name: name, protected: false));
+    tables.add(
+      BridgeTable(id: id, area: area, name: name, icon: '', protected: false),
+    );
     _tablesChanged();
   }
 
@@ -383,6 +397,7 @@ extension _FakeTables on FakeWorkspace {
       id: id,
       area: tables[at].area,
       name: name,
+      icon: tables[at].icon,
       protected: tables[at].protected,
     );
     final database = databases[id];

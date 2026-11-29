@@ -755,6 +755,25 @@ fn a_workspace_s_name_and_icon_are_read_and_announced() {
 }
 
 #[test]
+fn a_table_s_icon_crosses_the_bridge_and_is_listed_with_it() {
+    let expenses = Expenses::new("table-icon");
+    expenses
+        .workspace
+        .apply(BridgeMutation {
+            block: Some(expenses.block.clone()),
+            text: Some("📊".into()),
+            ..mutation(BridgeMutationKind::SetTableIcon)
+        })
+        .unwrap();
+    let tables = expenses
+        .workspace
+        .query(query(BridgeQueryKind::Tables))
+        .unwrap()
+        .tables;
+    assert_eq!(tables[0].icon, "📊");
+}
+
+#[test]
 fn a_formula_field_crosses_with_its_formula_and_each_row_s_value() {
     let expenses = Expenses::new("formula-field");
     let amount = expenses.field(&expenses.name, "Amount", BridgeFieldKind::Number);

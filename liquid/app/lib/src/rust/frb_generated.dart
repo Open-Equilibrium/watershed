@@ -8837,13 +8837,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeTable dco_decode_bridge_table(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeTable(
       id: dco_decode_String(arr[0]),
       area: dco_decode_String(arr[1]),
       name: dco_decode_String(arr[2]),
-      protected: dco_decode_bool(arr[3]),
+      icon: dco_decode_String(arr[3]),
+      protected: dco_decode_bool(arr[4]),
     );
   }
 
@@ -12603,11 +12604,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_area = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
+    var var_icon = sse_decode_String(deserializer);
     var var_protected = sse_decode_bool(deserializer);
     return BridgeTable(
       id: var_id,
       area: var_area,
       name: var_name,
+      icon: var_icon,
       protected: var_protected,
     );
   }
@@ -16727,6 +16730,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.area, serializer);
     sse_encode_String(self.name, serializer);
+    sse_encode_String(self.icon, serializer);
     sse_encode_bool(self.protected, serializer);
   }
 

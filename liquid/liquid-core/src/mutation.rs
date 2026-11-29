@@ -379,6 +379,10 @@ pub enum Mutation {
         block: BlockId,
         name: String,
     },
+    SetTableIcon {
+        block: BlockId,
+        icon: String,
+    },
     AddField {
         block: BlockId,
         #[serde(alias = "after", deserialize_with = "stored_place")]

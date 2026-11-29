@@ -2,7 +2,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ReadDoc};
 
 use crate::model::{
-    self, BLOCK, BLOCKS, BOUNDARY, GRID_COLUMNS, INNER, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
+    self, BLOCK, BLOCKS, BOUNDARY, GRID_COLUMNS, INNER, NAME, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
 };
 use crate::order::Order;
 use crate::store::Store;
@@ -127,7 +127,7 @@ impl<S: Store> Workspace<S> {
         if let Some(table) = table
             && self.table_name(&table)?.as_deref() == Some("")
         {
-            let named = self.write_rename_database(&table, title)?;
+            let named = self.write_table_field(&table, NAME, title)?;
             written.touched.extend(named.touched);
             written.changed.extend(named.changed);
         }

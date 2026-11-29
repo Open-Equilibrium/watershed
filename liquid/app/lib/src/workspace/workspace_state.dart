@@ -636,6 +636,10 @@ class WorkspaceState {
   Future<void> setPageIcon(String page, String icon) =>
       apply(mutation(BridgeMutationKind.setPageIcon, page: page, text: icon));
 
+  Future<void> setTableIcon(String table, String icon) => apply(
+    mutation(BridgeMutationKind.setTableIcon, block: table, text: icon),
+  );
+
   String iconOf(String page) {
     for (final tree in _trees.values) {
       for (final known in tree.value) {

@@ -66,6 +66,7 @@ pub enum BridgeMutationKind {
     RenameView,
     DeleteTable,
     RenameDatabase,
+    SetTableIcon,
     AddField,
     RenameField,
     SetFieldFormula,
@@ -250,6 +251,7 @@ pub struct BridgeTable {
     pub id: String,
     pub area: String,
     pub name: String,
+    pub icon: String,
     pub protected: bool,
 }
 
@@ -747,6 +749,10 @@ impl BridgeMutation {
             BridgeMutationKind::RenameDatabase => Mutation::RenameDatabase {
                 block: block()?,
                 name: text()?,
+            },
+            BridgeMutationKind::SetTableIcon => Mutation::SetTableIcon {
+                block: block()?,
+                icon: text()?,
             },
             BridgeMutationKind::AddField => Mutation::AddField {
                 block: block()?,
