@@ -17,6 +17,19 @@ List<Offset> _samples(Path path, {double step = 1}) {
 }
 
 void main() {
+  test(
+    'a rough polygon is one stroke that closes, with at most one more pass',
+    () {
+      final path = roughPolygon(_corners, const RoughOptions(seed: 42));
+      final strokes = path.computeMetrics().toList();
+      expect(strokes, hasLength(lessThanOrEqualTo(2)));
+      final first = strokes.first;
+      final start = first.getTangentForOffset(0)!.position;
+      final end = first.getTangentForOffset(first.length)!.position;
+      expect((end - start).distance, lessThan(1), reason: 'closes cleanly');
+    },
+  );
+
   test('the same seed and input draw the same path', () {
     const options = RoughOptions(seed: 42);
     for (final draw in <Path Function()>[
