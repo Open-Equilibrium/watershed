@@ -38,7 +38,7 @@
   </section>
   <section>
     <h3 class="sec">4 · What maps to what</h3>
-    <p class="sub">Import reads CommonMark with GitHub's tables, task lists and strikethrough, and <code>$</code> math (ADR-0316); export writes the same forms, so exporting and importing again gives the same Page. Copy and paste use this table too.</p>
+    <p class="sub">Import reads CommonMark with GitHub's tables, task lists and strikethrough, and <code>$</code> math (ADR-0316); export writes the same forms, so exporting and importing again gives the same Page, without the Blocks export leaves out. Copy and paste use this table too.</p>
     <div class="wrapx"><table class="maps">
       <tr><th>Markdown</th><th>Liquid</th><th>Export writes</th></tr>
       <tr><td><code>#</code> to <code>###</code>, and setext headings</td><td>Heading Paragraph</td><td><code>#</code> to <code>###</code>, never setext</td></tr>
@@ -47,11 +47,11 @@
       <tr><td>Thematic break <code>---</code>, <code>***</code>, <code>___</code></td><td>Section boundary</td><td><code>---</code> with a blank line above</td></tr>
       <tr><td>Fenced or indented code</td><td>Code Block with Markdown's language name</td><td>Fenced code</td></tr>
       <tr><td><code>$$ … $$</code>, inline <code>$…$</code></td><td>Math Block, inline math</td><td>The same</td></tr>
-      <tr><td>Table</td><td>Table Block with text fields</td><td>Markdown table</td></tr>
+      <tr><td>Table</td><td>Table with text fields</td><td>Markdown table</td></tr>
       <tr><td>Local image <code>![Map](map.png)</code></td><td>Media Block holding a copy</td><td>Left out, as Media Blocks are</td></tr>
       <tr><td>Link to another imported file</td><td>Link to that Page</td><td>Link to its file</td></tr>
       <tr><td><code>Trip.md</code> with a folder <code>Trip/</code></td><td>Page Trip with subpages</td><td>The same, with Include subpages</td></tr>
-      <tr><td>Image on the web, HTML, footnote, front matter, <code>[[wiki link]]</code></td><td>Its Markdown text, kept in a Paragraph</td><td>That text unchanged</td></tr>
+      <tr><td>Image on the web, <code>####</code> to <code>######</code>, HTML, footnote, front matter, <code>[[wiki link]]</code></td><td>Its Markdown text, kept in a Paragraph</td><td>That text unchanged</td></tr>
       <tr><td>—</td><td>Media, Whiteboard, Chart, Calculation Block</td><td>Left out; the export dialog names them</td></tr>
     </table></div>
   </section>
