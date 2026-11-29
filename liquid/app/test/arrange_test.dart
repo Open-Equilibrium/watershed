@@ -190,4 +190,24 @@ void main() {
     );
     expect(rects.first.left, closeTo((arrangedWidth + tileGap) / 2, 1));
   });
+
+  testWidgets('Sections side by side are divided by a rule outside Arrange', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('Plan'), const TextPart('Ideas')]);
+    final [plan, ideas] = views();
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setSectionBoundary,
+        page: kit.page,
+        view: ideas.id,
+        boundary: true,
+      ),
+    );
+    await setTile(tester, plan, const BridgeTile(column: 0, span: 6));
+    await setTile(tester, ideas, const BridgeTile(column: 6, span: 6));
+    expectOne(find.byKey(ValueKey('rule ${ideas.id}')));
+    await setTile(tester, ideas, const BridgeTile(column: 0, span: 6));
+    expectNone(find.byKey(ValueKey('rule ${ideas.id}')));
+  });
 }

@@ -640,6 +640,14 @@ class _ArrangedPageState extends State<ArrangedPage> {
                           ],
                         ),
                       ),
+                    if (!arranging)
+                      for (final (index, rect) in rects.indexed)
+                        if (ruleBeside(rect, rects) case final rule?)
+                          Positioned.fromRect(
+                            key: ValueKey('rule ${tiles[index].lead.id}'),
+                            rect: rule,
+                            child: ColoredBox(color: ws.border),
+                          ),
                     for (final (index, tile) in tiles.indexed)
                       if (rects[index].bottom >= from && rects[index].top <= to)
                         Positioned(
