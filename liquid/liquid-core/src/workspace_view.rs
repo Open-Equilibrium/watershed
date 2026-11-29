@@ -112,6 +112,55 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn write_set_view_table(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        table: &BlockId,
+    ) -> Result<Written, Error> {
+        let (from, before) = {
+            let order = self.page(page)?.1;
+            let shown = order.view(view).ok_or(Error::NotFound)?;
+            (table_of(order, view)?, shown.tabs.clone())
+        };
+        if &from == table {
+            return Err(Error::NoChange);
+        }
+        let setups: Vec<TabSetup> = {
+            let doc = self.table_doc(table)?;
+            let setups: Vec<TabSetup> = before
+                .iter()
+                .map(|tab| tab::live(doc, table, &tab.setup))
+                .collect();
+            for setup in &setups {
+                tab::check(doc, table, None, setup)?;
+            }
+            setups
+        };
+        let old = self.table_doc(&from)?;
+        let shown = model::live(old, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
+        model::mark_deleted(old, &shown)?;
+        model::insert(
+            self.table_doc(table)?,
+            VIEWS,
+            view.as_str(),
+            &[(PAGE, page.as_str())],
+        )?;
+        let mut written = self.write_tabs(page, view, |doc, entry| {
+            doc.put(entry, TABLE, table.as_str())?;
+            for (tab, setup) in before.iter().zip(&setups) {
+                tab::set(doc, entry, &tab.id, &tab.setup, setup)?;
+            }
+            Ok(None)
+        })?;
+        self.page(page)?.1.set_block(view, table);
+        written.touched.push(Document::Table(from.clone()));
+        written.changed.push(Changed::Table(from));
+        written.touched.push(Document::Table(table.clone()));
+        written.changed.push(Changed::Table(table.clone()));
+        Ok(written)
+    }
+
     pub(crate) fn write_rename_view(
         &mut self,
         page: &PageId,

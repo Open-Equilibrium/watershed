@@ -308,6 +308,133 @@ fn a_table_made_in_tables_belongs_to_its_area_and_a_new_view_may_copy_a_setup() 
 }
 
 #[test]
+fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields() {
+    let mut home = Home::new();
+    let (budget, review) = (home.budget.clone(), home.review.clone());
+    let amount = home.field("Amount", FieldKind::Number);
+    let category = home.field("Category", FieldKind::Select);
+    let by_amount = TabSetup {
+        name: "By amount".into(),
+        sort: Some(Sort {
+            field: amount.clone(),
+            descending: true,
+        }),
+        filter: Some(Filter {
+            field: amount,
+            matches: Match::Is(Cell::Number(5.0)),
+        }),
+        ..TabSetup::of(Layout::Table)
+    };
+    let by_category = TabSetup {
+        name: "By category".into(),
+        group: Some(category),
+        ..TabSetup::of(Layout::Board)
+    };
+    let setups = vec![by_amount.clone(), by_category.clone()];
+    let Created::Block { view, .. } = home.create(Mutation::AddTableView {
+        page: review.clone(),
+        after: None,
+        table: home.table.clone(),
+        title: "All costs".into(),
+        tabs: vec![by_amount, by_category],
+    }) else {
+        panic!("a View")
+    };
+    let Created::Block { block: copy, .. } = home.create(Mutation::DuplicateTable {
+        page: review.clone(),
+        after: None,
+        table: home.table.clone(),
+        name: "Expenses (copy)".into(),
+        tabs: Vec::new(),
+    }) else {
+        panic!("a Table")
+    };
+    let Some(Created::Table(trips)) = home
+        .edit(Mutation::CreateTable {
+            area: home.area.clone(),
+            name: "Trips".into(),
+        })
+        .unwrap()
+        .created
+    else {
+        panic!("a Table")
+    };
+    let retarget = |home: &mut Home, table: &BlockId| {
+        home.edit(Mutation::SetViewTable {
+            page: review.clone(),
+            view: view.clone(),
+            table: table.clone(),
+        })
+    };
+    let shown = |home: &mut Home| {
+        home.views(&review)
+            .into_iter()
+            .find(|shown| shown.id == view)
+            .unwrap()
+    };
+
+    retarget(&mut home, &copy).unwrap();
+    let kept = shown(&mut home);
+    assert_eq!((&kept.block, kept.title.as_str()), (&copy, "All costs"));
+    assert_eq!(
+        kept.tabs
+            .iter()
+            .map(|tab| tab.setup.clone())
+            .collect::<Vec<_>>(),
+        setups,
+        "the copy has the same fields"
+    );
+
+    retarget(&mut home, &trips).unwrap();
+    let moved = shown(&mut home);
+    assert_eq!(moved.block, trips);
+    assert_eq!(
+        moved.tabs.iter().map(|tab| &tab.setup).collect::<Vec<_>>(),
+        [
+            &TabSetup {
+                name: "By amount".into(),
+                ..TabSetup::of(Layout::Table)
+            },
+            &TabSetup {
+                name: "By category".into(),
+                ..TabSetup::of(Layout::Board)
+            },
+        ],
+        "Trips lacks the fields, so the tabs keep their names and layouts only"
+    );
+    let pages = |home: &mut Home, table: &BlockId| -> Vec<PageId> {
+        home.workspace
+            .table_views(table)
+            .unwrap()
+            .into_iter()
+            .map(|(page, _)| page)
+            .collect()
+    };
+    let expenses = home.table.clone();
+    assert_eq!(pages(&mut home, &expenses), [budget]);
+    assert_eq!(pages(&mut home, &trips), vec![review.clone()]);
+    assert_eq!(
+        retarget(&mut home, &trips).unwrap_err(),
+        Error::NoChange,
+        "the same Table changes nothing"
+    );
+    let listed = home
+        .workspace
+        .entries(&EntryQuery {
+            page: None,
+            actor: None,
+            origin: None,
+            before: None,
+            limit: 20,
+        })
+        .unwrap()
+        .entries;
+    assert!(listed.iter().any(|entry| {
+        entry.title == "Changed the Table of a View on “Monthly review” to “Trips”"
+    }));
+}
+
+#[test]
 fn a_search_keeps_rows_whose_text_or_option_holds_it() {
     let mut home = Home::new();
     let table = home.table.clone();

@@ -108,6 +108,12 @@ impl Order {
         }
     }
 
+    pub(crate) fn set_block(&mut self, view: &ViewId, block: &BlockId) {
+        if let Some(index) = self.position(view) {
+            self.placed[index].view.block = block.clone();
+        }
+    }
+
     pub(crate) fn set_title(&mut self, view: &ViewId, title: &str) {
         if let Some(index) = self.position(view) {
             self.placed[index].view.title = title.to_string();

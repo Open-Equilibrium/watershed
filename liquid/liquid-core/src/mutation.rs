@@ -372,6 +372,11 @@ pub enum Mutation {
         view: ViewId,
         title: String,
     },
+    SetViewTable {
+        page: PageId,
+        view: ViewId,
+        table: BlockId,
+    },
     DeleteTable {
         block: BlockId,
     },
