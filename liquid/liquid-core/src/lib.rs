@@ -47,7 +47,7 @@ pub use database::{
     Row, RowQuery, Rows, SelectOption, Sort,
 };
 pub use drawing::{
-    Anchor, Attach, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,
+    Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
     MAX_ELEMENTS, MAX_POINTS, Pen, Shape,
 };

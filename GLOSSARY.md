@@ -207,6 +207,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Media Block** — A Block that shows an image or a file, kept as an attachment (ADR-0305).
 - **Whiteboard Block** — A Block whose Drawing lies on a canvas without edges, drawn on in place (ADR-0306).
 - **Drawing** — The strokes, shapes and text of a Whiteboard Block, or the ink on an annotated Media Block's pages, each an element that merges on its own (ADR-0306, ADR-0307).
+- **Shape binding** — A Drawing arrow end held on a rectangle's or ellipse's edge, or a Drawing text centred in one, that follows the shape when it moves (ADR-0306).
 - **Attachment** — A file's bytes in a Workspace, kept in the encrypted replica in parts and named by the SHA-256 of its bytes, so a file added twice is kept once (ADR-0305).
 - **Math Block** — A Block that shows one LaTeX formula typeset and never computes it; `$…$` in a Text Block typesets one inside a sentence (ADR-0316).
 - **Chart Block** — A Block that draws a Table's groups or a Calculation Block's lines as bars, a line or a pie, through a Connection (ADR-0315).

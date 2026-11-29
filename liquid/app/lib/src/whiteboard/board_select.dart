@@ -139,7 +139,7 @@ extension _BoardSelect on BoardSurfaceState {
                     before.w != element.w ||
                     before.h != element.h ||
                     before.rotation != element.rotation ||
-                    before.attach != element.attach))
+                    before.binding != element.binding))
           changeOf(element),
     ];
     _before = const {};
@@ -171,7 +171,7 @@ extension _BoardSelect on BoardSurfaceState {
           element.id!: copyElement(
             element,
             id: element.id,
-            attach: keptAttach(element.attach, held),
+            binding: keptBindings(element.binding, held),
           ),
       };
       _snapshot = {

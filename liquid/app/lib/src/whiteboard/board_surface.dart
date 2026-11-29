@@ -9,7 +9,7 @@ import '../rust/api/drawing.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'board.dart';
-import 'board_attach.dart';
+import 'board_binding.dart';
 import 'board_claim.dart';
 import 'board_controller.dart';
 import 'board_painter.dart';
@@ -312,7 +312,9 @@ class BoardSurfaceState extends State<BoardSurface> {
           frame: Rect.fromLTWH(at.dx, at.dy - 12, textWidth, 30),
           color: tools.colorOf(BoardTool.text),
           width: tools.widthOf(BoardTool.text),
-          attach: BridgeAttach(container: containerAt(board.elements, at)?.id),
+          binding: BridgeBinding(
+            centredIn: centreShapeAt(board.elements, at)?.id,
+          ),
         );
     setState(() {
       _text = element;
@@ -334,7 +336,7 @@ class BoardSurfaceState extends State<BoardSurface> {
       element.width,
       board.handDrawn,
     );
-    final box = containerOf(board.elements, element.attach.container);
+    final box = centreShapeOf(board.elements, element.binding.centredIn);
     final frame = box == null
         ? Rect.fromLTWH(element.x, element.y, element.w, height)
         : Rect.fromCenter(

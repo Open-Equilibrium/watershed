@@ -85,7 +85,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -252835610;
+  int get rustContentHash => 1289015419;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -800,7 +800,7 @@ abstract class RustLibApi extends BaseApi {
     required String page,
   });
 
-  Future<BridgeAttach> crateApiDrawingBridgeAttachDefault();
+  Future<BridgeBinding> crateApiDrawingBridgeBindingDefault();
 
   Future<BridgeDrawingEdit> crateApiDrawingBridgeDrawingEditDefault();
 
@@ -6267,7 +6267,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<BridgeAttach> crateApiDrawingBridgeAttachDefault() {
+  Future<BridgeBinding> crateApiDrawingBridgeBindingDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -6280,18 +6280,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_bridge_attach,
+          decodeSuccessData: sse_decode_bridge_binding,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDrawingBridgeAttachDefaultConstMeta,
+        constMeta: kCrateApiDrawingBridgeBindingDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDrawingBridgeAttachDefaultConstMeta =>
-      const TaskConstMeta(debugName: "bridge_attach_default", argNames: []);
+  TaskConstMeta get kCrateApiDrawingBridgeBindingDefaultConstMeta =>
+      const TaskConstMeta(debugName: "bridge_binding_default", argNames: []);
 
   @override
   Future<BridgeDrawingEdit> crateApiDrawingBridgeDrawingEditDefault() {
@@ -7304,19 +7304,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  BridgeAttach dco_decode_bridge_attach(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return BridgeAttach(
-      start: dco_decode_opt_box_autoadd_bridge_anchor(arr[0]),
-      end: dco_decode_opt_box_autoadd_bridge_anchor(arr[1]),
-      container: dco_decode_opt_String(arr[2]),
-    );
-  }
-
-  @protected
   BridgeAttention dco_decode_bridge_attention(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -7363,6 +7350,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       trigger: dco_decode_opt_box_autoadd_bridge_trigger(arr[1]),
       conditions: dco_decode_list_bridge_filter(arr[2]),
       steps: dco_decode_list_bridge_step(arr[3]),
+    );
+  }
+
+  @protected
+  BridgeBinding dco_decode_bridge_binding(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeBinding(
+      start: dco_decode_opt_box_autoadd_bridge_anchor(arr[0]),
+      end: dco_decode_opt_box_autoadd_bridge_anchor(arr[1]),
+      centredIn: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -7627,7 +7627,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       arrowhead: dco_decode_bool(arr[14]),
       corners: dco_decode_list_prim_f_64_strict(arr[15]),
       text: dco_decode_String(arr[16]),
-      attach: dco_decode_bridge_attach(arr[17]),
+      binding: dco_decode_bridge_binding(arr[17]),
     );
   }
 
@@ -7648,7 +7648,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       width: dco_decode_i_64(arr[7]),
       text: dco_decode_opt_String(arr[8]),
       arrowhead: dco_decode_opt_box_autoadd_bool(arr[9]),
-      attach: dco_decode_bridge_attach(arr[10]),
+      binding: dco_decode_bridge_binding(arr[10]),
     );
   }
 
@@ -10878,19 +10878,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  BridgeAttach sse_decode_bridge_attach(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_start = sse_decode_opt_box_autoadd_bridge_anchor(deserializer);
-    var var_end = sse_decode_opt_box_autoadd_bridge_anchor(deserializer);
-    var var_container = sse_decode_opt_String(deserializer);
-    return BridgeAttach(
-      start: var_start,
-      end: var_end,
-      container: var_container,
-    );
-  }
-
-  @protected
   BridgeAttention sse_decode_bridge_attention(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_kind = sse_decode_bridge_attention_kind(deserializer);
@@ -10943,6 +10930,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       trigger: var_trigger,
       conditions: var_conditions,
       steps: var_steps,
+    );
+  }
+
+  @protected
+  BridgeBinding sse_decode_bridge_binding(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_start = sse_decode_opt_box_autoadd_bridge_anchor(deserializer);
+    var var_end = sse_decode_opt_box_autoadd_bridge_anchor(deserializer);
+    var var_centredIn = sse_decode_opt_String(deserializer);
+    return BridgeBinding(
+      start: var_start,
+      end: var_end,
+      centredIn: var_centredIn,
     );
   }
 
@@ -11209,7 +11209,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_arrowhead = sse_decode_bool(deserializer);
     var var_corners = sse_decode_list_prim_f_64_strict(deserializer);
     var var_text = sse_decode_String(deserializer);
-    var var_attach = sse_decode_bridge_attach(deserializer);
+    var var_binding = sse_decode_bridge_binding(deserializer);
     return BridgeElement(
       id: var_id,
       kind: var_kind,
@@ -11228,7 +11228,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       arrowhead: var_arrowhead,
       corners: var_corners,
       text: var_text,
-      attach: var_attach,
+      binding: var_binding,
     );
   }
 
@@ -11247,7 +11247,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_width = sse_decode_i_64(deserializer);
     var var_text = sse_decode_opt_String(deserializer);
     var var_arrowhead = sse_decode_opt_box_autoadd_bool(deserializer);
-    var var_attach = sse_decode_bridge_attach(deserializer);
+    var var_binding = sse_decode_bridge_binding(deserializer);
     return BridgeElementChange(
       id: var_id,
       x: var_x,
@@ -11259,7 +11259,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       width: var_width,
       text: var_text,
       arrowhead: var_arrowhead,
-      attach: var_attach,
+      binding: var_binding,
     );
   }
 
@@ -15476,14 +15476,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_bridge_attach(BridgeAttach self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_opt_box_autoadd_bridge_anchor(self.start, serializer);
-    sse_encode_opt_box_autoadd_bridge_anchor(self.end, serializer);
-    sse_encode_opt_String(self.container, serializer);
-  }
-
-  @protected
   void sse_encode_bridge_attention(
     BridgeAttention self,
     SseSerializer serializer,
@@ -15528,6 +15520,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bridge_trigger(self.trigger, serializer);
     sse_encode_list_bridge_filter(self.conditions, serializer);
     sse_encode_list_bridge_step(self.steps, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_binding(BridgeBinding self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_bridge_anchor(self.start, serializer);
+    sse_encode_opt_box_autoadd_bridge_anchor(self.end, serializer);
+    sse_encode_opt_String(self.centredIn, serializer);
   }
 
   @protected
@@ -15765,7 +15765,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.arrowhead, serializer);
     sse_encode_list_prim_f_64_strict(self.corners, serializer);
     sse_encode_String(self.text, serializer);
-    sse_encode_bridge_attach(self.attach, serializer);
+    sse_encode_bridge_binding(self.binding, serializer);
   }
 
   @protected
@@ -15784,7 +15784,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.width, serializer);
     sse_encode_opt_String(self.text, serializer);
     sse_encode_opt_box_autoadd_bool(self.arrowhead, serializer);
-    sse_encode_bridge_attach(self.attach, serializer);
+    sse_encode_bridge_binding(self.binding, serializer);
   }
 
   @protected

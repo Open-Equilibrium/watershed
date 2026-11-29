@@ -506,9 +506,7 @@ void main() {
     expect(piece.x + piece.w, lessThan(197), reason: 'cut 12 board px short');
   });
 
-  testWidgets('dragging an attached arrow by itself detaches it', (
-    tester,
-  ) async {
+  testWidgets('dragging a bound arrow by itself unbinds it', (tester) async {
     await showFocused(tester, [
       box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
       copyElement(
@@ -520,7 +518,7 @@ void main() {
           shape: BridgeShape.line,
           arrowhead: true,
         ),
-        attach: const BridgeAttach(
+        binding: const BridgeBinding(
           start: BridgeAnchor(element: 'element 0', x: -1, y: 0),
         ),
       ),
@@ -531,8 +529,8 @@ void main() {
     final arrow = lastEdit().change.singleWhere(
       (change) => change.id == 'element 1',
     );
-    expect(arrow.attach.start, isNull);
-    expect(arrow.attach.end, isNull);
+    expect(arrow.binding.start, isNull);
+    expect(arrow.binding.end, isNull);
     expect(arrow.x, 120);
   });
 
@@ -565,14 +563,12 @@ void main() {
     await key(tester, LogicalKeyboardKey.keyA);
     await draw(tester, [const Offset(103, 150), const Offset(250, 300)]);
     final arrow = lastEdit().add.single;
-    expect(arrow.attach.start?.element, 'element 0');
+    expect(arrow.binding.start?.element, 'element 0');
     expect((arrow.x, arrow.y), (100.0, 150.0), reason: 'on the edge');
-    expect(arrow.attach.end, isNull);
+    expect(arrow.binding.end, isNull);
   });
 
-  testWidgets('moving a shape moves the arrow and the text attached to it', (
-    tester,
-  ) async {
+  testWidgets('moving a shape moves the bound arrow and text', (tester) async {
     await showFocused(tester, [
       box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
       copyElement(
@@ -584,7 +580,7 @@ void main() {
           shape: BridgeShape.line,
           arrowhead: true,
         ),
-        attach: const BridgeAttach(
+        binding: const BridgeBinding(
           start: BridgeAnchor(element: 'element 0', x: -1, y: 0),
         ),
       ),
@@ -617,7 +613,7 @@ void main() {
       final text = stored().singleWhere(
         (element) => element.kind == BridgeElementKind.text,
       );
-      expect(text.attach.container, 'element 0');
+      expect(text.binding.centredIn, 'element 0');
       expect(frameOf(text).center.dx, closeTo(200, 0.01));
       expect(frameOf(text).center.dy, closeTo(150, 0.01));
 

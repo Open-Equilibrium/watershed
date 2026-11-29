@@ -1,5 +1,5 @@
 use liquid_core::{
-    Anchor, Attach, Content, Drawing, DrawingStyle, Element, ElementChange, ElementId, Frame,
+    Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, ElementId, Frame,
     InkColor, Pen, Shape,
 };
 
@@ -70,10 +70,10 @@ pub struct BridgeAnchor {
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct BridgeAttach {
+pub struct BridgeBinding {
     pub start: Option<BridgeAnchor>,
     pub end: Option<BridgeAnchor>,
-    pub container: Option<String>,
+    pub centred_in: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -95,7 +95,7 @@ pub struct BridgeElement {
     pub arrowhead: bool,
     pub corners: Vec<f64>,
     pub text: String,
-    pub attach: BridgeAttach,
+    pub binding: BridgeBinding,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -110,7 +110,7 @@ pub struct BridgeElementChange {
     pub width: i64,
     pub text: Option<String>,
     pub arrowhead: Option<bool>,
-    pub attach: BridgeAttach,
+    pub binding: BridgeBinding,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -174,23 +174,23 @@ impl BridgeAnchor {
     }
 }
 
-impl BridgeAttach {
-    fn of(attach: Attach) -> Self {
+impl BridgeBinding {
+    fn of(binding: Binding) -> Self {
         Self {
-            start: attach.start.map(BridgeAnchor::of),
-            end: attach.end.map(BridgeAnchor::of),
-            container: attach.container.map(|container| container.to_string()),
+            start: binding.start.map(BridgeAnchor::of),
+            end: binding.end.map(BridgeAnchor::of),
+            centred_in: binding.centred_in.map(|centred_in| centred_in.to_string()),
         }
     }
 
-    fn to_core(&self) -> Result<Attach, String> {
-        Ok(Attach {
+    fn to_core(&self) -> Result<Binding, String> {
+        Ok(Binding {
             start: self.start.as_ref().map(BridgeAnchor::to_core).transpose()?,
             end: self.end.as_ref().map(BridgeAnchor::to_core).transpose()?,
-            container: self
-                .container
+            centred_in: self
+                .centred_in
                 .as_ref()
-                .map(|container| id(&Some(container.clone()), ElementId::parse, "element"))
+                .map(|centred_in| id(&Some(centred_in.clone()), ElementId::parse, "element"))
                 .transpose()?,
         })
     }
@@ -225,7 +225,7 @@ impl BridgeElement {
             arrowhead: false,
             corners: Vec::new(),
             text: String::new(),
-            attach: BridgeAttach::of(element.attach),
+            binding: BridgeBinding::of(element.binding),
         };
         match element.content {
             Content::Stroke { pen, points } => {
@@ -304,7 +304,7 @@ impl BridgeElement {
             doc_page: u32::try_from(self.doc_page)
                 .map_err(|_| "a document page is from 0".to_string())?,
             content,
-            attach: self.attach.to_core()?,
+            binding: self.binding.to_core()?,
         })
     }
 }
@@ -335,7 +335,7 @@ impl BridgeDrawingEdit {
                     width: width(changed.width)?,
                     text: changed.text.clone(),
                     arrowhead: changed.arrowhead,
-                    attach: changed.attach.to_core()?,
+                    binding: changed.binding.to_core()?,
                 })
             })
             .collect::<Result<_, String>>()?;

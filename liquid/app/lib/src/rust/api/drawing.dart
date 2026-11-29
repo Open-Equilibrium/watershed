@@ -30,27 +30,27 @@ class BridgeAnchor {
           y == other.y;
 }
 
-class BridgeAttach {
+class BridgeBinding {
   final BridgeAnchor? start;
   final BridgeAnchor? end;
-  final String? container;
+  final String? centredIn;
 
-  const BridgeAttach({this.start, this.end, this.container});
+  const BridgeBinding({this.start, this.end, this.centredIn});
 
-  static Future<BridgeAttach> default_() =>
-      RustLib.instance.api.crateApiDrawingBridgeAttachDefault();
+  static Future<BridgeBinding> default_() =>
+      RustLib.instance.api.crateApiDrawingBridgeBindingDefault();
 
   @override
-  int get hashCode => start.hashCode ^ end.hashCode ^ container.hashCode;
+  int get hashCode => start.hashCode ^ end.hashCode ^ centredIn.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is BridgeAttach &&
+      other is BridgeBinding &&
           runtimeType == other.runtimeType &&
           start == other.start &&
           end == other.end &&
-          container == other.container;
+          centredIn == other.centredIn;
 }
 
 class BridgeDrawing {
@@ -118,7 +118,7 @@ class BridgeElement {
   final bool arrowhead;
   final Float64List corners;
   final String text;
-  final BridgeAttach attach;
+  final BridgeBinding binding;
 
   const BridgeElement({
     this.id,
@@ -138,7 +138,7 @@ class BridgeElement {
     required this.arrowhead,
     required this.corners,
     required this.text,
-    required this.attach,
+    required this.binding,
   });
 
   @override
@@ -160,7 +160,7 @@ class BridgeElement {
       arrowhead.hashCode ^
       corners.hashCode ^
       text.hashCode ^
-      attach.hashCode;
+      binding.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -184,7 +184,7 @@ class BridgeElement {
           arrowhead == other.arrowhead &&
           corners == other.corners &&
           text == other.text &&
-          attach == other.attach;
+          binding == other.binding;
 }
 
 class BridgeElementChange {
@@ -198,7 +198,7 @@ class BridgeElementChange {
   final PlatformInt64 width;
   final String? text;
   final bool? arrowhead;
-  final BridgeAttach attach;
+  final BridgeBinding binding;
 
   const BridgeElementChange({
     required this.id,
@@ -211,7 +211,7 @@ class BridgeElementChange {
     required this.width,
     this.text,
     this.arrowhead,
-    required this.attach,
+    required this.binding,
   });
 
   @override
@@ -226,7 +226,7 @@ class BridgeElementChange {
       width.hashCode ^
       text.hashCode ^
       arrowhead.hashCode ^
-      attach.hashCode;
+      binding.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -243,7 +243,7 @@ class BridgeElementChange {
           width == other.width &&
           text == other.text &&
           arrowhead == other.arrowhead &&
-          attach == other.attach;
+          binding == other.binding;
 }
 
 enum BridgeElementKind { stroke, shape, text }

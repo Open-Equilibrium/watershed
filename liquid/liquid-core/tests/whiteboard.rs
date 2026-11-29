@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, Attach, BlockId, BlockKind, Content, Created, Drawing, DrawingStyle, Element,
+    Applied, Binding, BlockId, BlockKind, Content, Created, Drawing, DrawingStyle, Element,
     ElementChange, ElementId, Error, Frame, InkColor, MAX_BOARD_POINTS, MAX_ELEMENTS, MAX_POINTS,
     Mutation, PageId, Pen, Shape,
 };
@@ -117,7 +117,7 @@ fn stroke(xs: &[f32]) -> Element {
             pen: Pen::Fountain,
             points: points(&drawn),
         },
-        attach: Attach::default(),
+        binding: Binding::default(),
     }
 }
 
@@ -131,7 +131,7 @@ fn rectangle() -> Element {
             shape: Shape::Rectangle,
             seed: 7,
         },
-        attach: Attach::default(),
+        binding: Binding::default(),
     }
 }
 
@@ -142,7 +142,7 @@ fn text(text: &str) -> Element {
         width: 1,
         doc_page: 0,
         content: Content::Text { text: text.into() },
-        attach: Attach::default(),
+        binding: Binding::default(),
     }
 }
 
@@ -191,7 +191,7 @@ fn a_change_moves_and_restyles_an_element_but_never_redraws_its_ink() {
         width: 2,
         text: matches!(element.content, Content::Text { .. }).then(|| "Porto".to_string()),
         arrowhead: None,
-        attach: Attach::default(),
+        binding: Binding::default(),
     };
     let changes = ids
         .iter()

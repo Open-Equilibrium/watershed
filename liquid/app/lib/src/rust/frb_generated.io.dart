@@ -424,9 +424,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeArrivalKind dco_decode_bridge_arrival_kind(dynamic raw);
 
   @protected
-  BridgeAttach dco_decode_bridge_attach(dynamic raw);
-
-  @protected
   BridgeAttention dco_decode_bridge_attention(dynamic raw);
 
   @protected
@@ -437,6 +434,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAutomationSetup dco_decode_bridge_automation_setup(dynamic raw);
+
+  @protected
+  BridgeBinding dco_decode_bridge_binding(dynamic raw);
 
   @protected
   BridgeBlockKind dco_decode_bridge_block_kind(dynamic raw);
@@ -1680,9 +1680,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeAttach sse_decode_bridge_attach(SseDeserializer deserializer);
-
-  @protected
   BridgeAttention sse_decode_bridge_attention(SseDeserializer deserializer);
 
   @protected
@@ -1697,6 +1694,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAutomationSetup sse_decode_bridge_automation_setup(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeBinding sse_decode_bridge_binding(SseDeserializer deserializer);
 
   @protected
   BridgeBlockKind sse_decode_bridge_block_kind(SseDeserializer deserializer);
@@ -3238,9 +3238,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_attach(BridgeAttach self, SseSerializer serializer);
-
-  @protected
   void sse_encode_bridge_attention(
     BridgeAttention self,
     SseSerializer serializer,
@@ -3263,6 +3260,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeAutomationSetup self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_binding(BridgeBinding self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_block_kind(

@@ -138,7 +138,7 @@ extension _BoardInk on BoardSurfaceState {
     }
     final bound = kind == ShapeKind.arrow
         ? bindArrow(board.elements, from, end, 12 / board.zoom)
-        : (attach: const BridgeAttach(), from: from, to: end);
+        : (binding: const BridgeBinding(), from: from, to: end);
     final frame = line
         ? Rect.fromLTWH(
             bound.from.dx,
@@ -158,7 +158,7 @@ extension _BoardInk on BoardSurfaceState {
         _ => BridgeShape.rectangle,
       },
       arrowhead: kind == ShapeKind.arrow,
-      attach: bound.attach,
+      binding: bound.binding,
     );
   }
 }

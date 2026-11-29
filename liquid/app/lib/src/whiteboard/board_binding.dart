@@ -35,7 +35,7 @@ Bound? _boundAt(BridgeElement target, Offset at, double reach) {
   return (on - at).distance <= reach ? (anchor: anchor, at: on) : null;
 }
 
-({BridgeAttach attach, Offset from, Offset to}) bindArrow(
+({BridgeBinding binding, Offset from, Offset to}) bindArrow(
   List<BridgeElement> elements,
   Offset from,
   Offset to,
@@ -44,7 +44,7 @@ Bound? _boundAt(BridgeElement target, Offset at, double reach) {
   final start = _bindAt(elements, from, reach);
   final end = _bindAt(elements, to, reach);
   return (
-    attach: BridgeAttach(start: start?.anchor, end: end?.anchor),
+    binding: BridgeBinding(start: start?.anchor, end: end?.anchor),
     from: start?.at ?? from,
     to: end?.at ?? to,
   );
@@ -59,7 +59,7 @@ Bound? _bindAt(List<BridgeElement> elements, Offset at, double reach) {
   return null;
 }
 
-BridgeElement? containerAt(List<BridgeElement> elements, Offset at) {
+BridgeElement? centreShapeAt(List<BridgeElement> elements, Offset at) {
   for (final target in elements.reversed) {
     if (bindable(target) && frameOf(target).contains(unturned(target, at))) {
       return target;
@@ -68,16 +68,17 @@ BridgeElement? containerAt(List<BridgeElement> elements, Offset at) {
   return null;
 }
 
-BridgeElement? containerOf(List<BridgeElement> elements, String? id) =>
+BridgeElement? centreShapeOf(List<BridgeElement> elements, String? id) =>
     id == null
     ? null
     : elements.where((element) => element.id == id).firstOrNull;
 
-BridgeAttach keptAttach(BridgeAttach attach, Set<String> held) => BridgeAttach(
-  start: held.contains(attach.start?.element) ? attach.start : null,
-  end: held.contains(attach.end?.element) ? attach.end : null,
-  container: held.contains(attach.container) ? attach.container : null,
-);
+BridgeBinding keptBindings(BridgeBinding binding, Set<String> held) =>
+    BridgeBinding(
+      start: held.contains(binding.start?.element) ? binding.start : null,
+      end: held.contains(binding.end?.element) ? binding.end : null,
+      centredIn: held.contains(binding.centredIn) ? binding.centredIn : null,
+    );
 
 List<BridgeElement> settled(List<BridgeElement> elements) {
   final byId = {
@@ -88,9 +89,9 @@ List<BridgeElement> settled(List<BridgeElement> elements) {
 }
 
 BridgeElement _settled(BridgeElement element, Map<String, BridgeElement> byId) {
-  final attach = element.attach;
+  final binding = element.binding;
   if (element.kind == BridgeElementKind.text) {
-    final box = attach.container == null ? null : byId[attach.container];
+    final box = binding.centredIn == null ? null : byId[binding.centredIn];
     if (box == null) return element;
     final center = frameOf(box).center;
     return copyElement(
@@ -103,15 +104,15 @@ BridgeElement _settled(BridgeElement element, Map<String, BridgeElement> byId) {
   final bound =
       element.kind == BridgeElementKind.shape &&
       element.shape == BridgeShape.line &&
-      (attach.start != null || attach.end != null);
+      (binding.start != null || binding.end != null);
   if (!bound) return element;
   final start = _endAt(
-    attach.start,
+    binding.start,
     byId,
     turned(element, Offset(element.x, element.y)),
   );
   final end = _endAt(
-    attach.end,
+    binding.end,
     byId,
     turned(element, Offset(element.x + element.w, element.y + element.h)),
   );

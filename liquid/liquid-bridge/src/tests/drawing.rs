@@ -1,7 +1,7 @@
 use super::workspace::{lisbon, mutation, on_block, open, query, query_on, views};
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind};
 use crate::api::drawing::{
-    BridgeAnchor, BridgeAttach, BridgeDrawingEdit, BridgeDrawingStyle, BridgeElement,
+    BridgeAnchor, BridgeBinding, BridgeDrawingEdit, BridgeDrawingStyle, BridgeElement,
     BridgeElementChange, BridgeElementKind, BridgeInkColor, BridgePen, BridgeShape,
 };
 use crate::api::media::BridgeMedia;
@@ -28,7 +28,7 @@ fn element(kind: BridgeElementKind) -> BridgeElement {
         arrowhead: false,
         corners: Vec::new(),
         text: String::new(),
-        attach: BridgeAttach::default(),
+        binding: BridgeBinding::default(),
     }
 }
 
@@ -117,7 +117,7 @@ fn a_whiteboard_s_elements_cross_whole_and_come_back_as_drawn() {
                 width: 2,
                 text: Some("Porto".into()),
                 arrowhead: None,
-                attach: BridgeAttach::default(),
+                binding: BridgeBinding::default(),
             }],
             remove: vec![applied.elements[0].clone()],
             ..Default::default()
@@ -218,7 +218,7 @@ fn a_file_cell_names_attachments_and_reads_their_sizes() {
 }
 
 #[test]
-fn an_arrow_end_and_a_text_keep_their_attachments_until_changed() {
+fn an_arrow_end_and_a_text_keep_their_bindings_until_changed() {
     let (_folder, workspace) = open("whiteboard");
     let (_, page, _, intro) = lisbon(&workspace);
     let added = workspace
@@ -249,7 +249,7 @@ fn an_arrow_end_and_a_text_keep_their_attachments_until_changed() {
     let arrow = BridgeElement {
         shape: BridgeShape::Line,
         arrowhead: true,
-        attach: BridgeAttach {
+        binding: BridgeBinding {
             start: Some(anchor(1.0, 0.0)),
             ..Default::default()
         },
@@ -257,8 +257,8 @@ fn an_arrow_end_and_a_text_keep_their_attachments_until_changed() {
     };
     let text = BridgeElement {
         text: "Lisbon".into(),
-        attach: BridgeAttach {
-            container: Some(rectangle.clone()),
+        binding: BridgeBinding {
+            centred_in: Some(rectangle.clone()),
             ..Default::default()
         },
         ..element(BridgeElementKind::Text)
@@ -279,14 +279,17 @@ fn an_arrow_end_and_a_text_keep_their_attachments_until_changed() {
             .unwrap()
     };
     let board = read();
-    assert_eq!(board.elements[1].attach.start, Some(anchor(1.0, 0.0)));
-    assert_eq!(board.elements[2].attach.container, Some(rectangle.clone()));
+    assert_eq!(board.elements[1].binding.start, Some(anchor(1.0, 0.0)));
+    assert_eq!(
+        board.elements[2].binding.centred_in,
+        Some(rectangle.clone())
+    );
     assert!(
         workspace
             .apply(edit(BridgeDrawingEdit {
                 add: vec![BridgeElement {
-                    attach: BridgeAttach {
-                        container: Some(rectangle.clone()),
+                    binding: BridgeBinding {
+                        centred_in: Some(rectangle.clone()),
                         ..Default::default()
                     },
                     ..arrow
@@ -294,7 +297,7 @@ fn an_arrow_end_and_a_text_keep_their_attachments_until_changed() {
                 ..Default::default()
             }))
             .is_err(),
-        "an arrow is no text, so it cannot hold a container"
+        "an arrow is no text, so it cannot be centred in a shape"
     );
 
     workspace
@@ -310,11 +313,11 @@ fn an_arrow_end_and_a_text_keep_their_attachments_until_changed() {
                 width: 1,
                 text: None,
                 arrowhead: Some(true),
-                attach: BridgeAttach::default(),
+                binding: BridgeBinding::default(),
             }],
             ..Default::default()
         }))
         .unwrap();
-    assert_eq!(read().elements[1].attach, BridgeAttach::default());
-    assert_eq!(read().elements[2].attach.container, Some(rectangle));
+    assert_eq!(read().elements[1].binding, BridgeBinding::default());
+    assert_eq!(read().elements[2].binding.centred_in, Some(rectangle));
 }

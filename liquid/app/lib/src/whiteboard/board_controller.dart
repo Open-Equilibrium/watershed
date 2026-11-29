@@ -10,7 +10,7 @@ import '../workspace/follow.dart';
 import '../workspace/page_views.dart';
 import '../workspace/workspace_state.dart';
 import 'board.dart';
-import 'board_attach.dart';
+import 'board_binding.dart';
 import 'document_pages.dart';
 
 enum BoardTool { lasso, pen, highlighter, eraser, shape, text }
@@ -210,7 +210,7 @@ class BoardController extends ChangeNotifier {
             rotation: element.rotation,
             color: element.color,
             width: element.width,
-            attach: element.attach,
+            binding: element.binding,
           ),
           id: true,
         ),
@@ -307,7 +307,7 @@ class BoardController extends ChangeNotifier {
       width: change.width,
       text: change.text,
       arrowhead: change.arrowhead,
-      attach: change.attach,
+      binding: change.binding,
     );
   }
 
@@ -338,7 +338,7 @@ class BoardController extends ChangeNotifier {
     width: c.width,
     arrowhead: c.arrowhead,
     text: c.text,
-    attach: c.attach,
+    binding: c.binding,
   );
 
   Future<void> toggleStyle() async {

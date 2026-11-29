@@ -25,13 +25,13 @@ const ARROWHEAD: &str = "arrowhead";
 const CORNERS: &str = "corners";
 const TEXT: &str = "text";
 const DOC_PAGE: &str = "doc-page";
-const ATTACH_START: &str = "attach-start";
-const ATTACH_START_X: &str = "attach-start-x";
-const ATTACH_START_Y: &str = "attach-start-y";
-const ATTACH_END: &str = "attach-end";
-const ATTACH_END_X: &str = "attach-end-x";
-const ATTACH_END_Y: &str = "attach-end-y";
-const ATTACH_CONTAINER: &str = "attach-container";
+const BINDING_START: &str = "binding-start";
+const BINDING_START_X: &str = "binding-start-x";
+const BINDING_START_Y: &str = "binding-start-y";
+const BINDING_END: &str = "binding-end";
+const BINDING_END_X: &str = "binding-end-x";
+const BINDING_END_Y: &str = "binding-end-y";
+const BINDING_CENTRED_IN: &str = "binding-centred-in";
 
 pub const MAX_ELEMENTS: usize = 10_000;
 pub const MAX_DOC_PAGES: u32 = 2_000;
@@ -149,10 +149,10 @@ impl PartialEq for Anchor {
 impl Eq for Anchor {}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Attach {
+pub struct Binding {
     pub start: Option<Anchor>,
     pub end: Option<Anchor>,
-    pub container: Option<ElementId>,
+    pub centred_in: Option<ElementId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,7 +179,7 @@ pub struct Element {
     #[serde(default)]
     pub doc_page: u32,
     pub content: Content,
-    pub attach: Attach,
+    pub binding: Binding,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,7 +190,7 @@ pub struct ElementChange {
     pub width: u8,
     pub text: Option<String>,
     pub arrowhead: Option<bool>,
-    pub attach: Attach,
+    pub binding: Binding,
 }
 
 fn hex<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
@@ -417,7 +417,7 @@ pub(crate) fn edit(
             return Err(Error::WrongKind);
         }
         let line = kind == Some("shape") && stored.text(SHAPE) == Some("line");
-        if !attach_fits(&changed.attach, kind == Some(TEXT), line) {
+        if !binding_fits(&changed.binding, kind == Some(TEXT), line) {
             return Err(Error::WrongKind);
         }
         let obj = stored.obj.clone();
@@ -430,7 +430,7 @@ pub(crate) fn edit(
         if let Some(arrowhead) = changed.arrowhead {
             doc.put(&obj, ARROWHEAD, arrowhead)?;
         }
-        put_attach(doc, &obj, &changed.attach)?;
+        put_binding(doc, &obj, &changed.binding)?;
     }
     let mut pages: HashMap<u32, (usize, usize)> = HashMap::new();
     let mut all = (0, 0);
@@ -483,14 +483,19 @@ fn point_count(element: &Element) -> usize {
     }
 }
 
-fn attach_fits(attach: &Attach, text: bool, line: bool) -> bool {
-    attach.start.iter().chain(attach.end.iter()).all(|anchor| {
-        anchor.x.is_finite()
-            && anchor.y.is_finite()
-            && anchor.x.abs() <= MAX_ANCHOR
-            && anchor.y.abs() <= MAX_ANCHOR
-    }) && (line || (attach.start.is_none() && attach.end.is_none()))
-        && (text || attach.container.is_none())
+fn binding_fits(binding: &Binding, text: bool, line: bool) -> bool {
+    binding
+        .start
+        .iter()
+        .chain(binding.end.iter())
+        .all(|anchor| {
+            anchor.x.is_finite()
+                && anchor.y.is_finite()
+                && anchor.x.abs() <= MAX_ANCHOR
+                && anchor.y.abs() <= MAX_ANCHOR
+        })
+        && (line || (binding.start.is_none() && binding.end.is_none()))
+        && (text || binding.centred_in.is_none())
 }
 
 fn check(element: &Element) -> Result<(), Error> {
@@ -505,7 +510,7 @@ fn check(element: &Element) -> Result<(), Error> {
             ..
         }
     );
-    if !attach_fits(&element.attach, text, line) {
+    if !binding_fits(&element.binding, text, line) {
         return Err(Error::WrongKind);
     }
     match &element.content {
@@ -543,22 +548,22 @@ fn check(element: &Element) -> Result<(), Error> {
     Ok(())
 }
 
-fn put_attach(doc: &mut AutoCommit, obj: &ObjId, attach: &Attach) -> Result<(), Error> {
+fn put_binding(doc: &mut AutoCommit, obj: &ObjId, binding: &Binding) -> Result<(), Error> {
     put_anchor(
         doc,
         obj,
-        [ATTACH_START, ATTACH_START_X, ATTACH_START_Y],
-        attach.start.as_ref(),
+        [BINDING_START, BINDING_START_X, BINDING_START_Y],
+        binding.start.as_ref(),
     )?;
     put_anchor(
         doc,
         obj,
-        [ATTACH_END, ATTACH_END_X, ATTACH_END_Y],
-        attach.end.as_ref(),
+        [BINDING_END, BINDING_END_X, BINDING_END_Y],
+        binding.end.as_ref(),
     )?;
-    match &attach.container {
-        Some(container) => doc.put(obj, ATTACH_CONTAINER, container.as_str())?,
-        None => clear(doc, obj, ATTACH_CONTAINER)?,
+    match &binding.centred_in {
+        Some(centred_in) => doc.put(obj, BINDING_CENTRED_IN, centred_in.as_str())?,
+        None => clear(doc, obj, BINDING_CENTRED_IN)?,
     }
     Ok(())
 }
@@ -611,7 +616,7 @@ fn write(
     put_frame(doc, &obj, &element.frame)?;
     doc.put(&obj, COLOR, color_name(element.color))?;
     doc.put(&obj, WIDTH, u64::from(element.width))?;
-    put_attach(doc, &obj, &element.attach)?;
+    put_binding(doc, &obj, &element.binding)?;
     if element.doc_page > 0 {
         doc.put(&obj, DOC_PAGE, u64::from(element.doc_page))?;
     }
@@ -786,15 +791,15 @@ impl Stored {
             width,
             doc_page: self.doc_page(),
             content,
-            attach: self.attach(),
+            binding: self.binding(),
         })
     }
 
-    fn attach(&self) -> Attach {
-        Attach {
-            start: self.anchor(ATTACH_START, ATTACH_START_X, ATTACH_START_Y),
-            end: self.anchor(ATTACH_END, ATTACH_END_X, ATTACH_END_Y),
-            container: self.text(ATTACH_CONTAINER).map(ElementId::stored),
+    fn binding(&self) -> Binding {
+        Binding {
+            start: self.anchor(BINDING_START, BINDING_START_X, BINDING_START_Y),
+            end: self.anchor(BINDING_END, BINDING_END_X, BINDING_END_Y),
+            centred_in: self.text(BINDING_CENTRED_IN).map(ElementId::stored),
         }
     }
 
