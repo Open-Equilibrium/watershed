@@ -140,37 +140,41 @@ class WorkspaceSwitcher extends StatelessWidget {
               height: WsMetrics.rowSide,
               child: Row(
                 children: [
-                  Expanded(
-                    child: _Current(
-                      state: state,
-                      dir: current.dir,
-                      named: named,
-                      alone: entries.length == 1,
-                      workspaces: workspaces,
-                    ),
-                  ),
-                  for (final (index, entry) in shown)
-                    Tooltip(
-                      message: index < 9
-                          ? '${_shown(entry.name)} · ⌥⌘${index + 1}'
-                          : _shown(entry.name),
-                      child: InkWell(
-                        key: Key('workspace $index'),
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                        onTap: () => unawaited(workspaces?.switchTo(index)),
-                        child: SizedBox(
-                          width: _cell,
-                          height: 28,
-                          child: Center(
-                            child: WorkspaceIcon(
-                              dir: entry.dir,
-                              name: entry.name,
-                              icon: entry.icon,
+                  for (final (index, entry) in entries.indexed)
+                    if (index == at)
+                      Expanded(
+                        child: _Current(
+                          state: state,
+                          dir: current.dir,
+                          named: named,
+                          alone: entries.length == 1,
+                          workspaces: workspaces,
+                        ),
+                      )
+                    else if (shown.any((item) => item.$1 == index))
+                      Tooltip(
+                        message: index < 9
+                            ? '${_shown(entry.name)} · ⌥⌘${index + 1}'
+                            : _shown(entry.name),
+                        child: InkWell(
+                          key: Key('workspace $index'),
+                          borderRadius: BorderRadius.circular(
+                            WsMetrics.radiusMd,
+                          ),
+                          onTap: () => unawaited(workspaces?.switchTo(index)),
+                          child: SizedBox(
+                            width: _cell,
+                            height: 28,
+                            child: Center(
+                              child: WorkspaceIcon(
+                                dir: entry.dir,
+                                name: entry.name,
+                                icon: entry.icon,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
                   if (hidden.isNotEmpty)
                     _More(hidden: hidden, workspaces: workspaces!)
                   else if (workspaces != null)

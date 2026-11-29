@@ -83,4 +83,42 @@ void main() {
     await settle(tester);
     expect(workspaces.at, 1);
   });
+
+  testWidgets(
+    'switching keeps the Workspaces in list order and names the open one',
+    (tester) async {
+      final workspaces = await show(tester);
+      for (var added = 0; added < 2; added++) {
+        await tap(tester, find.byKey(const Key('new workspace')));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      }
+      final pill = find.byKey(const Key('current workspace'));
+      List<int> order() {
+        double left(int index) => tester
+            .getTopLeft(
+              index == workspaces.at
+                  ? pill
+                  : find.byKey(Key('workspace $index')),
+            )
+            .dx;
+        return [for (var index = 0; index < 3; index++) index]
+          ..sort((a, b) => left(a).compareTo(left(b)));
+      }
+
+      expect(order(), [0, 1, 2]);
+      await tap(tester, find.byKey(const Key('workspace 0')));
+      expect(order(), [0, 1, 2]);
+      expect(
+        find.descendant(of: pill, matching: find.text('Workspace')),
+        findsOneWidget,
+      );
+      await tap(tester, find.byKey(const Key('workspace 1')));
+      expect(order(), [0, 1, 2]);
+      expect(
+        find.descendant(of: pill, matching: find.text(newWorkspaceName)),
+        findsOneWidget,
+      );
+    },
+  );
 }
