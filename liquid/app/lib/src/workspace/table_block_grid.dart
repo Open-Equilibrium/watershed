@@ -396,7 +396,7 @@ extension _TableBlockGrid on _TableBlockState {
                                 color: ws.textFaint,
                               ),
                               const SizedBox(width: WsMetrics.space2),
-                              Flexible(child: cellText(fields[index].name)),
+                              Expanded(child: cellText(fields[index].name)),
                               if (_liveSort case final sort?
                                   when sort.field == fields[index].id) ...[
                                 const SizedBox(width: WsMetrics.space1),
@@ -409,7 +409,6 @@ extension _TableBlockGrid on _TableBlockState {
                                   color: ws.accent,
                                 ),
                               ],
-                              const Spacer(),
                               _ColumnMenuButton(
                                 shown:
                                     _headerHovered ||

@@ -53,6 +53,27 @@ void main() {
     expect(inMenu(find.text('Delete field')), findsOneWidget);
   });
 
+  testWidgets('hovering a header shows every chevron at the right edge, with '
+      'the name running up to it', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(header('Category')));
+    await tester.pumpAndSettle();
+    for (final name in ['Name', 'Date', 'Category', 'Amount']) {
+      expect(
+        tester.getTopRight(header(name)).dx,
+        closeTo(tester.getTopLeft(chevron(name)).dx, 0.5),
+        reason: '$name leaves a gap before its chevron',
+      );
+      final icon = tester.widget<Icon>(
+        find.descendant(of: chevron(name), matching: find.byType(Icon)),
+      );
+      expect(icon.color!.a, greaterThan(0), reason: '$name has no chevron');
+    }
+  });
+
   testWidgets('⏎ renames; an empty or same name keeps it', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Category');
