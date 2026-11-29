@@ -664,9 +664,8 @@ class _Segment extends StatelessWidget {
             ),
             decoration: selected
                 ? BoxDecoration(
-                    color: ws.canvas,
+                    color: ws.accentSubtle,
                     borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                    border: Border.all(color: ws.borderStrong),
                   )
                 : null,
             child: Center(
@@ -675,7 +674,7 @@ class _Segment extends StatelessWidget {
                 label,
                 style: TextStyle(
                   fontSize: dense ? WsMetrics.fsCaption : WsMetrics.fsCompact,
-                  color: selected ? ws.text : ws.textMuted,
+                  color: selected ? ws.accent : ws.textMuted,
                   fontWeight: selected
                       ? WsMetrics.fwMedium
                       : WsMetrics.fwRegular,
