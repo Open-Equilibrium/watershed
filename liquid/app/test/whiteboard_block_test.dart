@@ -251,6 +251,49 @@ void main() {
     expect(lastEdit().add, isEmpty);
   });
 
+  testWidgets('the eraser cuts a shape where it passes, and keeps the rest', (
+    tester,
+  ) async {
+    BridgeElement shape(Rect frame, BridgeShape kind) => newElement(
+      BridgeElementKind.shape,
+      frame: frame,
+      color: BridgeInkColor.data1,
+      width: 1,
+      shape: kind,
+    );
+    await showFocused(tester, [
+      shape(const Rect.fromLTWH(100, 20, 200, 60), BridgeShape.rectangle),
+      shape(const Rect.fromLTWH(100, 130, 200, 60), BridgeShape.ellipse),
+      shape(const Rect.fromLTWH(100, 225, 200, 0), BridgeShape.line),
+    ]);
+    await key(tester, LogicalKeyboardKey.keyE);
+    for (final (top, rest) in [
+      (20.0, const Offset(100, 50)),
+      (130.0, const Offset(100, 160)),
+      (225.0, const Offset(120, 225)),
+    ]) {
+      final id = stored().firstWhere((e) => frameOf(e).top == top).id;
+      await draw(tester, [Offset(200, top - 20), Offset(200, top + 20)]);
+      final cut = lastEdit();
+      expect(cut.remove, [id], reason: 'shape at $top');
+      final points = [
+        for (final piece in cut.add) ...unpackPoints(piece.points),
+      ];
+      expect(
+        points.every(
+          (point) => (point.offset - Offset(200, top)).distance > 10,
+        ),
+        isTrue,
+        reason: 'shape at $top: nothing left under the eraser',
+      );
+      expect(
+        points.any((point) => (point.offset - rest).distance < 6),
+        isTrue,
+        reason: 'shape at $top: the rest of its outline stays',
+      );
+    }
+  });
+
   testWidgets('a board read during an eraser drag brings nothing back', (
     tester,
   ) async {
