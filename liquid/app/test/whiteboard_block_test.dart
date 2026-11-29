@@ -263,34 +263,32 @@ void main() {
       shape: kind,
     );
     await showFocused(tester, [
-      shape(const Rect.fromLTWH(100, 20, 200, 60), BridgeShape.rectangle),
-      shape(const Rect.fromLTWH(100, 130, 200, 60), BridgeShape.ellipse),
-      shape(const Rect.fromLTWH(100, 225, 200, 0), BridgeShape.line),
+      shape(const Rect.fromLTWH(20, 20, 120, 60), BridgeShape.rectangle),
+      shape(const Rect.fromLTWH(200, 20, 120, 60), BridgeShape.ellipse),
+      shape(const Rect.fromLTWH(380, 50, 120, 0), BridgeShape.line),
     ]);
     await key(tester, LogicalKeyboardKey.keyE);
-    for (final (top, rest) in [
-      (20.0, const Offset(100, 50)),
-      (130.0, const Offset(100, 160)),
-      (225.0, const Offset(120, 225)),
+    for (final (left, edge, rest) in [
+      (20.0, const Offset(80, 20), const Offset(20, 50)),
+      (200.0, const Offset(260, 20), const Offset(200, 50)),
+      (380.0, const Offset(440, 50), const Offset(400, 50)),
     ]) {
-      final id = stored().firstWhere((e) => frameOf(e).top == top).id;
-      await draw(tester, [Offset(200, top - 20), Offset(200, top + 20)]);
+      final id = stored().firstWhere((e) => frameOf(e).left == left).id;
+      await draw(tester, [edge.translate(0, -20), edge.translate(0, 20)]);
       final cut = lastEdit();
-      expect(cut.remove, [id], reason: 'shape at $top');
+      expect(cut.remove, [id], reason: 'shape at $left');
       final points = [
         for (final piece in cut.add) ...unpackPoints(piece.points),
       ];
       expect(
-        points.every(
-          (point) => (point.offset - Offset(200, top)).distance > 10,
-        ),
+        points.every((point) => (point.offset - edge).distance > 10),
         isTrue,
-        reason: 'shape at $top: nothing left under the eraser',
+        reason: 'shape at $left: nothing left under the eraser',
       );
       expect(
         points.any((point) => (point.offset - rest).distance < 6),
         isTrue,
-        reason: 'shape at $top: the rest of its outline stays',
+        reason: 'shape at $left: the rest of its outline stays',
       );
     }
   });
