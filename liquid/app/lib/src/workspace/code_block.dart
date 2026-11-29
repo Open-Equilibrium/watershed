@@ -374,21 +374,8 @@ class _CodeBlockState extends State<CodeBlock> {
     return KeyEventResult.handled;
   }
 
-  bool _move(int by, {bool below = false}) {
-    if (widget.views.editor.busy) return false;
-    final neighbour = widget.views.caretFrom(widget.index + by, by);
-    if (neighbour == null) {
-      if (!below) return false;
-      unawaited(widget.views.caretAfter(widget.index));
-      return true;
-    }
-    widget.views.caret.value = Caret(
-      neighbour.id,
-      by < 0 ? caretEnd : 0,
-      kind: neighbour.kind,
-    );
-    return true;
-  }
+  bool _move(int by, {bool below = false}) =>
+      widget.views.stepCaret(widget.index, by, below: below);
 
   void _leave() {
     final below = widget.views.textFrom(widget.index + 1, 1);

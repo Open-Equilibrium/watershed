@@ -164,6 +164,24 @@ class PageViews extends ChangeNotifier {
       view.kind == BridgeBlockKind.code ||
       view.kind == BridgeBlockKind.math;
 
+  bool stepCaret(
+    int index,
+    int by, {
+    bool below = false,
+    VoidCallback? beforeMove,
+  }) {
+    if (editor.busy) return false;
+    final neighbour = caretFrom(index + by, by);
+    if (neighbour == null && !below) return false;
+    beforeMove?.call();
+    if (neighbour == null) {
+      unawaited(caretAfter(index));
+      return true;
+    }
+    moveCaret(Caret(neighbour.id, by < 0 ? caretEnd : 0, kind: neighbour.kind));
+    return true;
+  }
+
   Future<void> caretAfter(int index) async {
     if (editor.busy || !ready.value || _disposed) return;
     final count = this.count ?? 0;

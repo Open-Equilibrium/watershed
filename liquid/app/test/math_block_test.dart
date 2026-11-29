@@ -147,6 +147,27 @@ void main() {
     expect(field(tester, 1).focusNode!.hasFocus, isTrue, reason: 'and leaves');
   });
 
+  testWidgets('↓ on a Math Block that ends the Page adds a Text Block', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const TextPart('Intro'),
+      const TextPart(r'\frac{a}{b}'),
+    ]);
+    await kit.applyOn(tester, BridgeMutationKind.turnIntoMath, at: 1);
+    await tester.tap(find.byType(MathBlock));
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(kinds(), [
+      BridgeBlockKind.text,
+      BridgeBlockKind.math,
+      BridgeBlockKind.text,
+    ]);
+    expect(latexOf(1), r'\frac{a}{b}');
+    expect(source, findsNothing, reason: 'the caret leaves the LaTeX');
+    expect(field(tester, 1).focusNode!.hasFocus, isTrue);
+  });
+
   testWidgets('a Math Block source opens only after its LaTeX has loaded', (
     tester,
   ) async {

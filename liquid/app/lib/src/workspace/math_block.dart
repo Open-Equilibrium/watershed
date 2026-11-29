@@ -172,18 +172,15 @@ class _MathBlockState extends State<MathBlock> {
     });
   }
 
-  bool _move(int by) {
+  bool _move(int by, {bool below = false}) {
     final index = widget.views.indexOf(widget.view.id);
-    if (index == null || widget.views.editor.busy) return false;
-    final neighbour = widget.views.caretFrom(index + by, by);
-    if (neighbour == null) return false;
-    _focus.unfocus();
-    widget.views.caret.value = Caret(
-      neighbour.id,
-      by < 0 ? caretEnd : 0,
-      kind: neighbour.kind,
+    if (index == null) return false;
+    return widget.views.stepCaret(
+      index,
+      by,
+      below: below,
+      beforeMove: _focus.unfocus,
     );
-    return true;
   }
 
   KeyEventResult _key(KeyEvent event) {
@@ -207,6 +204,9 @@ class _MathBlockState extends State<MathBlock> {
         return _move(-1) ? KeyEventResult.handled : KeyEventResult.ignored;
       case LogicalKeyboardKey.arrowDown
           when edge && !text.substring(at).contains('\n'):
+        return _move(1, below: true)
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
       case LogicalKeyboardKey.arrowRight when edge && at == text.length:
         return _move(1) ? KeyEventResult.handled : KeyEventResult.ignored;
       case LogicalKeyboardKey.escape:
