@@ -506,6 +506,36 @@ void main() {
     expect(piece.x + piece.w, lessThan(197), reason: 'cut 12 board px short');
   });
 
+  testWidgets('dragging an attached arrow by itself detaches it', (
+    tester,
+  ) async {
+    await showFocused(tester, [
+      box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
+      copyElement(
+        newElement(
+          BridgeElementKind.shape,
+          frame: const Rect.fromLTWH(100, 150, 150, 150),
+          color: BridgeInkColor.data1,
+          width: 1,
+          shape: BridgeShape.line,
+          arrowhead: true,
+        ),
+        attach: const BridgeAttach(
+          start: BridgeAnchor(element: 'element 0', x: -1, y: 0),
+        ),
+      ),
+    ]);
+    await key(tester, LogicalKeyboardKey.keyL);
+    await clickAt(tester, const Offset(175, 225));
+    await draw(tester, [const Offset(175, 225), const Offset(195, 225)]);
+    final arrow = lastEdit().change.singleWhere(
+      (change) => change.id == 'element 1',
+    );
+    expect(arrow.attach.start, isNull);
+    expect(arrow.attach.end, isNull);
+    expect(arrow.x, 120);
+  });
+
   testWidgets(
     'a typed text box leaves the board focused for the toolbar, and a click selects it',
     (tester) async {
@@ -523,6 +553,79 @@ void main() {
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('whiteboard tools')), findsNothing);
+    },
+  );
+
+  testWidgets('an arrow that starts on a shape\'s edge binds to that shape', (
+    tester,
+  ) async {
+    await showFocused(tester, [
+      box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
+    ]);
+    await key(tester, LogicalKeyboardKey.keyA);
+    await draw(tester, [const Offset(103, 150), const Offset(250, 300)]);
+    final arrow = lastEdit().add.single;
+    expect(arrow.attach.start?.element, 'element 0');
+    expect((arrow.x, arrow.y), (100.0, 150.0), reason: 'on the edge');
+    expect(arrow.attach.end, isNull);
+  });
+
+  testWidgets('moving a shape moves the arrow and the text attached to it', (
+    tester,
+  ) async {
+    await showFocused(tester, [
+      box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
+      copyElement(
+        newElement(
+          BridgeElementKind.shape,
+          frame: const Rect.fromLTWH(100, 150, 150, 150),
+          color: BridgeInkColor.data1,
+          width: 1,
+          shape: BridgeShape.line,
+          arrowhead: true,
+        ),
+        attach: const BridgeAttach(
+          start: BridgeAnchor(element: 'element 0', x: -1, y: 0),
+        ),
+      ),
+    ]);
+    await key(tester, LogicalKeyboardKey.keyL);
+    await clickAt(tester, const Offset(200, 120));
+    await draw(tester, [const Offset(200, 120), const Offset(200, 170)]);
+    final moved = {for (final change in lastEdit().change) change.id: change};
+    expect(
+      moved['element 1']?.y,
+      200,
+      reason: 'the arrow end follows its edge',
+    );
+    expect(moved['element 1']?.x, 100);
+  });
+
+  testWidgets(
+    'a text typed inside a rectangle is centred in it and moves with it',
+    (tester) async {
+      await showFocused(tester, [
+        box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
+      ]);
+      await key(tester, LogicalKeyboardKey.keyT);
+      await clickAt(tester, const Offset(150, 130));
+      await tester.enterText(
+        find.byKey(const Key('whiteboard text')),
+        'Lisbon',
+      );
+      await key(tester, LogicalKeyboardKey.escape);
+      final text = stored().singleWhere(
+        (element) => element.kind == BridgeElementKind.text,
+      );
+      expect(text.attach.container, 'element 0');
+      expect(frameOf(text).center.dx, closeTo(200, 0.01));
+      expect(frameOf(text).center.dy, closeTo(150, 0.01));
+
+      await key(tester, LogicalKeyboardKey.keyL);
+      await clickAt(tester, const Offset(150, 110));
+      await draw(tester, [const Offset(150, 110), const Offset(150, 160)]);
+      final moved = {for (final change in lastEdit().change) change.id: change};
+      expect(moved[text.id]!.y - text.y, closeTo(50, 0.01));
     },
   );
 

@@ -1,8 +1,8 @@
 use super::workspace::{lisbon, mutation, on_block, open, query, query_on, views};
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind};
 use crate::api::drawing::{
-    BridgeDrawingEdit, BridgeDrawingStyle, BridgeElement, BridgeElementChange, BridgeElementKind,
-    BridgeInkColor, BridgePen, BridgeShape,
+    BridgeAnchor, BridgeAttach, BridgeDrawingEdit, BridgeDrawingStyle, BridgeElement,
+    BridgeElementChange, BridgeElementKind, BridgeInkColor, BridgePen, BridgeShape,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{
@@ -28,6 +28,7 @@ fn element(kind: BridgeElementKind) -> BridgeElement {
         arrowhead: false,
         corners: Vec::new(),
         text: String::new(),
+        attach: BridgeAttach::default(),
     }
 }
 
@@ -116,6 +117,7 @@ fn a_whiteboard_s_elements_cross_whole_and_come_back_as_drawn() {
                 width: 2,
                 text: Some("Porto".into()),
                 arrowhead: None,
+                attach: BridgeAttach::default(),
             }],
             remove: vec![applied.elements[0].clone()],
             ..Default::default()
@@ -213,4 +215,106 @@ fn a_file_cell_names_attachments_and_reads_their_sizes() {
         [BridgeMedia { size: 7, ..file }],
         "with its size from the attachment"
     );
+}
+
+#[test]
+fn an_arrow_end_and_a_text_keep_their_attachments_until_changed() {
+    let (_folder, workspace) = open("whiteboard");
+    let (_, page, _, intro) = lisbon(&workspace);
+    let added = workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            after: Some(intro),
+            ..mutation(BridgeMutationKind::AddWhiteboardBlock)
+        })
+        .unwrap();
+    let block = added.block.clone().unwrap();
+    let edit = |whiteboard: BridgeDrawingEdit| BridgeMutation {
+        drawing: Some(whiteboard),
+        ..on_block(&page, &block, BridgeMutationKind::EditDrawing)
+    };
+    let rectangle = workspace
+        .apply(edit(BridgeDrawingEdit {
+            add: vec![element(BridgeElementKind::Shape)],
+            ..Default::default()
+        }))
+        .unwrap()
+        .elements[0]
+        .clone();
+    let anchor = |x: f64, y: f64| BridgeAnchor {
+        element: rectangle.clone(),
+        x,
+        y,
+    };
+    let arrow = BridgeElement {
+        shape: BridgeShape::Line,
+        arrowhead: true,
+        attach: BridgeAttach {
+            start: Some(anchor(1.0, 0.0)),
+            ..Default::default()
+        },
+        ..element(BridgeElementKind::Shape)
+    };
+    let text = BridgeElement {
+        text: "Lisbon".into(),
+        attach: BridgeAttach {
+            container: Some(rectangle.clone()),
+            ..Default::default()
+        },
+        ..element(BridgeElementKind::Text)
+    };
+    let applied = workspace
+        .apply(edit(BridgeDrawingEdit {
+            add: vec![arrow.clone(), text],
+            ..Default::default()
+        }))
+        .unwrap();
+    let read = || {
+        workspace
+            .query(BridgeQuery {
+                ..query_on(&page, &block, BridgeQueryKind::Drawing)
+            })
+            .unwrap()
+            .drawing
+            .unwrap()
+    };
+    let board = read();
+    assert_eq!(board.elements[1].attach.start, Some(anchor(1.0, 0.0)));
+    assert_eq!(board.elements[2].attach.container, Some(rectangle.clone()));
+    assert!(
+        workspace
+            .apply(edit(BridgeDrawingEdit {
+                add: vec![BridgeElement {
+                    attach: BridgeAttach {
+                        container: Some(rectangle.clone()),
+                        ..Default::default()
+                    },
+                    ..arrow
+                }],
+                ..Default::default()
+            }))
+            .is_err(),
+        "an arrow is no text, so it cannot hold a container"
+    );
+
+    workspace
+        .apply(edit(BridgeDrawingEdit {
+            change: vec![BridgeElementChange {
+                id: applied.elements[0].clone(),
+                x: 40.0,
+                y: 66.0,
+                w: 150.0,
+                h: 70.0,
+                rotation: 0.0,
+                color: BridgeInkColor::Data1,
+                width: 1,
+                text: None,
+                arrowhead: Some(true),
+                attach: BridgeAttach::default(),
+            }],
+            ..Default::default()
+        }))
+        .unwrap();
+    assert_eq!(read().elements[1].attach, BridgeAttach::default());
+    assert_eq!(read().elements[2].attach.container, Some(rectangle));
 }

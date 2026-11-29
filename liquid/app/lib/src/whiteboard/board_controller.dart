@@ -10,6 +10,7 @@ import '../workspace/follow.dart';
 import '../workspace/page_views.dart';
 import '../workspace/workspace_state.dart';
 import 'board.dart';
+import 'board_attach.dart';
 import 'document_pages.dart';
 
 enum BoardTool { lasso, pen, highlighter, eraser, shape, text }
@@ -133,7 +134,9 @@ class BoardController extends ChangeNotifier {
         if (views.fullBoard.value?.id == view.id) views.fullBoard.value = null;
         return;
       }
-      elements = [for (final element in board.elements) ?_onBoard(element)];
+      elements = settled([
+        for (final element in board.elements) ?_onBoard(element),
+      ]);
       style = board.style;
       loaded = true;
       selected = {
@@ -207,10 +210,12 @@ class BoardController extends ChangeNotifier {
             rotation: element.rotation,
             color: element.color,
             width: element.width,
+            attach: element.attach,
           ),
           id: true,
         ),
     ];
+    elements = settled(elements);
     selected = selected.difference(removed);
     notifyListeners();
     _writing++;
@@ -302,6 +307,7 @@ class BoardController extends ChangeNotifier {
       width: change.width,
       text: change.text,
       arrowhead: change.arrowhead,
+      attach: change.attach,
     );
   }
 
@@ -332,6 +338,7 @@ class BoardController extends ChangeNotifier {
     width: c.width,
     arrowhead: c.arrowhead,
     text: c.text,
+    attach: c.attach,
   );
 
   Future<void> toggleStyle() async {

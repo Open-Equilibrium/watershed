@@ -246,6 +246,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAgentMove dco_decode_box_autoadd_bridge_agent_move(dynamic raw);
 
   @protected
+  BridgeAnchor dco_decode_box_autoadd_bridge_anchor(dynamic raw);
+
+  @protected
   BridgeApproval dco_decode_box_autoadd_bridge_approval(dynamic raw);
 
   @protected
@@ -397,6 +400,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAllows dco_decode_bridge_allows(dynamic raw);
 
   @protected
+  BridgeAnchor dco_decode_bridge_anchor(dynamic raw);
+
+  @protected
   BridgeAnswer dco_decode_bridge_answer(dynamic raw);
 
   @protected
@@ -416,6 +422,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeArrivalKind dco_decode_bridge_arrival_kind(dynamic raw);
+
+  @protected
+  BridgeAttach dco_decode_bridge_attach(dynamic raw);
 
   @protected
   BridgeAttention dco_decode_bridge_attention(dynamic raw);
@@ -1101,6 +1110,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAgentMove? dco_decode_opt_box_autoadd_bridge_agent_move(dynamic raw);
 
   @protected
+  BridgeAnchor? dco_decode_opt_box_autoadd_bridge_anchor(dynamic raw);
+
+  @protected
   BridgeApproval? dco_decode_opt_box_autoadd_bridge_approval(dynamic raw);
 
   @protected
@@ -1422,6 +1434,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeAnchor sse_decode_box_autoadd_bridge_anchor(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeApproval sse_decode_box_autoadd_bridge_approval(
     SseDeserializer deserializer,
   );
@@ -1635,6 +1652,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAllows sse_decode_bridge_allows(SseDeserializer deserializer);
 
   @protected
+  BridgeAnchor sse_decode_bridge_anchor(SseDeserializer deserializer);
+
+  @protected
   BridgeAnswer sse_decode_bridge_answer(SseDeserializer deserializer);
 
   @protected
@@ -1658,6 +1678,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeArrivalKind sse_decode_bridge_arrival_kind(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeAttach sse_decode_bridge_attach(SseDeserializer deserializer);
 
   @protected
   BridgeAttention sse_decode_bridge_attention(SseDeserializer deserializer);
@@ -2473,6 +2496,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeAnchor? sse_decode_opt_box_autoadd_bridge_anchor(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeApproval? sse_decode_opt_box_autoadd_bridge_approval(
     SseDeserializer deserializer,
   );
@@ -2886,6 +2914,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_anchor(
+    BridgeAnchor self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_approval(
     BridgeApproval self,
     SseSerializer serializer,
@@ -3171,6 +3205,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_allows(BridgeAllows self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_anchor(BridgeAnchor self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_answer(BridgeAnswer self, SseSerializer serializer);
 
   @protected
@@ -3199,6 +3236,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeArrivalKind self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_attach(BridgeAttach self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_attention(
@@ -4331,6 +4371,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_agent_move(
     BridgeAgentMove? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_anchor(
+    BridgeAnchor? self,
     SseSerializer serializer,
   );
 

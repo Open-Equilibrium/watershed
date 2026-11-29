@@ -136,8 +136,16 @@ extension _BoardInk on BoardSurfaceState {
       final side = math.max(d.dx.abs(), d.dy.abs());
       end = from + Offset(side * d.dx.sign, side * d.dy.sign);
     }
+    final bound = kind == ShapeKind.arrow
+        ? bindArrow(board.elements, from, end, 12 / board.zoom)
+        : (attach: const BridgeAttach(), from: from, to: end);
     final frame = line
-        ? Rect.fromLTWH(from.dx, from.dy, end.dx - from.dx, end.dy - from.dy)
+        ? Rect.fromLTWH(
+            bound.from.dx,
+            bound.from.dy,
+            bound.to.dx - bound.from.dx,
+            bound.to.dy - bound.from.dy,
+          )
         : Rect.fromPoints(from, end);
     return newElement(
       BridgeElementKind.shape,
@@ -150,6 +158,7 @@ extension _BoardInk on BoardSurfaceState {
         _ => BridgeShape.rectangle,
       },
       arrowhead: kind == ShapeKind.arrow,
+      attach: bound.attach,
     );
   }
 }

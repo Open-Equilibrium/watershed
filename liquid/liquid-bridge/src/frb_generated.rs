@@ -43,7 +43,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 738237342;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -252835610;
 
 // Section: executor
 
@@ -7451,6 +7451,38 @@ fn wire__crate__api__replica__LiquidWorkspace_versions_impl(
         },
     )
 }
+fn wire__crate__api__drawing__bridge_attach_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "bridge_attach_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::drawing::BridgeAttach::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__drawing__bridge_drawing_edit_default_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -8068,6 +8100,20 @@ impl SseDecode for crate::api::role::BridgeAllows {
     }
 }
 
+impl SseDecode for crate::api::drawing::BridgeAnchor {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_element = <String>::sse_decode(deserializer);
+        let mut var_x = <f64>::sse_decode(deserializer);
+        let mut var_y = <f64>::sse_decode(deserializer);
+        return crate::api::drawing::BridgeAnchor {
+            element: var_element,
+            x: var_x,
+            y: var_y,
+        };
+    }
+}
+
 impl SseDecode for crate::api::workspace::BridgeAnswer {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8230,6 +8276,20 @@ impl SseDecode for crate::api::moves::BridgeArrivalKind {
             2 => crate::api::moves::BridgeArrivalKind::Refused,
             3 => crate::api::moves::BridgeArrivalKind::Unknown,
             _ => unreachable!("Invalid variant for BridgeArrivalKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::drawing::BridgeAttach {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_start = <Option<crate::api::drawing::BridgeAnchor>>::sse_decode(deserializer);
+        let mut var_end = <Option<crate::api::drawing::BridgeAnchor>>::sse_decode(deserializer);
+        let mut var_container = <Option<String>>::sse_decode(deserializer);
+        return crate::api::drawing::BridgeAttach {
+            start: var_start,
+            end: var_end,
+            container: var_container,
         };
     }
 }
@@ -8645,6 +8705,7 @@ impl SseDecode for crate::api::drawing::BridgeElement {
         let mut var_arrowhead = <bool>::sse_decode(deserializer);
         let mut var_corners = <Vec<f64>>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_attach = <crate::api::drawing::BridgeAttach>::sse_decode(deserializer);
         return crate::api::drawing::BridgeElement {
             id: var_id,
             kind: var_kind,
@@ -8663,6 +8724,7 @@ impl SseDecode for crate::api::drawing::BridgeElement {
             arrowhead: var_arrowhead,
             corners: var_corners,
             text: var_text,
+            attach: var_attach,
         };
     }
 }
@@ -8680,6 +8742,7 @@ impl SseDecode for crate::api::drawing::BridgeElementChange {
         let mut var_width = <i64>::sse_decode(deserializer);
         let mut var_text = <Option<String>>::sse_decode(deserializer);
         let mut var_arrowhead = <Option<bool>>::sse_decode(deserializer);
+        let mut var_attach = <crate::api::drawing::BridgeAttach>::sse_decode(deserializer);
         return crate::api::drawing::BridgeElementChange {
             id: var_id,
             x: var_x,
@@ -8691,6 +8754,7 @@ impl SseDecode for crate::api::drawing::BridgeElementChange {
             width: var_width,
             text: var_text,
             arrowhead: var_arrowhead,
+            attach: var_attach,
         };
     }
 }
@@ -11889,6 +11953,19 @@ impl SseDecode for Option<crate::api::moves::BridgeAgentMove> {
     }
 }
 
+impl SseDecode for Option<crate::api::drawing::BridgeAnchor> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::drawing::BridgeAnchor>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::events::BridgeApproval> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -13015,21 +13092,24 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        141 => wire__crate__api__drawing__bridge_drawing_edit_default_impl(
+        141 => {
+            wire__crate__api__drawing__bridge_attach_default_impl(port, ptr, rust_vec_len, data_len)
+        }
+        142 => wire__crate__api__drawing__bridge_drawing_edit_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        142 => {
+        143 => {
             wire__crate__api__events__bridge_usage_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        143 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        145 => {
+        144 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        146 => {
             wire__crate__api__hosts__reach_local_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
-        146 => {
+        147 => {
             wire__crate__api__hosts__reach_remote_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -13350,6 +13430,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::role::BridgeAllows>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::drawing::BridgeAnchor {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.element.into_into_dart().into_dart(),
+            self.x.into_into_dart().into_dart(),
+            self.y.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::drawing::BridgeAnchor
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::drawing::BridgeAnchor>
+    for crate::api::drawing::BridgeAnchor
+{
+    fn into_into_dart(self) -> crate::api::drawing::BridgeAnchor {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAnswer {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -13532,6 +13634,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::moves::BridgeArrivalKind>
     for crate::api::moves::BridgeArrivalKind
 {
     fn into_into_dart(self) -> crate::api::moves::BridgeArrivalKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::drawing::BridgeAttach {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.start.into_into_dart().into_dart(),
+            self.end.into_into_dart().into_dart(),
+            self.container.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::drawing::BridgeAttach
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::drawing::BridgeAttach>
+    for crate::api::drawing::BridgeAttach
+{
+    fn into_into_dart(self) -> crate::api::drawing::BridgeAttach {
         self
     }
 }
@@ -14149,6 +14273,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::drawing::BridgeElement {
             self.arrowhead.into_into_dart().into_dart(),
             self.corners.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
+            self.attach.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -14178,6 +14303,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::drawing::BridgeElementChange 
             self.width.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
             self.arrowhead.into_into_dart().into_dart(),
+            self.attach.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -17551,6 +17677,15 @@ impl SseEncode for crate::api::role::BridgeAllows {
     }
 }
 
+impl SseEncode for crate::api::drawing::BridgeAnchor {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.element, serializer);
+        <f64>::sse_encode(self.x, serializer);
+        <f64>::sse_encode(self.y, serializer);
+    }
+}
+
 impl SseEncode for crate::api::workspace::BridgeAnswer {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -17654,6 +17789,15 @@ impl SseEncode for crate::api::moves::BridgeArrivalKind {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::drawing::BridgeAttach {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::drawing::BridgeAnchor>>::sse_encode(self.start, serializer);
+        <Option<crate::api::drawing::BridgeAnchor>>::sse_encode(self.end, serializer);
+        <Option<String>>::sse_encode(self.container, serializer);
     }
 }
 
@@ -18004,6 +18148,7 @@ impl SseEncode for crate::api::drawing::BridgeElement {
         <bool>::sse_encode(self.arrowhead, serializer);
         <Vec<f64>>::sse_encode(self.corners, serializer);
         <String>::sse_encode(self.text, serializer);
+        <crate::api::drawing::BridgeAttach>::sse_encode(self.attach, serializer);
     }
 }
 
@@ -18020,6 +18165,7 @@ impl SseEncode for crate::api::drawing::BridgeElementChange {
         <i64>::sse_encode(self.width, serializer);
         <Option<String>>::sse_encode(self.text, serializer);
         <Option<bool>>::sse_encode(self.arrowhead, serializer);
+        <crate::api::drawing::BridgeAttach>::sse_encode(self.attach, serializer);
     }
 }
 
@@ -20505,6 +20651,16 @@ impl SseEncode for Option<crate::api::moves::BridgeAgentMove> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::moves::BridgeAgentMove>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::drawing::BridgeAnchor> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::drawing::BridgeAnchor>::sse_encode(value, serializer);
         }
     }
 }

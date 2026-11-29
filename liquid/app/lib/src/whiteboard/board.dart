@@ -363,6 +363,7 @@ BridgeElement newElement(
   String text = '',
   double rotation = 0,
   int docPage = 0,
+  BridgeAttach attach = const BridgeAttach(),
 }) => BridgeElement(
   kind: kind,
   x: frame.left,
@@ -380,6 +381,7 @@ BridgeElement newElement(
   arrowhead: arrowhead,
   corners: Float64List.fromList(corners),
   text: text,
+  attach: attach,
 );
 
 BridgeElement copyElement(
@@ -395,6 +397,7 @@ BridgeElement copyElement(
   int? docPage,
   bool? arrowhead,
   String? text,
+  BridgeAttach? attach,
 }) => BridgeElement(
   id: id,
   kind: e.kind,
@@ -413,6 +416,7 @@ BridgeElement copyElement(
   arrowhead: arrowhead ?? e.arrowhead,
   corners: e.corners,
   text: text ?? e.text,
+  attach: attach ?? e.attach,
 );
 
 BridgeElementChange changeOf(
@@ -423,6 +427,7 @@ BridgeElementChange changeOf(
   int? width,
   String? text,
   bool? arrowhead,
+  BridgeAttach? attach,
 }) {
   final box = frame ?? frameOf(element);
   return BridgeElementChange(
@@ -436,5 +441,6 @@ BridgeElementChange changeOf(
     width: width ?? element.width,
     text: text,
     arrowhead: arrowhead,
+    attach: attach ?? element.attach,
   );
 }

@@ -44,6 +44,7 @@ void main() {
         arrowhead: false,
         corners: shape.corners,
         text: '',
+        attach: const BridgeAttach(),
       );
       expect(shapePath(stored, true).getBounds().width, greaterThan(30));
     }

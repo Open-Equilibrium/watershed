@@ -25,6 +25,13 @@ const ARROWHEAD: &str = "arrowhead";
 const CORNERS: &str = "corners";
 const TEXT: &str = "text";
 const DOC_PAGE: &str = "doc-page";
+const ATTACH_START: &str = "attach-start";
+const ATTACH_START_X: &str = "attach-start-x";
+const ATTACH_START_Y: &str = "attach-start-y";
+const ATTACH_END: &str = "attach-end";
+const ATTACH_END_X: &str = "attach-end-x";
+const ATTACH_END_Y: &str = "attach-end-y";
+const ATTACH_CONTAINER: &str = "attach-container";
 
 pub const MAX_ELEMENTS: usize = 10_000;
 pub const MAX_DOC_PAGES: u32 = 2_000;
@@ -34,6 +41,7 @@ pub const MAX_DRAWING_ELEMENTS: usize = 10 * MAX_ELEMENTS;
 pub const MAX_DRAWING_POINTS: usize = 10 * MAX_BOARD_POINTS;
 pub const MAX_ELEMENT_TEXT: usize = 10_000;
 const MAX_COORDINATE: f64 = 1e7;
+const MAX_ANCHOR: f64 = 2.0;
 const POINT: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +131,30 @@ impl PartialEq for Shape {
 
 impl Eq for Shape {}
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Anchor {
+    pub target: ElementId,
+    pub x: f64,
+    pub y: f64,
+}
+
+impl PartialEq for Anchor {
+    fn eq(&self, other: &Self) -> bool {
+        self.target == other.target
+            && self.x.to_bits() == other.x.to_bits()
+            && self.y.to_bits() == other.y.to_bits()
+    }
+}
+
+impl Eq for Anchor {}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attach {
+    pub start: Option<Anchor>,
+    pub end: Option<Anchor>,
+    pub container: Option<ElementId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Content {
     Stroke {
@@ -147,6 +179,7 @@ pub struct Element {
     #[serde(default)]
     pub doc_page: u32,
     pub content: Content,
+    pub attach: Attach,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +190,7 @@ pub struct ElementChange {
     pub width: u8,
     pub text: Option<String>,
     pub arrowhead: Option<bool>,
+    pub attach: Attach,
 }
 
 fn hex<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
@@ -382,6 +416,10 @@ pub(crate) fn edit(
         if changed.arrowhead.is_some() && stored.text(SHAPE) != Some("line") {
             return Err(Error::WrongKind);
         }
+        let line = kind == Some("shape") && stored.text(SHAPE) == Some("line");
+        if !attach_fits(&changed.attach, kind == Some(TEXT), line) {
+            return Err(Error::WrongKind);
+        }
         let obj = stored.obj.clone();
         put_frame(doc, &obj, &changed.frame)?;
         doc.put(&obj, COLOR, color_name(changed.color))?;
@@ -392,6 +430,7 @@ pub(crate) fn edit(
         if let Some(arrowhead) = changed.arrowhead {
             doc.put(&obj, ARROWHEAD, arrowhead)?;
         }
+        put_attach(doc, &obj, &changed.attach)?;
     }
     let mut pages: HashMap<u32, (usize, usize)> = HashMap::new();
     let mut all = (0, 0);
@@ -444,8 +483,29 @@ fn point_count(element: &Element) -> usize {
     }
 }
 
+fn attach_fits(attach: &Attach, text: bool, line: bool) -> bool {
+    attach.start.iter().chain(attach.end.iter()).all(|anchor| {
+        anchor.x.is_finite()
+            && anchor.y.is_finite()
+            && anchor.x.abs() <= MAX_ANCHOR
+            && anchor.y.abs() <= MAX_ANCHOR
+    }) && (line || (attach.start.is_none() && attach.end.is_none()))
+        && (text || attach.container.is_none())
+}
+
 fn check(element: &Element) -> Result<(), Error> {
     if !element.frame.valid() || element.width > 2 {
+        return Err(Error::WrongKind);
+    }
+    let text = matches!(element.content, Content::Text { .. });
+    let line = matches!(
+        element.content,
+        Content::Shape {
+            shape: Shape::Line { .. },
+            ..
+        }
+    );
+    if !attach_fits(&element.attach, text, line) {
         return Err(Error::WrongKind);
     }
     match &element.content {
@@ -483,6 +543,54 @@ fn check(element: &Element) -> Result<(), Error> {
     Ok(())
 }
 
+fn put_attach(doc: &mut AutoCommit, obj: &ObjId, attach: &Attach) -> Result<(), Error> {
+    put_anchor(
+        doc,
+        obj,
+        [ATTACH_START, ATTACH_START_X, ATTACH_START_Y],
+        attach.start.as_ref(),
+    )?;
+    put_anchor(
+        doc,
+        obj,
+        [ATTACH_END, ATTACH_END_X, ATTACH_END_Y],
+        attach.end.as_ref(),
+    )?;
+    match &attach.container {
+        Some(container) => doc.put(obj, ATTACH_CONTAINER, container.as_str())?,
+        None => clear(doc, obj, ATTACH_CONTAINER)?,
+    }
+    Ok(())
+}
+
+fn put_anchor(
+    doc: &mut AutoCommit,
+    obj: &ObjId,
+    [target, x, y]: [&str; 3],
+    anchor: Option<&Anchor>,
+) -> Result<(), Error> {
+    match anchor {
+        Some(anchor) => {
+            doc.put(obj, target, anchor.target.as_str())?;
+            doc.put(obj, x, anchor.x + 0.0)?;
+            doc.put(obj, y, anchor.y + 0.0)?;
+        }
+        None => {
+            for key in [target, x, y] {
+                clear(doc, obj, key)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn clear(doc: &mut AutoCommit, obj: &ObjId, key: &str) -> Result<(), Error> {
+    if doc.get(obj, key)?.is_some() {
+        doc.delete(obj, key)?;
+    }
+    Ok(())
+}
+
 fn put_frame(doc: &mut AutoCommit, obj: &ObjId, frame: &Frame) -> Result<(), Error> {
     for (key, value) in [X, Y, W, H, ROTATION].into_iter().zip(frame.values()) {
         doc.put(obj, key, value + 0.0)?;
@@ -503,6 +611,7 @@ fn write(
     put_frame(doc, &obj, &element.frame)?;
     doc.put(&obj, COLOR, color_name(element.color))?;
     doc.put(&obj, WIDTH, u64::from(element.width))?;
+    put_attach(doc, &obj, &element.attach)?;
     if element.doc_page > 0 {
         doc.put(&obj, DOC_PAGE, u64::from(element.doc_page))?;
     }
@@ -677,6 +786,23 @@ impl Stored {
             width,
             doc_page: self.doc_page(),
             content,
+            attach: self.attach(),
+        })
+    }
+
+    fn attach(&self) -> Attach {
+        Attach {
+            start: self.anchor(ATTACH_START, ATTACH_START_X, ATTACH_START_Y),
+            end: self.anchor(ATTACH_END, ATTACH_END_X, ATTACH_END_Y),
+            container: self.text(ATTACH_CONTAINER).map(ElementId::stored),
+        }
+    }
+
+    fn anchor(&self, target: &str, x: &str, y: &str) -> Option<Anchor> {
+        Some(Anchor {
+            target: ElementId::stored(self.text(target)?),
+            x: self.number(x)?,
+            y: self.number(y)?,
         })
     }
 

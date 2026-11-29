@@ -1,5 +1,6 @@
 use liquid_core::{
-    Content, Drawing, DrawingStyle, Element, ElementChange, ElementId, Frame, InkColor, Pen, Shape,
+    Anchor, Attach, Content, Drawing, DrawingStyle, Element, ElementChange, ElementId, Frame,
+    InkColor, Pen, Shape,
 };
 
 use super::workspace::id;
@@ -62,6 +63,20 @@ pub enum BridgeInkColor {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct BridgeAnchor {
+    pub element: String,
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct BridgeAttach {
+    pub start: Option<BridgeAnchor>,
+    pub end: Option<BridgeAnchor>,
+    pub container: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeElement {
     pub id: Option<String>,
     pub kind: BridgeElementKind,
@@ -80,6 +95,7 @@ pub struct BridgeElement {
     pub arrowhead: bool,
     pub corners: Vec<f64>,
     pub text: String,
+    pub attach: BridgeAttach,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -94,6 +110,7 @@ pub struct BridgeElementChange {
     pub width: i64,
     pub text: Option<String>,
     pub arrowhead: Option<bool>,
+    pub attach: BridgeAttach,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -139,6 +156,46 @@ fn width(width: i64) -> Result<u8, String> {
     u8::try_from(width).map_err(|_| "a width is 0, 1 or 2".to_string())
 }
 
+impl BridgeAnchor {
+    fn of(anchor: Anchor) -> Self {
+        Self {
+            element: anchor.target.to_string(),
+            x: anchor.x,
+            y: anchor.y,
+        }
+    }
+
+    fn to_core(&self) -> Result<Anchor, String> {
+        Ok(Anchor {
+            target: id(&Some(self.element.clone()), ElementId::parse, "element")?,
+            x: self.x,
+            y: self.y,
+        })
+    }
+}
+
+impl BridgeAttach {
+    fn of(attach: Attach) -> Self {
+        Self {
+            start: attach.start.map(BridgeAnchor::of),
+            end: attach.end.map(BridgeAnchor::of),
+            container: attach.container.map(|container| container.to_string()),
+        }
+    }
+
+    fn to_core(&self) -> Result<Attach, String> {
+        Ok(Attach {
+            start: self.start.as_ref().map(BridgeAnchor::to_core).transpose()?,
+            end: self.end.as_ref().map(BridgeAnchor::to_core).transpose()?,
+            container: self
+                .container
+                .as_ref()
+                .map(|container| id(&Some(container.clone()), ElementId::parse, "element"))
+                .transpose()?,
+        })
+    }
+}
+
 impl BridgeElement {
     fn of(id: ElementId, element: Element) -> Self {
         let mut read = Self {
@@ -168,6 +225,7 @@ impl BridgeElement {
             arrowhead: false,
             corners: Vec::new(),
             text: String::new(),
+            attach: BridgeAttach::of(element.attach),
         };
         match element.content {
             Content::Stroke { pen, points } => {
@@ -246,6 +304,7 @@ impl BridgeElement {
             doc_page: u32::try_from(self.doc_page)
                 .map_err(|_| "a document page is from 0".to_string())?,
             content,
+            attach: self.attach.to_core()?,
         })
     }
 }
@@ -276,6 +335,7 @@ impl BridgeDrawingEdit {
                     width: width(changed.width)?,
                     text: changed.text.clone(),
                     arrowhead: changed.arrowhead,
+                    attach: changed.attach.to_core()?,
                 })
             })
             .collect::<Result<_, String>>()?;
