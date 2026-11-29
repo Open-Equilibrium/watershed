@@ -19,7 +19,7 @@
   </div>
   <section>
     <h1>Liquid Workspace: Markdown import and export</h1>
-    <p class="sub">Mockups for the M3a slice in <a href="../../../PLAN.md#m3a--local-workspace-foundation">PLAN.md</a>. Approved by the maintainer on 2026-11-29; import's scope is ADR-0328, and building it waits for the Section editor, <a href="../../decisions/open-decisions.html#d-116">D-116</a>. The Markdown rules for Section boundaries and headings are the approved ones in the <a href="liquid-workspace-text-sections.html">Sections mockups</a>, marks follow the <a href="liquid-text-formatting.html">formatting mockup</a>, and the shell is the one in the <a href="liquid-workspace-settings.html">Workspace settings mockups</a>.</p>
+    <p class="sub">Mockups for the M3a slice in <a href="../../../PLAN.md#m3a--local-workspace-foundation">PLAN.md</a>. Approved by the maintainer on 2026-11-29; import's scope is ADR-0328, and building it waits for the Section editor (ADR-0329). The Markdown rules for Section boundaries and headings are the approved ones in the <a href="liquid-workspace-text-sections.html">Sections mockups</a>, marks follow the <a href="liquid-text-formatting.html">formatting mockup</a>, and the shell is the one in the <a href="liquid-workspace-settings.html">Workspace settings mockups</a>.</p>
   </section>
   <section>
     <h3 class="sec">1 · Import from an area's +</h3>
@@ -59,14 +59,14 @@
     <h3 class="sec">Decisions</h3>
     <h4 class="qh">Approved by the maintainer (2026-11-29)</h4>
     <ol class="qs">
-      <li><b>The area's +.</b> New Page, Add Source… and Import Markdown…, without dividers; Add Source… takes a file or a folder in one picker. macOS's open panel allows both; Windows' and Linux' pickers choose either files or folders, so their way is <a href="../../decisions/open-decisions.html#d-121">D-121</a>; macOS uses Liquid's own call to its open panel, as it has its own clipboard reader.</li>
+      <li><b>The area's +.</b> New Page, Add Source… and Import Markdown…, without dividers; Add Source… takes a file or a folder in one picker. macOS's open panel allows both; Windows' and Linux' pickers choose either files or folders, so their clients add a "Select folder" button (ADR-0330); macOS uses Liquid's own call to its open panel, as it has its own clipboard reader.</li>
       <li><b>Export.</b> Export as Markdown… in a Page's ··· menu and the PowerBar; Include subpages, off by default, writes a folder as Notion does; the title is written as a leading <code># heading</code>; Blocks without Markdown are left out, and the dialog names them before saving.</li>
       <li><b>A new Page per file.</b> Import never writes into an open Page; pasting Markdown does that already.</li>
       <li><b>Title.</b> A leading <code># heading</code> becomes the title, else the file name.</li>
       <li><b>One History entry.</b> The import goes through the mutation pipeline as one Action, which ⌘Z and Revert undo; the toast only confirms it.</li>
       <li><b>Nothing lost.</b> Markdown without a counterpart stays in the Page as its text.</li>
     </ol>
-    <p class="sub">Folders, tables, images and the parser are ADR-0328; the picker on Windows and Linux is open in <a href="../../decisions/open-decisions.html#d-121">D-121</a>.</p>
+    <p class="sub">Folders, tables, images and the parser are ADR-0328; the picker is ADR-0330.</p>
   </section>
 </div>
 <script>
