@@ -157,8 +157,14 @@ fn stored<T: serde::de::DeserializeOwned>(json: Option<&str>) -> Option<T> {
 pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSetup {
     let gone = |checked: Result<(), Error>| checked == Err(Error::NotFound);
     let field = |field: &FieldId| crate::database::field_kind(doc, table, field).map(|_| ());
+    let group = setup.group.clone().filter(|group| !gone(field(group)));
     TabSetup {
-        group: setup.group.clone().filter(|group| !gone(field(group))),
+        folded: if group.is_some() {
+            setup.folded.clone()
+        } else {
+            Vec::new()
+        },
+        group,
         date: setup.date.clone().filter(|date| !gone(field(date))),
         sort: setup
             .sort

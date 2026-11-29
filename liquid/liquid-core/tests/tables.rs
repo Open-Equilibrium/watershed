@@ -313,6 +313,7 @@ fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields(
     let (budget, review) = (home.budget.clone(), home.review.clone());
     let amount = home.field("Amount", FieldKind::Number);
     let category = home.field("Category", FieldKind::Select);
+    let home_option = option(&mut home.workspace, &home.table, &category, "Home");
     let by_amount = TabSetup {
         name: "By amount".into(),
         sort: Some(Sort {
@@ -328,6 +329,7 @@ fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields(
     let by_category = TabSetup {
         name: "By category".into(),
         group: Some(category),
+        folded: vec![Cell::Select(home_option)],
         ..TabSetup::of(Layout::Board)
     };
     let setups = vec![by_amount.clone(), by_category.clone()];
