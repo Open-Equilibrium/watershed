@@ -5,7 +5,6 @@
 .toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:14px;align-items:center;padding:8px 10px 8px 14px;border-radius:8px;background:var(--ws-text);color:var(--ws-canvas);font-size:13px;box-shadow:var(--ws-shadow);white-space:nowrap;z-index:3}
 .toast .u{color:var(--ws-canvas);opacity:.75}
 .secb{border-top:1px solid var(--ws-border);margin:4px 0}
-.kept{font-family:var(--ws-font-mono);font-size:13px;color:var(--ws-text-muted);background:var(--ws-subtle);border-radius:6px;padding:6px 10px;white-space:pre}
 .codeb{font-family:var(--ws-font-mono);font-size:13px;background:var(--ws-subtle);border-radius:8px;padding:10px 12px;white-space:pre}
 .dlg{padding:18px 20px;display:flex;flex-direction:column;gap:14px;font-size:14px;flex:1}
 .chk{display:flex;gap:10px;align-items:center}
@@ -20,21 +19,21 @@
   </div>
   <section>
     <h1>Liquid Workspace: Markdown import and export</h1>
-    <p class="sub"><b>Proposal, not approved.</b> Mockups for the M3a slice in <a href="../../../PLAN.md#m3a--local-workspace-foundation">PLAN.md</a>. Its open choices are <a href="../../decisions/open-decisions.html#d-120">D-120</a>; building waits for them and for the Section editor, <a href="../../decisions/open-decisions.html#d-116">D-116</a>. The Markdown rules for Section boundaries and headings are the approved ones in the <a href="liquid-workspace-text-sections.html">Sections mockups</a>, marks follow the <a href="liquid-text-formatting.html">formatting mockup</a>, and the shell is the one in the <a href="liquid-workspace-settings.html">Workspace settings mockups</a>.</p>
+    <p class="sub">Mockups for the M3a slice in <a href="../../../PLAN.md#m3a--local-workspace-foundation">PLAN.md</a>. The area's + menu and export were approved by the maintainer on 2026-11-29; import is still a proposal, with its open choices in <a href="../../decisions/open-decisions.html#d-120">D-120</a>. Building import waits for them and for the Section editor, <a href="../../decisions/open-decisions.html#d-116">D-116</a>. The Markdown rules for Section boundaries and headings are the approved ones in the <a href="liquid-workspace-text-sections.html">Sections mockups</a>, marks follow the <a href="liquid-text-formatting.html">formatting mockup</a>, and the shell is the one in the <a href="liquid-workspace-settings.html">Workspace settings mockups</a>.</p>
   </section>
   <section>
     <h3 class="sec">1 · Import from an area's +</h3>
-    <p class="sub">An area's + adds <b>Import Markdown…</b> under its Sources, and the PowerBar's <code>&gt;</code> lists it too. Each chosen <code>.md</code> file becomes a new Page in that area, as Notion's Import does; the file itself is only read and never linked or changed.</p>
+    <p class="sub">An area's + lists <b>New Page</b>, <b>Add Source…</b> and <b>Import Markdown…</b> without dividers (approved). Add Source… opens one picker for a file or a folder and tells which was chosen, replacing Source: File… and Source: Folder…. The PowerBar's <code>&gt;</code> lists Import Markdown… too. Each chosen <code>.md</code> file becomes a new Page in that area, as Notion's Import does; the file itself is only read and never linked or changed.</p>
     <div class="stage"><div class="scaler"><div class="win" id="w-imp" data-w="1240"></div></div></div>
   </section>
   <section>
     <h3 class="sec">2 · The imported Page</h3>
-    <p class="sub">A leading <code># heading</code> becomes the Page's title, else the file name does. The import is one History entry, so ⌘Z or Revert removes the Page again. Markdown without a Liquid counterpart stays as its Markdown text in a Paragraph, so nothing is lost silently; the toast counts those parts.</p>
+    <p class="sub">A leading <code># heading</code> becomes the Page's title, else the file name does. The import is one History entry, so ⌘Z or Revert removes the Page again. Markdown without a Liquid counterpart stays in the Page as its Markdown text, so nothing is lost.</p>
     <div class="stage"><div class="scaler"><div class="win" id="w-page" data-w="1240"></div></div></div>
   </section>
   <section>
     <h3 class="sec">3 · Export a Page</h3>
-    <p class="sub">The Page's ··· menu and the PowerBar offer <b>Export as Markdown…</b>; the dialog names any Block without Markdown before the system's save panel opens, as Notion's export dialog states its options first. The title is written as a leading <code># heading</code>, so a round trip keeps it.</p>
+    <p class="sub">Approved. The Page's ··· menu and the PowerBar offer <b>Export as Markdown…</b>; the dialog names any Block without Markdown before the system's save panel opens, as Notion's export dialog states its options first. The title is written as a leading <code># heading</code>, so a round trip keeps it.</p>
     <div class="stage"><div class="scaler"><div class="win" id="w-exp" data-w="1240"></div></div></div>
   </section>
   <section>
@@ -50,20 +49,24 @@
       <tr><td><code>$$ … $$</code>, inline <code>$…$</code></td><td>Math Block, inline math</td><td>The same</td></tr>
       <tr><td>Table</td><td>D-120 question 2</td><td>Markdown table</td></tr>
       <tr><td>Image, HTML, footnote, front matter</td><td>Its Markdown text, kept in a Paragraph (D-120 question 2)</td><td>That text unchanged</td></tr>
-      <tr><td>—</td><td>Media, Whiteboard, Chart, Calculation Block</td><td>D-120 question 3</td></tr>
+      <tr><td>—</td><td>Media, Whiteboard, Chart, Calculation Block</td><td>Left out; the export dialog names them</td></tr>
     </table></div>
   </section>
   <section>
     <h3 class="sec">Decisions</h3>
-    <h4 class="qh">Proposed with these mockups, awaiting approval</h4>
+    <h4 class="qh">Approved by the maintainer (2026-11-29)</h4>
     <ol class="qs">
-      <li><b>Entry points.</b> Import Markdown… in an area's + and the PowerBar; Export as Markdown… in a Page's ··· menu and the PowerBar, with Include subpages, off by default, writing a folder as Notion does.</li>
-      <li><b>A new Page per file.</b> Import never writes into an open Page; pasting Markdown does that already.</li>
-      <li><b>Title.</b> A leading <code># heading</code> becomes the title, else the file name; export writes the title back as that heading.</li>
-      <li><b>One History entry.</b> The import goes through the mutation pipeline as one Action, which ⌘Z and Revert undo.</li>
-      <li><b>Nothing lost silently.</b> Markdown without a counterpart stays as text, and the toast or export dialog names what did not convert.</li>
+      <li><b>The area's +.</b> New Page, Add Source… and Import Markdown…, without dividers; Add Source… takes a file or a folder in one picker. macOS's open panel allows both; Windows' and Linux' pickers choose either files or folders, so their clients need a way when they come.</li>
+      <li><b>Export.</b> Export as Markdown… in a Page's ··· menu and the PowerBar; Include subpages, off by default, writes a folder as Notion does; the title is written as a leading <code># heading</code>; Blocks without Markdown are left out, and the dialog names them before saving.</li>
     </ol>
-    <p class="sub">Folder import, tables and images, Blocks without Markdown and the parser are open in <a href="../../decisions/open-decisions.html#d-120">D-120</a>.</p>
+    <h4 class="qh">Proposed for import, awaiting approval</h4>
+    <ol class="qs">
+      <li><b>A new Page per file.</b> Import never writes into an open Page; pasting Markdown does that already.</li>
+      <li><b>Title.</b> A leading <code># heading</code> becomes the title, else the file name.</li>
+      <li><b>One History entry.</b> The import goes through the mutation pipeline as one Action, which ⌘Z and Revert undo; the toast only confirms it.</li>
+      <li><b>Nothing lost.</b> Markdown without a counterpart stays in the Page as its text.</li>
+    </ol>
+    <p class="sub">Folder import, tables and images, and the parser are open in <a href="../../decisions/open-decisions.html#d-120">D-120</a>.</p>
   </section>
 </div>
 <script>
@@ -107,7 +110,7 @@ function frame(id,o){document.getElementById(id).innerHTML=`<div class="tbar"><d
 <div class="body" style="--h:${o.h}px">${side(o.side||{})}<div class="main">${o.head||''}${o.main}</div>${o.over||''}</div>`}
 
 const budget=`<div class="pg"><div class="col"><div class="ttl"><span class="tic">💰</span>Household budget</div><div class="prose"><p>October is almost done.</p></div></div></div>`;
-const plusMenu=`<div class="pop" style="left:200px;top:96px;width:230px"><div class="it">${I.page}New Page</div><hr><div class="it">${I.file}Source: File…</div><div class="it">${I.dir}Source: Folder…</div><hr><div class="it on">${I.imp}Import Markdown…</div></div>`;
+const plusMenu=`<div class="pop" style="left:200px;top:96px;width:230px"><div class="it">${I.page}New Page</div><div class="it">${I.file}Add Source…</div><div class="it on">${I.imp}Import Markdown…</div></div>`;
 frame('w-imp',{h:420,side:{plus:true,menu:plusMenu},head:head('Private <span>›</span> <b>💰 Household budget</b>'),main:budget});
 
 const notes=`<div class="pg"><div class="col"><div class="ttl"><span class="tic">📝</span>Meeting notes</div><div class="prose">
@@ -116,13 +119,13 @@ const notes=`<div class="pg"><div class="col"><div class="ttl"><span class="tic"
 <div class="secb"></div>
 <h2>Setup</h2><div class="codeb">pnpm install
 meta host add</div>
-<p style="margin-top:8px">Kept as Markdown text:</p><div class="kept">&lt;details&gt;Older notes&lt;/details&gt;</div>
+<p style="margin-top:8px">&lt;details&gt;Older notes&lt;/details&gt;</p>
 </div></div></div>`;
-frame('w-page',{h:560,side:{sel:'new',newp:'Meeting notes'},head:head('Private <span>›</span> <b>📝 Meeting notes</b>'),main:notes,over:'<span class="toast">Imported meeting-notes.md · 1 part kept as text<span class="u">Undo ⌘Z</span></span>'});
+frame('w-page',{h:560,side:{sel:'new',newp:'Meeting notes'},head:head('Private <span>›</span> <b>📝 Meeting notes</b>'),main:notes,over:'<span class="toast">Imported meeting-notes.md<span class="u">Undo ⌘Z</span></span>'});
 
 const expDlg=`<div class="dlg"><div>Exports “Trip to Lisbon” as one <code>.md</code> file.</div>
 <label class="chk"><span class="cb"></span>Include subpages, each as its own file in a folder</label>
-<div class="left"><div class="cap">Without Markdown, left out (D-120 question 3):</div><div class="it">${I.wb}Whiteboard “Old town route”</div><div class="it">${I.chart}Chart “Spending per day”</div></div>
+<div class="left"><div class="cap">Without Markdown, left out:</div><div class="it">${I.wb}Whiteboard “Old town route”</div><div class="it">${I.chart}Chart “Spending per day”</div></div>
 <div class="acts"><span class="btn">Cancel</span><span class="btn pri">${I.exp}Export…</span></div></div>`;
 const trip=`<div class="pg"><div class="col"><div class="ttl"><span class="tic">🧳</span>Trip to Lisbon</div><div class="prose"><p>Five days in Lisbon, one in Porto.</p></div></div></div>`;
 frame('w-exp',{h:460,side:{sel:'trip'},head:head('Private <span>›</span> <b>🧳 Trip to Lisbon</b>'),main:trip,over:modal('Export as Markdown',expDlg,{w:520,h:300})});
