@@ -355,7 +355,11 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
           children: [
             if (view.boundary && index > 0) const SectionDivider(),
             switch (view.kind) {
-              BridgeBlockKind.database => TableBlock(views: _views, view: view),
+              BridgeBlockKind.database => TableBlock(
+                key: ValueKey(view.block),
+                views: _views,
+                view: view,
+              ),
               BridgeBlockKind.code => CodeBlock(
                 views: _views,
                 view: view,

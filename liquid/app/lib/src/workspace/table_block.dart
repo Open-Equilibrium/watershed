@@ -27,6 +27,7 @@ import 'stored_name.dart';
 import 'table_cells.dart';
 import 'table_query.dart';
 import 'table_groups.dart';
+import 'table_pickers.dart';
 import 'table_selection.dart';
 import 'table_tabs.dart';
 import 'roles.dart' show ProtectedMark;

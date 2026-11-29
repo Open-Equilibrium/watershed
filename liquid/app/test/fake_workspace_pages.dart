@@ -59,6 +59,15 @@ extension _FakePages on FakeWorkspace {
         page[at] = _withView(page[at], boundary: mutation.boundary);
         _viewsChanged(mutation.page);
         return _done();
+      case BridgeMutationKind.setViewTable:
+        final page = views[mutation.page]!;
+        final at = page.indexWhere((view) => view.id == mutation.view);
+        if (at < 0 || !tables.any((table) => table.id == mutation.block)) {
+          throw 'not found';
+        }
+        page[at] = _withView(page[at], block: mutation.block);
+        _viewsChanged(mutation.page);
+        return _done();
       case BridgeMutationKind.setTile || BridgeMutationKind.setInnerTile:
         final page = views[mutation.page]!;
         final at = page.indexWhere((view) => view.id == mutation.view);
@@ -116,12 +125,13 @@ extension _FakePages on FakeWorkspace {
     String? title,
     bool? boundary,
     BridgeBlockKind? kind,
+    String? block,
     List<BridgeTab>? tabs,
     (BridgeTile?,)? tile,
     (BridgeTile?,)? inner,
   }) => BridgeView(
     id: view.id,
-    block: view.block,
+    block: block ?? view.block,
     title: title ?? view.title,
     boundary: boundary ?? view.boundary,
     kind: kind ?? view.kind,

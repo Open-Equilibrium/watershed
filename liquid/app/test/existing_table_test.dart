@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -157,5 +159,44 @@ void main() {
       kit.fake.applied.map((mutation) => mutation.kind),
       isNot(contains(BridgeMutationKind.addDatabaseBlock)),
     );
+  });
+  testWidgets('Change source… in a View\'s actions points it at another Table, '
+      'marking the current one', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = kit.fake.tables.single.id;
+    await addTable(tester, 'Trips');
+    final trips = kit.fake.tables.last.id;
+    await tap(tester, find.byKey(const Key('View actions')));
+    await tap(tester, find.text('Change source…'));
+    expect(picker, findsOneWidget);
+    expect(find.byKey(const Key('new table')), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(Key('table $table')),
+        matching: find.byIcon(LucideIcons.check),
+      ),
+      findsOneWidget,
+    );
+    await tap(tester, find.byKey(Key('table $trips')));
+    final changed = kit.applied(BridgeMutationKind.setViewTable).single;
+    expect((changed.page, changed.block), (kit.page, trips));
+    expect(
+      kit.fake.views[kit.page]!.where((view) => view.block == trips),
+      hasLength(1),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Table: Trips'), findsOneWidget);
+  });
+
+  testWidgets('choosing the current Table in Change source… changes nothing', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = kit.fake.tables.single.id;
+    await tap(tester, find.byKey(const Key('View actions')));
+    await tap(tester, find.text('Change source…'));
+    await tap(tester, find.byKey(Key('table $table')));
+    expect(picker, findsNothing);
+    expect(kit.applied(BridgeMutationKind.setViewTable), isEmpty);
   });
 }

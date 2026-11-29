@@ -74,6 +74,21 @@ extension _TableBlockTitle on _TableBlockState {
     );
   }
 
+  Future<void> _changeSource() async {
+    final table = await pickSourceTable(context, _state, _block);
+    if (table == null || !mounted || table.id == _block) return;
+    unawaited(
+      _write(
+        mutation(
+          BridgeMutationKind.setViewTable,
+          page: _page,
+          view: widget.view.id,
+          block: table.id,
+        ),
+      ),
+    );
+  }
+
   Future<void> _copy() async {
     final name = _database?.name ?? widget.view.title;
     final text = name.isEmpty ? untitled : name;
@@ -218,6 +233,11 @@ extension _TableBlockTitle on _TableBlockState {
               items: [
                 (LucideIcons.copy, 'Duplicate', _duplicate),
                 (LucideIcons.clipboardCopy, 'Copy', () => unawaited(_copy())),
+                (
+                  LucideIcons.arrowLeftRight,
+                  'Change source…',
+                  () => unawaited(_changeSource()),
+                ),
                 (LucideIcons.trash, 'Delete View', _deleteView),
               ],
             ),
