@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use automerge::marks::Mark;
 use automerge::transaction::Transactable;
 use automerge::{
     AutoCommit, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue, Value,
@@ -64,8 +65,18 @@ pub(crate) fn apply(doc: &mut AutoCommit, patches: Vec<Patch>) -> Result<(), Err
                     }
                 }
             }
-            PatchAction::SpliceText { index, value, .. } => {
-                doc.splice_text(&obj, index, 0, &value.make_string())?;
+            PatchAction::SpliceText {
+                index,
+                value,
+                marks,
+            } => {
+                let text = value.make_string();
+                doc.splice_text(&obj, index, 0, &text)?;
+                let end = index + text.encode_utf16().count();
+                if end > index && doc.object_type(&obj)? == ObjType::Text {
+                    let found = crate::section::found(marks.as_ref());
+                    crate::section::exact(doc, &obj, (index, end), &found)?;
+                }
             }
             PatchAction::DeleteMap { key } => doc.delete(&obj, key)?,
             PatchAction::DeleteSeq { index, length } => {
@@ -78,7 +89,22 @@ pub(crate) fn apply(doc: &mut AutoCommit, patches: Vec<Patch>) -> Result<(), Err
                 }
             }
             PatchAction::Increment { prop, value } => doc.increment(&obj, prop, value)?,
-            PatchAction::Conflict { .. } | PatchAction::Mark { .. } => {}
+            PatchAction::Mark { marks } => {
+                for mark in marks {
+                    let name = mark.name().to_owned();
+                    let expand = crate::section::expand(&name);
+                    match mark.value() {
+                        ScalarValue::Null => {
+                            doc.unmark(&obj, &name, mark.start, mark.end, expand)?;
+                        }
+                        value => {
+                            let made = Mark::new(name, value.clone(), mark.start, mark.end);
+                            doc.mark(&obj, made, expand)?;
+                        }
+                    }
+                }
+            }
+            PatchAction::Conflict { .. } => {}
         }
     }
     Ok(())
@@ -136,10 +162,7 @@ fn copy(
                 }
             }
         }
-        ObjType::Text => {
-            let text = source.text(from)?;
-            target.splice_text(to, 0, 0, &text)?;
-        }
+        ObjType::Text => crate::section::copy_between(source, from, target, to)?,
     }
     Ok(())
 }

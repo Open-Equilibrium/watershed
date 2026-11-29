@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use automerge::AutoCommit;
 
-use crate::model::{self, BLOCK, BLOCKS, BOUNDARY, INNER, KIND, TABLE, TILE, TITLE, VIEWS};
+use crate::model::{self, BLOCK, BLOCKS, KIND, TABLE, TILE, TITLE, VIEWS};
 use crate::{BlockId, BlockKind, Error, Place, Tab, Tile, View, ViewId};
 
 struct Placed {
@@ -44,11 +44,9 @@ impl Order {
                         id: ViewId::stored(&entry.id),
                         block: BlockId::stored(block),
                         title: entry.get(TITLE).unwrap_or_default().to_string(),
-                        boundary: entry.get(BOUNDARY) == Some("true"),
                         kind,
                         tabs,
                         tile: stored(entry.get(TILE)),
-                        inner: stored(entry.get(INNER)),
                     },
                 })
             })
@@ -60,15 +58,6 @@ impl Order {
         crate::sort_key::at(
             &self.placed,
             after.map_or(Place::First, Place::After),
-            |placed| &placed.view.id,
-            |placed| Some(&placed.sort),
-        )
-    }
-
-    pub(crate) fn key_before(&self, before: &ViewId) -> Result<String, Error> {
-        crate::sort_key::before(
-            &self.placed,
-            before,
             |placed| &placed.view.id,
             |placed| Some(&placed.sort),
         )
@@ -102,23 +91,21 @@ impl Order {
         index.checked_sub(1).map(|above| &self.placed[above].view)
     }
 
-    pub(crate) fn set_boundary(&mut self, view: &ViewId, boundary: bool) {
-        if let Some(index) = self.position(view) {
-            self.placed[index].view.boundary = boundary;
-        }
-    }
-
     pub(crate) fn set_title(&mut self, view: &ViewId, title: &str) {
         if let Some(index) = self.position(view) {
             self.placed[index].view.title = title.to_string();
         }
     }
 
-    pub(crate) fn set_tiles(&mut self, view: &ViewId, tile: Option<Tile>, inner: Option<Tile>) {
+    pub(crate) fn set_tile(&mut self, view: &ViewId, tile: Option<Tile>) {
         if let Some(index) = self.position(view) {
             self.placed[index].view.tile = tile;
-            self.placed[index].view.inner = inner;
         }
+    }
+
+    pub(crate) fn below(&self, view: &ViewId) -> Option<&View> {
+        let index = self.position(view)?;
+        self.placed.get(index + 1).map(|below| &below.view)
     }
 
     pub(crate) fn run(&self, first: &ViewId, last: &ViewId) -> Option<Vec<View>> {
@@ -145,45 +132,12 @@ impl Order {
         }
     }
 
-    pub(crate) fn leads(&self) -> Vec<bool> {
-        let mut above: Option<&View> = None;
-        self.placed
-            .iter()
-            .map(|placed| {
-                let view = &placed.view;
-                let lead = view.kind == BlockKind::Text
-                    && (view.boundary || above.is_none_or(|above| above.kind != BlockKind::Text));
-                above = Some(view);
-                lead
-            })
-            .collect()
-    }
-
-    pub(crate) fn sections(&self) -> Sections {
-        let mut members = HashMap::new();
-        let mut tiles = HashMap::new();
-        let mut lead = 0;
-        for (placed, starts) in self.placed.iter().zip(self.leads()) {
-            let id = hashed(&placed.view.id);
-            if starts {
-                lead = id;
-                tiles.insert(id, placed.view.tile);
-            }
-            if placed.view.kind == BlockKind::Text {
-                members.insert(id, lead);
-            }
-        }
-        Sections { members, tiles }
-    }
-
     pub(crate) fn placed_views(&self) -> impl Iterator<Item = &View> {
         self.placed.iter().map(|placed| &placed.view)
     }
 
     pub(crate) fn arranged(&self) -> bool {
-        self.placed
-            .iter()
-            .any(|placed| placed.view.tile.is_some() || placed.view.inner.is_some())
+        self.placed.iter().any(|placed| placed.view.tile.is_some())
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -204,25 +158,6 @@ impl Order {
             .iter()
             .position(|placed| &placed.view.id == view)
     }
-}
-
-pub(crate) struct Sections {
-    members: HashMap<u64, u64>,
-    tiles: HashMap<u64, Option<Tile>>,
-}
-
-impl Sections {
-    pub(crate) fn tile_of(&self, member: &ViewId) -> Option<Option<Tile>> {
-        let lead = self.members.get(&hashed(member))?;
-        self.tiles.get(lead).copied()
-    }
-}
-
-pub(crate) fn hashed(view: &ViewId) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    view.hash(&mut hasher);
-    hasher.finish()
 }
 
 fn stored<T: serde::de::DeserializeOwned>(json: Option<&str>) -> Option<T> {
@@ -259,15 +194,13 @@ mod tests {
     fn an_unknown_kind_keeps_its_view_and_an_unusable_key_orders_as_no_key() {
         let over = format!("a0{}", "z".repeat(crate::sort_key::MAX_KEY));
         let mut order = ordered(&[
-            ("b1", "text", "a0"),
+            ("b1", "section", "a0"),
             ("b2", "app", "a1"),
-            ("b3", "text", &over),
+            ("b3", "section", &over),
         ]);
         assert_eq!(blocks(&order), ["b3", "b1", "b2"]);
-        assert_eq!(order.placed[1].view.kind, crate::BlockKind::Text);
+        assert_eq!(order.placed[1].view.kind, crate::BlockKind::Section);
         assert_eq!(order.placed[2].view.kind, crate::BlockKind::Unknown);
-        let first = order.placed[0].view.id.clone();
-        assert_eq!(order.key_before(&first), Err(crate::Error::TooLong));
         let mut added = order.placed[1].view.clone();
         added.block = crate::BlockId::stored("b4");
         order.insert("a0V".to_owned(), added);

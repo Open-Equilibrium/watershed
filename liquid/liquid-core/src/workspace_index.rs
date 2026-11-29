@@ -76,7 +76,7 @@ impl<S: Store> Workspace<S> {
             .filter(|view| {
                 matches!(
                     view.kind,
-                    BlockKind::Text | BlockKind::Code | BlockKind::Math
+                    BlockKind::Section | BlockKind::Code | BlockKind::Math
                 )
             })
             .map(|view| view.block)
@@ -88,8 +88,12 @@ impl<S: Store> Workspace<S> {
     }
 
     fn text_entry(&mut self, page: &PageId, block: &BlockId) -> Result<IndexWrite, Error> {
-        let text = match self.text(page, block)? {
-            Some(text) => Some(text),
+        let lines = |paragraphs: Vec<crate::Paragraph>| {
+            let lines: Vec<String> = paragraphs.iter().map(crate::Paragraph::text).collect();
+            lines.join("\n")
+        };
+        let text = match self.section(page, block)? {
+            Some(paragraphs) => Some(lines(paragraphs)),
             None => match self.code(page, block)? {
                 Some(code) => Some(code.text),
                 None => self.math(page, block)?,
@@ -106,8 +110,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn leaving(&mut self, mutation: &Mutation) -> Option<(PageId, BlockId)> {
-        let (Mutation::RemoveView { page, view } | Mutation::JoinTextBlock { page, view }) =
-            mutation
+        let (Mutation::RemoveView { page, view } | Mutation::JoinSection { page, view }) = mutation
         else {
             return None;
         };
@@ -137,7 +140,11 @@ impl<S: Store> Workspace<S> {
                 writes.push(crate::source::source_entry(source, None));
             }
             (
-                Mutation::AddTextBlock { page, .. } | Mutation::SplitTextBlock { page, .. },
+                Mutation::AddSection { page, .. }
+                | Mutation::BreakSection { page, .. }
+                | Mutation::TurnIntoCode { page, .. }
+                | Mutation::TurnIntoMath { page, .. }
+                | Mutation::TurnIntoText { page, .. },
                 Some(Created::Block { block, .. }),
             ) => blocks.push((page.clone(), block.clone())),
             (Mutation::CreateTable { .. }, Some(Created::Table(table)))
@@ -146,9 +153,6 @@ impl<S: Store> Workspace<S> {
                 Some(Created::Block { block: table, .. }),
             ) => tables.push(table.clone()),
             _ => {}
-        }
-        if let Mutation::SplitTextBlock { page, block, .. } = mutation {
-            blocks.push((page.clone(), block.clone()));
         }
         for changed in &written.changed {
             match changed {

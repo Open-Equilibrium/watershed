@@ -17,6 +17,7 @@ mod revision_restore;
 mod revision_undo;
 mod role;
 mod search;
+mod section;
 mod sort_key;
 mod source;
 mod store;
@@ -27,6 +28,7 @@ mod workspace_commit;
 mod workspace_index;
 mod workspace_page;
 mod workspace_read;
+mod workspace_section;
 mod workspace_table;
 mod workspace_view;
 mod workspace_write;
@@ -58,7 +60,7 @@ pub use formula::{
 pub use history::{Action, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
     ActionId, AreaId, AutomationId, BlockId, ElementId, FieldId, LineId, OptionId, PageId,
-    PersonId, RoleId, RowId, SourceId, TabId, ViewId,
+    ParagraphId, PersonId, RoleId, RowId, SourceId, TabId, ViewId,
 };
 pub use model::{Area, BlockKind, Code, GRID_COLUMNS, PageEntry, TableEntry, Tile, View};
 pub use mutation::{
@@ -71,6 +73,7 @@ pub use role::{
     Template,
 };
 pub use search::{Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, search_words};
+pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use source::{
     Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceEntry, SourceFile, SourceKind, SourceTable,
     SourceUser, list_source, read_source,

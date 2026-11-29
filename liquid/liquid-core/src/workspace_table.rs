@@ -150,8 +150,11 @@ impl<S: Store> Workspace<S> {
                 Err(error) => return Err(error),
             };
             if let Some(entry) = model::live(doc, VIEWS, view.as_str()) {
+                let above = order.above(&view).map(|above| above.id.clone());
                 model::mark_deleted(doc, &entry)?;
                 order.remove(&view);
+                let joined = crate::workspace_view::join_at(doc, order, &page, above.as_ref())?;
+                written.changed.extend(joined);
                 written.touched.push(Document::Page(page.clone()));
                 written.changed.push(Changed::Views(page));
             }

@@ -1,0 +1,400 @@
+use automerge::marks::{ExpandMark, Mark};
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Span, Value, hydrate};
+use serde::{Deserialize, Serialize};
+
+use crate::model::{self, STYLE, TEXT};
+use crate::{Error, ParagraphId, TextStyle};
+
+const ID: &str = "id";
+const MARKS: [&str; 5] = ["bold", "italic", "strike", "code", "link"];
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TextMark {
+    Bold,
+    Italic,
+    Strike,
+    Code,
+    Link(String),
+}
+
+impl TextMark {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Bold => "bold",
+            Self::Italic => "italic",
+            Self::Strike => "strike",
+            Self::Code => "code",
+            Self::Link(_) => "link",
+        }
+    }
+
+    fn value(&self) -> ScalarValue {
+        match self {
+            Self::Link(url) => ScalarValue::Str(url.as_str().into()),
+            _ => ScalarValue::Boolean(true),
+        }
+    }
+
+    fn of(name: &str, value: &ScalarValue) -> Option<Self> {
+        match (name, value) {
+            ("bold", ScalarValue::Boolean(true)) => Some(Self::Bold),
+            ("italic", ScalarValue::Boolean(true)) => Some(Self::Italic),
+            ("strike", ScalarValue::Boolean(true)) => Some(Self::Strike),
+            ("code", ScalarValue::Boolean(true)) => Some(Self::Code),
+            ("link", ScalarValue::Str(url)) => Some(Self::Link(url.to_string())),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn expand(name: &str) -> ExpandMark {
+    match name {
+        "bold" | "italic" | "strike" => ExpandMark::After,
+        _ => ExpandMark::None,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SectionEdit {
+    Splice {
+        at: usize,
+        delete: usize,
+        insert: String,
+    },
+    Insert {
+        at: usize,
+        text: String,
+        marks: Vec<TextMark>,
+    },
+    Split {
+        at: usize,
+        style: TextStyle,
+    },
+    Style {
+        at: usize,
+        style: TextStyle,
+    },
+    Mark {
+        start: usize,
+        end: usize,
+        mark: TextMark,
+    },
+    Unmark {
+        start: usize,
+        end: usize,
+        mark: TextMark,
+    },
+    Clear {
+        start: usize,
+        end: usize,
+    },
+}
+
+impl SectionEdit {
+    pub(crate) fn typing(&self) -> bool {
+        matches!(self, Self::Splice { .. } | Self::Insert { .. })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Run {
+    pub text: String,
+    pub marks: Vec<TextMark>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Paragraph {
+    pub id: ParagraphId,
+    pub style: TextStyle,
+    pub runs: Vec<Run>,
+}
+
+impl Paragraph {
+    pub fn text(&self) -> String {
+        self.runs.iter().map(|run| run.text.as_str()).collect()
+    }
+}
+
+fn width(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+pub(crate) fn content(doc: &AutoCommit, entry: &ObjId) -> Result<ObjId, Error> {
+    model::child(doc, entry, TEXT).ok_or(Error::NotFound)
+}
+
+pub(crate) fn create(doc: &mut AutoCommit, entry: &ObjId) -> Result<ObjId, Error> {
+    Ok(doc.put_object(entry, TEXT, ObjType::Text)?)
+}
+
+pub(crate) fn start(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    at: usize,
+    style: TextStyle,
+) -> Result<(), Error> {
+    let marker = doc.split_block(text, at)?;
+    doc.put(&marker, ID, ParagraphId::new()?.as_str())?;
+    doc.put(&marker, STYLE, model::style_name(style)?)?;
+    Ok(())
+}
+
+pub(crate) fn fill(doc: &mut AutoCommit, text: &ObjId, lines: &str) -> Result<(), Error> {
+    for line in lines.split('\n') {
+        let end = doc.length(text);
+        start(doc, text, end, TextStyle::Paragraph)?;
+        doc.splice_text(text, end + 1, 0, line)?;
+    }
+    Ok(())
+}
+
+fn marker(doc: &AutoCommit, text: &ObjId, at: usize) -> Option<ObjId> {
+    match doc.get(text, at).ok().flatten() {
+        Some((Value::Object(ObjType::Map), id)) => Some(id),
+        _ => None,
+    }
+}
+
+fn scalar(map: &hydrate::Map, key: &str) -> Option<String> {
+    match map.get(key) {
+        Some(hydrate::Value::Scalar(ScalarValue::Str(value))) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph>, Error> {
+    let mut paragraphs: Vec<Paragraph> = Vec::new();
+    for span in doc.spans(text)? {
+        match span {
+            Span::Block(map) => paragraphs.push(Paragraph {
+                id: scalar(&map, ID)
+                    .and_then(|id| ParagraphId::parse(&id))
+                    .unwrap_or_else(|| ParagraphId::stored("")),
+                style: model::style(scalar(&map, STYLE).as_deref()),
+                runs: Vec::new(),
+            }),
+            Span::Text { text, marks } => {
+                let Some(paragraph) = paragraphs.last_mut() else {
+                    continue;
+                };
+                let mut marks = found(marks.as_deref());
+                marks.sort_by_key(TextMark::name);
+                paragraph.runs.push(Run { text, marks });
+            }
+        }
+    }
+    Ok(paragraphs)
+}
+
+fn inside(doc: &AutoCommit, text: &ObjId, at: usize) -> bool {
+    at >= 1 && at <= doc.length(text) && model::on_boundary(doc, text, at)
+}
+
+fn range(doc: &AutoCommit, text: &ObjId, start: usize, end: usize) -> Result<(), Error> {
+    if start < end && inside(doc, text, start) && inside(doc, text, end) {
+        Ok(())
+    } else {
+        Err(Error::OutOfRange)
+    }
+}
+
+fn mark(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    start: usize,
+    end: usize,
+    mark: &TextMark,
+) -> Result<(), Error> {
+    let name = mark.name();
+    let span = Mark::new(name.to_owned(), mark.value(), start, end);
+    doc.mark(text, span, expand(name))?;
+    Ok(())
+}
+
+fn unmark(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    start: usize,
+    end: usize,
+    name: &str,
+) -> Result<(), Error> {
+    doc.unmark(text, name, start, end, expand(name))?;
+    Ok(())
+}
+
+fn marks_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<Vec<TextMark>, Error> {
+    Ok(doc
+        .marks(text)?
+        .iter()
+        .filter(|found| found.start <= at && at < found.end)
+        .filter_map(|found| TextMark::of(found.name(), found.value()))
+        .collect())
+}
+
+pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Result<(), Error> {
+    match edit {
+        SectionEdit::Splice { at, delete, insert } => {
+            let end = at.checked_add(*delete).ok_or(Error::OutOfRange)?;
+            if !inside(doc, text, *at) || !inside(doc, text, end) {
+                return Err(Error::OutOfRange);
+            }
+            let delete = isize::try_from(*delete).map_err(|_| Error::OutOfRange)?;
+            doc.splice_text(text, *at, delete, insert)?;
+        }
+        SectionEdit::Insert {
+            at,
+            text: inserted,
+            marks,
+        } => {
+            if !inside(doc, text, *at) {
+                return Err(Error::OutOfRange);
+            }
+            doc.splice_text(text, *at, 0, inserted)?;
+            let end = at + width(inserted);
+            if end > *at {
+                let got = marks_at(doc, text, *at)?;
+                for name in MARKS {
+                    let wanted = marks.iter().find(|mark| mark.name() == name);
+                    let has = got.iter().find(|mark| mark.name() == name);
+                    match (wanted, has) {
+                        (Some(wanted), has) if has != Some(wanted) => {
+                            mark(doc, text, *at, end, wanted)?;
+                        }
+                        (None, Some(_)) => unmark(doc, text, *at, end, name)?,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        SectionEdit::Split { at, style } => {
+            if !inside(doc, text, *at) {
+                return Err(Error::OutOfRange);
+            }
+            let above = marker(doc, text, at - 1).is_some();
+            start(doc, text, if above { at - 1 } else { *at }, *style)?;
+        }
+        SectionEdit::Style { at, style } => {
+            let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
+            doc.put(&found, STYLE, model::style_name(*style)?)?;
+        }
+        SectionEdit::Mark {
+            start,
+            end,
+            mark: added,
+        } => {
+            range(doc, text, *start, *end)?;
+            mark(doc, text, *start, *end, added)?;
+        }
+        SectionEdit::Unmark {
+            start,
+            end,
+            mark: removed,
+        } => {
+            range(doc, text, *start, *end)?;
+            unmark(doc, text, *start, *end, removed.name())?;
+        }
+        SectionEdit::Clear { start, end } => {
+            range(doc, text, *start, *end)?;
+            for name in MARKS {
+                unmark(doc, text, *start, *end, name)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn paragraph_end(doc: &AutoCommit, text: &ObjId, at: usize) -> usize {
+    let length = doc.length(text);
+    (at + 1..length)
+        .find(|&unit| marker(doc, text, unit).is_some())
+        .unwrap_or(length)
+}
+
+pub(crate) fn is_marker(doc: &AutoCommit, text: &ObjId, at: usize) -> bool {
+    marker(doc, text, at).is_some()
+}
+
+pub(crate) fn copy(
+    doc: &mut AutoCommit,
+    from: &ObjId,
+    range: (usize, usize),
+    to: &ObjId,
+) -> Result<(), Error> {
+    let spans: Vec<Span> = doc.spans(from)?.collect();
+    write_spans(doc, spans, range, to)
+}
+
+pub(crate) fn copy_between(
+    source: &AutoCommit,
+    from: &ObjId,
+    target: &mut AutoCommit,
+    to: &ObjId,
+) -> Result<(), Error> {
+    let spans: Vec<Span> = source.spans(from)?.collect();
+    write_spans(target, spans, (0, source.length(from)), to)
+}
+
+fn write_spans(
+    doc: &mut AutoCommit,
+    spans: Vec<Span>,
+    (start, end): (usize, usize),
+    to: &ObjId,
+) -> Result<(), Error> {
+    let mut index = 0;
+    for span in spans {
+        match span {
+            Span::Block(map) => {
+                if (start..end).contains(&index) {
+                    let at = doc.length(to);
+                    let made = doc.split_block(to, at)?;
+                    for key in [ID, STYLE] {
+                        if let Some(value) = scalar(&map, key) {
+                            doc.put(&made, key, value)?;
+                        }
+                    }
+                }
+                index += 1;
+            }
+            Span::Text { text, marks } => {
+                let units: Vec<u16> = text.encode_utf16().collect();
+                let from_unit = start.saturating_sub(index).min(units.len());
+                let to_unit = end.saturating_sub(index).min(units.len());
+                index += units.len();
+                if from_unit >= to_unit {
+                    continue;
+                }
+                let piece = String::from_utf16_lossy(&units[from_unit..to_unit]);
+                let at = doc.length(to);
+                doc.splice_text(to, at, 0, &piece)?;
+                let stop = at + (to_unit - from_unit);
+                exact(doc, to, (at, stop), &found(marks.as_deref()))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn found(marks: Option<&automerge::marks::MarkSet>) -> Vec<TextMark> {
+    marks
+        .iter()
+        .flat_map(|set| set.iter())
+        .filter_map(|(name, value)| TextMark::of(name, value))
+        .collect()
+}
+
+pub(crate) fn exact(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    (start, end): (usize, usize),
+    marks: &[TextMark],
+) -> Result<(), Error> {
+    for name in MARKS {
+        match marks.iter().find(|mark| mark.name() == name) {
+            Some(kept) => mark(doc, text, start, end, kept)?,
+            None if expand(name) == ExpandMark::After => unmark(doc, text, start, end, name)?,
+            None => {}
+        }
+    }
+    Ok(())
+}

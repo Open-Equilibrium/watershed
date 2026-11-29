@@ -22,7 +22,6 @@ pub(crate) const KIND: &str = "kind";
 pub(crate) const TEXT: &str = "text";
 pub(crate) const BLOCK: &str = "block";
 pub(crate) const STYLE: &str = "style";
-pub(crate) const BOUNDARY: &str = "boundary";
 pub(crate) const ROW_SORT: &str = "row-sort";
 pub(crate) const ROW_FILTER: &str = "row-filter";
 pub(crate) const LANGUAGE: &str = "language";
@@ -35,7 +34,6 @@ pub(crate) const AREA: &str = "area";
 pub(crate) const PAGE: &str = "page";
 pub(crate) const ICON: &str = "icon";
 pub(crate) const TILE: &str = "tile";
-pub(crate) const INNER: &str = "inner";
 pub const GRID_COLUMNS: u8 = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -81,16 +79,14 @@ pub struct View {
     pub id: ViewId,
     pub block: BlockId,
     pub title: String,
-    pub boundary: bool,
     pub kind: BlockKind,
     pub tabs: Vec<crate::Tab>,
     pub tile: Option<Tile>,
-    pub inner: Option<Tile>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlockKind {
-    Text,
+    Section,
     Database,
     Code,
     Media,
@@ -104,7 +100,7 @@ pub enum BlockKind {
 impl BlockKind {
     pub(crate) fn of(name: Option<&str>) -> Self {
         match name {
-            Some("text") => Self::Text,
+            Some("section") => Self::Section,
             Some("database") => Self::Database,
             Some("code") => Self::Code,
             Some("media") => Self::Media,
@@ -315,9 +311,9 @@ pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
     tree
 }
 
-pub(crate) fn text(doc: &AutoCommit, block: &str) -> Option<String> {
-    let entry = of_kind(doc, block, BlockKind::Text)?;
-    doc.text(&child(doc, &entry, TEXT)?).ok()
+pub(crate) fn section(doc: &AutoCommit, block: &str) -> Option<Vec<crate::Paragraph>> {
+    let entry = of_kind(doc, block, BlockKind::Section)?;
+    crate::section::paragraphs(doc, &child(doc, &entry, TEXT)?).ok()
 }
 
 pub(crate) fn code(doc: &AutoCommit, block: &str) -> Option<Code> {

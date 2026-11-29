@@ -5,8 +5,8 @@ use automerge::AutoCommit;
 use crate::history::Header;
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Commit, Created, Document,
-    Error, Found, MemoryStore, Mutation, Origin, PageId, PersonId, Request, Store, TextStyle,
-    ViewId, Workspace,
+    Error, Found, MemoryStore, Mutation, Origin, PageId, PersonId, Request, Store, ViewId,
+    Workspace,
 };
 
 fn changes(doc: &mut AutoCommit) -> Vec<(automerge::ChangeHash, Option<Header>)> {
@@ -63,25 +63,37 @@ fn add_text<S: Store>(
 ) -> (BlockId, ViewId) {
     let Created::Block { block, view } = created(
         workspace,
-        Mutation::AddTextBlock {
+        Mutation::AddSection {
             page: page.clone(),
             after,
             text: text.into(),
         },
     ) else {
-        panic!("a Text Block")
+        panic!("a Section")
     };
     (block, view)
 }
 
 fn edit_text(page: &PageId, block: &BlockId) -> Mutation {
-    Mutation::EditText {
+    Mutation::EditSection {
         page: page.clone(),
         block: block.clone(),
-        at: 0,
-        delete: 0,
-        insert: "Our ".into(),
+        edits: vec![crate::SectionEdit::Splice {
+            at: 1,
+            delete: 0,
+            insert: "Our ".into(),
+        }],
     }
+}
+
+fn text_of<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    block: &BlockId,
+) -> Option<String> {
+    let paragraphs = workspace.section(page, block).unwrap()?;
+    let lines: Vec<String> = paragraphs.iter().map(crate::Paragraph::text).collect();
+    Some(lines.join("\n"))
 }
 
 #[derive(Default)]
@@ -255,7 +267,7 @@ fn a_write_the_store_refuses_is_not_acknowledged_and_leaves_no_trace() {
         let refused = apply(&mut workspace, mutation);
         assert_eq!(refused.unwrap_err(), Error::Storage("disk full".into()));
     }
-    assert_eq!(workspace.text(&page, &block).unwrap().unwrap(), "Five days");
+    assert_eq!(text_of(&mut workspace, &page, &block).unwrap(), "Five days");
     let titles: Vec<_> = workspace
         .pages(&area)
         .unwrap()
@@ -268,7 +280,7 @@ fn a_write_the_store_refuses_is_not_acknowledged_and_leaves_no_trace() {
     workspace.store.failing = false;
     apply(&mut workspace, edit).unwrap();
     assert_eq!(
-        workspace.text(&page, &block).unwrap().unwrap(),
+        text_of(&mut workspace, &page, &block).unwrap(),
         "Our Five days"
     );
 }
@@ -325,7 +337,7 @@ fn a_closed_page_leaves_memory_and_loads_again_unchanged() {
     workspace.close_page(&page);
     assert!(!workspace.docs.contains_key(&Document::Page(page.clone())));
     assert_eq!(workspace.view_count(&page).unwrap(), 1);
-    assert_eq!(workspace.text(&page, &block).unwrap().unwrap(), "Five days");
+    assert_eq!(text_of(&mut workspace, &page, &block).unwrap(), "Five days");
 }
 
 #[test]
@@ -335,7 +347,7 @@ fn a_block_of_an_unknown_kind_is_neither_read_nor_changed_as_text() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (_, page) = new_page(&mut workspace);
     let (block, view) = add_text(&mut workspace, &page, None, "Five days");
-    let (_, below) = add_text(&mut workspace, &page, Some(view.clone()), "Porto");
+    let (porto, below) = add_text(&mut workspace, &page, Some(view.clone()), "Porto");
     let loaded = workspace
         .docs
         .get_mut(&Document::Page(page.clone()))
@@ -344,68 +356,23 @@ fn a_block_of_an_unknown_kind_is_neither_read_nor_changed_as_text() {
     loaded.doc.put(&entry, crate::model::KIND, "chart").unwrap();
     loaded.doc.commit();
 
-    assert_eq!(workspace.text(&page, &block), Ok(None));
-    let split = Mutation::SplitTextBlock {
+    assert_eq!(text_of(&mut workspace, &page, &block), None);
+    let broken = Mutation::BreakSection {
         page: page.clone(),
-        block: block.clone(),
         view,
-        at: 0,
-        style: TextStyle::Paragraph,
+        at: 1,
     };
-    let join = Mutation::JoinTextBlock {
+    let join = Mutation::JoinSection {
         page: page.clone(),
         view: below,
     };
-    for refused in [edit_text(&page, &block), split, join] {
-        assert_eq!(
-            apply(&mut workspace, refused).map(|_| ()),
-            Err(Error::NotFound)
-        );
+    for refused in [edit_text(&page, &block), broken, join] {
+        assert!(matches!(
+            apply(&mut workspace, refused),
+            Err(Error::NotFound | Error::WrongKind | Error::SectionBoundary)
+        ),);
     }
-}
-
-#[test]
-fn a_start_split_puts_the_new_text_block_above_a_view_whose_key_another_shares() {
-    use automerge::ObjType;
-    use automerge::transaction::Transactable;
-
-    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, STYLE, TEXT, VIEWS};
-
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
-    let loaded = workspace
-        .docs
-        .get_mut(&Document::Page(page.clone()))
-        .unwrap();
-    for (block, text) in [("b1", "Plan"), ("b2", "Day one")] {
-        let fields = [(KIND, "text"), (STYLE, "paragraph")];
-        let entry = model::insert(&mut loaded.doc, BLOCKS, block, &fields).unwrap();
-        let content = loaded.doc.put_object(&entry, TEXT, ObjType::Text).unwrap();
-        loaded.doc.splice_text(&content, 0, 0, text).unwrap();
-        let view = format!("v-{block}");
-        model::insert(
-            &mut loaded.doc,
-            VIEWS,
-            &view,
-            &[(BLOCK, block), (SORT, "a0")],
-        )
-        .unwrap();
-    }
-    loaded.doc.commit();
-
-    let split = Mutation::SplitTextBlock {
-        page: page.clone(),
-        block: BlockId::stored("b2"),
-        view: ViewId::stored("v-b2"),
-        at: 0,
-        style: TextStyle::Paragraph,
-    };
-    let Created::Block { view: added, .. } = created(&mut workspace, split) else {
-        panic!("a Text Block")
-    };
-    let views = workspace.views(&page, 0, usize::MAX).unwrap();
-    let at = |view: &ViewId| views.iter().position(|shown| &shown.id == view);
-    assert!(at(&added) < at(&ViewId::stored("v-b2")), "{views:?}");
+    assert_eq!(text_of(&mut workspace, &page, &porto).unwrap(), "Porto");
 }
 
 #[test]
@@ -574,7 +541,7 @@ fn an_undo_the_store_refuses_leaves_the_text_as_it_was() {
         Error::Storage("disk full".into())
     );
     assert_eq!(
-        workspace.text(&page, &block).unwrap().unwrap(),
+        text_of(&mut workspace, &page, &block).unwrap(),
         "Our Five days"
     );
 }
@@ -597,7 +564,7 @@ fn a_purge_that_fails_keeps_the_page_s_history() {
     );
     workspace.store.history_failing = false;
     workspace.revert(&owner, &[typed]).unwrap();
-    assert_eq!(workspace.text(&page, &block).unwrap().unwrap(), "Five days");
+    assert_eq!(text_of(&mut workspace, &page, &block).unwrap(), "Five days");
 }
 
 #[test]

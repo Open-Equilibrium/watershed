@@ -44,13 +44,13 @@ impl Home {
     fn text(&mut self, page: &PageId, text: &str) -> (BlockId, ViewId) {
         let Created::Block { block, view } = created(
             &mut self.workspace,
-            Mutation::AddTextBlock {
+            Mutation::AddSection {
                 page: page.clone(),
                 after: None,
                 text: text.into(),
             },
         ) else {
-            panic!("a Text Block")
+            panic!("a Section")
         };
         (block, view)
     }
@@ -112,14 +112,8 @@ fn edits_renames_and_removals_keep_the_index_current() {
     let mut home = Home::new();
     let trip = home.page("Trip to Lisbon");
     let (block, view) = home.text(&trip, "Book the flat");
-    home.edit(Mutation::EditText {
-        page: trip.clone(),
-        block: block.clone(),
-        at: 13,
-        delete: 0,
-        insert: " in Alfama".into(),
-    })
-    .unwrap();
+    home.edit(splice(&trip, &block, 14, 0, " in Alfama"))
+        .unwrap();
     assert_eq!(home.ids("alfama", Found::Text), [block.to_string()]);
     home.edit(Mutation::RenamePage {
         page: trip.clone(),

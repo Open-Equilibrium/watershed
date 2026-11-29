@@ -146,10 +146,24 @@ pub enum Mutation {
     RemoveSource {
         source: crate::SourceId,
     },
-    AddTextBlock {
+    AddSection {
         page: PageId,
         after: Option<ViewId>,
         text: String,
+    },
+    EditSection {
+        page: PageId,
+        block: BlockId,
+        edits: Vec<crate::SectionEdit>,
+    },
+    BreakSection {
+        page: PageId,
+        view: ViewId,
+        at: usize,
+    },
+    JoinSection {
+        page: PageId,
+        view: ViewId,
     },
     EditText {
         page: PageId,
@@ -163,11 +177,6 @@ pub enum Mutation {
         view: ViewId,
     },
     SetTile {
-        page: PageId,
-        view: ViewId,
-        tile: Option<crate::Tile>,
-    },
-    SetInnerTile {
         page: PageId,
         view: ViewId,
         tile: Option<crate::Tile>,
@@ -248,30 +257,10 @@ pub enum Mutation {
         view: ViewId,
         tab: TabId,
     },
-    SplitTextBlock {
-        page: PageId,
-        block: BlockId,
-        view: ViewId,
-        at: usize,
-        style: TextStyle,
-    },
-    JoinTextBlock {
-        page: PageId,
-        view: ViewId,
-    },
-    SetTextStyle {
-        page: PageId,
-        block: BlockId,
-        style: TextStyle,
-    },
-    SetSectionBoundary {
-        page: PageId,
-        view: ViewId,
-        boundary: bool,
-    },
     TurnIntoCode {
         page: PageId,
-        block: BlockId,
+        view: ViewId,
+        at: usize,
     },
     TurnIntoText {
         page: PageId,
@@ -279,7 +268,8 @@ pub enum Mutation {
     },
     TurnIntoMath {
         page: PageId,
-        block: BlockId,
+        view: ViewId,
+        at: usize,
     },
     SetCodeLanguage {
         page: PageId,

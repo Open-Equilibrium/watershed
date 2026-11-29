@@ -55,6 +55,11 @@ pub struct Version {
 fn typing(action: &Action) -> Option<&BlockId> {
     match &action.operation {
         Operation::Mutation(Mutation::EditText { block, .. }) => Some(block),
+        Operation::Mutation(Mutation::EditSection { block, edits, .. })
+            if edits.iter().all(crate::SectionEdit::typing) =>
+        {
+            Some(block)
+        }
         _ => None,
     }
 }
@@ -104,9 +109,7 @@ fn quoted(name: &str) -> String {
 
 fn purged_title(kind: &str) -> &'static str {
     match kind {
-        "EditText" | "AddTextBlock" | "SplitTextBlock" | "JoinTextBlock" | "SetTextStyle" => {
-            "Edited text"
-        }
+        "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
         "SetCell" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
         "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption" => {
             "Changed fields"
@@ -303,12 +306,11 @@ impl<S: Store> Workspace<S> {
                     Some(name) => format!("Removed the Source {}", quoted(&name)),
                     None => "Removed a Source".into(),
                 },
-                Mutation::AddTextBlock { page: on, .. }
+                Mutation::AddSection { page: on, .. }
                 | Mutation::EditText { page: on, .. }
-                | Mutation::SplitTextBlock { page: on, .. }
-                | Mutation::JoinTextBlock { page: on, .. }
-                | Mutation::SetTextStyle { page: on, .. }
-                | Mutation::SetSectionBoundary { page: on, .. }
+                | Mutation::EditSection { page: on, .. }
+                | Mutation::BreakSection { page: on, .. }
+                | Mutation::JoinSection { page: on, .. }
                 | Mutation::TurnIntoCode { page: on, .. }
                 | Mutation::TurnIntoText { page: on, .. }
                 | Mutation::TurnIntoMath { page: on, .. }
@@ -319,7 +321,7 @@ impl<S: Store> Workspace<S> {
                     format!("Removed a Block from {}", page(on))
                 }
                 Mutation::MoveViews { page: on, .. } => format!("Moved Blocks on {}", page(on)),
-                Mutation::SetTile { page: on, .. } | Mutation::SetInnerTile { page: on, .. } => {
+                Mutation::SetTile { page: on, .. } => {
                     format!("Arranged {}", page(on))
                 }
                 Mutation::AddMediaBlock { page: on, .. }
