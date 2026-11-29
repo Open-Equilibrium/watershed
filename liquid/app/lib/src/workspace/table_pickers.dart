@@ -15,14 +15,12 @@ import 'page_icon.dart';
 import 'table_tabs.dart';
 import 'workspace_state.dart';
 
-/// A new Table ([table] is null) or a View of [table], with the tabs it gets.
 typedef TableChoice = ({BridgeTable? table, List<BridgeTab> tabs});
 
 typedef _Offered = ({String title, String detail, List<BridgeTab> tabs});
 
 String _named(String name) => name.isEmpty ? untitled : name;
 
-/// Picks what a Table command of [layout] adds; null when dismissed.
 Future<TableChoice?> pickTable(
   BuildContext context,
   WorkspaceState state,
@@ -62,7 +60,6 @@ Future<TableChoice?> pickTable(
   return (table: table, tabs: tabs);
 }
 
-/// Picks the Table a View changes to, the one it has marked; null when dismissed.
 Future<BridgeTable?> pickSourceTable(
   BuildContext context,
   WorkspaceState state,
@@ -261,10 +258,8 @@ class ChoiceList extends StatefulWidget {
   itemBuilder;
   final ValueChanged<int> onChoose;
 
-  /// Headings shown above the rows at these indexes.
   final Map<int, String> headings;
 
-  /// A field above the rows, which then keeps the keyboard; ↑↓ and ⏎ still choose.
   final Widget? header;
 
   @override
