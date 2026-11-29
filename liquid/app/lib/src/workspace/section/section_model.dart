@@ -1,0 +1,311 @@
+import 'package:flutter/foundation.dart';
+
+import '../../rust/api/section.dart';
+import '../../rust/api/workspace.dart';
+
+typedef Pos = ({int para, int offset});
+typedef Span = ({BridgeMark mark, int start, int end});
+
+const growing = {
+  BridgeMarkKind.bold,
+  BridgeMarkKind.italic,
+  BridgeMarkKind.strike,
+};
+
+int compare(Pos a, Pos b) =>
+    a.para != b.para ? a.para - b.para : a.offset - b.offset;
+
+BridgeTextStyle continued(BridgeTextStyle style) => switch (style) {
+  BridgeTextStyle.bullet || BridgeTextStyle.numbered => style,
+  BridgeTextStyle.todo || BridgeTextStyle.done => BridgeTextStyle.todo,
+  _ => BridgeTextStyle.paragraph,
+};
+
+class Para {
+  Para(this.id, this.style, this.text, this.marks);
+
+  final String id;
+  BridgeTextStyle style;
+  String text;
+  List<Span> marks;
+  final version = ValueNotifier(0);
+
+  void changed() => version.value++;
+
+  Map<BridgeMarkKind, BridgeMark> marksAt(int offset) => {
+    for (final span in marks)
+      if (span.start <= offset && offset < span.end) span.mark.kind: span.mark,
+  };
+
+  void cut(BridgeMarkKind kind, int from, int to) {
+    marks = [
+      for (final span in marks)
+        if (span.mark.kind != kind || span.end <= from || span.start >= to)
+          span
+        else ...[
+          if (span.start < from)
+            (mark: span.mark, start: span.start, end: from),
+          if (span.end > to) (mark: span.mark, start: to, end: span.end),
+        ],
+    ];
+  }
+}
+
+BridgeSectionEdit edit(
+  BridgeSectionEditKind kind, {
+  required int at,
+  int? end,
+  String text = '',
+  BridgeTextStyle style = BridgeTextStyle.paragraph,
+  List<BridgeMark> marks = const [],
+}) => BridgeSectionEdit(
+  kind: kind,
+  at: at,
+  end: end ?? at,
+  text: text,
+  style: style,
+  marks: marks,
+);
+
+class SectionModel extends ChangeNotifier {
+  SectionModel(List<BridgeParagraph> paragraphs, {required this.send}) {
+    load(paragraphs);
+  }
+
+  final void Function(List<BridgeSectionEdit> edits) send;
+  List<Para> paras = [];
+
+  void load(List<BridgeParagraph> paragraphs) {
+    paras = [
+      for (final paragraph in paragraphs) _para(paragraph),
+      if (paragraphs.isEmpty) Para('', BridgeTextStyle.paragraph, '', []),
+    ];
+    notifyListeners();
+  }
+
+  static Para _para(BridgeParagraph paragraph) {
+    final marks = <Span>[];
+    final text = StringBuffer();
+    for (final run in paragraph.runs) {
+      final start = text.length;
+      text.write(run.text);
+      for (final mark in run.marks) {
+        final last = marks.lastIndexWhere((span) => span.mark == mark);
+        if (last >= 0 && marks[last].end == start) {
+          marks[last] = (
+            mark: mark,
+            start: marks[last].start,
+            end: text.length,
+          );
+        } else {
+          marks.add((mark: mark, start: start, end: text.length));
+        }
+      }
+    }
+    return Para(paragraph.id, paragraph.style, text.toString(), marks);
+  }
+
+  bool same(List<BridgeParagraph> paragraphs) {
+    if (paragraphs.length != paras.length) return false;
+    for (var i = 0; i < paras.length; i++) {
+      final other = _para(paragraphs[i]);
+      final mine = paras[i];
+      if (other.text != mine.text || other.style != mine.style) return false;
+      for (var o = 0; o < mine.text.length; o++) {
+        if (!mapEquals(other.marksAt(o), mine.marksAt(o))) return false;
+      }
+    }
+    return true;
+  }
+
+  int get length =>
+      flat((para: paras.length - 1, offset: paras.last.text.length));
+
+  int flat(Pos at) {
+    var units = 0;
+    for (var i = 0; i < at.para; i++) {
+      units += 1 + paras[i].text.length;
+    }
+    return units + 1 + at.offset;
+  }
+
+  int marker(int para) => flat((para: para, offset: 0)) - 1;
+
+  Pos end(int para) => (para: para, offset: paras[para].text.length);
+
+  void insert(Pos at, String text, Map<BridgeMarkKind, BridgeMark> wanted) {
+    if (text.isEmpty) return;
+    final para = paras[at.para];
+    final offset = at.offset;
+    final added = text.length;
+    para.text = para.text.replaceRange(offset, offset, text);
+    para.marks = [
+      for (final span in para.marks)
+        if (span.end <= offset)
+          span
+        else if (span.start >= offset)
+          (mark: span.mark, start: span.start + added, end: span.end + added)
+        else
+          (mark: span.mark, start: span.start, end: span.end + added),
+    ];
+    for (final kind in BridgeMarkKind.values) {
+      para.cut(kind, offset, offset + added);
+    }
+    for (final mark in wanted.values) {
+      para.marks.add((mark: mark, start: offset, end: offset + added));
+    }
+    send([
+      edit(
+        BridgeSectionEditKind.insert,
+        at: flat(at),
+        text: text,
+        marks: wanted.values.toList(),
+      ),
+    ]);
+    para.changed();
+  }
+
+  Pos delete(Pos a, Pos b) {
+    if (compare(a, b) > 0) (a, b) = (b, a);
+    if (compare(a, b) == 0) return a;
+    final from = flat(a);
+    final to = flat(b);
+    final first = paras[a.para];
+    final last = paras[b.para];
+    final tail = last.text.substring(b.offset);
+    final shift = a.offset - b.offset;
+    final tailMarks = [
+      for (final span in last.marks)
+        if (span.end > b.offset)
+          (
+            mark: span.mark,
+            start: (span.start < b.offset ? b.offset : span.start) + shift,
+            end: span.end + shift,
+          ),
+    ];
+    first.marks = [
+      for (final span in first.marks)
+        if (span.start < a.offset)
+          (
+            mark: span.mark,
+            start: span.start,
+            end: span.end < a.offset ? span.end : a.offset,
+          ),
+      ...tailMarks,
+    ];
+    first.text = first.text.substring(0, a.offset) + tail;
+    if (b.para > a.para) paras.removeRange(a.para + 1, b.para + 1);
+    send([edit(BridgeSectionEditKind.splice, at: from, end: to)]);
+    first.changed();
+    if (b.para > a.para) notifyListeners();
+    return a;
+  }
+
+  Pos split(Pos at) {
+    final para = paras[at.para];
+    if (at.offset == 0) {
+      send([
+        edit(
+          BridgeSectionEditKind.split,
+          at: flat(at),
+          style: BridgeTextStyle.paragraph,
+        ),
+      ]);
+      paras.insert(at.para, Para('', BridgeTextStyle.paragraph, '', []));
+      notifyListeners();
+      return (para: at.para + 1, offset: 0);
+    }
+    final next = continued(para.style);
+    send([edit(BridgeSectionEditKind.split, at: flat(at), style: next)]);
+    final tail = Para('', next, para.text.substring(at.offset), [
+      for (final span in para.marks)
+        if (span.end > at.offset)
+          (
+            mark: span.mark,
+            start:
+                (span.start < at.offset ? at.offset : span.start) - at.offset,
+            end: span.end - at.offset,
+          ),
+    ]);
+    para.text = para.text.substring(0, at.offset);
+    para.marks = [
+      for (final span in para.marks)
+        if (span.start < at.offset)
+          (
+            mark: span.mark,
+            start: span.start,
+            end: span.end < at.offset ? span.end : at.offset,
+          ),
+    ];
+    paras.insert(at.para + 1, tail);
+    para.changed();
+    notifyListeners();
+    return (para: at.para + 1, offset: 0);
+  }
+
+  void restyle(int index, BridgeTextStyle style) {
+    final para = paras[index];
+    if (para.style == style) return;
+    para.style = style;
+    send([edit(BridgeSectionEditKind.style, at: marker(index), style: style)]);
+    para.changed();
+    notifyListeners();
+  }
+
+  bool covered(Pos a, Pos b, BridgeMarkKind kind) {
+    if (compare(a, b) > 0) (a, b) = (b, a);
+    for (var i = a.para; i <= b.para; i++) {
+      final para = paras[i];
+      final from = i == a.para ? a.offset : 0;
+      final to = i == b.para ? b.offset : para.text.length;
+      for (var o = from; o < to; o++) {
+        if (!para.marksAt(o).containsKey(kind)) return false;
+      }
+    }
+    return true;
+  }
+
+  void mark(Pos a, Pos b, BridgeMark mark, {required bool on}) {
+    if (compare(a, b) > 0) (a, b) = (b, a);
+    final edits = <BridgeSectionEdit>[];
+    for (var i = a.para; i <= b.para; i++) {
+      final para = paras[i];
+      final from = i == a.para ? a.offset : 0;
+      final to = i == b.para ? b.offset : para.text.length;
+      if (from >= to) continue;
+      para.cut(mark.kind, from, to);
+      if (on) para.marks.add((mark: mark, start: from, end: to));
+      final start = flat((para: i, offset: from));
+      edits.add(
+        edit(
+          on ? BridgeSectionEditKind.mark : BridgeSectionEditKind.unmark,
+          at: start,
+          end: start + to - from,
+          marks: [mark],
+        ),
+      );
+      para.changed();
+    }
+    if (edits.isNotEmpty) send(edits);
+  }
+
+  void clear(Pos a, Pos b) {
+    if (compare(a, b) > 0) (a, b) = (b, a);
+    final edits = <BridgeSectionEdit>[];
+    for (var i = a.para; i <= b.para; i++) {
+      final para = paras[i];
+      final from = i == a.para ? a.offset : 0;
+      final to = i == b.para ? b.offset : para.text.length;
+      if (from >= to) continue;
+      for (final kind in BridgeMarkKind.values) {
+        para.cut(kind, from, to);
+      }
+      final start = flat((para: i, offset: from));
+      edits.add(
+        edit(BridgeSectionEditKind.clear, at: start, end: start + to - from),
+      );
+      para.changed();
+    }
+    if (edits.isNotEmpty) send(edits);
+  }
+}
