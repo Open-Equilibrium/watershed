@@ -33,6 +33,7 @@ typedef _Shown = ({String area, String page, String pageTitle, String title});
 
 class _TablePageState extends State<TablePage> {
   late final _views = PageViews(widget.state, '');
+  var _titleHovered = false;
   late final _name = StoredName(
     _table?.name ?? '',
     rename: (name) => widget.state.apply(
@@ -220,58 +221,100 @@ class _TablePageState extends State<TablePage> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              right: WsMetrics.space2,
-                            ),
-                            child: TitleIconButton(
-                              state: widget.state,
-                              icon: table.icon,
-                              shown: true,
-                              onIcon: (icon) =>
-                                  widget.state.setTableIcon(widget.table, icon),
-                            ),
-                          ),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                TextField(
-                                  key: const Key('table page name'),
-                                  controller: _name.take(),
-                                  focusNode: _nameFocus,
-                                  style: TextStyle(
-                                    fontSize: WsMetrics.fsH1,
-                                    height: WsMetrics.lhH1 / WsMetrics.fsH1,
-                                    fontWeight: WsMetrics.fwBold,
-                                    color: ws.text,
-                                  ),
-                                  decoration: InputDecoration.collapsed(
-                                    hintText: untitled,
-                                    hintStyle: TextStyle(color: ws.textFaint),
-                                  ),
-                                ),
-                                ValueListenableBuilder(
-                                  valueListenable: _nameHint,
-                                  builder: (context, shown, _) =>
-                                      shown && _shown.isNotEmpty
-                                      ? Padding(
+                            child: MouseRegion(
+                              onEnter: (_) =>
+                                  setState(() => _titleHovered = true),
+                              onExit: (_) =>
+                                  setState(() => _titleHovered = false),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (table.icon.isEmpty)
+                                    TitleIconButton(
+                                      state: widget.state,
+                                      icon: '',
+                                      shown:
+                                          _titleHovered || table.name.isEmpty,
+                                      onIcon: (icon) => widget.state
+                                          .setTableIcon(widget.table, icon),
+                                    ),
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (table.icon.isNotEmpty)
+                                        Padding(
                                           padding: const EdgeInsets.only(
-                                            top: WsMetrics.space2,
+                                            right: WsMetrics.space2,
                                           ),
-                                          child: Text(
-                                            _shown.length == 1
-                                                ? 'Renames the Table in its View'
-                                                : 'Renames the Table in all ${_shown.length} Views',
-                                            style: TextStyle(
-                                              fontSize: WsMetrics.fsSmall,
-                                              color: ws.textMuted,
+                                          child: TitleIconButton(
+                                            state: widget.state,
+                                            icon: table.icon,
+                                            shown: true,
+                                            size: WsMetrics.fsH1,
+                                            onIcon: (icon) =>
+                                                widget.state.setTableIcon(
+                                                  widget.table,
+                                                  icon,
+                                                ),
+                                          ),
+                                        ),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            TextField(
+                                              key: const Key('table page name'),
+                                              controller: _name.take(),
+                                              focusNode: _nameFocus,
+                                              style: TextStyle(
+                                                fontSize: WsMetrics.fsH1,
+                                                height:
+                                                    WsMetrics.lhH1 /
+                                                    WsMetrics.fsH1,
+                                                fontWeight: WsMetrics.fwBold,
+                                                color: ws.text,
+                                              ),
+                                              decoration:
+                                                  InputDecoration.collapsed(
+                                                    hintText: untitled,
+                                                    hintStyle: TextStyle(
+                                                      color: ws.textFaint,
+                                                    ),
+                                                  ),
                                             ),
-                                          ),
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-                              ],
+                                            ValueListenableBuilder(
+                                              valueListenable: _nameHint,
+                                              builder: (context, shown, _) =>
+                                                  shown && _shown.isNotEmpty
+                                                  ? Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            top: WsMetrics
+                                                                .space2,
+                                                          ),
+                                                      child: Text(
+                                                        _shown.length == 1
+                                                            ? 'Renames the Table in its View'
+                                                            : 'Renames the Table in all ${_shown.length} Views',
+                                                        style: TextStyle(
+                                                          fontSize:
+                                                              WsMetrics.fsSmall,
+                                                          color: ws.textMuted,
+                                                        ),
+                                                      ),
+                                                    )
+                                                  : const SizedBox.shrink(),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           if (table.protected)

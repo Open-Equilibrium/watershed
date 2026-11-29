@@ -21,6 +21,7 @@ import 'explorer.dart' show untitled;
 import 'field_menu.dart';
 import 'field_panel.dart';
 import 'media_block.dart';
+import 'page_icon.dart';
 import 'row_menu.dart';
 import 'row_popover.dart';
 import 'stored_name.dart';

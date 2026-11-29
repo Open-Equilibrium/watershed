@@ -268,12 +268,14 @@ class TitleIconButton extends StatefulWidget {
     required this.icon,
     required this.shown,
     required this.onIcon,
+    this.size = WsMetrics.fsDisplay,
   });
 
   final WorkspaceState state;
   final String icon;
   final bool shown;
   final Future<void> Function(String icon) onIcon;
+  final double size;
 
   @override
   State<TitleIconButton> createState() => _TitleIconButtonState();
@@ -340,7 +342,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
                   ),
                   child: PageIcon(
                     widget.icon,
-                    size: WsMetrics.fsDisplay,
+                    size: widget.size,
                     color: ws.text,
                   ),
                 ),

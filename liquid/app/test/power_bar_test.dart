@@ -267,4 +267,17 @@ void main() {
         .where((field) => field.focusNode?.hasFocus ?? false);
     expect(focused.single.controller?.text, 'Book the flat in Alfama');
   });
+  testWidgets('a Table in the results shows its icon', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = kit.fake.tables.single.id;
+    await kit.workspace.apply(
+      mutation(BridgeMutationKind.setTableIcon, block: table, text: '💰'),
+    );
+    await open(tester);
+    await type(tester, 'Expen');
+    expect(
+      find.descendant(of: bar(), matching: find.text('💰')),
+      findsOneWidget,
+    );
+  });
 }

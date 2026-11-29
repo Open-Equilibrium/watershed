@@ -189,7 +189,16 @@ extension _TableBlockTitle on _TableBlockState {
         height: 32,
         child: Row(
           children: [
-            Icon(LucideIcons.table, size: 16, color: ws.textFaint),
+            ValueListenableBuilder(
+              valueListenable: _state.tables,
+              builder: (context, tables, _) => PageIcon(
+                tables.where((table) => table.id == _block).firstOrNull?.icon ??
+                    '',
+                fallback: LucideIcons.table,
+                size: 16,
+                color: ws.textFaint,
+              ),
+            ),
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: BlockTitleField(

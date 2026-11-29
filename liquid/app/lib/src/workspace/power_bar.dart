@@ -340,7 +340,10 @@ class _PowerBarState extends State<PowerBar> {
             ),
             BridgeFound.table => (
               group: 'Tables',
-              icon: LucideIcons.table,
+              icon: switch (tables[hit.id]?.icon) {
+                final icon? when icon.isNotEmpty => icon,
+                _ => LucideIcons.table,
+              },
               label: hit.text.isEmpty ? untitled : hit.text,
               detail: 'Table',
               keys: null,

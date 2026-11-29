@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
@@ -198,5 +199,30 @@ void main() {
     await tap(tester, find.byKey(Key('table $table')));
     expect(picker, findsNothing);
     expect(kit.applied(BridgeMutationKind.setViewTable), isEmpty);
+  });
+  testWidgets('a Table\'s icon leads its View, names it in the picker and in '
+      'the Views it copies from', (tester) async {
+    await kit.show(tester, [TablePart(expenses), const TextPart('')]);
+    final table = kit.fake.tables.single.id;
+    await kit.workspace.apply(
+      mutation(BridgeMutationKind.setTableIcon, block: table, text: '💰'),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(TableBlock), matching: find.text('💰')),
+      findsOneWidget,
+    );
+    await slash(tester, 'table');
+    expect(
+      find.descendant(of: picker, matching: find.text('💰')),
+      findsOneWidget,
+      reason: 'New Table has no icon of its own',
+    );
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: find.text('💰')),
+      findsOneWidget,
+    );
   });
 }
