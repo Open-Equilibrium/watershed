@@ -191,6 +191,16 @@ void main() {
     expect(rects.first.left, closeTo((arrangedWidth + tileGap) / 2, 1));
   });
 
+  test('a rule beside a tile spans its whole height once, however many '
+      'stack on the left', () {
+    const left = [Rect.fromLTWH(0, 0, 100, 50), Rect.fromLTWH(0, 66, 100, 50)];
+    const right = Rect.fromLTWH(116, 0, 100, 116);
+    expect(
+      ruleBeside(right, [...left, right]),
+      const Rect.fromLTWH(108, 0, 1, 116),
+    );
+  });
+
   testWidgets('Sections side by side are divided by a rule outside Arrange', (
     tester,
   ) async {

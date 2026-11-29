@@ -86,14 +86,12 @@ List<Rect> place(
   return placed;
 }
 
-Rect? ruleBeside(Rect rect, List<Rect> rects) {
-  for (final other in rects) {
-    if ((rect.left - other.right - tileGap).abs() >= 0.5) continue;
-    final top = math.max(rect.top, other.top);
-    final bottom = math.min(rect.bottom, other.bottom);
-    if (bottom > top) {
-      return Rect.fromLTWH(rect.left - tileGap / 2, top, 1, bottom - top);
-    }
-  }
-  return null;
-}
+Rect? ruleBeside(Rect rect, List<Rect> rects) =>
+    rects.any(
+      (other) =>
+          (rect.left - other.right - tileGap).abs() < 0.5 &&
+          other.top < rect.bottom &&
+          rect.top < other.bottom,
+    )
+    ? Rect.fromLTWH(rect.left - tileGap / 2, rect.top, 1, rect.height)
+    : null;
