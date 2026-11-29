@@ -211,6 +211,15 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
     return KeyEventResult.handled;
   }
 
+  void _tailTapped() {
+    final count = _views.count ?? 0;
+    if (count == 0) {
+      _firstFocus.requestFocus();
+    } else {
+      unawaited(_views.caretAfter(count - 1));
+    }
+  }
+
   void _typedFirst() {
     final editor = _views.editor;
     if (editor.isSource(this)) {
@@ -579,6 +588,16 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
                       ],
                     ),
                   ),
+                  if (!(_views.arranged || _views.arranging.value))
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: GestureDetector(
+                        key: const Key('page-tail'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _tailTapped,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
                 ],
               ),
             ),

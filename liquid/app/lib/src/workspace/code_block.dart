@@ -358,6 +358,9 @@ class _CodeBlockState extends State<CodeBlock> {
         return _move(-1) ? KeyEventResult.handled : KeyEventResult.ignored;
       case LogicalKeyboardKey.arrowDown
           when collapsed && !text.substring(at).contains('\n'):
+        return _move(1, below: true)
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
       case LogicalKeyboardKey.arrowRight when collapsed && at == text.length:
         return _move(1) ? KeyEventResult.handled : KeyEventResult.ignored;
       default:
@@ -366,10 +369,14 @@ class _CodeBlockState extends State<CodeBlock> {
     return KeyEventResult.handled;
   }
 
-  bool _move(int by) {
+  bool _move(int by, {bool below = false}) {
     if (widget.views.editor.busy) return false;
     final neighbour = widget.views.caretFrom(widget.index + by, by);
-    if (neighbour == null) return false;
+    if (neighbour == null) {
+      if (!below) return false;
+      unawaited(widget.views.caretAfter(widget.index));
+      return true;
+    }
     widget.views.caret.value = Caret(
       neighbour.id,
       by < 0 ? caretEnd : 0,

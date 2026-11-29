@@ -155,14 +155,50 @@ class PageViews extends ChangeNotifier {
   BridgeView? caretFrom(int index, int by) {
     for (var at = index; ; at += by) {
       final view = _views.at(at);
-      if (view == null ||
-          view.kind == BridgeBlockKind.text ||
-          view.kind == BridgeBlockKind.code ||
-          view.kind == BridgeBlockKind.math) {
-        return view;
-      }
+      if (view == null || _takesCaret(view)) return view;
     }
   }
+
+  static bool _takesCaret(BridgeView view) =>
+      view.kind == BridgeBlockKind.text ||
+      view.kind == BridgeBlockKind.code ||
+      view.kind == BridgeBlockKind.math;
+
+  Future<void> caretAfter(int index) async {
+    if (editor.busy || !ready.value || _disposed) return;
+    final count = this.count ?? 0;
+    for (var at = index + 1; at < count; at++) {
+      final view = await viewAt(at);
+      if (view == null) return;
+      if (_takesCaret(view)) {
+        moveCaret(Caret(view.id, 0, kind: view.kind));
+        return;
+      }
+    }
+    final last = await viewAt(count - 1);
+    if (last == null) return;
+    try {
+      if (last.kind == BridgeBlockKind.text && await _isEmptyText(last.block)) {
+        moveCaret(Caret(last.id, 0));
+        return;
+      }
+      final added = await write(
+        mutation(
+          BridgeMutationKind.addTextBlock,
+          page: page,
+          after: last.id,
+          text: '',
+        ),
+        const [],
+      );
+      moveCaret(Caret(added.view!, 0));
+    } on Object catch (_) {}
+  }
+
+  Future<bool> _isEmptyText(String block) async =>
+      (await state.read(query(BridgeQueryKind.text, page: page, block: block)))
+          .text ==
+      '';
 
   late final editor = PageEditor(this);
 

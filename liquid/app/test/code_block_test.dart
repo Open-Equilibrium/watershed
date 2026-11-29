@@ -150,6 +150,26 @@ void main() {
     expect(field(tester, 1).controller!.selection.baseOffset, 0);
   });
 
+  testWidgets(
+    '↓ on the last line of a Code Block that ends the Page adds a Text Block',
+    (tester) async {
+      await kit.show(tester, [const TextPart('Intro'), const CodePart('a\nb')]);
+      await caretInCode(tester, 3);
+      await key(tester, LogicalKeyboardKey.arrowRight);
+      expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.code]);
+
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(kinds(), [
+        BridgeBlockKind.text,
+        BridgeBlockKind.code,
+        BridgeBlockKind.text,
+      ]);
+      expect(codeOf(1), 'a\nb');
+      expect(codeOf(2), '');
+      expect(field(tester, 1).focusNode!.hasFocus, isTrue);
+    },
+  );
+
   testWidgets('⌫ in an empty Code Block makes a Text Block', (tester) async {
     await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
     await caretInCode(tester, 0);

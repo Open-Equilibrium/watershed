@@ -334,6 +334,41 @@ void main() {
     expect(field(tester, 0).controller!.selection.baseOffset, 3);
   });
 
+  testWidgets('a click below the last Block adds an empty Text Block there', (
+    tester,
+  ) async {
+    await show(tester, ['One', 'Two']);
+    await tester.tap(find.byKey(const Key('page-tail')));
+    await tester.pumpAndSettle();
+    expect(kit.fake.textsOf(kit.page), ['One', 'Two', '']);
+    expect(focused(tester, 2), isTrue);
+  });
+
+  testWidgets('a click below an empty last Text Block only focuses it', (
+    tester,
+  ) async {
+    await show(tester, ['One', '']);
+    await tester.tap(find.byKey(const Key('page-tail')));
+    await tester.pumpAndSettle();
+    expect(kit.fake.textsOf(kit.page), ['One', '']);
+    expect(focused(tester, 1), isTrue);
+  });
+
+  testWidgets(
+    'a click below a Code Block that ends the Page adds a Text Block',
+    (tester) async {
+      await kit.show(tester, [const TextPart('One'), const CodePart('x')]);
+      await tester.tap(find.byKey(const Key('page-tail')));
+      await tester.pumpAndSettle();
+      expect(kit.fake.views[kit.page]!.map((view) => view.kind), [
+        BridgeBlockKind.text,
+        BridgeBlockKind.code,
+        BridgeBlockKind.text,
+      ]);
+      expect(focused(tester, 1), isTrue);
+    },
+  );
+
   testWidgets('a refused edit shows the stored text again', (tester) async {
     await show(tester, ['Lisbon']);
     await caret(tester, 0, 6);
