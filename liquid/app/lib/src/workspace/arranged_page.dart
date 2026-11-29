@@ -542,7 +542,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final inner in innerTiles)
-            widget.block(inner.lead, inner.first, wide: false),
+            widget.block(inner.lead, inner.first, wide: true),
         ],
       );
     }
@@ -573,11 +573,11 @@ class _ArrangedPageState extends State<ArrangedPage> {
                       rects: rects,
                       index: index,
                       inner: true,
-                      child: widget.block(inner.lead, inner.first, wide: false),
+                      child: widget.block(inner.lead, inner.first, wide: true),
                     )
                   : _Measure(
                       onHeight: (h) => _measured('inner ${inner.lead.id}', h),
-                      child: widget.block(inner.lead, inner.first, wide: false),
+                      child: widget.block(inner.lead, inner.first, wide: true),
                     ),
             ),
         ],

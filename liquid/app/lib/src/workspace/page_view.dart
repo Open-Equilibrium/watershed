@@ -267,19 +267,32 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
     ),
   );
 
-  Widget _column(Widget child, {double maxWidth = readingWidth}) => Center(
+  Widget _column(
+    Widget child, {
+    double maxWidth = readingWidth,
+    AlignmentGeometry alignment = Alignment.center,
+  }) => Align(
+    alignment: alignment,
     child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: child,
     ),
   );
 
+  Widget Function(Widget) _frame({
+    required bool wide,
+    AlignmentGeometry alignment = Alignment.center,
+  }) => wide
+      ? (Widget child) => child
+      : (Widget child) => _column(child, alignment: alignment);
+
   Widget _withUploads(
     BridgeView view,
     int index,
     Widget block, {
     bool wide = false,
-  }) => (wide ? (Widget child) => child : _column)(
+    AlignmentGeometry alignment = Alignment.center,
+  }) => _frame(wide: wide, alignment: alignment)(
     ValueListenableBuilder(
       valueListenable: _views.uploads,
       builder: (context, uploads, child) => Column(
@@ -319,6 +332,7 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
             view: view,
             index: index,
           ),
+          alignment: wide ? Alignment.centerLeft : Alignment.center,
         ),
       );
     }

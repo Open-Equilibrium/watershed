@@ -210,4 +210,15 @@ void main() {
     await setTile(tester, ideas, const BridgeTile(column: 0, span: 6));
     expectNone(find.byKey(ValueKey('rule ${ideas.id}')));
   });
+
+  testWidgets('a Section wider than the reading width keeps its Text Blocks '
+      'on its left edge', (tester) async {
+    await kit.show(tester, [const TextPart('Plan')]);
+    final plan = views().single;
+    await setTile(tester, plan, const BridgeTile(column: 0, span: 10));
+    expect(
+      tester.getTopLeft(block(0)).dx,
+      tester.getTopLeft(find.byKey(Key('tile ${plan.id}'))).dx,
+    );
+  });
 }
