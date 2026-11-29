@@ -187,9 +187,86 @@ class _TablePageState extends State<TablePage> {
     super.dispose();
   }
 
+  Widget _titleBlock(BridgeTable table) {
+    final ws = context.ws;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _titleHovered = true),
+      onExit: (_) => setState(() => _titleHovered = false),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (table.icon.isEmpty)
+            TitleIconButton(
+              state: widget.state,
+              icon: '',
+              shown: _titleHovered || table.name.isEmpty,
+              onIcon: (icon) => widget.state.setTableIcon(widget.table, icon),
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (table.icon.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: WsMetrics.space2),
+                  child: TitleIconButton(
+                    state: widget.state,
+                    icon: table.icon,
+                    shown: true,
+                    size: WsMetrics.fsH1,
+                    onIcon: (icon) =>
+                        widget.state.setTableIcon(widget.table, icon),
+                  ),
+                ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      key: const Key('table page name'),
+                      controller: _name.take(),
+                      focusNode: _nameFocus,
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsH1,
+                        height: WsMetrics.lhH1 / WsMetrics.fsH1,
+                        fontWeight: WsMetrics.fwBold,
+                        color: ws.text,
+                      ),
+                      decoration: InputDecoration.collapsed(
+                        hintText: untitled,
+                        hintStyle: TextStyle(color: ws.textFaint),
+                      ),
+                    ),
+                    ValueListenableBuilder(
+                      valueListenable: _nameHint,
+                      builder: (context, shown, _) => shown && _shown.isNotEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.only(
+                                top: WsMetrics.space2,
+                              ),
+                              child: Text(
+                                _shown.length == 1
+                                    ? 'Renames the Table in its View'
+                                    : 'Renames the Table in all ${_shown.length} Views',
+                                style: TextStyle(
+                                  fontSize: WsMetrics.fsSmall,
+                                  color: ws.textMuted,
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final table = _table;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,102 +298,7 @@ class _TablePageState extends State<TablePage> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: MouseRegion(
-                              onEnter: (_) =>
-                                  setState(() => _titleHovered = true),
-                              onExit: (_) =>
-                                  setState(() => _titleHovered = false),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (table.icon.isEmpty)
-                                    TitleIconButton(
-                                      state: widget.state,
-                                      icon: '',
-                                      shown:
-                                          _titleHovered || table.name.isEmpty,
-                                      onIcon: (icon) => widget.state
-                                          .setTableIcon(widget.table, icon),
-                                    ),
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      if (table.icon.isNotEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            right: WsMetrics.space2,
-                                          ),
-                                          child: TitleIconButton(
-                                            state: widget.state,
-                                            icon: table.icon,
-                                            shown: true,
-                                            size: WsMetrics.fsH1,
-                                            onIcon: (icon) =>
-                                                widget.state.setTableIcon(
-                                                  widget.table,
-                                                  icon,
-                                                ),
-                                          ),
-                                        ),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            TextField(
-                                              key: const Key('table page name'),
-                                              controller: _name.take(),
-                                              focusNode: _nameFocus,
-                                              style: TextStyle(
-                                                fontSize: WsMetrics.fsH1,
-                                                height:
-                                                    WsMetrics.lhH1 /
-                                                    WsMetrics.fsH1,
-                                                fontWeight: WsMetrics.fwBold,
-                                                color: ws.text,
-                                              ),
-                                              decoration:
-                                                  InputDecoration.collapsed(
-                                                    hintText: untitled,
-                                                    hintStyle: TextStyle(
-                                                      color: ws.textFaint,
-                                                    ),
-                                                  ),
-                                            ),
-                                            ValueListenableBuilder(
-                                              valueListenable: _nameHint,
-                                              builder: (context, shown, _) =>
-                                                  shown && _shown.isNotEmpty
-                                                  ? Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                            top: WsMetrics
-                                                                .space2,
-                                                          ),
-                                                      child: Text(
-                                                        _shown.length == 1
-                                                            ? 'Renames the Table in its View'
-                                                            : 'Renames the Table in all ${_shown.length} Views',
-                                                        style: TextStyle(
-                                                          fontSize:
-                                                              WsMetrics.fsSmall,
-                                                          color: ws.textMuted,
-                                                        ),
-                                                      ),
-                                                    )
-                                                  : const SizedBox.shrink(),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                          Expanded(child: _titleBlock(table)),
                           if (table.protected)
                             const Padding(
                               padding: EdgeInsets.only(
