@@ -497,6 +497,7 @@ enum BridgeMutationKind {
   addTableView,
   duplicateTable,
   renameView,
+  setViewTable,
   deleteTable,
   renameDatabase,
   setTableIcon,

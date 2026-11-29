@@ -64,6 +64,7 @@ pub enum BridgeMutationKind {
     AddTableView,
     DuplicateTable,
     RenameView,
+    SetViewTable,
     DeleteTable,
     RenameDatabase,
     SetTableIcon,
@@ -744,6 +745,11 @@ impl BridgeMutation {
                 page: page()?,
                 view: id(&self.view, ViewId::parse, "view")?,
                 title: text()?,
+            },
+            BridgeMutationKind::SetViewTable => Mutation::SetViewTable {
+                page: page()?,
+                view: id(&self.view, ViewId::parse, "view")?,
+                table: block()?,
             },
             BridgeMutationKind::DeleteTable => Mutation::DeleteTable { block: block()? },
             BridgeMutationKind::RenameDatabase => Mutation::RenameDatabase {
