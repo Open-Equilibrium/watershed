@@ -14,6 +14,7 @@ pub mod moves;
 pub(crate) mod record;
 pub mod replica;
 pub mod role;
+pub mod section;
 pub mod session;
 pub mod source;
 pub mod thread;

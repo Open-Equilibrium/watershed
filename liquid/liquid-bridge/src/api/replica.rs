@@ -19,10 +19,11 @@ use super::database::{
 use super::drawing::BridgeDrawing;
 use super::media::BridgeMedia;
 use super::role::{BridgeAllows, BridgeRole, BridgeRoleAllows};
+use super::section::BridgeParagraph;
 use super::workspace::{
     BridgeAnswer, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeChange, BridgeFound, BridgeHit,
     BridgeMutation, BridgePage, BridgeQuery, BridgeQueryKind, BridgeResource, BridgeShown,
-    BridgeTable, BridgeTextStyle, BridgeTile, BridgeView, follows, id, message, window,
+    BridgeTable, BridgeTile, BridgeView, follows, id, message, window,
 };
 use crate::frb_generated::StreamSink;
 use crate::keys::{Keychain, Keys, random_hex, replica_key};
@@ -312,7 +313,7 @@ impl LiquidWorkspace {
             count: 0,
             arranged: false,
             text: None,
-            style: None,
+            section: Vec::new(),
             language: None,
             media: None,
             drawing: None,
@@ -379,9 +380,8 @@ impl LiquidWorkspace {
                         id: view.id.to_string(),
                         block: view.block.to_string(),
                         title: view.title,
-                        boundary: view.boundary,
                         kind: match view.kind {
-                            BlockKind::Text => BridgeBlockKind::Text,
+                            BlockKind::Section => BridgeBlockKind::Section,
                             BlockKind::Database => BridgeBlockKind::Database,
                             BlockKind::Code => BridgeBlockKind::Code,
                             BlockKind::Media => BridgeBlockKind::Media,
@@ -393,18 +393,19 @@ impl LiquidWorkspace {
                         },
                         tabs: view.tabs.iter().map(BridgeTab::of).collect(),
                         tile: view.tile.map(BridgeTile::of),
-                        inner: view.inner.map(BridgeTile::of),
                     })
                     .collect();
             }
-            BridgeQueryKind::Text => {
+            BridgeQueryKind::Section => {
                 let page = id(&query.page, PageId::parse, "page")?;
                 let block = id(&query.block, BlockId::parse, "block")?;
-                answer.text = workspace.text(&page, &block).map_err(message)?;
-                answer.style = workspace
-                    .style(&page, &block)
+                answer.section = workspace
+                    .section(&page, &block)
                     .map_err(message)?
-                    .map(BridgeTextStyle::of);
+                    .unwrap_or_default()
+                    .iter()
+                    .map(BridgeParagraph::of)
+                    .collect();
             }
             BridgeQueryKind::Code => {
                 let page = id(&query.page, PageId::parse, "page")?;
