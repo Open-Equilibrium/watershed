@@ -71,9 +71,7 @@ List<Rect> place(
       final half = columns ~/ 2;
       if (span < half) {
         span = half;
-        final left = tops.sublist(0, half).reduce(math.max);
-        final right = tops.sublist(half).reduce(math.max);
-        column = right < left ? half : 0;
+        column = column < half ? 0 : half;
       } else {
         (column, span) = (0, columns);
       }

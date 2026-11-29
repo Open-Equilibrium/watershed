@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/arrange_layout.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -168,5 +169,25 @@ void main() {
       tester.getSize(find.byKey(const Key('section-divider'))).height,
       greaterThan(0),
     );
+  });
+
+  test('a narrow tile under half the grid keeps its half whatever is above '
+      'it', () {
+    BridgeView section(String id, int column) => BridgeView(
+      id: id,
+      block: id,
+      title: '',
+      boundary: true,
+      kind: BridgeBlockKind.text,
+      tabs: const [],
+      tile: BridgeTile(column: column, span: 3),
+    );
+    final rects = place(
+      tilesOf([section('right', 6), section('left', 0)]),
+      width: arrangedWidth,
+      narrow: true,
+      heightOf: (_) => 100,
+    );
+    expect(rects.first.left, closeTo((arrangedWidth + tileGap) / 2, 1));
   });
 }
