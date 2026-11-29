@@ -18,16 +18,6 @@ typedef BlockBuilder = Widget Function(
   required bool wide,
 });
 
-class InTile extends InheritedWidget {
-  const InTile({super.key, required super.child});
-
-  static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<InTile>() != null;
-
-  @override
-  bool updateShouldNotify(InTile old) => false;
-}
-
 class ArrangedPage extends StatefulWidget {
   const ArrangedPage({super.key, required this.views, required this.block});
 
@@ -625,66 +615,55 @@ class _ArrangedPageState extends State<ArrangedPage> {
           child: Focus(
             focusNode: _keys,
             onKeyEvent: _key,
-            child: InTile(
-              child: Center(
-                child: SizedBox(
-                  key: const Key('arranged page'),
-                  width: width,
-                  height: total + (arranging ? WsMetrics.space6 : 0),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      if (arranging)
-                        Positioned.fill(
-                          child: Row(
-                            children: [
-                              for (
-                                var column = 0;
-                                column < gridColumns;
-                                column++
-                              )
-                                Padding(
-                                  padding: EdgeInsets.only(
-                                    right: column + 1 < gridColumns
-                                        ? tileGap
-                                        : 0,
-                                  ),
-                                  child: Container(
-                                    width: step - tileGap,
-                                    color: ws.accentSubtle.withValues(
-                                      alpha: 0.5,
-                                    ),
-                                  ),
+            child: Center(
+              child: SizedBox(
+                key: const Key('arranged page'),
+                width: width,
+                height: total + (arranging ? WsMetrics.space6 : 0),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (arranging)
+                      Positioned.fill(
+                        child: Row(
+                          children: [
+                            for (var column = 0; column < gridColumns; column++)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  right: column + 1 < gridColumns ? tileGap : 0,
                                 ),
-                            ],
+                                child: Container(
+                                  width: step - tileGap,
+                                  color: ws.accentSubtle.withValues(alpha: 0.5),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    for (final (index, tile) in tiles.indexed)
+                      if (rects[index].bottom >= from && rects[index].top <= to)
+                        Positioned(
+                          key: ValueKey('tile ${tile.lead.id}'),
+                          left: rects[index].left,
+                          top: rects[index].top,
+                          width: rects[index].width,
+                          child: _tile(
+                            tile: tile,
+                            rect: rects[index],
+                            step: step,
+                            tiles: tiles,
+                            rects: rects,
+                            index: index,
+                            child: tile.section
+                                ? _section(tile, rects[index].width)
+                                : widget.block(
+                                    tile.lead,
+                                    tile.first,
+                                    wide: true,
+                                  ),
                           ),
                         ),
-                      for (final (index, tile) in tiles.indexed)
-                        if (rects[index].bottom >= from &&
-                            rects[index].top <= to)
-                          Positioned(
-                            key: ValueKey('tile ${tile.lead.id}'),
-                            left: rects[index].left,
-                            top: rects[index].top,
-                            width: rects[index].width,
-                            child: _tile(
-                              tile: tile,
-                              rect: rects[index],
-                              step: step,
-                              tiles: tiles,
-                              rects: rects,
-                              index: index,
-                              child: tile.section
-                                  ? _section(tile, rects[index].width)
-                                  : widget.block(
-                                      tile.lead,
-                                      tile.first,
-                                      wide: true,
-                                    ),
-                            ),
-                          ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ),

@@ -150,4 +150,23 @@ void main() {
     final arrange = tester.getRect(find.byKey(const Key('arrange')));
     expect(arrange.right, closeTo(header.right - WsMetrics.space4, 1));
   });
+
+  testWidgets('a Section that starts after another keeps its divider when '
+      'arranged', (tester) async {
+    await kit.show(tester, [const TextPart('Plan'), const TextPart('Ideas')]);
+    final [plan, ideas] = views();
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setSectionBoundary,
+        page: kit.page,
+        view: ideas.id,
+        boundary: true,
+      ),
+    );
+    await setTile(tester, plan, const BridgeTile(column: 0, span: 5));
+    expect(
+      tester.getSize(find.byKey(const Key('section-divider'))).height,
+      greaterThan(0),
+    );
+  });
 }
