@@ -653,7 +653,7 @@ class _Breadcrumb extends StatelessWidget {
               ),
               PageIcon(state.iconOf(open.page), size: 14),
               const SizedBox(width: WsMetrics.space2),
-              Flexible(
+              Expanded(
                 child: Text(
                   title == null || title.isEmpty ? untitled : title,
                   maxLines: 1,
@@ -664,7 +664,6 @@ class _Breadcrumb extends StatelessWidget {
                   ),
                 ),
               ),
-              const Spacer(),
               IconButton(
                 tooltip: 'Page history',
                 visualDensity: VisualDensity.compact,

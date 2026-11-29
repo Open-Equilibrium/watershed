@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -139,5 +140,14 @@ void main() {
     expect(kit.fake.recalled.length, asked);
     await tester.pump(const Duration(seconds: 2));
     expect(kit.fake.device.keys, contains('height/${first.id}'));
+  });
+
+  testWidgets('the Page header keeps Arrange at its right edge', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('Plan')]);
+    final header = tester.getRect(find.byKey(const Key('page-header')));
+    final arrange = tester.getRect(find.byKey(const Key('arrange')));
+    expect(arrange.right, closeTo(header.right - WsMetrics.space4, 1));
   });
 }
