@@ -201,6 +201,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Text Block** — Today's implementation of one Paragraph as a Block of its own, which Sections replace (ADR-0322).
 - **Paragraph** — A body text, heading, list item, to-do or quote inside a Section, ended by ⏎, which starts the next; ⇧⏎ breaks its line without ending it (ADR-0322).
 - **Table** — The Block of typed fields and rows, kept in a document of its own, listed in the sidebar's Tables section and shown on Pages through Views, whose View tabs lay it out as Table, Board or Calendar (ADR-0309, ADR-0311). The core calls it the Database Block (ADR-0244).
+- **Table picker** — The list a Table command or Change source… uses to choose a Table: New Table first in the commands, then every Table with its icon, searchable.
 - **Home Page** — The Page a Block was made on, whose document stores the Block. A Table has none.
 - **Code Block** — A Block of code with syntax colors that Liquid never runs; a Paragraph turns into one with ``` or the slash command Code (ADR-0302).
 - **Media Block** — A Block that shows an image or a file, kept as an attachment (ADR-0305).
