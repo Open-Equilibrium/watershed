@@ -49,6 +49,7 @@ void main() {
     await type(tester, index, '/');
     await type(tester, index, 'table');
     await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, LogicalKeyboardKey.enter);
   }
 
   Future<Completer<void>> startTableAdd(
@@ -68,6 +69,8 @@ void main() {
       kit.fake.deferred = [];
       kit.fake.deferredKinds = deferReads;
     }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     return gate;
@@ -163,6 +166,7 @@ void main() {
       await type(tester, 1, '/');
       await type(tester, 1, 'tab');
       await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, LogicalKeyboardKey.enter);
       expect(kinds(), textTableText);
       expect(kit.fake.textsOf(kit.page), ['Intro', 'After']);
       expect(tester.widget<TextField>(tableName()).focusNode!.hasFocus, isTrue);
@@ -234,6 +238,7 @@ void main() {
         expect(viewAt(1).boundary, isTrue);
         await type(tester, 1, '/');
         await type(tester, 1, 'table');
+        await key(tester, LogicalKeyboardKey.enter);
         await key(tester, LogicalKeyboardKey.enter);
         expect(viewAt(1).kind, BridgeBlockKind.database);
         expect(viewAt(1).boundary, isTrue);
@@ -334,6 +339,7 @@ void main() {
     await type(tester, 1, '/');
     await type(tester, 1, 'table');
     kit.fake.refuseKinds = {BridgeMutationKind.removeView};
+    await key(tester, LogicalKeyboardKey.enter);
     await key(tester, LogicalKeyboardKey.enter);
     expect(viewAt(2).kind, BridgeBlockKind.database);
     expect(kit.fake.textsOf(kit.page), ['Intro', '', 'After']);
@@ -447,6 +453,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(item('Table'), findsOneWidget);
     expect(item('Text'), findsNothing);
+    await key(tester, LogicalKeyboardKey.enter);
     await key(tester, LogicalKeyboardKey.enter);
     expect(kit.fake.views[kit.page]!.first.kind, BridgeBlockKind.database);
   });

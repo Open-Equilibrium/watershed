@@ -16,11 +16,8 @@ class SlashCommand {
     this.style,
     this.block,
     this.description,
-    this.existing = false,
     this.layout = BridgeLayout.table,
   });
-
-  final bool existing;
 
   final BridgeLayout layout;
 
@@ -105,13 +102,6 @@ const slashCommands = [
     block: BridgeBlockKind.database,
     description: 'New Table as a Calendar',
     layout: BridgeLayout.calendar,
-  ),
-  SlashCommand(
-    'Existing Table…',
-    LucideIcons.table,
-    block: BridgeBlockKind.database,
-    description: 'Another View of a Table',
-    existing: true,
   ),
   SlashCommand(
     'Math',

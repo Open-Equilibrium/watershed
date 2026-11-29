@@ -156,20 +156,18 @@ void main() {
     );
   });
 
-  testWidgets('Existing Table… asks for the Table while the end loads', (
+  testWidgets('/table opens the Table picker, and ⏎ there makes a Table', (
     tester,
   ) async {
-    await kit.show(tester, [
-      TablePart(expenses),
-      for (var at = 0; at < 150; at++) TextPart('Line $at'),
-    ]);
-    kit.fake.deferredKinds = {BridgeQueryKind.views};
-    kit.fake.deferred = [];
+    await kit.show(tester, [const TextPart('Plan')]);
     await open(tester);
-    await type(tester, '/exist');
+    await type(tester, '/table');
+    expect(inBar('Existing Table…'), findsNothing);
     await enter(tester);
     expect(bar(), findsNothing);
-    expect(find.text('Add a View of a Table'), findsOneWidget);
+    expect(find.byKey(const Key('table picker')), findsOneWidget);
+    await enter(tester);
+    expect(kit.applied(BridgeMutationKind.addDatabaseBlock), hasLength(1));
   });
 
   testWidgets('a Block goes after the last View once the focused one left', (
@@ -227,7 +225,7 @@ void main() {
     await tester.tap(find.text('Search or run a command'));
     await tester.pumpAndSettle();
     expect(bar(), findsOneWidget);
-    await type(tester, '/exist');
+    await type(tester, '/table');
     await enter(tester);
     expect(find.byType(Dialog), findsOneWidget);
     await tester.sendKeyDownEvent(liquidKey, platform: 'macos');

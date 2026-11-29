@@ -24,10 +24,10 @@ extension _TextBlockInsert on _TextBlockState {
     if (choice.block == BridgeBlockKind.calculation) {
       return _addBlock(BridgeMutationKind.addCalculationBlock, 'Calculation');
     }
-    ExistingView? existing;
-    if (choice.existing) {
-      existing = await pickExistingTable(context, _state);
-      if (existing == null || !mounted) return;
+    TableChoice? picked;
+    if (choice.block == BridgeBlockKind.database) {
+      picked = await pickTable(context, _state, choice.layout);
+      if (picked == null || !mounted) return;
     }
     final views = widget.views;
     final view = widget.view;
@@ -48,16 +48,16 @@ extension _TextBlockInsert on _TextBlockState {
         }
         after = above?.id;
       }
-      added = await views.write(switch (existing) {
-        final existing? => mutation(
+      added = await views.write(switch (picked) {
+        (table: final table?, :final tabs) => mutation(
           BridgeMutationKind.addTableView,
           page: _page,
           after: after,
-          block: existing.table,
-          text: existing.title,
-          tabs: existing.tabs,
+          block: table.id,
+          text: table.name,
+          tabs: tabs,
         ),
-        null => mutation(
+        _ => mutation(
           BridgeMutationKind.addDatabaseBlock,
           page: _page,
           after: after,
@@ -79,7 +79,7 @@ extension _TextBlockInsert on _TextBlockState {
       return;
     }
     _added = added;
-    if (existing != null) {
+    if (picked?.table != null) {
       _adding = false;
       _added = null;
       views.moveCaret(Caret(added.view!, 0));

@@ -215,10 +215,10 @@ class _PowerBarState extends State<PowerBar> {
     final views = _state.currentPage.value;
     if (views == null) return;
     final state = _state;
-    final existing = command.existing
-        ? await pickExistingTable(Navigator.of(context).context, state)
+    final picked = command.block == BridgeBlockKind.database
+        ? await pickTable(Navigator.of(context).context, state, command.layout)
         : null;
-    if (command.existing && existing == null) return;
+    if (command.block == BridgeBlockKind.database && picked == null) return;
     final focused = views.lastFocused;
     final count = views.count ?? 0;
     final last = count == 0 ? null : await views.viewAt(count - 1);
@@ -229,29 +229,24 @@ class _PowerBarState extends State<PowerBar> {
         mutation(kind, page: views.page, after: after, text: text);
     try {
       switch (command) {
-        case SlashCommand(existing: true):
-          await views.write(
-            mutation(
+        case SlashCommand(block: BridgeBlockKind.database, :final layout):
+          await views.write(switch (picked) {
+            (table: final table?, :final tabs) => mutation(
               BridgeMutationKind.addTableView,
               page: views.page,
               after: after,
-              block: existing!.table,
-              text: existing.title,
-              tabs: existing.tabs,
+              block: table.id,
+              text: table.name,
+              tabs: tabs,
             ),
-            const [],
-          );
-        case SlashCommand(block: BridgeBlockKind.database, :final layout):
-          await views.write(
-            mutation(
+            _ => mutation(
               BridgeMutationKind.addDatabaseBlock,
               page: views.page,
               after: after,
               text: '',
               layout: layout,
             ),
-            const [],
-          );
+          }, const []);
         case SlashCommand(block: BridgeBlockKind.whiteboard):
           await views.write(
             change(BridgeMutationKind.addWhiteboardBlock),
@@ -319,14 +314,9 @@ class _PowerBarState extends State<PowerBar> {
             command.block != null || command.style == BridgeTextStyle.paragraph,
       );
       return [
-        for (final command in [
-          ...commands.where((command) => !command.existing),
-          ...commands.where((command) => command.existing),
-        ])
+        for (final command in commands)
           (
-            group: command.existing
-                ? 'Reuse'
-                : 'Add to $title, below the selection',
+            group: 'Add to $title, below the selection',
             icon: command.icon,
             label: command.label,
             detail: command.description,
