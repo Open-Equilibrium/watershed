@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
+import 'package:liquid/src/whiteboard/board_painter.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 
 import 'focus_kit.dart';
@@ -506,6 +507,49 @@ void main() {
     final piece = lastEdit().add.single;
     expect(piece.x + piece.w, lessThan(197), reason: 'cut 12 board px short');
   });
+
+  testWidgets(
+    'a typed text box leaves the board focused for the toolbar, and a click selects it',
+    (tester) async {
+      await showFocused(tester);
+      await key(tester, LogicalKeyboardKey.keyT);
+      await clickAt(tester, const Offset(120, 120));
+      await tester.enterText(
+        find.byKey(const Key('whiteboard text')),
+        'Lisbon',
+      );
+      await tap(tester, find.byKey(const ValueKey('tool lasso')));
+      expect(find.byKey(const Key('whiteboard tools')), findsOneWidget);
+      await clickAt(tester, const Offset(150, 125));
+      expect(kit.boardOf(tester).selected, equals({stored().single.id}));
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('whiteboard tools')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a text box is selected by click, dragged and resized by its corner',
+    (tester) async {
+      await showFocused(tester, [
+        newElement(
+          BridgeElementKind.text,
+          frame: const Rect.fromLTWH(100, 100, 240, 30),
+          color: BridgeInkColor.text,
+          width: 1,
+          text: 'Lisbon',
+        ),
+      ]);
+      await key(tester, LogicalKeyboardKey.keyL);
+      await clickAt(tester, const Offset(150, 110));
+      expect(kit.boardOf(tester).selected, hasLength(1));
+      await draw(tester, [const Offset(150, 110), const Offset(170, 130)]);
+      expect(frameOf(stored().single).topLeft, const Offset(120, 120));
+      final corner = selectionBox(kit.boardOf(tester))!.$1[2];
+      await draw(tester, [corner, corner + const Offset(60, 20)]);
+      expect(stored().single.w, 300);
+    },
+  );
 
   testWidgets('a text box is laid out at its own width at any zoom', (
     tester,

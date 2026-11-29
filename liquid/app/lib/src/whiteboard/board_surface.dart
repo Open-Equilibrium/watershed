@@ -76,7 +76,9 @@ class BoardSurfaceState extends State<BoardSurface> {
     super.initState();
     tools.addListener(_toolsChanged);
     _typing.addListener(() {
-      if (!_typing.hasFocus) _endText();
+      if (_typing.hasFocus) return;
+      _endText();
+      if (mounted && widget.focused) widget.onFocus();
     });
   }
 
