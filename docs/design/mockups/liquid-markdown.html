@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><title>Liquid: Markdown import and export mockups</title>
+<link rel="stylesheet" href="mockup.css"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:14px;align-items:center;padding:8px 10px 8px 14px;border-radius:8px;background:var(--ws-text);color:var(--ws-canvas);font-size:13px;box-shadow:var(--ws-shadow);white-space:nowrap;z-index:3}
+.toast .u{color:var(--ws-canvas);opacity:.75}
+.secb{border-top:1px solid var(--ws-border);margin:4px 0}
+.kept{font-family:var(--ws-font-mono);font-size:13px;color:var(--ws-text-muted);background:var(--ws-subtle);border-radius:6px;padding:6px 10px;white-space:pre}
+.codeb{font-family:var(--ws-font-mono);font-size:13px;background:var(--ws-subtle);border-radius:8px;padding:10px 12px;white-space:pre}
+.dlg{padding:18px 20px;display:flex;flex-direction:column;gap:14px;font-size:14px;flex:1}
+.chk{display:flex;gap:10px;align-items:center}
+.left{display:flex;flex-direction:column;gap:6px}
+.left .it{display:flex;gap:10px;align-items:center;color:var(--ws-text-muted)}
+.dlg .acts{margin-top:auto;display:flex;gap:8px;justify-content:flex-end}
+</style></head><body class="theme-light chrome">
+<div class="page">
+  <div class="toolbar">
+    <div>Theme <span class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system" class="on">System</button></span></div>
+    <div>Size <span class="seg" id="size"><button data-v="fit" class="on">Fit</button><button data-v="full">100 %</button></span></div>
+  </div>
+  <section>
+    <h1>Liquid Workspace: Markdown import and export</h1>
+    <p class="sub"><b>Proposal, not approved.</b> Mockups for the M3a slice in <a href="../../../PLAN.md#m3a--local-workspace-foundation">PLAN.md</a>. Its open choices are <a href="../../decisions/open-decisions.html#d-120">D-120</a>; building waits for them and for the Section editor, <a href="../../decisions/open-decisions.html#d-116">D-116</a>. The Markdown rules for Section boundaries and headings are the approved ones in the <a href="liquid-workspace-text-sections.html">Sections mockups</a>, marks follow the <a href="liquid-text-formatting.html">formatting mockup</a>, and the shell is the one in the <a href="liquid-workspace-settings.html">Workspace settings mockups</a>.</p>
+  </section>
+  <section>
+    <h3 class="sec">1 · Import from an area's +</h3>
+    <p class="sub">An area's + adds <b>Import Markdown…</b> under its Sources, and the PowerBar's <code>&gt;</code> lists it too. Each chosen <code>.md</code> file becomes a new Page in that area, as Notion's Import does; the file itself is only read and never linked or changed.</p>
+    <div class="stage"><div class="scaler"><div class="win" id="w-imp" data-w="1240"></div></div></div>
+  </section>
+  <section>
+    <h3 class="sec">2 · The imported Page</h3>
+    <p class="sub">A leading <code># heading</code> becomes the Page's title, else the file name does. The import is one History entry, so ⌘Z or Revert removes the Page again. Markdown without a Liquid counterpart stays as its Markdown text in a Paragraph, so nothing is lost silently; the toast counts those parts.</p>
+    <div class="stage"><div class="scaler"><div class="win" id="w-page" data-w="1240"></div></div></div>
+  </section>
+  <section>
+    <h3 class="sec">3 · Export a Page</h3>
+    <p class="sub">The Page's ··· menu and the PowerBar offer <b>Export as Markdown…</b>; the dialog names any Block without Markdown before the system's save panel opens, as Notion's export dialog states its options first. The title is written as a leading <code># heading</code>, so a round trip keeps it.</p>
+    <div class="stage"><div class="scaler"><div class="win" id="w-exp" data-w="1240"></div></div></div>
+  </section>
+  <section>
+    <h3 class="sec">4 · What maps to what</h3>
+    <p class="sub">Import reads CommonMark with GitHub's tables, task lists and strikethrough, and <code>$</code> math (ADR-0316); export writes the same forms, so exporting and importing again gives the same Page. Copy and paste use this table too.</p>
+    <div class="wrapx"><table class="maps">
+      <tr><th>Markdown</th><th>Liquid</th><th>Export writes</th></tr>
+      <tr><td><code>#</code> to <code>###</code>, and setext headings</td><td>Heading Paragraph</td><td><code>#</code> to <code>###</code>, never setext</td></tr>
+      <tr><td><code>-</code>, <code>1.</code>, <code>- [ ]</code>, <code>&gt;</code></td><td>Bullet, number, to-do, quote Paragraph</td><td>The same</td></tr>
+      <tr><td><code>**</code>, <code>*</code>, <code>~~</code>, <code>`</code>, <code>[text](url)</code></td><td>Marks</td><td>The same</td></tr>
+      <tr><td>Thematic break <code>---</code>, <code>***</code>, <code>___</code></td><td>Section boundary</td><td><code>---</code> with a blank line above</td></tr>
+      <tr><td>Fenced or indented code</td><td>Code Block with Markdown's language name</td><td>Fenced code</td></tr>
+      <tr><td><code>$$ … $$</code>, inline <code>$…$</code></td><td>Math Block, inline math</td><td>The same</td></tr>
+      <tr><td>Table</td><td>D-120 question 2</td><td>Markdown table</td></tr>
+      <tr><td>Image, HTML, footnote, front matter</td><td>Its Markdown text, kept in a Paragraph (D-120 question 2)</td><td>That text unchanged</td></tr>
+      <tr><td>—</td><td>Media, Whiteboard, Chart, Calculation Block</td><td>D-120 question 3</td></tr>
+    </table></div>
+  </section>
+  <section>
+    <h3 class="sec">Decisions</h3>
+    <h4 class="qh">Proposed with these mockups, awaiting approval</h4>
+    <ol class="qs">
+      <li><b>Entry points.</b> Import Markdown… in an area's + and the PowerBar; Export as Markdown… in a Page's ··· menu and the PowerBar, with Include subpages, off by default, writing a folder as Notion does.</li>
+      <li><b>A new Page per file.</b> Import never writes into an open Page; pasting Markdown does that already.</li>
+      <li><b>Title.</b> A leading <code># heading</code> becomes the title, else the file name; export writes the title back as that heading.</li>
+      <li><b>One History entry.</b> The import goes through the mutation pipeline as one Action, which ⌘Z and Revert undo.</li>
+      <li><b>Nothing lost silently.</b> Markdown without a counterpart stays as text, and the toast or export dialog names what did not convert.</li>
+    </ol>
+    <p class="sub">Folder import, tables and images, Blocks without Markdown and the parser are open in <a href="../../decisions/open-decisions.html#d-120">D-120</a>.</p>
+  </section>
+</div>
+<script>
+const DW=1240;
+const sv=(p,w=14)=>`<svg viewBox="0 0 16 16" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I={
+page:sv('<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/>'),
+file:sv('<path d="M4 2h5l3 3v9H4z"/><path d="M6 9h4M6 11.5h4"/>'),
+dir:sv('<path d="M1.8 4.2c0-.6.4-1 1-1h3.4l1.4 1.6h5.6c.6 0 1 .4 1 1v6.9c0 .6-.4 1-1 1H2.8c-.6 0-1-.4-1-1z"/>'),
+srch:sv('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3 3"/>'),
+zap:sv('<path d="M9 1.5L3 9h4.5L7 14.5 13 7H8.5z"/>'),
+clock:sv('<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>'),
+grid:sv('<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>'),
+more:sv('<circle cx="3.5" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12.5" cy="8" r=".8"/>'),
+cog:sv('<circle cx="8" cy="8" r="2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>'),
+imp:sv('<path d="M8 2v8M5 7l3 3 3-3"/><path d="M2.5 11v2.5h11V11"/>'),
+exp:sv('<path d="M8 10V2M5 5l3-3 3 3"/><path d="M2.5 11v2.5h11V11"/>'),
+wb:sv('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M4.5 10c1.5-3 3-3 4 0s2.5 0 3-2"/>'),
+chart:sv('<path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V7"/>'),
+};
+const E={budget:'💰',review:'📊',trip:'🧳',road:'🗺️',api:'🧩',notes:'📝'};
+const em=e=>`<span class="em">${e}</span>`;
+const modal=(title,body,o={})=>`<div class="scrim"></div><div class="modal" style="width:${o.w||1000}px;${o.h?`bottom:auto;height:${o.h}px`:''}"><div class="mh">${title}<span class="end"><span class="ib">✕</span></span></div><div class="mb">${body}</div></div>`;
+const nav=(d,ic,label,o={})=>`<div class="nav ${o.on?'on':''}" style="--d:${d}"><span class="tw">${o.tw||''}</span><span class="ico">${ic}</span><span>${label}</span></div>`;
+function side(o={}){const s=o.sel||'budget';const e=k=>s==k;
+return `<div class="side"><div class="wsw"><span class="av">B</span>Benni's Workspace<span style="margin-left:auto;color:var(--ws-text-faint)">⌄</span></div>
+<div class="srch">${I.srch}<span>Search or run a command</span><kbd>⌘K</kbd></div>
+<h6>Private<span class="a">${o.plus?'<span style="color:var(--ws-text-muted)">＋</span>':''}</span></h6>
+${nav(0,em(E.budget),'Household budget',{tw:'⌄',on:e('budget')})}
+${nav(1,em(E.review),'Monthly review',{on:e('review')})}
+${nav(0,em(E.trip),'Trip to Lisbon',{tw:'›',on:e('trip')})}
+${o.newp?nav(0,em(E.notes),o.newp,{on:e('new')}):''}
+${nav(0,I.file,'bank-export.csv',{on:e('csv')})}
+<h6>Acme API</h6>
+${nav(0,em(E.road),'Roadmap',{on:e('road')})}
+${nav(0,em(E.api),'API design',{on:e('api')})}
+<div class="foot">${nav(0,I.zap,'Automations')}${nav(0,I.clock,'History')}${nav(0,I.cog,'Settings')}</div>
+${o.menu||''}</div>`}
+function head(crumb){return `<div class="head"><span class="crumb">${crumb}</span><span class="end"><span class="ib">${I.grid}Arrange</span><span class="ib" title="Page history">${I.clock}</span><span class="ib">${I.more}</span></span></div>`}
+function frame(id,o){document.getElementById(id).innerHTML=`<div class="tbar"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div></div>
+<div class="body" style="--h:${o.h}px">${side(o.side||{})}<div class="main">${o.head||''}${o.main}</div>${o.over||''}</div>`}
+
+const budget=`<div class="pg"><div class="col"><div class="ttl"><span class="tic">💰</span>Household budget</div><div class="prose"><p>October is almost done.</p></div></div></div>`;
+const plusMenu=`<div class="pop" style="left:200px;top:96px;width:230px"><div class="it">${I.page}New Page</div><hr><div class="it">${I.file}Source: File…</div><div class="it">${I.dir}Source: Folder…</div><hr><div class="it on">${I.imp}Import Markdown…</div></div>`;
+frame('w-imp',{h:420,side:{plus:true,menu:plusMenu},head:head('Private <span>›</span> <b>💰 Household budget</b>'),main:budget});
+
+const notes=`<div class="pg"><div class="col"><div class="ttl"><span class="tic">📝</span>Meeting notes</div><div class="prose">
+<h2>Decisions</h2><p>• Ship the beta on <strong>1 December</strong>.</p><p>• Keep <code>meta serve</code> as the entry point.</p>
+<div class="todo"><span class="cb"></span>Write the release notes</div>
+<div class="secb"></div>
+<h2>Setup</h2><div class="codeb">pnpm install
+meta host add</div>
+<p style="margin-top:8px">Kept as Markdown text:</p><div class="kept">&lt;details&gt;Older notes&lt;/details&gt;</div>
+</div></div></div>`;
+frame('w-page',{h:560,side:{sel:'new',newp:'Meeting notes'},head:head('Private <span>›</span> <b>📝 Meeting notes</b>'),main:notes,over:'<span class="toast">Imported meeting-notes.md · 1 part kept as text<span class="u">Undo ⌘Z</span></span>'});
+
+const expDlg=`<div class="dlg"><div>Exports “Trip to Lisbon” as one <code>.md</code> file.</div>
+<label class="chk"><span class="cb"></span>Include subpages, each as its own file in a folder</label>
+<div class="left"><div class="cap">Without Markdown, left out (D-120 question 3):</div><div class="it">${I.wb}Whiteboard “Old town route”</div><div class="it">${I.chart}Chart “Spending per day”</div></div>
+<div class="acts"><span class="btn">Cancel</span><span class="btn pri">${I.exp}Export…</span></div></div>`;
+const trip=`<div class="pg"><div class="col"><div class="ttl"><span class="tic">🧳</span>Trip to Lisbon</div><div class="prose"><p>Five days in Lisbon, one in Porto.</p></div></div></div>`;
+frame('w-exp',{h:460,side:{sel:'trip'},head:head('Private <span>›</span> <b>🧳 Trip to Lisbon</b>'),main:trip,over:modal('Export as Markdown',expDlg,{w:520,h:300})});
+
+let mode='system',fit=true;const mq=matchMedia('(prefers-color-scheme: dark)');
+function hostDark(){const v=getComputedStyle(document.documentElement).getPropertyValue('--background').trim();if(!v)return mq.matches;const c=document.createElement('canvas');c.width=c.height=1;const x=c.getContext('2d');x.fillStyle='#808080';x.fillStyle=v;x.fillRect(0,0,1,1);const d=x.getImageData(0,0,1,1).data;return .2126*d[0]+.7152*d[1]+.0722*d[2]<128}
+function applyTheme(){const dark=mode=='dark'||(mode=='system'&&hostDark());document.querySelectorAll('.win,.maps,.stage').forEach(w=>{w.classList.toggle('theme-dark',dark);w.classList.toggle('theme-light',!dark)});document.body.classList.toggle('theme-dark',dark);document.body.classList.toggle('theme-light',!dark);document.querySelectorAll('#theme button').forEach(b=>b.classList.toggle('on',b.dataset.v==mode))}
+function layout(){document.querySelectorAll('.stage').forEach(st=>{const sc=st.querySelector('.scaler'),w=sc.firstElementChild;const W=+(w.dataset.w||DW);w.style.width=W+'px';const s=fit?Math.min(1,(st.clientWidth-32)/W):1;w.style.transform=`scale(${s})`;sc.style.width=W*s+'px';sc.style.height=w.offsetHeight*s+'px';st.style.overflowX=fit?'hidden':'auto'});document.querySelectorAll('#size button').forEach(b=>b.classList.toggle('on',(b.dataset.v=='fit')==fit))}
+document.querySelectorAll('#theme button').forEach(b=>b.onclick=()=>{mode=b.dataset.v;applyTheme()});
+document.querySelectorAll('#size button').forEach(b=>b.onclick=()=>{fit=b.dataset.v=='fit';layout()});
+mq.addEventListener('change',applyTheme);addEventListener('resize',layout);setInterval(()=>{if(mode=='system')applyTheme()},1500);
+applyTheme();layout();
+</script>
+</body></html>
