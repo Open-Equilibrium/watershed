@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../highlight.dart';
 import '../rust/api/events.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -140,6 +141,7 @@ class PatchPane extends StatelessWidget {
   }
 
   Widget _lineList(BuildContext context, BoxConstraints constraints) {
+    final language = languageOf(change?.shown ?? '');
     final style = DefaultTextStyle.of(context).style.merge(monoStyle(context));
     final scaler = MediaQuery.textScalerOf(context);
     final split = settings.layout == DiffLayout.split;
@@ -169,8 +171,8 @@ class PatchPane extends StatelessWidget {
           itemExtent: UnifiedLineRow.heightIn(scaler),
           itemCount: split ? rows.length : lines.length,
           itemBuilder: (context, index) => split
-              ? SplitLineRow(row: rows[index])
-              : UnifiedLineRow(line: lines[index]),
+              ? SplitLineRow(row: rows[index], language: language)
+              : UnifiedLineRow(line: lines[index], language: language),
         ),
       ),
     );

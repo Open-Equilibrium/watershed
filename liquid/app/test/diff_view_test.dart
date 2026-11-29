@@ -12,6 +12,7 @@ import 'package:liquid/src/diff/turn_scope.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -75,6 +76,14 @@ void main() {
   Finder containing(String text) =>
       find.textContaining(text, findRichText: true);
 
+  Iterable<TextSpan> leaves(InlineSpan span) sync* {
+    if (span is! TextSpan) return;
+    if (span.text != null) yield span;
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      yield* leaves(child);
+    }
+  }
+
   final twoTurns = [
     turnOf(1, prompt: 'Add login', files: 1, added: 1),
     turnOf(2, prompt: 'Fix login', files: 1, added: 1),
@@ -102,6 +111,19 @@ void main() {
     await tester.tap(find.byKey(const Key('diff-panel-close')));
     await tester.pumpAndSettle();
     expect(find.byType(DiffPanel), findsNothing);
+  });
+
+  testWidgets('a file\'s lines are coloured in its language', (tester) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('lib/app.dart')],
+      patches: {'lib/app.dart': '@@ -1 +1 @@\n-x\n+final value = 42;\n'},
+    );
+    final keyword = leaves(
+      tester.widget<RichText>(containing('final value')).text,
+    ).firstWhere((run) => run.text == 'final').style?.color;
+    expect(keyword, tester.element(containing('final value')).ws.synKw);
   });
 
   testWidgets('a refresh while a patch loads shows the newer patch', (
