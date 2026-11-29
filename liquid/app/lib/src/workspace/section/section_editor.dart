@@ -21,8 +21,7 @@ const shortcuts = {
   '* ': BridgeTextStyle.bullet,
   '1. ': BridgeTextStyle.numbered,
   '[] ': BridgeTextStyle.todo,
-  '[ ] ': BridgeTextStyle.todo,
-  '> ': BridgeTextStyle.quote,
+  '" ': BridgeTextStyle.quote,
 };
 
 const sectionBreak = '---';
