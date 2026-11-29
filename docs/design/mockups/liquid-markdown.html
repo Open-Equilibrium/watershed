@@ -19,11 +19,11 @@
   </div>
   <section>
     <h1>Liquid Workspace: Markdown import and export</h1>
-    <p class="sub">Mockups for the M3a slice in <a href="../../../PLAN.md#m3a--local-workspace-foundation">PLAN.md</a>. The area's + menu and export were approved by the maintainer on 2026-11-29; import is still a proposal, with its open choices in <a href="../../decisions/open-decisions.html#d-120">D-120</a>. Building import waits for them and for the Section editor, <a href="../../decisions/open-decisions.html#d-116">D-116</a>. The Markdown rules for Section boundaries and headings are the approved ones in the <a href="liquid-workspace-text-sections.html">Sections mockups</a>, marks follow the <a href="liquid-text-formatting.html">formatting mockup</a>, and the shell is the one in the <a href="liquid-workspace-settings.html">Workspace settings mockups</a>.</p>
+    <p class="sub">Mockups for the M3a slice in <a href="../../../PLAN.md#m3a--local-workspace-foundation">PLAN.md</a>. Approved by the maintainer on 2026-11-29; import's remaining choices are open in <a href="../../decisions/open-decisions.html#d-120">D-120</a>, and building import waits for them and for the Section editor, <a href="../../decisions/open-decisions.html#d-116">D-116</a>. The Markdown rules for Section boundaries and headings are the approved ones in the <a href="liquid-workspace-text-sections.html">Sections mockups</a>, marks follow the <a href="liquid-text-formatting.html">formatting mockup</a>, and the shell is the one in the <a href="liquid-workspace-settings.html">Workspace settings mockups</a>.</p>
   </section>
   <section>
     <h3 class="sec">1 · Import from an area's +</h3>
-    <p class="sub">An area's + lists <b>New Page</b>, <b>Add Source…</b> and <b>Import Markdown…</b> without dividers (approved). Add Source… opens one picker for a file or a folder and tells which was chosen, replacing Source: File… and Source: Folder…. The PowerBar's <code>&gt;</code> lists Import Markdown… too. Each chosen <code>.md</code> file becomes a new Page in that area, as Notion's Import does; the file itself is only read and never linked or changed.</p>
+    <p class="sub">An area's + lists <b>New Page</b>, <b>Add Source…</b> and <b>Import Markdown…</b> without dividers. Add Source… opens one picker for a file or a folder and tells which was chosen, replacing Source: File… and Source: Folder…. The PowerBar's <code>&gt;</code> lists Import Markdown… too. Each chosen <code>.md</code> file becomes a new Page in that area, as Notion's Import does; the file itself is only read and never linked or changed.</p>
     <div class="stage"><div class="scaler"><div class="win" id="w-imp" data-w="1240"></div></div></div>
   </section>
   <section>
@@ -33,7 +33,7 @@
   </section>
   <section>
     <h3 class="sec">3 · Export a Page</h3>
-    <p class="sub">Approved. The Page's ··· menu and the PowerBar offer <b>Export as Markdown…</b>; the dialog names any Block without Markdown before the system's save panel opens, as Notion's export dialog states its options first. The title is written as a leading <code># heading</code>, so a round trip keeps it.</p>
+    <p class="sub">The Page's ··· menu and the PowerBar offer <b>Export as Markdown…</b>; the dialog names any Block without Markdown before the system's save panel opens, as Notion's export dialog states its options first. The title is written as a leading <code># heading</code>, so a round trip keeps it.</p>
     <div class="stage"><div class="scaler"><div class="win" id="w-exp" data-w="1240"></div></div></div>
   </section>
   <section>
@@ -56,11 +56,8 @@
     <h3 class="sec">Decisions</h3>
     <h4 class="qh">Approved by the maintainer (2026-11-29)</h4>
     <ol class="qs">
-      <li><b>The area's +.</b> New Page, Add Source… and Import Markdown…, without dividers; Add Source… takes a file or a folder in one picker. macOS's open panel allows both; Windows' and Linux' pickers choose either files or folders, so their clients need a way when they come.</li>
+      <li><b>The area's +.</b> New Page, Add Source… and Import Markdown…, without dividers; Add Source… takes a file or a folder in one picker. macOS's open panel allows both; Windows' and Linux' pickers choose either files or folders, so their clients need a way when they come; macOS uses Liquid's own picker, as it has its own clipboard reader.</li>
       <li><b>Export.</b> Export as Markdown… in a Page's ··· menu and the PowerBar; Include subpages, off by default, writes a folder as Notion does; the title is written as a leading <code># heading</code>; Blocks without Markdown are left out, and the dialog names them before saving.</li>
-    </ol>
-    <h4 class="qh">Proposed for import, awaiting approval</h4>
-    <ol class="qs">
       <li><b>A new Page per file.</b> Import never writes into an open Page; pasting Markdown does that already.</li>
       <li><b>Title.</b> A leading <code># heading</code> becomes the title, else the file name.</li>
       <li><b>One History entry.</b> The import goes through the mutation pipeline as one Action, which ⌘Z and Revert undo; the toast only confirms it.</li>
