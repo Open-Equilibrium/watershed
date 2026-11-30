@@ -116,6 +116,17 @@ void main() {
   BridgeDrawingEdit lastEdit() =>
       kit.applied(BridgeMutationKind.editDrawing).last.drawing!;
 
+  Future<void> openFullScreen(WidgetTester tester) async {
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(
+      location: tester.getCenter(find.byKey(const Key('document'))),
+    );
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('document full screen')));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('a PDF shows its pages, and full screen pages', (tester) async {
     await showPdf(tester);
     expect(find.byKey(const Key('document')), findsOneWidget);
@@ -128,14 +139,7 @@ void main() {
       reason: 'only pages in view are drawn',
     );
 
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(
-      location: tester.getCenter(find.byKey(const Key('document'))),
-    );
-    addTearDown(mouse.removePointer);
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('document full screen')));
-    await tester.pumpAndSettle();
+    await openFullScreen(tester);
     expect(find.text('Rental agreement.pdf'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
@@ -143,6 +147,22 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     expect(find.text('3 / 3'), findsOneWidget);
+  });
+
+  testWidgets('arrows step page by page on short pages, the next one in view', (
+    tester,
+  ) async {
+    await showPdf(
+      tester,
+      sizes: const [Size(595, 200), Size(595, 200), Size(595, 200)],
+    );
+    await openFullScreen(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 3'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3'), findsOneWidget);
   });
 
   testWidgets('a PDF that fails to open is shown as its file, not as loading', (

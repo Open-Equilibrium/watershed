@@ -353,7 +353,10 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
   Size _size() => _sizeOf(_canvas);
 
   int _page() =>
-      _board.pages?.pageNear(_board.toBoard(_size().center(Offset.zero))) ?? 0;
+      _board.pages?.pageNear(
+        _board.origin + const Offset(0, DocumentPages.gap),
+      ) ??
+      0;
 
   void _show(int index) {
     final sheets = _board.sheets;
