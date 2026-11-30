@@ -104,6 +104,25 @@ List<List<InkPoint>> eraseInside(
   return pieces;
 }
 
+bool closedLoop(List<InkPoint> ink) {
+  if (ink.length < 8) return false;
+  var (left, top, right, bottom) = (
+    ink.first.x,
+    ink.first.y,
+    ink.first.x,
+    ink.first.y,
+  );
+  for (final point in ink) {
+    left = min(left, point.x);
+    top = min(top, point.y);
+    right = max(right, point.x);
+    bottom = max(bottom, point.y);
+  }
+  final diagonal = Offset(right - left, bottom - top).distance;
+  return diagonal >= 40 &&
+      (ink.last.offset - ink.first.offset).distance <= diagonal * 0.2;
+}
+
 bool lassoEncloses(List<Offset> loop, Offset p) {
   var inside = false;
   var previous = loop.length - 1;

@@ -17,13 +17,15 @@ extension _BoardSelect on BoardSurfaceState {
       board.select({?hit?.id});
       return;
     }
-    board.select({
-      for (final element in board.elements)
-        if (isStored(element) &&
-            lassoSelects(loop, samplesOf(element, board.cache)))
-          element.id!,
-    });
+    _selectWithin(loop);
   }
+
+  void _selectWithin(List<Offset> loop) => board.select({
+    for (final element in board.elements)
+      if (isStored(element) &&
+          lassoSelects(loop, samplesOf(element, board.cache)))
+        element.id!,
+  });
 
   static double _loopLength(List<Offset> loop) {
     var length = 0.0;

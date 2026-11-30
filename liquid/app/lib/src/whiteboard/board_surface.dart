@@ -58,6 +58,8 @@ class BoardSurfaceState extends State<BoardSurface> {
   final _ink = <InkPoint>[];
   BridgeElement? _snapped;
   Timer? _hold;
+  List<InkPoint>? _loop;
+  Timer? _loopTimer;
 
   Map<String, BridgeElement> _before = const {};
   Map<String, BridgeElement> _snapshot = const {};
@@ -89,6 +91,7 @@ class BoardSurfaceState extends State<BoardSurface> {
   }
 
   void _toolsChanged() {
+    _settleLoop();
     if (tools.tool != BoardTool.lasso && board.selected.isNotEmpty) {
       if (_drag == _Drag.move ||
           _drag == _Drag.resize ||
@@ -104,6 +107,11 @@ class BoardSurfaceState extends State<BoardSurface> {
   void dispose() {
     tools.removeListener(_toolsChanged);
     _hold?.cancel();
+    _loopTimer?.cancel();
+    if (_loop case final loop?) {
+      _loop = null;
+      unawaited(board.edit(add: _strokesOf(loop)));
+    }
     if (_held) {
       _held = false;
       board.release();
@@ -141,6 +149,13 @@ class BoardSurfaceState extends State<BoardSurface> {
       return;
     }
     final at = board.toBoard(event.localPosition);
+    if (_loop case final loop?) {
+      final inside = lassoEncloses([
+        for (final point in loop) point.offset,
+      ], at);
+      _settleLoop(select: inside);
+      if (inside) return;
+    }
     final drawing = switch (tools.tool) {
       BoardTool.lasso || BoardTool.eraser || BoardTool.hand => false,
       _ => true,
@@ -283,6 +298,32 @@ class BoardSurfaceState extends State<BoardSurface> {
         _draft = Draft(shape: shape);
       });
     });
+  }
+
+  void _holdLoop(List<InkPoint> loop) {
+    _loop = loop;
+    _loopTimer = Timer(const Duration(seconds: 1), _settleLoop);
+    setState(
+      () => _draft = Draft(
+        ink: loop,
+        pen: _inkPen,
+        color: _inkColor,
+        width: _inkWidth,
+      ),
+    );
+  }
+
+  void _settleLoop({bool select = false}) {
+    final loop = _loop;
+    if (loop == null) return;
+    _loopTimer?.cancel();
+    _loop = null;
+    if (select) {
+      _selectWithin([for (final point in loop) point.offset]);
+    } else {
+      unawaited(board.edit(add: _strokesOf(loop)));
+    }
+    setState(() => _draft = Draft.none);
   }
 
   void _showInk() => setState(

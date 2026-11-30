@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -1207,6 +1208,47 @@ void main() {
     await decoded(tester);
     final changed = lastEdit().change.single;
     expect((changed.w, changed.h), (350.0, 175.0));
+  });
+
+  List<Offset> loopAround(Offset centre, double radius) => [
+    for (var step = 0; step <= 40; step++)
+      centre +
+          Offset.fromDirection(math.pi * 2 * step / 40, radius),
+  ];
+
+  testWidgets(
+    'a closed loop drawn with the pen, then tapped inside within a second, selects what it encloses',
+    (tester) async {
+      await showFocused(tester, [
+        box(const Rect.fromLTWH(160, 120, 80, 60), InkName.data1),
+        box(const Rect.fromLTWH(400, 120, 60, 60), InkName.data1),
+      ]);
+      await draw(tester, loopAround(const Offset(200, 150), 120));
+      await clickAt(tester, const Offset(200, 150));
+      expect(kit.boardOf(tester).selected, {'element 0'});
+      expect(kit.applied(BridgeMutationKind.editDrawing), isEmpty, reason: 'the loop is gone');
+    },
+  );
+
+  testWidgets('a closed loop left alone for a second stays a pen stroke', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await draw(tester, loopAround(const Offset(200, 150), 120));
+    await tester.pump(const Duration(seconds: 2));
+    final [added] = lastEdit().add;
+    expect(added.kind, BridgeElementKind.stroke);
+    expect(added.pen, BridgePen.fountain);
+  });
+
+  testWidgets('a tap outside a loop keeps the loop as a stroke', (tester) async {
+    await showFocused(tester, [
+      box(const Rect.fromLTWH(160, 120, 80, 60), InkName.data1),
+    ]);
+    await draw(tester, loopAround(const Offset(200, 150), 120));
+    await clickAt(tester, const Offset(440, 80));
+    expect(lastEdit().add.single.kind, BridgeElementKind.stroke);
+    expect(kit.boardOf(tester).selected, isEmpty);
   });
 
   testWidgets('⋯ › Delete removes the Whiteboard', (tester) async {
