@@ -290,8 +290,18 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).at(0), remote);
-    await tester.enterText(find.byType(TextField).at(1), 'AAAA-AAAA');
+    await tester.enterText(
+      find
+          .descendant(of: find.byType(Dialog), matching: find.byType(TextField))
+          .at(0),
+      remote,
+    );
+    await tester.enterText(
+      find
+          .descendant(of: find.byType(Dialog), matching: find.byType(TextField))
+          .at(1),
+      'AAAA-AAAA',
+    );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expectOne(

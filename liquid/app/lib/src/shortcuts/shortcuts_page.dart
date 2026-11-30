@@ -396,7 +396,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                   for (final group in groups) _group(context, settings, group),
                 ],
               );
-              if (constraints.maxWidth < 640) {
+              if (constraints.maxWidth < 880) {
                 return column([...left, ...right]);
               }
               return Row(

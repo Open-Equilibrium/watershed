@@ -16,8 +16,16 @@ import 'shortcuts/shortcuts_page.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
+import 'workspace/automations.dart' show DialogHeader;
 
-enum SettingsSection { appearance, shortcuts, writer, agentHosts, roles }
+enum SettingsSection {
+  appearance,
+  shortcuts,
+  writer,
+  agentHosts,
+  general,
+  roles,
+}
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -32,6 +40,7 @@ class SettingsPage extends StatefulWidget {
     this.cardSettings,
     this.writer,
     this.agentHosts,
+    this.general,
     this.roles,
   });
 
@@ -51,6 +60,8 @@ class SettingsPage extends StatefulWidget {
   final Widget? writer;
 
   final Widget? agentHosts;
+
+  final Widget? general;
 
   final Widget? roles;
 
@@ -103,15 +114,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Settings',
-                      style: TextStyle(
-                        color: ws.textFaint,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
-                    ),
-                    const SizedBox(height: WsMetrics.space2),
                     for (final (label, section) in [
+                      ('App', null),
                       if (widget.appearance != null)
                         ('Appearance', SettingsSection.appearance),
                       ('Shortcuts', SettingsSection.shortcuts),
@@ -119,15 +123,17 @@ class _SettingsPageState extends State<SettingsPage> {
                         ('Writer model', SettingsSection.writer),
                       if (widget.agentHosts != null)
                         ('Agent hosts', SettingsSection.agentHosts),
-                      if (widget.roles != null) ...[
+                      if (widget.general != null || widget.roles != null)
                         ('Workspace', null),
+                      if (widget.general != null)
+                        ('General', SettingsSection.general),
+                      if (widget.roles != null)
                         ('Roles', SettingsSection.roles),
-                      ],
                     ])
                       if (section == null)
                         Padding(
-                          padding: const EdgeInsets.only(
-                            top: WsMetrics.space4,
+                          padding: EdgeInsets.only(
+                            top: label == 'App' ? 0 : WsMetrics.space4,
                             bottom: WsMetrics.space2,
                           ),
                           child: Text(
@@ -205,6 +211,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       (SettingsSection.writer, _, final writer?, _) => writer,
                       (SettingsSection.agentHosts, _, _, final hosts?) => hosts,
+                      (SettingsSection.general, _, _, _)
+                          when widget.general != null =>
+                        widget.general!,
                       (SettingsSection.roles, _, _, _)
                           when widget.roles != null =>
                         widget.roles!,
@@ -217,6 +226,55 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class SettingsDialog extends StatelessWidget {
+  const SettingsDialog({super.key, required this.onClose, required this.child});
+
+  final VoidCallback onClose;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            onTap: onClose,
+            child: ColoredBox(color: Colors.black.withValues(alpha: 0.18)),
+          ),
+        ),
+        Center(
+          child: Container(
+            key: const Key('settings'),
+            width: 1060,
+            height: 640,
+            decoration: BoxDecoration(
+              color: ws.surface,
+              borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+              boxShadow: ws.shadow,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DialogHeader(
+                    title: const Text('Settings'),
+                    actions: const [],
+                    onClose: onClose,
+                  ),
+                  Expanded(child: child),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

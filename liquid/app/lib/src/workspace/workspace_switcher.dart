@@ -331,55 +331,11 @@ class _CurrentState extends State<_Current> {
                 color: ws.textFaint,
               ),
             ),
-            GridView.count(
-              crossAxisCount: 8,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (final icon in workspaceIcons)
-                  InkWell(
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                    onTap: () => _icon(icon),
-                    child: Container(
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: icon == named.icon ? ws.hover : null,
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                      ),
-                      child: Text(
-                        icon,
-                        style: const TextStyle(fontSize: WsMetrics.fsProse),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              onTap: () => _icon(''),
-              child: Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space1,
-                ),
-                child: Row(
-                  spacing: WsMetrics.space2,
-                  children: [
-                    WorkspaceIcon(dir: widget.dir, name: named.name, icon: ''),
-                    Flexible(
-                      child: Text(
-                        'Use the first letter',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.textMuted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            WorkspaceIconPicker(
+              dir: widget.dir,
+              name: named.name,
+              icon: named.icon,
+              onPick: _icon,
             ),
           ],
         ),
@@ -522,6 +478,81 @@ class _MoreState extends State<_More> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class WorkspaceIconPicker extends StatelessWidget {
+  const WorkspaceIconPicker({
+    super.key,
+    required this.dir,
+    required this.name,
+    required this.icon,
+    required this.onPick,
+  });
+
+  final String dir;
+  final String name;
+  final String icon;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: WsMetrics.space2,
+      children: [
+        GridView.count(
+          crossAxisCount: 8,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            for (final icon in workspaceIcons)
+              InkWell(
+                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                onTap: () => onPick(icon),
+                child: Container(
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: icon == icon ? ws.hover : null,
+                    borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  ),
+                  child: Text(
+                    icon,
+                    style: const TextStyle(fontSize: WsMetrics.fsProse),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          onTap: () => onPick(''),
+          child: Container(
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+            child: Row(
+              spacing: WsMetrics.space2,
+              children: [
+                WorkspaceIcon(dir: dir, name: name, icon: ''),
+                Flexible(
+                  child: Text(
+                    'Use the first letter',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsCompact,
+                      color: ws.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -11,6 +11,7 @@ import '../theme/tokens.g.dart';
 import '../rust/api/source.dart';
 import 'page_icon.dart';
 import 'source_kind.dart' show sourceIcon;
+import 'workspace_general.dart';
 import 'workspace_state.dart';
 
 const untitled = 'Untitled';
@@ -437,6 +438,14 @@ class _AreaState extends State<_Area> {
                     onPressed: () =>
                         unawaited(widget.state.addSource(widget.area.id)),
                     child: const Text('Add Source…'),
+                  ),
+                  MenuItemButton(
+                    key: const Key('rename area'),
+                    leadingIcon: Icon(LucideIcons.pencil, size: 14),
+                    onPressed: () => unawaited(
+                      renameArea(context, widget.state, widget.area),
+                    ),
+                    child: const Text('Rename area…'),
                   ),
                   MenuItemButton(
                     key: const Key('import markdown'),
