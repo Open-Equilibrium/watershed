@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -111,6 +112,32 @@ impl Host {
             id,
             root,
         })
+    }
+
+    pub async fn threads(&self) -> Result<Vec<HostThread>, String> {
+        let snapshot = shell_snapshot(&self.client).await?;
+        let roots: HashMap<&str, &str> = snapshot["snapshot"]["projects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|p| p["deletedAt"].is_null())
+            .filter_map(|p| Some((p["id"].as_str()?, p["workspaceRoot"].as_str()?)))
+            .collect();
+        let mut threads: Vec<HostThread> = snapshot["snapshot"]["threads"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|t| t["deletedAt"].is_null())
+            .filter_map(|t| {
+                let root = roots.get(t["projectId"].as_str()?)?;
+                Some(HostThread {
+                    root: (*root).to_owned(),
+                    thread: thread_summary(t),
+                })
+            })
+            .collect();
+        threads.sort_by_key(|listed| std::cmp::Reverse(listed.thread.updated_ms));
+        Ok(threads)
     }
 
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {
@@ -287,6 +314,37 @@ impl ModelChoice {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct HostThread {
+    pub root: String,
+    pub thread: ThreadSummary,
+}
+
+fn thread_summary(t: &Value) -> ThreadSummary {
+    ThreadSummary {
+        id: text(&t["id"]),
+        title: text(&t["title"]),
+        updated_ms: crate::t3::millis(&t["updatedAt"]),
+        branch: t["branch"].as_str().map(str::to_owned),
+        worktree: t["worktreePath"].as_str().map(PathBuf::from),
+        running: !t["activeRunId"].is_null(),
+        archived: !t["archivedAt"].is_null(),
+        harness: t["modelSelection"]["instanceId"]
+            .as_str()
+            .and_then(Harness::of_instance),
+        harness_known: true,
+        moving: None,
+        visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
+    }
+}
+
+async fn shell_snapshot(client: &Client) -> Result<Value, String> {
+    client
+        .first("orchestration.subscribeShell")
+        .await?
+        .ok_or_else(|| "T3 sent no threads".to_owned())
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadSummary {
     pub id: String,
     pub title: String,
@@ -404,31 +462,13 @@ impl Project {
     }
 
     pub async fn threads(&self) -> Result<Vec<ThreadSummary>, String> {
-        let snapshot = self
-            .client
-            .first("orchestration.subscribeShell")
-            .await?
-            .ok_or("T3 sent no threads")?;
+        let snapshot = shell_snapshot(&self.client).await?;
         let mut threads: Vec<ThreadSummary> = snapshot["snapshot"]["threads"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|t| t["projectId"] == self.id.as_str() && t["deletedAt"].is_null())
-            .map(|t| ThreadSummary {
-                id: text(&t["id"]),
-                title: text(&t["title"]),
-                updated_ms: crate::t3::millis(&t["updatedAt"]),
-                branch: t["branch"].as_str().map(str::to_owned),
-                worktree: t["worktreePath"].as_str().map(PathBuf::from),
-                running: !t["activeRunId"].is_null(),
-                archived: !t["archivedAt"].is_null(),
-                harness: t["modelSelection"]["instanceId"]
-                    .as_str()
-                    .and_then(Harness::of_instance),
-                harness_known: true,
-                moving: None,
-                visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
-            })
+            .map(thread_summary)
             .collect();
         threads.sort_by_key(|t| std::cmp::Reverse(t.updated_ms));
         Ok(threads)

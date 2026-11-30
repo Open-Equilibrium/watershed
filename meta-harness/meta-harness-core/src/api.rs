@@ -114,6 +114,7 @@ pub(crate) enum HostCall {
     WriterModel,
     SetWriterModel(ModelChoice),
     Projects,
+    Threads,
     CloneProject { remote_url: String, path: String },
     AddProject { root: String },
     MoveStatus { transfer: String },

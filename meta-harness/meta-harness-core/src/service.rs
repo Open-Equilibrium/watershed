@@ -640,6 +640,16 @@ impl Session {
             HostCall::EnvironmentMachine => to(host.environment_machine().await?),
             HostCall::EnvironmentId => to(host.environment_id().await?),
             HostCall::Projects => to(host.projects().await?),
+            HostCall::Threads => {
+                let sealed = host_move::sealed_threads(&self.shared.store.db())?;
+                let mut threads = host.threads().await?;
+                threads.retain(|listed| !sealed.contains(&listed.thread.id));
+                for listed in &mut threads {
+                    listed.thread.moving =
+                        host_move::open_move(&self.shared.store.db(), &listed.thread.id)?;
+                }
+                to(threads)
+            }
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
             }

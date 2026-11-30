@@ -221,3 +221,53 @@ async fn a_snapshot_names_the_events_it_already_contains() {
     assert!(says(&after.transcript, "Appended."));
     host.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_lists_each_thread_of_every_project_with_its_root() {
+    let (dir, repo, home) = fixture();
+    let other = dir.path().join("other");
+    seed_repo(&other);
+    let (service, host) = start_service(&home).await;
+    let first = host.project(&repo).await.unwrap();
+    let second = host.project(&other).await.unwrap();
+    let in_first = first
+        .start(start("append first", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&in_first, completed(1)).await;
+    let in_second = second
+        .start(start("append second", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&in_second, completed(1)).await;
+
+    let mut listed: Vec<(String, String)> = host
+        .threads()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|listed| (listed.thread.id, listed.root))
+        .collect();
+    listed.sort();
+    let mut expected = vec![
+        (
+            in_first.id().to_owned(),
+            repo.to_string_lossy().into_owned(),
+        ),
+        (
+            in_second.id().to_owned(),
+            other.to_string_lossy().into_owned(),
+        ),
+    ];
+    expected.sort();
+    assert_eq!(listed, expected);
+    let only_first: Vec<String> = first
+        .threads()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|thread| thread.id)
+        .collect();
+    assert_eq!(only_first, [in_first.id()]);
+    service.stop().await;
+}
