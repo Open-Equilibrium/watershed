@@ -748,7 +748,9 @@ class _MenuState extends State<Menu> {
         _move(_edge(last: true));
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         final at = _at;
-        if (event is! KeyRepeatEvent && at != null) {
+        if (event is! KeyRepeatEvent &&
+            at != null &&
+            at < widget.entries.length) {
           if (widget.entries[at] case MenuRow(onTap: final tap?)) tap();
         }
       default:

@@ -429,6 +429,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Plain'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Bold'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Bold'));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Submit answers'));
@@ -474,10 +477,10 @@ void main() {
         questionsOf('q1', [questionOf('name', 'Your name')]),
       ],
     );
-    await tap(tester, find.byTooltip('Dismiss question without answering'));
+    await tap(tester, find.byTooltip('Close'));
     expect(actions(), isEmpty, reason: 'too early to answer');
     await read(tester);
-    await tap(tester, find.byTooltip('Dismiss question without answering'));
+    await tap(tester, find.byTooltip('Close'));
     expect(actions(), ['dismiss q1']);
   });
 

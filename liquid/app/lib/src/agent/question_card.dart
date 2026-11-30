@@ -162,12 +162,10 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                       ),
                     ),
                   const SizedBox(width: WsMetrics.space3),
-                  Tooltip(
-                    message: 'Dismiss question without answering',
-                    child: InkWell(
-                      onTap: _dismiss,
-                      child: Icon(LucideIcons.x, size: 14, color: ws.textFaint),
-                    ),
+                  LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Close',
+                    onPressed: _dismiss,
                   ),
                 ],
               ),
