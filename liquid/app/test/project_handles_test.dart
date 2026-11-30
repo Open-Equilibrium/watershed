@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/session/project_handles.dart';
 
@@ -49,6 +51,22 @@ void main() {
     await handles.use('/work/a', (handle) async {});
 
     expect(opened, ['/work/a', '/work/a']);
+  });
+
+  test('a handle a failure dropped is disposed once nothing uses it', () async {
+    final slow = Completer<void>();
+    final other = handles.use('/work/a', (handle) => slow.future);
+    await expectLater(
+      handles.use('/work/a', (handle) async => throw StateError('gone')),
+      throwsStateError,
+    );
+    expect(disposed, isEmpty, reason: 'the other operation still uses it');
+
+    slow.complete();
+    await other;
+    await pumpEventQueue();
+
+    expect(disposed, ['handle of /work/a']);
   });
 
   test('close also disposes a handle an earlier failure dropped', () async {
