@@ -143,6 +143,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         role_setup: None,
         roles: Vec::new(),
         template: None,
+        source: None,
     }
 }
 

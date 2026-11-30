@@ -332,6 +332,12 @@ pub enum Mutation {
         after: Option<ViewId>,
         template: PageId,
     },
+    CopyBlock {
+        page: PageId,
+        after: Option<ViewId>,
+        source: PageId,
+        view: ViewId,
+    },
     PasteMarkdown {
         page: PageId,
         view: ViewId,

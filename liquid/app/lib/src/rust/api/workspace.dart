@@ -329,6 +329,7 @@ class BridgeMutation {
   final BridgeRoleSetup? roleSetup;
   final List<String> roles;
   final String? template;
+  final String? source;
 
   const BridgeMutation({
     required this.kind,
@@ -375,6 +376,7 @@ class BridgeMutation {
     this.roleSetup,
     required this.roles,
     this.template,
+    this.source,
   });
 
   @override
@@ -422,7 +424,8 @@ class BridgeMutation {
       role.hashCode ^
       roleSetup.hashCode ^
       roles.hashCode ^
-      template.hashCode;
+      template.hashCode ^
+      source.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -472,7 +475,8 @@ class BridgeMutation {
           role == other.role &&
           roleSetup == other.roleSetup &&
           roles == other.roles &&
-          template == other.template;
+          template == other.template &&
+          source == other.source;
 }
 
 enum BridgeMutationKind {
@@ -559,6 +563,7 @@ enum BridgeMutationKind {
   insertTemplate,
   deletePage,
   movePage,
+  copyBlock,
 }
 
 class BridgePage {
@@ -685,6 +690,7 @@ enum BridgeQueryKind {
   roles,
   allows,
   formulas,
+  blockMarkdown,
 }
 
 class BridgeResource {

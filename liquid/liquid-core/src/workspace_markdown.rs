@@ -7,7 +7,7 @@ use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
-    Mutation, PageId, Place, TextMark, ViewId, section,
+    Mutation, PageId, Place, TextMark, View, ViewId, section,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -618,50 +618,79 @@ impl<S: Store> Workspace<S> {
         let mut items = Vec::new();
         let mut previous = None;
         for view in self.views(page, 0, usize::MAX)? {
-            match view.kind {
-                BlockKind::Section => {
-                    if previous == Some(BlockKind::Section) {
-                        items.push(Item::Break);
-                    }
-                    for paragraph in self.section(page, &view.block)?.unwrap_or_default() {
-                        items.push(Item::Line(Line {
-                            style: paragraph.style,
-                            runs: paragraph
-                                .runs
-                                .into_iter()
-                                .map(|run| (run.text, run.marks))
-                                .collect(),
-                        }));
-                    }
-                }
-                BlockKind::Code => {
-                    if let Some(code) = self.code(page, &view.block)? {
-                        items.push(Item::Code {
-                            language: code.language,
-                            text: code.text,
-                        });
-                    }
-                }
-                BlockKind::Math => {
-                    if let Some(text) = self.math(page, &view.block)? {
-                        items.push(Item::Math(text));
-                    }
-                }
-                BlockKind::Database => items.push(Item::Table(self.table_rows(&view.block)?)),
-                kind => {
-                    let name = match kind {
-                        BlockKind::Media => self
-                            .media(page, &view.block)?
-                            .map(|media| media.name)
-                            .unwrap_or_default(),
-                        _ => view.title.clone(),
-                    };
-                    left_out.push(LeftOut { kind, name });
-                }
+            if view.kind == BlockKind::Section && previous == Some(BlockKind::Section) {
+                items.push(Item::Break);
             }
+            items.extend(self.view_items(page, &view, left_out)?);
             previous = Some(view.kind);
         }
         Ok(items)
+    }
+
+    fn view_items(
+        &mut self,
+        page: &PageId,
+        view: &View,
+        left_out: &mut Vec<LeftOut>,
+    ) -> Result<Vec<Item>, Error> {
+        let mut items = Vec::new();
+        match view.kind {
+            BlockKind::Section => {
+                for paragraph in self.section(page, &view.block)?.unwrap_or_default() {
+                    items.push(Item::Line(Line {
+                        style: paragraph.style,
+                        runs: paragraph
+                            .runs
+                            .into_iter()
+                            .map(|run| (run.text, run.marks))
+                            .collect(),
+                    }));
+                }
+            }
+            BlockKind::Code => {
+                if let Some(code) = self.code(page, &view.block)? {
+                    items.push(Item::Code {
+                        language: code.language,
+                        text: code.text,
+                    });
+                }
+            }
+            BlockKind::Math => {
+                if let Some(text) = self.math(page, &view.block)? {
+                    items.push(Item::Math(text));
+                }
+            }
+            BlockKind::Database => items.push(Item::Table(self.table_rows(&view.block)?)),
+            kind => {
+                let name = match kind {
+                    BlockKind::Media => self
+                        .media(page, &view.block)?
+                        .map(|media| media.name)
+                        .unwrap_or_default(),
+                    _ => view.title.clone(),
+                };
+                left_out.push(LeftOut { kind, name });
+            }
+        }
+        Ok(items)
+    }
+
+    pub fn block_markdown(&mut self, page: &PageId, block: &BlockId) -> Result<String, Error> {
+        let shown = self
+            .views(page, 0, usize::MAX)?
+            .into_iter()
+            .find(|view| &view.block == block)
+            .ok_or(Error::NotFound)?;
+        let mut left_out = Vec::new();
+        let items = self.view_items(page, &shown, &mut left_out)?;
+        if items.is_empty() {
+            return Ok(left_out
+                .into_iter()
+                .next()
+                .map(|left| left.name)
+                .unwrap_or_default());
+        }
+        Ok(markdown::write(None, &items, &|url: &str| url.to_string()))
     }
 
     fn table_rows(&mut self, table: &BlockId) -> Result<Vec<Vec<String>>, Error> {

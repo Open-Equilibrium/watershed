@@ -9,7 +9,7 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::add_view;
 use crate::{
-    AreaId, BlockId, BlockKind, Changed, Created, Document, Error, PageId, ViewId, connection,
+    AreaId, BlockId, BlockKind, Changed, Created, Document, Error, PageId, View, ViewId, connection,
 };
 
 impl<S: Store> Workspace<S> {
@@ -129,15 +129,73 @@ impl<S: Store> Workspace<S> {
         &mut self,
         from: &PageId,
         to: &PageId,
-        mut after: Option<ViewId>,
+        after: Option<ViewId>,
         written: &mut Written,
     ) -> Result<(), Error> {
         let source = self.page_doc(from)?.clone();
         let views = Order::read(&source).window(0, usize::MAX);
+        self.copy_listed(&source, from, to, views, after, written)?;
+        Ok(())
+    }
+
+    pub(crate) fn write_copy_block(
+        &mut self,
+        page: &PageId,
+        after: Option<&ViewId>,
+        source: &PageId,
+        view: &ViewId,
+    ) -> Result<Written, Error> {
+        let from = self.page_doc(source)?.clone();
+        let shown = Order::read(&from)
+            .window(0, usize::MAX)
+            .into_iter()
+            .find(|candidate| candidate.id == *view)
+            .ok_or(Error::NotFound)?;
+        if shown.kind == BlockKind::Database {
+            return Err(Error::WrongKind);
+        }
+        let mut written = Written::views(page);
+        let made = self.copy_listed(
+            &from,
+            source,
+            page,
+            vec![shown],
+            after.cloned(),
+            &mut written,
+        )?;
+        let (doc, order) = self.page(page)?;
+        for (_, view) in &made {
+            let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
+            if let Some(title) = model::string(doc, &entry, TITLE).filter(|title| !title.is_empty())
+            {
+                let copied = format!("{title} copy");
+                doc.put(&entry, TITLE, copied.as_str())?;
+                order.set_title(view, &copied);
+            }
+        }
+        written.created = made.first().map(|(block, view)| Created::Block {
+            block: block.clone(),
+            view: view.clone(),
+        });
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
+        Ok(written)
+    }
+
+    fn copy_listed(
+        &mut self,
+        source: &AutoCommit,
+        from: &PageId,
+        to: &PageId,
+        views: Vec<View>,
+        mut after: Option<ViewId>,
+        written: &mut Written,
+    ) -> Result<Vec<(BlockId, ViewId)>, Error> {
         let mut ids: Vec<(String, String)> = vec![(from.to_string(), to.to_string())];
         let mut blocks: HashMap<BlockId, BlockId> = HashMap::new();
         let mut tables = Vec::new();
         let mut copied = Vec::new();
+        let mut made_views = Vec::new();
         let mut connections = Vec::new();
         {
             let (doc, order) = self.page(to)?;
@@ -149,9 +207,9 @@ impl<S: Store> Workspace<S> {
                 } else {
                     let made = BlockId::new()?;
                     let entry =
-                        model::live(&source, BLOCKS, view.block.as_str()).ok_or(Error::NotFound)?;
+                        model::live(source, BLOCKS, view.block.as_str()).ok_or(Error::NotFound)?;
                     let target = model::insert(doc, BLOCKS, made.as_str(), &[])?;
-                    crate::patch::copy(&source, &entry, doc, &target)?;
+                    crate::patch::copy(source, &entry, doc, &target)?;
                     ids.push((view.block.to_string(), made.to_string()));
                     blocks.insert(view.block.clone(), made.clone());
                     copied.push((made.clone(), target));
@@ -159,12 +217,13 @@ impl<S: Store> Workspace<S> {
                 };
                 let sort = order.key_after(after.as_ref())?;
                 let made = add_view(doc, order, sort, &block, view.kind)?;
-                let entry = model::live(&source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
+                let entry = model::live(source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
                 let target = model::live(doc, VIEWS, made.as_str()).ok_or(Error::NotFound)?;
-                copy_fields(&source, &entry, doc, &target, &[BLOCK, SORT])?;
+                copy_fields(source, &entry, doc, &target, &[BLOCK, SORT])?;
                 if view.kind == BlockKind::Database {
-                    tables.push((block, made.clone()));
+                    tables.push((block.clone(), made.clone()));
                 }
+                made_views.push((block, made.clone()));
                 after = Some(made);
             }
             for (block, target) in &copied {
@@ -191,7 +250,7 @@ impl<S: Store> Workspace<S> {
         }
         written.touched.push(Document::Page(to.clone()));
         written.changed.push(Changed::Views(to.clone()));
-        Ok(())
+        Ok(made_views)
     }
 }
 

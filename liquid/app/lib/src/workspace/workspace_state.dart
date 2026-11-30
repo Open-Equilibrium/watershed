@@ -69,6 +69,7 @@ BridgeMutation mutation(
   BridgeRoleSetup? roleSetup,
   List<String> roles = const [],
   String? template,
+  String? source,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -114,6 +115,7 @@ BridgeMutation mutation(
   roleSetup: roleSetup,
   roles: roles,
   template: template,
+  source: source,
 );
 
 BridgeQuery query(
@@ -153,6 +155,8 @@ typedef CopiedView = ({
   String title,
   List<BridgeTab> tabs,
 });
+
+typedef CopiedBlock = ({String text, int? change, String page, String view});
 
 class EditChain {
   Object? refused;
@@ -251,6 +255,8 @@ class _Reread {
 
 class WorkspaceState {
   CopiedView? copiedView;
+
+  CopiedBlock? copiedBlock;
 
   WorkspaceState(this.workspace, {this.layout});
 

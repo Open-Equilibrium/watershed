@@ -122,6 +122,9 @@ extension _FakeQueries on FakeWorkspace {
             ? _section(query.block!)
             : const [],
       ),
+      BridgeQueryKind.blockMarkdown => answer(
+        text: texts[query.block] ?? '',
+      ),
       BridgeQueryKind.code => answer(
         text: code ? texts[query.block] : null,
         language: code ? languages[query.block] ?? '' : null,

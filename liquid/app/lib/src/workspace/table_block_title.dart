@@ -114,6 +114,7 @@ extension _TableBlockTitle on _TableBlockState {
     final name = _database?.name ?? widget.view.title;
     final text = name.isEmpty ? untitled : name;
     _state.copiedView = null;
+    _state.copiedBlock = null;
     try {
       await writeClipboard(text);
       final written = await readClipboard();

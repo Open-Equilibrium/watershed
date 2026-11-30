@@ -8738,8 +8738,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeMutation dco_decode_bridge_mutation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 44)
-      throw Exception('unexpected arr length: expect 44 but see ${arr.length}');
+    if (arr.length != 45)
+      throw Exception('unexpected arr length: expect 45 but see ${arr.length}');
     return BridgeMutation(
       kind: dco_decode_bridge_mutation_kind(arr[0]),
       area: dco_decode_opt_String(arr[1]),
@@ -8787,6 +8787,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       roleSetup: dco_decode_opt_box_autoadd_bridge_role_setup(arr[41]),
       roles: dco_decode_list_String(arr[42]),
       template: dco_decode_opt_String(arr[43]),
+      source: dco_decode_opt_String(arr[44]),
     );
   }
 
@@ -12837,6 +12838,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_roles = sse_decode_list_String(deserializer);
     var var_template = sse_decode_opt_String(deserializer);
+    var var_source = sse_decode_opt_String(deserializer);
     return BridgeMutation(
       kind: var_kind,
       area: var_area,
@@ -12882,6 +12884,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       roleSetup: var_roleSetup,
       roles: var_roles,
       template: var_template,
+      source: var_source,
     );
   }
 
@@ -17621,6 +17624,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bridge_role_setup(self.roleSetup, serializer);
     sse_encode_list_String(self.roles, serializer);
     sse_encode_opt_String(self.template, serializer);
+    sse_encode_opt_String(self.source, serializer);
   }
 
   @protected

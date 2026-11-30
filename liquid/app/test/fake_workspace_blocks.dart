@@ -3,6 +3,23 @@ part of 'fake_workspace.dart';
 extension _FakeBlocks on FakeWorkspace {
   BridgeApplied? _blocksMutation(BridgeMutation mutation) {
     switch (mutation.kind) {
+      case BridgeMutationKind.copyBlock:
+        final original = (views[mutation.source!] ?? const <BridgeView>[])
+            .where((view) => view.id == mutation.view)
+            .firstOrNull;
+        if (original == null) throw 'not found';
+        final copy = _newView(
+          original.kind,
+          title: original.title.isEmpty ? '' : '${original.title} copy',
+        );
+        if (texts[original.block] case final text?) texts[copy.block] = text;
+        if (languages[original.block] case final language?) {
+          languages[copy.block] = language;
+        }
+        if (media[original.block] case final shown?) {
+          media[copy.block] = shown;
+        }
+        return _placeView(mutation, copy);
       case BridgeMutationKind.addMediaBlock:
         final file = attachments[mutation.attachment]!;
         final view = _newView(BridgeBlockKind.media);

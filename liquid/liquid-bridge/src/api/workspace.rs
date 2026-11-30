@@ -103,6 +103,7 @@ pub enum BridgeMutationKind {
     InsertTemplate,
     DeletePage,
     MovePage,
+    CopyBlock,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +201,7 @@ pub struct BridgeMutation {
     pub role_setup: Option<BridgeRoleSetup>,
     pub roles: Vec<String>,
     pub template: Option<String>,
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -243,6 +245,7 @@ pub enum BridgeQueryKind {
     Roles,
     Allows,
     Formulas,
+    BlockMarkdown,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -581,6 +584,12 @@ impl BridgeMutation {
                     Some(after) => Place::After(after),
                     None => Place::Last,
                 },
+            },
+            BridgeMutationKind::CopyBlock => Mutation::CopyBlock {
+                page: page()?,
+                after: optional_id(&self.after, ViewId::parse, "after")?,
+                source: id(&self.source, PageId::parse, "source")?,
+                view: id(&self.view, ViewId::parse, "view")?,
             },
             BridgeMutationKind::CreatePageFrom => Mutation::CreatePageFrom {
                 area: id(&self.area, AreaId::parse, "area")?,

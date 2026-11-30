@@ -468,6 +468,11 @@ impl LiquidWorkspace {
                     .map(BridgeParagraph::of)
                     .collect();
             }
+            BridgeQueryKind::BlockMarkdown => {
+                let page = id(&query.page, PageId::parse, "page")?;
+                let block = id(&query.block, BlockId::parse, "block")?;
+                answer.text = Some(workspace.block_markdown(&page, &block).map_err(message)?);
+            }
             BridgeQueryKind::Code => {
                 let page = id(&query.page, PageId::parse, "page")?;
                 let block = id(&query.block, BlockId::parse, "block")?;

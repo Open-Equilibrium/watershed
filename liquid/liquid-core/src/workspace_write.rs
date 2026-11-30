@@ -57,6 +57,12 @@ impl<S: Store> Workspace<S> {
                 after,
                 template,
             } => self.write_insert_template(page, after.as_ref(), template),
+            Mutation::CopyBlock {
+                page,
+                after,
+                source,
+                view,
+            } => self.write_copy_block(page, after.as_ref(), source, view),
             Mutation::SetPageIcon { page, icon } => {
                 self.write_page_field(page, ICON, checked_icon(icon)?)
             }

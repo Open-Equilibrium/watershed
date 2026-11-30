@@ -173,6 +173,19 @@ class _FlowSlotState extends State<FlowSlot> {
       ),
     ),
     const MenuDivider(),
+    if (_view.kind != BridgeBlockKind.database) ...[
+      MenuRow(
+        icon: LucideIcons.copy,
+        label: 'Duplicate',
+        onTap: () => choose(() => unawaited(_views.duplicateBlock(_view))),
+      ),
+      MenuRow(
+        icon: LucideIcons.clipboardCopy,
+        label: 'Copy',
+        onTap: () => choose(() => unawaited(_views.copyBlock(_view))),
+      ),
+      const MenuDivider(),
+    ],
     for (final entry in _own()) _choosing(entry, choose),
   ];
 

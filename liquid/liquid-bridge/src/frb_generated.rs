@@ -10199,6 +10199,7 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             <Option<crate::api::role::BridgeRoleSetup>>::sse_decode(deserializer);
         let mut var_roles = <Vec<String>>::sse_decode(deserializer);
         let mut var_template = <Option<String>>::sse_decode(deserializer);
+        let mut var_source = <Option<String>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeMutation {
             kind: var_kind,
             area: var_area,
@@ -10244,6 +10245,7 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             role_setup: var_roleSetup,
             roles: var_roles,
             template: var_template,
+            source: var_source,
         };
     }
 }
@@ -10336,6 +10338,7 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
             80 => crate::api::workspace::BridgeMutationKind::InsertTemplate,
             81 => crate::api::workspace::BridgeMutationKind::DeletePage,
             82 => crate::api::workspace::BridgeMutationKind::MovePage,
+            83 => crate::api::workspace::BridgeMutationKind::CopyBlock,
             _ => unreachable!("Invalid variant for BridgeMutationKind: {}", inner),
         };
     }
@@ -10681,6 +10684,7 @@ impl SseDecode for crate::api::workspace::BridgeQueryKind {
             18 => crate::api::workspace::BridgeQueryKind::Roles,
             19 => crate::api::workspace::BridgeQueryKind::Allows,
             20 => crate::api::workspace::BridgeQueryKind::Formulas,
+            21 => crate::api::workspace::BridgeQueryKind::BlockMarkdown,
             _ => unreachable!("Invalid variant for BridgeQueryKind: {}", inner),
         };
     }
@@ -16693,6 +16697,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutation {
             self.role_setup.into_into_dart().into_dart(),
             self.roles.into_into_dart().into_dart(),
             self.template.into_into_dart().into_dart(),
+            self.source.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -16795,6 +16800,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutationKind
             Self::InsertTemplate => 80.into_dart(),
             Self::DeletePage => 81.into_dart(),
             Self::MovePage => 82.into_dart(),
+            Self::CopyBlock => 83.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -17265,6 +17271,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeQueryKind {
             Self::Roles => 18.into_dart(),
             Self::Allows => 19.into_dart(),
             Self::Formulas => 20.into_dart(),
+            Self::BlockMarkdown => 21.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -20390,6 +20397,7 @@ impl SseEncode for crate::api::workspace::BridgeMutation {
         <Option<crate::api::role::BridgeRoleSetup>>::sse_encode(self.role_setup, serializer);
         <Vec<String>>::sse_encode(self.roles, serializer);
         <Option<String>>::sse_encode(self.template, serializer);
+        <Option<String>>::sse_encode(self.source, serializer);
     }
 }
 
@@ -20481,6 +20489,7 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
                 crate::api::workspace::BridgeMutationKind::InsertTemplate => 80,
                 crate::api::workspace::BridgeMutationKind::DeletePage => 81,
                 crate::api::workspace::BridgeMutationKind::MovePage => 82,
+                crate::api::workspace::BridgeMutationKind::CopyBlock => 83,
                 _ => {
                     unimplemented!("");
                 }
@@ -20768,6 +20777,7 @@ impl SseEncode for crate::api::workspace::BridgeQueryKind {
                 crate::api::workspace::BridgeQueryKind::Roles => 18,
                 crate::api::workspace::BridgeQueryKind::Allows => 19,
                 crate::api::workspace::BridgeQueryKind::Formulas => 20,
+                crate::api::workspace::BridgeQueryKind::BlockMarkdown => 21,
                 _ => {
                     unimplemented!("");
                 }

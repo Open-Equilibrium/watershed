@@ -380,6 +380,9 @@ impl<S: Store> Workspace<S> {
                 } => {
                     format!("Inserted {} into {}", page(template), page(on))
                 }
+                Mutation::CopyBlock { page: on, .. } => {
+                    format!("Copied a Block into {}", page(on))
+                }
                 Mutation::ImportMarkdown { files, .. } => match files.as_slice() {
                     [file] => format!("Imported {}", quoted(&file.path)),
                     files => format!("Imported {} Markdown files", files.len()),

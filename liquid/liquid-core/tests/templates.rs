@@ -149,6 +149,123 @@ fn a_duplicated_page_copies_its_blocks_and_shows_the_same_tables() {
 }
 
 #[test]
+fn a_copied_block_is_an_independent_copy_below_it_and_pastes_into_another_page() {
+    let mut weekly = weekly();
+    let area = weekly.area.clone();
+    let notes = page(&mut weekly.workspace, &area, "Notes");
+    let workspace = &mut weekly.workspace;
+    let views = workspace.views(&weekly.page, 0, 100).unwrap();
+    let section = views
+        .iter()
+        .find(|view| view.kind == BlockKind::Section)
+        .unwrap()
+        .clone();
+    let calc = views
+        .iter()
+        .find(|view| view.kind == BlockKind::Calculation)
+        .unwrap()
+        .clone();
+    apply(
+        workspace,
+        Mutation::RenameView {
+            page: weekly.page.clone(),
+            view: calc.id.clone(),
+            title: "Week".into(),
+        },
+    )
+    .unwrap();
+
+    let copied = apply(
+        workspace,
+        Mutation::CopyBlock {
+            page: weekly.page.clone(),
+            after: Some(section.id.clone()),
+            source: weekly.page.clone(),
+            view: section.id.clone(),
+        },
+    )
+    .unwrap();
+    let Some(Created::Block { block: made, .. }) = copied.created else {
+        panic!("a Block")
+    };
+    assert_eq!(
+        kinds(workspace, &weekly.page),
+        [
+            BlockKind::Calculation,
+            BlockKind::Database,
+            BlockKind::Section,
+            BlockKind::Section
+        ]
+    );
+    assert_eq!(
+        texts(workspace, &weekly.page),
+        [vec!["Wins", "Worries"], vec!["Wins", "Worries"]]
+    );
+    apply(workspace, splice(&weekly.page, &made, 1, 4, "Done")).unwrap();
+    assert_eq!(
+        texts(workspace, &weekly.page),
+        [vec!["Wins", "Worries"], vec!["Done", "Worries"]]
+    );
+
+    apply(
+        workspace,
+        Mutation::CopyBlock {
+            page: notes.clone(),
+            after: None,
+            source: weekly.page.clone(),
+            view: calc.id.clone(),
+        },
+    )
+    .unwrap();
+    let pasted = workspace.views(&notes, 0, 100).unwrap();
+    assert_eq!(pasted.len(), 1);
+    assert_eq!(pasted[0].kind, BlockKind::Calculation);
+    assert_eq!(pasted[0].title, "Week copy");
+    let lines = workspace
+        .calculation(&notes, &pasted[0].block)
+        .unwrap()
+        .unwrap()
+        .lines;
+    let overtime = lines.iter().find(|line| line.label == "Overtime").unwrap();
+    assert!(
+        overtime.formula.contains(notes.as_str())
+            && overtime.formula.contains(pasted[0].block.as_str()),
+        "a reference to the copied Page's own lines follows the paste: {}",
+        overtime.formula
+    );
+    assert_eq!(overtime.value.to_string(), "2");
+    assert_eq!(kinds(workspace, &weekly.page)[0], BlockKind::Calculation);
+    assert_eq!(
+        workspace.views(&weekly.page, 0, 100).unwrap()[0].title,
+        "Week"
+    );
+}
+
+#[test]
+fn a_copied_block_puts_its_markdown_on_the_clipboard_or_else_its_title() {
+    let mut weekly = weekly();
+    let workspace = &mut weekly.workspace;
+    let views = workspace.views(&weekly.page, 0, 100).unwrap();
+    let section = views
+        .iter()
+        .find(|view| view.kind == BlockKind::Section)
+        .unwrap()
+        .block
+        .clone();
+    let calc = views
+        .iter()
+        .find(|view| view.kind == BlockKind::Calculation)
+        .unwrap()
+        .block
+        .clone();
+    assert_eq!(
+        workspace.block_markdown(&weekly.page, &section).unwrap(),
+        "Wins\n\nWorries\n"
+    );
+    assert_eq!(workspace.block_markdown(&weekly.page, &calc).unwrap(), "");
+}
+
+#[test]
 fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
     let mut weekly = weekly();
     let workspace = &mut weekly.workspace;

@@ -7,6 +7,7 @@ import '../whiteboard/board_controller.dart';
 import '../menu.dart';
 import 'follow.dart';
 import 'media_block.dart';
+import 'paste.dart';
 import 'windowed_list.dart';
 import 'workspace_state.dart';
 
@@ -247,6 +248,55 @@ class PageViews extends ChangeNotifier {
 
   void reread(String block) {
     if (!_disposed) _settled.add(block);
+  }
+
+  Future<void> duplicateBlock(BridgeView view) => write(
+    mutation(
+      BridgeMutationKind.copyBlock,
+      page: page,
+      after: view.id,
+      source: page,
+      view: view.id,
+    ),
+    const [],
+  ).then((_) {}, onError: (Object _) {});
+
+  Future<void> copyBlock(BridgeView view) async {
+    state.copiedView = null;
+    try {
+      final answer = await state.read(
+        query(BridgeQueryKind.blockMarkdown, page: page, block: view.block),
+      );
+      final text = answer.text ?? '';
+      await writeClipboard(text);
+      final written = await readClipboard();
+      state.copiedBlock = (
+        text: text,
+        change: written.change,
+        page: page,
+        view: view.id,
+      );
+    } on Object catch (error) {
+      state.report('Liquid could not copy the Block: $error');
+    }
+  }
+
+  Future<bool> pasteBlock(CopiedBlock copied, String? after) async {
+    try {
+      await write(
+        mutation(
+          BridgeMutationKind.copyBlock,
+          page: page,
+          after: after,
+          source: copied.page,
+          view: copied.view,
+        ),
+        const [],
+      );
+      return true;
+    } on Object {
+      return false;
+    }
   }
 
   Future<bool> pasteCopy(CopiedView copied, String? after) async {

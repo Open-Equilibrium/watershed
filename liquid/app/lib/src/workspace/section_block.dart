@@ -612,6 +612,13 @@ class SectionBlockState extends State<SectionBlock> {
       if (!mounted) return;
       _state.copiedView = null;
     }
+    if (_state.copiedBlock case final copied?
+        when copied.text == text && copied.change == pasted.change) {
+      await settled();
+      if (await views.pasteBlock(copied, _view)) return;
+      if (!mounted) return;
+      _state.copiedBlock = null;
+    }
     if (text == null || text.isEmpty || !mounted) return;
     final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
     if (items case [final only] when only.kind != BridgePastedKind.paragraph) {
@@ -706,9 +713,7 @@ class SectionBlockState extends State<SectionBlock> {
     final shown = _formulaShown.value;
     if (shown == null) return;
     final run = shown.run;
-    final at = run == null
-        ? shown.at
-        : (para: run.para, offset: run.start);
+    final at = run == null ? shown.at : (para: run.para, offset: run.start);
     if (formula.isEmpty) {
       if (run != null) {
         model.send([
@@ -728,11 +733,7 @@ class SectionBlockState extends State<SectionBlock> {
           at: model.flat((para: run.para, offset: run.start)),
           end: model.flat((para: run.para, offset: run.end)),
         ),
-      edit(
-        BridgeSectionEditKind.value,
-        at: model.flat(at),
-        text: formula,
-      ),
+      edit(BridgeSectionEditKind.value, at: model.flat(at), text: formula),
     ]);
     _valueAt = at;
   }
