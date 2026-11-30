@@ -40,10 +40,6 @@ const _keys = {
 
 const _zoomLabelWidth = 44.0;
 
-const _barStroke = 14.0;
-
-const _dotSizes = [5.0, 9.0, 14.0];
-
 typedef _Options = (List<Widget>, ValueChanged<String>?);
 
 IconData penIcon(BridgePen pen) => switch (pen) {
@@ -317,7 +313,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           [
             ..._inks(context, inkColors, tools.colorOf(tool), pickTool, tool),
             const _Separator(),
-            ..._widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
+            _widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
           ],
           (color) => tools.keepInk(tool, color),
         );
@@ -349,7 +345,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
             const _Separator(),
             ..._inks(context, inkColors, tools.colorOf(tool), pickTool, tool),
             const _Separator(),
-            ..._widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
+            _widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
           ],
           (color) => tools.keepInk(tool, color),
         );
@@ -364,7 +360,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
               tool,
             ),
             const _Separator(),
-            ..._widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
+            _widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
           ],
           (color) => tools.keepInk(tool, color),
         );
@@ -379,11 +375,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
               },
             ),
             const _Separator(),
-            ..._widths(
-              tools.widthOf(tool),
-              (width) => _setWidth(tool, width),
-              dots: true,
-            ),
+            _widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
           ],
           null,
         );
@@ -418,7 +410,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
             ..._inks(context, inkColors, first.color, pickSelected, null),
             if (shapes.isNotEmpty) ...[
               const _Separator(),
-              ..._widths(
+              _widths(
                 shapes.first.width,
                 (width) => _edit(shapes, width: width),
               ),
@@ -467,6 +459,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
       for (final color in palette)
         _Swatch(
           key: ValueKey('color $color'),
+          label: 'Color',
           color: inkColor(ws, color),
           on: color == on,
           onTap: () => pick(color),
@@ -474,6 +467,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
       if (kept != null)
         _Swatch(
           key: const ValueKey('custom ink'),
+          label: 'Color',
           color: inkColor(ws, kept),
           on: kept == on,
           onTap: () => pick(kept),
@@ -488,16 +482,12 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     ];
   }
 
-  List<Widget> _widths(int on, ValueChanged<int> pick, {bool dots = false}) => [
-    for (var width = 0; width < 3; width++)
-      _Width(
-        key: ValueKey('width $width'),
-        width: width,
-        dot: dots,
-        on: width == on,
-        onTap: () => pick(width),
-      ),
-  ];
+  Widget _widths(int on, ValueChanged<int> pick) => Segments<int>(
+    key: const Key('whiteboard widths'),
+    options: const [(0, 'S'), (1, 'M'), (2, 'L')],
+    selected: on,
+    onSelect: pick,
+  );
 
   Widget _textSizes(int on, ValueChanged<int> pick) => Segments<int>(
     key: const Key('whiteboard text sizes'),
@@ -673,9 +663,10 @@ class _InkPickerState extends State<_InkPicker> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final hex in row)
-                  _GridInk(
+                  _Swatch(
                     key: ValueKey('grid $hex'),
-                    hex: hex,
+                    label: hex,
+                    color: inkColor(context.ws, hex),
                     onTap: () => widget.onPick(hex),
                   ),
               ],
@@ -699,37 +690,6 @@ class _InkPickerState extends State<_InkPicker> {
             ),
           ),
         ],
-      ),
-    ),
-  );
-}
-
-class _GridInk extends StatelessWidget {
-  const _GridInk({super.key, required this.hex, required this.onTap});
-
-  final String hex;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: hex,
-    child: InkWell(
-      onTap: onTap,
-      customBorder: const CircleBorder(),
-      child: SizedBox(
-        width: WsMetrics.rowMenu,
-        height: WsMetrics.rowMenu,
-        child: Center(
-          child: Container(
-            width: WsMetrics.iconMd,
-            height: WsMetrics.iconMd,
-            decoration: BoxDecoration(
-              color: inkColor(context.ws, hex),
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
       ),
     ),
   );
@@ -762,11 +722,13 @@ class _Separator extends StatelessWidget {
 class _Swatch extends StatelessWidget {
   const _Swatch({
     super.key,
+    required this.label,
     required this.color,
-    required this.on,
     required this.onTap,
+    this.on = false,
   });
 
+  final String label;
   final Color color;
   final bool on;
   final VoidCallback onTap;
@@ -786,7 +748,7 @@ class _Swatch extends StatelessWidget {
     return Semantics(
       button: true,
       selected: on,
-      label: 'Color',
+      label: label,
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
@@ -813,62 +775,6 @@ class _Swatch extends StatelessWidget {
                     ),
                   )
                 : dot,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Width extends StatelessWidget {
-  const _Width({
-    super.key,
-    required this.width,
-    required this.dot,
-    required this.on,
-    required this.onTap,
-  });
-
-  final int width;
-  final bool dot;
-  final bool on;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final color = on ? ws.accent : ws.textMuted;
-    final mark = dot
-        ? Container(
-            width: _dotSizes[width],
-            height: _dotSizes[width],
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          )
-        : Container(
-            width: _barStroke,
-            height: const [1.5, 3.0, 5.0][width],
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(WsMetrics.focusWidth),
-            ),
-          );
-    return Tooltip(
-      message: const ['Thin', 'Medium', 'Bold'][width],
-      child: Semantics(
-        button: true,
-        selected: on,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          child: Container(
-            width: WsMetrics.rowMenu,
-            height: WsMetrics.rowMenu,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: on ? ws.accentSubtle : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            ),
-            child: mark,
           ),
         ),
       ),

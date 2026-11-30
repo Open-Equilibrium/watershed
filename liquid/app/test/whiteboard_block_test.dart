@@ -905,6 +905,14 @@ void main() {
     expect(boardTools.tool, BoardTool.pen);
   });
 
+  testWidgets('the pen width is picked from S, M and L', (tester) async {
+    await showFocused(tester);
+    await tap(tester, find.text('L'));
+    expect(boardTools.widthOf(BoardTool.pen), 2);
+    await tap(tester, find.text('S'));
+    expect(boardTools.widthOf(BoardTool.pen), 0);
+  });
+
   testWidgets(
     'S, M, L and XL set the size of new text and of the selected text',
     (tester) async {
