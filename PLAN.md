@@ -108,7 +108,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Sync keeps a Database's reads within 500 fields and options, and a drawing's within its element and point caps, per page and in all, when replicas add them concurrently; loading fields in pages or asynchronously may replace the Database caps (ADR-0243, ADR-0306, ADR-0307). A View stored before tabs gets its tabs once, not on two devices at a time (ADR-0311).
 - The phone client: annotating (ADR-0307), the Phone preview, long press for Block handles and focused surfaces (ADR-0312, ADR-0333).
 - An optional headless replica receives only explicitly enabled Workspaces and exposes the same Role/mutation boundary to Automations, schedules and agents on its host while user devices are offline.
-- Sync applies received actions through the same permissioned mutation/History pipeline.
+- Sync applies received actions through the same permissioned mutation/History pipeline. A merge that changes a Table or Page recalculates the Section values that read it (ADR-0315).
 - Sync, headless replicas and Meta-Harness remain separate logical roles even when one hosted deployment co-locates them.
 
 **M3c DoD:** laptop, phone and an opted-in headless replica converge through the Sync Server; disconnecting any replica never blocks its local work; reconnection resumes without silent loss; a server agent can act only within its Workspace and Role.
