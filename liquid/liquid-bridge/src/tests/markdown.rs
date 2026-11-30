@@ -1,0 +1,84 @@
+use crate::api::markdown::{BridgePastedKind, markdown_of, pasted_markdown};
+use crate::api::workspace::{BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQueryKind};
+
+use super::workspace::{mutation, open, query, query_on, views};
+
+#[test]
+fn a_chosen_folder_imports_with_its_images_and_leaves_out_ones_outside_it() {
+    let (folder, workspace) = open("markdown");
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Notes".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    let chosen = folder.0.join("Trip");
+    std::fs::create_dir_all(chosen.join("img")).unwrap();
+    std::fs::create_dir_all(chosen.join(".git")).unwrap();
+    std::fs::write(chosen.join("img/map.png"), b"png bytes").unwrap();
+    std::fs::write(folder.0.join("secret.png"), b"not chosen").unwrap();
+    std::fs::write(chosen.join(".git/HEAD.md"), b"hidden").unwrap();
+    std::fs::write(
+        chosen.join("Lisbon.md"),
+        "# Lisbon\n\n![Map](img/map.png)\n\n![Out](../secret.png)\n",
+    )
+    .unwrap();
+    std::fs::write(chosen.join("notes.txt"), b"not Markdown").unwrap();
+
+    let page = workspace
+        .import_markdown(area.clone(), None, vec![chosen.to_string_lossy().into()])
+        .unwrap();
+    let pages = workspace
+        .query(crate::api::workspace::BridgeQuery {
+            area: Some(area),
+            ..query(BridgeQueryKind::Pages)
+        })
+        .unwrap()
+        .pages;
+    let titles: Vec<_> = pages.iter().map(|page| page.title.as_str()).collect();
+    assert_eq!(titles, ["Trip", "Lisbon"]);
+    assert_eq!(page, pages[0].id);
+    let lisbon = &pages[1].id;
+    let shown = views(&workspace, lisbon);
+    let kinds: Vec<_> = shown.iter().map(|view| view.kind).collect();
+    assert_eq!(kinds, [BridgeBlockKind::Media, BridgeBlockKind::Section]);
+    let media = workspace
+        .query(query_on(lisbon, &shown[0].block, BridgeQueryKind::Media))
+        .unwrap()
+        .media
+        .unwrap();
+    assert_eq!(
+        workspace.read_attachment(media.attachment).unwrap(),
+        b"png bytes"
+    );
+    let section = workspace
+        .query(query_on(lisbon, &shown[1].block, BridgeQueryKind::Section))
+        .unwrap()
+        .section;
+    assert_eq!(section[0].runs[0].text, "![Out](../secret.png)");
+
+    let export = workspace.export_markdown(lisbon.clone(), false).unwrap();
+    assert_eq!(export.files[0].path, "Lisbon.md");
+    assert_eq!(export.left_out[0].kind, BridgeBlockKind::Media);
+    assert_eq!(export.left_out[0].name, "Map");
+}
+
+#[test]
+fn copied_paragraphs_come_back_as_markdown_and_pasted_code_as_code() {
+    let pasted = pasted_markdown("**Plan**\n\n```sh\nmeta serve\n```".into());
+    assert_eq!(pasted[0].kind, BridgePastedKind::Paragraph);
+    assert_eq!(
+        markdown_of(vec![pasted[0].paragraph.clone()]).unwrap(),
+        "**Plan**\n"
+    );
+    assert_eq!(
+        (
+            pasted[1].kind,
+            pasted[1].language.as_str(),
+            pasted[1].text.as_str()
+        ),
+        (BridgePastedKind::Code, "sh", "meta serve")
+    );
+}

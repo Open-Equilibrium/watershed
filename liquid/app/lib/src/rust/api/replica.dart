@@ -10,6 +10,7 @@ import 'chart.dart';
 import 'database.dart';
 import 'drawing.dart';
 import 'history.dart';
+import 'markdown.dart';
 import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -19,7 +20,7 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `change_maybe`, `change`, `notify`, `open_lock`, `open_with`, `read`, `release_unfollowed`, `reported`, `row_query`, `state`, `take_lock`, `version`, `watch`
+// These functions are ignored because they are not marked as `pub`: `apply_core`, `change_maybe`, `change`, `notify`, `open_lock`, `open_with`, `read`, `release_unfollowed`, `reported`, `row_query`, `state`, `take_lock`, `version`, `watch`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
@@ -39,7 +40,18 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> close({required PlatformInt64 subscription});
 
+  Future<BridgeExport> exportMarkdown({
+    required String page,
+    required bool subpages,
+  });
+
   Future<BridgeHistory> history({required BridgeEntryQuery asked});
+
+  Future<String> importMarkdown({
+    required String area,
+    String? parent,
+    required List<String> paths,
+  });
 
   Future<void> locateSource({required String sourceId, required String path});
 

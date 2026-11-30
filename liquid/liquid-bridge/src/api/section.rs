@@ -18,7 +18,7 @@ pub struct BridgeMark {
 }
 
 impl BridgeMark {
-    fn to_core(&self) -> Result<TextMark, String> {
+    pub(crate) fn to_core(&self) -> Result<TextMark, String> {
         Ok(match self.kind {
             BridgeMarkKind::Bold => TextMark::Bold,
             BridgeMarkKind::Italic => TextMark::Italic,
@@ -28,7 +28,7 @@ impl BridgeMark {
         })
     }
 
-    fn of(mark: &TextMark) -> Self {
+    pub(crate) fn of(mark: &TextMark) -> Self {
         let (kind, url) = match mark {
             TextMark::Bold => (BridgeMarkKind::Bold, None),
             TextMark::Italic => (BridgeMarkKind::Italic, None),

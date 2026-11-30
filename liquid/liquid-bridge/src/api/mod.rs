@@ -9,6 +9,7 @@ pub mod events;
 pub mod git;
 pub mod history;
 pub mod hosts;
+pub mod markdown;
 pub mod media;
 pub mod moves;
 pub(crate) mod record;

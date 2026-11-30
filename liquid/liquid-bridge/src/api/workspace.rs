@@ -1,6 +1,6 @@
 use liquid_core::{
-    AreaId, AttachmentId, AutomationId, BlockId, Changed, Error, FieldId, LineId, Mutation, PageId,
-    Place, RowId, TabId, TextStyle, Tile, ViewId,
+    AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Error, FieldId, LineId,
+    Mutation, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -270,6 +270,22 @@ pub enum BridgeBlockKind {
     Chart,
     Math,
     Unknown,
+}
+
+impl BridgeBlockKind {
+    pub(crate) fn of(kind: BlockKind) -> Self {
+        match kind {
+            BlockKind::Section => Self::Section,
+            BlockKind::Database => Self::Database,
+            BlockKind::Code => Self::Code,
+            BlockKind::Media => Self::Media,
+            BlockKind::Whiteboard => Self::Whiteboard,
+            BlockKind::Calculation => Self::Calculation,
+            BlockKind::Chart => Self::Chart,
+            BlockKind::Math => Self::Math,
+            BlockKind::Unknown => Self::Unknown,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
