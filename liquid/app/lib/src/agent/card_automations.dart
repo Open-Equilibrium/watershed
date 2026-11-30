@@ -179,6 +179,7 @@ class _AutomationRow extends StatelessWidget {
             onPressed: running
                 ? null
                 : () => unawaited(state.runAutomation(task.id)),
+            disabledReason: 'Already running',
           ),
         SizedBox(
           width: 36,

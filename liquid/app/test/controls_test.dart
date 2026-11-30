@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/shortcuts/shortcut_reveal.dart';
+import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'focus_kit.dart';
@@ -158,5 +159,21 @@ void main() {
       ),
     );
     expectOne(find.byTooltip('Choose a host first'));
+  });
+
+  testWidgets('a disabled icon button says why in its tooltip', (tester) async {
+    await pumpApp(
+      tester,
+      Center(
+        child: LiquidIconButton(
+          icon: LucideIcons.undo2,
+          tooltip: 'Undo',
+          onPressed: null,
+          disabledReason: 'Nothing to undo',
+        ),
+      ),
+    );
+    expectOne(find.byTooltip('Nothing to undo'));
+    expectNone(find.byTooltip('Undo'));
   });
 }

@@ -1153,7 +1153,11 @@ class LiquidIconButton extends StatefulWidget {
     this.semanticsLabel,
     this.caption,
     this.on = false,
-  });
+    this.disabledReason,
+  }) : assert(
+         onPressed != null || disabledReason != null,
+         'A disabled button says why',
+       );
 
   final IconData icon;
   final String tooltip;
@@ -1161,6 +1165,7 @@ class LiquidIconButton extends StatefulWidget {
   final String? semanticsLabel;
   final String? caption;
   final bool on;
+  final String? disabledReason;
 
   @override
   State<LiquidIconButton> createState() => _LiquidIconButtonState();
@@ -1221,7 +1226,10 @@ class _LiquidIconButtonState extends State<LiquidIconButton> {
         ),
       ),
     );
-    final tip = Tooltip(message: widget.tooltip, child: button);
+    final tip = Tooltip(
+      message: enabled ? widget.tooltip : widget.disabledReason!,
+      child: button,
+    );
     return enabled ? tip : Opacity(opacity: 0.45, child: tip);
   }
 }

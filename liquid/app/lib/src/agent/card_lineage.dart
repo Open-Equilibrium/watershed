@@ -219,6 +219,7 @@ class _LineageRow extends StatelessWidget {
               onPressed: lineage.canMerge
                   ? () => unawaited(state.mergeBack())
                   : null,
+              disabledReason: _mergeTip(lineage),
             ),
           if (stop != null)
             LiquidIconButton(
