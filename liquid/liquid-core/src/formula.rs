@@ -757,6 +757,22 @@ impl Eval<'_> {
                 }
                 Value::Text(joined)
             }
+            "TEXTJOIN" => {
+                let delimiter = self.text(arg(0))?;
+                let ignore_empty = self.truth(arg(1))?;
+                let mut parts = Vec::new();
+                for (value, _) in each(&self.operands(&args[2..])) {
+                    let part = text(value)?;
+                    if !(ignore_empty && part.is_empty()) {
+                        parts.push(part);
+                    }
+                }
+                let joined = parts.join(&delimiter);
+                if joined.chars().count() > MAX_TEXT {
+                    return Err(Failure::Value);
+                }
+                Value::Text(joined)
+            }
             "INDEX" => {
                 let row = whole(count(1, 1.0)? - 1.0)?;
                 self.range(arg(0)).get(row).cloned().ok_or(Failure::Ref)?
@@ -784,6 +800,7 @@ fn arity(name: &str) -> Option<(usize, usize)> {
     Some(match name {
         "SUM" | "PRODUCT" | "AVERAGE" | "MIN" | "MAX" | "MEDIAN" | "COUNT" | "COUNTA" | "AND"
         | "OR" | "CONCAT" => (1, 255),
+        "TEXTJOIN" => (3, 255),
         "COUNTBLANK" | "NOT" | "ABS" | "INT" | "SQRT" | "LEN" | "UPPER" | "LOWER" | "TRIM"
         | "ISBLANK" | "ISNUMBER" | "ISTEXT" | "ISERROR" => (1, 1),
         "SUMIF" | "AVERAGEIF" | "IF" => (2, 3),
