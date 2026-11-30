@@ -8,8 +8,8 @@ use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartSetup};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
-    BridgeGroup, BridgeLayout, BridgeNumberFormat, BridgeRow, BridgeSort, BridgeTab, BridgeTotal,
-    filters, sorts,
+    BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRow, BridgeSort,
+    BridgeTab, BridgeTotal, filters, sorts,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::media::BridgeMedia;
@@ -39,6 +39,7 @@ pub enum BridgeMutationKind {
     RenameTab,
     SetTabLayout,
     SetTabGroup,
+    SetTabGroupUnit,
     SetTabDate,
     SetTabSort,
     SetTabFilter,
@@ -157,6 +158,7 @@ pub struct BridgeMutation {
     pub field: Option<String>,
     pub row: Option<String>,
     pub field_kind: Option<BridgeFieldKind>,
+    pub group_unit: Option<BridgeGroupUnit>,
     pub format: Option<BridgeNumberFormat>,
     pub color: i64,
     pub option: Option<String>,
@@ -239,6 +241,7 @@ pub struct BridgeQuery {
     pub sorts: Vec<BridgeSort>,
     pub filters: Vec<BridgeFilter>,
     pub within: Option<BridgeFilter>,
+    pub group_unit: Option<BridgeGroupUnit>,
     pub search: Option<String>,
     pub totals: Vec<BridgeFieldTotal>,
 }
@@ -624,6 +627,15 @@ impl BridgeMutation {
                 view: view()?,
                 tab: tab()?,
                 layout: self.layout.to_core(),
+            },
+            BridgeMutationKind::SetTabGroupUnit => Mutation::SetTabGroupUnit {
+                page: page()?,
+                view: view()?,
+                tab: tab()?,
+                unit: self
+                    .group_unit
+                    .ok_or("the group unit is missing")?
+                    .to_core(),
             },
             BridgeMutationKind::SetTabGroup => Mutation::SetTabGroup {
                 page: page()?,

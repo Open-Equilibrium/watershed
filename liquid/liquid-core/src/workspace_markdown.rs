@@ -671,6 +671,7 @@ impl<S: Store> Workspace<S> {
         let query = crate::RowQuery {
             sorts: Vec::new(),
             filters: Vec::new(),
+            unit: crate::GroupUnit::default(),
             within: None,
             start: 0,
             limit: usize::MAX,

@@ -9,8 +9,8 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `filters`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `sorts`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `filters`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `sorts`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCell {
   final BridgeCellKind kind;
@@ -237,6 +237,8 @@ class BridgeGroup {
           totals == other.totals;
 }
 
+enum BridgeGroupUnit { day, week, month }
+
 enum BridgeLayout { table, board, calendar }
 
 enum BridgeMatch {
@@ -354,6 +356,7 @@ class BridgeTab {
   final String name;
   final BridgeLayout layout;
   final String? group;
+  final BridgeGroupUnit? groupUnit;
   final String? date;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
@@ -365,6 +368,7 @@ class BridgeTab {
     required this.name,
     required this.layout,
     this.group,
+    this.groupUnit,
     this.date,
     required this.sorts,
     required this.filters,
@@ -378,6 +382,7 @@ class BridgeTab {
       name.hashCode ^
       layout.hashCode ^
       group.hashCode ^
+      groupUnit.hashCode ^
       date.hashCode ^
       sorts.hashCode ^
       filters.hashCode ^
@@ -393,6 +398,7 @@ class BridgeTab {
           name == other.name &&
           layout == other.layout &&
           group == other.group &&
+          groupUnit == other.groupUnit &&
           date == other.date &&
           sorts == other.sorts &&
           filters == other.filters &&

@@ -308,18 +308,24 @@ extension _FakeQueries on FakeWorkspace {
     );
     BridgeCell? held(BridgeRow row) =>
         row.cells.where((cell) => cell.field == field.id).firstOrNull?.value;
-    final values = field.kind == BridgeFieldKind.checkbox
-        ? [checkboxCell(false), checkboxCell(true)]
-        : [
-            emptyCell,
-            for (final option in field.options) selectCell(option.id),
-          ];
+    final values = switch (field.kind) {
+      BridgeFieldKind.checkbox => [checkboxCell(false), checkboxCell(true)],
+      BridgeFieldKind.text || BridgeFieldKind.number => [
+        emptyCell,
+        ...distinctValues([for (final row in shown) ?held(row)]),
+      ],
+      _ => [
+        emptyCell,
+        for (final option in field.options) selectCell(option.id),
+      ],
+    };
     List<BridgeRow> within(BridgeCell value) => [
       for (final row in shown)
         if (switch (value.kind) {
           BridgeCellKind.checkbox =>
             (held(row)?.checked ?? false) == value.checked,
           BridgeCellKind.empty => held(row) == null,
+          BridgeCellKind.number => held(row)?.number == value.number,
           _ => held(row)?.text == value.text,
         })
           row,
@@ -425,6 +431,26 @@ extension _FakeQueries on FakeWorkspace {
     }
     return shown;
   }
+}
+
+List<BridgeCell> distinctValues(List<BridgeCell> cells) {
+  final kept = <BridgeCell>[];
+  for (final cell in cells) {
+    if (!kept.any(
+      (known) =>
+          known.kind == cell.kind &&
+          known.text == cell.text &&
+          known.number == cell.number,
+    )) {
+      kept.add(cell);
+    }
+  }
+  kept.sort(
+    (a, b) => a.kind == BridgeCellKind.number
+        ? a.number.compareTo(b.number)
+        : (a.text ?? '').toLowerCase().compareTo((b.text ?? '').toLowerCase()),
+  );
+  return kept;
 }
 
 const emptyCell = BridgeCell(

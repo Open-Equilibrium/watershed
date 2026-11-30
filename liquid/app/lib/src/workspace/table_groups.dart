@@ -5,16 +5,55 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'calendar_layout.dart';
 import 'table_cells.dart';
 import 'table_tabs.dart';
 
-BridgeFilter groupFilter(BridgeField field, BridgeCell value) => BridgeFilter(
-  field: field.id,
-  matches: value.kind == BridgeCellKind.empty
-      ? BridgeMatch.empty
-      : BridgeMatch.is_,
-  value: value.kind == BridgeCellKind.empty ? null : value,
-);
+const groupable = {
+  BridgeFieldKind.select,
+  BridgeFieldKind.checkbox,
+  BridgeFieldKind.text,
+  BridgeFieldKind.number,
+  BridgeFieldKind.date,
+};
+
+BridgeGroupUnit groupUnitOf(BridgeTab tab) =>
+    tab.groupUnit ?? BridgeGroupUnit.month;
+
+String groupUnitName(BridgeGroupUnit unit) => switch (unit) {
+  BridgeGroupUnit.day => 'Day',
+  BridgeGroupUnit.week => 'Week',
+  BridgeGroupUnit.month => 'Month',
+};
+
+BridgeFilter groupFilter(
+  BridgeField field,
+  BridgeCell value,
+  BridgeGroupUnit unit,
+) {
+  if (value.kind == BridgeCellKind.empty) {
+    return BridgeFilter(field: field.id, matches: BridgeMatch.empty);
+  }
+  final start = value.kind == BridgeCellKind.date
+      ? DateTime.tryParse(value.text ?? '')
+      : null;
+  if (start == null || unit == BridgeGroupUnit.day) {
+    return BridgeFilter(
+      field: field.id,
+      matches: BridgeMatch.is_,
+      value: value,
+    );
+  }
+  final end = unit == BridgeGroupUnit.week
+      ? DateTime(start.year, start.month, start.day + 6)
+      : DateTime(start.year, start.month + 1, 0);
+  return BridgeFilter(
+    field: field.id,
+    matches: BridgeMatch.between,
+    value: value,
+    until: isoDay(end),
+  );
+}
 
 bool folds(BridgeTab tab, BridgeCell value) =>
     tab.folded.any((folded) => sameGroup(folded, value));
@@ -92,12 +131,24 @@ class GroupLabel extends StatelessWidget {
     required this.value,
     required this.days,
     required this.numbers,
+    required this.unit,
   });
 
   final BridgeField field;
   final BridgeCell value;
   final DateFormat days;
   final NumberFormat numbers;
+  final BridgeGroupUnit unit;
+
+  String _dateLabel(String text) {
+    final day = DateTime.tryParse(text);
+    if (day == null) return text;
+    return switch (unit) {
+      BridgeGroupUnit.day => days.format(day),
+      BridgeGroupUnit.week => 'Week of ${days.format(day)}',
+      BridgeGroupUnit.month => DateFormat.yMMMM(days.locale).format(day),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +177,10 @@ class GroupLabel extends StatelessWidget {
             ),
           ),
         ],
+      ),
+      BridgeCellKind.date => Text(
+        _dateLabel(value.text ?? ''),
+        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
       ),
       _ => CellView(
         cell: value,

@@ -117,6 +117,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         color: 0,
         option: None,
         format: None,
+        group_unit: None,
         cell: None,
         sorts: Vec::new(),
         filters: Vec::new(),
@@ -155,6 +156,7 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         sorts: Vec::new(),
         filters: Vec::new(),
         within: None,
+        group_unit: None,
         search: None,
         totals: Vec::new(),
     }

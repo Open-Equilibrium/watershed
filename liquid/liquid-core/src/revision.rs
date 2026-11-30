@@ -420,6 +420,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::RenameTab { page: on, .. }
                 | Mutation::SetTabLayout { page: on, .. }
                 | Mutation::SetTabGroup { page: on, .. }
+                | Mutation::SetTabGroupUnit { page: on, .. }
                 | Mutation::SetTabDate { page: on, .. }
                 | Mutation::SetTabSort { page: on, .. }
                 | Mutation::SetTabFilter { page: on, .. }

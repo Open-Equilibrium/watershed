@@ -124,6 +124,7 @@ class TableRows extends ChangeNotifier {
           field: grouped.id,
           filters: current.filters,
           search: current.search,
+          groupUnit: groupUnitOf(current.tab),
         ),
       )).groups;
       final tab = setup().tab;
@@ -146,7 +147,11 @@ class TableRows extends ChangeNotifier {
           limit: part.count,
           sorts: current.sorts,
           filters: current.filters,
-          within: groupFilter(grouped, part.group.value),
+          within: groupFilter(
+            grouped,
+            part.group.value,
+            groupUnitOf(current.tab),
+          ),
           search: current.search,
         ),
       );

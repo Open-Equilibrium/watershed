@@ -520,6 +520,7 @@ fn a_run_whose_later_step_fails_leaves_no_row_of_an_earlier_one() {
             &crate::RowQuery {
                 sorts: Vec::new(),
                 filters: Vec::new(),
+                unit: crate::GroupUnit::default(),
                 within: None,
                 start: 0,
                 limit: usize::MAX,

@@ -3,7 +3,9 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT};
-use crate::{BlockId, Cell, Error, FieldId, FieldKind, Filter, MAX_OPTIONS, Place, Sort, TabId};
+use crate::{
+    BlockId, Cell, Error, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort, TabId,
+};
 
 pub const MAX_TABS: usize = 50;
 
@@ -11,6 +13,7 @@ const TABS: &str = "tabs";
 const LAYOUT: &str = "layout";
 const GROUP: &str = "group";
 const DATE: &str = "date";
+const GROUP_UNIT: &str = "group-unit";
 const FOLDED: &str = "folded";
 const TOTALS: &str = "totals";
 
@@ -45,6 +48,7 @@ pub struct TabSetup {
     pub name: String,
     pub layout: Layout,
     pub group: Option<FieldId>,
+    pub group_unit: GroupUnit,
     pub date: Option<FieldId>,
     pub sorts: Vec<Sort>,
     pub filters: Vec<Filter>,
@@ -64,6 +68,7 @@ impl TabSetup {
             name: name.to_string(),
             layout,
             group: None,
+            group_unit: GroupUnit::default(),
             date: None,
             sorts: Vec::new(),
             filters: Vec::new(),
@@ -89,6 +94,7 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
                     name: entry.get(NAME).unwrap_or_default().to_string(),
                     layout: Layout::of(entry.get(LAYOUT)),
                     group: entry.get(GROUP).map(FieldId::stored),
+                    group_unit: stored(entry.get(GROUP_UNIT)).unwrap_or_default(),
                     date: entry.get(DATE).map(FieldId::stored),
                     sorts: stored_list(entry.get(ROW_SORT)),
                     filters: stored_list(entry.get(ROW_FILTER)),
@@ -208,7 +214,14 @@ pub(crate) fn check(
     let kind = |field| crate::database::field_kind(doc, table, field);
     if let Some(group) = &after.group
         && !kept(|a, b| a.group == b.group)
-        && !matches!(kind(group)?, FieldKind::Select | FieldKind::Checkbox)
+        && !matches!(
+            kind(group)?,
+            FieldKind::Select
+                | FieldKind::Checkbox
+                | FieldKind::Text
+                | FieldKind::Number
+                | FieldKind::Date
+        )
     {
         return Err(Error::WrongKind);
     }
@@ -334,12 +347,18 @@ fn write(
     Ok(())
 }
 
-fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 8], Error> {
+fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 9], Error> {
     let id = |field: &Option<FieldId>| field.as_ref().map(|field| field.as_str().to_string());
     Ok([
         (NAME, Some(setup.name.clone())),
         (LAYOUT, Some(setup.layout.key().to_string())),
         (GROUP, id(&setup.group)),
+        (
+            GROUP_UNIT,
+            (setup.group_unit != GroupUnit::default())
+                .then(|| encode(&setup.group_unit))
+                .transpose()?,
+        ),
         (DATE, id(&setup.date)),
         (
             ROW_SORT,

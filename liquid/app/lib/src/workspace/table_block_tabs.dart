@@ -56,6 +56,7 @@ extension _TableBlockTabs on _TableBlockState {
     BridgeLayout layout = BridgeLayout.table,
     List<BridgeSort> sorts = const [],
     List<BridgeFilter> filters = const [],
+    BridgeGroupUnit? groupUnit,
     String? after,
     List<BridgeTab> tabs = const [],
   }) => mutation(
@@ -68,6 +69,7 @@ extension _TableBlockTabs on _TableBlockState {
     layout: layout,
     sorts: sorts,
     filters: filters,
+    groupUnit: groupUnit,
     after: after,
     tabs: tabs,
   );

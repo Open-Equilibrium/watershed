@@ -236,6 +236,7 @@ fn table_points<S: Store>(
     let all = RowQuery {
         sorts: Vec::new(),
         filters: Vec::new(),
+        unit: crate::GroupUnit::default(),
         within: None,
         start: 0,
         limit: usize::MAX,

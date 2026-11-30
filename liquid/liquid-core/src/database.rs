@@ -94,11 +94,71 @@ pub const MAX_FILTER_TEXT: usize = 1_000;
 pub struct RowQuery {
     pub sorts: Vec<Sort>,
     pub filters: Vec<Filter>,
+    pub unit: GroupUnit,
     pub within: Option<Filter>,
     pub start: usize,
     pub limit: usize,
     pub search: Option<String>,
     pub totals: Vec<crate::FieldTotal>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GroupUnit {
+    Day,
+    Week,
+    #[default]
+    Month,
+}
+
+impl GroupUnit {
+    fn start(self, date: &str) -> String {
+        let (year, month, day) = civil(date);
+        match self {
+            Self::Day => date.to_string(),
+            Self::Month => format!("{year:04}-{month:02}-01"),
+            Self::Week => {
+                let days = days_from_civil(year, month, day);
+                let monday = days - (days + 3).rem_euclid(7);
+                let (year, month, day) = civil_from_days(monday);
+                format!("{year:04}-{month:02}-{day:02}")
+            }
+        }
+    }
+}
+
+fn civil(date: &str) -> (i64, i64, i64) {
+    let mut parts = date.split('-').map(|part| part.parse::<i64>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let of_era = year - era * 400;
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    era * 146_097 + of_era_days - 719_468
+}
+
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let days = days + 719_468;
+    let era = days.div_euclid(146_097);
+    let of_era = days - era * 146_097;
+    let of_year_span = (of_era - of_era / 1460 + of_era / 36524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * of_year_span + of_year_span / 4 - of_year_span / 100);
+    let shifted = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * shifted + 2) / 5 + 1;
+    let month = if shifted < 10 {
+        shifted + 3
+    } else {
+        shifted - 9
+    };
+    let year = of_year_span + era * 400;
+    (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -914,6 +974,13 @@ pub(crate) fn groups(
         .iter()
         .find(|live| &live.id == field)
         .ok_or(Error::NotFound)?;
+    if matches!(
+        grouped.kind,
+        FieldKind::Text | FieldKind::Number | FieldKind::Date
+    ) {
+        let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
+        return Ok(value_groups(&database, &live, index, query, field));
+    }
     let values: Vec<Cell> = match grouped.kind {
         FieldKind::Select => std::iter::once(Cell::Empty)
             .chain(grouped.options.iter().map(|o| Cell::Select(o.id.clone())))
@@ -974,6 +1041,55 @@ fn usable(doc: &AutoCommit, block: &BlockId, query: &RowQuery) -> RowQuery {
             .collect(),
         ..query.clone()
     }
+}
+
+fn value_groups(
+    database: &Database,
+    live: &[&FieldId],
+    index: &Index,
+    query: &RowQuery,
+    field: &FieldId,
+) -> Vec<Group> {
+    let mut groups: Vec<(Cell, usize, Vec<Row>)> = Vec::new();
+    let mut at: HashMap<String, usize> = HashMap::new();
+    let mut empty = (0, Vec::new());
+    for row in matching(database, live, index, query, query.limit > 0) {
+        let value = match cell(live, row, field) {
+            Some(Cell::Text(text)) if !text.is_empty() => Cell::Text(text.clone()),
+            Some(Cell::Number(number)) => Cell::Number(*number + 0.0),
+            Some(Cell::Date(date)) => Cell::Date(query.unit.start(date)),
+            _ => {
+                if empty.0 >= query.start && empty.1.len() < query.limit {
+                    empty.1.push(shown(live, row));
+                }
+                empty.0 += 1;
+                continue;
+            }
+        };
+        let slot = *at.entry(format!("{value:?}")).or_insert_with(|| {
+            groups.push((value, 0, Vec::new()));
+            groups.len() - 1
+        });
+        let (_, count, rows) = &mut groups[slot];
+        if *count >= query.start && rows.len() < query.limit {
+            rows.push(shown(live, row));
+        }
+        *count += 1;
+    }
+    groups.sort_by(|a, b| compare(&a.0, &b.0, &HashMap::new()));
+    let named = groups.into_iter().map(|(value, count, rows)| Group {
+        value,
+        count,
+        rows,
+        totals: Vec::new(),
+    });
+    let blank = (empty.0 > 0).then(|| Group {
+        value: Cell::Empty,
+        count: empty.0,
+        rows: empty.1,
+        totals: Vec::new(),
+    });
+    blank.into_iter().chain(named).collect()
 }
 
 fn matching<'a>(

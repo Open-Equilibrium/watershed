@@ -466,6 +466,7 @@ extension _TableBlockGrid on _TableBlockState {
                             value: group.value,
                             days: days,
                             numbers: numbers,
+                            unit: groupUnitOf(_tab),
                           ),
                           count: group.count,
                           folded: folds(_tab, group.value),

@@ -296,6 +296,7 @@ class BridgeMutation {
   final String? field;
   final String? row;
   final BridgeFieldKind? fieldKind;
+  final BridgeGroupUnit? groupUnit;
   final BridgeNumberFormat? format;
   final PlatformInt64 color;
   final String? option;
@@ -339,6 +340,7 @@ class BridgeMutation {
     this.field,
     this.row,
     this.fieldKind,
+    this.groupUnit,
     this.format,
     required this.color,
     this.option,
@@ -384,6 +386,7 @@ class BridgeMutation {
       field.hashCode ^
       row.hashCode ^
       fieldKind.hashCode ^
+      groupUnit.hashCode ^
       format.hashCode ^
       color.hashCode ^
       option.hashCode ^
@@ -431,6 +434,7 @@ class BridgeMutation {
           field == other.field &&
           row == other.row &&
           fieldKind == other.fieldKind &&
+          groupUnit == other.groupUnit &&
           format == other.format &&
           color == other.color &&
           option == other.option &&
@@ -479,6 +483,7 @@ enum BridgeMutationKind {
   renameTab,
   setTabLayout,
   setTabGroup,
+  setTabGroupUnit,
   setTabDate,
   setTabSort,
   setTabFilter,
@@ -583,6 +588,7 @@ class BridgeQuery {
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
   final BridgeFilter? within;
+  final BridgeGroupUnit? groupUnit;
   final String? search;
   final List<BridgeFieldTotal> totals;
 
@@ -597,6 +603,7 @@ class BridgeQuery {
     required this.sorts,
     required this.filters,
     this.within,
+    this.groupUnit,
     this.search,
     required this.totals,
   });
@@ -613,6 +620,7 @@ class BridgeQuery {
       sorts.hashCode ^
       filters.hashCode ^
       within.hashCode ^
+      groupUnit.hashCode ^
       search.hashCode ^
       totals.hashCode;
 
@@ -631,6 +639,7 @@ class BridgeQuery {
           sorts == other.sorts &&
           filters == other.filters &&
           within == other.within &&
+          groupUnit == other.groupUnit &&
           search == other.search &&
           totals == other.totals;
 }

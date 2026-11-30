@@ -45,6 +45,11 @@ extension _TableBlockQuery on _TableBlockState {
     _setQuery(_tabWrite(BridgeMutationKind.setTabGroup, field: field));
   }
 
+  void _setGroupUnit(BridgeGroupUnit unit) {
+    if (unit == groupUnitOf(_tab)) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabGroupUnit, groupUnit: unit));
+  }
+
   void _setDate(String? field) {
     if (field == _tab.date) return;
     _setQuery(_tabWrite(BridgeMutationKind.setTabDate, field: field));
@@ -69,8 +74,7 @@ extension _TableBlockQuery on _TableBlockState {
       for (final field in database.fields)
         if (calendar
             ? field.kind == BridgeFieldKind.date
-            : field.kind == BridgeFieldKind.select ||
-                  field.kind == BridgeFieldKind.checkbox)
+            : groupable.contains(field.kind))
           field,
     ];
     return QueryAnchor(
@@ -84,7 +88,7 @@ extension _TableBlockQuery on _TableBlockState {
       menu: (close) => ChoiceMenu(
         title: calendar ? 'Date' : 'Group by',
         onClose: close,
-        hint: calendar ? 'Date fields' : 'Select and checkbox fields',
+        hint: calendar ? 'Date fields' : 'Fields to group by',
         sections: [
           (
             label: null,
@@ -106,6 +110,19 @@ extension _TableBlockQuery on _TableBlockState {
                 ),
             ],
           ),
+          if (!calendar && chosen?.kind == BridgeFieldKind.date)
+            (
+              label: 'Dates by',
+              choices: [
+                for (final unit in BridgeGroupUnit.values)
+                  (
+                    icon: LucideIcons.calendar,
+                    label: groupUnitName(unit),
+                    checked: unit == groupUnitOf(_tab),
+                    onTap: () => _setGroupUnit(unit),
+                  ),
+              ],
+            ),
         ],
       ),
     );

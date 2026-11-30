@@ -5,9 +5,9 @@ mod common;
 use common::*;
 use liquid_core::{
     Applied, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Created, Error,
-    FieldId, FieldKind, FieldTotal, Filter, LineId, LineSetup, LineStyle, MAX_CHART_POINTS,
-    MAX_DEPTH, MAX_FORMULA, MAX_LINES, MAX_NESTING, Match, Mutation, PageId, RowId, RowQuery, Sort,
-    Total, Used,
+    FieldId, FieldKind, FieldTotal, Filter, GroupUnit, LineId, LineSetup, LineStyle,
+    MAX_CHART_POINTS, MAX_DEPTH, MAX_FORMULA, MAX_LINES, MAX_NESTING, Match, Mutation, PageId,
+    RowId, RowQuery, Sort, Total, Used,
 };
 
 struct Home {
@@ -30,6 +30,7 @@ fn query(totals: Vec<FieldTotal>) -> RowQuery {
     RowQuery {
         sorts: Vec::new(),
         filters: Vec::new(),
+        unit: GroupUnit::default(),
         within: None,
         start: 0,
         limit: 10,

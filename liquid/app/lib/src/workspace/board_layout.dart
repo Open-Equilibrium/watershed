@@ -90,6 +90,7 @@ class _BoardLayoutState extends State<BoardLayout> {
           sorts: tab.sorts,
           filters: tab.filters,
           search: widget.search,
+          groupUnit: groupUnitOf(tab),
         ),
       )).groups;
       final columns = [
@@ -297,6 +298,7 @@ class _BoardLayoutState extends State<BoardLayout> {
                       value: column.group.value,
                       days: shownDays(data.days),
                       numbers: data.numbers,
+                      unit: groupUnitOf(widget.tab),
                     ),
                   ),
                   const SizedBox(width: WsMetrics.space2),

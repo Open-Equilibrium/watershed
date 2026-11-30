@@ -4,7 +4,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use liquid_core::{
     Actor, Applied, AreaId, AutomationId, BlockId, Created, Document, Error, FieldId, Found,
-    Mutation, Origin, PageId, PersonId, Ran, Request, RowId, RowQuery, Workspace,
+    GroupUnit, Mutation, Origin, PageId, PersonId, Ran, Request, RowId, RowQuery, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -14,8 +14,8 @@ use super::automation::{BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::BridgeLine;
 use super::chart::BridgeChart;
 use super::database::{
-    BridgeCell, BridgeDatabase, BridgeGroup, BridgeRow, BridgeTab, computed, filter, filters,
-    sorts, totals,
+    BridgeCell, BridgeDatabase, BridgeGroup, BridgeGroupUnit, BridgeRow, BridgeTab, computed,
+    filter, filters, sorts, totals,
 };
 use super::drawing::BridgeDrawing;
 use super::media::BridgeMedia;
@@ -670,6 +670,9 @@ fn row_query(query: &BridgeQuery, start: usize, limit: usize) -> Result<RowQuery
         within: query.within.as_ref().map(filter).transpose()?,
         start,
         limit,
+        unit: query
+            .group_unit
+            .map_or(GroupUnit::default(), BridgeGroupUnit::to_core),
         search: query.search.clone(),
         totals: totals(&query.totals)?,
     })

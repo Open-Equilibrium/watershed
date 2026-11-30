@@ -303,6 +303,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFilter dco_decode_box_autoadd_bridge_filter(dynamic raw);
 
   @protected
+  BridgeGroupUnit dco_decode_box_autoadd_bridge_group_unit(dynamic raw);
+
+  @protected
   BridgeItem dco_decode_box_autoadd_bridge_item(dynamic raw);
 
   @protected
@@ -577,6 +580,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeGroup dco_decode_bridge_group(dynamic raw);
+
+  @protected
+  BridgeGroupUnit dco_decode_bridge_group_unit(dynamic raw);
 
   @protected
   BridgeHistory dco_decode_bridge_history(dynamic raw);
@@ -1239,6 +1245,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFilter? dco_decode_opt_box_autoadd_bridge_filter(dynamic raw);
 
   @protected
+  BridgeGroupUnit? dco_decode_opt_box_autoadd_bridge_group_unit(dynamic raw);
+
+  @protected
   BridgeItem? dco_decode_opt_box_autoadd_bridge_item(dynamic raw);
 
   @protected
@@ -1591,6 +1600,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeGroupUnit sse_decode_box_autoadd_bridge_group_unit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeItem sse_decode_box_autoadd_bridge_item(SseDeserializer deserializer);
 
   @protected
@@ -1929,6 +1943,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeGroup sse_decode_bridge_group(SseDeserializer deserializer);
+
+  @protected
+  BridgeGroupUnit sse_decode_bridge_group_unit(SseDeserializer deserializer);
 
   @protected
   BridgeHistory sse_decode_bridge_history(SseDeserializer deserializer);
@@ -2751,6 +2768,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeGroupUnit? sse_decode_opt_box_autoadd_bridge_group_unit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeItem? sse_decode_opt_box_autoadd_bridge_item(
     SseDeserializer deserializer,
   );
@@ -3184,6 +3206,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_filter(
     BridgeFilter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_group_unit(
+    BridgeGroupUnit self,
     SseSerializer serializer,
   );
 
@@ -3660,6 +3688,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_group(BridgeGroup self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_group_unit(
+    BridgeGroupUnit self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_history(BridgeHistory self, SseSerializer serializer);
@@ -4765,6 +4799,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_filter(
     BridgeFilter? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_group_unit(
+    BridgeGroupUnit? self,
     SseSerializer serializer,
   );
 

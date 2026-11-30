@@ -226,6 +226,12 @@ pub enum Mutation {
         tab: TabId,
         group: Option<FieldId>,
     },
+    SetTabGroupUnit {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        unit: crate::GroupUnit,
+    },
     SetTabDate {
         page: PageId,
         view: ViewId,

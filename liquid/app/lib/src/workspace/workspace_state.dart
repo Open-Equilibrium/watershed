@@ -41,6 +41,7 @@ BridgeMutation mutation(
   String? row,
   String? option,
   BridgeNumberFormat? format,
+  BridgeGroupUnit? groupUnit,
   BridgeFieldKind? fieldKind,
   int color = 0,
   BridgeCell? cell,
@@ -83,6 +84,7 @@ BridgeMutation mutation(
   row: row,
   option: option,
   format: format,
+  groupUnit: groupUnit,
   fieldKind: fieldKind,
   color: color,
   cell: cell,
@@ -123,6 +125,7 @@ BridgeQuery query(
   BridgeFilter? within,
   String? search,
   List<BridgeFieldTotal> totals = const [],
+  BridgeGroupUnit? groupUnit,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -134,6 +137,7 @@ BridgeQuery query(
   sorts: sorts,
   filters: filters,
   within: within,
+  groupUnit: groupUnit,
   search: search,
   totals: totals,
 );

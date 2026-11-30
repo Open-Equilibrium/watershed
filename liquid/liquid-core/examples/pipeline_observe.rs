@@ -307,6 +307,7 @@ fn main() {
     );
     summary("the same, per cell set", filled);
     let query = RowQuery {
+        unit: liquid_core::GroupUnit::default(),
         sorts: vec![Sort {
             field: fields[1].clone(),
             descending: true,

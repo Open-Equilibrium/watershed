@@ -1,5 +1,5 @@
 use liquid_core::{
-    Cell, Database, FieldId, FieldKind, FieldTotal, Filter, Layout, Match, NumberFormat,
+    Cell, Database, FieldId, FieldKind, FieldTotal, Filter, GroupUnit, Layout, Match, NumberFormat,
     NumberStyle, OptionId, Row, Sort, Tab, TabSetup, Total,
 };
 
@@ -146,6 +146,31 @@ pub struct BridgeFilter {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeGroupUnit {
+    Day,
+    Week,
+    Month,
+}
+
+impl BridgeGroupUnit {
+    pub(crate) fn of(unit: GroupUnit) -> Self {
+        match unit {
+            GroupUnit::Day => Self::Day,
+            GroupUnit::Week => Self::Week,
+            GroupUnit::Month => Self::Month,
+        }
+    }
+
+    pub(crate) fn to_core(self) -> GroupUnit {
+        match self {
+            Self::Day => GroupUnit::Day,
+            Self::Week => GroupUnit::Week,
+            Self::Month => GroupUnit::Month,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeLayout {
     Table,
     Board,
@@ -158,6 +183,7 @@ pub struct BridgeTab {
     pub name: String,
     pub layout: BridgeLayout,
     pub group: Option<String>,
+    pub group_unit: Option<BridgeGroupUnit>,
     pub date: Option<String>,
     pub sorts: Vec<BridgeSort>,
     pub filters: Vec<BridgeFilter>,
@@ -277,6 +303,7 @@ impl BridgeTab {
             name: setup.name.clone(),
             layout: BridgeLayout::of(setup.layout),
             group: setup.group.as_ref().map(ToString::to_string),
+            group_unit: Some(BridgeGroupUnit::of(setup.group_unit)),
             date: setup.date.as_ref().map(ToString::to_string),
             sorts: setup.sorts.iter().map(BridgeSort::of).collect(),
             filters: setup.filters.iter().map(BridgeFilter::of).collect(),
@@ -295,6 +322,9 @@ impl BridgeTab {
             name: self.name.clone(),
             layout: self.layout.to_core(),
             group: field(&self.group, "group")?,
+            group_unit: self
+                .group_unit
+                .map_or(GroupUnit::default(), BridgeGroupUnit::to_core),
             date: field(&self.date, "date")?,
             sorts: sorts(&self.sorts)?,
             filters: filters(&self.filters)?,

@@ -108,11 +108,11 @@ extension _TableBlockLayouts on _TableBlockState {
   }
 
   BridgeField? _groupOf(BridgeDatabase database) {
-    bool groups(BridgeField field) =>
-        field.kind == BridgeFieldKind.select ||
-        field.kind == BridgeFieldKind.checkbox;
     return database.fields
-            .where((field) => field.id == _tab.group && groups(field))
+            .where(
+              (field) =>
+                  field.id == _tab.group && groupable.contains(field.kind),
+            )
             .firstOrNull ??
         (_tab.layout == BridgeLayout.board
             ? database.fields

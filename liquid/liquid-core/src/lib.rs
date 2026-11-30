@@ -49,8 +49,8 @@ pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
 pub use database::{
-    Database, Field, Filter, Group, MAX_FIELDS, MAX_FILES, MAX_FILTER_TEXT, MAX_OPTIONS, Match,
-    NumberFormat, NumberStyle, Row, RowQuery, Rows, SelectOption, Sort,
+    Database, Field, Filter, Group, GroupUnit, MAX_FIELDS, MAX_FILES, MAX_FILTER_TEXT, MAX_OPTIONS,
+    Match, NumberFormat, NumberStyle, Row, RowQuery, Rows, SelectOption, Sort,
 };
 pub use drawing::{
     Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,
