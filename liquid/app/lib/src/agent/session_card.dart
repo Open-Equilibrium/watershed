@@ -277,7 +277,14 @@ class _SessionCardState extends State<SessionCard> {
       add(
         (divided) => CardSection(
           divided: divided,
-          children: [_ChooseRow(onOpen: _openMenuFrom)],
+          children: [
+            MenuButton<bool>(
+              listenable: widget.settings,
+              entries: (choose) =>
+                  threadDetailsEntries(widget.settings, choose),
+              trigger: (open) => _ChooseRow(onOpen: open),
+            ),
+          ],
         ),
       );
     }
@@ -324,22 +331,17 @@ class _SessionCardState extends State<SessionCard> {
     (choose) => threadDetailsEntries(widget.settings, choose),
     listenable: widget.settings,
   );
-
-  void _openMenuFrom(BuildContext row) {
-    final box = row.findRenderObject()! as RenderBox;
-    unawaited(_openMenu(box.localToGlobal(Offset(0, box.size.height))));
-  }
 }
 
 class _ChooseRow extends StatelessWidget {
   const _ChooseRow({required this.onOpen});
 
-  final void Function(BuildContext row) onOpen;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) => CardRow(
     key: const Key('choose-rows'),
-    onTap: () => onOpen(context),
+    onTap: onOpen,
     children: [
       Icon(
         LucideIcons.slidersHorizontal,
