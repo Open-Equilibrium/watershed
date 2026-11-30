@@ -161,47 +161,42 @@ class SlashCommands extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final entries = <MenuEntry>[];
-    final entryOf = <SlashCommand, int>{};
-    void group(String title, Iterable<SlashCommand> items) {
-      if (items.isEmpty) return;
-      entries.add(MenuHeading(title));
-      for (final choice in items) {
-        entryOf[choice] = entries.length;
-        entries.add(
-          MenuRow(
-            key: ValueKey('choice ${choice.label}'),
-            icon: choice.icon,
-            label: choice.label,
-            detail: choice.description,
-            trailing: choice.shortcut == null
-                ? null
-                : Text(
-                    choice.shortcut!,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textFaint,
-                    ),
-                  ),
-            onTap: () => onChoose(choice),
-          ),
-        );
+    final before = <int, MenuEntry>{};
+    for (final (index, choice) in choices.indexed) {
+      if (index == 0 ||
+          (choices[index - 1].style == null) != (choice.style == null)) {
+        before[index] = MenuHeading(choice.style == null ? 'Blocks' : 'Text');
       }
     }
-
-    group('Text', choices.where((choice) => choice.style != null));
-    group('Blocks', choices.where((choice) => choice.style == null));
-    final choiceAt = {
-      for (final MapEntry(:key, :value) in entryOf.entries) value: key,
-    };
-    return Menu(
+    return KeyedSubtree(
       key: const Key('slash commands'),
-      width: 300,
-      entries: entries,
-      highlight: chosen < choices.length ? entryOf[choices[chosen]] ?? 0 : 0,
-      onHighlight: (at) {
-        if (choiceAt[at] case final choice?) onHover(choices.indexOf(choice));
-      },
+      child:
+          Picker(
+            count: choices.length,
+            chosen: chosen,
+            onChoose: onHover,
+            onTake: (index) => onChoose(choices[index]),
+            before: before,
+            width: 300,
+          ).menu((index, take) {
+            final choice = choices[index];
+            return MenuRow(
+              key: ValueKey('choice ${choice.label}'),
+              icon: choice.icon,
+              label: choice.label,
+              detail: choice.description,
+              trailing: choice.shortcut == null
+                  ? null
+                  : Text(
+                      choice.shortcut!,
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsSmall,
+                        color: ws.textFaint,
+                      ),
+                    ),
+              onTap: take,
+            );
+          }, framed: true),
     );
   }
 }

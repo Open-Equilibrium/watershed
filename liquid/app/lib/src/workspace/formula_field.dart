@@ -135,14 +135,9 @@ class _FormulaFieldState extends State<FormulaField> {
     }
     final key = event.logicalKey;
     final count = _suggestions.length;
-    if (count > 0 && key == LogicalKeyboardKey.arrowDown) {
-      setState(() => _chosen = (_chosen + 1) % count);
-    } else if (count > 0 && key == LogicalKeyboardKey.arrowUp) {
-      setState(() => _chosen = (_chosen - 1 + count) % count);
-    } else if (count > 0 &&
-        (key == LogicalKeyboardKey.tab || key == LogicalKeyboardKey.enter)) {
+    if (count > 0 && key == LogicalKeyboardKey.tab) {
       _take(_suggestions[_chosen]);
-    } else if (key == LogicalKeyboardKey.enter) {
+    } else if (key == LogicalKeyboardKey.enter && count == 0) {
       unawaited(_commit());
     } else if (key == LogicalKeyboardKey.escape && count > 0) {
       setState(() => _suggestions = const []);
@@ -150,7 +145,7 @@ class _FormulaFieldState extends State<FormulaField> {
     } else if (key == LogicalKeyboardKey.escape) {
       _finish();
     } else {
-      return KeyEventResult.ignored;
+      return _choices.key(event);
     }
     return KeyEventResult.handled;
   }
@@ -188,23 +183,26 @@ class _FormulaFieldState extends State<FormulaField> {
     );
   }
 
-  Widget _list(WsPalette ws) => Menu(
+  Picker get _choices => Picker(
+    count: _suggestions.length,
+    chosen: _chosen,
+    onChoose: (index) => setState(() => _chosen = index),
+    onTake: (index) => _take(_suggestions[index]),
     width: 280,
-    highlight: _chosen,
-    onHighlight: (at) => setState(() => _chosen = at),
-    entries: [
-      for (final suggestion in _suggestions)
-        MenuRow(
-          icon: suggestion.reference == null
-              ? LucideIcons.functionSquare
-              : LucideIcons.hash,
-          label: suggestion.name,
-          trailing: Text(
-            suggestion.detail,
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-          ),
-          onTap: () => _take(suggestion),
-        ),
-    ],
   );
+
+  Widget _list(WsPalette ws) => _choices.menu((index, take) {
+    final suggestion = _suggestions[index];
+    return MenuRow(
+      icon: suggestion.reference == null
+          ? LucideIcons.functionSquare
+          : LucideIcons.hash,
+      label: suggestion.name,
+      trailing: Text(
+        suggestion.detail,
+        style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+      ),
+      onTap: take,
+    );
+  }, framed: true);
 }

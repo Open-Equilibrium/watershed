@@ -609,3 +609,184 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
     );
   }
 }
+
+final class Picker {
+  const Picker({
+    required this.count,
+    required this.chosen,
+    required this.onChoose,
+    required this.onTake,
+    this.before = const {},
+    this.width,
+  });
+
+  final int count;
+  final int chosen;
+  final ValueChanged<int> onChoose;
+  final ValueChanged<int> onTake;
+  final Map<int, MenuEntry> before;
+  final double? width;
+
+  int get _at => chosen.clamp(0, count == 0 ? 0 : count - 1);
+
+  KeyEventResult key(KeyEvent event) {
+    if (event is KeyUpEvent || count == 0) return KeyEventResult.ignored;
+    final at = _at;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+        onChoose((at + 1) % count);
+      case LogicalKeyboardKey.arrowUp:
+        onChoose((at - 1 + count) % count);
+      case LogicalKeyboardKey.home:
+        onChoose(0);
+      case LogicalKeyboardKey.end:
+        onChoose(count - 1);
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+        if (event is! KeyRepeatEvent) onTake(at);
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  Menu menu(
+    MenuRow Function(int index, VoidCallback take) row, {
+    bool framed = false,
+  }) {
+    final entries = <MenuEntry>[];
+    final entryOf = <int, int>{};
+    final itemAt = <int, int>{};
+    for (var index = 0; index < count; index++) {
+      if (before[index] case final above?) entries.add(above);
+      entryOf[index] = entries.length;
+      itemAt[entries.length] = index;
+      entries.add(row(index, () => onTake(index)));
+    }
+    if (before[count] case final after?) entries.add(after);
+    return Menu(
+      width: width,
+      framed: framed,
+      highlight: entryOf[_at] ?? 0,
+      onHighlight: (entry) {
+        if (itemAt[entry] case final item?) onChoose(item);
+      },
+      entries: entries,
+    );
+  }
+}
+
+class ChoiceList extends StatefulWidget {
+  const ChoiceList({
+    super.key,
+    required this.count,
+    required this.itemBuilder,
+    required this.onChoose,
+    this.headings = const {},
+    this.header,
+  });
+
+  final int count;
+  final Widget Function(BuildContext context, int index, bool chosen)
+  itemBuilder;
+  final ValueChanged<int> onChoose;
+
+  final Map<int, String> headings;
+
+  final Widget? header;
+
+  @override
+  State<ChoiceList> createState() => _ChoiceListState();
+}
+
+class _ChoiceListState extends State<ChoiceList> {
+  late final _focus = FocusNode(
+    debugLabel: 'Choices',
+    onKeyEvent: (_, event) => _picker.key(event),
+  );
+  var _chosen = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.header == null) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void didUpdateWidget(ChoiceList old) {
+    super.didUpdateWidget(old);
+    if (widget.count != old.count) _chosen = 0;
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Picker get _picker => Picker(
+    count: widget.count,
+    chosen: _chosen,
+    onChoose: (index) => setState(() => _chosen = index),
+    onTake: widget.onChoose,
+    before: {
+      for (final MapEntry(:key, :value) in widget.headings.entries)
+        key: MenuHeading(value),
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: _focus,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?widget.header,
+        _picker.menu(
+          (index, take) => MenuRow.custom(
+            child: widget.itemBuilder(context, index, index == _chosen),
+            onTap: take,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget choiceMenu(List<(String, bool, VoidCallback)> choices) => FloatingPanel(
+  width: 220,
+  padding: const EdgeInsets.all(WsMetrics.space1),
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 320),
+    child: SingleChildScrollView(
+      child: ChoiceList(
+        count: choices.length,
+        onChoose: (index) => choices[index].$3(),
+        itemBuilder: (context, index, _) {
+          final (label, checked, _) = choices[index];
+          final ws = context.ws;
+          return Row(
+            spacing: WsMetrics.space2,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                ),
+              ),
+              if (checked)
+                Icon(
+                  LucideIcons.check,
+                  size: WsMetrics.iconMd,
+                  color: ws.accent,
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  ),
+);

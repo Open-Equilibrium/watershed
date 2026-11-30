@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
@@ -226,114 +225,6 @@ class _TableRow extends StatelessWidget {
             if (current) Icon(LucideIcons.check, size: 14, color: ws.textMuted),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class ChoiceList extends StatefulWidget {
-  const ChoiceList({
-    super.key,
-    required this.count,
-    required this.itemBuilder,
-    required this.onChoose,
-    this.headings = const {},
-    this.header,
-  });
-
-  final int count;
-  final Widget Function(BuildContext context, int index, bool chosen)
-  itemBuilder;
-  final ValueChanged<int> onChoose;
-
-  final Map<int, String> headings;
-
-  final Widget? header;
-
-  @override
-  State<ChoiceList> createState() => _ChoiceListState();
-}
-
-class _ChoiceListState extends State<ChoiceList> {
-  late final _focus = FocusNode(debugLabel: 'Choices', onKeyEvent: _key);
-  var _chosen = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.header == null) _focus.requestFocus();
-    });
-  }
-
-  @override
-  void didUpdateWidget(ChoiceList old) {
-    super.didUpdateWidget(old);
-    if (widget.count != old.count) _chosen = 0;
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _move(int by) {
-    if (widget.count == 0) return;
-    setState(() => _chosen = (_chosen + by) % widget.count);
-  }
-
-  KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown:
-        _move(1);
-      case LogicalKeyboardKey.arrowUp:
-        _move(-1);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (event is! KeyRepeatEvent && widget.count > 0) {
-          widget.onChoose(_chosen);
-        }
-      default:
-        return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final entries = <MenuEntry>[];
-    final entryOf = <int, int>{};
-    for (var index = 0; index < widget.count; index++) {
-      if (widget.headings[index] case final heading?) {
-        entries.add(MenuHeading(heading));
-      }
-      entryOf[index] = entries.length;
-      entries.add(
-        MenuRow.custom(
-          child: widget.itemBuilder(context, index, index == _chosen),
-          onTap: () => widget.onChoose(index),
-        ),
-      );
-    }
-    final rowAt = {
-      for (final MapEntry(:key, :value) in entryOf.entries) value: key,
-    };
-    return Focus(
-      focusNode: _focus,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ?widget.header,
-          Menu(
-            framed: false,
-            highlight: entryOf[_chosen] ?? 0,
-            onHighlight: (entry) {
-              if (rowAt[entry] case final row?) setState(() => _chosen = row);
-            },
-            entries: entries,
-          ),
-        ],
       ),
     );
   }

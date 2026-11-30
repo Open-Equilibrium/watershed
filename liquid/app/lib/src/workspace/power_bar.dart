@@ -405,29 +405,24 @@ class _PowerBarState extends State<PowerBar> {
     await item.run();
   }
 
+  Picker _choices(List<_Item> items, {Map<int, MenuEntry> before = const {}}) =>
+      Picker(
+        count: items.length,
+        chosen: _chosen,
+        onChoose: (index) => setState(() => _chosen = index),
+        onTake: (index) => unawaited(_run(items[index])),
+        before: before,
+      );
+
   KeyEventResult _key(FocusNode _, KeyEvent event, List<_Item> items) {
     if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
       return KeyEventResult.ignored;
     }
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
-      case LogicalKeyboardKey.arrowDown:
-        if (items.isNotEmpty) {
-          setState(() => _chosen = (_chosen + 1) % items.length);
-        }
-      case LogicalKeyboardKey.arrowUp:
-        if (items.isNotEmpty) {
-          setState(() => _chosen = (_chosen - 1) % items.length);
-        }
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (items.isNotEmpty) {
-          unawaited(_run(items[_chosen.clamp(0, items.length - 1)]));
-        }
-      default:
-        return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      widget.onClose();
+      return KeyEventResult.handled;
     }
-    return KeyEventResult.handled;
+    return _choices(items).key(event);
   }
 
   @override
@@ -440,55 +435,18 @@ class _PowerBarState extends State<PowerBar> {
         : typed.startsWith('/')
         ? null
         : '/ Blocks    > Actions';
-    final entries = <MenuEntry>[];
-    final entryOf = <int, int>{};
+    final before = <int, MenuEntry>{};
     String? group;
     for (final (index, item) in items.indexed) {
       if (item.group != group) {
         group = item.group;
-        entries.add(MenuHeading(item.group));
+        before[index] = MenuHeading(item.group);
       }
-      entryOf[index] = entries.length;
-      entries.add(
-        MenuRow(
-          leading: switch (item.icon) {
-            final IconData icon => Icon(
-              icon,
-              size: WsMetrics.iconMd,
-              color: ws.textMuted,
-            ),
-            final icon => SizedBox(
-              width: WsMetrics.iconMd,
-              child: Center(
-                child: PageIcon(
-                  '$icon',
-                  size: WsMetrics.iconMd,
-                  color: ws.textMuted,
-                ),
-              ),
-            ),
-          },
-          label: item.label,
-          detail: item.detail,
-          trailing: item.keys == null
-              ? null
-              : Text(
-                  item.keys!,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textFaint,
-                  ),
-                ),
-          onTap: () => unawaited(_run(item)),
-        ),
-      );
     }
     if (_searchable(typed) && _hits.$1 != typed) {
-      entries.add(const MenuWidget(LoadingRow()));
+      before[items.length] = const MenuWidget(LoadingRow());
     }
-    final itemAt = {
-      for (final MapEntry(:key, :value) in entryOf.entries) value: key,
-    };
+    final choices = _choices(items, before: before);
     return LargeDialog(
       onClose: widget.onClose,
       alignment: Alignment.topCenter,
@@ -540,16 +498,40 @@ class _PowerBarState extends State<PowerBar> {
                     ),
                   ),
                   Flexible(
-                    child: Menu(
-                      framed: false,
-                      entries: entries,
-                      highlight: entryOf[_chosen] ?? 0,
-                      onHighlight: (at) {
-                        if (itemAt[at] case final item?) {
-                          setState(() => _chosen = item);
-                        }
-                      },
-                    ),
+                    child: choices.menu((index, take) {
+                      final item = items[index];
+                      return MenuRow(
+                        leading: switch (item.icon) {
+                          final IconData icon => Icon(
+                            icon,
+                            size: WsMetrics.iconMd,
+                            color: ws.textMuted,
+                          ),
+                          final icon => SizedBox(
+                            width: WsMetrics.iconMd,
+                            child: Center(
+                              child: PageIcon(
+                                '$icon',
+                                size: WsMetrics.iconMd,
+                                color: ws.textMuted,
+                              ),
+                            ),
+                          ),
+                        },
+                        label: item.label,
+                        detail: item.detail,
+                        trailing: item.keys == null
+                            ? null
+                            : Text(
+                                item.keys!,
+                                style: TextStyle(
+                                  fontSize: WsMetrics.fsCompact,
+                                  color: ws.textFaint,
+                                ),
+                              ),
+                        onTap: take,
+                      );
+                    }),
                   ),
                   if (footer case final footer?)
                     Container(

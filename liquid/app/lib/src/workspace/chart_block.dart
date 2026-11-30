@@ -337,19 +337,17 @@ class _ChartBlockState extends State<ChartBlock> {
                 AnchoredMenu(
                   controller: _kinds,
                   onTapOutside: (_) => setState(_kinds.hide),
-                  menu: (_) => ChoiceList(
-                    choices: [
-                      for (final kind in BridgeChartKind.values)
-                        (
-                          chartKindName(kind),
-                          kind == _setup.kind,
-                          () {
-                            setState(_kinds.hide);
-                            _set(_with(kind: kind));
-                          },
-                        ),
-                    ],
-                  ),
+                  menu: (_) => choiceMenu([
+                    for (final kind in BridgeChartKind.values)
+                      (
+                        chartKindName(kind),
+                        kind == _setup.kind,
+                        () {
+                          setState(_kinds.hide);
+                          _set(_with(kind: kind));
+                        },
+                      ),
+                  ]),
                   child: _Chip(
                     key: const Key('chart kind'),
                     label: chartKindName(_setup.kind),
@@ -451,24 +449,6 @@ class _Chip extends StatelessWidget {
       ),
     );
   }
-}
-
-class ChoiceList extends StatelessWidget {
-  const ChoiceList({super.key, required this.choices});
-
-  final List<(String, bool, VoidCallback)> choices;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxHeight: 320),
-    child: Menu(
-      width: 220,
-      entries: [
-        for (final (label, chosen, onTap) in choices)
-          MenuRow(label: label, checked: chosen, onTap: onTap),
-      ],
-    ),
-  );
 }
 
 const chartPanelWidth = 320.0;
@@ -745,19 +725,17 @@ class _FieldState extends State<_Field> {
             controller: _menu,
             group: widget.group,
             onTapOutside: (_) => setState(_menu.hide),
-            menu: (_) => ChoiceList(
-              choices: [
-                for (final (label, chosen, onTap) in widget.choices)
-                  (
-                    label,
-                    chosen,
-                    () {
-                      setState(_menu.hide);
-                      onTap();
-                    },
-                  ),
-              ],
-            ),
+            menu: (_) => choiceMenu([
+              for (final (label, chosen, onTap) in widget.choices)
+                (
+                  label,
+                  chosen,
+                  () {
+                    setState(_menu.hide);
+                    onTap();
+                  },
+                ),
+            ]),
             child: GestureDetector(
               key: Key('chart ${widget.label}'),
               behavior: HitTestBehavior.opaque,

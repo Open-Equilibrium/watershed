@@ -435,21 +435,22 @@ class _CodeBlockState extends State<CodeBlock> {
     );
   }
 
+  Picker get _choiceKeys {
+    final choices = _choices;
+    return Picker(
+      count: choices.length,
+      chosen: _chosen,
+      onChoose: (index) => setState(() => _chosen = index),
+      onTake: (index) => _choose(choices[index]),
+    );
+  }
+
   KeyEventResult _pickerKey(KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final choices = _choices;
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp
-          when choices.isNotEmpty:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        setState(() => _chosen = (_chosen + by) % choices.length);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (choices.isNotEmpty) _choose(choices[_chosen % choices.length]);
-      case LogicalKeyboardKey.escape:
-        _closePicker();
-      default:
-        return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
+      return _choiceKeys.key(event);
     }
+    _closePicker();
     return KeyEventResult.handled;
   }
 
@@ -493,18 +494,12 @@ class _CodeBlockState extends State<CodeBlock> {
             ),
           ),
           Flexible(
-            child: Menu(
-              framed: false,
-              highlight: choices.isEmpty ? 0 : _chosen % choices.length,
-              onHighlight: (index) => setState(() => _chosen = index),
-              entries: [
-                for (final language in choices)
-                  MenuRow(
-                    label: language.$2,
-                    checked: language.$1 == _language,
-                    onTap: () => _choose(language),
-                  ),
-              ],
+            child: _choiceKeys.menu(
+              (index, take) => MenuRow(
+                label: choices[index].$2,
+                checked: choices[index].$1 == _language,
+                onTap: take,
+              ),
             ),
           ),
         ],

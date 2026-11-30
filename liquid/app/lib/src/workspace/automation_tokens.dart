@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'chart_block.dart' show ChoiceList;
 import '../menu.dart';
 
 class Token extends StatefulWidget {
@@ -45,19 +44,17 @@ class _TokenState extends State<Token> {
       controller: _menu,
       height: WsMetrics.rowMenu * widget.choices.length + 2 * WsMetrics.space1,
       onTapOutside: (_) => setState(_menu.hide),
-      menu: (_) => ChoiceList(
-        choices: [
-          for (final (label, chosen, onTap) in widget.choices)
-            (
-              label,
-              chosen,
-              () {
-                setState(_menu.hide);
-                if (!chosen) onTap();
-              },
-            ),
-        ],
-      ),
+      menu: (_) => choiceMenu([
+        for (final (label, chosen, onTap) in widget.choices)
+          (
+            label,
+            chosen,
+            () {
+              setState(_menu.hide);
+              if (!chosen) onTap();
+            },
+          ),
+      ]),
       child: Semantics(
         button: true,
         child: InkWell(

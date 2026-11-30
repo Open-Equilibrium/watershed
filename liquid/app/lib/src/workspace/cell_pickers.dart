@@ -102,23 +102,25 @@ class _SelectPickerState extends State<SelectPicker> {
     }
   }
 
+  Picker get _keys => Picker(
+    count: _count,
+    chosen: _chosen,
+    onChoose: _choose,
+    onTake: _take,
+    before: const {0: MenuHeading('Choose an option or create one')},
+  );
+
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
       return KeyEventResult.ignored;
     }
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        if (_count == 0) break;
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        _choose((_chosen + by) % _count);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (event is! KeyRepeatEvent) _take(_chosen);
       case LogicalKeyboardKey.escape:
         widget.onClose();
       case LogicalKeyboardKey.tab:
         widget.onTab(HardwareKeyboard.instance.isShiftPressed);
       default:
-        return KeyEventResult.ignored;
+        return _keys.key(event);
     }
     return KeyEventResult.handled;
   }
@@ -152,40 +154,30 @@ class _SelectPickerState extends State<SelectPicker> {
             ),
           ),
           Flexible(
-            child: Menu(
-              framed: false,
-              highlight: _chosen + 1,
-              onHighlight: (entry) => _choose(entry - 1),
-              entries: [
-                const MenuHeading('Choose an option or create one'),
-                for (final (index, option) in options.indexed)
-                  MenuRow.custom(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: OptionTag(option),
-                    ),
-                    onTap: () => _take(index),
-                  ),
-                if (_creates)
-                  MenuRow.custom(
-                    child: Row(
-                      spacing: WsMetrics.space2,
-                      children: [
-                        const Text('Create'),
-                        Flexible(
-                          child: OptionTag(
-                            BridgeOption(
-                              id: '',
-                              name: _typed,
-                              color: nextColor(widget.field),
+            child: _keys.menu(
+              (index, take) => MenuRow.custom(
+                child: index < options.length
+                    ? Align(
+                        alignment: Alignment.centerLeft,
+                        child: OptionTag(options[index]),
+                      )
+                    : Row(
+                        spacing: WsMetrics.space2,
+                        children: [
+                          const Text('Create'),
+                          Flexible(
+                            child: OptionTag(
+                              BridgeOption(
+                                id: '',
+                                name: _typed,
+                                color: nextColor(widget.field),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    onTap: () => _take(options.length),
-                  ),
-              ],
+                        ],
+                      ),
+                onTap: take,
+              ),
             ),
           ),
         ],

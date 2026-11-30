@@ -258,19 +258,21 @@ class _ComposerState extends State<Composer> {
 
   KeyEventResult _menuKey(KeyEvent event) {
     if (!_menu.isShowing || event is KeyUpEvent) return KeyEventResult.ignored;
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        setState(() => _chosen = (_chosen + by) % _choices.length);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.tab:
-        _take(_choices[_chosen]);
-      case LogicalKeyboardKey.escape:
-        _dismissedFor = widget.controller.text;
-        _offer();
-      default:
-        return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      _take(_choices[_chosen]);
+      return KeyEventResult.handled;
     }
-    return KeyEventResult.handled;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _dismissedFor = widget.controller.text;
+      _offer();
+      return KeyEventResult.handled;
+    }
+    return Picker(
+      count: _choices.length,
+      chosen: _chosen,
+      onChoose: (index) => setState(() => _chosen = index),
+      onTake: (index) => _take(_choices[index]),
+    ).key(event);
   }
 
   void _send({required bool steer}) {

@@ -184,19 +184,17 @@ class _TextBlockState extends State<TextBlock> implements EditorSource {
     onHover: (index) => setState(() => _chosen = index),
   );
 
-  KeyEventResult _menuKey(LogicalKeyboardKey key) {
-    switch (key) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = key == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        setState(() => _chosen = (_chosen + by) % _choices.length);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        _take(_choices[_chosen]);
-      case LogicalKeyboardKey.escape:
-        _closeMenu();
-      default:
-        return KeyEventResult.ignored;
+  KeyEventResult _menuKey(KeyEvent event) {
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeMenu();
+      return KeyEventResult.handled;
     }
-    return KeyEventResult.handled;
+    return Picker(
+      count: _choices.length,
+      chosen: _chosen,
+      onChoose: (index) => setState(() => _chosen = index),
+      onTake: (index) => _take(_choices[index]),
+    ).key(event);
   }
 
   void _report(Object error) {

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../menu.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/table_pickers.dart' show ChoiceList;
 import '../workspace/workspace_state.dart' show SourcePlatform;
 
 Future<bool> pickProject(BuildContext context, SessionState state) async {

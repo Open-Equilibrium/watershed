@@ -172,14 +172,24 @@ class _FilesPickerState extends State<FilesPicker> {
     }
   }
 
+  Picker get _keys => Picker(
+    count: _count,
+    chosen: _chosen,
+    onChoose: _choose,
+    onTake: _take,
+    before: {
+      if (widget.files.isNotEmpty) ...{
+        0: MenuHeading(
+          widget.files.length == 1 ? '1 file' : '${widget.files.length} files',
+        ),
+        widget.files.length: const MenuDivider(),
+      },
+    },
+  );
+
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        _choose((_chosen + by) % _count);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (event is! KeyRepeatEvent) _take(_chosen);
       case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete
           when _chosen < widget.files.length:
         if (event is! KeyRepeatEvent) widget.onRemove(_chosen);
@@ -188,7 +198,7 @@ class _FilesPickerState extends State<FilesPicker> {
       case LogicalKeyboardKey.tab:
         widget.onTab(HardwareKeyboard.instance.isShiftPressed);
       default:
-        return KeyEventResult.ignored;
+        return _keys.key(event);
     }
     return KeyEventResult.handled;
   }
@@ -203,79 +213,63 @@ class _FilesPickerState extends State<FilesPicker> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final files = widget.files;
-    final entries = <MenuEntry>[
-      if (files.isNotEmpty)
-        MenuHeading(files.length == 1 ? '1 file' : '${files.length} files'),
-    ];
-    final entryOf = <int, int>{};
-    for (final (index, file) in files.indexed) {
-      entryOf[index] = entries.length;
-      entries.add(
-        MenuRow.custom(
-          onTap: () => _take(index),
-          child: Row(
-            spacing: WsMetrics.space2,
-            children: [
-              Icon(_iconOf(file), size: WsMetrics.iconSm, color: ws.textMuted),
-              Expanded(
-                child: Text(
-                  '${file.name} · ${sizeLabel(file.size)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                ),
-              ),
-            ],
-          ),
-          trailing: index == _chosen
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    LiquidIconButton(
-                      key: ValueKey('file save ${file.name}'),
-                      icon: LucideIcons.download,
-                      tooltip: 'Save as…',
-                      onPressed: () => widget.onSave(file),
-                    ),
-                    LiquidIconButton(
-                      key: ValueKey('file remove ${file.name}'),
-                      icon: LucideIcons.x,
-                      tooltip: 'Remove',
-                      onPressed: () => widget.onRemove(index),
-                    ),
-                  ],
-                )
-              : null,
-        ),
-      );
-    }
-    if (files.isNotEmpty) entries.add(const MenuDivider());
-    entryOf[files.length] = entries.length;
-    entries.add(
-      MenuRow(
-        key: const Key('add files'),
-        icon: LucideIcons.plus,
-        label: 'Add files…',
-        onTap: () => _take(files.length),
-      ),
-    );
-    final itemAt = {
-      for (final MapEntry(:key, :value) in entryOf.entries) value: key,
-    };
     return Focus(
       focusNode: _focus,
       child: FloatingPanel(
         key: const Key('files picker'),
         width: FilesPicker._width,
         padding: const EdgeInsets.all(WsMetrics.space1),
-        child: Menu(
-          framed: false,
-          keys: false,
-          highlight: entryOf[_chosen] ?? 0,
-          onHighlight: (entry) {
-            if (itemAt[entry] case final item?) _choose(item);
-          },
-          entries: entries,
+        child: _keys.menu(
+          (index, take) => index < files.length
+              ? MenuRow.custom(
+                  onTap: take,
+                  child: Row(
+                    spacing: WsMetrics.space2,
+                    children: [
+                      Icon(
+                        _iconOf(files[index]),
+                        size: WsMetrics.iconSm,
+                        color: ws.textMuted,
+                      ),
+                      Expanded(
+                        child: Text(
+                          '${files[index].name} · ${sizeLabel(files[index].size)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: WsMetrics.fsUi,
+                            color: ws.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  trailing: index == _chosen
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            LiquidIconButton(
+                              key: ValueKey('file save ${files[index].name}'),
+                              icon: LucideIcons.download,
+                              tooltip: 'Save as…',
+                              onPressed: () => widget.onSave(files[index]),
+                            ),
+                            LiquidIconButton(
+                              key: ValueKey('file remove ${files[index].name}'),
+                              icon: LucideIcons.x,
+                              tooltip: 'Remove',
+                              onPressed: () => widget.onRemove(index),
+                            ),
+                          ],
+                        )
+                      : null,
+                )
+              : MenuRow(
+                  key: const Key('add files'),
+                  icon: LucideIcons.plus,
+                  label: 'Add files…',
+                  onTap: take,
+                ),
         ),
       ),
     );

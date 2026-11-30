@@ -22,7 +22,7 @@ extension _TextBlockKeys on _TextBlockState {
     }
     if (!plain) return KeyEventResult.ignored;
     if (_editor.isSource(this)) return _editor.queue(this, event);
-    if (_menu.isShowing) return _menuKey(event.logicalKey);
+    if (_menu.isShowing) return _menuKey(event);
     if (_adding) {
       return switch (event.logicalKey) {
         LogicalKeyboardKey.enter ||

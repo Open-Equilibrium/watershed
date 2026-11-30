@@ -88,6 +88,21 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets(
+    'End and Home in the Table picker search move the highlight to the last and first row',
+    (tester) async {
+      await kit.show(tester, [const TextPart('')]);
+      await addTable(tester, 'Expenses');
+      await addTable(tester, 'Trips');
+      await slash(tester, 'table');
+      final trips = kit.fake.tables.last.id;
+      await key(tester, LogicalKeyboardKey.end);
+      await key(tester, LogicalKeyboardKey.enter);
+      final added = kit.applied(BridgeMutationKind.addTableView).single;
+      expect(added.block, trips);
+    },
+  );
+
   for (final (command, layout) in [
     ('table', BridgeLayout.table),
     ('board', BridgeLayout.board),

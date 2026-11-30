@@ -55,46 +55,39 @@ class MentionMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final entries = <MenuEntry>[];
-    final entryOf = <int, int>{};
-    for (final (index, choice) in choices.indexed) {
-      if (index == 0 || choices[index - 1].agent != choice.agent) {
-        entries.add(MenuHeading(choice.agent ? 'Agents' : 'Running instances'));
-      }
-      entryOf[index] = entries.length;
-      entries.add(
-        MenuRow.custom(
-          leading: choice.agent
-              ? AgentInitial(choice.name[0].toUpperCase())
-              : Icon(
-                  LucideIcons.loader,
-                  size: WsMetrics.iconMd,
-                  color: ws.accent,
-                ),
-          child: Text(
-            choice.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: choice.agent ? null : monoStyle(context),
-          ),
-          trailing: Text(
-            choice.detail,
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-          ),
-          onTap: () => onChoose(choice),
-        ),
-      );
-    }
-    final choiceAt = {
-      for (final MapEntry(:key, :value) in entryOf.entries) value: key,
-    };
-    return Menu(
-      width: 340,
-      highlight: entryOf[chosen] ?? 0,
-      onHighlight: (entry) {
-        if (choiceAt[entry] case final index?) onHover(index);
+    return Picker(
+      count: choices.length,
+      chosen: chosen,
+      onChoose: onHover,
+      onTake: (index) => onChoose(choices[index]),
+      before: {
+        for (final (index, choice) in choices.indexed)
+          if (index == 0 || choices[index - 1].agent != choice.agent)
+            index: MenuHeading(choice.agent ? 'Agents' : 'Running instances'),
       },
-      entries: entries,
-    );
+      width: 340,
+    ).menu((index, take) {
+      final choice = choices[index];
+      return MenuRow.custom(
+        leading: choice.agent
+            ? AgentInitial(choice.name[0].toUpperCase())
+            : Icon(
+                LucideIcons.loader,
+                size: WsMetrics.iconMd,
+                color: ws.accent,
+              ),
+        child: Text(
+          choice.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: choice.agent ? null : monoStyle(context),
+        ),
+        trailing: Text(
+          choice.detail,
+          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+        ),
+        onTap: take,
+      );
+    }, framed: true);
   }
 }
