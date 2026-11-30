@@ -630,6 +630,12 @@ class WorkspaceState {
   Future<void> renameWorkspace(String name) =>
       apply(mutation(BridgeMutationKind.renameWorkspace, text: name));
 
+  Future<String> createArea(String name) async =>
+      (await apply(mutation(BridgeMutationKind.createArea, text: name))).area!;
+
+  Future<void> renameArea(String area, String name) =>
+      apply(mutation(BridgeMutationKind.renameArea, area: area, text: name));
+
   Future<void> setWorkspaceIcon(String icon) =>
       apply(mutation(BridgeMutationKind.setWorkspaceIcon, text: icon));
 

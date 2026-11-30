@@ -18,6 +18,12 @@ extension _FakePages on FakeWorkspace {
         pages[area.id] = [];
         _changed(const BridgeResource(kind: BridgeResourceKind.areas));
         return _done(area: area.id);
+      case BridgeMutationKind.renameArea:
+        final at = areas.indexWhere((area) => area.id == mutation.area);
+        if (at < 0) throw 'not found';
+        areas[at] = BridgeArea(id: mutation.area!, name: mutation.text!);
+        _changed(const BridgeResource(kind: BridgeResourceKind.areas));
+        return _done();
       case BridgeMutationKind.createPage:
         final tree = pages[mutation.area]!;
         final page = BridgePage(

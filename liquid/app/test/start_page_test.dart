@@ -240,9 +240,9 @@ void main() {
     expect(find.byType(WriterModelPane), findsOneWidget);
 
     await tap(tester, find.text('Choose model'));
-    await tap(tester, find.text('Claude Sonnet 5.5'));
+    await tap(tester, find.text('Claude Sonnet 5.5').last);
     expect(project.calls, contains('writer claude-sonnet-5-5'));
-    expect(find.text('Claude Sonnet 5.5'), findsOneWidget);
+    expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
   });
 
   testWidgets('a superseded writer model save that fails shows no notice', (
@@ -253,9 +253,9 @@ void main() {
     await tap(tester, find.text('Writer model'));
     final opus = project.writerGates['claude-opus-5-5'] = Completer<void>();
     await tap(tester, find.text('Choose model'));
-    await tap(tester, find.text('Claude Opus 5.5'));
-    await tap(tester, find.byTooltip('Model'));
-    await tap(tester, find.text('Claude Sonnet 5.5'));
+    await tap(tester, find.text('Claude Opus 5.5').last);
+    await tap(tester, inSettings(find.byTooltip('Model')));
+    await tap(tester, find.text('Claude Sonnet 5.5').last);
     opus.completeError(StateError('disk full'));
     await tester.pumpAndSettle();
     expect(
@@ -273,13 +273,16 @@ void main() {
       await tap(tester, find.text('Writer model'));
       final opus = project.writerGates['claude-opus-5-5'] = Completer<void>();
       await tap(tester, find.text('Choose model'));
-      await tap(tester, find.text('Claude Opus 5.5'));
-      await tap(tester, find.byTooltip('Model'));
-      await tap(tester, find.text('Claude Sonnet 5.5'));
+      await tap(tester, find.text('Claude Opus 5.5').last);
+      await tap(tester, inSettings(find.byTooltip('Model')));
+      await tap(tester, find.text('Claude Sonnet 5.5').last);
       opus.complete();
       await tester.pumpAndSettle();
       expect(project.writer?.model, 'claude-sonnet-5-5');
-      expect(find.text('Claude Sonnet 5.5'), findsOneWidget);
+      expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
     },
   );
 }
+
+Finder inSettings(Finder finder) =>
+    find.descendant(of: find.byKey(const Key('settings')), matching: finder);

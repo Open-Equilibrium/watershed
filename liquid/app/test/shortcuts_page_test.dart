@@ -265,7 +265,12 @@ void main() {
 
       await record(tester, '⌘D', LogicalKeyboardKey.keyE);
       expect(find.text(replaceAsk), findsOneWidget);
-      await tester.tap(find.byType(TextField));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('settings')),
+          matching: find.byType(TextField),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
         find.text(replaceAsk),

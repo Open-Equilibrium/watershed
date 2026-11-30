@@ -114,6 +114,10 @@ pub enum Mutation {
     CreateArea {
         name: String,
     },
+    RenameArea {
+        area: AreaId,
+        name: String,
+    },
     RenameWorkspace {
         name: String,
     },

@@ -28,7 +28,9 @@ import '../workspace/source_page.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/notices.dart';
+import '../session/backend.dart';
 import '../workspace/page_history.dart';
+import '../workspace/workspace_general.dart';
 import '../workspace/power_bar.dart';
 import '../workspace/roles.dart';
 import '../workspace/page_view.dart';
@@ -141,6 +143,14 @@ class _AgentShellState extends State<AgentShell> {
     super.initState();
     widget.workspaces?.shellMounted();
     HardwareKeyboard.instance.addHandler(_liquidTap);
+    for (final other in [
+      _powerBar,
+      _history,
+      _automations,
+      ?widget.workspace?.pageHistory,
+    ]) {
+      other.addListener(_overlaid);
+    }
     _lifecycle;
     _diffSettings.addListener(_hideWhitespace);
     _hideWhitespace();
@@ -179,6 +189,16 @@ class _AgentShellState extends State<AgentShell> {
     } else if (_saveFailure.value?.settings == settings) {
       _saveFailure.value = null;
     }
+  }
+
+  void _overlaid() {
+    final shown = [
+      _powerBar.value,
+      _history.value,
+      _automations.value,
+      widget.workspace?.pageHistory.value != null,
+    ];
+    if (shown.contains(true)) _settings.value = null;
   }
 
   void _toggleSettings() {
@@ -250,6 +270,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     _liquidAlone?.cancel();
+    widget.workspace?.pageHistory.removeListener(_overlaid);
     _powerBar.dispose();
     _automations.dispose();
     _history.dispose();
@@ -489,121 +510,91 @@ class _AgentShellState extends State<AgentShell> {
                 focusNode: _focus,
                 autofocus: true,
                 skipTraversal: true,
-                child: _withPowerBar(
-                  Material(
-                    color: ws.canvas,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Sidebar(
-                          state: widget.state,
-                          info: widget.info,
-                          workspace: widget.workspace,
-                          workspaceProblem: widget.workspaceProblem,
-                          workspaces: widget.workspaces,
-                          agentProblem: widget.agentProblem,
-                          onSettings: _toggleSettings,
-                          onAutomations: widget.workspace == null
-                              ? null
-                              : () => _automations.value = true,
-                          onHistory: widget.workspace == null
-                              ? null
-                              : () => _history.value = true,
-                          onSearch: widget.workspace == null
-                              ? null
-                              : () => _powerBar.value = true,
-                          onNewSession: _newSession,
-                          onShowSession: _showSession,
-                          onMove: widget.state == null
-                              ? null
-                              : (listed) => unawaited(
-                                  moveSession(
-                                    context,
-                                    widget.state!,
-                                    listed,
-                                    nameOf: _hostName,
-                                  ),
-                                ),
-                        ),
-                        Expanded(
-                          child: ListenableBuilder(
-                            listenable: Listenable.merge([
-                              _settings,
-                              ?widget.workspace?.open,
-                            ]),
-                            builder: (context, agent) {
-                              if (_settings.value case final section?) {
-                                return SettingsPage(
-                                  shortcuts: _shortcuts,
-                                  section: section,
-                                  onSection: (next) => _settings.value = next,
-                                  appearance: widget.appearance,
-                                  cardSettings: _cardSettings,
-                                  onClose: _toggleSettings,
-                                  saveFailure: _saveFailure,
-                                  onDismissSaveFailure: () =>
-                                      _saveFailure.value = null,
-                                  writer: project == null
-                                      ? null
-                                      : WriterModelPane(project: project),
-                                  roles: switch (widget.workspace) {
-                                    final workspace? => RolesPane(
-                                      state: workspace,
+                child: _withSettings(
+                  project,
+                  _withPowerBar(
+                    Material(
+                      color: ws.canvas,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Sidebar(
+                            state: widget.state,
+                            info: widget.info,
+                            workspace: widget.workspace,
+                            workspaceProblem: widget.workspaceProblem,
+                            workspaces: widget.workspaces,
+                            agentProblem: widget.agentProblem,
+                            onSettings: _toggleSettings,
+                            onAutomations: widget.workspace == null
+                                ? null
+                                : () => _automations.value = true,
+                            onHistory: widget.workspace == null
+                                ? null
+                                : () => _history.value = true,
+                            onSearch: widget.workspace == null
+                                ? null
+                                : () => _powerBar.value = true,
+                            onNewSession: _newSession,
+                            onShowSession: _showSession,
+                            onMove: widget.state == null
+                                ? null
+                                : (listed) => unawaited(
+                                    moveSession(
+                                      context,
+                                      widget.state!,
+                                      listed,
+                                      nameOf: _hostName,
                                     ),
-                                    null => null,
-                                  },
-                                  agentHosts: widget.agentHosts == null
-                                      ? null
-                                      : AgentHostsPane(
-                                          hosts: widget.agentHosts!,
-                                          saveOutcome: (failure) =>
-                                              _saveOutcome(
-                                                widget.agentHosts!,
-                                                failure,
-                                              ),
-                                        ),
-                                );
-                              }
-                              final open = widget.workspace?.open.value;
-                              return IndexedStack(
-                                index: open == null ? 0 : 1,
-                                sizing: StackFit.expand,
-                                children: [
-                                  agent ?? const SizedBox.shrink(),
-                                  if (open?.table case final table?)
-                                    TablePage(
-                                      key: ValueKey(table),
-                                      state: widget.workspace!,
-                                      table: table,
-                                    )
-                                  else if (open?.source case final source?)
-                                    SourcePage(
-                                      key: ValueKey((source, open!.inside)),
-                                      state: widget.workspace!,
-                                      open: open,
-                                    )
-                                  else if (open != null)
-                                    WorkspacePage(
-                                      key: ValueKey(open.page),
-                                      state: widget.workspace!,
-                                      open: open,
-                                    )
-                                  else
-                                    const SizedBox.shrink(),
-                                ],
-                              );
-                            },
-                            child: switch ((widget.state, widget.info)) {
-                              (final state?, final info?) => _agentSurface(
-                                context,
-                                state,
-                                info,
-                              ),
-                              _ => null,
-                            },
+                                  ),
                           ),
-                        ),
-                      ],
+                          Expanded(
+                            child: ListenableBuilder(
+                              listenable: Listenable.merge([
+                                ?widget.workspace?.open,
+                              ]),
+                              builder: (context, agent) {
+                                final open = widget.workspace?.open.value;
+                                return IndexedStack(
+                                  index: open == null ? 0 : 1,
+                                  sizing: StackFit.expand,
+                                  children: [
+                                    agent ?? const SizedBox.shrink(),
+                                    if (open?.table case final table?)
+                                      TablePage(
+                                        key: ValueKey(table),
+                                        state: widget.workspace!,
+                                        table: table,
+                                      )
+                                    else if (open?.source case final source?)
+                                      SourcePage(
+                                        key: ValueKey((source, open!.inside)),
+                                        state: widget.workspace!,
+                                        open: open,
+                                      )
+                                    else if (open != null)
+                                      WorkspacePage(
+                                        key: ValueKey(open.page),
+                                        state: widget.workspace!,
+                                        open: open,
+                                      )
+                                    else
+                                      const SizedBox.shrink(),
+                                  ],
+                                );
+                              },
+                              child: switch ((widget.state, widget.info)) {
+                                (final state?, final info?) => _agentSurface(
+                                  context,
+                                  state,
+                                  info,
+                                ),
+                                _ => null,
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -614,6 +605,58 @@ class _AgentShellState extends State<AgentShell> {
       ),
     );
   }
+
+  Widget _withSettings(ProjectBackend? project, Widget child) =>
+      ListenableBuilder(
+        listenable: _settings,
+        builder: (context, _) => Stack(
+          children: [
+            ExcludeFocus(excluding: _settings.value != null, child: child),
+            if (_settings.value case final section?)
+              Positioned.fill(
+                child: SettingsDialog(
+                  onClose: _toggleSettings,
+                  child: SettingsPage(
+                    shortcuts: _shortcuts,
+                    section: section,
+                    onSection: (next) => _settings.value = next,
+                    appearance: widget.appearance,
+                    cardSettings: _cardSettings,
+                    onClose: _toggleSettings,
+                    saveFailure: _saveFailure,
+                    onDismissSaveFailure: () => _saveFailure.value = null,
+                    writer: project == null
+                        ? null
+                        : WriterModelPane(project: project),
+                    general: switch (widget.workspace) {
+                      final workspace? => WorkspaceGeneralPane(
+                        state: workspace,
+                        dir: switch (widget.workspaces) {
+                          final workspaces?
+                              when workspaces.entries.isNotEmpty =>
+                            workspaces.entries[workspaces.at].dir,
+                          _ => 'Workspace',
+                        },
+                      ),
+                      null => null,
+                    },
+                    roles: switch (widget.workspace) {
+                      final workspace? => RolesPane(state: workspace),
+                      null => null,
+                    },
+                    agentHosts: widget.agentHosts == null
+                        ? null
+                        : AgentHostsPane(
+                            hosts: widget.agentHosts!,
+                            saveOutcome: (failure) =>
+                                _saveOutcome(widget.agentHosts!, failure),
+                          ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
 
   Widget _withPowerBar(Widget child) {
     final workspace = widget.workspace;
