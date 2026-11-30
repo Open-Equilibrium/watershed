@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use common::*;
 use liquid_core::{
     Applied, AreaId, BlockId, Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue,
-    Created, EntryQuery, Error, Failure, Found, LineSetup, LineStyle, Mutation, PageId, Shown,
-    SourceId, SourceKind, SourceTable, Value,
+    Created, EntryQuery, Error, Failure, Found, LineSetup, LineStyle, Mutation, PageId, Place,
+    Shown, SourceId, SourceKind, SourceTable, Value,
 };
 
 struct Folder(PathBuf);
@@ -545,4 +545,86 @@ fn a_source_in_another_encoding_reads_as_its_text() {
     let latin = folder.write("latin.md", b"# Caf\xE9\n");
     let source = private.add(&latin);
     assert_eq!(private.file(&source, ""), Shown::Text("# Café\n".into()));
+}
+
+fn names_under(private: &mut Private, parent: Option<&PageId>) -> Vec<String> {
+    private
+        .workspace
+        .sources(&private.area)
+        .unwrap()
+        .into_iter()
+        .filter(|source| source.parent.as_ref() == parent)
+        .map(|source| source.name)
+        .collect()
+}
+
+#[test]
+fn a_source_moves_under_a_page_and_among_its_siblings_and_back() {
+    let folder = Folder::new("move");
+    let bank = folder.write("bank.csv", BANK);
+    let notes = folder.write("notes.md", "# Notes");
+    let trip = folder.write("trip.txt", "Lisbon");
+    let mut private = Private::new();
+    let bank_source = private.add(&bank);
+    let notes_source = private.add(&notes);
+    let trip_source = private.add(&trip);
+    let page = private.page.clone();
+
+    let moved = private
+        .edit(Mutation::MoveSource {
+            source: trip_source.clone(),
+            parent: Some(page.clone()),
+            place: Place::Last,
+        })
+        .unwrap();
+    assert_eq!(names_under(&mut private, Some(&page)), ["trip.txt"]);
+    assert_eq!(names_under(&mut private, None), ["bank.csv", "notes.md"]);
+    let entries = private
+        .workspace
+        .entries(&EntryQuery {
+            page: None,
+            actor: None,
+            origin: None,
+            before: None,
+            limit: 1,
+        })
+        .unwrap()
+        .entries;
+    assert_eq!(entries[0].title, "Moved the Source “trip.txt”");
+
+    private
+        .edit(Mutation::MoveSource {
+            source: bank_source.clone(),
+            parent: None,
+            place: Place::After(notes_source.clone()),
+        })
+        .unwrap();
+    assert_eq!(names_under(&mut private, None), ["notes.md", "bank.csv"]);
+
+    assert_eq!(
+        private
+            .edit(Mutation::MoveSource {
+                source: notes_source.clone(),
+                parent: Some(PageId::parse(&"0".repeat(32)).unwrap()),
+                place: Place::Last,
+            })
+            .unwrap_err(),
+        Error::NotFound
+    );
+    assert_eq!(
+        private
+            .edit(Mutation::MoveSource {
+                source: bank_source.clone(),
+                parent: None,
+                place: Place::After(trip_source.clone()),
+            })
+            .unwrap_err(),
+        Error::NotFound
+    );
+
+    private.workspace.revert(&owner(), &[moved.action]).unwrap();
+    assert_eq!(names_under(&mut private, Some(&page)), Vec::<String>::new());
+    let mut root = names_under(&mut private, None);
+    root.sort();
+    assert_eq!(root, ["bank.csv", "notes.md", "trip.txt"]);
 }

@@ -327,6 +327,10 @@ impl<S: Store> Workspace<S> {
                     Some(name) => format!("Removed the Source {}", quoted(&name)),
                     None => "Removed a Source".into(),
                 },
+                Mutation::MoveSource { source, .. } => match self.any_source_name(source) {
+                    Some(name) => format!("Moved the Source {}", quoted(&name)),
+                    None => "Moved a Source".into(),
+                },
                 Mutation::AddSection { page: on, .. }
                 | Mutation::EditText { page: on, .. }
                 | Mutation::EditSection { page: on, .. }

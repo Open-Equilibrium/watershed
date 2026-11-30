@@ -150,6 +150,11 @@ pub enum Mutation {
     RemoveSource {
         source: crate::SourceId,
     },
+    MoveSource {
+        source: crate::SourceId,
+        parent: Option<PageId>,
+        place: Place<crate::SourceId>,
+    },
     ImportMarkdown {
         area: AreaId,
         parent: Option<PageId>,

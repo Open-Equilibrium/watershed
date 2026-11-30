@@ -14,7 +14,7 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
     Actor, Applied, AreaId, BlockId, Changed, ChartSource, Created, Document, Error, FieldId,
-    IndexEntry, IndexWrite, Mutation, Origin, PageId, Request, SourceId, Workspace,
+    IndexEntry, IndexWrite, Mutation, Origin, PageId, Place, Request, SourceId, Workspace,
 };
 
 pub const MAX_SOURCE_FILE: u64 = 50 * 1024 * 1024;
@@ -608,6 +608,39 @@ impl<S: Store> Workspace<S> {
             Some(name) => doc.put(&entry, NAME, name)?,
             None => doc.put(&entry, DELETED, true)?,
         }
+        Ok(Written::new(
+            Document::Area(area.clone()),
+            Changed::Pages(area),
+        ))
+    }
+
+    pub(crate) fn write_move_source(
+        &mut self,
+        source: &SourceId,
+        parent: Option<&PageId>,
+        place: Place<&SourceId>,
+    ) -> Result<Written, Error> {
+        let area = self.area_of_source(source)?;
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        if let Some(parent) = parent {
+            model::live(doc, PAGES, parent.as_str()).ok_or(Error::NotFound)?;
+        }
+        let map = sources_map(doc)?;
+        let entry = model::live_in(doc, &map, source.as_str()).ok_or(Error::NotFound)?;
+        let siblings: Vec<_> = model::sorted_in(doc, &map)
+            .into_iter()
+            .filter(|known| {
+                known.id != source.as_str() && known.get(PARENT) == parent.map(PageId::as_str)
+            })
+            .collect();
+        let place = place.map(SourceId::as_str);
+        let sort = model::sort_at(&siblings, place)?;
+        match parent {
+            Some(parent) => doc.put(&entry, PARENT, parent.as_str())?,
+            None if doc.get(&entry, PARENT)?.is_some() => doc.delete(&entry, PARENT)?,
+            None => {}
+        }
+        doc.put(&entry, SORT, sort)?;
         Ok(Written::new(
             Document::Area(area.clone()),
             Changed::Pages(area),

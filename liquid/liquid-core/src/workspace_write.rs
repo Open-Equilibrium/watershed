@@ -62,6 +62,11 @@ impl<S: Store> Workspace<S> {
             } => self.write_add_source(area, parent.as_ref(), name, *kind),
             Mutation::RenameSource { source, name } => self.write_source(source, Some(name)),
             Mutation::RemoveSource { source } => self.write_source(source, None),
+            Mutation::MoveSource {
+                source,
+                parent,
+                place,
+            } => self.write_move_source(source, parent.as_ref(), place.as_ref()),
             Mutation::ImportMarkdown {
                 area,
                 parent,
