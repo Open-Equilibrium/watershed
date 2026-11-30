@@ -51,6 +51,7 @@ ThemeData liquidTheme(Brightness brightness) {
     focusColor: palette.hover,
     highlightColor: palette.hover,
     splashFactory: NoSplash.splashFactory,
+    tooltipTheme: TooltipThemeData(waitDuration: WsMetrics.tooltipWait),
     checkboxTheme: CheckboxThemeData(
       side: BorderSide(color: palette.borderStrong),
       shape: RoundedRectangleBorder(

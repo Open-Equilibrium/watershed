@@ -74,6 +74,7 @@ abstract final class WsMetrics {
   static const double rowTable = 34;
   static const Duration motionFast = Duration(milliseconds: 120);
   static const Duration motionPanel = Duration(milliseconds: 200);
+  static const Duration tooltipWait = Duration(milliseconds: 600);
   static const Cubic ease = Cubic(0, 0, 0.2, 1);
 }
 
@@ -126,6 +127,7 @@ final class WsPalette {
     required this.tag7,
     required this.tag8,
     required this.tag9,
+    required this.scrim,
     required this.shadow,
   });
 
@@ -175,6 +177,7 @@ final class WsPalette {
   final Color tag7;
   final Color tag8;
   final Color tag9;
+  final Color scrim;
   final List<BoxShadow> shadow;
 
   static const light = WsPalette(
@@ -224,6 +227,7 @@ final class WsPalette {
     tag7: Color(0xFFE8DEEE),
     tag8: Color(0xFFF5E0E9),
     tag9: Color(0xFFFFE2DD),
+    scrim: Color(0x2E000000),
     shadow: [
       BoxShadow(
         offset: Offset(0, 0),
@@ -293,6 +297,7 @@ final class WsPalette {
     tag7: Color(0xFF492F64),
     tag8: Color(0xFF69314C),
     tag9: Color(0xFF6E3630),
+    scrim: Color(0x2E000000),
     shadow: [
       BoxShadow(
         offset: Offset(0, 0),

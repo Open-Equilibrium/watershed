@@ -312,7 +312,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
       child: widget.icon.isEmpty
           ? AnimatedOpacity(
               opacity: widget.shown || _focused || _menu.isShowing ? 1 : 0,
-              duration: const Duration(milliseconds: 120),
+              duration: WsMetrics.motionFast,
               child: TextButton.icon(
                 key: const Key('add page icon'),
                 onPressed: () => setState(_menu.show),
