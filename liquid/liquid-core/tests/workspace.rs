@@ -371,3 +371,31 @@ fn a_page_s_icon_is_set_listed_reverted_and_bounded() {
     workspace.revert(&owner(), &[set.action]).unwrap();
     assert_eq!(icon(&mut workspace), "");
 }
+
+#[test]
+fn renaming_an_area_keeps_its_pages_and_undo_brings_the_name_back() {
+    let (mut workspace, home, trip) = private_page("Lisbon");
+    apply(
+        &mut workspace,
+        Mutation::RenameArea {
+            area: home.clone(),
+            name: "Travel".into(),
+        },
+    );
+    let areas = workspace.areas().unwrap();
+    assert_eq!(areas[0].name, "Travel");
+    assert_eq!(workspace.pages(&home).unwrap()[0].id, trip);
+    assert_eq!(
+        common::apply(
+            &mut workspace,
+            Mutation::RenameArea {
+                area: liquid_core::AreaId::parse("0123456789abcdef0123456789abcdef").unwrap(),
+                name: "Gone".into(),
+            },
+        )
+        .unwrap_err(),
+        liquid_core::Error::NotFound
+    );
+    workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(workspace.areas().unwrap()[0].name, "Private");
+}
