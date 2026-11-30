@@ -533,11 +533,19 @@ class MoveModel extends ChangeNotifier {
     final project = candidate.host;
     if (project == null) return MoveOption(candidate, available: false);
     try {
-      return MoveOption(candidate, available: await project.supportsMoves());
-    } on Object {
-      return MoveOption(candidate, available: false);
+      await project.hostProjects();
+      return MoveOption(candidate, available: true);
+    } on Object catch (error) {
+      return MoveOption(
+        candidate,
+        available: false,
+        reason: _unreadable(candidate, error),
+      );
     }
   }
+
+  String _unreadable(MoveCandidate candidate, Object error) =>
+      'Could not read ${candidate.name}’s projects or configuration: ${messageOf(error)}';
 
   Future<void> select(MoveOption option) async {
     if (!option.available) return;
@@ -566,8 +574,7 @@ class MoveModel extends ChangeNotifier {
       _loaded = true;
     } on Object catch (error) {
       if (turn != _selection) return;
-      _problem =
-          'Could not read ${option.candidate.name}’s projects or configuration: ${messageOf(error)}';
+      _problem = _unreadable(option.candidate, error);
     }
     notifyListeners();
   }

@@ -418,7 +418,7 @@ void main() {
   testWidgets(
     'an agent host that does not answer is listed dimmed, and no host that can take the thread says so',
     (tester) async {
-      final silent = FakeAgentHost()..movesSupported = false;
+      final silent = FakeAgentHost()..hostProjectsError = 'the host is silent';
       final model = await modelOf(studioProject: silent);
       await tester.pumpWidget(dialogOf(model));
 

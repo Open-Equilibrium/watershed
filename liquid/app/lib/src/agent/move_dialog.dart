@@ -291,11 +291,17 @@ class _HostRow extends StatelessWidget {
                     style: TextStyle(color: color),
                   ),
                 ),
-                Text(
-                  option.reason ?? (option.available ? 'Connected' : 'Offline'),
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
+                Expanded(
+                  child: Text(
+                    option.reason ??
+                        (option.available ? 'Connected' : 'Offline'),
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: ws.textFaint,
+                      fontSize: WsMetrics.fsSmall,
+                    ),
                   ),
                 ),
               ],
