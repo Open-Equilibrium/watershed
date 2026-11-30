@@ -311,6 +311,33 @@ pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
     Ok(lines.collect::<Vec<_>>().join("\n"))
 }
 
+pub(crate) fn drop_first(doc: &mut AutoCommit, text: &ObjId) -> Result<(), Error> {
+    let end = paragraph_end(doc, text, 0);
+    let length = doc.length(text);
+    let units = |count: usize| isize::try_from(count).map_err(|_| Error::OutOfRange);
+    if end < length {
+        let first = marker(doc, text, 0).ok_or(Error::OutOfRange)?;
+        let next = marker(doc, text, end).ok_or(Error::OutOfRange)?;
+        for key in [ID, STYLE] {
+            if let Some((Value::Scalar(value), _)) = doc.get(&next, key)? {
+                doc.put(&first, key, value.into_owned())?;
+            }
+        }
+        doc.splice_text(text, 1, units(end)?, "")?;
+    } else {
+        doc.splice_text(text, 1, units(end - 1)?, "")?;
+        edit(
+            doc,
+            text,
+            &SectionEdit::Style {
+                at: 0,
+                style: TextStyle::Paragraph,
+            },
+        )?;
+    }
+    Ok(())
+}
+
 pub(crate) fn paragraph_end(doc: &AutoCommit, text: &ObjId, at: usize) -> usize {
     let length = doc.length(text);
     (at + 1..length)
@@ -404,4 +431,29 @@ pub(crate) fn exact(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use automerge::ROOT;
+
+    #[test]
+    fn text_typed_into_a_first_paragraph_removed_meanwhile_stays_in_a_paragraph() {
+        let mut doc = AutoCommit::new();
+        let text = doc.put_object(ROOT, TEXT, ObjType::Text).unwrap();
+        fill(&mut doc, &text, "/table\nIdeas").unwrap();
+        let ideas = paragraphs(&doc, &text).unwrap()[1].clone();
+        let mut other = doc.fork();
+        drop_first(&mut doc, &text).unwrap();
+        other.splice_text(&text, 3, 0, "x").unwrap();
+        doc.merge(&mut other).unwrap();
+        assert!(is_marker(&doc, &text, 0), "the first marker stays");
+        let merged = paragraphs(&doc, &text).unwrap();
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].text(), "xIdeas");
+        assert_eq!((&merged[0].id, merged[0].style), (&ideas.id, ideas.style));
+    }
 }
