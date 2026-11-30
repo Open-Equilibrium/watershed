@@ -50,7 +50,7 @@ class EnvironmentRow extends StatelessWidget {
   );
 
   Future<void> _copyMenu(BuildContext context, Offset at, String path) async {
-    final copy = await showMenuAt<bool>(
+    final copy = await showContextMenu<bool>(
       context,
       at,
       (choose) => [MenuRow(label: 'Copy full path', onTap: () => choose(true))],

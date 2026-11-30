@@ -41,7 +41,7 @@ class _RowMenuState extends State<RowMenu> {
   bool _focused = false;
 
   Future<void> _open(Offset at) async {
-    final chosen = await showMenuAt<RowAction>(
+    final chosen = await showContextMenu<RowAction>(
       context,
       at,
       (choose) => [

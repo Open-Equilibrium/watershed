@@ -325,7 +325,7 @@ class _SessionCardState extends State<SessionCard> {
     });
   }
 
-  Future<void> _openMenu(Offset at) => showMenuAt<bool>(
+  Future<void> _openMenu(Offset at) => showContextMenu<bool>(
     context,
     at,
     (choose) => threadDetailsEntries(widget.settings, choose),

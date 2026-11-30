@@ -351,7 +351,7 @@ class _MenuState extends State<Menu> {
   }
 }
 
-Future<T?> showMenuAt<T>(
+Future<T?> showContextMenu<T>(
   BuildContext context,
   Offset at,
   List<MenuEntry> Function(ValueChanged<T> choose) entries, {

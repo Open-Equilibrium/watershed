@@ -120,7 +120,7 @@ Future<void> _copyName(
   String name,
   Offset at,
 ) async {
-  final copy = await showMenuAt<bool>(
+  final copy = await showContextMenu<bool>(
     context,
     at,
     (choose) => [MenuRow(label: 'Copy branch name', onTap: () => choose(true))],
