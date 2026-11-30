@@ -18,19 +18,21 @@ extension SessionActions on SessionState {
       final project = startRoot.value != null;
       final target = await newTarget();
       final switchRequest = ++_switchRequests;
-      _attach(
-        await _connected(target.address).start(
+      final SessionBackend next;
+      try {
+        next = await _connected(target.address).start(
           target.root,
           text,
           chosen,
           base: project && newWorktree.value ? base.value : null,
           worktree: project && !newWorktree.value ? worktree.value : null,
           permissions: permissions.value,
-        ),
-        switchRequest,
-        target.address,
-        target.root,
-      );
+        );
+      } on Object {
+        if (!project) await folders?.discardIfEmpty(target.root);
+        rethrow;
+      }
+      _attach(next, switchRequest, target.address, target.root);
       unawaited(loadStart());
       return true;
     } on Object catch (error) {

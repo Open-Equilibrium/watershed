@@ -251,4 +251,17 @@ void main() {
       expectOne(find.text('Remove project'));
     },
   );
+
+  test('a start that fails leaves no empty No project folder behind', () async {
+    final state = SessionState(
+      host,
+      projects: ProjectList(),
+      folders: ThreadFolders(folders.path),
+    );
+    await state.loadStart();
+    host.openError = 'the host is busy';
+
+    expect(await state.send('Plan the trip'), isFalse);
+    expect(folders.listSync(), isEmpty);
+  });
 }

@@ -6,6 +6,7 @@ class ThreadFolders {
 
   final String root;
   final DateTime Function() _clock;
+  Future<void> _queue = Future.value();
 
   bool holds(String folder) {
     final prefix = '$root/';
@@ -13,16 +14,27 @@ class ThreadFolders {
         !folder.substring(prefix.length).contains('/');
   }
 
-  Future<String> create() async {
+  Future<String> create() {
+    final made = _queue.then((_) => _makeFolder());
+    _queue = made.then((_) {}, onError: (Object _) {});
+    return made;
+  }
+
+  Future<void> discardIfEmpty(String folder) async {
+    final dir = Directory(folder);
+    if (await dir.exists() && await dir.list().isEmpty) await dir.delete();
+  }
+
+  Future<String> _makeFolder() async {
     final now = _clock();
     final stamp =
         '${now.year.toString().padLeft(4, '0')}-${_two(now.month)}-${_two(now.day)} '
         '${_two(now.hour)}${_two(now.minute)}';
+    await Directory(root).create(recursive: true);
     for (var n = 1; ; n++) {
       final folder = '$root/${n == 1 ? stamp : '$stamp $n'}';
-      final dir = Directory(folder);
-      if (await dir.exists()) continue;
-      await dir.create(recursive: true);
+      if (await Directory(folder).exists()) continue;
+      await Directory(folder).create();
       return folder;
     }
   }
