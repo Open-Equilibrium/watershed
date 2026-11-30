@@ -21,7 +21,7 @@ List<Offset> across(double y, {double step = 5}) => [
 BridgeElement stroke(
   List<Offset> points, {
   Rect? frame,
-  BridgeInkColor color = BridgeInkColor.data3,
+  String color = InkName.data3,
   BridgePen pen = BridgePen.ball,
 }) {
   final ink = [for (final at in points) InkPoint(at.dx, at.dy)];
@@ -35,7 +35,7 @@ BridgeElement stroke(
   );
 }
 
-BridgeElement box(Rect frame, BridgeInkColor color) =>
+BridgeElement box(Rect frame, String color) =>
     newElement(BridgeElementKind.shape, frame: frame, color: color, width: 1);
 
 void main() {
@@ -157,7 +157,7 @@ void main() {
     final [added] = lastEdit().add;
     expect(added.kind, BridgeElementKind.stroke);
     expect(added.pen, BridgePen.fountain);
-    expect(added.color, BridgeInkColor.data3);
+    expect(added.color, InkName.data3);
     final points = unpackPoints(added.points);
     expect(points.first.offset, const Offset(100, 100));
     expect(points.length, 11);
@@ -175,7 +175,7 @@ void main() {
     ]);
     final [mark] = lastEdit().add;
     expect(mark.pen, BridgePen.highlighter);
-    expect(mark.color, BridgeInkColor.yellow);
+    expect(mark.color, InkName.yellow);
     expect(unpackPoints(mark.points), hasLength(2), reason: 'straightened');
   });
 
@@ -184,11 +184,7 @@ void main() {
   ) async {
     await showFocused(tester, [
       stroke(across(100)),
-      stroke(
-        across(100),
-        color: BridgeInkColor.yellow,
-        pen: BridgePen.highlighter,
-      ),
+      stroke(across(100), color: InkName.yellow, pen: BridgePen.highlighter),
     ]);
     await key(tester, LogicalKeyboardKey.keyE);
     boardTools
@@ -258,7 +254,7 @@ void main() {
     BridgeElement shape(Rect frame, BridgeShape kind) => newElement(
       BridgeElementKind.shape,
       frame: frame,
-      color: BridgeInkColor.data1,
+      color: InkName.data1,
       width: 1,
       shape: kind,
     );
@@ -335,8 +331,8 @@ void main() {
     'the lasso selects what it encloses; a drag moves it, ⌫ deletes',
     (tester) async {
       await showFocused(tester, [
-        box(const Rect.fromLTWH(100, 100, 80, 50), BridgeInkColor.data1),
-        box(const Rect.fromLTWH(400, 100, 80, 50), BridgeInkColor.data2),
+        box(const Rect.fromLTWH(100, 100, 80, 50), InkName.data1),
+        box(const Rect.fromLTWH(400, 100, 80, 50), InkName.data2),
       ]);
       await key(tester, LogicalKeyboardKey.keyL);
       await draw(tester, [
@@ -427,7 +423,7 @@ void main() {
     tester,
   ) async {
     await showFocused(tester, [
-      box(const Rect.fromLTWH(100, 100, 80, 50), BridgeInkColor.data1),
+      box(const Rect.fromLTWH(100, 100, 80, 50), InkName.data1),
     ]);
     await key(tester, LogicalKeyboardKey.keyL);
     await draw(tester, [
@@ -457,7 +453,7 @@ void main() {
       newElement(
         BridgeElementKind.shape,
         frame: const Rect.fromLTWH(100, 100, 200, 0),
-        color: BridgeInkColor.data1,
+        color: InkName.data1,
         width: 1,
         shape: BridgeShape.line,
       ),
@@ -481,7 +477,7 @@ void main() {
         copyElement(
           stroke(
             across(100),
-            color: BridgeInkColor.yellow,
+            color: InkName.yellow,
             pen: BridgePen.highlighter,
           ),
           width: 2,
@@ -508,12 +504,12 @@ void main() {
 
   testWidgets('dragging a bound arrow by itself unbinds it', (tester) async {
     await showFocused(tester, [
-      box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
+      box(const Rect.fromLTWH(100, 100, 200, 100), InkName.data1),
       copyElement(
         newElement(
           BridgeElementKind.shape,
           frame: const Rect.fromLTWH(100, 150, 150, 150),
-          color: BridgeInkColor.data1,
+          color: InkName.data1,
           width: 1,
           shape: BridgeShape.line,
           arrowhead: true,
@@ -558,7 +554,7 @@ void main() {
     tester,
   ) async {
     await showFocused(tester, [
-      box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
+      box(const Rect.fromLTWH(100, 100, 200, 100), InkName.data1),
     ]);
     await key(tester, LogicalKeyboardKey.keyA);
     await draw(tester, [const Offset(103, 150), const Offset(250, 300)]);
@@ -570,12 +566,12 @@ void main() {
 
   testWidgets('moving a shape moves the bound arrow and text', (tester) async {
     await showFocused(tester, [
-      box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
+      box(const Rect.fromLTWH(100, 100, 200, 100), InkName.data1),
       copyElement(
         newElement(
           BridgeElementKind.shape,
           frame: const Rect.fromLTWH(100, 150, 150, 150),
-          color: BridgeInkColor.data1,
+          color: InkName.data1,
           width: 1,
           shape: BridgeShape.line,
           arrowhead: true,
@@ -601,7 +597,7 @@ void main() {
     'a text typed inside a rectangle is centred in it and moves with it',
     (tester) async {
       await showFocused(tester, [
-        box(const Rect.fromLTWH(100, 100, 200, 100), BridgeInkColor.data1),
+        box(const Rect.fromLTWH(100, 100, 200, 100), InkName.data1),
       ]);
       await key(tester, LogicalKeyboardKey.keyT);
       await clickAt(tester, const Offset(150, 130));
@@ -632,7 +628,7 @@ void main() {
         newElement(
           BridgeElementKind.text,
           frame: const Rect.fromLTWH(100, 100, 240, 30),
-          color: BridgeInkColor.text,
+          color: InkName.text,
           width: 1,
           text: 'Lisbon',
         ),
@@ -664,7 +660,7 @@ void main() {
       newElement(
         BridgeElementKind.text,
         frame: const Rect.fromLTWH(100, 100, 240, 30),
-        color: BridgeInkColor.text,
+        color: InkName.text,
         width: 0,
         text: 'Lisbon',
       ),

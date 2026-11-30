@@ -200,7 +200,7 @@ void main() {
     BridgeElement box(int page) => newElement(
       BridgeElementKind.shape,
       frame: const Rect.fromLTWH(100, 100, 80, 50),
-      color: BridgeInkColor.data1,
+      color: InkName.data1,
       width: 1,
       docPage: page,
     );
@@ -233,7 +233,7 @@ void main() {
         newElement(
           BridgeElementKind.shape,
           frame: const Rect.fromLTWH(100, 700, 80, 50),
-          color: BridgeInkColor.data1,
+          color: InkName.data1,
           width: 1,
         ),
       ],

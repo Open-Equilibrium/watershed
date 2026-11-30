@@ -19,29 +19,36 @@ const textWidth = 240.0;
 
 const handFont = 'Excalifont';
 
-Color inkColor(WsPalette ws, BridgeInkColor color) => switch (color) {
-  BridgeInkColor.text => ws.text,
-  BridgeInkColor.data1 => ws.data1,
-  BridgeInkColor.data2 => ws.data2,
-  BridgeInkColor.data3 => ws.data3,
-  BridgeInkColor.yellow => WsPalette.light.tag4,
-  BridgeInkColor.green => WsPalette.light.tag5,
-  BridgeInkColor.blue => WsPalette.light.tag6,
-  BridgeInkColor.pink => WsPalette.light.tag8,
+abstract final class InkName {
+  static const text = 'text';
+  static const data1 = 'data-1';
+  static const data2 = 'data-2';
+  static const data3 = 'data-3';
+  static const yellow = 'yellow';
+  static const green = 'green';
+  static const blue = 'blue';
+  static const pink = 'pink';
+}
+
+Color inkColor(WsPalette ws, String color) => switch (color) {
+  InkName.text => ws.text,
+  InkName.data1 => ws.data1,
+  InkName.data2 => ws.data2,
+  InkName.data3 => ws.data3,
+  InkName.yellow => WsPalette.light.tag4,
+  InkName.green => WsPalette.light.tag5,
+  InkName.blue => WsPalette.light.tag6,
+  InkName.pink => WsPalette.light.tag8,
+  _ => Color(0xFF000000 | (int.tryParse(color.substring(1), radix: 16) ?? 0)),
 };
 
-const inkColors = [
-  BridgeInkColor.text,
-  BridgeInkColor.data1,
-  BridgeInkColor.data2,
-  BridgeInkColor.data3,
-];
+const inkColors = [InkName.text, InkName.data1, InkName.data2, InkName.data3];
 
 const highlightColors = [
-  BridgeInkColor.yellow,
-  BridgeInkColor.green,
-  BridgeInkColor.blue,
-  BridgeInkColor.pink,
+  InkName.yellow,
+  InkName.green,
+  InkName.blue,
+  InkName.pink,
 ];
 
 bool isHighlight(BridgeElement element) =>
@@ -353,7 +360,7 @@ bool touches(BridgeElement element, BoardCache cache, Offset at, double slop) {
 BridgeElement newElement(
   BridgeElementKind kind, {
   required Rect frame,
-  required BridgeInkColor color,
+  required String color,
   required int width,
   BridgePen pen = BridgePen.ball,
   Uint8List? points,
@@ -392,7 +399,7 @@ BridgeElement copyElement(
   double? w,
   double? h,
   double? rotation,
-  BridgeInkColor? color,
+  String? color,
   int? width,
   int? docPage,
   bool? arrowhead,
@@ -423,7 +430,7 @@ BridgeElementChange changeOf(
   BridgeElement element, {
   Rect? frame,
   double? rotation,
-  BridgeInkColor? color,
+  String? color,
   int? width,
   String? text,
   bool? arrowhead,

@@ -60,13 +60,13 @@ class BoardToolBars extends StatelessWidget {
     final tool = tools.tool;
     final selection = board.selection;
     List<Widget> colors(
-      BridgeInkColor on,
-      ValueChanged<BridgeInkColor> pick, {
-      List<BridgeInkColor> from = inkColors,
+      String on,
+      ValueChanged<String> pick, {
+      List<String> from = inkColors,
     }) => [
       for (final color in from)
         _Swatch(
-          key: ValueKey('color ${color.name}'),
+          key: ValueKey('color $color'),
           color: inkColor(context.ws, color),
           on: color == on,
           onTap: () => pick(color),
@@ -83,11 +83,10 @@ class BoardToolBars extends StatelessWidget {
               onTap: () => pick(width),
             ),
         ];
-    void set(BoardTool tool, {BridgeInkColor? color, int? width}) =>
-        tools.update(() {
-          if (color != null) tools.colors[tool] = color;
-          if (width != null) tools.widths[tool] = width;
-        });
+    void set(BoardTool tool, {String? color, int? width}) => tools.update(() {
+      if (color != null) tools.colors[tool] = color;
+      if (width != null) tools.widths[tool] = width;
+    });
     switch (tool) {
       case BoardTool.pen:
         return [
@@ -169,11 +168,7 @@ class BoardToolBars extends StatelessWidget {
               element.kind == BridgeElementKind.shape &&
               element.shape == BridgeShape.line,
         );
-        void change({
-          BridgeInkColor? color,
-          int? width,
-          bool? arrowhead,
-        }) => unawaited(
+        void change({String? color, int? width, bool? arrowhead}) => unawaited(
           board.edit(
             change: [
               for (final element in selection)

@@ -16,7 +16,7 @@ class Draft {
     this.loop = const [],
     this.eraser,
     this.eraserRadius = 0,
-    this.color = BridgeInkColor.text,
+    this.color = InkName.text,
     this.width = 1,
   });
 
@@ -26,7 +26,7 @@ class Draft {
   final List<Offset> loop;
   final Offset? eraser;
   final double eraserRadius;
-  final BridgeInkColor color;
+  final String color;
   final int width;
 
   static const none = Draft();

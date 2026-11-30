@@ -29,11 +29,11 @@ class BoardTools extends ChangeNotifier {
 
   bool highlighterOnly = false;
 
-  final colors = <BoardTool, BridgeInkColor>{
-    BoardTool.pen: BridgeInkColor.data3,
-    BoardTool.highlighter: BridgeInkColor.yellow,
-    BoardTool.shape: BridgeInkColor.data2,
-    BoardTool.text: BridgeInkColor.text,
+  final colors = <BoardTool, String>{
+    BoardTool.pen: InkName.data3,
+    BoardTool.highlighter: InkName.yellow,
+    BoardTool.shape: InkName.data2,
+    BoardTool.text: InkName.text,
   };
   final widths = <BoardTool, int>{
     BoardTool.pen: 1,
@@ -43,7 +43,7 @@ class BoardTools extends ChangeNotifier {
     BoardTool.eraser: 1,
   };
 
-  BridgeInkColor colorOf(BoardTool tool) => colors[tool] ?? BridgeInkColor.text;
+  String colorOf(BoardTool tool) => colors[tool] ?? InkName.text;
   int widthOf(BoardTool tool) => widths[tool] ?? 1;
 
   void update(VoidCallback change) => _set(change);
