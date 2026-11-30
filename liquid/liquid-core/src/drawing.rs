@@ -98,6 +98,7 @@ pub enum InkColor {
     Green,
     Blue,
     Pink,
+    Rgb { red: u8, green: u8, blue: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,17 +218,51 @@ fn style_name(style: DrawingStyle) -> &'static str {
     }
 }
 
-fn color_name(color: InkColor) -> &'static str {
-    match color {
-        InkColor::Text => "text",
-        InkColor::Data1 => "data-1",
-        InkColor::Data2 => "data-2",
-        InkColor::Data3 => "data-3",
-        InkColor::Yellow => "yellow",
-        InkColor::Green => "green",
-        InkColor::Blue => "blue",
-        InkColor::Pink => "pink",
+impl InkColor {
+    pub fn name(self) -> String {
+        let named = match self {
+            Self::Text => "text",
+            Self::Data1 => "data-1",
+            Self::Data2 => "data-2",
+            Self::Data3 => "data-3",
+            Self::Yellow => "yellow",
+            Self::Green => "green",
+            Self::Blue => "blue",
+            Self::Pink => "pink",
+            Self::Rgb { red, green, blue } => {
+                return format!("#{red:02x}{green:02x}{blue:02x}");
+            }
+        };
+        named.to_string()
     }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "text" => Self::Text,
+            "data-1" => Self::Data1,
+            "data-2" => Self::Data2,
+            "data-3" => Self::Data3,
+            "yellow" => Self::Yellow,
+            "green" => Self::Green,
+            "blue" => Self::Blue,
+            "pink" => Self::Pink,
+            hex => {
+                let digits = hex.strip_prefix('#').filter(|digits| {
+                    digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
+                })?;
+                let channel = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
+                Self::Rgb {
+                    red: channel(0)?,
+                    green: channel(2)?,
+                    blue: channel(4)?,
+                }
+            }
+        })
+    }
+}
+
+fn largest_width(text: bool) -> u8 {
+    if text { 3 } else { 2 }
 }
 
 fn pen_name(pen: Pen) -> &'static str {
@@ -385,7 +420,6 @@ pub(crate) fn edit(
     }
     for changed in change {
         if !changed.frame.valid()
-            || changed.width > 2
             || changed
                 .text
                 .as_ref()
@@ -410,6 +444,9 @@ pub(crate) fn edit(
             .find(|stored| stored.id == changed.id.as_str())
             .ok_or(Error::NotFound)?;
         let kind = stored.text(KIND);
+        if changed.width > largest_width(kind == Some(TEXT)) {
+            return Err(Error::WrongKind);
+        }
         if changed.text.is_some() && kind != Some(TEXT) {
             return Err(Error::WrongKind);
         }
@@ -422,7 +459,7 @@ pub(crate) fn edit(
         }
         let obj = stored.obj.clone();
         put_frame(doc, &obj, &changed.frame)?;
-        doc.put(&obj, COLOR, color_name(changed.color))?;
+        doc.put(&obj, COLOR, changed.color.name())?;
         doc.put(&obj, WIDTH, u64::from(changed.width))?;
         if let Some(text) = &changed.text {
             doc.put(&obj, TEXT, text.as_str())?;
@@ -499,10 +536,10 @@ fn binding_fits(binding: &Binding, text: bool, line: bool) -> bool {
 }
 
 fn check(element: &Element) -> Result<(), Error> {
-    if !element.frame.valid() || element.width > 2 {
+    let text = matches!(element.content, Content::Text { .. });
+    if !element.frame.valid() || element.width > largest_width(text) {
         return Err(Error::WrongKind);
     }
-    let text = matches!(element.content, Content::Text { .. });
     let line = matches!(
         element.content,
         Content::Shape {
@@ -614,7 +651,7 @@ fn write(
     doc.put(&obj, SORT, sort)?;
     doc.put(&obj, DELETED, false)?;
     put_frame(doc, &obj, &element.frame)?;
-    doc.put(&obj, COLOR, color_name(element.color))?;
+    doc.put(&obj, COLOR, element.color.name())?;
     doc.put(&obj, WIDTH, u64::from(element.width))?;
     put_binding(doc, &obj, &element.binding)?;
     if element.doc_page > 0 {
@@ -743,18 +780,11 @@ impl Stored {
             height: self.number(H)?,
             rotation: self.number(ROTATION)?,
         };
-        let color = match self.text(COLOR)? {
-            "text" => InkColor::Text,
-            "data-1" => InkColor::Data1,
-            "data-2" => InkColor::Data2,
-            "data-3" => InkColor::Data3,
-            "yellow" => InkColor::Yellow,
-            "green" => InkColor::Green,
-            "blue" => InkColor::Blue,
-            "pink" => InkColor::Pink,
-            _ => return None,
-        };
-        let width = self.number(WIDTH).filter(|width| *width <= 2.0)? as u8;
+        let color = InkColor::parse(self.text(COLOR)?)?;
+        let text = self.text(KIND) == Some(TEXT);
+        let width = self
+            .number(WIDTH)
+            .filter(|width| *width <= f64::from(largest_width(text)))? as u8;
         let content = match self.text(KIND)? {
             "stroke" => Content::Stroke {
                 pen: match self.text(PEN)? {

@@ -225,6 +225,82 @@ fn a_change_moves_and_restyles_an_element_but_never_redraws_its_ink() {
 }
 
 #[test]
+fn an_element_keeps_a_named_colour_or_any_rgb_colour_and_a_change_takes_rgb() {
+    let mut board = Board::new();
+    let rgb = InkColor::Rgb {
+        red: 18,
+        green: 52,
+        blue: 86,
+    };
+    let ids = board.add(vec![
+        Element {
+            color: rgb,
+            ..stroke(&[10.0, 20.0])
+        },
+        rectangle(),
+    ]);
+    let colours: Vec<_> = board
+        .elements()
+        .into_iter()
+        .map(|(_, element)| element.color)
+        .collect();
+    assert_eq!(colours, [rgb, InkColor::Data1]);
+
+    let change = ElementChange {
+        id: ids[1].clone(),
+        frame: frame(40.0, 66.0, 150.0, 70.0),
+        color: rgb,
+        width: 1,
+        text: None,
+        arrowhead: None,
+        binding: Binding::default(),
+    };
+    board.edit(vec![], vec![change], vec![]).unwrap();
+    assert_eq!(board.elements()[1].1.color, rgb);
+}
+
+#[test]
+fn text_takes_four_sizes_and_strokes_and_shapes_stop_at_three_widths() {
+    let mut board = Board::new();
+    let ids = board.add(vec![Element {
+        width: 3,
+        ..text("Lisbon")
+    }]);
+    assert_eq!(board.elements()[0].1.width, 3);
+    let too_big = Element {
+        width: 4,
+        ..text("Porto")
+    };
+    assert_eq!(
+        board.edit(vec![too_big], vec![], vec![]),
+        Err(Error::WrongKind)
+    );
+    let wide_stroke = Element {
+        width: 3,
+        ..stroke(&[10.0, 20.0])
+    };
+    assert_eq!(
+        board.edit(vec![wide_stroke], vec![], vec![]),
+        Err(Error::WrongKind)
+    );
+    let resized = |width| ElementChange {
+        id: ids[0].clone(),
+        frame: frame(115.0, 97.0, 120.0, 24.0),
+        color: InkColor::Text,
+        width,
+        text: None,
+        arrowhead: None,
+        binding: Binding::default(),
+    };
+    assert_eq!(
+        board.edit(vec![], vec![resized(4)], vec![]),
+        Err(Error::WrongKind)
+    );
+    board.edit(vec![], vec![resized(2)], vec![]).unwrap();
+    assert_eq!(board.elements()[0].1.width, 2);
+}
+
+#[test]
 fn erasing_part_of_a_stroke_replaces_it_by_its_pieces_in_one_action() {
     let mut board = Board::new();
     let ids = board.add(vec![rectangle(), stroke(&[0.0, 10.0, 20.0, 30.0])]);

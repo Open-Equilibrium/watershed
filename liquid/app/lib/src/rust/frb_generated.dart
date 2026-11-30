@@ -7614,7 +7614,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       w: dco_decode_f_64(arr[4]),
       h: dco_decode_f_64(arr[5]),
       rotation: dco_decode_f_64(arr[6]),
-      color: dco_decode_bridge_ink_color(arr[7]),
+      color: dco_decode_String(arr[7]),
       width: dco_decode_i_64(arr[8]),
       docPage: dco_decode_i_64(arr[9]),
       pen: dco_decode_bridge_pen(arr[10]),
@@ -7641,7 +7641,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       w: dco_decode_f_64(arr[3]),
       h: dco_decode_f_64(arr[4]),
       rotation: dco_decode_f_64(arr[5]),
-      color: dco_decode_bridge_ink_color(arr[6]),
+      color: dco_decode_String(arr[6]),
       width: dco_decode_i_64(arr[7]),
       text: dco_decode_opt_String(arr[8]),
       arrowhead: dco_decode_opt_box_autoadd_bool(arr[9]),
@@ -7957,12 +7957,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       root: dco_decode_String(arr[0]),
       thread: dco_decode_bridge_thread_summary(arr[1]),
     );
-  }
-
-  @protected
-  BridgeInkColor dco_decode_bridge_ink_color(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return BridgeInkColor.values[raw as int];
   }
 
   @protected
@@ -11206,7 +11200,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_w = sse_decode_f_64(deserializer);
     var var_h = sse_decode_f_64(deserializer);
     var var_rotation = sse_decode_f_64(deserializer);
-    var var_color = sse_decode_bridge_ink_color(deserializer);
+    var var_color = sse_decode_String(deserializer);
     var var_width = sse_decode_i_64(deserializer);
     var var_docPage = sse_decode_i_64(deserializer);
     var var_pen = sse_decode_bridge_pen(deserializer);
@@ -11250,7 +11244,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_w = sse_decode_f_64(deserializer);
     var var_h = sse_decode_f_64(deserializer);
     var var_rotation = sse_decode_f_64(deserializer);
-    var var_color = sse_decode_bridge_ink_color(deserializer);
+    var var_color = sse_decode_String(deserializer);
     var var_width = sse_decode_i_64(deserializer);
     var var_text = sse_decode_opt_String(deserializer);
     var var_arrowhead = sse_decode_opt_box_autoadd_bool(deserializer);
@@ -11606,13 +11600,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_root = sse_decode_String(deserializer);
     var var_thread = sse_decode_bridge_thread_summary(deserializer);
     return BridgeHostThread(root: var_root, thread: var_thread);
-  }
-
-  @protected
-  BridgeInkColor sse_decode_bridge_ink_color(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return BridgeInkColor.values[inner];
   }
 
   @protected
@@ -15770,7 +15757,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.w, serializer);
     sse_encode_f_64(self.h, serializer);
     sse_encode_f_64(self.rotation, serializer);
-    sse_encode_bridge_ink_color(self.color, serializer);
+    sse_encode_String(self.color, serializer);
     sse_encode_i_64(self.width, serializer);
     sse_encode_i_64(self.docPage, serializer);
     sse_encode_bridge_pen(self.pen, serializer);
@@ -15795,7 +15782,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.w, serializer);
     sse_encode_f_64(self.h, serializer);
     sse_encode_f_64(self.rotation, serializer);
-    sse_encode_bridge_ink_color(self.color, serializer);
+    sse_encode_String(self.color, serializer);
     sse_encode_i_64(self.width, serializer);
     sse_encode_opt_String(self.text, serializer);
     sse_encode_opt_box_autoadd_bool(self.arrowhead, serializer);
@@ -16066,15 +16053,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.root, serializer);
     sse_encode_bridge_thread_summary(self.thread, serializer);
-  }
-
-  @protected
-  void sse_encode_bridge_ink_color(
-    BridgeInkColor self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

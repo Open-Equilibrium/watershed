@@ -8695,7 +8695,7 @@ impl SseDecode for crate::api::drawing::BridgeElement {
         let mut var_w = <f64>::sse_decode(deserializer);
         let mut var_h = <f64>::sse_decode(deserializer);
         let mut var_rotation = <f64>::sse_decode(deserializer);
-        let mut var_color = <crate::api::drawing::BridgeInkColor>::sse_decode(deserializer);
+        let mut var_color = <String>::sse_decode(deserializer);
         let mut var_width = <i64>::sse_decode(deserializer);
         let mut var_docPage = <i64>::sse_decode(deserializer);
         let mut var_pen = <crate::api::drawing::BridgePen>::sse_decode(deserializer);
@@ -8738,7 +8738,7 @@ impl SseDecode for crate::api::drawing::BridgeElementChange {
         let mut var_w = <f64>::sse_decode(deserializer);
         let mut var_h = <f64>::sse_decode(deserializer);
         let mut var_rotation = <f64>::sse_decode(deserializer);
-        let mut var_color = <crate::api::drawing::BridgeInkColor>::sse_decode(deserializer);
+        let mut var_color = <String>::sse_decode(deserializer);
         let mut var_width = <i64>::sse_decode(deserializer);
         let mut var_text = <Option<String>>::sse_decode(deserializer);
         let mut var_arrowhead = <Option<bool>>::sse_decode(deserializer);
@@ -9185,24 +9185,6 @@ impl SseDecode for crate::api::session::BridgeHostThread {
         return crate::api::session::BridgeHostThread {
             root: var_root,
             thread: var_thread,
-        };
-    }
-}
-
-impl SseDecode for crate::api::drawing::BridgeInkColor {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::drawing::BridgeInkColor::Text,
-            1 => crate::api::drawing::BridgeInkColor::Data1,
-            2 => crate::api::drawing::BridgeInkColor::Data2,
-            3 => crate::api::drawing::BridgeInkColor::Data3,
-            4 => crate::api::drawing::BridgeInkColor::Yellow,
-            5 => crate::api::drawing::BridgeInkColor::Green,
-            6 => crate::api::drawing::BridgeInkColor::Blue,
-            7 => crate::api::drawing::BridgeInkColor::Pink,
-            _ => unreachable!("Invalid variant for BridgeInkColor: {}", inner),
         };
     }
 }
@@ -14934,33 +14916,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeHostThread>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::drawing::BridgeInkColor {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            Self::Text => 0.into_dart(),
-            Self::Data1 => 1.into_dart(),
-            Self::Data2 => 2.into_dart(),
-            Self::Data3 => 3.into_dart(),
-            Self::Yellow => 4.into_dart(),
-            Self::Green => 5.into_dart(),
-            Self::Blue => 6.into_dart(),
-            Self::Pink => 7.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::drawing::BridgeInkColor
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::drawing::BridgeInkColor>
-    for crate::api::drawing::BridgeInkColor
-{
-    fn into_into_dart(self) -> crate::api::drawing::BridgeInkColor {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItem {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -18172,7 +18127,7 @@ impl SseEncode for crate::api::drawing::BridgeElement {
         <f64>::sse_encode(self.w, serializer);
         <f64>::sse_encode(self.h, serializer);
         <f64>::sse_encode(self.rotation, serializer);
-        <crate::api::drawing::BridgeInkColor>::sse_encode(self.color, serializer);
+        <String>::sse_encode(self.color, serializer);
         <i64>::sse_encode(self.width, serializer);
         <i64>::sse_encode(self.doc_page, serializer);
         <crate::api::drawing::BridgePen>::sse_encode(self.pen, serializer);
@@ -18195,7 +18150,7 @@ impl SseEncode for crate::api::drawing::BridgeElementChange {
         <f64>::sse_encode(self.w, serializer);
         <f64>::sse_encode(self.h, serializer);
         <f64>::sse_encode(self.rotation, serializer);
-        <crate::api::drawing::BridgeInkColor>::sse_encode(self.color, serializer);
+        <String>::sse_encode(self.color, serializer);
         <i64>::sse_encode(self.width, serializer);
         <Option<String>>::sse_encode(self.text, serializer);
         <Option<bool>>::sse_encode(self.arrowhead, serializer);
@@ -18538,28 +18493,6 @@ impl SseEncode for crate::api::session::BridgeHostThread {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.root, serializer);
         <crate::api::session::BridgeThreadSummary>::sse_encode(self.thread, serializer);
-    }
-}
-
-impl SseEncode for crate::api::drawing::BridgeInkColor {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::drawing::BridgeInkColor::Text => 0,
-                crate::api::drawing::BridgeInkColor::Data1 => 1,
-                crate::api::drawing::BridgeInkColor::Data2 => 2,
-                crate::api::drawing::BridgeInkColor::Data3 => 3,
-                crate::api::drawing::BridgeInkColor::Yellow => 4,
-                crate::api::drawing::BridgeInkColor::Green => 5,
-                crate::api::drawing::BridgeInkColor::Blue => 6,
-                crate::api::drawing::BridgeInkColor::Pink => 7,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
     }
 }
 

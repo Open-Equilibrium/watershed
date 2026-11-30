@@ -50,18 +50,6 @@ pub enum BridgeShape {
     Triangle,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeInkColor {
-    Text,
-    Data1,
-    Data2,
-    Data3,
-    Yellow,
-    Green,
-    Blue,
-    Pink,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAnchor {
     pub element: String,
@@ -85,7 +73,7 @@ pub struct BridgeElement {
     pub w: f64,
     pub h: f64,
     pub rotation: f64,
-    pub color: BridgeInkColor,
+    pub color: String,
     pub width: i64,
     pub doc_page: i64,
     pub pen: BridgePen,
@@ -106,7 +94,7 @@ pub struct BridgeElementChange {
     pub w: f64,
     pub h: f64,
     pub rotation: f64,
-    pub color: BridgeInkColor,
+    pub color: String,
     pub width: i64,
     pub text: Option<String>,
     pub arrowhead: Option<bool>,
@@ -139,21 +127,12 @@ impl BridgeDrawing {
     }
 }
 
-fn color(color: BridgeInkColor) -> InkColor {
-    match color {
-        BridgeInkColor::Text => InkColor::Text,
-        BridgeInkColor::Data1 => InkColor::Data1,
-        BridgeInkColor::Data2 => InkColor::Data2,
-        BridgeInkColor::Data3 => InkColor::Data3,
-        BridgeInkColor::Yellow => InkColor::Yellow,
-        BridgeInkColor::Green => InkColor::Green,
-        BridgeInkColor::Blue => InkColor::Blue,
-        BridgeInkColor::Pink => InkColor::Pink,
-    }
+fn ink(color: &str) -> Result<InkColor, String> {
+    InkColor::parse(color).ok_or_else(|| "a colour is a palette name or #rrggbb".to_string())
 }
 
 fn width(width: i64) -> Result<u8, String> {
-    u8::try_from(width).map_err(|_| "a width is 0, 1 or 2".to_string())
+    u8::try_from(width).map_err(|_| "a width is from 0 to 3".to_string())
 }
 
 impl BridgeAnchor {
@@ -206,16 +185,7 @@ impl BridgeElement {
             w: element.frame.width,
             h: element.frame.height,
             rotation: element.frame.rotation,
-            color: match element.color {
-                InkColor::Text => BridgeInkColor::Text,
-                InkColor::Data1 => BridgeInkColor::Data1,
-                InkColor::Data2 => BridgeInkColor::Data2,
-                InkColor::Data3 => BridgeInkColor::Data3,
-                InkColor::Yellow => BridgeInkColor::Yellow,
-                InkColor::Green => BridgeInkColor::Green,
-                InkColor::Blue => BridgeInkColor::Blue,
-                InkColor::Pink => BridgeInkColor::Pink,
-            },
+            color: element.color.name(),
             width: i64::from(element.width),
             doc_page: i64::from(element.doc_page),
             pen: BridgePen::Ball,
@@ -299,7 +269,7 @@ impl BridgeElement {
                 height: self.h,
                 rotation: self.rotation,
             },
-            color: color(self.color),
+            color: ink(&self.color)?,
             width: width(self.width)?,
             doc_page: u32::try_from(self.doc_page)
                 .map_err(|_| "a document page is from 0".to_string())?,
@@ -331,7 +301,7 @@ impl BridgeDrawingEdit {
                         height: changed.h,
                         rotation: changed.rotation,
                     },
-                    color: color(changed.color),
+                    color: ink(&changed.color)?,
                     width: width(changed.width)?,
                     text: changed.text.clone(),
                     arrowhead: changed.arrowhead,

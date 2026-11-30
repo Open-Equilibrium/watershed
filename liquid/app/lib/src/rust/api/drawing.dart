@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `color`, `of`, `of`, `of`, `of`, `of`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `width`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `ink`, `of`, `of`, `of`, `of`, `of`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `width`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAnchor {
   final String element;
@@ -108,7 +108,7 @@ class BridgeElement {
   final double w;
   final double h;
   final double rotation;
-  final BridgeInkColor color;
+  final String color;
   final PlatformInt64 width;
   final PlatformInt64 docPage;
   final BridgePen pen;
@@ -194,7 +194,7 @@ class BridgeElementChange {
   final double w;
   final double h;
   final double rotation;
-  final BridgeInkColor color;
+  final String color;
   final PlatformInt64 width;
   final String? text;
   final bool? arrowhead;
@@ -247,8 +247,6 @@ class BridgeElementChange {
 }
 
 enum BridgeElementKind { stroke, shape, text }
-
-enum BridgeInkColor { text, data1, data2, data3, yellow, green, blue, pink }
 
 enum BridgePen { ball, fountain, brush, highlighter }
 
