@@ -242,10 +242,6 @@ impl AgentHost {
         Ok(arrival_of(run(self.host.move_abort(&transfer))?))
     }
 
-    pub fn supports_moves(&self) -> Result<bool, String> {
-        run(self.host.projects()).map(|_| true)
-    }
-
     pub fn host_projects(&self) -> Result<Vec<BridgeHostProject>, String> {
         Ok(run(self.host.projects())?
             .into_iter()

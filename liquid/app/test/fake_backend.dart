@@ -53,7 +53,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   String? clonedRoot;
   List<BridgeHostProject> projectList = [];
   Object? hostProjectsError;
-  bool movesSupported = true;
   BridgeMoveRecord? moveRecordAnswer;
   List<BridgeConfigChange> configChanges = [];
   BridgeHostProject? addedProject;
@@ -206,10 +205,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<BridgeMoveRecord?> moveRecord(String root, String id) async =>
       moveRecordAnswer;
-
-  @override
-  Future<bool> supportsMoves() async =>
-      movesSupported ? true : throw StateError('the host does not answer');
 
   @override
   Future<List<BridgeHostProject>> hostProjects() async {

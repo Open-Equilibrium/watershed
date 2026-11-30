@@ -122,8 +122,6 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> setWriterModel({required BridgeModelChoice choice});
 
-  Future<bool> supportsMoves();
-
   Future<List<BridgeHostThread>> threads();
 
   Future<BridgeModelChoice?> writerModel();

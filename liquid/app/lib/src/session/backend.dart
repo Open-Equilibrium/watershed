@@ -74,7 +74,6 @@ abstract interface class HostBackend {
 
   Future<moves.BridgeMoveRecord?> moveRecord(String root, String id);
 
-  Future<bool> supportsMoves();
   Future<List<moves.BridgeHostProject>> hostProjects();
   Future<moves.BridgeHostProject> addProject(String root);
   Future<moves.BridgeHostProject> cloneProject(String remoteUrl, String path);
@@ -287,8 +286,6 @@ class RustHostBackend implements HostBackend {
   @override
   Future<moves.BridgeMoveRecord?> moveRecord(String root, String id) async =>
       (await (await _project(root)).open(id: id)).moveRecord();
-  @override
-  Future<bool> supportsMoves() => _host.supportsMoves();
   @override
   Future<List<moves.BridgeHostProject>> hostProjects() => _host.hostProjects();
   @override
