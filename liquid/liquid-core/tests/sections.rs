@@ -208,10 +208,6 @@ fn three_dashes_break_a_section_and_backspace_joins_it_again() {
         at,
     };
     assert_eq!(
-        apply(&mut workspace, broken(0)).unwrap_err(),
-        Error::SectionBoundary
-    );
-    assert_eq!(
         apply(&mut workspace, broken(6)).unwrap_err(),
         Error::OutOfRange
     );
@@ -280,6 +276,43 @@ fn three_dashes_break_a_section_and_backspace_joins_it_again() {
         .unwrap_err(),
         Error::SectionBoundary,
         "the first Section has nothing above"
+    );
+}
+
+#[test]
+fn breaking_at_the_first_paragraph_removes_it_and_keeps_the_rest_in_place() {
+    let (mut workspace, _, trip) = private_page("Lisbon");
+    let (plan, view) = section(&mut workspace, &trip, None, "/table\nIdeas");
+    let ideas = read(&mut workspace, &trip, &plan)[1].id.clone();
+    let broken = |view: &ViewId| Mutation::BreakSection {
+        page: trip.clone(),
+        view: view.clone(),
+        at: 0,
+    };
+    let applied = apply(&mut workspace, broken(&view)).unwrap();
+    assert_eq!(applied.created, None);
+    assert_eq!(sections(&mut workspace, &trip), [["Ideas"]]);
+    assert_eq!(read(&mut workspace, &trip, &plan)[0].id, ideas);
+
+    let (lone, alone) = section(&mut workspace, &trip, Some(&view), "/chart");
+    apply(
+        &mut workspace,
+        edit(
+            &trip,
+            &lone,
+            vec![SectionEdit::Style {
+                at: 0,
+                style: TextStyle::Heading(1),
+            }],
+        ),
+    )
+    .unwrap();
+    apply(&mut workspace, broken(&alone)).unwrap();
+    let left = read(&mut workspace, &trip, &lone);
+    assert_eq!(
+        (left.len(), left[0].text(), left[0].style),
+        (1, String::new(), TextStyle::Paragraph),
+        "a lone Paragraph leaves one empty Paragraph"
     );
 }
 

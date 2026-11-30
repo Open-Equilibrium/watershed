@@ -145,14 +145,28 @@ impl<S: Store> Workspace<S> {
         let (doc, order) = self.page(page)?;
         let shown = shown_section(order, view)?;
         let text = text_of(doc, &shown.block)?;
-        if at == 0 {
-            return Err(Error::SectionBoundary);
-        }
         if !section::is_marker(doc, &text, at) {
             return Err(Error::OutOfRange);
         }
         let end = section::paragraph_end(doc, &text, at);
         let length = doc.length(&text);
+        if at == 0 {
+            let units = |count: usize| isize::try_from(count).map_err(|_| Error::OutOfRange);
+            if end < length {
+                doc.splice_text(&text, 0, units(end)?, "")?;
+            } else {
+                doc.splice_text(&text, 1, units(end - 1)?, "")?;
+                section::edit(
+                    doc,
+                    &text,
+                    &SectionEdit::Style {
+                        at: 0,
+                        style: TextStyle::Paragraph,
+                    },
+                )?;
+            }
+            return Ok(changed(page, &[&shown.block]));
+        }
         let (block, made, content) =
             new_block(doc, order, Some(view), (BlockKind::Section, "section"))?;
         if end < length {
