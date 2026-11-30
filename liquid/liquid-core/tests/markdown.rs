@@ -404,3 +404,41 @@ fn subpages_export_as_a_folder_whose_links_lead_to_their_files() {
         ]
     );
 }
+
+#[test]
+fn copied_paragraphs_paste_back_with_their_styles_and_marks() {
+    let lines = vec![
+        liquid_core::MarkdownLine {
+            style: TextStyle::Heading(2),
+            runs: vec![("Plan".into(), vec![])],
+        },
+        liquid_core::MarkdownLine {
+            style: TextStyle::Todo { done: false },
+            runs: vec![
+                ("Book ".into(), vec![]),
+                ("the flat".into(), vec![TextMark::Bold]),
+            ],
+        },
+    ];
+    let copied = liquid_core::markdown_of(&lines);
+    assert_eq!(copied, "## Plan\n\n- [ ] Book **the flat**\n");
+    let pasted: Vec<_> = liquid_core::pasted_markdown(&copied)
+        .into_iter()
+        .map(|item| match item {
+            liquid_core::MarkdownItem::Line(line) => line,
+            other => panic!("a line, not {other:?}"),
+        })
+        .collect();
+    assert_eq!(pasted, lines);
+    let plain: Vec<_> = liquid_core::pasted_markdown("One\nTwo\n\n| a | b |\n| - | - |\n| 1 | 2 |")
+        .into_iter()
+        .map(|item| match item {
+            liquid_core::MarkdownItem::Line(line) => line.text(),
+            other => panic!("a line, not {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        plain,
+        ["One", "Two", "| a | b |", "| --- | --- |", "| 1 | 2 |"]
+    );
+}

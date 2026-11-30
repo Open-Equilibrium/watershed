@@ -65,7 +65,8 @@ pub use id::{
     ParagraphId, PersonId, RoleId, RowId, SourceId, TabId, ViewId,
 };
 pub use markdown::{
-    Item as MarkdownItem, Line as MarkdownLine, images as markdown_images, parse as parse_markdown,
+    Item as MarkdownItem, Line as MarkdownLine, copy as markdown_of, images as markdown_images,
+    parse as parse_markdown, paste as pasted_markdown,
 };
 pub use model::{Area, BlockKind, Code, GRID_COLUMNS, PageEntry, TableEntry, Tile, View};
 pub use mutation::{

@@ -530,7 +530,7 @@ impl<S: Store> Workspace<S> {
             };
             export.files.push(MarkdownFile {
                 path: path.clone(),
-                text: markdown::write(title, &items, &link),
+                text: markdown::write(Some(title), &items, &link),
             });
         }
         Ok(export)

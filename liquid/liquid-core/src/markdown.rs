@@ -75,6 +75,7 @@ pub fn images(text: &str) -> Vec<String> {
 
 #[derive(Default)]
 struct Reader {
+    pasted: bool,
     items: Vec<Item>,
     line: Option<Line>,
     marks: Vec<TextMark>,
@@ -140,7 +141,36 @@ impl Reader {
 }
 
 pub fn parse(text: &str) -> Vec<Item> {
-    let mut reader = Reader::default();
+    read_all(text, Reader::default())
+}
+
+pub fn paste(text: &str) -> Vec<Item> {
+    let reader = Reader {
+        pasted: true,
+        ..Reader::default()
+    };
+    read_all(text, reader)
+        .into_iter()
+        .flat_map(|item| match item {
+            Item::Break => Vec::new(),
+            Item::Table(rows) => table(&rows)
+                .lines()
+                .map(|row| Item::Line(Line::plain(row)))
+                .collect(),
+            Item::Image { path, alt } => {
+                vec![Item::Line(Line::plain(&format!("![{alt}]({path})")))]
+            }
+            item => vec![item],
+        })
+        .collect()
+}
+
+pub fn copy(lines: &[Line]) -> String {
+    let items: Vec<Item> = lines.iter().cloned().map(Item::Line).collect();
+    write(None, &items, &|url| url.to_string())
+}
+
+fn read_all(text: &str, mut reader: Reader) -> Vec<Item> {
     let start = match front_matter(text) {
         Some(end) => {
             reader.raw(&text[..end]);
@@ -195,6 +225,14 @@ fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<us
             } else {
                 reader.push(&format!("$${math}$$"), None);
             }
+        }
+        Event::SoftBreak if reader.pasted && reader.cell.is_none() => {
+            let style = reader.line.as_ref().map(|line| line.style);
+            reader.close();
+            reader.line = style.map(|style| Line {
+                style,
+                runs: Vec::new(),
+            });
         }
         Event::SoftBreak => reader.push(" ", None),
         Event::HardBreak => reader.push("\n", None),
@@ -492,8 +530,8 @@ fn table(rows: &[Vec<String>]) -> String {
     out.join("\n")
 }
 
-pub fn write(title: &str, items: &[Item], link: &dyn Fn(&str) -> String) -> String {
-    let mut out = format!("# {}", escape(title, false));
+pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String) -> String {
+    let mut out = title.map_or_else(String::new, |title| format!("# {}", escape(title, false)));
     let mut previous: Option<TextStyle> = None;
     let mut number = 0;
     for item in items {
@@ -559,6 +597,7 @@ pub fn write(title: &str, items: &[Item], link: &dyn Fn(&str) -> String) -> Stri
         out.push_str(&block);
         previous = None;
     }
+    let mut out = out.trim_start_matches('\n').to_string();
     out.push('\n');
     out
 }
