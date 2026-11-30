@@ -321,6 +321,94 @@ fn a_moved_replica_opens_with_its_key() {
     assert!(moved.0.join(KEY_NAME_FILE).is_file());
 }
 
+#[test]
+fn a_replica_whose_file_is_missing_is_not_opened_as_a_new_workspace() {
+    let (folder, keys) = seeded("missing-file");
+    let file = folder.0.join("replica.db");
+    std::fs::remove_file(&file).unwrap();
+
+    let error = LiquidWorkspace::open_with(&folder.0, &keys).err().unwrap();
+    assert!(error.contains("is missing"), "{error}");
+    assert!(!file.exists());
+    assert_eq!(
+        LiquidWorkspace::missing_with(&folder.0, &keys).unwrap(),
+        Some(file.display().to_string())
+    );
+}
+
+#[test]
+fn an_empty_replica_file_counts_as_missing() {
+    let (folder, keys) = seeded("empty-file");
+    std::fs::write(folder.0.join("replica.db"), b"").unwrap();
+
+    assert!(LiquidWorkspace::open_with(&folder.0, &keys).is_err());
+    assert!(
+        LiquidWorkspace::missing_with(&folder.0, &keys)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_folder_without_a_key_is_not_missing() {
+    let folder = Folder::new("fresh-missing");
+    assert_eq!(
+        LiquidWorkspace::missing_with(&folder.0, &Memory::default()).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn a_chosen_file_replaces_the_missing_replica_file_when_the_key_opens_it() {
+    let (folder, keys) = seeded("adopt");
+    let elsewhere = Folder::new("adopt-elsewhere");
+    std::fs::create_dir_all(&elsewhere.0).unwrap();
+    let chosen = elsewhere.0.join("moved.db");
+    std::fs::rename(folder.0.join("replica.db"), &chosen).unwrap();
+
+    LiquidWorkspace::adopt_with(&folder.0, &chosen, &keys).unwrap();
+    assert!(chosen.is_file(), "the chosen file is copied, not moved");
+    assert_eq!(
+        LiquidWorkspace::missing_with(&folder.0, &keys).unwrap(),
+        None
+    );
+    let workspace = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
+    assert_eq!(areas(&workspace), 1);
+}
+
+#[test]
+fn a_chosen_file_of_another_replica_is_refused_and_the_folder_stays_missing() {
+    let (folder, keys) = seeded("adopt-refused");
+    let (other, _) = seeded("adopt-other");
+    std::fs::remove_file(folder.0.join("replica.db")).unwrap();
+
+    let error = LiquidWorkspace::adopt_with(&folder.0, &other.0.join("replica.db"), &keys)
+        .err()
+        .unwrap();
+    assert!(!error.is_empty());
+    assert!(!folder.0.join("replica.db").exists());
+    assert!(
+        LiquidWorkspace::missing_with(&folder.0, &keys)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_chosen_file_never_replaces_a_present_replica() {
+    let (folder, keys) = seeded("adopt-present");
+    let (other, _) = seeded("adopt-present-other");
+
+    let error = LiquidWorkspace::adopt_with(&folder.0, &other.0.join("replica.db"), &keys)
+        .err()
+        .unwrap();
+    assert!(error.contains("present"), "{error}");
+    assert_eq!(
+        areas(&LiquidWorkspace::open_with(&folder.0, &keys).unwrap()),
+        1
+    );
+}
+
 fn seeded(name: &str) -> (Folder, Memory) {
     let folder = Folder::new(name);
     let keys = Memory::default();

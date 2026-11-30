@@ -20,7 +20,7 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply_core`, `change_maybe`, `change`, `notify`, `open_lock`, `open_with`, `read`, `release_unfollowed`, `reported`, `row_query`, `state`, `take_lock`, `version`, `watch`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `apply_core`, `change_maybe`, `change`, `has_data`, `missing_with`, `notify`, `open_lock`, `open_with`, `read`, `release_unfollowed`, `reported`, `row_query`, `sidecar`, `state`, `take_lock`, `version`, `watch`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
@@ -35,6 +35,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? parent,
     required String path,
   });
+
+  static Future<void> adoptFile({required String dir, required String file}) =>
+      RustLib.instance.api.crateApiReplicaLiquidWorkspaceAdoptFile(
+        dir: dir,
+        file: file,
+      );
 
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
@@ -58,6 +64,9 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<void> locateSource({required String sourceId, required String path});
+
+  static Future<String?> missingFile({required String dir}) =>
+      RustLib.instance.api.crateApiReplicaLiquidWorkspaceMissingFile(dir: dir);
 
   Future<void> moveSource({
     required String sourceId,

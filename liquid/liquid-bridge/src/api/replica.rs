@@ -27,7 +27,7 @@ use super::workspace::{
     BridgeTable, BridgeTile, BridgeView, follows, id, message, window,
 };
 use crate::frb_generated::StreamSink;
-use crate::keys::{Keychain, Keys, random_hex, replica_key};
+use crate::keys::{DATABASE_FILE, Keychain, Keys, held_key, random_hex, replica_key};
 use crate::subscriptions::Subscriptions;
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -78,6 +78,16 @@ fn open_lock(path: &Path) -> Result<File, String> {
 
 const LOCK_PATIENCE: std::time::Duration = std::time::Duration::from_millis(500);
 
+fn has_data(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.len() > 0)
+}
+
+fn sidecar(path: &Path, suffix: &str) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
 fn take_lock(lock: &File) -> Result<(), String> {
     let since = std::time::Instant::now();
     loop {
@@ -107,13 +117,67 @@ impl LiquidWorkspace {
         Self::open_with(dir, &Keychain)
     }
 
+    pub fn missing_file(dir: String) -> Result<Option<String>, String> {
+        Self::missing_with(Path::new(&dir), &Keychain)
+    }
+
+    pub fn adopt_file(dir: String, file: String) -> Result<(), String> {
+        Self::adopt_with(Path::new(&dir), Path::new(&file), &Keychain)
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn missing_with(dir: &Path, keys: &dyn Keys) -> Result<Option<String>, String> {
+        let path = dir.join(DATABASE_FILE);
+        if has_data(&path) || held_key(dir, keys)?.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(path.display().to_string()))
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn adopt_with(dir: &Path, file: &Path, keys: &dyn Keys) -> Result<(), String> {
+        let lock = open_lock(&dir.join("replica.lock"))?;
+        take_lock(&lock)?;
+        let path = dir.join(DATABASE_FILE);
+        if has_data(&path) {
+            return Err(format!("the Workspace file {} is present", path.display()));
+        }
+        let key = held_key(dir, keys)?
+            .ok_or_else(|| "the keychain holds no key for this Workspace".to_string())?;
+        let staged = dir.join(format!("{DATABASE_FILE}.chosen"));
+        let staged_wal = sidecar(&staged, "-wal");
+        let _ = std::fs::remove_file(&staged_wal);
+        std::fs::copy(file, &staged)
+            .map_err(|error| format!("the chosen file {}: {error}", file.display()))?;
+        if sidecar(file, "-wal").is_file() {
+            std::fs::copy(sidecar(file, "-wal"), &staged_wal)
+                .map_err(|error| format!("the chosen file's log: {error}"))?;
+        }
+        let verified = Sqlite::open(&staged, &key)
+            .map_err(message)
+            .and_then(|disk| {
+                Workspace::open(Replica::Disk(disk))
+                    .map(drop)
+                    .map_err(message)
+            });
+        if let Err(error) = verified {
+            let _ = std::fs::remove_file(&staged);
+            let _ = std::fs::remove_file(&staged_wal);
+            return Err(format!("the chosen file is not this Workspace's: {error}"));
+        }
+        let _ = std::fs::remove_file(sidecar(&path, "-wal"));
+        let _ = std::fs::remove_file(sidecar(&path, "-shm"));
+        std::fs::rename(&staged, &path).map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     #[flutter_rust_bridge::frb(ignore)]
     pub(crate) fn open_with(dir: &Path, keys: &dyn Keys) -> Result<LiquidWorkspace, String> {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let lock = open_lock(&dir.join("replica.lock"))?;
         take_lock(&lock)?;
-        let path = dir.join("replica.db");
-        let key = replica_key(dir, keys, path.exists())?;
+        let path = dir.join(DATABASE_FILE);
+        let key = replica_key(dir, keys, has_data(&path))?;
         let disk = Replica::Disk(Sqlite::open(&path, &key).map_err(message)?);
         let workspace = match Workspace::open(disk) {
             Ok(workspace) => workspace,

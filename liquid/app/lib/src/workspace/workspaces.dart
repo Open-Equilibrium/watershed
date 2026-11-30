@@ -3,14 +3,19 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../rust/api/replica.dart';
 import '../settings_file.dart';
 import 'workspace_state.dart';
 
 typedef WorkspaceEntry = ({String dir, String name, String icon});
 
-typedef WorkspaceOpener = Future<(WorkspaceState?, String?)> Function(
-  String dir,
-);
+typedef WorkspaceOpened = ({
+  WorkspaceState? state,
+  String? problem,
+  String? missing,
+});
+
+typedef WorkspaceOpener = Future<WorkspaceOpened> Function(String dir);
 
 const newWorkspaceName = 'New Workspace';
 
@@ -46,6 +51,9 @@ class Workspaces extends ChangeNotifier {
 
   String? _problem;
   String? get problem => _problem;
+
+  String? _missing;
+  String? get missing => _missing;
 
   Future<void> _work = Future.value();
 
@@ -114,15 +122,34 @@ class Workspaces extends ChangeNotifier {
   }
 
   Future<void> _openAt(int index) async {
-    final (state, problem) = await _open('$root/${_entries[index].dir}');
+    final opened = await _open('$root/${_entries[index].dir}');
     _at = index;
-    _current = state;
-    _problem = problem;
+    _current = opened.state;
+    _problem = opened.problem;
+    _missing = opened.missing;
     _switching = false;
-    state?.named.addListener(_named);
+    _current?.named.addListener(_named);
     notifyListeners();
     _save();
   }
+
+  Future<void> chooseMissingFile() => _queued(() async {
+    if (_missing == null) return;
+    final files = await SourcePlatform.pick();
+    if (files.isEmpty) return;
+    try {
+      await LiquidWorkspace.adoptFile(
+        dir: '$root/${_entries[_at].dir}',
+        file: files.first,
+      );
+    } on Object catch (error) {
+      _problem = 'The file was not taken as this Workspace’s: $error';
+      notifyListeners();
+      return;
+    }
+    await _close();
+    await _openAt(_at);
+  });
 
   Future<void> _close() async {
     final state = _current;

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/missing_workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
@@ -17,13 +18,17 @@ void main() {
     opened = {};
     final workspaces = await Workspaces.load('/workspaces', (path) async {
       if (failNew && !path.endsWith('/Workspace')) {
-        return (null, 'The Workspace did not open: no key');
+        return (
+          state: null,
+          problem: 'The Workspace did not open: no key',
+          missing: null,
+        );
       }
       final fake = opened.putIfAbsent(path.split('/').last, FakeWorkspace.new);
       fake.isDisposed = false;
       final state = WorkspaceState(fake);
       await state.start();
-      return (state, null);
+      return (state: state, problem: null, missing: null);
     });
     await tester.pumpWidget(
       LiquidApp(
@@ -133,6 +138,26 @@ void main() {
         find.descendant(of: pill, matching: find.text(newWorkspaceName)),
         findsOneWidget,
       );
+    },
+  );
+  testWidgets(
+    'a Workspace whose file is missing shows its screen in the content',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      final workspaces = await Workspaces.load(
+        '/workspaces',
+        (path) async =>
+            (state: null, problem: null, missing: '$path/replica.db'),
+      );
+      await tester.pumpWidget(
+        LiquidApp(
+          launch: ValueNotifier(Launch(SessionState(null), problem: null)),
+          workspaces: workspaces,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MissingWorkspace), findsOneWidget);
+      expect(find.text('/workspaces/Workspace/replica.db'), findsOneWidget);
     },
   );
 }
