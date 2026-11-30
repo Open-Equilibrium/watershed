@@ -468,6 +468,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
               onPressed: entry.revertable
                   ? () => unawaited(_revert(entry))
                   : null,
+              disabledReason: 'This change cannot be reverted',
             ),
           ],
         ),

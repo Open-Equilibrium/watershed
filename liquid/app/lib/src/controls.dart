@@ -100,7 +100,11 @@ class _Button extends StatelessWidget {
     this.shortcut,
     this.focusNode,
     this.semanticsLabel,
-  });
+    this.disabledReason,
+  }) : assert(
+         onPressed != null || disabledReason != null,
+         'A disabled button says why',
+       );
 
   final String label;
   final String? shortcut;
@@ -115,6 +119,8 @@ class _Button extends StatelessWidget {
   final IconData? icon;
 
   final FocusNode? focusNode;
+
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +167,9 @@ class _Button extends StatelessWidget {
         ),
       ),
     );
-    if (onPressed == null) return Opacity(opacity: 0.45, child: button);
+    if (onPressed == null) {
+      return DisabledAction(reason: disabledReason!, child: button);
+    }
     final hint = shortcut;
     if (hint == null || hint.isEmpty || !ShortcutReveal.shown(context)) {
       return button;
@@ -181,6 +189,19 @@ class _Button extends StatelessWidget {
   }
 }
 
+class DisabledAction extends StatelessWidget {
+  const DisabledAction({super.key, required this.reason, required this.child});
+
+  final String reason;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: reason,
+    child: Opacity(opacity: 0.45, child: child),
+  );
+}
+
 const _buttonLabel = TextStyle(
   fontWeight: WsMetrics.fwMedium,
   fontSize: WsMetrics.fsCompact,
@@ -194,6 +215,7 @@ class PrimaryButton extends StatelessWidget {
     required this.onPressed,
     this.shortcut,
     this.focusNode,
+    this.disabledReason,
   });
 
   final String label;
@@ -201,6 +223,7 @@ class PrimaryButton extends StatelessWidget {
 
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) => _Button(
@@ -208,6 +231,7 @@ class PrimaryButton extends StatelessWidget {
     shortcut: shortcut,
     onPressed: onPressed,
     focusNode: focusNode,
+    disabledReason: disabledReason,
     foreground: context.ws.onAccent,
     background: context.ws.accent,
   );
@@ -219,18 +243,21 @@ class DangerButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.shortcut,
+    this.disabledReason,
   });
 
   final String label;
   final String? shortcut;
 
   final VoidCallback? onPressed;
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) => _Button(
     label: label,
     shortcut: shortcut,
     onPressed: onPressed,
+    disabledReason: disabledReason,
     foreground: context.ws.onAccent,
     background: context.ws.danger,
   );
@@ -279,6 +306,7 @@ class ActionDialog extends StatelessWidget {
     this.cancelled,
     this.dismiss,
     this.dismissible = true,
+    this.dismissReason,
   });
 
   final String title;
@@ -289,6 +317,7 @@ class ActionDialog extends StatelessWidget {
   final String? dismiss;
 
   final bool dismissible;
+  final String? dismissReason;
 
   VoidCallback? get _main => switch (actions.firstOrNull) {
     PrimaryButton(:final onPressed) ||
@@ -364,6 +393,7 @@ class ActionDialog extends StatelessWidget {
                         onPressed: dismissible
                             ? () => Navigator.of(context).pop(cancelled)
                             : null,
+                        disabledReason: dismissReason,
                       ),
                       ...actions.reversed,
                     ],
@@ -433,6 +463,7 @@ class SecondaryButton extends StatelessWidget {
     this.color,
     this.focusNode,
     this.semanticsLabel,
+    this.disabledReason,
   });
 
   final String label;
@@ -442,6 +473,7 @@ class SecondaryButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
   final String? semanticsLabel;
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) => _Button(
@@ -451,6 +483,7 @@ class SecondaryButton extends StatelessWidget {
     onPressed: onPressed,
     focusNode: focusNode,
     semanticsLabel: semanticsLabel,
+    disabledReason: disabledReason,
     foreground: color ?? context.ws.text,
     background: context.ws.canvas,
     outline: context.ws.borderStrong,

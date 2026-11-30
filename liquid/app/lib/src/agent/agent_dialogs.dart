@@ -266,6 +266,7 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
           key: const Key('routine-add'),
           label: 'Add routine',
           onPressed: _saving ? null : () => unawaited(_add()),
+          disabledReason: 'Wait until the routine is added',
         ),
       ],
       children: [

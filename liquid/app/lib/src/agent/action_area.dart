@@ -470,6 +470,7 @@ class _ComposerState extends State<Composer> {
                           : 'Submit message',
                       shortcut: keys.label(Command.send),
                       onPressed: sendable ? () => _send(steer: busy) : null,
+                      disabledReason: 'Type a message first',
                     ),
                   ],
                 ],

@@ -72,16 +72,19 @@ class _CommitDialogState extends State<_CommitDialog> {
         color: ws.textMuted,
         fontSize: WsMetrics.fsCompact,
       );
+      const noChange = 'Choose at least one change to commit';
       return ActionDialog(
         title: 'Commit changes',
         actions: [
           PrimaryButton(
             label: 'Commit',
             onPressed: none ? null : () => _commit(),
+            disabledReason: noChange,
           ),
           SecondaryButton(
             label: 'Commit on new branch',
             onPressed: none ? null : () => _commit(onNewBranch: true),
+            disabledReason: noChange,
           ),
         ],
         children: [

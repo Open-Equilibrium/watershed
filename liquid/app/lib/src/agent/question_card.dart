@@ -226,6 +226,9 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                     label: label,
                     shortcut: keys.label(Command.answer),
                     onPressed: ready ? () => decided(_primary) : null,
+                    disabledReason: _last
+                        ? 'Answer every question first'
+                        : 'Answer this question first',
                   ),
                 ],
               ),

@@ -238,6 +238,11 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
     final preview = _preview;
     final page = _page;
     final current = chosen == _versions.firstOrNull;
+    final restoreReason = chosen == null
+        ? 'There is no version to restore'
+        : current
+        ? 'This is the current version'
+        : 'Wait until this version is shown';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -265,6 +270,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                 onPressed: chosen == null || current || chosen != _loaded
                     ? null
                     : () => unawaited(_restore(chosen)),
+                disabledReason: restoreReason,
               ),
             ],
           ),

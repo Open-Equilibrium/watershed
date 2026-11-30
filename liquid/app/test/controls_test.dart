@@ -88,4 +88,39 @@ void main() {
     expect(chosen, isEmpty);
     expectOne(find.byType(Dialog));
   });
+
+  testWidgets('⏎ does nothing while the main action is disabled', (
+    tester,
+  ) async {
+    await openDialog(
+      tester,
+      (dialog) => ActionDialog(
+        title: 'Merge?',
+        actions: [
+          PrimaryButton(
+            label: 'Merge',
+            onPressed: null,
+            disabledReason: 'Mark the change ready first',
+          ),
+        ],
+        children: const [],
+      ),
+    );
+    await press(tester, LogicalKeyboardKey.enter);
+    expectOne(find.byType(Dialog));
+  });
+
+  testWidgets('a disabled action says why in a tooltip', (tester) async {
+    await pumpApp(
+      tester,
+      Center(
+        child: PrimaryButton(
+          label: 'Move',
+          onPressed: null,
+          disabledReason: 'Choose a host first',
+        ),
+      ),
+    );
+    expectOne(find.byTooltip('Choose a host first'));
+  });
 }

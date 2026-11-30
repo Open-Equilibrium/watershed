@@ -206,10 +206,7 @@ class _SplitRow extends StatelessWidget {
       children: [
         Expanded(
           child: onPressed == null
-              ? Tooltip(
-                  message: quick.hint ?? quick.label,
-                  child: Opacity(opacity: 0.45, child: row),
-                )
+              ? DisabledAction(reason: quick.hint ?? quick.label, child: row)
               : row,
         ),
         SizedBox(
@@ -381,6 +378,7 @@ Future<void> _run(
           onPressed: unavailable == null
               ? () => Navigator.of(context).pop(true)
               : null,
+          disabledReason: unavailable,
         ),
         SecondaryButton(
           label: copy.continueLabel,

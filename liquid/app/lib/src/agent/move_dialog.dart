@@ -130,11 +130,14 @@ class MoveDialog extends StatelessWidget {
       final flow = model.flow;
       final check = model.check;
       final target = model.selected?.candidate.name;
+      final reason = model.blockedReason;
       final move = PrimaryButton(
         label: 'Move',
         onPressed: flow == null && model.canMove ? _start : null,
+        disabledReason: flow != null
+            ? 'The move is under way'
+            : reason ?? 'Choose a host to move to first',
       );
-      final reason = model.blockedReason;
       return ActionDialog(
         title: flow == null || target == null
             ? switch (check?.agent) {
@@ -143,12 +146,7 @@ class MoveDialog extends StatelessWidget {
                   'Move “${check?.title ?? 'this session'}” to another host',
               }
             : 'Moving to $target',
-        actions: [
-          if (reason == null || flow != null)
-            move
-          else
-            Tooltip(message: reason, child: move),
-        ],
+        actions: [move],
         children: flow == null
             ? [_Choices(model: model)]
             : [_Progress(flow: flow)],
@@ -686,6 +684,7 @@ class _AddFolderState extends State<_AddFolder> {
               key: const Key('add-folder-submit'),
               label: 'Add folder',
               onPressed: _adding ? null : _add,
+              disabledReason: 'Wait until the folder is added',
             ),
           ],
         ),

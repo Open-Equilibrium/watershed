@@ -243,6 +243,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
               onPressed: setup.trigger == null
                   ? null
                   : () => unawaited(_state.testAutomation(widget.automation)),
+              disabledReason: 'Choose a trigger first',
             ),
             Text(
               automation.on_ ? 'On' : 'Off',
