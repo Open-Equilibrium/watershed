@@ -235,3 +235,48 @@ fn a_source_file_refused_for_its_size_or_kind_still_names_its_path() {
         );
     }
 }
+
+#[test]
+fn a_source_moves_under_a_page_and_after_a_sibling_across_the_bridge() {
+    let (folder, workspace) = open("source-move");
+    let (area, page, ..) = lisbon(&workspace);
+    let files = folder.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("bank.csv"), "Date\n2026-11-01\n").unwrap();
+    std::fs::write(files.join("notes.md"), "# Notes").unwrap();
+    let bank = workspace
+        .add_source(
+            area.clone(),
+            None,
+            files.join("bank.csv").to_str().unwrap().into(),
+        )
+        .unwrap();
+    let notes = workspace
+        .add_source(
+            area.clone(),
+            None,
+            files.join("notes.md").to_str().unwrap().into(),
+        )
+        .unwrap();
+
+    workspace
+        .move_source(notes.clone(), Some(page.clone()), None)
+        .unwrap();
+    workspace
+        .move_source(bank.clone(), Some(page.clone()), Some(notes.clone()))
+        .unwrap();
+    let under: Vec<_> = workspace
+        .sources(area.clone())
+        .unwrap()
+        .into_iter()
+        .filter(|source| source.parent.as_deref() == Some(page.as_str()))
+        .map(|source| source.name)
+        .collect();
+    assert_eq!(under, ["notes.md", "bank.csv"]);
+    assert!(workspace.move_source(bank, None, Some(notes)).is_err());
+    assert!(
+        workspace
+            .move_source("not an id".into(), None, None)
+            .is_err()
+    );
+}

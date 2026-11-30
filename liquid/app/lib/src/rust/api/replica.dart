@@ -55,6 +55,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> locateSource({required String sourceId, required String path});
 
+  Future<void> moveSource({
+    required String sourceId,
+    String? parent,
+    String? after,
+  });
+
   static Future<LiquidWorkspace> open({required String dir}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(dir: dir);
 
