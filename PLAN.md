@@ -71,7 +71,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 - A missing replica file is reported, not opened as a new Workspace, after its mockup (ADR-0249); the core refuses writes past its size caps (ADR-0251), which must also bound a Page's document as a whole: a drawing's caps leave its text and erased ink uncounted, and several Blocks add up.
 - Left from annotating (ADR-0307): Save as… with the notes written into a copy of the PDF, text selection and search in a document and a PDF over 100 MiB (it shows as a file).
-- Left from Connections and formulas (ADR-0315): live values in Sections (`=`); a group's subtotal row and a footer cell's own formula; sorting, filtering and grouping by a formula field; the link-to-row field; "Used by" lists Automations once one can read a Chart.
+- Left from Connections and formulas (ADR-0315): live values in Sections (`=`); a footer cell's own formula; sorting, filtering and grouping by a formula field; the link-to-row field; "Used by" lists Automations once one can read a Chart.
 - Left from Automations (ADR-0317): the step that creates a Page from a template; setting fields of the row an added row gets, and conditions on formula fields; a button in Board and Calendar cards; its PowerBar entry; removing a select option, once the core can, turns off the Automations that use it, as removing a field does.
 - Left from Sources (ADR-0324, ADR-0335): each Source in its own document, with a migration on open, so deleting a removed Source for good, with its path on the device, rebuilds only that document.
 - Left from the PowerBar: searching a Table's cells and a Media Block's name.

@@ -127,11 +127,16 @@ class TableRows extends ChangeNotifier {
           filters: current.filters,
           search: current.search,
           groupUnit: groupUnitOf(current.tab),
+          totals: setup().tab.totals,
         ),
       )).groups;
       final tab = setup().tab;
       await readTotals(current.filters, current.search);
-      lines = _lines = GroupLines(groups, (value) => folds(tab, value));
+      lines = _lines = GroupLines(
+        groups,
+        (value) => folds(tab, value),
+        subtotals: tab.totals.isNotEmpty,
+      );
       _allRows = current.filters.isEmpty && current.search == null
           ? lines.total
           : (await state.read(

@@ -10,9 +10,8 @@ extension _TableBlockData on _TableBlockState {
   );
 
   Future<void> _totalsChanged() async {
-    final setup = _rowsSetup;
     try {
-      await _rows.readTotals(setup.filters, setup.search);
+      await _rows.reread();
     } on Object catch (error) {
       _report(error);
     }

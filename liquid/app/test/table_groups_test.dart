@@ -105,4 +105,33 @@ void main() {
     expect(kit.inTable(find.text('Groceries')), findsOneWidget);
     expect(kit.inTable(find.text('4 rows')), findsOneWidget);
   });
+
+  testWidgets('a grouped Table with totals shows each shown group\'s subtotal '
+      'under its rows, and a folded group none', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    await groupBy(tester, 'category');
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTabTotal,
+        page: kit.page,
+        view: view().id,
+        tab: view().tabs.first.id,
+        field: 'amount',
+        total: BridgeTotal.sum,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.inTable(find.textContaining('Sum 1,046')), findsOneWidget);
+    expect(kit.inTable(find.textContaining('Sum 84.2')), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('group header')).at(2),
+        matching: find.byKey(const Key('fold group')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.inTable(find.textContaining('Sum 1,046')), findsNothing);
+    expect(kit.inTable(find.textContaining('Sum 84.2')), findsOneWidget);
+  });
 }

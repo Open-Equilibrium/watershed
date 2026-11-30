@@ -85,14 +85,25 @@ List<BridgeCell> foldedToggled(BridgeTab tab, BridgeCell value) =>
     : [...tab.folded, value];
 
 class GroupLines {
-  GroupLines(this.groups, bool Function(BridgeCell value) folded) {
+  GroupLines(
+    this.groups,
+    bool Function(BridgeCell value) folded, {
+    this.subtotals = false,
+  }) {
     var row = 0;
     var line = 0;
     for (final (index, group) in groups.indexed) {
       final shut = folded(group.value);
       final count = shut ? 0 : group.count;
-      _segments.add((group: index, line: line, row: row, count: count));
-      line += 1 + count;
+      final subtotal = subtotals && count > 0;
+      _segments.add((
+        group: index,
+        line: line,
+        row: row,
+        count: count,
+        subtotal: subtotal,
+      ));
+      line += 1 + count + (subtotal ? 1 : 0);
       row += count;
       _total += group.count;
     }
@@ -101,21 +112,28 @@ class GroupLines {
   }
 
   final List<BridgeGroup> groups;
-  final _segments = <({int group, int line, int row, int count})>[];
+  final bool subtotals;
+  final _segments =
+      <({int group, int line, int row, int count, bool subtotal})>[];
   late final int lineCount;
   late final int rowCount;
   int _total = 0;
 
   int get total => _total;
 
-  ({int? group, int? row}) at(int line) {
+  ({int? group, int? row, int? subtotal}) at(int line) {
     for (final segment in _segments.reversed) {
       if (line < segment.line) continue;
-      return line == segment.line
-          ? (group: segment.group, row: null)
-          : (group: null, row: segment.row + line - segment.line - 1);
+      final offset = line - segment.line - 1;
+      if (line == segment.line) {
+        return (group: segment.group, row: null, subtotal: null);
+      }
+      if (segment.subtotal && offset == segment.count) {
+        return (group: null, row: null, subtotal: segment.group);
+      }
+      return (group: null, row: segment.row + offset, subtotal: null);
     }
-    return (group: null, row: null);
+    return (group: null, row: null, subtotal: null);
   }
 
   int lineOf(int row) {

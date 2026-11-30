@@ -85,6 +85,57 @@ extension _TableBlockGrid on _TableBlockState {
     ),
   );
 
+  Widget _subtotal(BridgeField field, BridgeGroup group, NumberFormat numbers) {
+    final set = _tab.totals
+        .where((total) => total.field == field.id)
+        .firstOrNull;
+    if (set == null) return const SizedBox.shrink();
+    final value = group.totals
+        .where((total) => total.field == field.id)
+        .firstOrNull;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: _totalText(field, set.total, value, numbers),
+    );
+  }
+
+  Widget _totalText(
+    BridgeField field,
+    BridgeTotal total,
+    BridgeComputed? value,
+    NumberFormat numbers,
+  ) => Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(
+          text: '${totalName(total)} ',
+          style: TextStyle(
+            fontSize: WsMetrics.fsSmall,
+            color: context.ws.textFaint,
+          ),
+        ),
+        TextSpan(
+          text: switch (value) {
+            null => '',
+            BridgeComputed(kind: BridgeValueKind.number) => fieldNumberText(
+              field.format,
+              numbers,
+              value.number,
+            ),
+            _ => value.value,
+          },
+          style: TextStyle(
+            fontSize: WsMetrics.fsCompact,
+            color: context.ws.text,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  );
+
   Widget _totalCell(BridgeField field, NumberFormat numbers) {
     final ws = context.ws;
     final set = _tab.totals
@@ -123,32 +174,7 @@ extension _TableBlockGrid on _TableBlockState {
                     overflow: TextOverflow.ellipsis,
                   ),
                 )
-              : Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: '${totalName(set.total)} ', style: faint),
-                      TextSpan(
-                        text: switch (value) {
-                          null => '',
-                          BridgeComputed(kind: BridgeValueKind.number) =>
-                            fieldNumberText(
-                              field.format,
-                              numbers,
-                              value.number,
-                            ),
-                          _ => value.value,
-                        },
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.text,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              : _totalText(field, set.total, value, numbers),
         ),
       ),
     );
@@ -451,6 +477,32 @@ extension _TableBlockGrid on _TableBlockState {
                 itemExtent: WsMetrics.rowTable,
                 itemBuilder: (context, shownLine) {
                   final at = lines?.at(shownLine);
+                  if (at?.subtotal case final index? when grouped != null) {
+                    final group = lines!.groups[index];
+                    return ListenableBuilder(
+                      listenable: _sideways,
+                      builder: (context, _) => Padding(
+                        padding: EdgeInsets.only(
+                          left: _sideways.hasClients ? _sideways.offset : 0,
+                        ),
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: ws.border),
+                            ),
+                          ),
+                          child: line(
+                            height: WsMetrics.rowTable,
+                            color: ws.subtle,
+                            cell: (index) => index == fields.length
+                                ? const SizedBox.shrink()
+                                : _subtotal(fields[index], group, numbers),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
                   if (at?.group case final index? when grouped != null) {
                     final group = lines!.groups[index];
                     return ListenableBuilder(
