@@ -111,6 +111,7 @@ void main() {
       BridgePasted(
         kind: BridgePastedKind.code,
         paragraph: BridgeParagraph(
+          indent: 0,
           id: '',
           style: BridgeTextStyle.paragraph,
           runs: const [],
@@ -141,6 +142,7 @@ void main() {
       BridgePasted line(String text) => BridgePasted(
         kind: BridgePastedKind.paragraph,
         paragraph: BridgeParagraph(
+          indent: 0,
           id: '',
           style: BridgeTextStyle.paragraph,
           runs: [BridgeRun(text: text, marks: const [])],
@@ -153,6 +155,7 @@ void main() {
         BridgePasted(
           kind: BridgePastedKind.code,
           paragraph: BridgeParagraph(
+            indent: 0,
             id: '',
             style: BridgeTextStyle.paragraph,
             runs: const [],

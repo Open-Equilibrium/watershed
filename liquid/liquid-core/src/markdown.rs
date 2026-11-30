@@ -576,7 +576,9 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
                         "  ".into(),
                     ),
                     TextStyle::Quote => ("> ".into(), "> ".into()),
-                    TextStyle::Paragraph => (String::new(), String::new()),
+                    TextStyle::Paragraph | TextStyle::Toggle { .. } => {
+                        (String::new(), String::new())
+                    }
                 };
                 let text = if matches!(line.style, TextStyle::Heading(_)) {
                     text.replace('\n', " ")

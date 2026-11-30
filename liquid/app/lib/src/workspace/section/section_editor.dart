@@ -30,6 +30,7 @@ const shortcuts = {
   '1. ': BridgeTextStyle.numbered,
   '[] ': BridgeTextStyle.todo,
   '" ': BridgeTextStyle.quote,
+  '> ': BridgeTextStyle.toggle,
 };
 
 const sectionBreak = '---';
@@ -271,7 +272,10 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   void typeText(String text) {
-    if (text == '=' && collapsed && widget.onFormula != null && _startsWord(caret)) {
+    if (text == '=' &&
+        collapsed &&
+        widget.onFormula != null &&
+        _startsWord(caret)) {
       return widget.onFormula!(_outside(caret), _caretRect(caret));
     }
     var at = caret;
@@ -287,8 +291,7 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   bool _startsWord(Pos at) =>
-      at.offset == 0 ||
-      model.paras[at.para].text[at.offset - 1].trim().isEmpty;
+      at.offset == 0 || model.paras[at.para].text[at.offset - 1].trim().isEmpty;
 
   void _shortcut() {
     final c = caret;
@@ -680,9 +683,10 @@ class SectionEditorState extends State<SectionEditor>
           ? model.valueAt((para: caret.para, offset: caret.offset - 1))
           : null;
       if (value != null) {
-        return select(
-          (para: value.para, offset: by > 0 ? value.end : value.start),
-        );
+        return select((
+          para: value.para,
+          offset: by > 0 ? value.end : value.start,
+        ));
       }
     }
     if (!extend && collapsed && _atEndEdge) {
@@ -717,6 +721,32 @@ class SectionEditorState extends State<SectionEditor>
     return view.toModel(paragraph.getPositionForOffset(Offset(x, y)).offset).$1;
   }
 
+  bool indentLines(int by) {
+    final (a, b) = ordered;
+    final lines = [
+      for (var index = a.para; index <= b.para; index++)
+        if (listed(model.paras[index].style)) index,
+    ];
+    for (final index in lines) {
+      model.indentTo(
+        index,
+        (model.paras[index].indent + by).clamp(0, maxIndent),
+      );
+    }
+    return lines.isNotEmpty;
+  }
+
+  void toggleFold(int index) {
+    final folded = model.paras[index].style == BridgeTextStyle.folded;
+    model.restyle(
+      index,
+      folded ? BridgeTextStyle.toggle : BridgeTextStyle.folded,
+    );
+    if (model.folded()[caret.para]) {
+      select((para: index, offset: model.paras[index].text.length));
+    }
+  }
+
   void moveLine(int by, {bool extend = false}) {
     final view = views[caret.para];
     final paragraph = view?.renderParagraph;
@@ -734,7 +764,11 @@ class SectionEditorState extends State<SectionEditor>
       );
       target = (para: caret.para, offset: offset.$1);
     } else {
-      final index = caret.para + by;
+      final hidden = model.folded();
+      var index = caret.para + by;
+      while (index >= 0 && index < hidden.length && hidden[index]) {
+        index += by;
+      }
       if (index < 0 || index >= model.paras.length) {
         if (!extend) widget.onLeave?.call(by, _goalX);
         return;
@@ -804,6 +838,8 @@ class SectionEditorState extends State<SectionEditor>
         deleteForward();
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         enter(soft: shift);
+      case LogicalKeyboardKey.tab:
+        if (!indentLines(shift ? -1 : 1)) return KeyEventResult.ignored;
       default:
         return KeyEventResult.ignored;
     }
@@ -906,7 +942,6 @@ class SectionEditorState extends State<SectionEditor>
       paragraph.localToGlobal(rect.bottomRight),
     );
   }
-
 
   void drag(PointerMoveEvent event) {
     final at = hit(event.position);
@@ -1111,20 +1146,26 @@ class SectionEditorState extends State<SectionEditor>
     child: _editor(),
   );
 
-  Widget _editor() => Focus(
-    focusNode: focus,
-    onKeyEvent: _onKey,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < model.paras.length; index++)
-          ParagraphView(
-            key: ObjectKey(model.paras[index]),
-            index: index,
-            para: model.paras[index],
-            editor: this,
-          ),
-      ],
-    ),
-  );
+  Widget _editor() {
+    final hidden = model.folded();
+    return Focus(
+      focusNode: focus,
+      onKeyEvent: _onKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < model.paras.length; index++)
+            if (hidden[index])
+              SizedBox.shrink(key: ObjectKey(model.paras[index]))
+            else
+              ParagraphView(
+                key: ObjectKey(model.paras[index]),
+                index: index,
+                para: model.paras[index],
+                editor: this,
+              ),
+        ],
+      ),
+    );
+  }
 }

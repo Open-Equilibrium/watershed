@@ -29,6 +29,7 @@ extension FakeSections on FakeWorkspace {
         BridgeParagraph(
           id: '$block/$index',
           style: paraStyles[block]![index],
+          indent: 0,
           runs: runs,
         ),
       );
@@ -115,6 +116,7 @@ extension FakeSections on FakeWorkspace {
               text: '',
               style: edit.style,
               marks: edit.marks,
+              level: 0,
             ),
           );
         }
@@ -132,6 +134,7 @@ extension FakeSections on FakeWorkspace {
               text: '',
               style: edit.style,
               marks: edit.marks,
+              level: 0,
             ),
           );
         }
@@ -142,6 +145,8 @@ extension FakeSections on FakeWorkspace {
         texts[block] = text.replaceRange(at, at, marker);
         _shiftMarks(block, at, 0, 1);
         styles.insert(index, edit.style);
+      case BridgeSectionEditKind.indent:
+        break;
       case BridgeSectionEditKind.style:
         if (text[edit.at] != marker) throw 'out of range';
         styles[_paragraphAt(block, edit.at)] = edit.style;
@@ -163,6 +168,7 @@ extension FakeSections on FakeWorkspace {
             text: '',
             style: edit.style,
             marks: [BridgeMark(kind: BridgeMarkKind.value, formula: edit.text)],
+            level: 0,
           ),
         );
     }

@@ -26,6 +26,7 @@ pub enum TextStyle {
     Numbered,
     Todo { done: bool },
     Quote,
+    Toggle { open: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

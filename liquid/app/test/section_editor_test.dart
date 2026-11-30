@@ -14,9 +14,11 @@ BridgeParagraph paragraph(
   String text, {
   BridgeTextStyle style = BridgeTextStyle.paragraph,
   List<BridgeMark> marks = const [],
+  int indent = 0,
 }) => BridgeParagraph(
   id: text,
   style: style,
+  indent: indent,
   runs: [BridgeRun(text: text, marks: marks)],
 );
 
@@ -403,8 +405,95 @@ void main() {
     expect(section.model.paras[0].marksAt(0), isEmpty);
   });
 
+  group('toggles and indentation in a Section', () {
+    testWidgets(
+      'Tab indents a list item up to six levels, ⇧Tab outdents it, and no tab is typed',
+      (tester) async {
+        final section = Section([
+          paragraph('Plan', style: BridgeTextStyle.bullet),
+        ]);
+        final editor = await section.pump(tester);
+        editor.select((para: 0, offset: 2));
+        for (var i = 0; i < 7; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        }
+        expect(section.model.paras[0].indent, 6, reason: 'six levels at most');
+        expect(section.sent.last.kind, BridgeSectionEditKind.indent);
+        expect(section.sent.last.level, 6);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        expect(section.model.paras[0].indent, 5);
+        expect(section.texts, ['Plan']);
+      },
+    );
+
+    testWidgets('Tab in a plain Paragraph is left to move the focus', (
+      tester,
+    ) async {
+      final section = Section([paragraph('Plan')]);
+      final editor = await section.pump(tester);
+      editor.select((para: 0, offset: 2));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      expect(section.model.paras[0].indent, 0);
+      expect(section.sent, isEmpty);
+    });
+
+    testWidgets(
+      '> and a space make a toggle Paragraph, a formatting style and no Block',
+      (tester) async {
+        final section = Section([paragraph('')]);
+        final editor = await section.pump(tester);
+        type(editor, '>');
+        type(editor, ' ');
+        expect(section.model.paras[0].style, BridgeTextStyle.toggle);
+        expect(section.texts, ['']);
+      },
+    );
+
+    testWidgets(
+      'a folded toggle hides the Paragraphs indented under it, and ↓ skips them',
+      (tester) async {
+        final section = Section([
+          paragraph('Days', style: BridgeTextStyle.folded),
+          paragraph('Monday', indent: 1),
+          paragraph('Tuesday', indent: 2),
+          paragraph('Trip'),
+        ]);
+        final editor = await section.pump(tester);
+        expect(find.byType(ParagraphView), findsNWidgets(2));
+        editor.select((para: 0, offset: 4));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        expect(editor.caret.para, 3);
+      },
+    );
+
+    testWidgets(
+      'a click on a toggle’s chevron folds it and a second click opens it',
+      (tester) async {
+        final section = Section([
+          paragraph('Days', style: BridgeTextStyle.toggle),
+          paragraph('Monday', indent: 1),
+        ]);
+        await section.pump(tester);
+        expect(find.text('▾'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('toggle')));
+        await tester.pump();
+        expect(section.model.paras[0].style, BridgeTextStyle.folded);
+        expect(find.byType(ParagraphView), findsOneWidget);
+        expect(find.text('▸'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('toggle')));
+        await tester.pump();
+        expect(section.model.paras[0].style, BridgeTextStyle.toggle);
+        expect(find.byType(ParagraphView), findsNWidgets(2));
+      },
+    );
+  });
+
   group('a formula value in a Section', () {
     BridgeParagraph withValue({String after = ''}) => BridgeParagraph(
+      indent: 0,
       id: 'budget',
       style: BridgeTextStyle.paragraph,
       runs: [
@@ -443,6 +532,33 @@ void main() {
       expect(at, [(para: 0, offset: 6)]);
       expect(section.texts, ['Spent ']);
       expect(section.sent, isEmpty);
+    });
+
+    testWidgets('= after a letter is typed as text and opens no formula', (
+      tester,
+    ) async {
+      final section = Section([paragraph('Spent')]);
+      final at = <Pos>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: Scaffold(
+            body: SectionEditor(
+              model: section.model,
+              onFormula: (caret, _) => at.add(caret),
+            ),
+          ),
+        ),
+      );
+      final focused = tester.state<SectionEditorState>(
+        find.byType(SectionEditor),
+      );
+      focused.select((para: 0, offset: 5));
+      focused.focus.requestFocus();
+      await tester.pump();
+      type(focused, '=');
+      expect(at, isEmpty);
+      expect(section.texts, ['Spent=']);
     });
 
     testWidgets('= after a letter is typed as text and opens no formula', (

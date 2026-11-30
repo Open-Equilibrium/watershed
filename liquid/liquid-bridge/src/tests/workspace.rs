@@ -175,6 +175,7 @@ pub(super) fn typed(page: &str, block: &str, at: i64, text: &str) -> BridgeMutat
             text: text.into(),
             style: BridgeTextStyle::Paragraph,
             marks: Vec::new(),
+            level: 0,
         }],
         ..mutation(BridgeMutationKind::EditSection)
     }
@@ -856,6 +857,7 @@ fn sections_edit_break_and_join_through_the_bridge() {
         text: String::new(),
         style,
         marks,
+        level: 0,
     };
     let bold = BridgeMark {
         kind: BridgeMarkKind::Bold,

@@ -7,6 +7,8 @@ use crate::model::{self, STYLE, TEXT};
 use crate::{Error, ParagraphId, TextStyle};
 
 const ID: &str = "id";
+const INDENT: &str = "indent";
+pub(crate) const MAX_INDENT: u8 = 6;
 const MARKS: [&str; 5] = ["bold", "italic", "strike", "code", "link"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +99,10 @@ pub enum SectionEdit {
         at: usize,
         formula: String,
     },
+    Indent {
+        at: usize,
+        level: u8,
+    },
 }
 
 impl SectionEdit {
@@ -115,6 +121,7 @@ pub struct Run {
 pub struct Paragraph {
     pub id: ParagraphId,
     pub style: TextStyle,
+    pub indent: u8,
     pub runs: Vec<Run>,
 }
 
@@ -171,6 +178,30 @@ fn scalar(map: &hydrate::Map, key: &str) -> Option<String> {
     }
 }
 
+fn level(map: &hydrate::Map) -> u8 {
+    match map.get(INDENT) {
+        Some(hydrate::Value::Scalar(ScalarValue::Uint(level))) => u8::try_from(*level).unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn indent_of(doc: &AutoCommit, marker: &ObjId) -> Result<u64, Error> {
+    Ok(match doc.get(marker, INDENT)? {
+        Some((Value::Scalar(value), _)) => match value.as_ref() {
+            ScalarValue::Uint(level) => *level,
+            _ => 0,
+        },
+        _ => 0,
+    })
+}
+
+fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
+    match (0..=at).rev().find_map(|unit| marker(doc, text, unit)) {
+        Some(found) => indent_of(doc, &found),
+        None => Ok(0),
+    }
+}
+
 pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph>, Error> {
     let mut paragraphs: Vec<Paragraph> = Vec::new();
     for span in doc.spans(text)? {
@@ -180,6 +211,7 @@ pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph
                     .and_then(|id| ParagraphId::parse(&id))
                     .unwrap_or_else(|| ParagraphId::stored("")),
                 style: model::style(scalar(&map, STYLE).as_deref()),
+                indent: level(&map),
                 runs: Vec::new(),
             }),
             Span::Text { text, marks } => {
@@ -285,8 +317,20 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             if !inside(doc, text, *at) {
                 return Err(Error::OutOfRange);
             }
+            let level = indent_at(doc, text, *at)?;
             let above = marker(doc, text, at - 1).is_some();
-            start(doc, text, if above { at - 1 } else { *at }, *style)?;
+            let pos = if above { at - 1 } else { *at };
+            start(doc, text, pos, *style)?;
+            if let Some(made) = marker(doc, text, pos) {
+                doc.put(&made, INDENT, level)?;
+            }
+        }
+        SectionEdit::Indent { at, level } => {
+            if *level > MAX_INDENT {
+                return Err(Error::OutOfRange);
+            }
+            let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
+            doc.put(&found, INDENT, u64::from(*level))?;
         }
         SectionEdit::Style { at, style } => {
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
@@ -430,6 +474,7 @@ pub(crate) fn drop_first(doc: &mut AutoCommit, text: &ObjId) -> Result<(), Error
                 doc.put(&first, key, value.into_owned())?;
             }
         }
+        doc.put(&first, INDENT, indent_of(doc, &next)?)?;
         doc.splice_text(text, 1, units(end)?, "")?;
     } else {
         doc.splice_text(text, 1, units(end - 1)?, "")?;
@@ -494,6 +539,7 @@ fn write_spans(
                             doc.put(&made, key, value)?;
                         }
                     }
+                    doc.put(&made, INDENT, u64::from(level(&map)))?;
                 }
                 index += 1;
             }

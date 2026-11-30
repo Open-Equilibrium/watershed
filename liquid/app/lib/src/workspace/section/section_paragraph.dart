@@ -468,6 +468,22 @@ class ParagraphViewState extends State<ParagraphView> {
             Expanded(child: text),
           ],
         ),
+        BridgeTextStyle.toggle || BridgeTextStyle.folded => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            marker(
+              GestureDetector(
+                onTap: () => widget.editor.toggleFold(widget.index),
+                child: Text(
+                  para.style == BridgeTextStyle.folded ? '▸' : '▾',
+                  key: const Key('toggle'),
+                  style: TextStyle(fontSize: size, color: ws.text),
+                ),
+              ),
+            ),
+            Expanded(child: text),
+          ],
+        ),
         BridgeTextStyle.quote => Container(
           padding: const EdgeInsets.only(left: 14),
           decoration: BoxDecoration(
@@ -478,7 +494,11 @@ class ParagraphViewState extends State<ParagraphView> {
         _ => text,
       };
       return Padding(
-        padding: EdgeInsets.only(top: top, bottom: WsMetrics.space1),
+        padding: EdgeInsets.only(
+          top: top,
+          bottom: WsMetrics.space1,
+          left: 24.0 * para.indent,
+        ),
         child: text,
       );
     },

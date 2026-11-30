@@ -887,3 +887,104 @@ fn a_section_holds_at_most_200_values_and_refuses_the_201st() {
         .count();
     assert_eq!(values, 200);
 }
+
+#[test]
+fn a_paragraph_indents_up_to_six_levels_and_enter_keeps_its_level() {
+    let (mut workspace, _, trip) = private_page("Lisbon");
+    let (plan, _) = section(&mut workspace, &trip, None, "Plan the trip");
+    let indent = |at, level| SectionEdit::Indent { at, level };
+    apply(&mut workspace, edit(&trip, &plan, vec![indent(0, 6)])).unwrap();
+    assert_eq!(read(&mut workspace, &trip, &plan)[0].indent, 6);
+    assert_eq!(
+        apply(&mut workspace, edit(&trip, &plan, vec![indent(0, 7)])).unwrap_err(),
+        Error::OutOfRange
+    );
+    apply(
+        &mut workspace,
+        edit(
+            &trip,
+            &plan,
+            vec![SectionEdit::Split {
+                at: 5,
+                style: TextStyle::Bullet,
+            }],
+        ),
+    )
+    .unwrap();
+    let levels: Vec<u8> = read(&mut workspace, &trip, &plan)
+        .iter()
+        .map(|paragraph| paragraph.indent)
+        .collect();
+    assert_eq!(levels, [6, 6]);
+}
+
+#[test]
+fn a_toggle_is_a_paragraph_style_that_folds_and_is_not_a_block() {
+    let (mut workspace, _, trip) = private_page("Lisbon");
+    let (plan, _) = section(&mut workspace, &trip, None, "Days");
+    let style = |style| SectionEdit::Style { at: 0, style };
+    apply(
+        &mut workspace,
+        edit(&trip, &plan, vec![style(TextStyle::Toggle { open: true })]),
+    )
+    .unwrap();
+    assert_eq!(
+        read(&mut workspace, &trip, &plan)[0].style,
+        TextStyle::Toggle { open: true }
+    );
+    apply(
+        &mut workspace,
+        edit(&trip, &plan, vec![style(TextStyle::Toggle { open: false })]),
+    )
+    .unwrap();
+    assert_eq!(
+        read(&mut workspace, &trip, &plan)[0].style,
+        TextStyle::Toggle { open: false }
+    );
+    assert_eq!(views(&mut workspace, &trip).len(), 1);
+}
+
+#[test]
+fn a_copied_section_keeps_its_levels_and_folds() {
+    let (mut workspace, _, trip) = private_page("Lisbon");
+    let (plan, _) = section(&mut workspace, &trip, None, "Plan");
+    apply(
+        &mut workspace,
+        edit(
+            &trip,
+            &plan,
+            vec![
+                SectionEdit::Indent { at: 0, level: 2 },
+                SectionEdit::Style {
+                    at: 0,
+                    style: TextStyle::Toggle { open: false },
+                },
+            ],
+        ),
+    )
+    .unwrap();
+    let Some(Created::Page(copy)) = apply(
+        &mut workspace,
+        Mutation::DuplicatePage {
+            page: trip.clone(),
+            template: false,
+        },
+    )
+    .unwrap()
+    .created
+    else {
+        panic!("a Page")
+    };
+    let copied = workspace
+        .views(&copy, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.kind == BlockKind::Section)
+        .unwrap()
+        .block;
+    let shown = read(&mut workspace, &copy, &copied);
+    assert_eq!(
+        (shown[0].indent, shown[0].style),
+        (2, TextStyle::Toggle { open: false })
+    );
+}

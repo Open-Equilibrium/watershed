@@ -371,6 +371,7 @@ class _PowerBarState extends State<PowerBar> {
                     text: '',
                     style: style,
                     marks: const [],
+                    level: 0,
                   ),
                 ],
               ),

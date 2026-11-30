@@ -56,6 +56,7 @@ pub enum BridgeSectionEditKind {
     Unmark,
     Clear,
     Value,
+    Indent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +67,7 @@ pub struct BridgeSectionEdit {
     pub text: String,
     pub style: BridgeTextStyle,
     pub marks: Vec<BridgeMark>,
+    pub level: u8,
 }
 
 impl BridgeSectionEdit {
@@ -114,6 +116,10 @@ impl BridgeSectionEdit {
                 at,
                 formula: self.text.clone(),
             },
+            BridgeSectionEditKind::Indent => SectionEdit::Indent {
+                at,
+                level: self.level,
+            },
         })
     }
 }
@@ -128,6 +134,7 @@ pub struct BridgeRun {
 pub struct BridgeParagraph {
     pub id: String,
     pub style: BridgeTextStyle,
+    pub indent: u8,
     pub runs: Vec<BridgeRun>,
 }
 
@@ -136,6 +143,7 @@ impl BridgeParagraph {
         Self {
             id: paragraph.id.to_string(),
             style: BridgeTextStyle::of(paragraph.style),
+            indent: paragraph.indent,
             runs: paragraph
                 .runs
                 .iter()

@@ -79,6 +79,7 @@ pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
     let empty = |style| BridgeParagraph {
         id: String::new(),
         style,
+        indent: 0,
         runs: Vec::new(),
     };
     pasted(&text, ours)
@@ -89,6 +90,7 @@ pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
                 paragraph: BridgeParagraph {
                     id: String::new(),
                     style: BridgeTextStyle::of(line.style),
+                    indent: 0,
                     runs: line
                         .runs
                         .iter()

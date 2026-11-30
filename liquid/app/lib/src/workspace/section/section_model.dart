@@ -22,6 +22,14 @@ BridgeTextStyle continued(BridgeTextStyle style) => switch (style) {
   _ => BridgeTextStyle.paragraph,
 };
 
+const maxIndent = 6;
+
+bool listed(BridgeTextStyle style) =>
+    style == BridgeTextStyle.bullet ||
+    style == BridgeTextStyle.numbered ||
+    style == BridgeTextStyle.todo ||
+    style == BridgeTextStyle.done;
+
 class Para {
   Para(this.id, this.style, this.text, this.marks);
 
@@ -29,6 +37,7 @@ class Para {
   BridgeTextStyle style;
   String text;
   List<Span> marks;
+  int indent = 0;
   final version = ValueNotifier(0);
 
   void changed() => version.value++;
@@ -52,7 +61,7 @@ class Para {
       );
       at = end;
     }
-    return BridgeParagraph(id: id, style: style, runs: runs);
+    return BridgeParagraph(id: id, style: style, indent: indent, runs: runs);
   }
 
   void cut(BridgeMarkKind kind, int from, int to) {
@@ -76,6 +85,7 @@ BridgeSectionEdit edit(
   String text = '',
   BridgeTextStyle style = BridgeTextStyle.paragraph,
   List<BridgeMark> marks = const [],
+  int level = 0,
 }) => BridgeSectionEdit(
   kind: kind,
   at: at,
@@ -83,6 +93,7 @@ BridgeSectionEdit edit(
   text: text,
   style: style,
   marks: marks,
+  level: level,
 );
 
 class SectionModel extends ChangeNotifier {
@@ -138,7 +149,8 @@ class SectionModel extends ChangeNotifier {
         }
       }
     }
-    return Para(paragraph.id, paragraph.style, text.toString(), marks);
+    return Para(paragraph.id, paragraph.style, text.toString(), marks)
+      ..indent = paragraph.indent;
   }
 
   bool same(List<BridgeParagraph> paragraphs) {
@@ -256,7 +268,10 @@ class SectionModel extends ChangeNotifier {
           style: BridgeTextStyle.paragraph,
         ),
       ]);
-      paras.insert(at.para, Para('', BridgeTextStyle.paragraph, '', []));
+      paras.insert(
+        at.para,
+        Para('', BridgeTextStyle.paragraph, '', [])..indent = para.indent,
+      );
       notifyListeners();
       return (para: at.para + 1, offset: 0);
     }
@@ -271,7 +286,7 @@ class SectionModel extends ChangeNotifier {
                 (span.start < at.offset ? at.offset : span.start) - at.offset,
             end: span.end - at.offset,
           ),
-    ]);
+    ])..indent = para.indent;
     para.text = para.text.substring(0, at.offset);
     para.marks = [
       for (final span in para.marks)
@@ -297,6 +312,29 @@ class SectionModel extends ChangeNotifier {
       paras = [Para('', BridgeTextStyle.paragraph, '', [])];
     }
     notifyListeners();
+  }
+
+  void indentTo(int index, int level) {
+    final para = paras[index];
+    if (para.indent == level) return;
+    para.indent = level;
+    send([edit(BridgeSectionEditKind.indent, at: marker(index), level: level)]);
+    para.changed();
+    notifyListeners();
+  }
+
+  List<bool> folded() {
+    final hidden = List.filled(paras.length, false);
+    int? fold;
+    for (var index = 0; index < paras.length; index++) {
+      final para = paras[index];
+      if (fold != null && para.indent <= fold) fold = null;
+      hidden[index] = fold != null;
+      if (fold == null && para.style == BridgeTextStyle.folded) {
+        fold = para.indent;
+      }
+    }
+    return hidden;
   }
 
   void restyle(int index, BridgeTextStyle style) {

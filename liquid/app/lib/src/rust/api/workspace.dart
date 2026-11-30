@@ -795,6 +795,8 @@ enum BridgeTextStyle {
   todo,
   done,
   quote,
+  toggle,
+  folded,
 }
 
 class BridgeTile {

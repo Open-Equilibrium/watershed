@@ -37,16 +37,19 @@ enum BridgeMarkKind { bold, italic, strike, code, link, value }
 class BridgeParagraph {
   final String id;
   final BridgeTextStyle style;
+  final int indent;
   final List<BridgeRun> runs;
 
   const BridgeParagraph({
     required this.id,
     required this.style,
+    required this.indent,
     required this.runs,
   });
 
   @override
-  int get hashCode => id.hashCode ^ style.hashCode ^ runs.hashCode;
+  int get hashCode =>
+      id.hashCode ^ style.hashCode ^ indent.hashCode ^ runs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -55,6 +58,7 @@ class BridgeParagraph {
           runtimeType == other.runtimeType &&
           id == other.id &&
           style == other.style &&
+          indent == other.indent &&
           runs == other.runs;
 }
 
@@ -83,6 +87,7 @@ class BridgeSectionEdit {
   final String text;
   final BridgeTextStyle style;
   final List<BridgeMark> marks;
+  final int level;
 
   const BridgeSectionEdit({
     required this.kind,
@@ -91,6 +96,7 @@ class BridgeSectionEdit {
     required this.text,
     required this.style,
     required this.marks,
+    required this.level,
   });
 
   @override
@@ -100,7 +106,8 @@ class BridgeSectionEdit {
       end.hashCode ^
       text.hashCode ^
       style.hashCode ^
-      marks.hashCode;
+      marks.hashCode ^
+      level.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -112,7 +119,8 @@ class BridgeSectionEdit {
           end == other.end &&
           text == other.text &&
           style == other.style &&
-          marks == other.marks;
+          marks == other.marks &&
+          level == other.level;
 }
 
 enum BridgeSectionEditKind {
@@ -124,4 +132,5 @@ enum BridgeSectionEditKind {
   unmark,
   clear,
   value,
+  indent,
 }

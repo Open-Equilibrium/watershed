@@ -8891,12 +8891,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeParagraph dco_decode_bridge_paragraph(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return BridgeParagraph(
       id: dco_decode_String(arr[0]),
       style: dco_decode_bridge_text_style(arr[1]),
-      runs: dco_decode_list_bridge_run(arr[2]),
+      indent: dco_decode_u_8(arr[2]),
+      runs: dco_decode_list_bridge_run(arr[3]),
     );
   }
 
@@ -9262,8 +9263,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSectionEdit dco_decode_bridge_section_edit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeSectionEdit(
       kind: dco_decode_bridge_section_edit_kind(arr[0]),
       at: dco_decode_i_64(arr[1]),
@@ -9271,6 +9272,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       text: dco_decode_String(arr[3]),
       style: dco_decode_bridge_text_style(arr[4]),
       marks: dco_decode_list_bridge_mark(arr[5]),
+      level: dco_decode_u_8(arr[6]),
     );
   }
 
@@ -12992,8 +12994,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
     var var_style = sse_decode_bridge_text_style(deserializer);
+    var var_indent = sse_decode_u_8(deserializer);
     var var_runs = sse_decode_list_bridge_run(deserializer);
-    return BridgeParagraph(id: var_id, style: var_style, runs: var_runs);
+    return BridgeParagraph(
+      id: var_id,
+      style: var_style,
+      indent: var_indent,
+      runs: var_runs,
+    );
   }
 
   @protected
@@ -13409,6 +13417,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_text = sse_decode_String(deserializer);
     var var_style = sse_decode_bridge_text_style(deserializer);
     var var_marks = sse_decode_list_bridge_mark(deserializer);
+    var var_level = sse_decode_u_8(deserializer);
     return BridgeSectionEdit(
       kind: var_kind,
       at: var_at,
@@ -13416,6 +13425,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       text: var_text,
       style: var_style,
       marks: var_marks,
+      level: var_level,
     );
   }
 
@@ -17702,6 +17712,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_bridge_text_style(self.style, serializer);
+    sse_encode_u_8(self.indent, serializer);
     sse_encode_list_bridge_run(self.runs, serializer);
   }
 
@@ -18024,6 +18035,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.text, serializer);
     sse_encode_bridge_text_style(self.style, serializer);
     sse_encode_list_bridge_mark(self.marks, serializer);
+    sse_encode_u_8(self.level, serializer);
   }
 
   @protected

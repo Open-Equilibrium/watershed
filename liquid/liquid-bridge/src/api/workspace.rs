@@ -116,6 +116,8 @@ pub enum BridgeTextStyle {
     Todo,
     Done,
     Quote,
+    Toggle,
+    Folded,
 }
 
 impl BridgeTextStyle {
@@ -130,6 +132,8 @@ impl BridgeTextStyle {
             Self::Todo => TextStyle::Todo { done: false },
             Self::Done => TextStyle::Todo { done: true },
             Self::Quote => TextStyle::Quote,
+            Self::Toggle => TextStyle::Toggle { open: true },
+            Self::Folded => TextStyle::Toggle { open: false },
         }
     }
 
@@ -143,6 +147,8 @@ impl BridgeTextStyle {
             TextStyle::Todo { done: false } => Self::Todo,
             TextStyle::Todo { done: true } => Self::Done,
             TextStyle::Quote => Self::Quote,
+            TextStyle::Toggle { open: true } => Self::Toggle,
+            TextStyle::Toggle { open: false } => Self::Folded,
             TextStyle::Paragraph => Self::Paragraph,
         }
     }

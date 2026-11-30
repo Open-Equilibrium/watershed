@@ -400,6 +400,8 @@ pub(crate) fn style_name(style: TextStyle) -> Result<String, Error> {
         TextStyle::Todo { done: false } => "todo".into(),
         TextStyle::Todo { done: true } => "done".into(),
         TextStyle::Quote => "quote".into(),
+        TextStyle::Toggle { open: true } => "toggle".into(),
+        TextStyle::Toggle { open: false } => "folded".into(),
     })
 }
 
@@ -413,6 +415,8 @@ pub(crate) fn style(name: Option<&str>) -> TextStyle {
         Some("todo") => TextStyle::Todo { done: false },
         Some("done") => TextStyle::Todo { done: true },
         Some("quote") => TextStyle::Quote,
+        Some("toggle") => TextStyle::Toggle { open: true },
+        Some("folded") => TextStyle::Toggle { open: false },
         _ => TextStyle::Paragraph,
     }
 }

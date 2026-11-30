@@ -10472,10 +10472,12 @@ impl SseDecode for crate::api::section::BridgeParagraph {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_style = <crate::api::workspace::BridgeTextStyle>::sse_decode(deserializer);
+        let mut var_indent = <u8>::sse_decode(deserializer);
         let mut var_runs = <Vec<crate::api::section::BridgeRun>>::sse_decode(deserializer);
         return crate::api::section::BridgeParagraph {
             id: var_id,
             style: var_style,
+            indent: var_indent,
             runs: var_runs,
         };
     }
@@ -11004,6 +11006,7 @@ impl SseDecode for crate::api::section::BridgeSectionEdit {
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_style = <crate::api::workspace::BridgeTextStyle>::sse_decode(deserializer);
         let mut var_marks = <Vec<crate::api::section::BridgeMark>>::sse_decode(deserializer);
+        let mut var_level = <u8>::sse_decode(deserializer);
         return crate::api::section::BridgeSectionEdit {
             kind: var_kind,
             at: var_at,
@@ -11011,6 +11014,7 @@ impl SseDecode for crate::api::section::BridgeSectionEdit {
             text: var_text,
             style: var_style,
             marks: var_marks,
+            level: var_level,
         };
     }
 }
@@ -11028,6 +11032,7 @@ impl SseDecode for crate::api::section::BridgeSectionEditKind {
             5 => crate::api::section::BridgeSectionEditKind::Unmark,
             6 => crate::api::section::BridgeSectionEditKind::Clear,
             7 => crate::api::section::BridgeSectionEditKind::Value,
+            8 => crate::api::section::BridgeSectionEditKind::Indent,
             _ => unreachable!("Invalid variant for BridgeSectionEditKind: {}", inner),
         };
     }
@@ -11362,6 +11367,8 @@ impl SseDecode for crate::api::workspace::BridgeTextStyle {
             6 => crate::api::workspace::BridgeTextStyle::Todo,
             7 => crate::api::workspace::BridgeTextStyle::Done,
             8 => crate::api::workspace::BridgeTextStyle::Quote,
+            9 => crate::api::workspace::BridgeTextStyle::Toggle,
+            10 => crate::api::workspace::BridgeTextStyle::Folded,
             _ => unreachable!("Invalid variant for BridgeTextStyle: {}", inner),
         };
     }
@@ -17007,6 +17014,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::section::BridgeParagraph {
         [
             self.id.into_into_dart().into_dart(),
             self.style.into_into_dart().into_dart(),
+            self.indent.into_into_dart().into_dart(),
             self.runs.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -17730,6 +17738,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::section::BridgeSectionEdit {
             self.text.into_into_dart().into_dart(),
             self.style.into_into_dart().into_dart(),
             self.marks.into_into_dart().into_dart(),
+            self.level.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -17757,6 +17766,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::section::BridgeSectionEditKin
             Self::Unmark => 5.into_dart(),
             Self::Clear => 6.into_dart(),
             Self::Value => 7.into_dart(),
+            Self::Indent => 8.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -18229,6 +18239,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeTextStyle {
             Self::Todo => 6.into_dart(),
             Self::Done => 7.into_dart(),
             Self::Quote => 8.into_dart(),
+            Self::Toggle => 9.into_dart(),
+            Self::Folded => 10.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -20595,6 +20607,7 @@ impl SseEncode for crate::api::section::BridgeParagraph {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
         <crate::api::workspace::BridgeTextStyle>::sse_encode(self.style, serializer);
+        <u8>::sse_encode(self.indent, serializer);
         <Vec<crate::api::section::BridgeRun>>::sse_encode(self.runs, serializer);
     }
 }
@@ -21011,6 +21024,7 @@ impl SseEncode for crate::api::section::BridgeSectionEdit {
         <String>::sse_encode(self.text, serializer);
         <crate::api::workspace::BridgeTextStyle>::sse_encode(self.style, serializer);
         <Vec<crate::api::section::BridgeMark>>::sse_encode(self.marks, serializer);
+        <u8>::sse_encode(self.level, serializer);
     }
 }
 
@@ -21027,6 +21041,7 @@ impl SseEncode for crate::api::section::BridgeSectionEditKind {
                 crate::api::section::BridgeSectionEditKind::Unmark => 5,
                 crate::api::section::BridgeSectionEditKind::Clear => 6,
                 crate::api::section::BridgeSectionEditKind::Value => 7,
+                crate::api::section::BridgeSectionEditKind::Indent => 8,
                 _ => {
                     unimplemented!("");
                 }
@@ -21295,6 +21310,8 @@ impl SseEncode for crate::api::workspace::BridgeTextStyle {
                 crate::api::workspace::BridgeTextStyle::Todo => 6,
                 crate::api::workspace::BridgeTextStyle::Done => 7,
                 crate::api::workspace::BridgeTextStyle::Quote => 8,
+                crate::api::workspace::BridgeTextStyle::Toggle => 9,
+                crate::api::workspace::BridgeTextStyle::Folded => 10,
                 _ => {
                     unimplemented!("");
                 }

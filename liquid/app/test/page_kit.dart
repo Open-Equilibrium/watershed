@@ -409,6 +409,7 @@ List<BridgePasted> fakeMarkdown(String text) => [
       BridgePasted(
         kind: BridgePastedKind.paragraph,
         paragraph: BridgeParagraph(
+          indent: 0,
           id: '',
           style: line.startsWith('# ')
               ? BridgeTextStyle.heading1
