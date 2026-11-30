@@ -74,8 +74,6 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Left from annotating (ADR-0307): Save as… with the notes written into a copy of the PDF, text selection and search in a document and a PDF over 100 MiB (it shows as a file).
 - Left from Connections and formulas (ADR-0315): live values in Sections (`=`); a group's subtotal row and a footer cell's own formula; sorting, filtering and grouping by a formula field; other Pages' Calculation Blocks as a Chart's data, and other Calculation Blocks' lines among a formula's suggestions; the link-to-row field; removing a deleted Block's Connections in the deletion cascade; "Used by" lists nothing until a formula or Automation can read a Chart.
 - Left from Automations (ADR-0317): the step that creates a Page from a template; setting fields of the row an added row gets, and conditions on formula fields; a button in Board and Calendar cards; its PowerBar entry; removing a select option, once the core can, turns off the Automations that use it, as removing a field does.
-- Liquid simplification after the review gate: give the Table Block and the session state owned sub-states (rows and totals; Diff), so their `part` files stop sharing one large private state.
-- Left from the review gate's Clawpatch run: a Media upload removes the empty line it replaces even when typed into meanwhile.
 - Left from Sources (ADR-0324): Sources in Automations (D-117); deleting a removed Source for good, with its path on the device (D-118).
 - Left from the PowerBar: searching a Table's cells and a Media Block's name.
 - Left from Arrange mode (ADR-0312): changing a Table's fixed height.

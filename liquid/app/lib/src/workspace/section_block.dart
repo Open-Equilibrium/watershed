@@ -366,7 +366,6 @@ class SectionBlockState extends State<SectionBlock> {
   void _insert(int para, Future<void> Function(String? after) add) {
     final at = model.marker(para);
     final last = para == model.paras.length - 1;
-    final lone = model.paras.length == 1;
     model.cut(para);
     final index = widget.index;
     _then((block, view) async {
@@ -386,20 +385,36 @@ class SectionBlockState extends State<SectionBlock> {
         [block],
       );
       await add(after);
-      final left = !last || stays
-          ? null
-          : at > 0
-          ? broken.view
-          : lone && model.paras.length == 1 && model.paras.first.text.isEmpty
-          ? view
-          : null;
-      if (left != null) {
+      if (!last || stays) return;
+      final left = at > 0 ? broken.view : view;
+      final blank = at > 0
+          ? broken.block != null && await _blankSection(broken.block!)
+          : _blankLine;
+      if (blank && left != null) {
         await views.write(
           mutation(BridgeMutationKind.removeView, page: _page, view: left),
           const [],
         );
       }
     });
+  }
+
+  bool get _blankLine => switch (model.paras) {
+    [final only] =>
+      only.style == BridgeTextStyle.paragraph && only.text.isEmpty,
+    _ => false,
+  };
+
+  Future<bool> _blankSection(String block) async {
+    final answer = await _state.read(
+      query(BridgeQueryKind.section, page: _page, block: block),
+    );
+    return switch (answer.section) {
+      [final only] =>
+        only.style == BridgeTextStyle.paragraph &&
+            only.runs.every((run) => run.text.isEmpty),
+      _ => false,
+    };
   }
 
   void _offer() {

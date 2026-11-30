@@ -233,7 +233,10 @@ extension FakeSections on FakeWorkspace {
             block: block,
           ),
         );
-        return _done(view: made);
+        return _done(
+          block: made == null ? null : views[page]![at + 1].block,
+          view: made,
+        );
       case BridgeMutationKind.pasteMarkdown:
         var at = _viewAt(page!, mutation.view!);
         final block = views[page]![at].block;

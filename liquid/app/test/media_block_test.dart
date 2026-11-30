@@ -121,6 +121,56 @@ void main() {
     expect(find.text('3.1 MB · MOV'), findsOneWidget);
   });
 
+  testWidgets('a line typed into while a file uploads keeps its text', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Intro\n'), TextPart('After')]);
+    await place(tester, 0, (para: 1, offset: 0));
+    kit.fake.uploadGate = Completer<void>();
+    picked.add(file('/Users/me/notes.txt', 10));
+    await typeIn(tester, '/');
+    await typeIn(tester, 'media');
+    await key(tester, LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.tap(section(1));
+    await tester.pump();
+    await typeIn(tester, 'Hi');
+    await tester.pump();
+    kit.fake.uploadGate!.complete();
+    await tester.pumpAndSettle();
+    expect(kinds(), [
+      BridgeBlockKind.section,
+      BridgeBlockKind.media,
+      BridgeBlockKind.section,
+      BridgeBlockKind.section,
+    ]);
+    expect(kit.fake.textsOf(kit.page), ['Intro', 'Hi', 'After']);
+  });
+
+  testWidgets(
+    'the empty line a file replaces keeps text typed into it meanwhile',
+    (tester) async {
+      await kit.show(tester, const [TextPart(''), TextPart('After')]);
+      kit.fake.uploadGate = Completer<void>();
+      picked.add(file('/Users/me/notes.txt', 10));
+      await slash(tester, 0, '/media');
+      await key(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.tap(section(0));
+      await tester.pump();
+      await typeIn(tester, 'Hi');
+      await tester.pump();
+      kit.fake.uploadGate!.complete();
+      await tester.pumpAndSettle();
+      expect(kinds(), [
+        BridgeBlockKind.media,
+        BridgeBlockKind.section,
+        BridgeBlockKind.section,
+      ]);
+      expect(kit.fake.textsOf(kit.page), ['Hi', 'After']);
+    },
+  );
+
   testWidgets('a file over 5 GiB is refused before it is read', (tester) async {
     await kit.show(tester, [const TextPart('Intro'), const TextPart('')]);
     picked.add(
