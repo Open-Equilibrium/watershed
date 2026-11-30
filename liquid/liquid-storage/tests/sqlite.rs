@@ -316,6 +316,29 @@ fn a_device_value_is_there_after_a_reopen_and_the_oldest_makes_room() {
 }
 
 #[test]
+fn a_section_whose_words_are_in_different_chunks_is_found_in_the_replica() {
+    let scratch = Scratch::new("chunks");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let filler = "the quiet harbour holds boats and ferries all day long ".repeat(12);
+    apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page,
+            after: None,
+            text: [format!("lisbon {filler}"), format!("{filler}lantern")].join("\n"),
+        },
+    );
+    let found = workspace.search("lisbon lantern", Found::Text, 10).unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(
+        workspace
+            .search("lisbon zebra", Found::Text, 10)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn the_search_index_is_kept_in_the_encrypted_replica() {
     let scratch = Scratch::new("search");
     let (mut workspace, page, block) = lisbon(&scratch.db());

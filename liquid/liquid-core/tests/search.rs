@@ -195,6 +195,26 @@ fn a_long_section_is_named_once_and_its_chunks_do_not_crowd_out_other_sections()
     assert!(lantern[0].text.contains("lantern"));
 }
 
+#[test]
+fn a_section_whose_words_are_in_different_chunks_is_found_once() {
+    let mut home = Home::new();
+    let trip = home.page("Trip");
+    let filler = "the quiet harbour holds boats and ferries all day long ".repeat(12);
+    let (section, _) = home.text(
+        &trip,
+        &[format!("lisbon {filler}"), format!("{filler}lantern")].join("\n"),
+    );
+    assert_eq!(
+        home.ids("lisbon lantern", Found::Text),
+        [section.to_string()],
+        "each word may be in any chunk of the Section"
+    );
+    assert!(home.ids("lisbon zebra", Found::Text).is_empty());
+    let found = home.found("lantern lisbon", Found::Text);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].text.contains("lantern") || found[0].text.contains("lisbon"));
+}
+
 fn name_field(workspace: &mut Workspace, table: &BlockId) -> liquid_core::FieldId {
     workspace.database(table).unwrap().unwrap().fields[0]
         .id

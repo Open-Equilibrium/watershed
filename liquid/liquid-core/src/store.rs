@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::{
     Action, ActionId, AttachmentId, Document, Error, Found, Hit, IndexEntry, IndexWrite, SourceId,
@@ -301,18 +301,41 @@ impl Store for MemoryStore {
     }
 
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
-        let mut named = HashSet::new();
-        Ok(self
-            .search
-            .iter()
-            .filter(|(kind, _, entry)| *kind == found && crate::search::matches(words, &entry.text))
-            .filter(|(_, id, _)| named.insert(crate::search::block_of(id).to_string()))
+        let mut sections: Vec<(String, Vec<&IndexEntry>)> = Vec::new();
+        let mut at = HashMap::new();
+        for (kind, id, entry) in &self.search {
+            if *kind != found {
+                continue;
+            }
+            let block = crate::search::block_of(id);
+            let slot = *at.entry(block.to_string()).or_insert_with(|| {
+                sections.push((block.to_string(), Vec::new()));
+                sections.len() - 1
+            });
+            sections[slot].1.push(entry);
+        }
+        Ok(sections
+            .into_iter()
+            .filter(|(_, chunks)| {
+                words.iter().all(|word| {
+                    chunks.iter().any(|entry| {
+                        crate::search::matches(std::slice::from_ref(word), &entry.text)
+                    })
+                })
+            })
             .take(limit)
-            .map(|(found, id, entry)| Hit {
-                found: *found,
-                id: crate::search::block_of(id).to_string(),
-                page: entry.page.clone(),
-                text: entry.text.clone(),
+            .filter_map(|(id, chunks)| {
+                let entry = chunks.into_iter().find(|entry| {
+                    words
+                        .iter()
+                        .any(|word| crate::search::matches(std::slice::from_ref(word), &entry.text))
+                })?;
+                Some(Hit {
+                    found,
+                    id,
+                    page: entry.page.clone(),
+                    text: entry.text.clone(),
+                })
             })
             .collect())
     }

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -582,30 +583,30 @@ impl Store for Sqlite {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        let query = words
+        let mut matched: HashMap<String, f64> = HashMap::new();
+        for (index, word) in words.iter().enumerate() {
+            let here = sections_with(&self.connection, word, found)?;
+            matched = if index == 0 {
+                here
+            } else {
+                matched
+                    .into_iter()
+                    .filter_map(|(block, rank)| here.get(&block).map(|more| (block, rank + more)))
+                    .collect()
+            };
+            if matched.is_empty() {
+                return Ok(Vec::new());
+            }
+        }
+        let mut ranked: Vec<(String, f64)> = matched.into_iter().collect();
+        ranked.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        let any = words
             .iter()
-            .map(|word| format!("\"{}\"*", word.replace('"', "")))
+            .map(|word| prefix(word))
             .collect::<Vec<_>>()
-            .join(" ");
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let blocks: Vec<String> = {
-            let mut statement = self
-                .connection
-                .prepare_cached(
-                    "SELECT block FROM (SELECT CASE WHEN instr(id, '#') > 0 \
-                       THEN substr(id, 1, instr(id, '#') - 1) ELSE id END AS block, rank \
-                     FROM search WHERE search MATCH ?1 AND found = ?2) \
-                     GROUP BY block ORDER BY MIN(rank) LIMIT ?3",
-                )
-                .map_err(failed)?;
-            statement
-                .query_map(params![query, found.key(), limit], |row| row.get(0))
-                .map_err(failed)?
-                .collect::<Result<_, _>>()
-                .map_err(failed)?
-        };
+            .join(" OR ");
         let mut hits = Vec::new();
-        for id in blocks {
+        for (id, _) in ranked.into_iter().take(limit) {
             let upper = format!("{id}$");
             let shown = self
                 .connection
@@ -617,7 +618,7 @@ impl Store for Sqlite {
                        WHERE found = ?2 AND id >= ?3 AND id < ?4) ORDER BY rank LIMIT 1",
                 )
                 .map_err(failed)?
-                .query_row(params![query, found.key(), id, upper], |row| {
+                .query_row(params![any, found.key(), id, upper], |row| {
                     Ok((row.get::<_, Option<String>>(0)?, row.get::<_, String>(1)?))
                 })
                 .optional()
@@ -633,6 +634,30 @@ impl Store for Sqlite {
         }
         Ok(hits)
     }
+}
+
+fn sections_with(
+    connection: &Connection,
+    word: &str,
+    found: Found,
+) -> Result<HashMap<String, f64>, Error> {
+    connection
+        .prepare_cached(
+            "SELECT block, MIN(rank) FROM (SELECT CASE WHEN instr(id, '#') > 0 \
+               THEN substr(id, 1, instr(id, '#') - 1) ELSE id END AS block, rank \
+             FROM search WHERE search MATCH ?1 AND found = ?2) GROUP BY block",
+        )
+        .map_err(failed)?
+        .query_map(params![prefix(word), found.key()], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
+        })
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+fn prefix(word: &str) -> String {
+    format!("\"{}\"*", word.replace('"', ""))
 }
 
 fn write_index(
