@@ -37,7 +37,7 @@ extension _TableBlockData on _TableBlockState {
     _ => null,
   };
 
-  Future<(int, List<BridgeRow>)> _groupedRows(
+  Future<(int, void, List<BridgeRow>)> _groupedRows(
     BridgeField grouped,
     int start,
     int limit,
@@ -85,7 +85,7 @@ extension _TableBlockData on _TableBlockState {
       follows.addAll(answer.follows);
     }
     if (start == 0) _sourcesFollowed.sync(follows);
-    return (lines.rowCount, rows);
+    return (lines.rowCount, null, rows);
   }
 
   String _rowCount(NumberFormat format, int count, BridgeFilter? filter) {

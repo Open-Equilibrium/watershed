@@ -3,21 +3,25 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/windowed_list.dart';
 
-WindowedList<int> gated(List<Completer<void>> held) =>
-    WindowedList<int>((start, limit) async {
+WindowedList<int, void> gated(List<Completer<void>> held) =>
+    WindowedList<int, void>((start, limit) async {
       final release = Completer<void>();
       held.add(release);
       await release.future;
-      return (1000, [for (var at = start; at < start + limit; at++) at]);
+      return (1000, null, [for (var at = start; at < start + limit; at++) at]);
     }, (error) => fail('$error'));
 
 void main() {
   test('a reread asks again only for the windows last used', () async {
     final asked = <int>[];
-    final windows = WindowedList<int>(
+    final windows = WindowedList<int, void>(
       (start, limit) async {
         asked.add(start);
-        return (100000, [for (var at = start; at < start + limit; at++) at]);
+        return (
+          100000,
+          null,
+          [for (var at = start; at < start + limit; at++) at],
+        );
       },
       (error) => fail('$error'),
       kept: 5,
@@ -86,12 +90,12 @@ void main() {
     () async {
       final held = <Completer<void>>[];
       var total = 10;
-      final windows = WindowedList<int>((start, limit) async {
+      final windows = WindowedList<int, void>((start, limit) async {
         final answer = total;
         final release = Completer<void>();
         held.add(release);
         await release.future;
-        return (answer, [for (var at = 0; at < answer; at++) at]);
+        return (answer, null, [for (var at = 0; at < answer; at++) at]);
       }, (error) => fail('$error'));
       addTearDown(windows.dispose);
       final first = windows.reread();
@@ -115,12 +119,12 @@ void main() {
   test('a window still loading at dispose is not asked for again', () async {
     final held = <Completer<void>>[];
     var asks = 0;
-    final windows = WindowedList<int>((start, limit) async {
+    final windows = WindowedList<int, void>((start, limit) async {
       asks++;
       final release = Completer<void>();
       held.add(release);
       await release.future;
-      return (1000, [for (var at = start; at < start + limit; at++) at]);
+      return (1000, null, [for (var at = start; at < start + limit; at++) at]);
     }, (error) => fail('$error'));
     final pending = windows.load(0);
     windows.dispose();
@@ -131,7 +135,7 @@ void main() {
 
   test('a window whose query fails is asked once, not retried', () async {
     var asks = 0;
-    final windows = WindowedList<int>((start, limit) async {
+    final windows = WindowedList<int, void>((start, limit) async {
       asks++;
       throw StateError('down');
     }, (error) {});

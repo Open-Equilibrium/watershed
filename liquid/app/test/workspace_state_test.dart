@@ -330,5 +330,39 @@ void main() {
         expect(views.indexOf(fake.views[page]![120].id), 120);
       },
     );
+
+    test(
+      'a window read before the Page was arranged leaves it arranged',
+      () async {
+        fake.deferredKinds = {BridgeQueryKind.views};
+        fake.deferred = [];
+        expect(views.at(120), isNull);
+        await pumpEventQueue();
+        final stale = fake.deferred!.removeAt(0);
+        await state.apply(
+          mutation(
+            BridgeMutationKind.setTile,
+            page: page,
+            view: fake.views[page]!.first.id,
+            tile: const BridgeTile(column: 0, span: 5),
+          ),
+        );
+        await pumpEventQueue();
+        fake.deferred!.removeLast().complete();
+        await pumpEventQueue();
+        expect(views.arranged, isTrue);
+        stale.complete();
+        await pumpEventQueue();
+        expect(
+          views.arranged,
+          isTrue,
+          reason: 'a dropped window publishes nothing',
+        );
+        while (fake.deferred!.isNotEmpty) {
+          fake.deferred!.removeLast().complete();
+          await pumpEventQueue();
+        }
+      },
+    );
   });
 }

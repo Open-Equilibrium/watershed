@@ -77,7 +77,7 @@ class TableBlock extends StatefulWidget {
 
 class _TableBlockState extends State<TableBlock> implements CellDrop {
   BridgeDatabase? _database;
-  late final _rows = WindowedList<BridgeRow>(
+  late final _rows = WindowedList<BridgeRow, void>(
     (start, limit) async {
       final sort = widget.fullPage ? _pageSort : _tab.sort;
       final filter = widget.fullPage ? null : _tab.filter;
@@ -108,7 +108,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                 query(BridgeQueryKind.rows, block: _block, limit: 0),
               )).count;
       }
-      return (answer.count, answer.rows);
+      return (answer.count, null, answer.rows);
     },
     _report,
     kept: 5,

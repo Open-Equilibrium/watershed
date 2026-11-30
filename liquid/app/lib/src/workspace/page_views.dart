@@ -33,13 +33,12 @@ class PageViews extends ChangeNotifier {
   final WorkspaceState state;
   final String page;
 
-  late final _views = WindowedList<BridgeView>(
+  late final _views = WindowedList<BridgeView, bool>(
     (start, limit) async {
       final answer = await state.read(
         query(BridgeQueryKind.views, page: page, start: start, limit: limit),
       );
-      arranged = answer.arranged;
-      return (answer.count, answer.views);
+      return (answer.count, answer.arranged, answer.views);
     },
     _report,
     kept: keptViewWindows,
@@ -47,7 +46,7 @@ class PageViews extends ChangeNotifier {
 
   int? get count => _views.count;
 
-  bool arranged = false;
+  bool get arranged => _views.head ?? false;
 
   final arranging = ValueNotifier(false);
 
