@@ -448,7 +448,7 @@ class _AreaState extends State<_Area> {
           inside: inside,
         ),
         onToggle: () => unawaited(_unfold(source.id, inside)),
-        drag: inside.isEmpty ? _SourceDrag(source.id, source.name) : null,
+        drag: inside.isEmpty ? _RowDrag(source.id, source.name) : null,
         onDropped: inside.isEmpty
             ? (dragged) =>
                   _move(dragged, parent: source.parent, after: source.id)
@@ -518,7 +518,7 @@ class _AreaState extends State<_Area> {
     if (added.isNotEmpty) setState(() {});
   }
 
-  void _move(_SourceDrag dragged, {String? parent, String? after}) {
+  void _move(_RowDrag dragged, {String? parent, String? after}) {
     if (parent != null) setState(() => _expanded.add(parent));
     unawaited(
       widget.state.moveSource(dragged.id, parent: parent, after: after),
@@ -746,7 +746,7 @@ class _PageRow extends StatelessWidget {
   final VoidCallback onAddInside;
   final void Function({bool template}) onDuplicate;
   final VoidCallback onAddSourceInside;
-  final ValueChanged<_SourceDrag> onDropped;
+  final ValueChanged<_RowDrag> onDropped;
 
   @override
   Widget build(BuildContext context) {
@@ -872,8 +872,8 @@ class _SourceRow extends StatelessWidget {
   final bool selected;
   final VoidCallback onOpen;
   final VoidCallback onToggle;
-  final _SourceDrag? drag;
-  final ValueChanged<_SourceDrag>? onDropped;
+  final _RowDrag? drag;
+  final ValueChanged<_RowDrag>? onDropped;
 
   @override
   Widget build(BuildContext context) {
@@ -928,7 +928,7 @@ class _SourceRow extends StatelessWidget {
       inside: false,
       accepts: (dragged) => dragged.id != drag.id,
       onDropped: onDropped,
-      child: Draggable<_SourceDrag>(
+      child: Draggable<_RowDrag>(
         data: drag,
         feedback: _DragFeedback(name: name),
         childWhenDragging: Opacity(opacity: 0.4, child: row),
@@ -938,8 +938,8 @@ class _SourceRow extends StatelessWidget {
   }
 }
 
-class _SourceDrag {
-  const _SourceDrag(this.id, this.name);
+class _RowDrag {
+  const _RowDrag(this.id, this.name);
 
   final String id;
   final String name;
@@ -954,14 +954,14 @@ class _DropTarget extends StatelessWidget {
   });
 
   final bool inside;
-  final bool Function(_SourceDrag) accepts;
-  final ValueChanged<_SourceDrag> onDropped;
+  final bool Function(_RowDrag) accepts;
+  final ValueChanged<_RowDrag> onDropped;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return DragTarget<_SourceDrag>(
+    return DragTarget<_RowDrag>(
       onWillAcceptWithDetails: (details) => accepts(details.data),
       onAcceptWithDetails: (details) => onDropped(details.data),
       builder: (context, candidates, _) => Stack(
