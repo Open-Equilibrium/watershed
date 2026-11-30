@@ -157,6 +157,10 @@ class _MoreMenuState extends State<MoreMenu> {
     if (mounted && _menu.isShowing) setState(_menu.hide);
   }
 
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     void run(VoidCallback onTap) {
@@ -187,6 +191,8 @@ class _MoreMenuState extends State<MoreMenu> {
         tooltip: 'More actions',
         width: 220,
         entries: (_) => entries,
+        onOpen: _changed,
+        onClose: _changed,
       ),
     );
   }

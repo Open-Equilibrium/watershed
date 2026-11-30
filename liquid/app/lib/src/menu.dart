@@ -441,6 +441,8 @@ class MenuButton<T> extends StatefulWidget {
     this.end = false,
     this.listenable,
     this.controller,
+    this.onOpen,
+    this.onClose,
   });
 
   final Widget? child;
@@ -454,6 +456,8 @@ class MenuButton<T> extends StatefulWidget {
   final bool end;
   final Listenable? listenable;
   final OverlayPortalController? controller;
+  final VoidCallback? onOpen;
+  final VoidCallback? onClose;
 
   @override
   State<MenuButton<T>> createState() => MenuButtonState<T>();
@@ -477,12 +481,14 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
         ? FocusManager.instance.primaryFocus
         : _trigger;
     _menu.show();
+    widget.onOpen?.call();
   }
 
   void hide() {
     _menu.hide();
     final focus = _returnTo;
     if (focus != null && focus.context != null) focus.requestFocus();
+    widget.onClose?.call();
   }
 
   void _choose(T value) {

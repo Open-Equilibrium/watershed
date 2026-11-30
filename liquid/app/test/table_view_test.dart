@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,6 +85,45 @@ void main() {
     await openPanel(tester);
     return gate;
   }
+
+  testWidgets(
+    'a Table’s ··· hides once its menu closes with the pointer away',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      final viewActions = find.byKey(const Key('view actions'));
+      final more = find.descendant(
+        of: viewActions,
+        matching: find.byTooltip('More actions'),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(kit.inTable(find.text('Expenses'))));
+      await tester.pumpAndSettle();
+      await mouse.moveTo(tester.getCenter(more));
+      await tester.pumpAndSettle();
+      await mouse.down(tester.getCenter(more));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      await mouse.moveTo(const Offset(1300, 850));
+      await tester.pumpAndSettle();
+      expect(find.text('Duplicate'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Duplicate'), findsNothing);
+      expect(
+        tester
+            .widget<Opacity>(
+              find
+                  .descendant(of: viewActions, matching: find.byType(Opacity))
+                  .first,
+            )
+            .opacity,
+        0,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 
   testWidgets('a Table shows its name, fields and rows', (tester) async {
     await kit.show(tester, [const TextPart('October'), TablePart(expenses)]);

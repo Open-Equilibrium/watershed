@@ -31,6 +31,10 @@ class BlockBar extends StatefulWidget {
 }
 
 class _BlockBarState extends State<BlockBar> {
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final more = widget.more;
@@ -59,6 +63,8 @@ class _BlockBarState extends State<BlockBar> {
             tooltip: 'More actions',
             width: 170,
             entries: (_) => rows,
+            onOpen: _changed,
+            onClose: _changed,
           ),
         ],
       ),
