@@ -185,6 +185,7 @@ class _FilesPickerState extends State<FilesPicker> {
         widget.files.length: const MenuDivider(),
       },
     },
+    onEscape: widget.onClose,
   );
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
@@ -193,8 +194,6 @@ class _FilesPickerState extends State<FilesPicker> {
       case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete
           when _chosen < widget.files.length:
         if (event is! KeyRepeatEvent) widget.onRemove(_chosen);
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
       case LogicalKeyboardKey.tab:
         widget.onTab(HardwareKeyboard.instance.isShiftPressed);
       default:

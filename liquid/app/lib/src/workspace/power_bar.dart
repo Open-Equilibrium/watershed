@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
@@ -412,18 +411,12 @@ class _PowerBarState extends State<PowerBar> {
         onChoose: (index) => setState(() => _chosen = index),
         onTake: (index) => unawaited(_run(items[index])),
         before: before,
+        field: _text,
+        onEscape: widget.onClose,
       );
 
-  KeyEventResult _key(FocusNode _, KeyEvent event, List<_Item> items) {
-    if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      widget.onClose();
-      return KeyEventResult.handled;
-    }
-    return _choices(items).key(event);
-  }
+  KeyEventResult _key(FocusNode _, KeyEvent event, List<_Item> items) =>
+      _choices(items).key(event);
 
   @override
   Widget build(BuildContext context) {

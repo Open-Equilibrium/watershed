@@ -108,20 +108,16 @@ class _SelectPickerState extends State<SelectPicker> {
     onChoose: _choose,
     onTake: _take,
     before: const {0: MenuHeading('Choose an option or create one')},
+    field: _text,
+    onEscape: widget.onClose,
   );
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.tab) return _keys.key(event);
     if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
       return KeyEventResult.ignored;
     }
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
-      case LogicalKeyboardKey.tab:
-        widget.onTab(HardwareKeyboard.instance.isShiftPressed);
-      default:
-        return _keys.key(event);
-    }
+    widget.onTab(HardwareKeyboard.instance.isShiftPressed);
     return KeyEventResult.handled;
   }
 
