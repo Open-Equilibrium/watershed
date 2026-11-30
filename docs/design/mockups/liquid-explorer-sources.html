@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><title>Liquid: Sources in the Explorer</title>
+<link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="mockup.css"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+.frame{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.nav{position:relative}
+.nav .drop{position:absolute;inset:0;border:1.5px solid var(--ws-accent);border-radius:6px;pointer-events:none}
+.nav .line{position:absolute;left:8px;right:8px;height:2px;background:var(--ws-accent);border-radius:2px}
+.menu{width:220px;background:var(--ws-surface);border:1px solid var(--ws-border);border-radius:var(--ws-radius-md);box-shadow:var(--ws-shadow);padding:4px;font-size:var(--ws-fs-side);line-height:var(--ws-lh-side)}
+.menu div{height:var(--ws-row-menu);display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:var(--ws-radius-sm)}
+.menu div.on{background:var(--ws-hover)}
+.menu hr{border:0;border-top:1px solid var(--ws-border);margin:4px 0}
+.menu small{margin-left:auto;color:var(--ws-text-faint);font-size:var(--ws-fs-caption)}
+</style>
+</head><body class="theme-light chrome">
+<div class="page">
+  <section>
+    <h1>Liquid Explorer: Sources under Pages</h1>
+    <p class="sub">Proposed slice for the M3a leftovers in <a href="../../../PLAN.md#m3a--local-workspace-foundation">PLAN.md</a>: a Source moves by drag, and a Source can be added under a Page. Not approved yet; the implementation waits for the maintainer's decision (AGENTS.md, GUI design). Sources stay read-only (ADR-0235), and a move changes only where the Source sits in the tree, never its file.</p>
+  </section>
+
+  <section>
+    <h3 class="sec">A · Add a Source inside a Page</h3>
+    <p class="sub">The Page row's ··· menu gets the entry that the area's + menu already offers, next to "Add a Page inside" in the row's ＋. The Source opens after the Pages beside it, as an area's Sources do.</p>
+    <div class="frame">
+      <div class="side" style="width:260px">
+        <div class="nav" style="--d:0"><span class="tw">⌄</span><span class="ico">🧳</span><span>Trip to Lisbon</span><span class="r">···</span></div>
+        <div class="nav" style="--d:1"><span class="tw"></span><span class="ico">🗺️</span><span>Packing list</span></div>
+        <div class="nav" style="--d:1"><span class="tw"></span><span class="ico">📄</span><span>flights.csv</span></div>
+      </div>
+      <div class="menu">
+        <div class="on">Add a Page inside<small>＋</small></div>
+        <div>Add a Source inside…</div>
+        <hr>
+        <div>Rename…</div>
+        <div>Delete</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sec">B · Drag a Source in the tree</h3>
+    <p class="sub">Dragging a Source row shows where it lands. A frame around a Page nests the Source as the Page's last Source; a line between two rows places it after the row it touches, in that row's Page. A Page never moves.</p>
+    <div class="frame">
+      <div class="side" style="width:260px">
+        <div class="nav" style="--d:0"><span class="tw">⌄</span><span class="ico">🧳</span><span>Trip to Lisbon</span><span class="drop"></span></div>
+        <div class="nav" style="--d:1"><span class="tw"></span><span class="ico">🗺️</span><span>Packing list</span></div>
+        <div class="nav" style="--d:0"><span class="ico">📄</span><span>bank-export.csv</span></div>
+        <div class="nav" style="--d:0"><span class="tw">›</span><span class="ico">🗂️</span><span>docs</span></div>
+        <div class="nav" style="--d:0"><span class="ico">📄</span><span>notes.md</span><span class="line" style="top:-1px"></span></div>
+      </div>
+      <div class="cap" style="max-width:360px">Drop on “Trip to Lisbon”: nested after its last Source. Drop on the line above “notes.md”: placed after “bank-export.csv”. Dropping onto itself does nothing; a Source never leaves its area.</div>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sec">Defaults and open choices</h3>
+    <ol class="qs">
+      <li>Default: as Notion's sidebar, a drop on a Page row nests the Source, and a drop on a Source row places it after that row.</li>
+      <li>Open: whether a drop on a Page row should nest last (as shown) or first.</li>
+      <li>Open: whether the area heading accepts a drop to move a Source to the top of the area.</li>
+      <li>Open: whether the menu entry reads “Add a Source inside…” or uses the area menu's “Add Source…”.</li>
+    </ol>
+  </section>
+</div>
+</body></html>

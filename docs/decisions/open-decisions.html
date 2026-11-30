@@ -172,6 +172,47 @@
         <p><strong>Acceptance criterion:</strong> an ADR records the choice for each of questions 1–6, made against a snapshot reread within a month of the decision.</p>
       </details>
 
+      <details id="d-117" class="decision">
+        <summary><h3>D-117 - What An Automation May Read From A Source</h3></summary>
+        <p><strong>Status:</strong> Open; blocks the M3a leftover "Sources in Automations".</p>
+        <p><strong>Why:</strong> Automations start on a Table's row or field and write Tables. A CSV or TSV Source has no rows an event starts from, and a condition matches only the triggering row. Formulas already read Source columns (ADR-0324).</p>
+        <p><strong>Question:</strong> May an Automation read a Source, and if so, which value does a step show or test?</p>
+        <ul>
+          <li><strong>A: A notification shows a formula over a Source column,</strong> such as the sum of Amount. Pro: reuses M3a formulas and stays read-only. Con: a notification gains a formula text form that needs evaluating on each run.</li>
+          <li><strong>B: A condition matches the triggering row against a Source column.</strong> Pro: covers "if the category is listed in the budget file". Con: needs a match rule, and a choice between the first and all matches.</li>
+          <li><strong>C: Not in M3a.</strong> Sources stay in formulas and Charts. Pro: nothing new to specify or test. Con: the leftover closes by decision, not by code.</li>
+        </ul>
+        <p><strong>Recommendation:</strong> C for M3a; A next, since it adds a text form, not a trigger.</p>
+        <p><strong>Acceptance criterion:</strong> the chosen form has a V-Spec entry, a core check that refuses a Source a step cannot read, and a test that a run reads the file as it is at run time.</p>
+      </details>
+
+      <details id="d-118" class="decision">
+        <summary><h3>D-118 - Deleting A Source For Good</h3></summary>
+        <p><strong>Status:</strong> Open; blocks the M3a leftover "deleting a removed Source for good".</p>
+        <p><strong>Why:</strong> Deleting for good rebuilds the document that holds the content and drops its history (ADR-0323). A Source's entry lives in its Area's document, which also holds every Page's title, order and nesting. Rebuilding it would mark each Area-level History entry as purged, not only the Source's.</p>
+        <p><strong>Question:</strong> How should a removed Source's content leave the replica and History without purging the Area's other history?</p>
+        <ul>
+          <li><strong>A: Rebuild the Area's document anyway.</strong> Pro: the smallest change, through the existing purge path. Con: History loses the Area's Page renames and moves, which ADR-0323 does not promise to purge.</li>
+          <li><strong>B: Give each Source its own document,</strong> as Pages and Tables have. Pro: deleting for good stays per object, and a Source gets its own history. Con: a document change for Sources and a migration of existing Workspaces.</li>
+          <li><strong>C: Remove only the path on this device and the History mentions.</strong> Pro: no rebuild. Con: the content stays in the Area's history, so this is not deletion for good.</li>
+        </ul>
+        <p><strong>Recommendation:</strong> B.</p>
+        <p><strong>Acceptance criterion:</strong> after deleting for good, a test finds neither the Source's name nor its path in the replica or History, and the Area's other History entries can still be reverted.</p>
+      </details>
+
+      <details id="d-119" class="decision">
+        <summary><h3>D-119 - Moving And Nesting Sources In The Explorer</h3></summary>
+        <p><strong>Status:</strong> Open; the mockup <a href="../design/mockups/liquid-explorer-sources.html">liquid-explorer-sources.html</a> waits for approval.</p>
+        <p><strong>Why:</strong> Sources sit at the top of their Area today, and no Page moves by drag in the Explorer. Core support for moving a Source exists; the Explorer change is a GUI change, which needs an approved mockup first (AGENTS.md).</p>
+        <p><strong>Question:</strong> Approve the mockup, and decide its open points: whether a drop on a Page nests the Source first or last, whether the Area heading takes a drop, and the menu's wording.</p>
+        <ul>
+          <li><strong>A: Approve as shown.</strong> Drag as in Notion's sidebar, and "Add a Source inside…" in the Page's ··· menu. Pro: matches the M3a leftover. Con: a drag gesture to specify, test and make keyboard-accessible.</li>
+          <li><strong>B: Approve nesting and the menu entry, but not drag.</strong> The Source's ··· menu gets "Move to…" with a list of Pages. Pro: no gesture; keyboard-friendly. Con: the leftover's "drag" wording changes.</li>
+        </ul>
+        <p><strong>Recommendation:</strong> A, with B as the fallback if the drag gesture is too costly to make accessible.</p>
+        <p><strong>Acceptance criterion:</strong> the approved choice is built with a widget test for nesting and for placing after a row, and the mockup is deleted in the PR that ships it.</p>
+      </details>
+
     </div>
   </section>
 
