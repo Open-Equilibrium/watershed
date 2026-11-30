@@ -426,7 +426,9 @@ class CellSelection extends ChangeNotifier {
     if (at >= 0 && unread) return;
     if (editing && !commit(stay: false)) {
       report(
-        '${error ?? 'The edit'} It was not kept, as its row or field is gone.',
+        error == null
+            ? 'The edit was not kept, as its row or field is gone.'
+            : '$error It was not kept, as its row or field is gone.',
       );
     }
     clear();
