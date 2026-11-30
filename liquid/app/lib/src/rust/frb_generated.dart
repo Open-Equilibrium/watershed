@@ -9322,8 +9322,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       field: dco_decode_opt_String(arr[1]),
       value: dco_decode_opt_box_autoadd_bridge_cell(arr[2]),
       table: dco_decode_opt_String(arr[3]),
-      cells: dco_decode_list_bridge_field_cell(arr[4]),
+      cells: dco_decode_list_bridge_step_cell(arr[4]),
       message: dco_decode_opt_String(arr[5]),
+    );
+  }
+
+  @protected
+  BridgeStepCell dco_decode_bridge_step_cell(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeStepCell(
+      field: dco_decode_String(arr[0]),
+      value: dco_decode_opt_box_autoadd_bridge_cell(arr[1]),
+      from: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -10060,6 +10073,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeStep> dco_decode_list_bridge_step(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_step).toList();
+  }
+
+  @protected
+  List<BridgeStepCell> dco_decode_list_bridge_step_cell(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_step_cell).toList();
   }
 
   @protected
@@ -13438,7 +13457,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_field = sse_decode_opt_String(deserializer);
     var var_value = sse_decode_opt_box_autoadd_bridge_cell(deserializer);
     var var_table = sse_decode_opt_String(deserializer);
-    var var_cells = sse_decode_list_bridge_field_cell(deserializer);
+    var var_cells = sse_decode_list_bridge_step_cell(deserializer);
     var var_message = sse_decode_opt_String(deserializer);
     return BridgeStep(
       kind: var_kind,
@@ -13448,6 +13467,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       cells: var_cells,
       message: var_message,
     );
+  }
+
+  @protected
+  BridgeStepCell sse_decode_bridge_step_cell(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field = sse_decode_String(deserializer);
+    var var_value = sse_decode_opt_box_autoadd_bridge_cell(deserializer);
+    var var_from = sse_decode_opt_String(deserializer);
+    return BridgeStepCell(field: var_field, value: var_value, from: var_from);
   }
 
   @protected
@@ -14651,6 +14679,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeStep>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_step(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeStepCell> sse_decode_list_bridge_step_cell(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeStepCell>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_step_cell(deserializer));
     }
     return ans_;
   }
@@ -17985,8 +18027,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.field, serializer);
     sse_encode_opt_box_autoadd_bridge_cell(self.value, serializer);
     sse_encode_opt_String(self.table, serializer);
-    sse_encode_list_bridge_field_cell(self.cells, serializer);
+    sse_encode_list_bridge_step_cell(self.cells, serializer);
     sse_encode_opt_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_step_cell(
+    BridgeStepCell self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.field, serializer);
+    sse_encode_opt_box_autoadd_bridge_cell(self.value, serializer);
+    sse_encode_opt_String(self.from, serializer);
   }
 
   @protected
@@ -19021,6 +19074,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_step(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_step_cell(
+    List<BridgeStepCell> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_step_cell(item, serializer);
     }
   }
 

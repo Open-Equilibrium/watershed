@@ -240,6 +240,97 @@ extension _SentenceEditing on _AutomationEditorState {
     );
   }
 
+  Widget _cellLine(
+    int index,
+    List<BridgeStepCell> cells,
+    int at,
+    BridgeStepCell cell,
+    BridgeDatabase? target,
+    void Function(List<BridgeStepCell>) setCells,
+  ) {
+    List<BridgeStepCell> replaced(BridgeStepCell next) => [
+      for (final (k, kept) in cells.indexed) k == at ? next : kept,
+    ];
+    final field = target?.fields
+        .where((known) => known.id == cell.field)
+        .firstOrNull;
+    final from = _fieldOf(cell.from);
+    return _Line(
+      keyword: at == 0 ? 'with' : 'and',
+      onRemove: () => setCells([
+        for (final (k, kept) in cells.indexed)
+          if (k != at) kept,
+      ]),
+      removeKey: 'remove cell $index $at',
+      children: [
+        Token(
+          name: 'cell field $index $at',
+          label: field?.name ?? 'a removed field',
+          reference: true,
+          danger: field == null,
+          choices: [
+            for (final known in target?.fields ?? const <BridgeField>[])
+              if (_copyable(known.kind))
+                (
+                  known.name,
+                  known.id == cell.field,
+                  () => setCells(
+                    replaced(
+                      BridgeStepCell(
+                        field: known.id,
+                        value: _firstValue(known) ?? _empty,
+                      ),
+                    ),
+                  ),
+                ),
+          ],
+        ),
+        const Text('set to'),
+        Token(
+          name: 'cell source $index $at',
+          label: cell.from == null ? 'a value' : from?.name ?? 'a removed field',
+          reference: cell.from != null,
+          danger: cell.from != null && from == null,
+          choices: [
+            if (field != null) ...[
+              (
+                'a value',
+                cell.from == null,
+                () => setCells(
+                  replaced(
+                    BridgeStepCell(
+                      field: cell.field,
+                      value: _firstValue(field) ?? _empty,
+                    ),
+                  ),
+                ),
+              ),
+              for (final known in _fields(
+                (known) => known.kind == field.kind && _copyable(known.kind),
+              ))
+                (
+                  known.name,
+                  known.id == cell.from,
+                  () => setCells(
+                    replaced(BridgeStepCell(field: cell.field, from: known.id)),
+                  ),
+                ),
+            ],
+          ],
+        ),
+        if (cell.from == null && field != null)
+          _value(
+            'cell value $index $at',
+            field,
+            cell.value,
+            (value) => setCells(
+              replaced(BridgeStepCell(field: cell.field, value: value)),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _step(int index, BridgeStep step) {
     final keyword = index == 0 ? 'Then' : 'and';
     void remove() => _write(
@@ -302,33 +393,70 @@ extension _SentenceEditing on _AutomationEditorState {
         );
       case BridgeStepKind.addRow:
         final table = step.table;
-        return _Line(
-          keyword: keyword,
-          onRemove: remove,
-          removeKey: removeKey,
+        final target = table == null ? null : _databases[table];
+        void setCells(List<BridgeStepCell> cells) => _setStep(
+          index,
+          BridgeStep(kind: BridgeStepKind.addRow, table: table, cells: cells),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('add a row to'),
-            Token(
-              name: 'row table $index',
-              label: table == null ? 'a Table' : tableName(_state, table),
-              reference: true,
-              danger:
-                  table != null &&
-                  !_state.tables.value.any((known) => known.id == table),
-              choices: [
-                for (final known in _state.tables.value)
-                  (
-                    known.name.isEmpty ? untitled : known.name,
-                    known.id == table,
-                    () => _setStep(
-                      index,
-                      BridgeStep(
-                        kind: BridgeStepKind.addRow,
-                        table: known.id,
-                        cells: const [],
+            _Line(
+              keyword: keyword,
+              onRemove: remove,
+              removeKey: removeKey,
+              children: [
+                const Text('add a row to'),
+                Token(
+                  name: 'row table $index',
+                  label: table == null ? 'a Table' : tableName(_state, table),
+                  reference: true,
+                  danger:
+                      table != null &&
+                      !_state.tables.value.any((known) => known.id == table),
+                  choices: [
+                    for (final known in _state.tables.value)
+                      (
+                        known.name.isEmpty ? untitled : known.name,
+                        known.id == table,
+                        () => _setStep(
+                          index,
+                          BridgeStep(
+                            kind: BridgeStepKind.addRow,
+                            table: known.id,
+                            cells: const [],
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                  ],
+                ),
+              ],
+            ),
+            for (final (at, cell) in step.cells.indexed)
+              _cellLine(index, step.cells, at, cell, target, setCells),
+            _Line(
+              keyword: step.cells.isEmpty ? 'with' : 'and',
+              children: [
+                Token(
+                  name: 'add cell $index',
+                  label: 'cell',
+                  add: true,
+                  choices: [
+                    for (final known in target?.fields ?? const <BridgeField>[])
+                      if (_copyable(known.kind))
+                        (
+                          known.name,
+                          false,
+                          () => setCells([
+                            ...step.cells,
+                            BridgeStepCell(
+                              field: known.id,
+                              value: _firstValue(known) ?? _empty,
+                            ),
+                          ]),
+                        ),
+                  ],
+                ),
               ],
             ),
           ],

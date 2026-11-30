@@ -102,6 +102,9 @@ bool _needsValue(BridgeMatch match) => switch (match) {
 
 bool _conditionable(BridgeField field) => field.kind != BridgeFieldKind.button;
 
+bool _copyable(BridgeFieldKind kind) =>
+    kind != BridgeFieldKind.select && _settable.contains(kind);
+
 BridgeField? _comparable(BridgeField? field) =>
     field == null || field.kind != BridgeFieldKind.formula
     ? field

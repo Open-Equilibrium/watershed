@@ -854,6 +854,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeStep dco_decode_bridge_step(dynamic raw);
 
   @protected
+  BridgeStepCell dco_decode_bridge_step_cell(dynamic raw);
+
+  @protected
   BridgeStepKind dco_decode_bridge_step_kind(dynamic raw);
 
   @protected
@@ -1131,6 +1134,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeStep> dco_decode_list_bridge_step(dynamic raw);
+
+  @protected
+  List<BridgeStepCell> dco_decode_list_bridge_step_cell(dynamic raw);
 
   @protected
   List<BridgeTab> dco_decode_list_bridge_tab(dynamic raw);
@@ -2270,6 +2276,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeStep sse_decode_bridge_step(SseDeserializer deserializer);
 
   @protected
+  BridgeStepCell sse_decode_bridge_step_cell(SseDeserializer deserializer);
+
+  @protected
   BridgeStepKind sse_decode_bridge_step_kind(SseDeserializer deserializer);
 
   @protected
@@ -2635,6 +2644,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeStep> sse_decode_list_bridge_step(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeStepCell> sse_decode_list_bridge_step_cell(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeTab> sse_decode_list_bridge_tab(SseDeserializer deserializer);
@@ -4142,6 +4156,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_step(BridgeStep self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_step_cell(
+    BridgeStepCell self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_step_kind(
     BridgeStepKind self,
     SseSerializer serializer,
@@ -4642,6 +4662,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_step(
     List<BridgeStep> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_step_cell(
+    List<BridgeStepCell> self,
     SseSerializer serializer,
   );
 

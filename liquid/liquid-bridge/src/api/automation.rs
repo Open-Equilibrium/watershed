@@ -1,8 +1,9 @@
 use liquid_core::{
-    Attention, Automation, AutomationSetup, BlockId, FieldId, LastRun, Ran, Step, Trigger,
+    Attention, Automation, AutomationSetup, BlockId, CellInput, FieldId, LastRun, Ran, Step,
+    Trigger,
 };
 
-use super::database::{BridgeCell, BridgeFieldCell, BridgeFilter, filter};
+use super::database::{BridgeCell, BridgeFilter, filter};
 use super::workspace::{id, message};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,12 +28,19 @@ pub enum BridgeStepKind {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct BridgeStepCell {
+    pub field: String,
+    pub value: Option<BridgeCell>,
+    pub from: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeStep {
     pub kind: BridgeStepKind,
     pub field: Option<String>,
     pub value: Option<BridgeCell>,
     pub table: Option<String>,
-    pub cells: Vec<BridgeFieldCell>,
+    pub cells: Vec<BridgeStepCell>,
     pub message: Option<String>,
 }
 
@@ -135,9 +143,16 @@ impl BridgeStep {
                 table: Some(table.to_string()),
                 cells: cells
                     .iter()
-                    .map(|(field, value)| BridgeFieldCell {
+                    .map(|(field, input)| BridgeStepCell {
                         field: field.to_string(),
-                        value: BridgeCell::of(value),
+                        value: match input {
+                            CellInput::Value(value) => Some(BridgeCell::of(value)),
+                            CellInput::Trigger(_) => None,
+                        },
+                        from: match input {
+                            CellInput::Value(_) => None,
+                            CellInput::Trigger(from) => Some(from.to_string()),
+                        },
                     })
                     .collect(),
                 ..empty
@@ -161,10 +176,15 @@ impl BridgeStep {
                     .cells
                     .iter()
                     .map(|cell| {
-                        Ok((
-                            id(&Some(cell.field.clone()), FieldId::parse, "field")?,
-                            cell.value.to_core()?,
-                        ))
+                        let field = id(&Some(cell.field.clone()), FieldId::parse, "field")?;
+                        let input = match (&cell.from, &cell.value) {
+                            (Some(from), _) => {
+                                CellInput::Trigger(id(&Some(from.clone()), FieldId::parse, "from")?)
+                            }
+                            (None, Some(value)) => CellInput::Value(value.to_core()?),
+                            (None, None) => return Err("value is missing".to_string()),
+                        };
+                        Ok((field, input))
                     })
                     .collect::<Result<_, String>>()?,
             },

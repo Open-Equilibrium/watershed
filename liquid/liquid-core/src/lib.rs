@@ -40,8 +40,8 @@ mod workspace_write;
 
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{
-    Attention, Automation, AutomationSetup, LastRun, MAX_AUTOMATION_TEXT, MAX_AUTOMATIONS,
-    MAX_CONDITIONS, MAX_STEPS, Ran, Step, Trigger,
+    Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,
+    MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STEPS, Ran, Step, Trigger,
 };
 pub use calculation::{
     Calculation, Line, LineSetup, LineStyle, MAX_DEPTH, MAX_LABEL, MAX_LINES, Used,

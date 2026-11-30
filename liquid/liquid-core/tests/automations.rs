@@ -4,9 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, Applied, Attention, AutomationId, AutomationSetup, BlockId, Cell, Changed, Created,
-    Error, FieldId, FieldKind, Filter, MAX_AUTOMATION_TEXT, MAX_CONDITIONS, Match, Mutation,
-    Operation, OptionId, Origin, PersonId, Place, Request, RowId, Step, Trigger,
+    Actor, Applied, Attention, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Changed,
+    Created, Error, FieldId, FieldKind, Filter, MAX_AUTOMATION_TEXT, MAX_CONDITIONS, Match,
+    Mutation, Operation, OptionId, Origin, PersonId, Place, Request, RowId, Step, Trigger,
 };
 
 fn setup(name: &str, trigger: Trigger, steps: Vec<Step>) -> AutomationSetup {
@@ -238,7 +238,10 @@ fn a_new_row_runs_the_automations_of_its_table_and_a_step_adds_rows_elsewhere() 
         Trigger::RowAdded(budget.expenses.clone()),
         vec![Step::AddRow {
             table: budget.months.clone(),
-            cells: vec![(budget.month_name.clone(), Cell::Text("New expense".into()))],
+            cells: vec![(
+                budget.month_name.clone(),
+                CellInput::Value(Cell::Text("New expense".into())),
+            )],
         }],
     );
     let note = budget.create(note).unwrap();
@@ -789,4 +792,97 @@ fn a_condition_compares_a_formula_field_by_the_value_it_shows() {
     let ran = budget.set(&rent, &amount, Cell::Number(60.0)).ran;
     assert_eq!(ran.len(), 1);
     assert_eq!(ran[0].notices, ["Rent doubles to 120"]);
+}
+
+#[test]
+fn an_added_row_takes_values_or_the_triggering_rows_fields() {
+    let mut budget = Budget::new();
+    let (expenses, months) = (budget.expenses.clone(), budget.months.clone());
+    let (item, amount, category) = (
+        budget.item.clone(),
+        budget.amount.clone(),
+        budget.category.clone(),
+    );
+    let month_name = budget.month_name.clone();
+    let spent = field(&mut budget.workspace, &months, "Spent", FieldKind::Number);
+    let log = |cells: Vec<(FieldId, CellInput)>| {
+        setup(
+            "Log expense",
+            Trigger::FieldChanged(expenses.clone(), amount.clone()),
+            vec![Step::AddRow {
+                table: months.clone(),
+                cells,
+            }],
+        )
+    };
+    assert_eq!(
+        budget
+            .create(log(vec![(
+                month_name.clone(),
+                CellInput::Trigger(category.clone())
+            )]))
+            .unwrap_err(),
+        Error::WrongKind
+    );
+    assert_eq!(
+        budget
+            .create(log(vec![(
+                month_name.clone(),
+                CellInput::Trigger(amount.clone())
+            )]))
+            .unwrap_err(),
+        Error::WrongKind
+    );
+    budget
+        .create(log(vec![
+            (month_name.clone(), CellInput::Trigger(item.clone())),
+            (spent.clone(), CellInput::Trigger(amount.clone())),
+        ]))
+        .unwrap();
+
+    let rent = budget.expense();
+    budget.set(&rent, &item, Cell::Text("Rent".into()));
+    assert_eq!(budget.set(&rent, &amount, Cell::Number(950.0)).ran.len(), 1);
+    let added = budget.workspace.rows(&months, &all()).unwrap().rows;
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].cell(&month_name), Some(&Cell::Text("Rent".into())));
+    assert_eq!(added[0].cell(&spent), Some(&Cell::Number(950.0)));
+}
+
+#[test]
+fn removing_the_field_an_added_row_copies_from_turns_the_automation_off() {
+    let mut budget = Budget::new();
+    let (expenses, months) = (budget.expenses.clone(), budget.months.clone());
+    let (item, month_name) = (budget.item.clone(), budget.month_name.clone());
+    let copy = setup(
+        "Copy name",
+        Trigger::RowAdded(expenses.clone()),
+        vec![Step::AddRow {
+            table: months.clone(),
+            cells: vec![(month_name.clone(), CellInput::Trigger(item.clone()))],
+        }],
+    );
+    budget.create(copy).unwrap();
+    budget
+        .edit(Mutation::RemoveField {
+            block: expenses,
+            field: item,
+        })
+        .unwrap();
+    let automation = budget.workspace.automations().unwrap().remove(0);
+    assert!(!automation.on);
+    assert_eq!(
+        automation.attention,
+        Some(Attention::FieldRemoved {
+            table: "Expenses".into(),
+            field: "Name".into(),
+        })
+    );
+    assert_eq!(
+        automation.setup.steps,
+        [Step::AddRow {
+            table: months,
+            cells: Vec::new(),
+        }]
+    );
 }

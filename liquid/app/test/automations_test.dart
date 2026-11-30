@@ -289,6 +289,24 @@ void main() {
     },
   );
 
+  testWidgets('an added row sets a cell to a value or to the triggering row'
+      's field', (tester) async {
+    final kit = PageKit(statusBar: true);
+    await showBudget(tester, kit);
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    await choose(tester, 'when', 'a row is added');
+    await choose(tester, 'table', 'Expenses');
+    await choose(tester, 'add action', 'add a row');
+    await choose(tester, 'row table 0', 'Expenses');
+    await choose(tester, 'add cell 0', 'Name');
+    await choose(tester, 'cell source 0 0', 'Name');
+    final copied = lastSetup(kit).steps.single.cells.single;
+    expect((copied.field, copied.from, copied.value), ('name', 'name', null));
+    await choose(tester, 'cell source 0 0', 'a value');
+    expect(lastSetup(kit).steps.single.cells.single.from, isNull);
+  });
+
   testWidgets('a formula field is a condition, tested as a number', (
     tester,
   ) async {

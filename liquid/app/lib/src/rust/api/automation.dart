@@ -10,7 +10,7 @@ import 'media.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `of`, `of`, `of`, `of`, `of`, `to_core`, `to_core`, `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAttention {
   final BridgeAttentionKind kind;
@@ -131,7 +131,7 @@ class BridgeStep {
   final String? field;
   final BridgeCell? value;
   final String? table;
-  final List<BridgeFieldCell> cells;
+  final List<BridgeStepCell> cells;
   final String? message;
 
   const BridgeStep({
@@ -163,6 +163,26 @@ class BridgeStep {
           table == other.table &&
           cells == other.cells &&
           message == other.message;
+}
+
+class BridgeStepCell {
+  final String field;
+  final BridgeCell? value;
+  final String? from;
+
+  const BridgeStepCell({required this.field, this.value, this.from});
+
+  @override
+  int get hashCode => field.hashCode ^ value.hashCode ^ from.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeStepCell &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          value == other.value &&
+          from == other.from;
 }
 
 enum BridgeStepKind { set_, addRow, notify }

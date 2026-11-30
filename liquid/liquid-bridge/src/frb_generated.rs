@@ -11101,7 +11101,7 @@ impl SseDecode for crate::api::automation::BridgeStep {
         let mut var_field = <Option<String>>::sse_decode(deserializer);
         let mut var_value = <Option<crate::api::database::BridgeCell>>::sse_decode(deserializer);
         let mut var_table = <Option<String>>::sse_decode(deserializer);
-        let mut var_cells = <Vec<crate::api::database::BridgeFieldCell>>::sse_decode(deserializer);
+        let mut var_cells = <Vec<crate::api::automation::BridgeStepCell>>::sse_decode(deserializer);
         let mut var_message = <Option<String>>::sse_decode(deserializer);
         return crate::api::automation::BridgeStep {
             kind: var_kind,
@@ -11110,6 +11110,20 @@ impl SseDecode for crate::api::automation::BridgeStep {
             table: var_table,
             cells: var_cells,
             message: var_message,
+        };
+    }
+}
+
+impl SseDecode for crate::api::automation::BridgeStepCell {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field = <String>::sse_decode(deserializer);
+        let mut var_value = <Option<crate::api::database::BridgeCell>>::sse_decode(deserializer);
+        let mut var_from = <Option<String>>::sse_decode(deserializer);
+        return crate::api::automation::BridgeStepCell {
+            field: var_field,
+            value: var_value,
+            from: var_from,
         };
     }
 }
@@ -12418,6 +12432,20 @@ impl SseDecode for Vec<crate::api::automation::BridgeStep> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::automation::BridgeStep>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::automation::BridgeStepCell> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::automation::BridgeStepCell>::sse_decode(
                 deserializer,
             ));
         }
@@ -17862,6 +17890,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::automation::BridgeStep>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeStepCell {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.field.into_into_dart().into_dart(),
+            self.value.into_into_dart().into_dart(),
+            self.from.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::automation::BridgeStepCell
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::automation::BridgeStepCell>
+    for crate::api::automation::BridgeStepCell
+{
+    fn into_into_dart(self) -> crate::api::automation::BridgeStepCell {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeStepKind {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -20968,8 +21018,17 @@ impl SseEncode for crate::api::automation::BridgeStep {
         <Option<String>>::sse_encode(self.field, serializer);
         <Option<crate::api::database::BridgeCell>>::sse_encode(self.value, serializer);
         <Option<String>>::sse_encode(self.table, serializer);
-        <Vec<crate::api::database::BridgeFieldCell>>::sse_encode(self.cells, serializer);
+        <Vec<crate::api::automation::BridgeStepCell>>::sse_encode(self.cells, serializer);
         <Option<String>>::sse_encode(self.message, serializer);
+    }
+}
+
+impl SseEncode for crate::api::automation::BridgeStepCell {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.field, serializer);
+        <Option<crate::api::database::BridgeCell>>::sse_encode(self.value, serializer);
+        <Option<String>>::sse_encode(self.from, serializer);
     }
 }
 
@@ -21967,6 +22026,16 @@ impl SseEncode for Vec<crate::api::automation::BridgeStep> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::automation::BridgeStep>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::automation::BridgeStepCell> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::automation::BridgeStepCell>::sse_encode(item, serializer);
         }
     }
 }

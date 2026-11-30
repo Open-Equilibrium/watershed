@@ -42,6 +42,12 @@ impl Trigger {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CellInput {
+    Value(Cell),
+    Trigger(FieldId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Step {
     Set {
         field: FieldId,
@@ -49,7 +55,7 @@ pub enum Step {
     },
     AddRow {
         table: BlockId,
-        cells: Vec<(FieldId, Cell)>,
+        cells: Vec<(FieldId, CellInput)>,
     },
     Notify {
         message: String,
@@ -139,6 +145,11 @@ impl AutomationSetup {
                 if to == table {
                     cells.retain(|(set, _)| set != field);
                 }
+                if own {
+                    cells.retain(
+                        |(_, input)| !matches!(input, CellInput::Trigger(from) if from == field),
+                    );
+                }
                 true
             }
             Step::Notify { message } => {
@@ -162,7 +173,7 @@ impl AutomationSetup {
             Step::Set { field: set, value } => !(own && set == field && chose(value, option)),
             Step::AddRow { table: to, cells } => {
                 if to == table {
-                    cells.retain(|(set, value)| !(set == field && chose(value, option)));
+                    cells.retain(|(set, input)| !(set == field && given(input, option)));
                 }
                 true
             }
@@ -184,7 +195,7 @@ impl AutomationSetup {
                 to == table
                     && cells
                         .iter()
-                        .any(|(set, value)| set == field && chose(value, option))
+                        .any(|(set, input)| set == field && given(input, option))
             }
             Step::Notify { .. } => false,
         });
@@ -200,9 +211,10 @@ impl AutomationSetup {
         let condition = own && self.conditions.iter().any(|c| c.field == *field);
         let step = self.steps.iter().any(|step| match step {
             Step::Set { field: set, .. } => own && set == field,
-            Step::AddRow { table: to, cells } => {
-                to == table && cells.iter().any(|(set, _)| set == field)
-            }
+            Step::AddRow { table: to, cells } => cells.iter().any(|(set, input)| {
+                (to == table && set == field)
+                    || (own && matches!(input, CellInput::Trigger(from) if from == field))
+            }),
             Step::Notify { message } => own && tokens(message).any(|token| token == field.as_str()),
         });
         trigger || condition || step
@@ -211,6 +223,17 @@ impl AutomationSetup {
 
 fn chose(value: &Cell, option: &OptionId) -> bool {
     matches!(value, Cell::Select(chosen) if chosen == option)
+}
+
+fn given(input: &CellInput, option: &OptionId) -> bool {
+    matches!(input, CellInput::Value(value) if chose(value, option))
+}
+
+fn copyable(kind: FieldKind) -> bool {
+    matches!(
+        kind,
+        FieldKind::Text | FieldKind::Number | FieldKind::Date | FieldKind::Checkbox
+    )
 }
 
 fn names(matches: &Match, option: &OptionId) -> bool {
@@ -340,13 +363,22 @@ impl<S: Store> Workspace<S> {
         for step in &setup.steps {
             match step {
                 Step::Set { field, value } => self.check_value(table, field, value)?,
-                Step::AddRow { table, cells } => {
-                    self.table_doc(table)?;
+                Step::AddRow { table: to, cells } => {
+                    self.table_doc(to)?;
                     if cells.len() > crate::MAX_FIELDS {
                         return Err(Error::TooMany);
                     }
-                    for (field, value) in cells {
-                        self.check_value(table, field, value)?;
+                    for (field, input) in cells {
+                        match input {
+                            CellInput::Value(value) => self.check_value(to, field, value)?,
+                            CellInput::Trigger(from) => {
+                                let source = kind(self, table, from)?;
+                                let target = kind(self, to, field)?;
+                                if source != target || !copyable(target) {
+                                    return Err(Error::WrongKind);
+                                }
+                            }
+                        }
                     }
                 }
                 Step::Notify { message } => {
@@ -759,10 +791,23 @@ impl<S: Store> Workspace<S> {
                 }
                 Step::AddRow { table: to, cells } => {
                     self.table_doc(to)?;
+                    let triggering = self
+                        .database_index(&table)?
+                        .1
+                        .cells(row)
+                        .cloned()
+                        .unwrap_or_default();
                     let (doc, index) = self.database_index(to)?;
                     let added = database::add_row(doc, index, to, Place::Last)?;
-                    for (field, value) in cells {
-                        self.write_set_cell(to, &added, field, value)?;
+                    for (field, input) in cells {
+                        let value = match input {
+                            CellInput::Value(value) => value.clone(),
+                            CellInput::Trigger(from) => triggering
+                                .get(from.as_str())
+                                .cloned()
+                                .unwrap_or(Cell::Empty),
+                        };
+                        self.write_set_cell(to, &added, field, &value)?;
                     }
                     last.added += 1;
                     touched.push(Document::Table(to.clone()));
