@@ -14,6 +14,7 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const flights = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 BridgeSourceFile budgetFile(String path) => BridgeSourceFile(
   read: BridgeRead.read,
@@ -336,5 +337,51 @@ void main() {
     kit.fake.gate!.complete();
     await tester.pumpAndSettle();
     expect(kit.applied(BridgeMutationKind.setLine), hasLength(1));
+  });
+
+  testWidgets('= suggests the lines of other Calculation Blocks and the '
+      'Charts of other Pages', (tester) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Budget', '2000')]),
+    ]);
+    final area = kit.fake.pages.keys.single;
+    final other = (await kit.workspace.apply(
+      mutation(BridgeMutationKind.createPage, area: area, text: 'Trip'),
+    )).page!;
+    final journey = await kit.workspace.apply(
+      mutation(BridgeMutationKind.addCalculationBlock, page: other),
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.renameView,
+        page: other,
+        view: journey.view,
+        text: 'Journey',
+      ),
+    );
+    kit.fake.calculations[journey.block!] = [
+      kit.fake.line(flights, setup('Flights', '420')),
+    ];
+    final spend = await kit.workspace.apply(
+      mutation(BridgeMutationKind.addChartBlock, page: other),
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.renameView,
+        page: other,
+        view: spend.view,
+        text: 'Spend',
+      ),
+    );
+    await tap(tester, find.byKey(const ValueKey('value line 0')));
+    await type(tester, '=Jou');
+    expectOne(inBlock(find.text('Journey.Flights')));
+    await tap(tester, inBlock(find.text('Journey.Flights')));
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(linesOf(0).first.formula, '{$other.${journey.block}.$flights}');
+
+    await tap(tester, find.byKey(const ValueKey('value line 0')));
+    await type(tester, '=Spe');
+    expectOne(inBlock(find.text('Spend')));
   });
 }

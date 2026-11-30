@@ -522,6 +522,18 @@ class WorkspaceState {
     return answer;
   }
 
+  Future<List<(String, BridgeView)>> viewsOfPages() async {
+    final found = <(String, BridgeView)>[];
+    for (final area in areas.value) {
+      for (final page in pages(area.id).value.take(50)) {
+        final views = (await read(query(BridgeQueryKind.views, page: page.id)))
+            .views;
+        found.addAll([for (final view in views) (page.id, view)]);
+      }
+    }
+    return found;
+  }
+
   void _show(String? read) {
     if (_disposed) return;
     problem.value = read;

@@ -212,4 +212,31 @@ void main() {
     expect(inPanel(find.text('Budget')), findsOneWidget);
     expect(inPanel(find.textContaining('appears here')), findsNothing);
   });
+
+  testWidgets('a Chart takes the Calculation Block of another Page as its '
+      'data', (tester) async {
+    await kit.show(tester, [const ChartPart(barCount, [])]);
+    final area = kit.fake.pages.keys.single;
+    final other = (await kit.workspace.apply(
+      mutation(BridgeMutationKind.createPage, area: area, text: 'Trip'),
+    )).page!;
+    final journey = await kit.workspace.apply(
+      mutation(BridgeMutationKind.addCalculationBlock, page: other),
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.renameView,
+        page: other,
+        view: journey.view,
+        text: 'Journey',
+      ),
+    );
+    await tap(tester, find.byKey(const Key('chart data')));
+    await tap(tester, find.byKey(const Key('chart From')));
+    await tap(tester, find.text('Journey · Calculation · Trip'));
+    expect(
+      (lastSet().page, lastSet().block),
+      (other, journey.block),
+    );
+  });
 }

@@ -9,6 +9,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
+import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
@@ -38,7 +39,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
   StreamSubscription<String>? _settled;
   String? _editing;
   String? _labelled;
-  List<Suggestion> _tables = const [];
+  List<Suggestion> _references = const [];
   late final FollowedSources _sourcesFollowed = FollowedSources(
     _state.workspace,
     changed: () => unawaited(_read()),
@@ -199,7 +200,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
     ),
   ).then((_) {}, onError: (Object _) {});
 
-  Future<void> _loadTables() async {
+  Future<void> _loadReferences() async {
     try {
       final tables = (await _state.read(query(BridgeQueryKind.tables))).tables;
       final found = <Suggestion>[];
@@ -241,7 +242,40 @@ class _CalculationBlockState extends State<CalculationBlock> {
           }
         } on Object catch (_) {}
       }
-      if (mounted) setState(() => _tables = found);
+      for (final (page, view) in await _state.viewsOfPages()) {
+        final title = view.title.isEmpty ? untitled : view.title;
+        if (view.kind == BridgeBlockKind.chart) {
+          found.add(
+            Suggestion(
+              title,
+              'Chart',
+              reference: Reference('{$page.${view.block}}', title),
+            ),
+          );
+        } else if (view.kind == BridgeBlockKind.calculation &&
+            view.block != _block) {
+          final lines = (await _state.read(
+            query(BridgeQueryKind.calculation, page: page, block: view.block),
+          )).lines;
+          for (final line in lines) {
+            if (line.label.isEmpty || line.style == BridgeLineStyle.heading) {
+              continue;
+            }
+            final name = '$title.${line.label}';
+            found.add(
+              Suggestion(
+                name,
+                'Line',
+                reference: Reference(
+                  '{$page.${view.block}.${line.id}}',
+                  name,
+                ),
+              ),
+            );
+          }
+        }
+      }
+      if (mounted) setState(() => _references = found);
     } on Object catch (_) {}
   }
 
@@ -255,7 +289,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
           'Line',
           reference: Reference('{$_page.$_block.${line.id}}', line.label),
         ),
-    ..._tables,
+    ..._references,
     const Suggestion('ABOVE', 'The lines above, up to a heading'),
     for (final name in formulaFunctions) Suggestion(name, 'Function'),
   ];
@@ -292,7 +326,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
               focusLabel: _labelled == line.id,
               known: () => _known(line),
               onEdit: () {
-                if (_tables.isEmpty) unawaited(_loadTables());
+                if (_references.isEmpty) unawaited(_loadReferences());
                 setState(() => _editing = line.id);
               },
               onDone: () => setState(() {

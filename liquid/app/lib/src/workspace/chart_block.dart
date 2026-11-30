@@ -37,6 +37,7 @@ class ChartSourceChoice {
     this.name,
     this.detail, {
     this.table,
+    this.page,
     this.block,
     this.source,
   });
@@ -44,6 +45,7 @@ class ChartSourceChoice {
   final String name;
   final String detail;
   final String? table;
+  final String? page;
   final String? block;
   final String? source;
 }
@@ -235,19 +237,20 @@ class _ChartBlockState extends State<ChartBlock> {
   Future<void> _loadSources() async {
     try {
       final tables = (await _state.read(query(BridgeQueryKind.tables))).tables;
-      final views = (await _state.read(
-        query(BridgeQueryKind.views, page: _page),
-      )).views;
+      final views = await _state.viewsOfPages();
       if (!mounted) return;
       setState(
         () => _sources = [
           for (final table in tables)
             ChartSourceChoice(table.name, 'Table', table: table.id),
-          for (final view in views)
+          for (final (page, view) in views)
             if (view.kind == BridgeBlockKind.calculation)
               ChartSourceChoice(
                 view.title.isEmpty ? untitled : view.title,
-                'Calculation',
+                page == _page
+                    ? 'Calculation'
+                    : 'Calculation · ${_state.titleOf(page)}',
+                page: page,
                 block: view.block,
               ),
           for (final area in _state.areas.value)
@@ -346,7 +349,7 @@ class _ChartBlockState extends State<ChartBlock> {
           _with(
             source: (
               source?.table,
-              source?.block == null ? null : _page,
+              source?.page,
               source?.block,
               source?.source,
             ),
