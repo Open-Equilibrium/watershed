@@ -9,7 +9,7 @@ use crate::model::{self, BLOCKS, KIND, SORT, STYLE};
 use crate::store::Store;
 use crate::{
     BlockId, BlockKind, Cell, Document, Error, Field, FieldId, FieldKind, Formula, LineId, Operand,
-    PageId, Place, Reference, Resolve, RowId, Value, Workspace,
+    PageId, Place, Reference, Resolve, RowId, SourceId, SourceTable, Value, Workspace,
 };
 
 const LINES: &str = "lines";
@@ -240,6 +240,7 @@ struct Values<'w, S: Store> {
     columns: HashSet<(BlockId, FieldId)>,
     read_columns: HashMap<(BlockId, FieldId), Rc<[Value]>>,
     tables: HashMap<BlockId, Option<Rc<Snapshot>>>,
+    sources: HashMap<SourceId, Option<Rc<(String, SourceTable)>>>,
     known: HashMap<RowId, Vec<(FieldId, Cell)>>,
     depth: usize,
     cuts: usize,
@@ -277,6 +278,7 @@ impl<'w, S: Store> Values<'w, S> {
             columns: HashSet::new(),
             read_columns: HashMap::new(),
             tables: HashMap::new(),
+            sources: HashMap::new(),
             known: HashMap::new(),
             depth: 0,
             cuts: 0,
@@ -305,6 +307,15 @@ impl<'w, S: Store> Values<'w, S> {
             self.tables.insert(table.clone(), read);
         }
         self.tables[table].clone()
+    }
+
+    fn source(&mut self, id: &str) -> Option<Rc<(String, SourceTable)>> {
+        let source = SourceId::parse(id)?;
+        if !self.sources.contains_key(&source) {
+            let read = self.workspace.source_table(&source).ok().map(Rc::new);
+            self.sources.insert(source.clone(), read);
+        }
+        self.sources[&source].clone()
     }
 
     fn deeper(&mut self, formula: &Formula, context: Context) -> Value {
@@ -413,6 +424,14 @@ impl<'w, S: Store> Values<'w, S> {
             .references()
             .map(|reference| match reference.ids() {
                 [table, field] => {
+                    if let Some(read) = self.source(table) {
+                        let column = read
+                            .1
+                            .columns
+                            .iter()
+                            .find(|known| known.id.as_str() == field)?;
+                        return Some(format!("{}.{}", read.0, column.name));
+                    }
                     let table = BlockId::parse(table)?;
                     self.uses.insert(Used::Table(table.clone()));
                     let database = self.workspace.database(&table).ok()??;
@@ -469,6 +488,9 @@ impl<'w, S: Store> Values<'w, S> {
     }
 
     fn column(&mut self, table: &str, field: &str) -> Operand {
+        if let Some(read) = self.source(table) {
+            return source_column(&read.1, field);
+        }
         let Some(table) = BlockId::parse(table) else {
             return Operand::Value(MISSING);
         };
@@ -545,6 +567,34 @@ pub(crate) fn fill<S: Store>(
         .into_iter()
         .filter(|used| *used != itself)
         .collect())
+}
+
+fn source_column(table: &SourceTable, column: &str) -> Operand {
+    let Some(at) = table
+        .columns
+        .iter()
+        .position(|known| known.id.as_str() == column)
+    else {
+        return Operand::Value(MISSING);
+    };
+    let number = table.columns[at].number;
+    Operand::Range(
+        table
+            .rows
+            .iter()
+            .map(|row| source_value(&row[at], number, table.comma))
+            .collect(),
+    )
+}
+
+fn source_value(cell: &str, number: bool, comma: bool) -> Value {
+    if cell.trim().is_empty() {
+        return Value::Blank;
+    }
+    match number.then(|| crate::source::number(cell, comma)).flatten() {
+        Some(parsed) => Value::Number(parsed),
+        None => Value::Text(cell.to_string()),
+    }
 }
 
 fn value_of(cell: Option<&Cell>, field: &Field) -> Value {

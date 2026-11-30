@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use common::*;
 use liquid_core::{
     Applied, AreaId, BlockId, Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue,
-    Created, EntryQuery, Error, Found, Mutation, PageId, Shown, SourceId, SourceKind, SourceTable,
+    Created, EntryQuery, Error, Failure, Found, LineSetup, LineStyle, Mutation, PageId, Shown,
+    SourceId, SourceKind, SourceTable, Value,
 };
 
 struct Folder(PathBuf);
@@ -98,6 +99,47 @@ impl Private {
 
     fn chart(&mut self, block: &BlockId) -> Chart {
         self.workspace.chart(&self.page, block).unwrap().unwrap()
+    }
+
+    fn new_calculation(&mut self) -> BlockId {
+        block(
+            &mut self.workspace,
+            Mutation::AddCalculationBlock {
+                page: self.page.clone(),
+                after: None,
+            },
+        )
+        .0
+    }
+
+    fn formula(&mut self, block: &BlockId, formula: &str) -> Value {
+        let calculation = self
+            .workspace
+            .calculation(&self.page, block)
+            .unwrap()
+            .unwrap();
+        let line = calculation.lines[0].id.clone();
+        self.edit(Mutation::SetLine {
+            page: self.page.clone(),
+            block: block.clone(),
+            line,
+            setup: LineSetup {
+                label: "Spent".into(),
+                formula: formula.into(),
+                style: LineStyle::Plain,
+            },
+        })
+        .unwrap();
+        self.value(block)
+    }
+
+    fn value(&mut self, block: &BlockId) -> Value {
+        let calculation = self
+            .workspace
+            .calculation(&self.page, block)
+            .unwrap()
+            .unwrap();
+        calculation.lines[0].value.clone()
     }
 }
 
@@ -438,4 +480,35 @@ fn a_chart_picks_the_second_of_two_columns_with_the_same_header() {
         )
         .unwrap();
     assert_eq!(private.chart(&block).points[0].value, 6.0);
+}
+
+#[test]
+fn a_formula_reads_a_csv_source_column_and_follows_its_file() {
+    let folder = Folder::new("formula");
+    let path = folder.write("bank-export.csv", BANK);
+    let mut private = Private::new();
+    let source = private.add(&path);
+    let amount = private.table(&source).columns[2].id.clone();
+    let report = private.new_calculation();
+    let value = private.formula(&report, &format!("SUM({{{source}.{amount}}})"));
+    assert_eq!(value.to_string(), "3008");
+    let calculation = private
+        .workspace
+        .calculation(&private.page, &report)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        calculation.lines[0].references,
+        [Some("bank-export.csv.Amount".to_string())]
+    );
+
+    std::fs::write(&path, "Date,Text,Amount\n2026-11-02,MIETE,-950\n").unwrap();
+    assert_eq!(private.value(&report), Value::Number(-950.0));
+
+    private
+        .edit(Mutation::RemoveSource {
+            source: source.clone(),
+        })
+        .unwrap();
+    assert_eq!(private.value(&report), Value::Error(Failure::Ref));
 }
