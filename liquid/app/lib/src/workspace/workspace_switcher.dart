@@ -152,9 +152,7 @@ class WorkspaceSwitcher extends StatelessWidget {
                       )
                     else if (shown.any((item) => item.$1 == index))
                       Tooltip(
-                        message: index < 9
-                            ? '${_shown(entry.name)} · ⌥⌘${index + 1}'
-                            : _shown(entry.name),
+                        message: _shown(entry.name),
                         child: InkWell(
                           key: Key('workspace $index'),
                           borderRadius: BorderRadius.circular(

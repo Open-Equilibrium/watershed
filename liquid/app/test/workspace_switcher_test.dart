@@ -85,6 +85,19 @@ void main() {
     expect(workspaces.at, 1);
   });
 
+  testWidgets('a Workspace cell is named without its ⌥⌘ number, which shows '
+      'only while the reveal key is held', (tester) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('new workspace')));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final cell = find.ancestor(
+      of: find.byKey(const Key('workspace 0')),
+      matching: find.byType(Tooltip),
+    );
+    expect(tester.widget<Tooltip>(cell).message, isNot(contains('⌥⌘')));
+  });
+
   testWidgets(
     'switching keeps the Workspaces in list order and names the open one',
     (tester) async {
