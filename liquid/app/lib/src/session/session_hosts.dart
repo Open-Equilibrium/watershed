@@ -34,7 +34,7 @@ extension SessionHosts on SessionState {
   bool answers(String? address) => _agents.answers(address);
 
   HostBackend? get _viewProject =>
-      _agents[_session == null ? _startAddress : _sessionAddress];
+      _agents[_session == null ? _startHostAddress : _sessionAddress];
 
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
@@ -69,12 +69,12 @@ extension SessionHosts on SessionState {
           model.value ??= _firstModel(listed);
         }
       }
-      final address = startAddress;
+      final address = _startHostAddress;
       final start = startHost;
       final root = startRoot.value;
       if (base.value == null && start != null && root != null) {
         final refs = await start.git(root).refs('', limit: 200);
-        if (startAddress == address && startRoot.value == root) {
+        if (_startHostAddress == address && startRoot.value == root) {
           base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
         }
       }
@@ -148,6 +148,7 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> startOn(String? address) async {
+    if (address != _startAddress) startRoot.value = null;
     _startAddress = address;
     worktree.value = null;
     base.value = null;

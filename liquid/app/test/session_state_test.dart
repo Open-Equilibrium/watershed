@@ -756,7 +756,7 @@ void main() {
 
       await state.newSession();
       await state.startOn(studioAddress);
-      state.chooseStartRoot(acmeRoot);
+      state.chooseStartRoot(acmeRoot, address: studioAddress);
       await state.send('Fix the login');
       await pumpEventQueue();
       expect(studio.calls.last, startsWith('start Fix the login'));

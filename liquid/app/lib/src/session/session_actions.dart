@@ -50,7 +50,7 @@ extension SessionActions on SessionState {
   }
 
   Future<void> removeProject(String root) async {
-    if (startRoot.value == root) chooseStartRoot(null);
+    if (startRoot.value == root && startAddress == null) chooseStartRoot(null);
     try {
       await projects.remove(root);
     } on Object catch (error) {
@@ -58,8 +58,9 @@ extension SessionActions on SessionState {
     }
   }
 
-  void chooseStartRoot(String? root) {
+  void chooseStartRoot(String? root, {String? address}) {
     startRoot.value = root;
+    if (root != null) _startAddress = address;
     base.value = null;
     worktree.value = null;
     permissions.value = root == null

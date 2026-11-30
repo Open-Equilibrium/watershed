@@ -398,10 +398,12 @@ class _ThreadGroups extends StatelessWidget {
       if (state.projects.roots.value.isEmpty && listed.isEmpty) {
         return _NoThreads(state: state);
       }
-      final roots = {
-        ...state.projects.roots.value,
+      final roots = <({String? address, String root})>{
+        for (final root in state.projects.roots.value)
+          (address: null, root: root),
         for (final thread in listed)
-          if (!state.isNoProject(thread)) thread.root,
+          if (!state.isNoProject(thread))
+            (address: thread.address, root: thread.root),
       };
       Widget session(HostThread listed) => _SessionRow(
         state: state,
@@ -423,14 +425,26 @@ class _ThreadGroups extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final root in roots) ...[
-            _ProjectRow(state: state, root: root, onShow: onShow),
+          for (final project in roots) ...[
+            _ProjectRow(
+              state: state,
+              address: project.address,
+              root: project.root,
+              onShow: onShow,
+            ),
             for (final thread in listed)
-              if (thread.root == root && !state.isNoProject(thread))
+              if (thread.address == project.address &&
+                  thread.root == project.root &&
+                  !state.isNoProject(thread))
                 session(thread),
           ],
           if (listed.any(state.isNoProject)) ...[
-            _ProjectRow(state: state, root: null, onShow: onShow),
+            _ProjectRow(
+              state: state,
+              address: null,
+              root: null,
+              onShow: onShow,
+            ),
             for (final thread in listed)
               if (state.isNoProject(thread)) session(thread),
           ],
@@ -492,11 +506,13 @@ Future<void> _addProject(SessionState state) async {
 class _ProjectRow extends StatelessWidget {
   const _ProjectRow({
     required this.state,
+    required this.address,
     required this.root,
     required this.onShow,
   });
 
   final SessionState state;
+  final String? address;
   final String? root;
   final VoidCallback? onShow;
 
@@ -504,8 +520,9 @@ class _ProjectRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final root = this.root;
+    final address = this.address;
     return RowMenu(
-      key: Key('sidebar project ${root ?? 'no project'}'),
+      key: Key(['sidebar project', ?address, root ?? 'no project'].join(' ')),
       actions: [
         if (root != null)
           RowAction(
@@ -513,11 +530,13 @@ class _ProjectRow extends StatelessWidget {
             () => unawaited(Clipboard.setData(ClipboardData(text: root))),
           ),
         RowAction('New thread', () {
-          state.chooseStartRoot(root);
+          state.chooseStartRoot(root, address: address);
           unawaited(state.newSession());
           onShow?.call();
         }),
-        if (root != null && state.projects.canRemove(root)) ...[
+        if (address == null &&
+            root != null &&
+            state.projects.canRemove(root)) ...[
           null,
           RowAction(
             'Remove project',

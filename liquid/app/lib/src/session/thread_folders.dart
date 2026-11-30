@@ -8,6 +8,12 @@ class ThreadFolders {
   final DateTime Function() _clock;
   Future<void> _queue = Future.value();
 
+  static final _layout = RegExp(
+    r'[/\\]Documents[/\\]Liquid[/\\]Threads[/\\][^/\\]+$',
+  );
+
+  static bool isNoProjectFolder(String folder) => _layout.hasMatch(folder);
+
   bool holds(String folder) {
     final prefix = '$root/';
     return folder.startsWith(prefix) &&

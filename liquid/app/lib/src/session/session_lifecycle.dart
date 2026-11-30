@@ -33,8 +33,10 @@ extension SessionLifecycle on SessionState {
     }
   }
 
-  bool isNoProject(HostThread listed) =>
-      listed.address == null && (folders?.holds(listed.root) ?? false);
+  bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
+
+  bool isNoProjectRoot(String root) =>
+      (folders?.holds(root) ?? false) || ThreadFolders.isNoProjectFolder(root);
 
   Future<void> openRelated(String id) => open(
     id,

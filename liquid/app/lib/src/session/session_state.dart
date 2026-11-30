@@ -126,6 +126,10 @@ class SessionState {
   bool _sessionLost = false;
 
   String? get startAddress => _startAddress;
+
+  String? get _startHostAddress =>
+      startRoot.value == null ? null : _startAddress;
+
   String? get sessionAddress => _sessionAddress;
   String? get sessionRoot => _sessionRoot;
   String? _sessionRoot;
@@ -140,7 +144,7 @@ class SessionState {
 
   SessionBackend? get session => _session;
 
-  HostBackend? get startHost => _agents[_startAddress];
+  HostBackend? get startHost => _agents[_startHostAddress];
 
   HostBackend? hostOf(String? address) => _agents[address];
 

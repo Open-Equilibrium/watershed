@@ -254,6 +254,79 @@ void main() {
     },
   );
 
+  testWidgets(
+    'New thread on a project row of another agent host starts on that host',
+    (tester) async {
+      final studio = FakeAgentHost()
+        ..hostName = 'Studio mini'
+        ..threadList = [threadOf('studio', title: 'Studio session')]
+        ..threadRoots = {'studio': '/work/studio-app'};
+      final state = stateWith();
+      await state.addHost(studioAddress, studio);
+      await show(tester, state);
+
+      await openMenuOf(tester, '$studioAddress /work/studio-app');
+      await tester.tap(find.text('New thread').last);
+      await tester.pumpAndSettle();
+      await state.send('Ship it');
+
+      expect(state.startRoot.value, '/work/studio-app');
+      expect(
+        studio.calls.where((call) => call.startsWith('start Ship it')),
+        hasLength(1),
+      );
+      expect(host.calls.where((call) => call.startsWith('start')), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'the same folder path on two agent hosts is a project row on each',
+    (tester) async {
+      host.threadList = [threadOf('local', title: 'Local session')];
+      host.threadRoots = {'local': acmeRoot};
+      final studio = FakeAgentHost()
+        ..threadList = [threadOf('studio', title: 'Studio session')]
+        ..threadRoots = {'studio': acmeRoot};
+      final state = stateWith();
+      await state.addHost(studioAddress, studio);
+      await show(tester, state);
+
+      expectOne(find.byKey(Key('sidebar project $acmeRoot')));
+      expectOne(find.byKey(Key('sidebar project $studioAddress $acmeRoot')));
+      expectOne(find.text('Local session'));
+      expectOne(find.text('Studio session'));
+    },
+  );
+
+  testWidgets(
+    'a No project thread of another agent host is listed under No project, not as a project',
+    (tester) async {
+      const scratch = '/home/ana/Documents/Liquid/Threads/2026-11-30 0905';
+      final studio = FakeAgentHost()
+        ..threadList = [threadOf('scratch', title: 'Studio scratch')]
+        ..threadRoots = {'scratch': scratch};
+      final state = stateWith();
+      await state.addHost(studioAddress, studio);
+      await show(tester, state);
+
+      final none = tester.getTopLeft(
+        find.byKey(const Key('sidebar project no project')),
+      );
+      final session = tester.getTopLeft(find.text('Studio scratch'));
+      expect(none.dy < session.dy, isTrue);
+      expectNone(find.byKey(Key('sidebar project $studioAddress $scratch')));
+    },
+  );
+
+  test('No project starts on This Mac even while another agent host is the start host', () async {
+    final state = stateWith();
+    await state.addHost(studioAddress, FakeAgentHost());
+    await state.startOn(studioAddress);
+
+    expect(state.startRoot.value, isNull);
+    expect(state.startHost, same(host));
+  });
+
   test('a start that fails leaves no empty No project folder behind', () async {
     final state = SessionState(
       host,
@@ -267,17 +340,6 @@ void main() {
     expect(folders.listSync(), isEmpty);
   });
 
-  test('projects.json saves are written one at a time, in the order they were made', () async {
-    final file = OrderedSettingsFile(File('${folders.path}/projects.json'));
-    final projects = ProjectList(first: acmeRoot, file: file);
-
-    await Future.wait([projects.add('/work/a'), projects.add('/work/b')]);
-
-    expect(file.maxInFlight, 1);
-    expect(file.landed, {
-      'projects': ['/work/a', '/work/b'],
-    });
-  });
   test(
     'a base branch read for a project that is no longer chosen is not kept',
     () async {
@@ -294,7 +356,21 @@ void main() {
       expect(state.base.value, isNull);
     },
   );
+
+  test('projects.json saves are written one at a time, in the order they were made', () async {
+    final file = OrderedSettingsFile(File('${folders.path}/projects.json'));
+    final projects = ProjectList(first: acmeRoot, file: file);
+
+    await Future.wait([projects.add('/work/a'), projects.add('/work/b')]);
+
+    expect(file.maxInFlight, 1);
+    expect(file.landed, {
+      'projects': ['/work/a', '/work/b'],
+    });
+  });
 }
+
+const studioAddress = 'ws://studio.local:3774';
 
 class OrderedSettingsFile extends SettingsFile {
   OrderedSettingsFile(super.file);
