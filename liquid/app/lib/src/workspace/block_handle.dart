@@ -87,12 +87,18 @@ class _FlowSlotState extends State<FlowSlot> {
   void _selectionChanged() {
     if (!mounted) return;
     setState(() {});
-    if (_selected && !_menu) _focus.requestFocus();
+    if (_selected && !_menu && !_focus.hasFocus) _focus.requestFocus();
     _sync();
   }
 
   void _focusChanged() {
-    if (!_focus.hasFocus && !_menu && _selected) _views.selected.value = null;
+    if (_focus.hasFocus) {
+      final keyboard =
+          FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+      if (keyboard && !_menu) _views.selected.value = _view.id;
+    } else if (!_menu && _selected) {
+      _views.selected.value = null;
+    }
   }
 
   void _sync() {

@@ -135,6 +135,17 @@ void main() {
     expect(order(), [plan.id, days.id, ideas.id]);
   });
 
+  testWidgets('Tab onto a Block selects it, so ⌘⇧↓ moves it and ⌫ removes '
+      'it with no mouse', (tester) async {
+    await section(tester);
+    final [plan, days, code, ideas] = views();
+    await tabTo(tester, slot(code));
+    await chord(tester, LogicalKeyboardKey.arrowDown);
+    expect(order(), [plan.id, days.id, ideas.id, code.id]);
+    await key(tester, LogicalKeyboardKey.backspace);
+    expect(order(), [plan.id, days.id, ideas.id]);
+  });
+
   testWidgets('⌫ on a Table’s last View asks first', (tester) async {
     await section(tester, const TablePart([]));
     await select(tester, views()[2]);
