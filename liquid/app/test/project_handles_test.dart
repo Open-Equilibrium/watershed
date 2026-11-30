@@ -51,6 +51,18 @@ void main() {
     expect(opened, ['/work/a', '/work/a']);
   });
 
+  test('close also disposes a handle an earlier failure dropped', () async {
+    await expectLater(
+      handles.use('/work/a', (handle) async => throw StateError('gone')),
+      throwsStateError,
+    );
+    await handles.use('/work/a', (handle) async {});
+
+    await handles.close();
+
+    expect(disposed, ['handle of /work/a', 'handle of /work/a']);
+  });
+
   test('a project that fails to open is not kept', () async {
     var failing = true;
     final flaky = ProjectHandles<String>(
