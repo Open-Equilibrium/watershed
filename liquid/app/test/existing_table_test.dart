@@ -161,14 +161,14 @@ void main() {
       isNot(contains(BridgeMutationKind.addDatabaseBlock)),
     );
   });
-  testWidgets('Change source… in a View\'s actions points it at another Table, '
+  testWidgets('Change Table… in a View\'s actions points it at another Table, '
       'marking the current one', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     final table = kit.fake.tables.single.id;
     await addTable(tester, 'Trips');
     final trips = kit.fake.tables.last.id;
     await tap(tester, find.byKey(const Key('View actions')));
-    await tap(tester, find.text('Change source…'));
+    await tap(tester, find.text('Change Table…'));
     expect(picker, findsOneWidget);
     expect(find.byKey(const Key('new table')), findsNothing);
     expect(
@@ -189,13 +189,13 @@ void main() {
     expect(find.textContaining('Table: Trips'), findsOneWidget);
   });
 
-  testWidgets('choosing the current Table in Change source… changes nothing', (
+  testWidgets('choosing the current Table in Change Table… changes nothing', (
     tester,
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
     final table = kit.fake.tables.single.id;
     await tap(tester, find.byKey(const Key('View actions')));
-    await tap(tester, find.text('Change source…'));
+    await tap(tester, find.text('Change Table…'));
     await tap(tester, find.byKey(Key('table $table')));
     expect(picker, findsNothing);
     expect(kit.applied(BridgeMutationKind.setViewTable), isEmpty);

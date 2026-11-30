@@ -87,20 +87,20 @@ const slashCommands = [
     'Table',
     LucideIcons.table,
     block: BridgeBlockKind.database,
-    description: 'New fields and rows',
+    description: 'A new or existing Table',
   ),
   SlashCommand(
     'Board',
     LucideIcons.kanban,
     block: BridgeBlockKind.database,
-    description: 'New Table as a Board',
+    description: 'A Table as a Board',
     layout: BridgeLayout.board,
   ),
   SlashCommand(
     'Calendar',
     LucideIcons.calendar,
     block: BridgeBlockKind.database,
-    description: 'New Table as a Calendar',
+    description: 'A Table as a Calendar',
     layout: BridgeLayout.calendar,
   ),
   SlashCommand(

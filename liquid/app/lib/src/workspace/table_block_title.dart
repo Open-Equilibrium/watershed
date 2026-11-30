@@ -244,7 +244,7 @@ extension _TableBlockTitle on _TableBlockState {
                 (LucideIcons.clipboardCopy, 'Copy', () => unawaited(_copy())),
                 (
                   LucideIcons.arrowLeftRight,
-                  'Change source…',
+                  'Change Table…',
                   () => unawaited(_changeSource()),
                 ),
                 (LucideIcons.trash, 'Delete View', _deleteView),
