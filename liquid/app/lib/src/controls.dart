@@ -178,19 +178,30 @@ class _Button extends StatelessWidget {
     if (hint == null || hint.isEmpty || !ShortcutReveal.shown(context)) {
       return button;
     }
-    return Stack(
-      clipBehavior: Clip.none,
-      fit: StackFit.passthrough,
-      children: [
-        button,
-        Positioned(
-          top: -9,
-          right: -6,
-          child: IgnorePointer(child: KeyBadge(hint)),
-        ),
-      ],
-    );
+    return BadgedAction(hint: hint, child: button);
   }
+}
+
+class BadgedAction extends StatelessWidget {
+  const BadgedAction({super.key, required this.hint, required this.child});
+
+  final String hint;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    fit: StackFit.passthrough,
+    children: [
+      child,
+      Positioned(
+        top: -9,
+        right: -6,
+        child: IgnorePointer(child: KeyBadge(hint)),
+      ),
+    ],
+  );
 }
 
 class DisabledAction extends StatelessWidget {
@@ -293,7 +304,6 @@ class DangerDialog extends StatelessWidget {
       if (action case final label?)
         DangerButton(
           label: label,
-          shortcut: '⏎',
           onPressed: () => Navigator.of(context).pop(true),
         ),
     ],
@@ -399,7 +409,12 @@ class ActionDialog extends StatelessWidget {
                             : null,
                         disabledReason: dismissReason,
                       ),
-                      ...actions.reversed,
+                      for (final action in actions.reversed)
+                        ShortcutReveal.shown(context) &&
+                                _main != null &&
+                                identical(action, actions.first)
+                            ? BadgedAction(hint: '⏎', child: action)
+                            : action,
                     ],
                   ),
                 ],
