@@ -50,6 +50,7 @@ class SectionBlock extends StatefulWidget {
 
 class SectionBlockState extends State<SectionBlock> {
   late final model = SectionModel(const [], send: _send);
+  var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
   final _focus = FocusNode(debugLabel: 'Section');
 
@@ -77,6 +78,7 @@ class SectionBlockState extends State<SectionBlock> {
   @override
   void initState() {
     super.initState();
+    _onFirstLine = widget.view == null;
     _adopt(widget.view);
     model.addListener(_offer);
     widget.views.caret.addListener(_takeCaret);
@@ -422,10 +424,14 @@ class SectionBlockState extends State<SectionBlock> {
     if (para == null) return;
     final text = para < model.paras.length ? model.paras[para].text : '';
     final choices = text.startsWith('/')
-        ? slashCommandsFor(text.substring(1), [
-            for (final (_, template) in _state.templates)
-              if (template.id != _page) template,
-          ])
+        ? slashCommandsFor(
+            text.substring(1),
+            templates: [
+              for (final (_, template) in _state.templates)
+                if (template.id != _page) template,
+            ],
+            blank: _onFirstLine && (widget.views.count ?? 0) <= 1,
+          )
         : const <SlashCommand>[];
     if (choices.isEmpty || editor?.caret.para != para) return _closeMenu();
     setState(() {

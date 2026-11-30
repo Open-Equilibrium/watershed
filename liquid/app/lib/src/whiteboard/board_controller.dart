@@ -113,7 +113,7 @@ class BoardController extends ChangeNotifier {
   BridgeDrawingStyle style = BridgeDrawingStyle.handDrawn;
   bool loaded = false;
 
-  Offset origin = const Offset(-20, -20);
+  Offset origin = boardOrigin;
   double zoom = 1;
 
   static const minZoom = 0.1;
@@ -529,7 +529,7 @@ class BoardController extends ChangeNotifier {
 
   void fit(Size size) {
     if (elements.isEmpty || size.isEmpty) {
-      origin = const Offset(-20, -20);
+      origin = boardOrigin;
       zoom = 1;
     } else {
       var bounds = boundsOf(elements.first);

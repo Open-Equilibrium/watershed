@@ -383,10 +383,13 @@ class _PowerBarState extends State<PowerBar> {
       if (views == null) return const [];
       final title = _titleOf(views.page);
       final commands =
-          slashCommandsFor(typed.substring(1).trim(), [
-            for (final (_, template) in _state.templates)
-              if (template.id != views.page) template,
-          ]).where(
+          slashCommandsFor(
+            typed.substring(1).trim(),
+            templates: [
+              for (final (_, template) in _state.templates)
+                if (template.id != views.page) template,
+            ],
+          ).where(
             (command) =>
                 command.block != null ||
                 command.template != null ||

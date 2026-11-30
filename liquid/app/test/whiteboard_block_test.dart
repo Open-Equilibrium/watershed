@@ -1317,6 +1317,48 @@ void main() {
     expect(button.disabledReason, 'Converting ink to text needs macOS for now');
   });
 
+  testWidgets(
+    'a stylus stroke on a blank Page starts a Whiteboard that keeps it',
+    (tester) async {
+      await kit.show(tester, const []);
+      final start = tester.getCenter(find.text('Type to write.'));
+      final pen = await tester.startGesture(
+        start,
+        kind: PointerDeviceKind.stylus,
+      );
+      for (var step = 1; step <= 10; step++) {
+        await pen.moveTo(start + Offset(step * 10.0, step * 3.0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await pen.up();
+      await tester.pumpAndSettle();
+
+      expect(kinds(), [BridgeBlockKind.whiteboard]);
+      final [kept] = stored();
+      expect(kept.kind, BridgeElementKind.stroke);
+      expect(unpackPoints(kept.points), hasLength(11));
+      expect((kept.w, kept.h), (100.0, 30.0));
+      expect(boardTools.tool, BoardTool.pen);
+    },
+  );
+
+  testWidgets('a mouse drag on a blank Page adds no Whiteboard', (
+    tester,
+  ) async {
+    await kit.show(tester, const []);
+    final start = tester.getCenter(find.text('Type to write.'));
+    final drag = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
+    );
+    for (var step = 1; step <= 10; step++) {
+      await drag.moveTo(start + Offset(step * 10.0, step * 3.0));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(kit.fake.views[kit.page] ?? const [], isEmpty);
+  });
+
   testWidgets('⋯ › Delete removes the Whiteboard', (tester) async {
     await kit.show(tester, [
       const TextPart('Intro'),

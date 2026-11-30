@@ -53,3 +53,4 @@ References: Notion, AppFlowy, Microsoft Loop and T3 Code.
 - An image pasted or dropped on a Whiteboard goes onto the board at the pointer or drop point, keeps its aspect ratio when a corner is dragged, and any other file dropped there becomes a Media Block after it.
 - With the pen, a closed loop waits one second: a tap inside it selects what it encloses, as a lasso does, and removes the loop; otherwise the loop stays a stroke.
 - Selected pen ink offers Convert to text in the Whiteboard's selection bar: it replaces the ink with one text box at the ink's bounds, recognized by macOS Vision and undone in one step; elsewhere the entry is dimmed and says it needs macOS.
+- On a blank Page, the first line's slash menu offers Draw, which starts a Whiteboard with the pen; a stylus stroke on that line does the same and keeps the stroke, while a mouse or touch still places the caret.

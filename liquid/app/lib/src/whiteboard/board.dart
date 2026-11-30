@@ -20,6 +20,8 @@ const textWidth = 240.0;
 
 const noteSide = 160.0;
 
+const boardOrigin = Offset(-20, -20);
+
 const pictureSide = 480.0;
 
 const handFont = 'Excalifont';
@@ -430,6 +432,23 @@ bool touches(BridgeElement element, BoardCache cache, Offset at, double slop) {
       return frameOf(element).inflate(slop).contains(unturned(element, at));
   }
 }
+
+List<BridgeElement> inkStrokes(
+  List<InkPoint> ink, {
+  required String color,
+  required int width,
+  required BridgePen pen,
+}) => [
+  for (final piece in splitInk(ink))
+    newElement(
+      BridgeElementKind.stroke,
+      frame: pointsBounds(piece),
+      color: color,
+      width: width,
+      pen: pen,
+      points: packPoints(piece),
+    ),
+];
 
 BridgeElement newElement(
   BridgeElementKind kind, {

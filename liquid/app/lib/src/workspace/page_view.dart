@@ -527,7 +527,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         if (_views.count == 0)
                           SliverToBoxAdapter(
                             key: const ValueKey('first line'),
-                            child: _column(firstLine),
+                            child: _column(
+                              BlankLineInk(views: _views, child: firstLine),
+                            ),
                           ),
                         if (_views.arranged || _views.arranging.value)
                           ArrangedPage(

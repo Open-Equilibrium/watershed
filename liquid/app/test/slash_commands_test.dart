@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -301,6 +302,33 @@ void main() {
     await key(tester, LogicalKeyboardKey.enter);
     await key(tester, LogicalKeyboardKey.enter);
     expect(kit.fake.views[kit.page]!.first.kind, BridgeBlockKind.database);
+  });
+
+  testWidgets('Draw on a blank Page starts a Whiteboard with the pen', (
+    tester,
+  ) async {
+    await show(tester, []);
+    await tester.tap(section(0));
+    await tester.pump();
+    await typeIn(tester, '/');
+    await typeIn(tester, 'dr');
+    expect(item('Draw'), findsOneWidget);
+    expect(item('Whiteboard'), findsNothing);
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(kit.fake.views[kit.page]!.map((view) => view.kind), [
+      BridgeBlockKind.whiteboard,
+      BridgeBlockKind.section,
+    ], reason: 'the line below stays for typing, as other slash Blocks leave it');
+    expect(boardTools.tool, BoardTool.pen);
+  });
+
+  testWidgets('Draw is offered on a blank Page\'s first line only', (
+    tester,
+  ) async {
+    await show(tester, ['Intro', '', 'After']);
+    await type(tester, 1, '/');
+    expect(item('Whiteboard'), findsOneWidget);
+    expect(item('Draw'), findsNothing);
   });
 
   testWidgets('text pasted on a blank Page opens no menu', (tester) async {

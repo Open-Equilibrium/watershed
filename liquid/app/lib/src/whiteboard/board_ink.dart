@@ -59,17 +59,8 @@ extension _BoardInk on BoardSurfaceState {
     _snapped = null;
   }
 
-  List<BridgeElement> _strokesOf(List<InkPoint> ink) => [
-    for (final piece in splitInk(ink))
-      newElement(
-        BridgeElementKind.stroke,
-        frame: pointsBounds(piece),
-        color: _inkColor,
-        width: _inkWidth,
-        pen: _inkPen,
-        points: packPoints(piece),
-      ),
-  ];
+  List<BridgeElement> _strokesOf(List<InkPoint> ink) =>
+      inkStrokes(ink, color: _inkColor, width: _inkWidth, pen: _inkPen);
 
   BridgeElement? _shapeOf(List<InkPoint> ink) {
     final snapped = snapShape([for (final point in ink) point.offset]);

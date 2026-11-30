@@ -132,12 +132,21 @@ const slashCommands = [
   ),
 ];
 
+const drawCommand = SlashCommand(
+  'Draw',
+  LucideIcons.pen,
+  block: BridgeBlockKind.whiteboard,
+  description: 'Draw with the pen on a Whiteboard',
+);
+
 List<SlashCommand> slashCommandsFor(
-  String query, [
+  String query, {
   List<BridgePage> templates = const [],
-]) => [
+  bool blank = false,
+}) => [
   for (final choice in [
     ...slashCommands,
+    if (blank) drawCommand,
     for (final template in templates)
       SlashCommand(
         template.title.isEmpty ? 'Untitled' : template.title,
