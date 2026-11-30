@@ -635,6 +635,7 @@ class _FilterEditorState extends State<FilterEditor> {
     double number = 0,
     bool checked = false,
   }) => BridgeCell(
+    links: const [],
     kind: kind,
     text: text,
     number: number,

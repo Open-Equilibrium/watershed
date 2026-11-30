@@ -19,6 +19,7 @@ fn number(value: f64) -> BridgeCell {
         number: value,
         checked: false,
         files: Vec::new(),
+        links: Vec::new(),
     }
 }
 

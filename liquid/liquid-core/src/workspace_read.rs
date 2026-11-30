@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use automerge::ROOT;
 
 use crate::database::Database;
@@ -5,9 +7,9 @@ use crate::model::{self, ICON, NAME, PAGE, VIEWS};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Area, AreaId, BlockId, Cell, Code, Document, Error, FieldId, Media,
-    PageEntry, PageId, TableEntry, Used, View, ViewId, calculation, chart, database, drawing,
-    total,
+    Action, ActionId, Area, AreaId, BlockId, Cell, Code, Document, Error, FieldId, FieldKind,
+    Media, PageEntry, PageId, RowId, TableEntry, Used, View, ViewId, calculation, chart, database,
+    drawing, total,
 };
 
 impl<S: Store> Workspace<S> {
@@ -109,7 +111,7 @@ impl<S: Store> Workspace<S> {
         }
         let (doc, index) = self.table_index(table)?;
         let mut rows = database::rows(doc, index, table, query)?;
-        rows.uses = calculation::fill(self, table, &mut rows.rows)?;
+        rows.uses = self.fill_rows(table, &mut rows.rows)?;
         if !query.totals.is_empty() {
             let all = self.all_rows(table, query)?;
             rows.totals = crate::total::compute(&all, &query.totals);
@@ -131,7 +133,7 @@ impl<S: Store> Workspace<S> {
         let (doc, index) = self.table_index(table)?;
         let mut groups = database::groups(doc, index, table, query, field)?;
         for group in &mut groups {
-            calculation::fill(self, table, &mut group.rows)?;
+            self.fill_rows(table, &mut group.rows)?;
         }
         if !query.totals.is_empty() {
             let all = self.all_rows(table, query)?;
@@ -145,6 +147,82 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(groups)
+    }
+
+    fn fill_rows(
+        &mut self,
+        table: &BlockId,
+        rows: &mut [database::Row],
+    ) -> Result<Vec<Used>, Error> {
+        let uses = calculation::fill(self, table, rows)?;
+        self.link_names(table, rows)?;
+        Ok(uses)
+    }
+
+    fn link_names(&mut self, table: &BlockId, rows: &mut [database::Row]) -> Result<(), Error> {
+        let Some(database) = self.database(table)? else {
+            return Ok(());
+        };
+        let mut names: HashMap<BlockId, HashMap<RowId, String>> = HashMap::new();
+        for field in database
+            .fields
+            .iter()
+            .filter(|field| field.kind == FieldKind::Link)
+        {
+            let Some(target) = field.link.clone() else {
+                continue;
+            };
+            if !names.contains_key(&target) {
+                let found = self.row_names(&target)?;
+                names.insert(target.clone(), found);
+            }
+            let known = &names[&target];
+            for row in rows.iter_mut() {
+                let Some(Cell::Links(linked)) = row.cell(&field.id).cloned() else {
+                    continue;
+                };
+                let shown = linked
+                    .into_iter()
+                    .filter_map(|id| {
+                        let name = known.get(&id)?.clone();
+                        Some((id, name))
+                    })
+                    .collect();
+                row.links.push((field.id.clone(), shown));
+            }
+        }
+        Ok(())
+    }
+
+    fn row_names(&mut self, table: &BlockId) -> Result<HashMap<RowId, String>, Error> {
+        let Some(database) = self.database(table)? else {
+            return Ok(HashMap::new());
+        };
+        let Some(first) = database.fields.first().cloned() else {
+            return Ok(HashMap::new());
+        };
+        let all = database::RowQuery {
+            sorts: Vec::new(),
+            filters: Vec::new(),
+            unit: database::GroupUnit::default(),
+            within: None,
+            start: 0,
+            limit: usize::MAX,
+            search: None,
+            totals: Vec::new(),
+        };
+        let (doc, index) = self.database_index(table)?;
+        let rows = database::rows(doc, index, table, &all)?.rows;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let name = row
+                    .cell(&first.id)
+                    .map(|cell| crate::workspace_markdown::cell_text(&first, cell))
+                    .unwrap_or_default();
+                (row.id, name)
+            })
+            .collect())
     }
 
     fn formula_rows(
@@ -162,7 +240,7 @@ impl<S: Store> Workspace<S> {
         };
         let (doc, index) = self.database_index(table)?;
         let mut rows = database::rows(doc, index, table, &stored)?.rows;
-        let uses = calculation::fill(self, table, &mut rows)?;
+        let uses = self.fill_rows(table, &mut rows)?;
         rows.retain(|row| database::formula_matches(database, row, query));
         database::sort_rows(database, &mut rows, &query.sorts);
         Ok((rows, uses))
@@ -243,7 +321,7 @@ impl<S: Store> Workspace<S> {
         };
         let (doc, index) = self.database_index(table)?;
         let mut rows = database::rows(doc, index, table, &all)?.rows;
-        calculation::fill(self, table, &mut rows)?;
+        self.fill_rows(table, &mut rows)?;
         Ok(rows)
     }
 

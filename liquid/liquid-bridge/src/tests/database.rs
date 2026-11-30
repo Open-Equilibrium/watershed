@@ -19,6 +19,7 @@ fn cell(kind: BridgeCellKind) -> BridgeCell {
         number: 0.0,
         checked: false,
         files: Vec::new(),
+        links: Vec::new(),
     }
 }
 

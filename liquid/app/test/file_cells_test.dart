@@ -69,6 +69,7 @@ void main() {
         BridgeFieldCell(
           field: 'files',
           value: BridgeCell(
+            links: const [],
             kind: BridgeCellKind.files,
             number: 0,
             checked: false,

@@ -9,8 +9,8 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `filters`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `optional_fields`, `sorts`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `filters`, `of_row`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `optional_fields`, `sorts`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCell {
   final BridgeCellKind kind;
@@ -18,6 +18,7 @@ class BridgeCell {
   final double number;
   final bool checked;
   final List<BridgeMedia> files;
+  final List<BridgeLinkedRow> links;
 
   const BridgeCell({
     required this.kind,
@@ -25,6 +26,7 @@ class BridgeCell {
     required this.number,
     required this.checked,
     required this.files,
+    required this.links,
   });
 
   @override
@@ -33,7 +35,8 @@ class BridgeCell {
       text.hashCode ^
       number.hashCode ^
       checked.hashCode ^
-      files.hashCode;
+      files.hashCode ^
+      links.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -44,10 +47,20 @@ class BridgeCell {
           text == other.text &&
           number == other.number &&
           checked == other.checked &&
-          files == other.files;
+          files == other.files &&
+          links == other.links;
 }
 
-enum BridgeCellKind { empty, text, number, select, date, checkbox, files }
+enum BridgeCellKind {
+  empty,
+  text,
+  number,
+  select,
+  date,
+  checkbox,
+  files,
+  links,
+}
 
 class BridgeComputed {
   final String field;
@@ -102,6 +115,7 @@ class BridgeField {
   final List<BridgeOption> options;
   final String formula;
   final BridgeNumberFormat? format;
+  final String? link;
 
   const BridgeField({
     required this.id,
@@ -110,6 +124,7 @@ class BridgeField {
     required this.options,
     required this.formula,
     this.format,
+    this.link,
   });
 
   @override
@@ -119,7 +134,8 @@ class BridgeField {
       kind.hashCode ^
       options.hashCode ^
       formula.hashCode ^
-      format.hashCode;
+      format.hashCode ^
+      link.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -131,7 +147,8 @@ class BridgeField {
           kind == other.kind &&
           options == other.options &&
           formula == other.formula &&
-          format == other.format;
+          format == other.format &&
+          link == other.link;
 }
 
 class BridgeFieldCell {
@@ -161,6 +178,7 @@ enum BridgeFieldKind {
   file,
   formula,
   button,
+  link,
 }
 
 class BridgeFieldTotal {
@@ -240,6 +258,24 @@ class BridgeGroup {
 enum BridgeGroupUnit { day, week, month }
 
 enum BridgeLayout { table, board, calendar }
+
+class BridgeLinkedRow {
+  final String id;
+  final String name;
+
+  const BridgeLinkedRow({required this.id, required this.name});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeLinkedRow &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
+}
 
 enum BridgeMatch {
   empty,

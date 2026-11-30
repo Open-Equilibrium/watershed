@@ -469,6 +469,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::AddField { block, .. }
                 | Mutation::RenameField { block, .. }
                 | Mutation::SetFieldFormula { block, .. }
+                | Mutation::SetFieldLink { block, .. }
                 | Mutation::RemoveField { block, .. }
                 | Mutation::AddOption { block, .. }
                 | Mutation::SetOption { block, .. }

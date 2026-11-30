@@ -211,7 +211,9 @@ class _ChartBlockState extends State<ChartBlock> {
       final view = views.where((known) => known.block == reader.block);
       users.add(
         ChartUser(
-          view.isEmpty || view.first.title.isEmpty ? untitled : view.first.title,
+          view.isEmpty || view.first.title.isEmpty
+              ? untitled
+              : view.first.title,
           'Calculation · ${_state.titleOf(reader.page!)}',
         ),
       );

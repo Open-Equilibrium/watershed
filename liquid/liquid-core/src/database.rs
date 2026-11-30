@@ -16,6 +16,8 @@ const OPTIONS: &str = "options";
 const COLOR: &str = "color";
 const FORMULA: &str = "formula";
 const FORMAT: &str = "format";
+const LINK: &str = "link";
+pub const MAX_LINKS: usize = 50;
 
 pub const MAX_FIELDS: usize = 500;
 pub const MAX_OPTIONS: usize = 500;
@@ -37,6 +39,7 @@ pub struct Field {
     pub options: Vec<SelectOption>,
     pub formula: String,
     pub format: NumberFormat,
+    pub link: Option<BlockId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +80,7 @@ pub struct Row {
     pub id: RowId,
     pub cells: Vec<(FieldId, Cell)>,
     pub computed: Vec<(FieldId, crate::Value)>,
+    pub links: Vec<(FieldId, Vec<(RowId, String)>)>,
 }
 
 impl Row {
@@ -310,6 +314,7 @@ fn kind_name(kind: FieldKind) -> &'static str {
         FieldKind::File => "file",
         FieldKind::Formula => "formula",
         FieldKind::Button => "button",
+        FieldKind::Link => "link",
     }
 }
 
@@ -323,6 +328,7 @@ fn kind(name: Option<&str>) -> Option<FieldKind> {
         "file" => FieldKind::File,
         "formula" => FieldKind::Formula,
         "button" => FieldKind::Button,
+        "link" => FieldKind::Link,
         _ => return None,
     })
 }
@@ -569,7 +575,7 @@ fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
         Cell::Select(option) => names.get(option.as_str()).cloned().unwrap_or_default(),
         Cell::Checkbox(true) => "true".into(),
         Cell::Checkbox(false) => String::new(),
-        Cell::Files(_) => String::new(),
+        Cell::Files(_) | Cell::Links(_) => String::new(),
     }
 }
 
@@ -689,6 +695,37 @@ pub(crate) fn add_row(
     Ok(row)
 }
 
+pub(crate) fn link_target(
+    doc: &AutoCommit,
+    block: &BlockId,
+    field_id: &FieldId,
+) -> Result<Option<BlockId>, Error> {
+    let (entry, _) = field(doc, block, field_id)?;
+    Ok(model::string(doc, &entry, LINK).map(|table| BlockId::stored(&table)))
+}
+
+pub(crate) fn set_link(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    field_id: &FieldId,
+    table: Option<&BlockId>,
+) -> Result<(), Error> {
+    let (entry, kind) = field(doc, block, field_id)?;
+    if kind != FieldKind::Link {
+        return Err(Error::WrongKind);
+    }
+    match table {
+        Some(table) => doc.put(&entry, LINK, table.as_str())?,
+        None if doc.get(&entry, LINK)?.is_some() => doc.delete(&entry, LINK)?,
+        None => {}
+    }
+    Ok(())
+}
+
+pub(crate) fn row_exists(doc: &AutoCommit, block: &BlockId, row_id: &RowId) -> Result<(), Error> {
+    row(doc, block, row_id).map(|_| ())
+}
+
 fn row(doc: &AutoCommit, block: &BlockId, row: &RowId) -> Result<ObjId, Error> {
     let rows = map(doc, &entry(doc, block)?, ROWS)?;
     model::live_in(doc, &rows, row.as_str()).ok_or(Error::NotFound)
@@ -729,8 +766,15 @@ pub(crate) fn check_cell(
         (FieldKind::File, Cell::Files(files)) if files.len() > MAX_FILES => {
             return Err(Error::TooMany);
         }
+        (FieldKind::Link, Cell::Links(rows)) if rows.len() > MAX_LINKS => {
+            return Err(Error::TooMany);
+        }
+        (FieldKind::Link, Cell::Links(_)) if model::string(doc, &field_entry, LINK).is_none() => {
+            return Err(Error::WrongKind);
+        }
         (_, Cell::Empty)
         | (FieldKind::File, Cell::Files(_))
+        | (FieldKind::Link, Cell::Links(_))
         | (FieldKind::Text, Cell::Text(_))
         | (FieldKind::Checkbox, Cell::Checkbox(_)) => {}
         (FieldKind::Number, Cell::Number(number)) if number.is_finite() => {}
@@ -757,6 +801,7 @@ pub(crate) fn set_cell(
     let stored = match value {
         Cell::Number(number) => Cell::Number(*number + 0.0),
         Cell::Files(files) if files.is_empty() => Cell::Empty,
+        Cell::Links(rows) if rows.is_empty() => Cell::Empty,
         value => value.clone(),
     };
     put_cell(doc, &cells, field_id.as_str(), &stored)?;
@@ -804,6 +849,13 @@ fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> R
             for (at, file) in files.iter().enumerate() {
                 let entry = doc.insert_object(&list, at, ObjType::Map)?;
                 model::put_file(doc, &entry, file)?;
+            }
+            return Ok(());
+        }
+        Cell::Links(rows) => {
+            let list = doc.put_object(cells, field, ObjType::List)?;
+            for (at, row) in rows.iter().enumerate() {
+                doc.insert(&list, at, row.as_str())?;
             }
             return Ok(());
         }
@@ -934,6 +986,7 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
                 kind,
                 options,
                 formula: field.get(FORMULA).unwrap_or_default().to_string(),
+                link: field.get(LINK).map(BlockId::stored),
                 format: field
                     .get(FORMAT)
                     .and_then(|json| serde_json::from_str(json).ok())
@@ -1204,7 +1257,7 @@ fn matching<'a>(
 
 pub(crate) fn check_sort(doc: &AutoCommit, block: &BlockId, sort: &Sort) -> Result<(), Error> {
     match field(doc, block, &sort.field)? {
-        (_, FieldKind::File | FieldKind::Button) => Err(Error::WrongKind),
+        (_, FieldKind::File | FieldKind::Button | FieldKind::Link) => Err(Error::WrongKind),
         _ => Ok(()),
     }
 }
@@ -1217,7 +1270,7 @@ pub(crate) fn check_filter(
     let (entry, kind) = field(doc, block, &filter.field)?;
     let long = |text: &str| text.chars().count() > MAX_FILTER_TEXT;
     match (kind, &filter.matches) {
-        (FieldKind::Button, _) => Err(Error::WrongKind),
+        (FieldKind::Button | FieldKind::Link, _) => Err(Error::WrongKind),
         (_, Match::Empty | Match::NotEmpty) => Ok(()),
         (_, Match::IsNot(value)) => check_filter(
             doc,
@@ -1273,6 +1326,7 @@ fn shown(live: &[&FieldId], row: &Indexed) -> Row {
         id: row.id.clone(),
         cells,
         computed: Vec::new(),
+        links: Vec::new(),
     }
 }
 
@@ -1296,6 +1350,21 @@ fn cells(
     for (field, kind) in kinds {
         let value = match doc.get(&cells, field.as_str()) {
             Ok(Some((Value::Scalar(value), _))) => value,
+            Ok(Some((Value::Object(ObjType::List), list))) if *kind == FieldKind::Link => {
+                let rows: Vec<RowId> = (0..doc.length(&list).min(MAX_LINKS))
+                    .filter_map(|at| match doc.get(&list, at) {
+                        Ok(Some((Value::Scalar(row), _))) => match row.as_ref() {
+                            ScalarValue::Str(row) => Some(RowId::stored(row)),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect();
+                if !rows.is_empty() {
+                    read.insert(field.clone(), Cell::Links(rows));
+                }
+                continue;
+            }
             Ok(Some((Value::Object(ObjType::List), list))) if *kind == FieldKind::File => {
                 let files: Vec<_> = (0..doc.length(&list).min(MAX_FILES))
                     .filter_map(|at| match doc.get(&list, at) {
@@ -1394,7 +1463,11 @@ pub(crate) fn sort_rows(database: &Database, rows: &mut [Row], sorts: &[Sort]) {
                 (Some(_), None) => return Ordering::Less,
                 (Some(a), Some(b)) => {
                     let order = compare(&a, &b, &positions);
-                    if sort.descending { order.reverse() } else { order }
+                    if sort.descending {
+                        order.reverse()
+                    } else {
+                        order
+                    }
                 }
             };
             if order != Ordering::Equal {
@@ -1431,7 +1504,12 @@ pub(crate) fn group_values(
         .ok_or(Error::NotFound)?;
     Ok(match grouped.kind {
         FieldKind::Select => std::iter::once(Cell::Empty)
-            .chain(grouped.options.iter().map(|option| Cell::Select(option.id.clone())))
+            .chain(
+                grouped
+                    .options
+                    .iter()
+                    .map(|option| Cell::Select(option.id.clone())),
+            )
             .collect(),
         FieldKind::Checkbox => vec![Cell::Checkbox(false), Cell::Checkbox(true)],
         kind @ (FieldKind::Formula | FieldKind::Text | FieldKind::Number | FieldKind::Date) => {

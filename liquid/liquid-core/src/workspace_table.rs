@@ -207,8 +207,32 @@ impl<S: Store> Workspace<S> {
             }
             value => value,
         };
+        if let Cell::Links(rows) = value {
+            let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
+            let doc = self.table_doc(&target)?;
+            for linked in rows {
+                database::row_exists(doc, &target, linked)?;
+            }
+        }
         let (doc, index) = self.table_index(block)?;
         database::set_cell(doc, index, block, row, field, value)?;
+        Ok(table_changed(block, None))
+    }
+
+    fn link_target(&mut self, block: &BlockId, field: &FieldId) -> Result<Option<BlockId>, Error> {
+        database::link_target(self.table_doc(block)?, block, field)
+    }
+
+    pub(crate) fn write_set_field_link(
+        &mut self,
+        block: &BlockId,
+        field: &FieldId,
+        table: Option<&BlockId>,
+    ) -> Result<Written, Error> {
+        if let Some(target) = table {
+            self.table_doc(target)?;
+        }
+        database::set_link(self.table_doc(block)?, block, field, table)?;
         Ok(table_changed(block, None))
     }
 }

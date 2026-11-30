@@ -252,6 +252,11 @@ impl<S: Store> Workspace<S> {
                 database::rename_field(self.table_doc(block)?, block, field, name)?;
                 Ok(table_changed(block, None))
             }
+            Mutation::SetFieldLink {
+                block,
+                field,
+                table,
+            } => self.write_set_field_link(block, field, table.as_ref()),
             Mutation::RemoveField { block, field } => {
                 let mut written = table_changed(block, None);
                 self.field_removed(block, field, &mut written)?;

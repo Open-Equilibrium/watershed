@@ -677,6 +677,7 @@ impl<S: Store> Workspace<S> {
                 .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
                 .collect(),
             computed: Vec::new(),
+            links: Vec::new(),
         }];
         crate::calculation::fill(self, table, &mut shown)?;
         let values: HashMap<&str, String> = database
@@ -735,6 +736,7 @@ fn show(cell: &Cell, field: &crate::Field) -> String {
             .map(|file| file.name.as_str())
             .collect::<Vec<_>>()
             .join(", "),
+        Cell::Links(_) => String::new(),
     }
 }
 

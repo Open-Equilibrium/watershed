@@ -55,6 +55,7 @@ BridgeCell _cell(
   double number = 0,
   bool checked = false,
 }) => BridgeCell(
+  links: const [],
   kind: kind,
   text: text,
   number: number,
@@ -63,6 +64,7 @@ BridgeCell _cell(
 );
 
 const _empty = BridgeCell(
+  links: [],
   kind: BridgeCellKind.empty,
   number: 0,
   checked: false,

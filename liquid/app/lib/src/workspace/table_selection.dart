@@ -254,6 +254,7 @@ class CellSelection extends ChangeNotifier {
         read,
         column,
         BridgeCell(
+          links: const [],
           kind: BridgeCellKind.files,
           number: 0,
           checked: false,
@@ -295,6 +296,7 @@ class CellSelection extends ChangeNotifier {
         files.isEmpty
             ? _cell(BridgeCellKind.empty)
             : BridgeCell(
+                links: const [],
                 kind: BridgeCellKind.files,
                 number: 0,
                 checked: false,
@@ -562,6 +564,7 @@ class CellSelection extends ChangeNotifier {
     double number = 0,
     bool checked = false,
   }) => BridgeCell(
+    links: const [],
     kind: kind,
     text: text,
     number: number,

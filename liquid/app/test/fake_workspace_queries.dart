@@ -240,6 +240,7 @@ extension _FakeQueries on FakeWorkspace {
     matches: filter.matches,
     value: switch (filter.value) {
       final value? => BridgeCell(
+        links: const [],
         kind: value.kind,
         text: value.text,
         number: value.number,
@@ -455,6 +456,7 @@ List<BridgeCell> distinctValues(List<BridgeCell> cells) {
 }
 
 const emptyCell = BridgeCell(
+  links: [],
   kind: BridgeCellKind.empty,
   number: 0,
   checked: false,
@@ -469,6 +471,7 @@ BridgeCell selectCell(String option) =>
 
 BridgeCell _cell(BridgeCellKind kind, {String? text, bool checked = false}) =>
     BridgeCell(
+      links: const [],
       kind: kind,
       text: text,
       number: 0,

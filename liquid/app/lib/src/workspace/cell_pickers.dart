@@ -202,6 +202,7 @@ final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
     return (
       kind: BridgeFieldKind.date,
       cell: BridgeCell(
+        links: const [],
         kind: BridgeCellKind.date,
         text: storedDays.format(day),
         number: 0,
@@ -214,6 +215,7 @@ final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
     return (
       kind: BridgeFieldKind.number,
       cell: BridgeCell(
+        links: const [],
         kind: BridgeCellKind.number,
         number: number.toDouble(),
         checked: false,
@@ -225,6 +227,7 @@ final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
 }
 
 BridgeCell _ticked(bool checked) => BridgeCell(
+  links: const [],
   kind: BridgeCellKind.checkbox,
   number: 0,
   checked: checked,

@@ -38,6 +38,7 @@ pub enum FieldKind {
     File,
     Formula,
     Button,
+    Link,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -49,6 +50,7 @@ pub enum Cell {
     Date(String),
     Checkbox(bool),
     Files(Vec<crate::Media>),
+    Links(Vec<crate::RowId>),
 }
 
 impl PartialEq for Cell {
@@ -60,6 +62,7 @@ impl PartialEq for Cell {
             (Self::Select(a), Self::Select(b)) => a == b,
             (Self::Checkbox(a), Self::Checkbox(b)) => a == b,
             (Self::Files(a), Self::Files(b)) => a == b,
+            (Self::Links(a), Self::Links(b)) => a == b,
             _ => false,
         }
     }
@@ -453,6 +456,11 @@ pub enum Mutation {
     RemoveField {
         block: BlockId,
         field: FieldId,
+    },
+    SetFieldLink {
+        block: BlockId,
+        field: FieldId,
+        table: Option<BlockId>,
     },
     AddOption {
         block: BlockId,

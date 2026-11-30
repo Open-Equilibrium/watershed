@@ -230,6 +230,7 @@ fn a_file_cell_names_attachments_and_reads_their_sizes() {
                 number: 0.0,
                 checked: false,
                 files: vec![file.clone()],
+                links: Vec::new(),
             }),
             ..mutation(BridgeMutationKind::SetCell)
         })

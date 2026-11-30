@@ -114,6 +114,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         field: None,
         row: None,
         field_kind: None,
+        link: None,
         color: 0,
         option: None,
         format: None,

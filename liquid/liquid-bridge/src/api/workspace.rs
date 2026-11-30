@@ -78,6 +78,7 @@ pub enum BridgeMutationKind {
     SetFieldKind,
     SetFieldFormat,
     RemoveField,
+    SetFieldLink,
     AddOption,
     SetOption,
     AddRow,
@@ -164,6 +165,7 @@ pub struct BridgeMutation {
     pub group_unit: Option<BridgeGroupUnit>,
     pub card_fields: Option<Vec<String>>,
     pub format: Option<BridgeNumberFormat>,
+    pub link: Option<String>,
     pub color: i64,
     pub option: Option<String>,
     pub cell: Option<BridgeCell>,
@@ -868,6 +870,15 @@ impl BridgeMutation {
             BridgeMutationKind::RemoveField => Mutation::RemoveField {
                 block: block()?,
                 field: field()?,
+            },
+            BridgeMutationKind::SetFieldLink => Mutation::SetFieldLink {
+                block: block()?,
+                field: field()?,
+                table: self
+                    .link
+                    .as_ref()
+                    .map(|table| id(&Some(table.clone()), BlockId::parse, "table"))
+                    .transpose()?,
             },
             BridgeMutationKind::AddOption => Mutation::AddOption {
                 block: block()?,

@@ -678,6 +678,7 @@ fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
             .iter()
             .find(|known| known.id == *option)
             .map_or(Value::Blank, |known| Value::Text(known.name.clone())),
+        Some(Cell::Links(_)) => Value::Blank,
         Some(Cell::Files(files)) => Value::Text(
             files
                 .iter()

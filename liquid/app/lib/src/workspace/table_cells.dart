@@ -6,6 +6,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'file_cells.dart';
+import 'link_cells.dart';
 import 'media_block.dart';
 
 String numberText(NumberFormat format, double number) {
@@ -180,6 +181,7 @@ class CellView extends StatelessWidget {
       ),
       null || BridgeCellKind.empty => const SizedBox.shrink(),
       BridgeCellKind.text => cellText(cell!.text ?? ''),
+      BridgeCellKind.links => LinkChips(links: cell!.links),
       BridgeCellKind.number => cellText(
         fieldNumberText(format, numbers, cell!.number),
         style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),

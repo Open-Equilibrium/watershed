@@ -352,7 +352,9 @@ void main() {
     expect(find.byKey(const Key('table query menu')), findsNothing);
   });
 
-  testWidgets('a formula field is offered by Sort and Group by', (tester) async {
+  testWidgets('a formula field is offered by Sort and Group by', (
+    tester,
+  ) async {
     await kit.show(tester, [
       TablePart(
         rows,

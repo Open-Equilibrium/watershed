@@ -266,10 +266,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
               Suggestion(
                 name,
                 'Line',
-                reference: Reference(
-                  '{$page.${view.block}.${line.id}}',
-                  name,
-                ),
+                reference: Reference('{$page.${view.block}.${line.id}}', name),
               ),
             );
           }

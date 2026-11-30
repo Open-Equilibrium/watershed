@@ -51,7 +51,7 @@ fn relative(from: &str, to: &str) -> String {
     parts.join("/")
 }
 
-fn cell_text(field: &crate::Field, cell: &Cell) -> String {
+pub(crate) fn cell_text(field: &crate::Field, cell: &Cell) -> String {
     match cell {
         Cell::Empty => String::new(),
         Cell::Text(text) | Cell::Date(text) => text.clone(),
@@ -74,6 +74,7 @@ fn cell_text(field: &crate::Field, cell: &Cell) -> String {
             .map(|file| file.name.as_str())
             .collect::<Vec<_>>()
             .join(", "),
+        Cell::Links(_) => String::new(),
     }
 }
 

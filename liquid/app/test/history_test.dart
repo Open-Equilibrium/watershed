@@ -247,7 +247,9 @@ void main() {
     tester,
   ) async {
     final kit = PageKit();
-    await kit.show(tester, const [MediaPart('map.png', [137, 80, 78, 71])]);
+    await kit.show(tester, const [
+      MediaPart('map.png', [137, 80, 78, 71]),
+    ]);
     withVersions(kit);
     final before = kit.fake.attachmentReads.length;
     expect(before, greaterThan(0), reason: 'the Page itself shows the image');

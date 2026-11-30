@@ -1,6 +1,6 @@
 use liquid_core::{
     Cell, Database, FieldId, FieldKind, FieldTotal, Filter, GroupUnit, Layout, Match, NumberFormat,
-    NumberStyle, OptionId, Row, Sort, Tab, TabSetup, Total,
+    NumberStyle, OptionId, Row, RowId, Sort, Tab, TabSetup, Total,
 };
 
 use super::calculation::BridgeValueKind;
@@ -17,6 +17,7 @@ pub enum BridgeFieldKind {
     File,
     Formula,
     Button,
+    Link,
 }
 
 impl BridgeFieldKind {
@@ -30,6 +31,7 @@ impl BridgeFieldKind {
             Self::File => FieldKind::File,
             Self::Formula => FieldKind::Formula,
             Self::Button => FieldKind::Button,
+            Self::Link => FieldKind::Link,
         }
     }
 
@@ -43,6 +45,7 @@ impl BridgeFieldKind {
             FieldKind::File => Self::File,
             FieldKind::Formula => Self::Formula,
             FieldKind::Button => Self::Button,
+            FieldKind::Link => Self::Link,
         }
     }
 }
@@ -56,6 +59,13 @@ pub enum BridgeCellKind {
     Date,
     Checkbox,
     Files,
+    Links,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLinkedRow {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -65,6 +75,7 @@ pub struct BridgeCell {
     pub number: f64,
     pub checked: bool,
     pub files: Vec<BridgeMedia>,
+    pub links: Vec<BridgeLinkedRow>,
 }
 
 impl BridgeCell {
@@ -87,35 +98,75 @@ impl BridgeCell {
                     .map(BridgeMedia::to_core)
                     .collect::<Result<_, _>>()?,
             ),
+            BridgeCellKind::Links => Cell::Links(
+                self.links
+                    .iter()
+                    .map(|linked| id(&Some(linked.id.clone()), RowId::parse, "row"))
+                    .collect::<Result<_, _>>()?,
+            ),
         })
     }
 
     pub(crate) fn of(cell: &Cell) -> Self {
-        if let Cell::Files(files) = cell {
-            return Self {
-                kind: BridgeCellKind::Files,
-                text: None,
-                number: 0.0,
-                checked: false,
-                files: files.iter().cloned().map(BridgeMedia::of).collect(),
-            };
-        }
-        let (kind, text, number, checked) = match cell {
-            Cell::Empty => (BridgeCellKind::Empty, None, 0.0, false),
-            Cell::Text(text) => (BridgeCellKind::Text, Some(text.clone()), 0.0, false),
-            Cell::Number(number) => (BridgeCellKind::Number, None, *number, false),
-            Cell::Select(option) => (BridgeCellKind::Select, Some(option.to_string()), 0.0, false),
-            Cell::Date(day) => (BridgeCellKind::Date, Some(day.clone()), 0.0, false),
-            Cell::Checkbox(checked) => (BridgeCellKind::Checkbox, None, 0.0, *checked),
-            Cell::Files(_) => unreachable!("answered above"),
+        let (kind, text, number, checked, files) = match cell {
+            Cell::Empty => (BridgeCellKind::Empty, None, 0.0, false, Vec::new()),
+            Cell::Text(text) => (
+                BridgeCellKind::Text,
+                Some(text.clone()),
+                0.0,
+                false,
+                Vec::new(),
+            ),
+            Cell::Number(number) => (BridgeCellKind::Number, None, *number, false, Vec::new()),
+            Cell::Select(option) => (
+                BridgeCellKind::Select,
+                Some(option.to_string()),
+                0.0,
+                false,
+                Vec::new(),
+            ),
+            Cell::Date(day) => (
+                BridgeCellKind::Date,
+                Some(day.clone()),
+                0.0,
+                false,
+                Vec::new(),
+            ),
+            Cell::Checkbox(checked) => (BridgeCellKind::Checkbox, None, 0.0, *checked, Vec::new()),
+            Cell::Files(files) => (
+                BridgeCellKind::Files,
+                None,
+                0.0,
+                false,
+                files.iter().cloned().map(BridgeMedia::of).collect(),
+            ),
+            Cell::Links(_) => (BridgeCellKind::Links, None, 0.0, false, Vec::new()),
         };
         Self {
             kind,
             text,
             number,
             checked,
-            files: Vec::new(),
+            files,
+            links: Vec::new(),
         }
+    }
+
+    fn of_row(cell: &Cell, names: &[(RowId, String)]) -> Self {
+        let mut shown = Self::of(cell);
+        if let Cell::Links(linked) = cell {
+            shown.links = linked
+                .iter()
+                .filter_map(|id| {
+                    let (_, name) = names.iter().find(|(known, _)| known == id)?;
+                    Some(BridgeLinkedRow {
+                        id: id.to_string(),
+                        name: name.clone(),
+                    })
+                })
+                .collect();
+        }
+        shown
     }
 }
 
@@ -396,6 +447,7 @@ pub struct BridgeField {
     pub options: Vec<BridgeOption>,
     pub formula: String,
     pub format: Option<BridgeNumberFormat>,
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -491,6 +543,7 @@ impl BridgeDatabase {
                         .collect(),
                     formula: field.formula,
                     format: Some(BridgeNumberFormat::of(&field.format)),
+                    link: field.link.map(|table| table.to_string()),
                 })
                 .collect(),
         }
@@ -506,7 +559,13 @@ impl BridgeRow {
                 .iter()
                 .map(|(field, cell)| BridgeFieldCell {
                     field: field.to_string(),
-                    value: BridgeCell::of(cell),
+                    value: BridgeCell::of_row(
+                        cell,
+                        row.links
+                            .iter()
+                            .find(|(known, _)| known == field)
+                            .map_or(&[][..], |(_, names)| names.as_slice()),
+                    ),
                 })
                 .collect(),
             computed: computed(&row.computed),

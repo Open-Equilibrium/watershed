@@ -9,6 +9,7 @@ double _width(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.file => 180,
   BridgeFieldKind.formula => 120,
   BridgeFieldKind.button => 120,
+  BridgeFieldKind.link => 180,
 };
 
 class _NewRow extends StatelessWidget {

@@ -188,10 +188,7 @@ void main() {
     ]);
     final views = kit.fake.views[kit.page]!;
     kit.fake.chartReaders[views.last.block] = [
-      BridgeResource(
-        kind: BridgeResourceKind.table,
-        block: views.first.block,
-      ),
+      BridgeResource(kind: BridgeResourceKind.table, block: views.first.block),
       BridgeResource(
         kind: BridgeResourceKind.block,
         page: kit.page,
@@ -234,9 +231,6 @@ void main() {
     await tap(tester, find.byKey(const Key('chart data')));
     await tap(tester, find.byKey(const Key('chart From')));
     await tap(tester, find.text('Journey · Calculation · Trip'));
-    expect(
-      (lastSet().page, lastSet().block),
-      (other, journey.block),
-    );
+    expect((lastSet().page, lastSet().block), (other, journey.block));
   });
 }

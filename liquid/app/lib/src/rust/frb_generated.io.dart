@@ -642,6 +642,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLineageRow dco_decode_bridge_lineage_row(dynamic raw);
 
   @protected
+  BridgeLinkedRow dco_decode_bridge_linked_row(dynamic raw);
+
+  @protected
   BridgeLocalServer dco_decode_bridge_local_server(dynamic raw);
 
   @protected
@@ -1028,6 +1031,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeLineageRow> dco_decode_list_bridge_lineage_row(dynamic raw);
+
+  @protected
+  List<BridgeLinkedRow> dco_decode_list_bridge_linked_row(dynamic raw);
 
   @protected
   List<BridgeLocalServer> dco_decode_list_bridge_local_server(dynamic raw);
@@ -2022,6 +2028,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLineageRow sse_decode_bridge_lineage_row(SseDeserializer deserializer);
 
   @protected
+  BridgeLinkedRow sse_decode_bridge_linked_row(SseDeserializer deserializer);
+
+  @protected
   BridgeLocalServer sse_decode_bridge_local_server(
     SseDeserializer deserializer,
   );
@@ -2488,6 +2497,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeLineageRow> sse_decode_list_bridge_lineage_row(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeLinkedRow> sse_decode_list_bridge_linked_row(
     SseDeserializer deserializer,
   );
 
@@ -3798,6 +3812,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_linked_row(
+    BridgeLinkedRow self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_local_server(
     BridgeLocalServer self,
     SseSerializer serializer,
@@ -4430,6 +4450,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_lineage_row(
     List<BridgeLineageRow> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_linked_row(
+    List<BridgeLinkedRow> self,
     SseSerializer serializer,
   );
 

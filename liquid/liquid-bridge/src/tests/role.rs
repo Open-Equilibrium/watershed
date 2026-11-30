@@ -114,6 +114,7 @@ fn roles_protection_and_refused_runs_cross_the_bridge() {
                 number: 1.0,
                 checked: false,
                 files: Vec::new(),
+                links: Vec::new(),
             }),
             table: None,
             cells: Vec::new(),

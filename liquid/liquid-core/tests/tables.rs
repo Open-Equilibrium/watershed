@@ -479,3 +479,67 @@ fn a_search_keeps_rows_whose_text_or_option_holds_it() {
     assert_eq!(found(&mut home, "home"), [Cell::Text("Rent".into())]);
     assert_eq!(found(&mut home, "plane"), Vec::<Cell>::new());
 }
+
+#[test]
+fn a_link_field_holds_rows_of_its_table_named_by_their_first_field() {
+    let (mut workspace, _, page) = private_page("Trips");
+    let (people, _) = table(&mut workspace, &page, "People");
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let people_name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &people_name,
+        Cell::Text("Ana".into()),
+    );
+    let host = field(&mut workspace, &trips, "Host", FieldKind::Link);
+    let trip = row(&mut workspace, &trips);
+    let refused = apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: trips.clone(),
+            row: trip.clone(),
+            field: host.clone(),
+            value: Cell::Links(vec![ana.clone()]),
+        },
+    );
+    assert_eq!(refused.unwrap_err(), Error::WrongKind);
+
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    set_cell(
+        &mut workspace,
+        &trips,
+        &trip,
+        &host,
+        Cell::Links(vec![ana.clone()]),
+    );
+    let shown = workspace.rows(&trips, &all()).unwrap().rows;
+    assert_eq!(
+        shown[0].links,
+        [(host.clone(), vec![(ana.clone(), "Ana".to_string())])]
+    );
+
+    let other = row(&mut workspace, &trips);
+    let refused = apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: trips.clone(),
+            row: other,
+            field: host.clone(),
+            value: Cell::Links(vec![trip.clone()]),
+        },
+    );
+    assert_eq!(refused.unwrap_err(), Error::NotFound);
+}

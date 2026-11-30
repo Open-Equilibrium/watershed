@@ -299,6 +299,7 @@ class BridgeMutation {
   final BridgeGroupUnit? groupUnit;
   final List<String>? cardFields;
   final BridgeNumberFormat? format;
+  final String? link;
   final PlatformInt64 color;
   final String? option;
   final BridgeCell? cell;
@@ -344,6 +345,7 @@ class BridgeMutation {
     this.groupUnit,
     this.cardFields,
     this.format,
+    this.link,
     required this.color,
     this.option,
     this.cell,
@@ -391,6 +393,7 @@ class BridgeMutation {
       groupUnit.hashCode ^
       cardFields.hashCode ^
       format.hashCode ^
+      link.hashCode ^
       color.hashCode ^
       option.hashCode ^
       cell.hashCode ^
@@ -440,6 +443,7 @@ class BridgeMutation {
           groupUnit == other.groupUnit &&
           cardFields == other.cardFields &&
           format == other.format &&
+          link == other.link &&
           color == other.color &&
           option == other.option &&
           cell == other.cell &&
@@ -526,6 +530,7 @@ enum BridgeMutationKind {
   setFieldKind,
   setFieldFormat,
   removeField,
+  setFieldLink,
   addOption,
   setOption,
   addRow,
