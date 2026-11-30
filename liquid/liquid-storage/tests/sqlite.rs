@@ -647,6 +647,7 @@ fn an_upgrade_indexes_a_whiteboard_action_recorded_before_bindings() {
             seed: 1,
         },
         binding: Binding::default(),
+        replaces: None,
     };
     let drawing = workspace
         .apply(Request {

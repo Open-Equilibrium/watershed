@@ -7729,8 +7729,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeElement dco_decode_bridge_element(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 18)
-      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return BridgeElement(
       id: dco_decode_opt_String(arr[0]),
       kind: dco_decode_bridge_element_kind(arr[1]),
@@ -7750,6 +7750,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       corners: dco_decode_list_prim_f_64_strict(arr[15]),
       text: dco_decode_String(arr[16]),
       binding: dco_decode_bridge_binding(arr[17]),
+      replaces: dco_decode_opt_String(arr[18]),
     );
   }
 
@@ -11484,6 +11485,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_corners = sse_decode_list_prim_f_64_strict(deserializer);
     var var_text = sse_decode_String(deserializer);
     var var_binding = sse_decode_bridge_binding(deserializer);
+    var var_replaces = sse_decode_opt_String(deserializer);
     return BridgeElement(
       id: var_id,
       kind: var_kind,
@@ -11503,6 +11505,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       corners: var_corners,
       text: var_text,
       binding: var_binding,
+      replaces: var_replaces,
     );
   }
 
@@ -16221,6 +16224,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_prim_f_64_strict(self.corners, serializer);
     sse_encode_String(self.text, serializer);
     sse_encode_bridge_binding(self.binding, serializer);
+    sse_encode_opt_String(self.replaces, serializer);
   }
 
   @protected

@@ -407,6 +407,7 @@ BridgeElement copyElement(
   bool? arrowhead,
   String? text,
   BridgeBinding? binding,
+  String? replaces,
 }) => BridgeElement(
   id: id,
   kind: e.kind,
@@ -426,6 +427,7 @@ BridgeElement copyElement(
   corners: e.corners,
   text: text ?? e.text,
   binding: binding ?? e.binding,
+  replaces: replaces ?? e.replaces,
 );
 
 BridgeElementChange changeOf(

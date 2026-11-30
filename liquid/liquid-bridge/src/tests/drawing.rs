@@ -29,6 +29,7 @@ fn element(kind: BridgeElementKind) -> BridgeElement {
         corners: Vec::new(),
         text: String::new(),
         binding: BridgeBinding::default(),
+        replaces: None,
     }
 }
 

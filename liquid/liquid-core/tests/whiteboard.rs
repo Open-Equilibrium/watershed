@@ -118,6 +118,7 @@ fn stroke(xs: &[f32]) -> Element {
             points: points(&drawn),
         },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
@@ -132,6 +133,7 @@ fn rectangle() -> Element {
             seed: 7,
         },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
@@ -143,6 +145,7 @@ fn text(text: &str) -> Element {
         doc_page: 0,
         content: Content::Text { text: text.into() },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
@@ -323,6 +326,46 @@ fn erasing_part_of_a_stroke_replaces_it_by_its_pieces_in_one_action() {
     assert_eq!(board.elements(), expected);
     let refused = board.edit(vec![], vec![], vec![ids[1].clone()]);
     assert_eq!(refused, Err(Error::NotFound), "stays removed");
+}
+
+#[test]
+fn erased_pieces_of_a_stroke_keep_its_place_below_later_elements() {
+    let mut board = Board::new();
+    let ids = board.add(vec![
+        stroke(&[0.0, 10.0, 20.0, 30.0]),
+        rectangle(),
+        text("Lisbon"),
+    ]);
+    let piece = |xs: &[f32]| Element {
+        replaces: Some(ids[0].clone()),
+        ..stroke(xs)
+    };
+    let Some(Created::Elements(new)) = board
+        .edit(
+            vec![piece(&[0.0, 10.0]), piece(&[20.0, 30.0])],
+            vec![],
+            vec![ids[0].clone()],
+        )
+        .unwrap()
+        .created
+    else {
+        panic!("the pieces")
+    };
+    let expected = [
+        new[0].clone(),
+        new[1].clone(),
+        ids[1].clone(),
+        ids[2].clone(),
+    ];
+    let order: Vec<_> = board.elements().into_iter().map(|(id, _)| id).collect();
+    assert_eq!(order, expected);
+    assert_eq!(
+        board.elements()[..2]
+            .iter()
+            .map(|(_, element)| element.clone())
+            .collect::<Vec<_>>(),
+        [stroke(&[0.0, 10.0]), stroke(&[20.0, 30.0])],
+    );
 }
 
 #[test]

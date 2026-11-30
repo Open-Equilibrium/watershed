@@ -84,6 +84,7 @@ pub struct BridgeElement {
     pub corners: Vec<f64>,
     pub text: String,
     pub binding: BridgeBinding,
+    pub replaces: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -196,6 +197,7 @@ impl BridgeElement {
             corners: Vec::new(),
             text: String::new(),
             binding: BridgeBinding::of(element.binding),
+            replaces: None,
         };
         match element.content {
             Content::Stroke { pen, points } => {
@@ -275,6 +277,11 @@ impl BridgeElement {
                 .map_err(|_| "a document page is from 0".to_string())?,
             content,
             binding: self.binding.to_core()?,
+            replaces: self
+                .replaces
+                .as_ref()
+                .map(|_| id(&self.replaces, ElementId::parse, "element"))
+                .transpose()?,
         })
     }
 }

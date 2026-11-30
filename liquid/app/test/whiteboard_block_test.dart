@@ -260,6 +260,20 @@ void main() {
     expect(lastEdit().add, isEmpty);
   });
 
+  testWidgets('the pieces of a cut stroke replace it in the stacking order', (
+    tester,
+  ) async {
+    await showFocused(tester, [stroke(across(100)), stroke(across(200))]);
+    await key(tester, LogicalKeyboardKey.keyE);
+    await draw(tester, [const Offset(200, 80), const Offset(200, 120)]);
+    final cut = lastEdit();
+    expect(cut.add, hasLength(2));
+    expect(
+      cut.add.map((piece) => piece.replaces),
+      everyElement('element 0'),
+    );
+  });
+
   testWidgets('the eraser cuts a shape where it passes, and keeps the rest', (
     tester,
   ) async {

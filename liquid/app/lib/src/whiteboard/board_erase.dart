@@ -80,6 +80,9 @@ extension _BoardErase on BoardSurfaceState {
           id: '$localPrefix${_localIds++}',
           arrowhead: false,
           text: '',
+          replaces: (element.id?.startsWith(localPrefix) ?? false)
+              ? element.replaces
+              : element.id,
         );
         kept.add(local);
         _pieces.putIfAbsent('', () => []).add(local);

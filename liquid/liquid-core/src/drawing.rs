@@ -182,6 +182,8 @@ pub struct Element {
     pub content: Content,
     #[serde(default)]
     pub binding: Binding,
+    #[serde(default)]
+    pub replaces: Option<ElementId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -432,6 +434,11 @@ pub(crate) fn edit(
     }
     let (_, elements) = elements_for_writing(doc, block)?;
     let mut live = Stored::all(doc, &elements);
+    let mut order: Vec<(String, Option<String>)> = live
+        .iter()
+        .map(|stored| (stored.id.clone(), stored.sort.clone()))
+        .collect();
+    order.sort_by(|a, b| a.1.cmp(&b.1));
     for id in remove {
         let at = live
             .iter()
@@ -495,21 +502,35 @@ pub(crate) fn edit(
             return Err(Error::TooMany);
         }
     }
-    let mut last = live
-        .iter()
-        .filter_map(|stored| crate::sort_key::usable(stored.sort.as_deref()))
-        .max()
-        .map(str::to_string);
     let mut ids = Vec::with_capacity(add.len());
+    let mut stacked: HashMap<String, String> = HashMap::new();
     for element in add {
         let id = ElementId::new()?;
-        let below = last
-            .iter()
-            .map(|sort| ("", sort.as_str()))
-            .collect::<Vec<_>>();
-        let sort = crate::sort_key::at(&below, Place::Last, |item| item.0, |item| Some(item.1))?;
+        let sort = match &element.replaces {
+            Some(replaced) => {
+                let anchor = stacked
+                    .get(replaced.as_str())
+                    .map_or(replaced.as_str(), String::as_str);
+                crate::sort_key::at(
+                    &order,
+                    Place::After(anchor),
+                    |item| item.0.as_str(),
+                    |item| item.1.as_deref(),
+                )?
+            }
+            None => crate::sort_key::at(
+                &order,
+                Place::Last,
+                |item| item.0.as_str(),
+                |item| item.1.as_deref(),
+            )?,
+        };
         write(doc, &elements, &id, &sort, element)?;
-        last = Some(sort);
+        let index = order.partition_point(|item| item.1.as_deref() < Some(sort.as_str()));
+        order.insert(index, (id.as_str().to_string(), Some(sort)));
+        if let Some(replaced) = &element.replaces {
+            stacked.insert(replaced.as_str().to_string(), id.as_str().to_string());
+        }
         ids.push(id);
     }
     Ok(ids)
@@ -826,6 +847,7 @@ impl Stored {
             doc_page: self.doc_page(),
             content,
             binding: self.binding(),
+            replaces: None,
         })
     }
 

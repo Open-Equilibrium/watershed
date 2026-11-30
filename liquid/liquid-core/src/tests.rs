@@ -856,6 +856,7 @@ fn a_stored_anchor_outside_the_board_loads_as_unbound_and_its_arrow_stays_editab
             end: None,
             centred_in: None,
         },
+        replaces: None,
     };
     let added = apply(
         &mut workspace,

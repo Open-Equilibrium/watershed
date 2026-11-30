@@ -8830,6 +8830,7 @@ impl SseDecode for crate::api::drawing::BridgeElement {
         let mut var_corners = <Vec<f64>>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_binding = <crate::api::drawing::BridgeBinding>::sse_decode(deserializer);
+        let mut var_replaces = <Option<String>>::sse_decode(deserializer);
         return crate::api::drawing::BridgeElement {
             id: var_id,
             kind: var_kind,
@@ -8849,6 +8850,7 @@ impl SseDecode for crate::api::drawing::BridgeElement {
             corners: var_corners,
             text: var_text,
             binding: var_binding,
+            replaces: var_replaces,
         };
     }
 }
@@ -14639,6 +14641,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::drawing::BridgeElement {
             self.corners.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
             self.binding.into_into_dart().into_dart(),
+            self.replaces.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -18757,6 +18760,7 @@ impl SseEncode for crate::api::drawing::BridgeElement {
         <Vec<f64>>::sse_encode(self.corners, serializer);
         <String>::sse_encode(self.text, serializer);
         <crate::api::drawing::BridgeBinding>::sse_encode(self.binding, serializer);
+        <Option<String>>::sse_encode(self.replaces, serializer);
     }
 }
 

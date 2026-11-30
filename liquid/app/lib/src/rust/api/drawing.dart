@@ -119,6 +119,7 @@ class BridgeElement {
   final Float64List corners;
   final String text;
   final BridgeBinding binding;
+  final String? replaces;
 
   const BridgeElement({
     this.id,
@@ -139,6 +140,7 @@ class BridgeElement {
     required this.corners,
     required this.text,
     required this.binding,
+    this.replaces,
   });
 
   @override
@@ -160,7 +162,8 @@ class BridgeElement {
       arrowhead.hashCode ^
       corners.hashCode ^
       text.hashCode ^
-      binding.hashCode;
+      binding.hashCode ^
+      replaces.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -184,7 +187,8 @@ class BridgeElement {
           arrowhead == other.arrowhead &&
           corners == other.corners &&
           text == other.text &&
-          binding == other.binding;
+          binding == other.binding &&
+          replaces == other.replaces;
 }
 
 class BridgeElementChange {

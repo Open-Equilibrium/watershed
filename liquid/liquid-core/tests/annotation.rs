@@ -55,6 +55,7 @@ fn mark(doc_page: u32, color: InkColor) -> Element {
             points,
         },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
@@ -75,6 +76,7 @@ fn box_on(doc_page: u32) -> Element {
             seed: 1,
         },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
