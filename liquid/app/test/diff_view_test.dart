@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
-import 'package:liquid/src/diff/turn_scope.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -54,7 +54,9 @@ void main() {
   ) async {
     await tester.tap(find.text(current));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<DiffScope>, name));
+    await tester.tap(
+      find.descendant(of: find.byType(Menu), matching: find.text(name)),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -164,12 +166,14 @@ void main() {
       'Uncommitted',
     ]) {
       expect(
-        find.widgetWithText(PopupMenuItem<DiffScope>, name),
+        find.descendant(of: find.byType(Menu), matching: find.text(name)),
         findsOneWidget,
         reason: name,
       );
     }
-    await tester.tap(find.widgetWithText(PopupMenuItem<DiffScope>, 'Turn 1'));
+    await tester.tap(
+      find.descendant(of: find.byType(Menu), matching: find.text('Turn 1')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Turn 1'), findsOneWidget);
     expect(project.session.calls, contains('changes 1..1'));

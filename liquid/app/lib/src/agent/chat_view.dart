@@ -305,12 +305,12 @@ class ApprovalRow extends StatelessWidget {
               const Spacer(),
               for (final option in primary) _answerButton(option, answer),
               if (more.isNotEmpty)
-                PopupMenuButton<BridgeApprovalOption>(
+                MenuButton<BridgeApprovalOption>(
                   tooltip: 'More approval options',
                   onSelected: answer,
-                  itemBuilder: (context) => [
+                  entries: (choose) => [
                     for (final option in more)
-                      PopupMenuItem(value: option, child: Text(option.label)),
+                      MenuRow(label: option.label, onTap: () => choose(option)),
                   ],
                   child: Padding(
                     padding: const EdgeInsets.symmetric(

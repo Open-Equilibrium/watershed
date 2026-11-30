@@ -20,7 +20,7 @@ class TurnHeader extends StatelessWidget {
     required this.onRevert,
   });
 
-  final GlobalKey<PopupMenuButtonState<DiffScope>> menuKey;
+  final GlobalKey<MenuButtonState<DiffScope>> menuKey;
   final List<BridgeTurn> turns;
   final DiffScope scope;
 
@@ -60,27 +60,14 @@ class TurnHeader extends StatelessWidget {
     final ws = context.ws;
     final ended = finished(turns);
     final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
-    PopupMenuItem<DiffScope> item(
-      DiffScope value,
-      String name,
-      String detail,
-    ) => PopupMenuItem(
-      value: value,
-      height: 32,
-      child: Row(
-        children: [
-          Expanded(child: Text(name)),
-          const SizedBox(width: WsMetrics.space5),
-          Text(detail, style: small),
-        ],
-      ),
-    );
-    return PopupMenuButton<DiffScope>(
-      key: menuKey,
-      tooltip: 'Choose the turn',
-      initialValue: scope,
-      onSelected: onSelect,
-      itemBuilder: (context) => [
+    List<MenuEntry> entries(ValueChanged<DiffScope> choose) {
+      MenuRow item(DiffScope value, String name, String detail) => MenuRow(
+        label: name,
+        trailing: detail.isEmpty ? null : Text(detail, style: small),
+        checked: value == scope,
+        onTap: () => choose(value),
+      );
+      return [
         if (ended.isNotEmpty) ...[
           item(const LatestTurn(), 'Latest turn', ''),
           for (final turn in ended.reversed)
@@ -96,11 +83,18 @@ class TurnHeader extends StatelessWidget {
           ),
         ],
         if (repository) ...[
-          if (ended.isNotEmpty) const PopupMenuDivider(),
+          if (ended.isNotEmpty) const MenuDivider(),
           item(const BranchChanges(), 'Changes', ''),
           item(const UncommittedChanges(), 'Uncommitted', ''),
         ],
-      ],
+      ];
+    }
+
+    return MenuButton<DiffScope>(
+      key: menuKey,
+      tooltip: 'Choose the turn',
+      onSelected: onSelect,
+      entries: entries,
       child: Container(
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),

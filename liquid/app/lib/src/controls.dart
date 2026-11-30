@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -574,6 +577,7 @@ final class MenuRow extends MenuEntry {
     this.trailing,
     this.checked = false,
     this.danger = false,
+    this.disabledReason,
   }) : child = null;
 
   const MenuRow.custom({
@@ -583,6 +587,7 @@ final class MenuRow extends MenuEntry {
     this.leading,
     this.trailing,
     this.checked = false,
+    this.disabledReason,
   }) : label = null,
        icon = null,
        detail = null,
@@ -598,6 +603,7 @@ final class MenuRow extends MenuEntry {
   final Widget? trailing;
   final bool checked;
   final bool danger;
+  final String? disabledReason;
 }
 
 final class MenuHeading extends MenuEntry {
@@ -755,7 +761,8 @@ class _MenuState extends State<Menu> {
     final ws = context.ws;
     final enabled = row.onTap != null;
     final tint = row.danger ? ws.danger : null;
-    return MouseRegion(
+    final reason = row.disabledReason;
+    final shown = MouseRegion(
       onEnter: (_) {
         if (_actionable(index)) _highlightAt(index);
       },
@@ -828,6 +835,9 @@ class _MenuState extends State<Menu> {
         ),
       ),
     );
+    return reason == null || enabled
+        ? shown
+        : Tooltip(message: reason, child: shown);
   }
 
   @override
@@ -884,6 +894,133 @@ class _MenuState extends State<Menu> {
           ? FloatingPanel(width: widget.width, child: list)
           : list,
     );
+  }
+}
+
+Future<T?> showMenuAt<T>(
+  BuildContext context,
+  Offset at,
+  List<MenuEntry> Function(ValueChanged<T> choose) entries, {
+  double width = 200,
+}) =>
+    Navigator.of(context)
+        .push<T>(_MenuRoute<T>(at: at, width: width, entries: entries));
+
+class _MenuRoute<T> extends PopupRoute<T> {
+  _MenuRoute({required this.at, required this.width, required this.entries});
+
+  final Offset at;
+  final double width;
+  final List<MenuEntry> Function(ValueChanged<T> choose) entries;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => CustomSingleChildLayout(
+    delegate: _MenuPlacement(at),
+    child: Material(
+      type: MaterialType.transparency,
+      child: CallbackShortcuts(
+        bindings: {
+          const Keys(LogicalKeyboardKey.escape).activator: () =>
+              Navigator.of(context).pop(),
+        },
+        child: Menu(
+          width: width,
+          entries: entries((value) => Navigator.of(context).pop(value)),
+        ),
+      ),
+    ),
+  );
+}
+
+class _MenuPlacement extends SingleChildLayoutDelegate {
+  _MenuPlacement(this.at);
+
+  final Offset at;
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    math.max(0, math.min(at.dx, size.width - childSize.width)),
+    math.max(0, math.min(at.dy, size.height - childSize.height)),
+  );
+
+  @override
+  bool shouldRelayout(_MenuPlacement old) => old.at != at;
+}
+
+class MenuButton<T> extends StatefulWidget {
+  const MenuButton({
+    super.key,
+    required this.entries,
+    required this.onSelected,
+    this.child,
+    this.icon,
+    this.tooltip,
+    this.enabled = true,
+    this.width = 200,
+  }) : assert(child != null || icon != null);
+
+  final Widget? child;
+  final IconData? icon;
+  final List<MenuEntry> Function(ValueChanged<T> choose) entries;
+  final ValueChanged<T> onSelected;
+  final String? tooltip;
+  final bool enabled;
+  final double width;
+
+  @override
+  State<MenuButton<T>> createState() => MenuButtonState<T>();
+}
+
+class MenuButtonState<T> extends State<MenuButton<T>> {
+  void show() {
+    final box = context.findRenderObject()! as RenderBox;
+    unawaited(
+      showMenuAt<T>(
+        context,
+        box.localToGlobal(Offset(0, box.size.height)),
+        widget.entries,
+        width: widget.width,
+      ).then((value) {
+        if (value != null && mounted) widget.onSelected(value);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onTap = widget.enabled ? show : null;
+    if (widget.icon case final icon?) {
+      return LiquidIconButton(
+        icon: icon,
+        tooltip: widget.tooltip ?? '',
+        onPressed: onTap,
+      );
+    }
+    final trigger = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: widget.child,
+    );
+    return switch (widget.tooltip) {
+      final tooltip? => Tooltip(message: tooltip, child: trigger),
+      null => trigger,
+    };
   }
 }
 

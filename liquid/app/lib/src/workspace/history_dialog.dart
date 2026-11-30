@@ -267,16 +267,15 @@ class _HistoryDialogState extends State<HistoryDialog> {
       String name,
       String label,
       List<(Widget, VoidCallback)> choices,
-    ) => PopupMenuButton<VoidCallback>(
+    ) => MenuButton<VoidCallback>(
       key: Key('filter $name'),
-      tooltip: '',
       onSelected: (choose) {
         choose();
         unawaited(_read(fresh: true));
       },
-      itemBuilder: (_) => [
+      entries: (pick) => [
         for (final (child, choose) in choices)
-          PopupMenuItem(value: choose, height: 32, child: child),
+          MenuRow.custom(child: child, onTap: () => pick(choose)),
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(

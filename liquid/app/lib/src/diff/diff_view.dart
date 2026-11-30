@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -63,7 +64,7 @@ class _DiffViewState extends State<DiffView> {
 
   final _scroll = ScrollController();
 
-  final _turnMenu = GlobalKey<PopupMenuButtonState<DiffScope>>();
+  final _turnMenu = GlobalKey<MenuButtonState<DiffScope>>();
 
   @override
   void initState() {
@@ -265,7 +266,7 @@ class _DiffViewState extends State<DiffView> {
       ...Fixed.previousOrNextHunk.bind([() => _jump(-1), () => _jump(1)]),
       ...Fixed.unifiedOrSplit.bind([_switchLayout]),
       ...Fixed.hideWhitespace.bind([_switchWhitespace]),
-      ...Fixed.turnMenu.bind([() => _turnMenu.currentState?.showButtonMenu()]),
+      ...Fixed.turnMenu.bind([() => _turnMenu.currentState?.show()]),
     },
     child: Focus(
       focusNode: _focus,

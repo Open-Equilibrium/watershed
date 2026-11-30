@@ -418,18 +418,11 @@ class _ChecksBadge extends StatelessWidget {
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final at = badge.localToGlobal(Offset.zero, ancestor: overlay);
-    await showMenu<void>(
-      context: context,
-      position: RelativeRect.fromRect(
-        at & badge.size,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        PopupMenuItem<void>(
-          enabled: false,
-          child: _ChecksBody(state: state, detail: detail),
-        ),
-      ],
+    await showMenuAt<void>(
+      context,
+      at.translate(0, badge.size.height),
+      (_) => [MenuWidget(_ChecksBody(state: state, detail: detail))],
+      width: 360 + 2 * WsMetrics.space1,
     );
   }
 }

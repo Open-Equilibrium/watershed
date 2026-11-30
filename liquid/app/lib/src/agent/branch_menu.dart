@@ -124,17 +124,12 @@ Future<void> _copyName(
   String name,
   Offset at,
 ) async {
-  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-  await showMenu<void>(
-    context: context,
-    position: RelativeRect.fromRect(at & Size.zero, Offset.zero & overlay.size),
-    items: [
-      PopupMenuItem<void>(
-        onTap: () => unawaited(_copy(state, name)),
-        child: const Text('Copy branch name'),
-      ),
-    ],
+  final copy = await showMenuAt<bool>(
+    context,
+    at,
+    (choose) => [MenuRow(label: 'Copy branch name', onTap: () => choose(true))],
   );
+  if (copy == true) await _copy(state, name);
 }
 
 Future<void> _copy(SessionState state, String name) async {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/workspace/page_icon.dart';
 
@@ -276,10 +277,7 @@ void main() {
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, find.byKey(const Key('filter page')));
     expect(
-      find.descendant(
-        of: find.byType(PopupMenuItem<VoidCallback>),
-        matching: find.byType(PageIcon),
-      ),
+      find.descendant(of: find.byType(Menu), matching: find.byType(PageIcon)),
       findsOneWidget,
     );
   });

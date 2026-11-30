@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -87,8 +88,10 @@ void main() {
     );
   }
 
-  Finder modelItem() =>
-      find.widgetWithText(PopupMenuItem<BridgeModelChoice>, 'Claude Opus 5.5');
+  Finder modelItem() => find.descendant(
+    of: find.byType(Menu),
+    matching: find.text('Claude Opus 5.5'),
+  );
 
   testWidgets('a click on another Page gives the shortcuts back to the shell', (
     tester,

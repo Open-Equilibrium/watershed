@@ -234,37 +234,17 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   }
 
   Widget _list(String title, List<BridgeRow> rows, Widget child) {
-    final ws = context.ws;
     return AnchoredMenu(
       height: 320,
       onTapOutside: (_) => setState(() => _listed = null),
-      menu: (_) => FloatingPanel(
+      menu: (_) => Menu(
         key: const Key('day list'),
         width: _listWidth,
-        constraints: const BoxConstraints(maxHeight: 320),
-        padding: const EdgeInsets.all(WsMetrics.space2),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textFaint,
-                ),
-              ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [for (final row in rows) _chip(row)],
-                ),
-              ),
-            ],
-          ),
-        ),
+        keys: false,
+        entries: [
+          MenuHeading(title),
+          for (final row in rows) MenuWidget(_chip(row)),
+        ],
       ),
       child: child,
     );

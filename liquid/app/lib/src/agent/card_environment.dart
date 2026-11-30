@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../controls.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -49,17 +50,10 @@ class EnvironmentRow extends StatelessWidget {
   );
 
   Future<void> _copyMenu(BuildContext context, Offset at, String path) async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final copy = await showMenu<bool>(
-      context: context,
-      position: RelativeRect.fromRect(
-        at & Size.zero,
-        Offset.zero & overlay.size,
-      ),
-      items: const [
-        PopupMenuItem(value: true, height: 32, child: Text('Copy full path')),
-      ],
+    final copy = await showMenuAt<bool>(
+      context,
+      at,
+      (choose) => [MenuRow(label: 'Copy full path', onTap: () => choose(true))],
     );
     if (copy != true) return;
     await Clipboard.setData(ClipboardData(text: path));

@@ -127,7 +127,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.calls, contains('stop subagent sub-1'));
 
-    await tester.tap(find.byTooltip('More thread actions'));
+    await tester.tap(find.byTooltip('More actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect agent thread'));
     await tester.pumpAndSettle();

@@ -64,11 +64,14 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
         final above = anchor.top - gap - WsMetrics.space1;
         final wanted = height;
         final up = wanted != null && wanted > below && above > below;
-        Widget shown = CallbackShortcuts(
-          bindings: {
-            const Keys(LogicalKeyboardKey.escape).activator: _menu.hide,
-          },
-          child: TextFieldTapRegion(child: menu(context)),
+        Widget shown = Material(
+          type: MaterialType.transparency,
+          child: CallbackShortcuts(
+            bindings: {
+              const Keys(LogicalKeyboardKey.escape).activator: _menu.hide,
+            },
+            child: TextFieldTapRegion(child: menu(context)),
+          ),
         );
         if (tapped != null) {
           shown = TapRegion(
