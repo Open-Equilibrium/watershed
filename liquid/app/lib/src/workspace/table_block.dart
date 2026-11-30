@@ -11,6 +11,7 @@ import '../menu.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
+import '../shortcuts/keymap.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -118,6 +119,13 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     addOption: _addOption,
     attach: (sources, progress) => attachAll(_state, sources, progress),
     save: (file) => saveCopy(_state, file),
+    pressed: (event, command) => Keymap.of(context)
+        .bindings(command)
+        .any(
+          (keys) => keys.activator.accepts(event, HardwareKeyboard.instance),
+        ),
+    insertBelow: (row) => unawaited(_insertRow(row)),
+    removeRow: (row) => unawaited(_removeRow(row)),
   )..addListener(_changed);
 
   final _rowsKey = GlobalKey(debugLabel: 'Table rows');
@@ -322,14 +330,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     indexOf: (row) => _rows.indexWhere((shown) => shown.id == row),
     idAt: (index) async => (await _rows.load(index))?.id,
     insert: _insertRow,
-    remove: (row) => _write(
-      mutation(
-        BridgeMutationKind.removeRow,
-        page: _page,
-        block: _block,
-        row: row,
-      ),
-    ),
+    remove: _removeRow,
   )..addListener(_menusChanged);
 
   late final _fieldMenus = FieldMenus(

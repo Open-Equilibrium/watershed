@@ -339,6 +339,18 @@ enum Command {
     Keys(LogicalKeyboardKey.enter, meta: true),
     liquid: true,
   ),
+  insertRowBelow(
+    'Insert a row below',
+    Area.page,
+    Keys(LogicalKeyboardKey.enter, shift: true),
+    liquid: true,
+  ),
+  deleteRow(
+    'Delete the selected row',
+    Area.page,
+    Keys(LogicalKeyboardKey.backspace, meta: true),
+    liquid: true,
+  ),
   moveBlockUp(
     'Move the selected Block up',
     Area.page,

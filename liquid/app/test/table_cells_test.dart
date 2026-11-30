@@ -92,6 +92,24 @@ void main() {
     expect(kit.inTable(find.text('Groceries')), findsNothing);
   });
 
+  testWidgets(
+    '⇧⏎ inserts a row below the selected cell and ⌘⌫ deletes its row',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await clickCell(tester, 'r1', 'name');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+      await key(tester, LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      expect(kit.applied(BridgeMutationKind.addRow).single.after, 'r1');
+      expect(written(), isEmpty);
+      await clickCell(tester, 'r2', 'name');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await key(tester, LogicalKeyboardKey.backspace);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      expect(kit.applied(BridgeMutationKind.removeRow).single.row, 'r2');
+    },
+  );
+
   testWidgets('the arrows and ⇥ move the selection', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await clickCell(tester, 'r1', 'name');

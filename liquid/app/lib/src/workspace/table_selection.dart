@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_pickers.dart';
@@ -28,6 +29,9 @@ class CellSelection extends ChangeNotifier {
     required this.addOption,
     required this.attach,
     required this.save,
+    required this.pressed,
+    required this.insertBelow,
+    required this.removeRow,
   }) {
     editFocus.addListener(() {
       if (!editFocus.hasFocus && editing) commit(stay: false);
@@ -57,6 +61,12 @@ class CellSelection extends ChangeNotifier {
   attach;
 
   final Future<void> Function(BridgeMedia file) save;
+
+  final bool Function(KeyEvent event, Command command) pressed;
+
+  final void Function(String row) insertBelow;
+
+  final void Function(String row) removeRow;
 
   (int, int)? selected;
   var editing = false;
@@ -647,6 +657,14 @@ class CellSelection extends ChangeNotifier {
     if (target == null) return KeyEventResult.ignored;
     final (row, field, cell) = target;
     final keys = HardwareKeyboard.instance;
+    if (pressed(event, Command.insertRowBelow)) {
+      if (event is! KeyRepeatEvent) insertBelow(row.id);
+      return KeyEventResult.handled;
+    }
+    if (pressed(event, Command.deleteRow)) {
+      if (event is! KeyRepeatEvent) removeRow(row.id);
+      return KeyEventResult.handled;
+    }
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowUp:
         _move(-1, 0);

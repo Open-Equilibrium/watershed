@@ -33,6 +33,15 @@ extension _TableBlockEdits on _TableBlockState {
     } on Object catch (_) {}
   }
 
+  Future<void> _removeRow(String row) => _write(
+    mutation(
+      BridgeMutationKind.removeRow,
+      page: _page,
+      block: _block,
+      row: row,
+    ),
+  );
+
   Future<void> _takeFilterValue(String? row) async {
     for (final filter in _liveFilters) {
       if (filter

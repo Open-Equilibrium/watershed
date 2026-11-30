@@ -75,6 +75,7 @@ const List<_Group> _left = [
       _Entry.fixed(Fixed.clearFormatting),
     ],
   ),
+  ('Table', null, [_Entry(Command.insertRowBelow), _Entry(Command.deleteRow)]),
 ];
 
 const List<_Group> _right = [
