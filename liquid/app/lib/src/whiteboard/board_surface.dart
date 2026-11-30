@@ -51,7 +51,6 @@ class BoardSurfaceState extends State<BoardSurface> {
   var _drag = _Drag.none;
   int? _pointer;
   var _rightDown = false;
-  var _spaceDown = false;
   Offset _start = Offset.zero;
   Offset _last = Offset.zero;
 
@@ -130,7 +129,9 @@ class BoardSurfaceState extends State<BoardSurface> {
       return;
     }
     _pointer = event.pointer;
-    if (_spaceDown) {
+    if (HardwareKeyboard.instance.logicalKeysPressed.contains(
+      LogicalKeyboardKey.space,
+    )) {
       _drag = _Drag.pan;
       return;
     }
@@ -394,7 +395,6 @@ class BoardSurfaceState extends State<BoardSurface> {
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.space) {
-      _spaceDown = event is! KeyUpEvent;
       return KeyEventResult.handled;
     }
     if (event is KeyUpEvent) return KeyEventResult.ignored;

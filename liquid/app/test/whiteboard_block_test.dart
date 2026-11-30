@@ -795,6 +795,18 @@ void main() {
     expect(kit.applied(BridgeMutationKind.editDrawing), isEmpty);
   });
 
+  testWidgets('a Space released after focus left the board does not leave '
+      'the next drag panning', (tester) async {
+    await showFocused(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await focus(tester);
+    await draw(tester, across(120));
+    expect(kit.applied(BridgeMutationKind.editDrawing), isNotEmpty);
+  });
+
   testWidgets(
     'clicking the pen again opens its variants; a choice closes them and shows in the icon',
     (tester) async {
