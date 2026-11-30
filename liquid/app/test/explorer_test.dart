@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -21,7 +20,7 @@ const readOnly = 'the replica is read-only';
 const refusal = 'Liquid did not save this change: the replica is read-only';
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
 
   Future<void> show(WidgetTester tester, {SessionState? session}) async {
     if (session != null) {
@@ -231,38 +230,35 @@ void main() {
     expect(find.byType(ChatView), findsOneWidget);
   });
 
-  testWidgets('a Workspace problem shows in the sidebar', (tester) async {
-    await show(tester, session: agent());
-    kit.fake.refuse = readOnly;
-    await shortcut(tester, LogicalKeyboardKey.keyN, shift: true);
-    expect(inSidebar(refusal), findsOneWidget);
-    expect(
-      tester
-          .widget<WarningNotice>(
-            find.descendant(
-              of: find.byType(Sidebar),
-              matching: find.byType(WarningNotice),
-            ),
-          )
-          .danger,
-      isTrue,
-      reason: 'a failure shows as one',
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: AgentShell(
-          state: agent(),
-          workspaceProblem: 'another Liquid session holds this replica',
+  testWidgets(
+    'a refused change is an error notice, and a Workspace problem shows in the sidebar',
+    (tester) async {
+      final session = agent();
+      await show(tester, session: session);
+      kit.fake.refuse = readOnly;
+      await shortcut(tester, LogicalKeyboardKey.keyN, shift: true);
+      expectOne(find.text(refusal));
+      expect(
+        session.notice.value?.level,
+        NoticeLevel.error,
+        reason: 'a failure is an error notice',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: AgentShell(
+            state: agent(),
+            workspaceProblem: 'another Liquid session holds this replica',
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      inSidebar('another Liquid session holds this replica'),
-      findsOneWidget,
-    );
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(
+        inSidebar('another Liquid session holds this replica'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('a title is renamed when its composition ends', (tester) async {
     await show(tester);

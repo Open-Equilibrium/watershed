@@ -621,6 +621,30 @@ void main() {
     expectOne(find.text('Plain failure'));
   });
 
+  testWidgets(
+    'info and warnings fade from the status bar after 6 s, an error stays until dismissed',
+    (tester) async {
+      await show(tester);
+      state.notify(NoticeLevel.info, 'Path copied: /tmp/a');
+      await tester.pump();
+      expectOne(find.text('Path copied: /tmp/a'));
+      await tester.pump(const Duration(seconds: 6));
+      expectNone(find.text('Path copied: /tmp/a'));
+      expectOne(find.text('● idle'));
+
+      state.notify(NoticeLevel.warning, 'lint: 2 warnings');
+      await tester.pump(const Duration(seconds: 6));
+      expectNone(find.text('lint: 2 warnings'));
+
+      state.notify(NoticeLevel.error, 'Could not save: disk full');
+      await tester.pump(const Duration(minutes: 10));
+      expectOne(find.text('Could not save: disk full'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expectNone(find.text('Could not save: disk full'));
+    },
+  );
+
   testWidgets('notices show in the status bar until cleared, and their list '
       'closes on a click, outside, esc or a question', (tester) async {
     await show(tester);

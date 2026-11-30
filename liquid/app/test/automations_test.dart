@@ -116,7 +116,7 @@ void main() {
       'status, and the sidebar counts those that need attention', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = PageKit(statusBar: true);
     final table = await showBudget(tester, kit);
     kit.fake.automations
       ..add(automationOf(table, flagLarge(table)))
@@ -169,7 +169,7 @@ void main() {
 
   testWidgets('a new Automation is built as a sentence: when, if and '
       'then', (tester) async {
-    final kit = PageKit();
+    final kit = PageKit(statusBar: true);
     final table = await showBudget(tester, kit);
     await openAutomations(tester);
 
@@ -248,7 +248,7 @@ void main() {
       'failures show as toasts; Test and the switch reach the core', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = PageKit(statusBar: true);
     final table = await showBudget(tester, kit, rows: expenses);
     kit.fake.automations.add(automationOf(table, flagLarge(table)));
     await turnOn(tester, kit);
@@ -314,7 +314,7 @@ void main() {
 
   testWidgets('a date that does not exist is refused, not moved to the next '
       'day', (tester) async {
-    final kit = PageKit();
+    final kit = PageKit(statusBar: true);
     await openEditor(
       tester,
       kit,
@@ -364,7 +364,7 @@ void main() {
   testWidgets('a rename Liquid did not save can be submitted again unchanged', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = PageKit(statusBar: true);
     await openEditor(tester, kit, flagLarge);
     kit.fake.refuseKinds = {BridgeMutationKind.setAutomation};
     await rename(tester, 'Big expenses');

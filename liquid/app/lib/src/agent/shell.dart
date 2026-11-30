@@ -28,7 +28,6 @@ import '../theme/tokens.g.dart';
 import '../workspace/source_page.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
-import '../workspace/notices.dart';
 import '../workspace/page_history.dart';
 import '../workspace/power_bar.dart';
 import '../workspace/roles.dart';
@@ -152,6 +151,7 @@ class _AgentShellState extends State<AgentShell> {
       unawaited(state.loadStart());
     }
     widget.workspace?.open.addListener(_pageOpened);
+    widget.workspace?.notify = widget.state?.notify;
     for (final settings in _saved.nonNulls) {
       void report(String problem) => widget.state != null
           ? widget.state!.notify(NoticeLevel.error, problem)
@@ -571,31 +571,50 @@ class _AgentShellState extends State<AgentShell> {
                                 );
                               }
                               final open = widget.workspace?.open.value;
-                              return IndexedStack(
-                                index: open == null ? 0 : 1,
-                                sizing: StackFit.expand,
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  agent ?? const SizedBox.shrink(),
-                                  if (open?.table case final table?)
-                                    TablePage(
-                                      key: ValueKey(table),
-                                      state: widget.workspace!,
-                                      table: table,
-                                    )
-                                  else if (open?.source case final source?)
-                                    SourcePage(
-                                      key: ValueKey((source, open!.inside)),
-                                      state: widget.workspace!,
-                                      open: open,
-                                    )
-                                  else if (open != null)
-                                    WorkspacePage(
-                                      key: ValueKey(open.page),
-                                      state: widget.workspace!,
-                                      open: open,
-                                    )
-                                  else
-                                    const SizedBox.shrink(),
+                                  Expanded(
+                                    child: IndexedStack(
+                                      index: open == null ? 0 : 1,
+                                      sizing: StackFit.expand,
+                                      children: [
+                                        agent ?? const SizedBox.shrink(),
+                                        if (open?.table case final table?)
+                                          TablePage(
+                                            key: ValueKey(table),
+                                            state: widget.workspace!,
+                                            table: table,
+                                          )
+                                        else if (open?.source
+                                            case final source?)
+                                          SourcePage(
+                                            key: ValueKey((
+                                              source,
+                                              open!.inside,
+                                            )),
+                                            state: widget.workspace!,
+                                            open: open,
+                                          )
+                                        else if (open != null)
+                                          WorkspacePage(
+                                            key: ValueKey(open.page),
+                                            state: widget.workspace!,
+                                            open: open,
+                                          )
+                                        else
+                                          const SizedBox.shrink(),
+                                      ],
+                                    ),
+                                  ),
+                                  if (widget.state case final state?)
+                                    ListenableBuilder(
+                                      listenable: _diffOpen,
+                                      builder: (context, _) => StatusBar(
+                                        state: state,
+                                        keys: _diffOpen.value ? diffKeys() : '',
+                                      ),
+                                    ),
                                 ],
                               );
                             },
@@ -674,9 +693,6 @@ class _AgentShellState extends State<AgentShell> {
                 onSettings: _toggleSettings,
               ),
             ),
-          Positioned.fill(
-            child: IgnorePointer(child: Notices(state: workspace)),
-          ),
         ],
       ),
     );
@@ -761,11 +777,6 @@ class _AgentShellState extends State<AgentShell> {
               ),
             ],
           ),
-        ),
-        ListenableBuilder(
-          listenable: _diffOpen,
-          builder: (context, _) =>
-              StatusBar(state: state, keys: _diffOpen.value ? diffKeys() : ''),
         ),
       ],
     );

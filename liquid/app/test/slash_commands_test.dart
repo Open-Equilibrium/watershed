@@ -7,10 +7,11 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
   const textTableText = [
     BridgeBlockKind.text,
     BridgeBlockKind.database,
@@ -344,7 +345,7 @@ void main() {
     expect(viewAt(2).kind, BridgeBlockKind.database);
     expect(kit.fake.textsOf(kit.page), ['Intro', '', 'After']);
     expect(tester.widget<TextField>(tableName()).focusNode!.hasFocus, isTrue);
-    expect(kit.workspace.problem.value, isNotNull);
+    expectOne(find.textContaining('Liquid did not save this change'));
   });
 
   testWidgets('what is typed while a Table is added in the last line becomes '

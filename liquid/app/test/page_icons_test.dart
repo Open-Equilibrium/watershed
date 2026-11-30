@@ -134,7 +134,7 @@ void main() {
   testWidgets(
     'an icon that cannot be saved shows the notice and nothing else',
     (tester) async {
-      final kit = PageKit();
+      final kit = PageKit(statusBar: true);
       await kit.show(tester, const [TextPart('October')]);
       kit.fake.refuseKinds = {BridgeMutationKind.setPageIcon};
       await tester.tap(find.byKey(const Key('add page icon')));

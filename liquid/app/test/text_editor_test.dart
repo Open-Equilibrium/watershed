@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -14,7 +13,7 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
 
   Future<void> show(
     WidgetTester tester, [
@@ -375,14 +374,8 @@ void main() {
     kit.fake.refuse = 'the replica is read-only';
     await type(tester, 0, '!');
     expect(field(tester, 0).controller!.text, 'Lisbon');
-    expect(
+    expectOne(
       find.text('Liquid did not save this change: the replica is read-only'),
-      findsOneWidget,
-    );
-    expect(
-      tester.widget<WarningNotice>(find.byType(WarningNotice)).danger,
-      isTrue,
-      reason: 'a failure shows as one',
     );
   });
 

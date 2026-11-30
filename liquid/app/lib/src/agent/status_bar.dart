@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -9,6 +11,8 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'sidebar.dart';
+
+const noticeFade = Duration(seconds: 6);
 
 class StatusBar extends StatefulWidget {
   const StatusBar({super.key, required this.state, required this.keys});
@@ -25,6 +29,7 @@ class _StatusBarState extends State<StatusBar> {
   final _list = OverlayPortalController();
   final _anchor = LayerLink();
   final _listFocus = FocusNode(debugLabel: 'notifications');
+  Timer? _fade;
 
   void _toggle() {
     if (_list.isShowing) return _list.hide();
@@ -38,13 +43,23 @@ class _StatusBarState extends State<StatusBar> {
   void initState() {
     super.initState();
     widget.state.request.addListener(_asked);
+    widget.state.notice.addListener(_noticed);
   }
 
   @override
   void dispose() {
+    _fade?.cancel();
+    widget.state.notice.removeListener(_noticed);
     widget.state.request.removeListener(_asked);
     _listFocus.dispose();
     super.dispose();
+  }
+
+  void _noticed() {
+    _fade?.cancel();
+    final notice = widget.state.notice.value;
+    if (notice == null || notice.level == NoticeLevel.error) return;
+    _fade = Timer(noticeFade, widget.state.dismissNotice);
   }
 
   void _asked() {

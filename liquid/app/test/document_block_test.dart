@@ -22,7 +22,7 @@ final tramPng = base64Decode(
 );
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
   late ui.Image page;
   final rendered = <(int, int)>[];
 

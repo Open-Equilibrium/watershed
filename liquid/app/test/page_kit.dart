@@ -176,6 +176,10 @@ BridgeRow namedRow(int number) => BridgeRow(
 );
 
 class PageKit {
+  PageKit({this.statusBar = false});
+
+  final bool statusBar;
+
   late FakeWorkspace fake;
   late WorkspaceState workspace;
   late String page;
@@ -214,7 +218,7 @@ class PageKit {
           : MaterialApp(
               theme: liquidTheme(Brightness.light),
               home: AgentShell(
-                state: session,
+                state: session ?? (statusBar ? SessionState(null) : null),
                 workspace: workspace,
                 shortcuts: shortcuts,
               ),
