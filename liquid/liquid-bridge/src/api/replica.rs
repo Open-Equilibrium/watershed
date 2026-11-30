@@ -423,9 +423,15 @@ impl LiquidWorkspace {
                     .collect();
             }
             BridgeQueryKind::Pages => {
-                let pages = workspace
-                    .pages(&id(&query.area, AreaId::parse, "area")?)
-                    .map_err(message)?;
+                let area = id(&query.area, AreaId::parse, "area")?;
+                let pages = match query.page {
+                    Some(_) => workspace
+                        .page_entry(&area, &id(&query.page, PageId::parse, "page")?)
+                        .map_err(message)?
+                        .into_iter()
+                        .collect(),
+                    None => workspace.pages(&area).map_err(message)?,
+                };
                 answer.count = pages.len() as i64;
                 answer.pages = pages
                     .into_iter()

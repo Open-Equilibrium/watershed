@@ -573,6 +573,61 @@ fn a_write_reaches_only_the_subscribers_of_what_it_changed() {
 }
 
 #[test]
+fn a_title_rename_names_its_page_to_the_followers_of_its_area() {
+    let (_folder, workspace) = open("rename");
+    let (area, page, _, _) = lisbon(&workspace);
+    let seen: Arc<Mutex<Vec<BridgeChange>>> = Arc::default();
+    let record = seen.clone();
+    workspace
+        .watch(
+            1,
+            BridgeResource {
+                area: Some(area.clone()),
+                ..resource(BridgeResourceKind::Pages)
+            },
+            move |change| {
+                record.lock().unwrap().push(change);
+                true
+            },
+        )
+        .unwrap();
+    workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            text: Some("Porto".into()),
+            ..mutation(BridgeMutationKind::RenamePage)
+        })
+        .unwrap();
+    workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Braga".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap();
+    let seen: Vec<(Option<String>, i64)> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|change| (change.resource.page.clone(), change.seq))
+        .collect();
+    assert_eq!(
+        seen,
+        [(None, 1), (Some(page.clone()), 2), (None, 3)],
+        "a rename names its Page, and the area's sequence counts it"
+    );
+    let one = workspace
+        .query(BridgeQuery {
+            area: Some(area),
+            page: Some(page),
+            ..query(BridgeQueryKind::Pages)
+        })
+        .unwrap();
+    assert_eq!(one.count, 1);
+    assert_eq!(one.pages[0].title, "Porto", "the Page is read by its id");
+}
+
+#[test]
 fn every_way_a_subscription_ends_leaves_nothing_behind() {
     let (_folder, workspace) = open("ends");
     let areas = || resource(BridgeResourceKind::Areas);

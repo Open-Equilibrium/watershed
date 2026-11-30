@@ -684,7 +684,9 @@ class FakeWorkspace implements LiquidWorkspace {
     _live();
     final controller = StreamController<BridgeChange>();
     _followers[subscription] = (resource, controller);
-    controller.add(BridgeChange(resource: resource, seq: _seqs[resource] ?? 0));
+    controller.add(
+      BridgeChange(resource: resource, seq: _seqs[_treeOf(resource)] ?? 0),
+    );
     return controller.stream;
   }
 
@@ -699,13 +701,19 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   void _changed(BridgeResource resource) {
-    final seq = _seqs[resource] = (_seqs[resource] ?? 0) + 1;
+    final tree = _treeOf(resource);
+    final seq = _seqs[tree] = (_seqs[tree] ?? 0) + 1;
     for (final (followed, controller) in _followers.values) {
-      if (followed == resource) {
+      if (followed == tree) {
         controller.add(BridgeChange(resource: resource, seq: seq));
       }
     }
   }
+
+  BridgeResource _treeOf(BridgeResource resource) =>
+      resource.kind == BridgeResourceKind.pages
+      ? BridgeResource(kind: resource.kind, area: resource.area)
+      : resource;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

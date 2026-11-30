@@ -247,6 +247,22 @@ fn a_page_cannot_move_into_its_own_subtree_or_another_area() {
 }
 
 #[test]
+fn a_title_rename_changes_only_its_page_in_its_area() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let renamed = home
+        .edit(Mutation::RenamePage {
+            page: trip.clone(),
+            title: "Trip to Porto".into(),
+        })
+        .unwrap();
+    assert_eq!(
+        renamed.changed,
+        [Changed::PageTitle(home.area.clone(), trip)]
+    );
+}
+
+#[test]
 fn a_deleted_page_can_be_deleted_for_good_with_its_renames() {
     let mut home = Home::new();
     let trip = home.page("Trip to Lisbon");

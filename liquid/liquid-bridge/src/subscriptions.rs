@@ -61,15 +61,16 @@ impl Subscriptions {
     }
 
     pub(crate) fn notify(&mut self, resource: BridgeResource) -> Vec<BridgeResource> {
-        let seq = self.seqs.entry(resource.clone()).or_default();
+        let tree = resource.tree();
+        let seq = self.seqs.entry(tree.clone()).or_default();
         *seq += 1;
         let change = BridgeChange {
-            resource: resource.clone(),
+            resource,
             seq: *seq,
         };
         let mut gone = Vec::new();
         for (id, (followed, deliver)) in &mut self.open {
-            if *followed == resource && !deliver(change.clone()) {
+            if *followed == tree && !deliver(change.clone()) {
                 gone.push(*id);
             }
         }

@@ -1076,6 +1076,12 @@ impl BridgeResource {
                 None,
                 None,
             ),
+            Changed::PageTitle(area, page) => (
+                BridgeResourceKind::Pages,
+                Some(area.to_string()),
+                Some(page.to_string()),
+                None,
+            ),
             Changed::Views(page) => (
                 BridgeResourceKind::Views,
                 None,
@@ -1103,6 +1109,16 @@ impl BridgeResource {
             area,
             page,
             block,
+        }
+    }
+
+    pub(crate) fn tree(&self) -> Self {
+        match self.kind {
+            BridgeResourceKind::Pages => Self {
+                page: None,
+                ..self.clone()
+            },
+            _ => self.clone(),
         }
     }
 

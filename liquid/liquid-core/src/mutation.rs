@@ -636,6 +636,7 @@ pub enum Changed {
     Workspace,
     Areas,
     Pages(AreaId),
+    PageTitle(AreaId, PageId),
     Views(PageId),
     Block(PageId, BlockId),
     Tables,

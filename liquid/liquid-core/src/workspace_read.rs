@@ -21,6 +21,13 @@ impl<S: Store> Workspace<S> {
         Ok(model::pages(self.doc(&Document::Area(area.clone()))?))
     }
 
+    pub fn page_entry(&mut self, area: &AreaId, page: &PageId) -> Result<Option<PageEntry>, Error> {
+        Ok(model::page(
+            self.doc(&Document::Area(area.clone()))?,
+            page.as_str(),
+        ))
+    }
+
     pub fn views(&mut self, page: &PageId, start: usize, limit: usize) -> Result<Vec<View>, Error> {
         Ok(self.page(page)?.1.window(start, limit))
     }

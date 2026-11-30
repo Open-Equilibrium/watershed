@@ -58,7 +58,13 @@ extension _FakePages on FakeWorkspace {
             icon: icon ? mutation.text! : page.icon,
             template: page.template,
           );
-          _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));
+          _changed(
+            BridgeResource(
+              kind: BridgeResourceKind.pages,
+              area: area,
+              page: icon ? null : page.id,
+            ),
+          );
         }
         return _done();
       case BridgeMutationKind.duplicatePage ||

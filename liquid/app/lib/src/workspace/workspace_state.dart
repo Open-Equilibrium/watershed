@@ -413,6 +413,8 @@ class WorkspaceState {
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
   final _treeReads = <String, _Reread>{};
+  final _treeStale = <String>{};
+  final _renamedPages = <String, Set<String>>{};
   final _followed = <StreamSubscription<BridgeChange>>[];
   Future<void> _applied = Future.value();
   bool _disposed = false;
@@ -802,8 +804,28 @@ class WorkspaceState {
     if (!_disposed) automations.value = answer.automations;
   }
 
-  Future<void> rename(String page, String title) =>
-      apply(mutation(BridgeMutationKind.renamePage, page: page, text: title));
+  Future<void> rename(String page, String title) {
+    if (areaOfPage(page) case final area?) _retitle(area, page, title);
+    return apply(
+      mutation(BridgeMutationKind.renamePage, page: page, text: title),
+    );
+  }
+
+  void _retitle(String area, String page, String title) {
+    _trees[area]!.value = [
+      for (final known in _trees[area]!.value)
+        if (known.id == page)
+          BridgePage(
+            id: known.id,
+            parent: known.parent,
+            title: title,
+            icon: known.icon,
+            template: known.template,
+          )
+        else
+          known,
+    ];
+  }
 
   Future<void> setPageIcon(String page, String icon) =>
       apply(mutation(BridgeMutationKind.setPageIcon, page: page, text: icon));
@@ -832,8 +854,10 @@ class WorkspaceState {
     return '';
   }
 
-  Future<void> readPages(String area) =>
-      _treeReads[area]?.call() ?? Future.value();
+  Future<void> readPages(String area) {
+    _treeStale.add(area);
+    return _treeReads[area]?.call() ?? Future.value();
+  }
 
   void _listen(BridgeResource resource, _Reread reread) {
     _followed.add(
@@ -867,15 +891,45 @@ class WorkspaceState {
     for (final area in read) {
       if (_treeReads.containsKey(area.id)) continue;
       pages(area.id);
-      _listen(
-        BridgeResource(kind: BridgeResourceKind.pages, area: area.id),
-        _treeReads[area.id] = _Reread(() => _readPages(area.id)),
-      );
+      _listenPages(area.id);
     }
     areas.value = read;
   }
 
+  void _listenPages(String area) {
+    final reread = _treeReads[area] = _Reread(() => _readPages(area));
+    _followed.add(
+      follow(
+        workspace,
+        BridgeResource(kind: BridgeResourceKind.pages, area: area),
+      ).listen((change) {
+        if (change.resource.page case final page?) {
+          _renamedPages.putIfAbsent(area, () => {}).add(page);
+        } else {
+          _treeStale.add(area);
+        }
+        unawaited(_guarded(reread));
+      }, onError: readFailed),
+    );
+  }
+
   Future<void> _readPages(String area) async {
+    if (!_treeStale.remove(area)) {
+      for (final page in _renamedPages.remove(area) ?? const <String>{}) {
+        final answer = await this.read(
+          query(BridgeQueryKind.pages, area: area, page: page),
+        );
+        if (_disposed) return;
+        if (answer.pages.firstOrNull case final stored?) {
+          _trees[area]!.value = [
+            for (final known in _trees[area]!.value)
+              if (known.id == page) stored else known,
+          ];
+        }
+      }
+      return;
+    }
+    _renamedPages.remove(area);
     final read = <BridgePage>[];
     var count = 0;
     do {

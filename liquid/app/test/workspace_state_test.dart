@@ -214,6 +214,38 @@ void main() {
     await state.dispose();
   });
 
+  test('a title rename shows at once and rereads only its Page', () async {
+    final fake = FakeWorkspace();
+    final state = WorkspaceState(fake);
+    await state.start();
+    final area = fake.areas.single.id;
+    final page = state.open.value!.page;
+    await state.newPage(area, show: false);
+    await pumpEventQueue();
+    fake.asked.clear();
+
+    final renamed = state.rename(page, 'Lisbon');
+    expect(state.titleOf(page), 'Lisbon');
+    await renamed;
+    await pumpEventQueue();
+
+    expect(
+      fake.asked.where(
+        (asked) => asked.kind == BridgeQueryKind.pages && asked.page == null,
+      ),
+      isEmpty,
+      reason: 'the area’s tree is not reread',
+    );
+    expect(
+      fake.asked.where(
+        (asked) => asked.kind == BridgeQueryKind.pages && asked.page == page,
+      ),
+      hasLength(1),
+    );
+    expect(state.titleOf(page), 'Lisbon');
+    await state.dispose();
+  });
+
   test('a long Page rereads only the windows of Views it last used', () async {
     final fake = FakeWorkspace();
     final state = WorkspaceState(fake);

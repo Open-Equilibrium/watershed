@@ -106,8 +106,13 @@ extension _FakeQueries on FakeWorkspace {
         formulas: formulaLast[query.block] ?? const [],
       ),
       BridgeQueryKind.pages => answer(
-        pages: window(pages[query.area]!),
-        count: pages[query.area]!.length,
+        pages: query.page == null
+            ? window(pages[query.area]!)
+            : [
+                for (final known in pages[query.area]!)
+                  if (known.id == query.page) known,
+              ],
+        count: query.page == null ? pages[query.area]!.length : 1,
       ),
       BridgeQueryKind.views => answer(
         views: [
