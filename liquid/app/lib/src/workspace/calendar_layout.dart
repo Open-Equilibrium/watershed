@@ -309,7 +309,9 @@ class _CalendarLayoutState extends State<CalendarLayout> {
                         padding: const EdgeInsets.symmetric(horizontal: 5),
                         decoration: BoxDecoration(
                           color: today ? ws.accent : null,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(
+                            WsMetrics.radiusXl,
+                          ),
                         ),
                         child: Text(
                           '${day.day}',

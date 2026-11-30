@@ -118,12 +118,12 @@ class _Choice extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg + 2),
+        borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
         side: BorderSide(color: ws.borderStrong),
       ),
       child: InkWell(
         onTap: onChoose,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg + 2),
+        borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
         child: Padding(
           padding: const EdgeInsets.all(WsMetrics.space4),
           child: Column(

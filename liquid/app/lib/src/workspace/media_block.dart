@@ -290,7 +290,7 @@ class UploadRow extends StatelessWidget {
                 minHeight: 4,
                 color: ws.accent,
                 backgroundColor: ws.border,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
               ),
             ),
           ],

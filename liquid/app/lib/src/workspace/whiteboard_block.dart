@@ -159,7 +159,7 @@ class _DrawingFrameState extends State<DrawingFrame> {
             decoration: widget.framed
                 ? BoxDecoration(
                     color: _board.paged ? ws.subtle : ws.canvas,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
                     border: Border.all(
                       color: focused ? ws.accent : ws.border,
                       width: focused ? 1.5 : 1,
@@ -299,7 +299,7 @@ class PageCounter extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
             boxShadow: ws.shadow,
           ),
           child: Text(

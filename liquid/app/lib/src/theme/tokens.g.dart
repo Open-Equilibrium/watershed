@@ -61,6 +61,7 @@ abstract final class WsMetrics {
   static const double radiusMd = 6;
   static const double radiusLg = 8;
   static const double radiusXl = 12;
+  static const double radiusPill = 999;
   static const double iconMd = 16;
   static const double iconSm = 14;
   static const double focusWidth = 2;

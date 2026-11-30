@@ -8,6 +8,7 @@ import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
 import '../whiteboard/board_controller.dart';
 import '../whiteboard/document_pages.dart';
 import 'media_block.dart';
@@ -96,7 +97,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
         margin: const EdgeInsets.symmetric(vertical: 4),
         decoration: BoxDecoration(
           color: context.ws.subtle,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
         ),
       );
     }

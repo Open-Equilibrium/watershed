@@ -463,7 +463,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               decoration: BoxDecoration(
                 color: selected ? ws.accent : ws.surface,
                 border: Border.all(color: selected ? ws.accent : ws.border),
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
               ),
               alignment: Alignment.center,
               child: Icon(
@@ -487,7 +487,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 height: 32,
                 decoration: BoxDecoration(
                   color: selected ? ws.accent : ws.borderStrong,
-                  borderRadius: BorderRadius.circular(3),
+                  borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
                 ),
               ),
             ),

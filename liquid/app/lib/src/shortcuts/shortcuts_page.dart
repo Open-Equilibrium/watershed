@@ -716,7 +716,7 @@ class _Kbd extends StatelessWidget {
           _Tone.recording => ws.canvas,
         },
         border: Border.all(color: border),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
       ),
       child: Text(
         text,

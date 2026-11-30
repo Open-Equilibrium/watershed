@@ -65,7 +65,7 @@ class FileChips extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: ws.subtle,
-                        borderRadius: BorderRadius.circular(5),
+                        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
                         border: Border.all(color: ws.border),
                       ),
                       child: Row(

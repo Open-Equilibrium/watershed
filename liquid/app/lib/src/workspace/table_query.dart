@@ -65,7 +65,7 @@ class QueryChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
         decoration: BoxDecoration(
           color: ws.accentSubtle,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusPill),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

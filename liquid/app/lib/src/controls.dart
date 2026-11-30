@@ -1257,7 +1257,7 @@ class Segments<T> extends StatelessWidget {
       decoration: BoxDecoration(
         color: ws.subtle,
         border: Border.all(color: ws.borderStrong),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd + 1),
+        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
       ),
       child: Material(
         type: MaterialType.transparency,
