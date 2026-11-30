@@ -39,6 +39,7 @@ References: Notion, AppFlowy, Microsoft Loop and T3 Code.
 - A lasting condition is a `WarningNotice`; a result or error goes to the status bar's notices; red text inline only validates a field. Loading shows a spinner with "Loading…" where the content will appear, after a short delay.
 - An action that cannot run stays visible, dimmed, and says why on hover.
 - Where a click on a column's name sorts, the column's menu opens from ⌄ beside the name, seen on hover and always on touch, or by a right-click or long press.
+- A drag handle ⋮⋮ sits in the left margin, seen on hover: dragging it reorders its object, a click selects the object and opens its menu, and ⌘⇧↑↓ moves a selected object, never while the caret is in text.
 - A row's menu button (···) sits inside the row at its right end, seen on hover or keyboard focus; the sidebar's session row shows it in place of its status word. Right-click opens the same menu.
 - A dialog row that does not fit offers its fixes as segments in a row of their own below its text, and the chosen fixes run with the dialog's main action, which stays available; Liquid's “Move to host” dialog is the model (ADR-0308).
 - A session's menu lists “Export record” above “Delete…”. It writes the session's record folder to Downloads and shows it in Finder, without a save dialog, since Finder lets the person move the folder; the status bar says where it went.
