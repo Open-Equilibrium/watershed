@@ -413,6 +413,19 @@ void main() {
       );
     },
   );
+
+  testWidgets('New thread shows its focus ring when the keyboard reaches it', (
+    tester,
+  ) async {
+    await show(tester, stateWith());
+    final newThread = find.byKey(const Key('new-thread'));
+    await tabTo(tester, newThread);
+    final ws = tester.element(newThread).ws;
+    expect(
+      boxOf(tester, newThread).border,
+      Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+    );
+  });
 }
 
 const studioAddress = 'ws://studio.local:3774';
@@ -432,17 +445,4 @@ class OrderedSettingsFile extends SettingsFile {
     landed = json;
     _inFlight--;
   }
-
-  testWidgets('New thread shows its focus ring when the keyboard reaches it', (
-    tester,
-  ) async {
-    await show(tester, stateWith());
-    final newThread = find.byKey(const Key('new-thread'));
-    await tabTo(tester, newThread);
-    final ws = tester.element(newThread).ws;
-    expect(
-      boxOf(tester, newThread).border,
-      Border.all(color: ws.focus, width: WsMetrics.focusWidth),
-    );
-  });
 }
