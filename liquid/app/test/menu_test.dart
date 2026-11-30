@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
+import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/anchored_menu.dart';
 
 import 'focus_kit.dart';
 
@@ -64,4 +66,59 @@ void main() {
       expect(closed, isTrue);
     },
   );
+
+  testWidgets('a menu button opens with its icon and ↓⏎ reports the row', (
+    tester,
+  ) async {
+    final picked = <String>[];
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: Center(
+          child: MenuButton<String>(
+            icon: LucideIcons.ellipsis,
+            tooltip: 'More actions',
+            onSelected: picked.add,
+            entries: (choose) => [
+              MenuRow(label: 'Copy', onTap: () => choose('copy')),
+              MenuRow(
+                label: 'Delete',
+                danger: true,
+                onTap: () => choose('delete'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('More actions'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(picked, ['copy']);
+  });
+
+  testWidgets('esc closes a menu anchored to its button', (tester) async {
+    final menu = OverlayPortalController();
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: Center(
+          child: AnchoredMenu(
+            controller: menu,
+            menu: (_) =>
+                const Menu(width: 200, entries: [MenuRow(label: 'One')]),
+            child: const SizedBox.square(dimension: 40),
+          ),
+        ),
+      ),
+    );
+    menu.show();
+    await tester.pumpAndSettle();
+    expect(find.text('One'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('One'), findsNothing);
+  });
 }

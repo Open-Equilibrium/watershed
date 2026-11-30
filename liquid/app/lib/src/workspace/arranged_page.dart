@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/icons.dart';
 import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -464,13 +465,10 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 borderRadius: BorderRadius.circular(9),
               ),
               alignment: Alignment.center,
-              child: Text(
-                '···',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  height: 1,
-                  color: selected ? ws.surface : ws.textMuted,
-                ),
+              child: Icon(
+                LucideIcons.ellipsis,
+                size: WsMetrics.iconSm,
+                color: selected ? ws.surface : ws.textMuted,
               ),
             ),
           ),
