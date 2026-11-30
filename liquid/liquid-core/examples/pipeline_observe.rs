@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Actor, Cell, Created, FieldKind, Filter, Match, MemoryStore, Mutation, Origin, PageId,
-    PersonId, Place, Request, RowQuery, SectionEdit, Sort, Tile, Workspace,
+    Actor, Cell, Created, FieldKind, Filter, MarkdownFile, Match, MemoryStore, Mutation, Origin,
+    PageId, PersonId, Place, Request, RowQuery, SectionEdit, Sort, Tile, Workspace,
 };
 
 const KEYSTROKES: usize = 10_000;
@@ -53,7 +53,73 @@ fn summary(name: &str, mut times: Vec<Duration>) {
     );
 }
 
+const FILES: usize = 200;
+
+fn markdown(index: usize) -> String {
+    let mut text = format!("# Day {index}\n\n## Plan\n\n");
+    for line in 0..40 {
+        text.push_str(&format!(
+            "- [ ] Visit **place {line}** in *Lisbon*, see [the guide](Day {}.md)\n",
+            (index + 1) % FILES
+        ));
+    }
+    text.push_str(
+        "\n---\n\n| City | Days |\n| --- | --- |\n| Lisbon | 5 |\n\n```sh\nmeta serve\n```\n",
+    );
+    text
+}
+
+fn import() {
+    let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
+        .expect("a new in-memory Workspace opens");
+    let Some(Created::Area(area)) = workspace
+        .apply(request(Mutation::CreateArea {
+            name: "Notes".into(),
+        }))
+        .expect("the fixture creates an Area")
+        .created
+    else {
+        panic!("an area")
+    };
+    let files: Vec<MarkdownFile> = (0..FILES)
+        .map(|index| MarkdownFile {
+            path: format!("Trip/Day {index}.md"),
+            text: markdown(index),
+        })
+        .collect();
+    let bytes: usize = files.iter().map(|file| file.text.len()).sum();
+    let start = Instant::now();
+    let applied = workspace
+        .apply(request(Mutation::ImportMarkdown {
+            area,
+            parent: None,
+            files,
+            images: Vec::new(),
+        }))
+        .expect("the import applies");
+    println!(
+        "importing {FILES} Markdown files ({} KiB) as one Action: {:.1} ms",
+        bytes / 1024,
+        start.elapsed().as_secs_f64() * 1e3
+    );
+    let Some(Created::Page(root)) = applied.created else {
+        panic!("a Page")
+    };
+    let start = Instant::now();
+    let export = workspace
+        .export_markdown(&root, true)
+        .expect("the export reads");
+    println!(
+        "exporting them again as {} files: {:.1} ms",
+        export.files.len(),
+        start.elapsed().as_secs_f64() * 1e3
+    );
+}
+
 fn main() {
+    if std::env::args().any(|arg| arg == "--markdown") {
+        return import();
+    }
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
         .expect("a new in-memory Workspace opens");
     let lisbon = page(&mut workspace);

@@ -269,41 +269,40 @@ impl<S: Store> Workspace<S> {
         import: &mut Import,
     ) -> Result<(), Error> {
         let mut after: Option<ViewId> = None;
-        let mut open: Option<BlockId> = None;
+        let mut lines: Vec<Line> = Vec::new();
         for item in items {
-            let line = match item {
-                Item::Line(line) => Some(line),
+            let mut line = match item {
+                Item::Line(line) => line,
                 Item::Image { path: image, alt } => {
                     match resolve(path, &image).and_then(|at| import.images.get(at.as_str())) {
                         Some(media) => {
+                            let media = (*media).clone();
+                            self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                             let (_, view) = self.created(
                                 &Mutation::AddMediaBlock {
                                     page: page.clone(),
                                     after: after.clone(),
-                                    name: if alt.is_empty() {
-                                        media.name.clone()
-                                    } else {
-                                        alt
-                                    },
-                                    media_type: media.media_type.clone(),
-                                    attachment: media.attachment.clone(),
+                                    name: if alt.is_empty() { media.name } else { alt },
+                                    media_type: media.media_type,
+                                    attachment: media.attachment,
                                 },
                                 &mut import.written,
                             )?;
-                            (after, open) = (Some(view), None);
-                            None
+                            after = Some(view);
+                            continue;
                         }
-                        None => Some(Line {
+                        None => Line {
                             style: crate::TextStyle::Paragraph,
                             runs: vec![(format!("![{alt}]({image})"), Vec::new())],
-                        }),
+                        },
                     }
                 }
                 Item::Break => {
-                    open = None;
-                    None
+                    self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
+                    continue;
                 }
                 Item::Code { language, text } => {
+                    self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     let (block, view) =
                         self.text_block(page, after.as_ref(), BlockKind::Code, &text)?;
                     if !language.is_empty() {
@@ -320,26 +319,26 @@ impl<S: Store> Workspace<S> {
                         .written
                         .changed
                         .push(Changed::Block(page.clone(), block));
-                    (after, open) = (Some(view), None);
-                    None
+                    after = Some(view);
+                    continue;
                 }
                 Item::Math(text) => {
+                    self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     let (block, view) =
                         self.text_block(page, after.as_ref(), BlockKind::Math, &text)?;
                     import
                         .written
                         .changed
                         .push(Changed::Block(page.clone(), block));
-                    (after, open) = (Some(view), None);
-                    None
+                    after = Some(view);
+                    continue;
                 }
                 Item::Table(rows) => {
-                    let view = self.table(page, after.as_ref(), rows, &mut import.written)?;
-                    (after, open) = (Some(view), None);
-                    None
+                    self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
+                    after = Some(self.table(page, after.as_ref(), rows, &mut import.written)?);
+                    continue;
                 }
             };
-            let Some(mut line) = line else { continue };
             for (_, marks) in &mut line.runs {
                 for mark in marks.iter_mut() {
                     if let TextMark::Link(url) = mark
@@ -350,32 +349,36 @@ impl<S: Store> Workspace<S> {
                     }
                 }
             }
-            let first = open.is_none();
-            let block = match &open {
-                Some(block) => block.clone(),
-                None => {
-                    let (block, view) = self.created(
-                        &Mutation::AddSection {
-                            page: page.clone(),
-                            after: after.clone(),
-                            text: String::new(),
-                        },
-                        &mut import.written,
-                    )?;
-                    import
-                        .written
-                        .changed
-                        .push(Changed::Block(page.clone(), block.clone()));
-                    after = Some(view);
-                    open = Some(block.clone());
-                    block
-                }
-            };
-            let doc = self.page_doc(page)?;
-            let text = crate::model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
-            section::append(doc, &text, &line, first)?;
+            lines.push(line);
         }
-        Ok(())
+        self.write_lines(page, &mut after, &mut lines, &mut import.written)
+    }
+
+    fn write_lines(
+        &mut self,
+        page: &PageId,
+        after: &mut Option<ViewId>,
+        lines: &mut Vec<Line>,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        if lines.is_empty() {
+            return Ok(());
+        }
+        let (block, view) = self.created(
+            &Mutation::AddSection {
+                page: page.clone(),
+                after: after.clone(),
+                text: String::new(),
+            },
+            written,
+        )?;
+        written
+            .changed
+            .push(Changed::Block(page.clone(), block.clone()));
+        *after = Some(view);
+        let doc = self.page_doc(page)?;
+        let text = crate::model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
+        section::write_lines(doc, &text, &std::mem::take(lines))
     }
 
     fn created(

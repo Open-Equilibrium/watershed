@@ -311,29 +311,42 @@ pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
     Ok(lines.collect::<Vec<_>>().join("\n"))
 }
 
-pub(crate) fn append(
+pub(crate) fn write_lines(
     doc: &mut AutoCommit,
     text: &ObjId,
-    line: &crate::markdown::Line,
-    first: bool,
+    lines: &[crate::markdown::Line],
 ) -> Result<(), Error> {
-    if first {
-        edit(
-            doc,
-            text,
-            &SectionEdit::Style {
-                at: 0,
-                style: line.style,
-            },
-        )?;
-    } else {
-        let end = doc.length(text);
-        start(doc, text, end, line.style)?;
+    let mut marked: Vec<(usize, usize, &TextMark)> = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        if index == 0 {
+            edit(
+                doc,
+                text,
+                &SectionEdit::Style {
+                    at: 0,
+                    style: line.style,
+                },
+            )?;
+        } else {
+            let end = doc.length(text);
+            start(doc, text, end, line.style)?;
+        }
+        let content: String = line.runs.iter().map(|(run, _)| run.as_str()).collect();
+        let mut at = doc.length(text);
+        doc.splice_text(text, at, 0, &content)?;
+        for (run, marks) in &line.runs {
+            let end = at + run.encode_utf16().count();
+            for found in marks {
+                match marked.last_mut() {
+                    Some((_, until, last)) if *until == at && *last == found => *until = end,
+                    _ => marked.push((at, end, found)),
+                }
+            }
+            at = end;
+        }
     }
-    for (run, marks) in &line.runs {
-        let at = doc.length(text);
-        doc.splice_text(text, at, 0, run)?;
-        exact(doc, text, (at, at + run.encode_utf16().count()), marks)?;
+    for (start, end, found) in marked {
+        mark(doc, text, start, end, found)?;
     }
     Ok(())
 }
