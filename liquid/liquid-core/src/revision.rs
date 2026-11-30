@@ -624,11 +624,14 @@ impl<S: Store> Workspace<S> {
             match document {
                 Document::Page(page) => {
                     for view in self.views(page, 0, usize::MAX)? {
-                        if matches!(
-                            view.kind,
-                            BlockKind::Section | BlockKind::Code | BlockKind::Math
-                        ) {
-                            ids.push((crate::Found::Text, view.block.to_string()));
+                        match view.kind {
+                            BlockKind::Section | BlockKind::Code | BlockKind::Math => {
+                                ids.push((crate::Found::Text, view.block.to_string()));
+                            }
+                            BlockKind::Media => {
+                                ids.push((crate::Found::Media, view.block.to_string()));
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -637,7 +640,13 @@ impl<S: Store> Workspace<S> {
                         ids.push((crate::Found::Page, page.id.to_string()));
                     }
                 }
-                _ => {}
+                Document::Table(table) => ids.extend(self.row_keys(table)?),
+                Document::Workspace => {
+                    for table in self.tables()? {
+                        ids.push((crate::Found::Table, table.id.to_string()));
+                        ids.extend(self.row_keys(&table.id)?);
+                    }
+                }
             }
         }
         Ok(ids)
@@ -699,6 +708,7 @@ impl<S: Store> Workspace<S> {
                 ]);
                 for table in self.tables()? {
                     index.push(table_entry(&table.id, Some(&table.name)));
+                    index.extend(self.row_writes(&table.id, None)?);
                     changed.push(Changed::Table(table.id));
                 }
             }
@@ -727,6 +737,10 @@ impl<S: Store> Workspace<S> {
             Document::Table(table) => {
                 changed.push(Changed::Tables);
                 changed.push(Changed::Table(table.clone()));
+                index.extend(self.row_writes(table, None)?);
+                for dependent in self.link_dependents(table)? {
+                    index.extend(self.row_writes(&dependent, None)?);
+                }
             }
         }
         Ok(())

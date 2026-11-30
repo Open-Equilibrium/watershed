@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::PageId;
 
-pub const INDEX_VERSION: u32 = 2;
+pub const INDEX_VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Found {
@@ -10,6 +10,8 @@ pub enum Found {
     Table,
     Text,
     Source,
+    Row,
+    Media,
 }
 
 impl Found {
@@ -19,6 +21,8 @@ impl Found {
             Self::Table => "table",
             Self::Text => "text",
             Self::Source => "source",
+            Self::Row => "row",
+            Self::Media => "media",
         }
     }
 }

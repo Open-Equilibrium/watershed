@@ -69,9 +69,16 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Err(Error::NoChange);
         }
+        for (document, doc) in &written.new {
+            self.docs
+                .insert(document.clone(), Loaded::new(doc.clone(), 0));
+        }
         let index = match self.index_writes(&request.mutation, &written, leaving) {
             Ok(index) => index,
             Err(error) => {
+                for (document, _) in &written.new {
+                    self.docs.remove(document);
+                }
                 self.rollback();
                 return Err(error);
             }

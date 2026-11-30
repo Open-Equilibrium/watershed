@@ -601,7 +601,7 @@ impl Store for Sqlite {
             let shown = self
                 .connection
                 .prepare_cached(
-                    "SELECT page, CASE found WHEN 'text' \
+                    "SELECT page, CASE WHEN found IN ('text', 'row') \
                      THEN snippet(search, 3, '', '', '…', 12) ELSE text END FROM search \
                      WHERE search MATCH ?1 AND found = ?2 AND rowid IN (\
                        SELECT row FROM search_rows \

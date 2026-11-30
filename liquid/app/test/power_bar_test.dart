@@ -149,6 +149,43 @@ void main() {
     expect(found.view, isNotNull);
   });
 
+  testWidgets(
+    'a Table row is found as a Row in its Table; ⏎ opens the Table on it',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      final table = kit.fake.tables.single.id;
+      await open(tester);
+      await type(tester, 'electric');
+      expect(inBar('Row in Expenses'), findsOneWidget);
+      await enter(tester);
+      expect(bar(), findsNothing);
+      expect(kit.workspace.open.value?.table, table);
+      expect(kit.workspace.open.value?.row, 'r2');
+    },
+  );
+
+  testWidgets(
+    'a Media Block’s file name is found; ⏎ opens its Page with the Block selected',
+    (tester) async {
+      await kit.show(tester, [
+        const TextPart('Plan'),
+        const MediaPart('Rental agreement.pdf', [1, 2, 3]),
+      ]);
+      final page = kit.workspace.open.value!.page;
+      final media = kit.fake.views[page]!.singleWhere(
+        (view) => view.kind == BridgeBlockKind.media,
+      );
+      await open(tester);
+      await type(tester, 'rental');
+      expect(inBar('Media'), findsOneWidget);
+      expect(inBar('Rental agreement.pdf'), findsOneWidget);
+      await enter(tester);
+      expect(bar(), findsNothing);
+      expect(kit.workspace.open.value?.page, page);
+      expect(kit.workspace.currentPage.value?.selected.value, media.id);
+    },
+  );
+
   testWidgets('/ lists the Blocks, and ⏎ adds one to the Page', (tester) async {
     await kit.show(tester, [const TextPart('Plan')]);
     await open(tester);

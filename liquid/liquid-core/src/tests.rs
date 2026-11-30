@@ -676,6 +676,52 @@ fn an_unreadable_page_neither_stops_the_open_nor_the_rest_of_the_index() {
 }
 
 #[test]
+fn a_replica_without_its_index_finds_its_table_rows_once_opened() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: table, .. } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page,
+            after: None,
+            name: "Expenses".into(),
+            layout: Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let name = workspace.database(&table).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let Created::Row(row) = created(
+        &mut workspace,
+        Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+        },
+    ) else {
+        panic!("a row")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: table.clone(),
+            row: row.clone(),
+            field: name,
+            value: crate::Cell::Text("Dinner".into()),
+        },
+    )
+    .unwrap();
+    let mut store = workspace.into_store();
+    store.drop_index();
+    let mut workspace = Workspace::open(store).unwrap();
+    let hits = workspace.search("dinner", Found::Row, 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, format!("{table}/{row}"));
+    assert_eq!(hits[0].text, "Dinner");
+}
+
+#[test]
 fn an_unreadable_area_does_not_stop_the_open() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut workspace);

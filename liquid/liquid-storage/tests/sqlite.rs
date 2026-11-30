@@ -731,3 +731,52 @@ fn an_upgrade_indexes_a_whiteboard_action_recorded_before_bindings() {
         .unwrap();
     assert!(history.iter().any(|action| action.id == drawing));
 }
+
+#[test]
+fn a_long_row_is_found_by_a_snippet_of_its_cells_as_text_is() {
+    let scratch = Scratch::new("rows");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let Some(Created::Block { block: table, .. }) = apply(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page,
+            after: None,
+            name: "Notes".into(),
+            layout: liquid_core::Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Some(Created::Row(row)) = apply(
+        &mut workspace,
+        Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+        },
+    ) else {
+        panic!("a row")
+    };
+    let name = workspace.database(&table).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: table.clone(),
+            row: row.clone(),
+            field: name,
+            value: liquid_core::Cell::Text(
+                "one two three four five six seven eight nine ten eleven twelve thirteen Porto"
+                    .into(),
+            ),
+        },
+    );
+    let hits = workspace.search("porto", Found::Row, 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, format!("{table}/{row}"));
+    assert!(
+        hits[0].text.starts_with('…') && hits[0].text.ends_with("Porto"),
+        "a long row shows the snippet around its match: {}",
+        hits[0].text
+    );
+}

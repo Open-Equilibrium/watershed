@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    AreaId, BlockId, Created, Document, Error, Found, Hit, Layout, MemoryStore, Mutation, PageId,
-    Store, ViewId,
+    AreaId, BlockId, Cell, Created, Document, Error, FieldKind, Found, Hit, Layout, MemoryStore,
+    Mutation, PageId, RowId, Store, ViewId,
 };
 
 struct Home {
@@ -193,4 +193,282 @@ fn a_long_section_is_named_once_and_its_chunks_do_not_crowd_out_other_sections()
     assert_eq!(lantern.len(), 1);
     assert_eq!(lantern[0].id, long.to_string());
     assert!(lantern[0].text.contains("lantern"));
+}
+
+fn name_field(workspace: &mut Workspace, table: &BlockId) -> liquid_core::FieldId {
+    workspace.database(table).unwrap().unwrap().fields[0]
+        .id
+        .clone()
+}
+
+fn assert_same(mut found: Vec<String>, expected: [String; 2]) {
+    found.sort();
+    let mut expected = expected.to_vec();
+    expected.sort();
+    assert_eq!(found, expected);
+}
+
+fn row_key(table: &BlockId, row: &RowId) -> String {
+    format!("{table}/{row}")
+}
+
+#[test]
+fn table_rows_are_found_by_their_cells_as_shown() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let (trips, _) = table(&mut home.workspace, &trip, "Trips");
+    let trip_name = name_field(&mut home.workspace, &trips);
+    let lisbon = row(&mut home.workspace, &trips);
+    set_cell(
+        &mut home.workspace,
+        &trips,
+        &lisbon,
+        &trip_name,
+        Cell::Text("Lisbon".into()),
+    );
+    let (expenses, _) = table(&mut home.workspace, &trip, "Expenses");
+    let item = name_field(&mut home.workspace, &expenses);
+    let kind = field(&mut home.workspace, &expenses, "Kind", FieldKind::Select);
+    let groceries = option(&mut home.workspace, &expenses, &kind, "Groceries");
+    let link = field(&mut home.workspace, &expenses, "Trip", FieldKind::Link);
+    home.edit(Mutation::SetFieldLink {
+        block: expenses.clone(),
+        field: link.clone(),
+        table: Some(trips.clone()),
+    })
+    .unwrap();
+    let dinner = row(&mut home.workspace, &expenses);
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &dinner,
+        &item,
+        Cell::Text("Dinner".into()),
+    );
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &dinner,
+        &kind,
+        Cell::Select(groceries),
+    );
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &dinner,
+        &link,
+        Cell::Links(vec![lisbon]),
+    );
+
+    let key = row_key(&expenses, &dinner);
+    let hits = home.found("dinner", Found::Row);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(
+        (hits[0].id.as_str(), hits[0].page.as_ref()),
+        (key.as_str(), None)
+    );
+    assert_eq!(hits[0].text, "Dinner, Groceries, Lisbon");
+    assert!(home.ids("groceries", Found::Row).contains(&key));
+    assert!(home.ids("lisbon", Found::Row).contains(&key));
+    assert!(home.ids("pect", Found::Row).is_empty());
+    assert!(home.ids("dinner", Found::Text).is_empty());
+}
+
+#[test]
+fn table_row_entries_follow_edits_and_removals() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let (expenses, _) = table(&mut home.workspace, &trip, "Expenses");
+    let item = name_field(&mut home.workspace, &expenses);
+    let kind = field(&mut home.workspace, &expenses, "Kind", FieldKind::Select);
+    let groceries = option(&mut home.workspace, &expenses, &kind, "Groceries");
+    let dinner = row(&mut home.workspace, &expenses);
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &dinner,
+        &item,
+        Cell::Text("Dinner".into()),
+    );
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &dinner,
+        &kind,
+        Cell::Select(groceries.clone()),
+    );
+    let key = row_key(&expenses, &dinner);
+    assert_eq!(home.ids("dinner", Found::Row), std::slice::from_ref(&key));
+
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &dinner,
+        &item,
+        Cell::Text("Lunch".into()),
+    );
+    assert!(home.ids("dinner", Found::Row).is_empty());
+    assert_eq!(home.ids("lunch", Found::Row), std::slice::from_ref(&key));
+
+    home.edit(Mutation::SetOption {
+        block: expenses.clone(),
+        field: kind.clone(),
+        option: groceries,
+        name: "Food".into(),
+        color: 0,
+    })
+    .unwrap();
+    assert!(home.ids("groceries", Found::Row).is_empty());
+    assert_eq!(home.ids("food", Found::Row), std::slice::from_ref(&key));
+
+    home.edit(Mutation::RemoveField {
+        block: expenses.clone(),
+        field: kind,
+    })
+    .unwrap();
+    assert!(home.ids("food", Found::Row).is_empty());
+    assert_eq!(home.ids("lunch", Found::Row), std::slice::from_ref(&key));
+
+    home.edit(Mutation::RemoveRow {
+        block: expenses,
+        row: dinner,
+    })
+    .unwrap();
+    assert!(home.ids("lunch", Found::Row).is_empty());
+}
+
+#[test]
+fn a_deleted_table_leaves_its_rows_and_undo_brings_them_back() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let (expenses, _) = table(&mut home.workspace, &trip, "Expenses");
+    let item = name_field(&mut home.workspace, &expenses);
+    let dinner = row(&mut home.workspace, &expenses);
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &dinner,
+        &item,
+        Cell::Text("Dinner".into()),
+    );
+    let key = row_key(&expenses, &dinner);
+
+    home.edit(Mutation::DeleteTable {
+        block: expenses.clone(),
+    })
+    .unwrap();
+    assert!(home.ids("dinner", Found::Row).is_empty());
+    assert!(home.ids("expenses", Found::Table).is_empty());
+
+    home.workspace.undo(&owner()).unwrap();
+    assert_eq!(home.ids("dinner", Found::Row), std::slice::from_ref(&key));
+    assert_eq!(home.ids("expenses", Found::Table), [expenses.to_string()]);
+}
+
+#[test]
+fn a_copied_table_and_a_renamed_link_target_keep_their_rows_current() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let (trips, _) = table(&mut home.workspace, &trip, "Trips");
+    let trip_name = name_field(&mut home.workspace, &trips);
+    let lisbon = row(&mut home.workspace, &trips);
+    set_cell(
+        &mut home.workspace,
+        &trips,
+        &lisbon,
+        &trip_name,
+        Cell::Text("Lisbon".into()),
+    );
+    let (expenses, _) = table(&mut home.workspace, &trip, "Expenses");
+    let link = field(&mut home.workspace, &expenses, "Trip", FieldKind::Link);
+    home.edit(Mutation::SetFieldLink {
+        block: expenses.clone(),
+        field: link.clone(),
+        table: Some(trips.clone()),
+    })
+    .unwrap();
+    let dinner = row(&mut home.workspace, &expenses);
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &dinner,
+        &link,
+        Cell::Links(vec![lisbon.clone()]),
+    );
+    let key = row_key(&expenses, &dinner);
+    assert_eq!(
+        home.ids("lisbon", Found::Row),
+        [row_key(&trips, &lisbon), key.clone()]
+    );
+
+    set_cell(
+        &mut home.workspace,
+        &trips,
+        &lisbon,
+        &trip_name,
+        Cell::Text("Porto".into()),
+    );
+    assert!(home.ids("lisbon", Found::Row).is_empty());
+    assert_same(
+        home.ids("porto", Found::Row),
+        [row_key(&trips, &lisbon), key.clone()],
+    );
+
+    let Created::Block { block: copy, .. } = created(
+        &mut home.workspace,
+        Mutation::DuplicateTable {
+            page: trip,
+            after: None,
+            table: expenses.clone(),
+            name: "Expenses copy".into(),
+            tabs: Vec::new(),
+        },
+    ) else {
+        panic!("a copy")
+    };
+    let found = home.ids("porto", Found::Row);
+    assert_eq!(found.len(), 3);
+    assert_eq!(
+        found
+            .iter()
+            .filter(|id| id.starts_with(&format!("{copy}/")))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn media_file_names_are_found_and_leave_with_their_block() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let mut upload = home.workspace.begin_upload(&owner(), 7).unwrap();
+    home.workspace.upload(&mut upload, b"%PDF-1.").unwrap();
+    let attachment = home.workspace.finish_upload(upload).unwrap();
+    let Created::Block { block, view } = created(
+        &mut home.workspace,
+        Mutation::AddMediaBlock {
+            page: trip.clone(),
+            after: None,
+            name: "Rental agreement.pdf".into(),
+            media_type: "application/pdf".into(),
+            attachment: attachment.id,
+        },
+    ) else {
+        panic!("a Media Block")
+    };
+    let hits = home.found("agreement", Found::Media);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(
+        (
+            hits[0].id.as_str(),
+            hits[0].page.as_ref(),
+            hits[0].text.as_str()
+        ),
+        (block.as_str(), Some(&trip), "Rental agreement.pdf")
+    );
+    assert!(home.ids("agreement", Found::Text).is_empty());
+
+    home.edit(Mutation::RemoveView { page: trip, view })
+        .unwrap();
+    assert!(home.ids("agreement", Found::Media).is_empty());
 }

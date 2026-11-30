@@ -127,9 +127,7 @@ extension _FakeQueries on FakeWorkspace {
       BridgeQueryKind.tableDependents => answer(
         dependents: dependents[query.block] ?? const [],
       ),
-      BridgeQueryKind.blockMarkdown => answer(
-        text: texts[query.block] ?? '',
-      ),
+      BridgeQueryKind.blockMarkdown => answer(text: texts[query.block] ?? ''),
       BridgeQueryKind.code => answer(
         text: code ? texts[query.block] : null,
         language: code ? languages[query.block] ?? '' : null,
@@ -311,7 +309,40 @@ extension _FakeQueries on FakeWorkspace {
               page: page,
               text: paragraphsOf(view.block).join('\n'),
             ),
+      for (final MapEntry(key: table, value: shown) in rows.entries)
+        for (final row in shown)
+          if (found(_rowText(table, row)))
+            BridgeHit(
+              found: BridgeFound.row,
+              id: '$table/${row.id}',
+              text: _rowText(table, row),
+            ),
+      for (final MapEntry(key: page, value: shown) in views.entries)
+        for (final view in shown)
+          if (media[view.block] case final file?)
+            if (view.kind == BridgeBlockKind.media && found(file.name))
+              BridgeHit(
+                found: BridgeFound.media,
+                id: view.block,
+                page: page,
+                text: file.name,
+              ),
     ];
+  }
+
+  String _rowText(String table, BridgeRow row) {
+    final options = {
+      for (final field in databases[table]?.fields ?? const <BridgeField>[])
+        for (final option in field.options) option.id: option.name,
+    };
+    return [
+      for (final cell in row.cells)
+        switch (cell.value.kind) {
+          BridgeCellKind.text || BridgeCellKind.date => cell.value.text ?? '',
+          BridgeCellKind.select => options[cell.value.text] ?? '',
+          _ => '',
+        },
+    ].where((text) => text.isNotEmpty).join(', ');
   }
 
   List<BridgeGroup> _groups(BridgeQuery query) {

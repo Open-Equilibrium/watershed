@@ -554,6 +554,8 @@ impl LiquidWorkspace {
                     (Found::Table, BridgeFound::Table),
                     (Found::Text, BridgeFound::Text),
                     (Found::Source, BridgeFound::Source),
+                    (Found::Row, BridgeFound::Row),
+                    (Found::Media, BridgeFound::Media),
                 ] {
                     for hit in workspace.search(text, found, limit).map_err(message)? {
                         answer.hits.push(BridgeHit {

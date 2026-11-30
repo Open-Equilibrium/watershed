@@ -120,7 +120,20 @@ class _PowerBarState extends State<PowerBar> {
 
   Future<void> _openPage(String page) async => _state.openPageById(page);
 
-  Future<void> _caretTo(String page, String block) async {
+  String _tableNameOf(String id) {
+    final table = id.split('/').first;
+    final name = _state.tables.value
+        .where((shown) => shown.id == table)
+        .firstOrNull
+        ?.name;
+    return name == null || name.isEmpty ? untitled : name;
+  }
+
+  Future<void> _showBlock(
+    String page,
+    String block, {
+    required bool caret,
+  }) async {
     final state = _state;
     for (var tries = 0; tries < 30; tries++) {
       await WidgetsBinding.instance.endOfFrame;
@@ -130,7 +143,11 @@ class _PowerBarState extends State<PowerBar> {
       for (var at = 0; at < count; at++) {
         final view = await views.viewAt(at);
         if (view?.block == block) {
-          views.moveCaret(Caret(view!.id, 0));
+          if (caret) {
+            views.moveCaret(Caret(view!.id, 0));
+          } else {
+            views.selected.value = view!.id;
+          }
           return;
         }
       }
@@ -469,7 +486,33 @@ class _PowerBarState extends State<PowerBar> {
               run: () async {
                 if (hit.page case final page?) {
                   await _openPage(page);
-                  await _caretTo(page, hit.id);
+                  await _showBlock(page, hit.id, caret: true);
+                }
+              },
+            ),
+            BridgeFound.row => (
+              group: 'Rows',
+              icon: LucideIcons.table,
+              label: hit.text,
+              detail: 'Row in ${_tableNameOf(hit.id)}',
+              keys: null,
+              run: () async {
+                final [table, row] = hit.id.split('/');
+                if (tables.containsKey(table)) {
+                  _state.openTable(table, row: row);
+                }
+              },
+            ),
+            BridgeFound.media => (
+              group: 'Media',
+              icon: LucideIcons.image,
+              label: hit.text,
+              detail: hit.page == null ? null : _titleOf(hit.page!),
+              keys: null,
+              run: () async {
+                if (hit.page case final page?) {
+                  await _openPage(page);
+                  await _showBlock(page, hit.id, caret: false);
                 }
               },
             ),

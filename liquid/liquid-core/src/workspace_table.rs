@@ -4,10 +4,11 @@ use automerge::transaction::Transactable;
 use crate::model::{self, AREA, BLOCKS, NAME, PAGE, SORT, TABLES, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
+use crate::workspace_index::{removed, row_key};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document, Error, FieldId,
-    FieldKind, Formula, Layout, Media, PageId, Place, RowId, TabSetup, ViewId, calculation, chart,
-    connection, database, tab,
+    FieldKind, Formula, Found, Layout, Media, PageId, Place, RowId, TabSetup, ViewId, calculation,
+    chart, connection, database, tab,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -194,11 +195,16 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn write_delete_table(&mut self, table: &BlockId) -> Result<Written, Error> {
         let shown = self.table_views(table)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let rows = self.table_index(table)?.1.row_ids();
         let workspace = self.doc(&Document::Workspace)?;
         let entry = model::live(workspace, TABLES, table.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(workspace, &entry)?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.changed.push(Changed::Table(table.clone()));
+        written.index.extend(
+            rows.iter()
+                .map(|row| removed(Found::Row, &row_key(table, row))),
+        );
         self.table_deleted(table, &database, &mut written)?;
         self.table_left_roles(table, &mut written)?;
         let (touched, changed) =

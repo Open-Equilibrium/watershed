@@ -9501,6 +9501,8 @@ impl SseDecode for crate::api::workspace::BridgeFound {
             1 => crate::api::workspace::BridgeFound::Table,
             2 => crate::api::workspace::BridgeFound::Text,
             3 => crate::api::workspace::BridgeFound::Source,
+            4 => crate::api::workspace::BridgeFound::Row,
+            5 => crate::api::workspace::BridgeFound::Media,
             _ => unreachable!("Invalid variant for BridgeFound: {}", inner),
         };
     }
@@ -15783,6 +15785,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeFound {
             Self::Table => 1.into_dart(),
             Self::Text => 2.into_dart(),
             Self::Source => 3.into_dart(),
+            Self::Row => 4.into_dart(),
+            Self::Media => 5.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19957,6 +19961,8 @@ impl SseEncode for crate::api::workspace::BridgeFound {
                 crate::api::workspace::BridgeFound::Table => 1,
                 crate::api::workspace::BridgeFound::Text => 2,
                 crate::api::workspace::BridgeFound::Source => 3,
+                crate::api::workspace::BridgeFound::Row => 4,
+                crate::api::workspace::BridgeFound::Media => 5,
                 _ => {
                     unimplemented!("");
                 }

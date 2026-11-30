@@ -84,6 +84,14 @@ void main() {
   ScrollController rowsScroll(WidgetTester tester) =>
       tester.widget<ListView>(find.byKey(const Key('table rows'))).controller!;
 
+  testWidgets('a Table opened on a row selects its first cell', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    kit.workspace.openTable(kit.fake.tables.single.id, row: 'r2');
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.backspace);
+    expect(written(), [('r2', 'name', cell(BridgeCellKind.empty))]);
+  });
+
   testWidgets('a click selects a cell and ⌫ clears it', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await clickCell(tester, 'r1', 'name');

@@ -247,6 +247,10 @@ impl Index {
         self.rows.last().map(|row| &row.id)
     }
 
+    pub(crate) fn row_ids(&self) -> Vec<RowId> {
+        self.rows.iter().map(|row| row.id.clone()).collect()
+    }
+
     fn position(&self, row: &RowId) -> Option<usize> {
         self.rows.iter().position(|indexed| &indexed.id == row)
     }
@@ -1341,6 +1345,15 @@ pub(crate) fn check_filter(
         }
         _ => Err(Error::WrongKind),
     }
+}
+
+pub(crate) fn search_rows(index: &Index, live: &[&FieldId], only: Option<&[RowId]>) -> Vec<Row> {
+    index
+        .rows
+        .iter()
+        .filter(|row| only.is_none_or(|only| only.contains(&row.id)))
+        .map(|row| shown(live, row))
+        .collect()
 }
 
 fn shown(live: &[&FieldId], row: &Indexed) -> Row {

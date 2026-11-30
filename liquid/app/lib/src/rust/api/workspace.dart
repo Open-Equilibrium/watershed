@@ -283,7 +283,7 @@ enum BridgeDependentKind {
   workspaceAutomation,
 }
 
-enum BridgeFound { page, table, text, source }
+enum BridgeFound { page, table, text, source, row, media }
 
 class BridgeHit {
   final BridgeFound found;

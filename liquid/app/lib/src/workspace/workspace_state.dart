@@ -166,10 +166,11 @@ class EditChain {
 class OpenPage {
   const OpenPage(this.area, this.page, {this.fresh = false})
     : table = null,
+      row = null,
       source = null,
       inside = '';
 
-  const OpenPage.table(String this.table)
+  const OpenPage.table(String this.table, {this.row})
     : area = '',
       page = '',
       fresh = false,
@@ -179,7 +180,8 @@ class OpenPage {
   const OpenPage.source(this.area, String this.source, {this.inside = ''})
     : page = '',
       fresh = false,
-      table = null;
+      table = null,
+      row = null;
 
   final String area;
   final String page;
@@ -187,6 +189,8 @@ class OpenPage {
   final bool fresh;
 
   final String? table;
+
+  final String? row;
 
   final String? source;
 
@@ -745,9 +749,9 @@ class WorkspaceState {
 
   OpenPage? _back;
 
-  void openTable(String table) {
+  void openTable(String table, {String? row}) {
     if (open.value case final page? when page.table == null) _back = page;
-    open.value = OpenPage.table(table);
+    open.value = OpenPage.table(table, row: row);
   }
 
   Future<void> deleteTable(String table) async {

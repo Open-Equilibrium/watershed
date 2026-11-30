@@ -588,9 +588,13 @@ class _AgentShellState extends State<AgentShell> {
                                             agent ?? const SizedBox.shrink(),
                                             if (open?.table case final table?)
                                               TablePage(
-                                                key: ValueKey(table),
+                                                key: ValueKey((
+                                                  table,
+                                                  open?.row,
+                                                )),
                                                 state: widget.workspace!,
                                                 table: table,
+                                                row: open?.row,
                                               )
                                             else if (open?.source
                                                 case final source?)

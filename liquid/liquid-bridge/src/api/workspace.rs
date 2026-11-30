@@ -372,6 +372,8 @@ pub enum BridgeFound {
     Table,
     Text,
     Source,
+    Row,
+    Media,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

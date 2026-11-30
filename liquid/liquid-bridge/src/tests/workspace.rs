@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use crate::api::database::BridgeLayout;
+use crate::api::database::{BridgeCell, BridgeCellKind, BridgeLayout};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::section::{
     BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeSectionEdit, BridgeSectionEditKind,
@@ -1070,6 +1070,76 @@ fn search_finds_pages_and_text_across_the_bridge() {
         .unwrap()
         .hits;
     assert_eq!(pages[0].found, BridgeFound::Page);
+}
+
+#[test]
+fn search_finds_table_rows_across_the_bridge() {
+    let (_folder, workspace) = open("search rows");
+    let (_, page, _, view) = lisbon(&workspace);
+    let table = workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            after: Some(view),
+            text: Some("Expenses".into()),
+            ..mutation(BridgeMutationKind::AddDatabaseBlock)
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    let name = workspace
+        .query(BridgeQuery {
+            block: Some(table.clone()),
+            ..query(BridgeQueryKind::Database)
+        })
+        .unwrap()
+        .database
+        .unwrap()
+        .fields[0]
+        .id
+        .clone();
+    let row = workspace
+        .apply(BridgeMutation {
+            block: Some(table.clone()),
+            last: true,
+            ..mutation(BridgeMutationKind::AddRow)
+        })
+        .unwrap()
+        .row
+        .unwrap();
+    workspace
+        .apply(BridgeMutation {
+            block: Some(table.clone()),
+            row: Some(row.clone()),
+            field: Some(name),
+            cell: Some(BridgeCell {
+                kind: BridgeCellKind::Text,
+                text: Some("Dinner".into()),
+                number: 0.0,
+                checked: false,
+                files: Vec::new(),
+                links: Vec::new(),
+            }),
+            ..mutation(BridgeMutationKind::SetCell)
+        })
+        .unwrap();
+    let hits = workspace
+        .query(BridgeQuery {
+            search: Some("dinner".into()),
+            limit: 5,
+            ..query(BridgeQueryKind::Search)
+        })
+        .unwrap()
+        .hits;
+    assert_eq!(
+        hits.iter()
+            .map(|hit| (hit.found, hit.id.as_str(), hit.text.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            BridgeFound::Row,
+            format!("{table}/{row}").as_str(),
+            "Dinner"
+        )]
+    );
 }
 
 #[test]
