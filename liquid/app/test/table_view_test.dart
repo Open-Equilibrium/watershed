@@ -371,6 +371,31 @@ void main() {
     },
   );
 
+  testWidgets('End picks the last field kind and Home the first', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await openPanel(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(
+      kit.applied(BridgeMutationKind.addField).single.fieldKind,
+      BridgeFieldKind.button,
+    );
+    await openPanel(tester);
+    for (var press = 0; press < 3; press++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(
+      kit.applied(BridgeMutationKind.addField).last.fieldKind,
+      BridgeFieldKind.text,
+    );
+  });
+
   testWidgets('a nameless field takes its kind and is added', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await openPanel(tester);

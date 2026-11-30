@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../menu.dart';
 import '../rust/api/database.dart';
@@ -54,7 +53,10 @@ class FieldPanel extends StatefulWidget {
 
 class _FieldPanelState extends State<FieldPanel> {
   final _name = TextEditingController();
-  late final _focus = FocusNode(debugLabel: 'Field name', onKeyEvent: _key);
+  late final _focus = FocusNode(
+    debugLabel: 'Field name',
+    onKeyEvent: (_, event) => _picker.key(event),
+  );
   var _kind = BridgeFieldKind.text;
 
   var _adding = false;
@@ -86,73 +88,59 @@ class _FieldPanelState extends State<FieldPanel> {
     }
   }
 
-  KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent || !_name.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
-    }
-    if (event is KeyRepeatEvent &&
-        (event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-      return KeyEventResult.handled;
-    }
-    const kinds = BridgeFieldKind.values;
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        setState(
-          () => _kind = kinds[(kinds.indexOf(_kind) + by) % kinds.length],
-        );
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        unawaited(_add(_kind));
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
-      default:
-        return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
-  }
+  Picker get _picker => Picker(
+    count: BridgeFieldKind.values.length,
+    chosen: BridgeFieldKind.values.indexOf(_kind),
+    onChoose: (index) => setState(() => _kind = BridgeFieldKind.values[index]),
+    onTake: (index) => unawaited(_add(BridgeFieldKind.values[index])),
+    field: _name,
+    onEscape: widget.onClose,
+    width: 250,
+  );
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     const kinds = BridgeFieldKind.values;
-    return Menu(
+    return KeyedSubtree(
       key: const Key('field panel'),
-      width: 250,
-      highlight: kinds.indexOf(_kind) + 2,
-      onHighlight: (index) => setState(() => _kind = kinds[index - 2]),
-      entries: [
-        MenuWidget(
-          Container(
-            height: FieldPanel._rowHeight,
-            margin: const EdgeInsets.all(WsMetrics.space1),
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: ws.canvas,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
-            ),
-            child: TextField(
-              controller: _name,
-              focusNode: _focus,
-              selectAllOnFocus: false,
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-              decoration: InputDecoration.collapsed(
-                hintText: 'Field name',
-                hintStyle: TextStyle(color: ws.textFaint),
+      child: _picker.menu(
+        framed: true,
+        (index, take) => MenuRow(
+          icon: fieldKindIcon(kinds[index]),
+          label: fieldKindName(kinds[index]),
+          onTap: take,
+        ),
+        top: [
+          MenuWidget(
+            Container(
+              height: FieldPanel._rowHeight,
+              margin: const EdgeInsets.all(WsMetrics.space1),
+              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              alignment: Alignment.centerLeft,
+              decoration: BoxDecoration(
+                color: ws.canvas,
+                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                border: Border.all(
+                  color: ws.focus,
+                  width: WsMetrics.focusWidth,
+                ),
+              ),
+              child: TextField(
+                controller: _name,
+                focusNode: _focus,
+                selectAllOnFocus: false,
+                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                decoration: InputDecoration.collapsed(
+                  hintText: 'Field name',
+                  hintStyle: TextStyle(color: ws.textFaint),
+                ),
               ),
             ),
           ),
-        ),
-        const MenuHeading('Kind'),
-        for (final kind in kinds)
-          MenuRow(
-            icon: fieldKindIcon(kind),
-            label: fieldKindName(kind),
-            onTap: () => unawaited(_add(kind)),
-          ),
-      ],
+          const MenuHeading('Kind'),
+        ],
+      ),
     );
   }
 }

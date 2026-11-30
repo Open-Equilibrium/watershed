@@ -688,6 +688,8 @@ final class Picker {
     required this.onTake,
     this.before = const {},
     this.width,
+    this.field,
+    this.onEscape,
   });
 
   final int count;
@@ -697,10 +699,24 @@ final class Picker {
   final Map<int, MenuEntry> before;
   final double? width;
 
+  final TextEditingController? field;
+  final VoidCallback? onEscape;
+
   int get _at => chosen.clamp(0, count == 0 ? 0 : count - 1);
 
   KeyEventResult key(KeyEvent event) {
-    if (event is KeyUpEvent || count == 0) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (field case final text? when !text.value.composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (onEscape case final close?) {
+        close();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (count == 0) return KeyEventResult.ignored;
     final at = _at;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
@@ -722,8 +738,9 @@ final class Picker {
   Menu menu(
     MenuRow Function(int index, VoidCallback take) row, {
     bool framed = false,
+    List<MenuEntry> top = const [],
   }) {
-    final entries = <MenuEntry>[];
+    final entries = [...top];
     final entryOf = <int, int>{};
     final itemAt = <int, int>{};
     for (var index = 0; index < count; index++) {
