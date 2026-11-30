@@ -370,22 +370,54 @@ class _Area extends StatefulWidget {
 class _AreaState extends State<_Area> {
   final _expanded = <String>{};
   final _folders = <String, List<BridgeFileEntry>>{};
+  final _watches = <String, StreamSubscription<void>>{};
+  final _settles = <String, Timer>{};
 
   String _key(String source, String inside) => 'source:$source:$inside';
 
+  Future<void> _read(String source, String inside) async {
+    try {
+      final folder = await widget.state.workspace.sourceFolder(
+        sourceId: source,
+        inside: inside,
+      );
+      _folders[_key(source, inside)] = folder.entries;
+    } on Object catch (error) {
+      widget.state.readFailed(error);
+    }
+  }
+
   Future<void> _unfold(String source, String inside) async {
     final key = _key(source, inside);
-    if (!_expanded.remove(key)) {
-      _expanded.add(key);
-      try {
-        final folder = await widget.state.workspace.sourceFolder(
-          sourceId: source,
-          inside: inside,
+    final opening = !_expanded.remove(key);
+    if (opening) _expanded.add(key);
+    _follow(source);
+    if (opening) await _read(source, inside);
+    if (mounted) setState(() {});
+  }
+
+  void _follow(String source) {
+    final prefix = _key(source, '');
+    if (_expanded.any((key) => key.startsWith(prefix))) {
+      _watches[source] ??= widget.state.watchSource(source).listen((_) {
+        _settles[source]?.cancel();
+        _settles[source] = Timer(
+          const Duration(milliseconds: 200),
+          () => unawaited(_rereadOpen(source)),
         );
-        _folders[key] = folder.entries;
-      } on Object catch (error) {
-        widget.state.readFailed(error);
-      }
+      });
+      return;
+    }
+    unawaited(_watches.remove(source)?.cancel());
+    _settles.remove(source)?.cancel();
+  }
+
+  Future<void> _rereadOpen(String source) async {
+    final prefix = _key(source, '');
+    for (final key in _expanded
+        .where((key) => key.startsWith(prefix))
+        .toList()) {
+      await _read(source, key.substring(prefix.length));
     }
     if (mounted) setState(() {});
   }
@@ -458,6 +490,12 @@ class _AreaState extends State<_Area> {
   @override
   void dispose() {
     widget.state.open.removeListener(_revealOpen);
+    for (final watch in _watches.values) {
+      unawaited(watch.cancel());
+    }
+    for (final settle in _settles.values) {
+      settle.cancel();
+    }
     super.dispose();
   }
 

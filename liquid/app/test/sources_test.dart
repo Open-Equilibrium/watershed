@@ -243,6 +243,30 @@ void main() {
     expect(inSource(find.text('Later', findRichText: true)), findsOneWidget);
   });
 
+  testWidgets('an unfolded folder Source lists the files that appear while it '
+      'stays open', (tester) async {
+    const path = '/Users/benni/docs';
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.sourceFolders[(path, '')] = [entry('packing-list.md')];
+    await addFrom(tester, 'add source');
+    await tester.tap(find.byKey(const Key('source disclosure')).first);
+    await settle(tester);
+    expect(inSidebar('packing-list.md'), findsOneWidget);
+    expect(inSidebar('receipt.md'), findsNothing);
+
+    final source = kit.fake.sourceList.values.single.single.id;
+    kit.fake.sourceFolders[(source, '')] = [
+      entry('packing-list.md'),
+      entry('receipt.md'),
+    ];
+    changed.add(null);
+    await tester.pump(const Duration(milliseconds: 300));
+    await settle(tester);
+    expect(inSidebar('receipt.md'), findsOneWidget);
+    expect(watched, contains(path));
+  });
+
   testWidgets('a missing file offers to choose another or to remove the '
       'Source, and any other file opens in its default app', (tester) async {
     const path = '/Users/benni/Documents/gone.csv';
