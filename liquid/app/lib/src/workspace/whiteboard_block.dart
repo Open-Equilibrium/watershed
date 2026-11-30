@@ -68,37 +68,41 @@ class _BlankLineInkState extends State<BlankLineInk> {
     _pointer = null;
     final ink = [..._ink];
     _ink.clear();
-    if (ink.length > 1) unawaited(_draw(ink));
+    if (ink.length > 1) widget.views.state.track(_draw(ink));
   }
 
   Future<void> _draw(List<InkPoint> ink) async {
     final views = widget.views;
     if ((views.count ?? 0) != 0) return;
-    final added = await views.write(
-      mutation(BridgeMutationKind.addWhiteboardBlock, page: views.page),
-      const [],
-    );
-    views.focusBoard.value = added.view;
-    final block = added.block;
-    if (block == null) return;
-    await views.write(
-      mutation(
-        BridgeMutationKind.editDrawing,
-        page: views.page,
-        block: block,
-        drawing: BridgeDrawingEdit(
-          add: inkStrokes(
-            ink,
-            color: boardTools.colorOf(BoardTool.pen),
-            width: boardTools.widthOf(BoardTool.pen),
-            pen: boardTools.pen,
+    try {
+      final added = await views.write(
+        mutation(BridgeMutationKind.addWhiteboardBlock, page: views.page),
+        const [],
+      );
+      views.focusBoard.value = added.view;
+      final block = added.block;
+      if (block == null) return;
+      await views.write(
+        mutation(
+          BridgeMutationKind.editDrawing,
+          page: views.page,
+          block: block,
+          drawing: BridgeDrawingEdit(
+            add: inkStrokes(
+              ink,
+              color: boardTools.colorOf(BoardTool.pen),
+              width: boardTools.widthOf(BoardTool.pen),
+              pen: boardTools.pen,
+            ),
+            change: const [],
+            remove: const [],
           ),
-          change: const [],
-          remove: const [],
         ),
-      ),
-      [block],
-    );
+        [block],
+      );
+    } on Object catch (error) {
+      views.state.report('Liquid did not start a Whiteboard here: $error');
+    }
   }
 
   @override

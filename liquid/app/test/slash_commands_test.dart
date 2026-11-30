@@ -315,10 +315,11 @@ void main() {
     expect(item('Draw'), findsOneWidget);
     expect(item('Whiteboard'), findsNothing);
     await key(tester, LogicalKeyboardKey.enter);
-    expect(kit.fake.views[kit.page]!.map((view) => view.kind), [
-      BridgeBlockKind.whiteboard,
-      BridgeBlockKind.section,
-    ], reason: 'the line below stays for typing, as other slash Blocks leave it');
+    expect(
+      kit.fake.views[kit.page]!.map((view) => view.kind),
+      [BridgeBlockKind.whiteboard, BridgeBlockKind.section],
+      reason: 'the line below stays for typing, as other slash Blocks leave it',
+    );
     expect(boardTools.tool, BoardTool.pen);
   });
 

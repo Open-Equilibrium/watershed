@@ -351,10 +351,10 @@ class BoardSurfaceState extends State<BoardSurface> {
     final note = _hitOf(BridgeElementKind.note, at);
     if (note != null) {
       final now = DateTime.now();
-      final double = _tapped == note.id && now.difference(_tappedAt) < _twice;
-      _tapped = double ? null : note.id;
+      final again = _tapped == note.id && now.difference(_tappedAt) < _twice;
+      _tapped = again ? null : note.id;
       _tappedAt = now;
-      if (double) return _typeIn(note);
+      if (again) return _typeIn(note);
     }
     if (_grab(view, at)) return;
     _drag = _Drag.loop;

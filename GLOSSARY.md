@@ -208,7 +208,9 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Code Block** — A Block of code with syntax colors that Liquid never runs; a Paragraph turns into one with ``` or the slash command Code (ADR-0302).
 - **Media Block** — A Block that shows an image or a file, kept as an attachment (ADR-0305).
 - **Whiteboard Block** — A Block whose Drawing lies on a canvas without edges, drawn on in place (ADR-0306).
-- **Drawing** — The strokes, shapes and text of a Whiteboard Block, or the ink on an annotated Media Block's pages, each an element that merges on its own (ADR-0306, ADR-0307).
+- **Drawing** — The strokes, shapes, text, sticky notes and pictures of a Whiteboard Block, or the ink on an annotated Media Block's pages, each an element that merges on its own (ADR-0306, ADR-0307).
+- **Sticky note** — A square Drawing element with a pastel color whose text shrinks to fit its box; the Whiteboard tool N places one.
+- **Picture** — A Drawing element that shows an image Attachment on a Whiteboard Block, placed at a paste or drop point and resized with its aspect ratio kept.
 - **Shape binding** — A Drawing arrow end held on a rectangle's or ellipse's edge, or a Drawing text centred in one, that follows the shape when it moves (ADR-0306).
 - **Attachment** — A file's bytes in a Workspace, kept in the encrypted replica in parts and named by the SHA-256 of its bytes, so a file added twice is kept once (ADR-0305).
 - **Math Block** — A Block that shows one LaTeX formula typeset and never computes it; `$…$` in a Paragraph typesets one inside a sentence (ADR-0316).
