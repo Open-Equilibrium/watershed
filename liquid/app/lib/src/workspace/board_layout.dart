@@ -174,7 +174,9 @@ class _BoardLayoutState extends State<BoardLayout> {
     final fields = data.database.fields;
     final shownFields = [
       for (final field in cardFieldsOf(widget.tab, fields, widget.group?.id))
-        if (cellOf(row, field.id) != null) field,
+        if (field.kind == BridgeFieldKind.button ||
+            cellOf(row, field.id) != null)
+          field,
     ];
     Widget face({bool lifted = false}) => Container(
       width: _columnWidth - 2 * WsMetrics.space2,
@@ -200,19 +202,32 @@ class _BoardLayoutState extends State<BoardLayout> {
             ),
           ),
           for (final field in shownFields)
-            Padding(
-              padding: const EdgeInsets.only(top: WsMetrics.space1),
-              child: DefaultTextStyle.merge(
-                style: TextStyle(fontSize: WsMetrics.fsSmall),
-                child: CellView(
-                  cell: cellOf(row, field.id),
-                  kind: field.kind,
-                  options: data.options,
-                  numbers: data.numbers,
-                  days: days,
+            if (field.kind != BridgeFieldKind.button)
+              Padding(
+                padding: const EdgeInsets.only(top: WsMetrics.space1),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(fontSize: WsMetrics.fsSmall),
+                  child: CellView(
+                    cell: cellOf(row, field.id),
+                    kind: field.kind,
+                    options: data.options,
+                    numbers: data.numbers,
+                    days: days,
+                  ),
                 ),
               ),
-            ),
+          for (final field in shownFields)
+            if (field.kind == BridgeFieldKind.button)
+              Padding(
+                padding: const EdgeInsets.only(top: WsMetrics.space1),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: CellButton(
+                    label: field.name,
+                    onPressed: () => unawaited(data.press(row.id, field.id)),
+                  ),
+                ),
+              ),
         ],
       ),
     );

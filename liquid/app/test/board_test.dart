@@ -54,6 +54,33 @@ void main() {
     matching: find.byKey(const Key('board card')),
   );
 
+  testWidgets('a button field shows at the bottom of each card and presses '
+      'its row', (tester) async {
+    final flag = const BridgeField(
+      id: 'flag',
+      name: 'Flag',
+      kind: BridgeFieldKind.button,
+      options: [],
+      formula: '',
+    );
+    await board(tester, rows, fields: [...expenseFields, flag]);
+    final button = find.descendant(
+      of: card('Groceries'),
+      matching: find.byType(CellButton),
+    );
+    expectOne(button);
+    expect(
+      find.descendant(of: button, matching: find.text('Flag')),
+      findsOneWidget,
+    );
+    await tap(tester, button);
+    expect(kit.fake.pressed.single, (
+      kit.fake.databases.keys.single,
+      'r1',
+      'flag',
+    ));
+  });
+
   List<BridgeMutation> cellsSet() =>
       kit.applied(BridgeMutationKind.setCell).toList();
 
