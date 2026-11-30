@@ -100,18 +100,14 @@ class AgentsState {
       return false;
     }
     final navigations = _state.navigations;
+    final mode = _state.permissions.value;
     try {
       final target = await _state.newTarget();
       final host = _state.hostOf(target.address);
       if (host == null) {
         throw StateError('Liquid is not connected to the agent host.');
       }
-      final agent = await host.agentStart(
-        target.root,
-        model,
-        _state.permissions.value,
-        request,
-      );
+      final agent = await host.agentStart(target.root, model, mode, request);
       composing.value = false;
       await load();
       if (navigations != _state.navigations) return true;

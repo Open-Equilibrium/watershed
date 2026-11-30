@@ -16,6 +16,9 @@ extension SessionActions on SessionState {
         return false;
       }
       final project = startRoot.value != null;
+      final mode = permissions.value;
+      final fromBase = project && newWorktree.value ? base.value : null;
+      final inWorktree = project && !newWorktree.value ? worktree.value : null;
       final target = await newTarget();
       final switchRequest = ++_switchRequests;
       final SessionBackend next;
@@ -24,12 +27,16 @@ extension SessionActions on SessionState {
           target.root,
           text,
           chosen,
-          base: project && newWorktree.value ? base.value : null,
-          worktree: project && !newWorktree.value ? worktree.value : null,
-          permissions: permissions.value,
+          base: fromBase,
+          worktree: inWorktree,
+          permissions: mode,
         );
       } on Object {
-        if (!project) await folders?.discardIfEmpty(target.root);
+        if (!project) {
+          try {
+            await folders?.discardIfEmpty(target.root);
+          } on Object catch (_) {}
+        }
         rethrow;
       }
       _attach(next, switchRequest, target.address, target.root);
@@ -59,8 +66,10 @@ extension SessionActions on SessionState {
   }
 
   void chooseStartRoot(String? root, {String? address}) {
+    final host = _startHostAddress;
     startRoot.value = root;
     if (root != null) _startAddress = address;
+    if (_startHostAddress != host && _session == null) model.value = null;
     base.value = null;
     worktree.value = null;
     permissions.value = root == null
