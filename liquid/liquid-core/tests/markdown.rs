@@ -335,3 +335,72 @@ fn deleting_an_imported_page_s_earlier_versions_drops_its_markdown_from_history(
     let other = titled(&mut workspace, &home, "Other");
     assert_eq!(texts(&mut workspace, &other, 0), ["Kept"]);
 }
+
+#[test]
+fn an_exported_page_imports_again_as_the_same_page() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    let text = "# Trip to Lisbon\n\n## Plan\n\nFive **days**, *one* in ~~Faro~~ `Porto`: see [the guide](https://example.com), 2 * 3 = 6 and a_b.\n\n- Pack\n- [ ] Book the flat\n- [x] Renew the passport\n\n1. Fly\n2. Land\n\n> Tram 28 is crowded\n>\n> before ten\n\n---\n\n1999\\. was a year\n\n```rust\nlet x = 1;\n```\n\n$$\nx^2\n$$\n\n| City | Days |\n| --- | --- |\n| Lisbon | 5 |\n";
+    let page = import(&mut workspace, &home, vec![file("Trip.md", text)], vec![]);
+    let export = workspace.export_markdown(&page, false).unwrap();
+    assert_eq!(export.files.len(), 1);
+    assert_eq!(export.files[0].path, "Trip to Lisbon.md");
+    assert_eq!(export.files[0].text, text);
+    assert!(export.left_out.is_empty());
+    let again = import(&mut workspace, &home, export.files, vec![]);
+    assert_eq!(kinds(&mut workspace, &again), kinds(&mut workspace, &page));
+    for index in 0..2 {
+        assert_eq!(
+            section(&mut workspace, &again, index),
+            section(&mut workspace, &page, index)
+        );
+    }
+}
+
+#[test]
+fn subpages_export_as_a_folder_whose_links_lead_to_their_files() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    import(
+        &mut workspace,
+        &home,
+        vec![
+            file("Trip.md", "See [day one](Trip/Day%20one.md)."),
+            file("Trip/Day one.md", "Back to [the trip](../Trip.md)."),
+        ],
+        vec![],
+    );
+    let trip = titled(&mut workspace, &home, "Trip");
+    block(
+        &mut workspace,
+        Mutation::AddWhiteboardBlock {
+            page: trip.clone(),
+            after: None,
+        },
+    );
+    let alone = workspace.export_markdown(&trip, false).unwrap();
+    assert_eq!(alone.files.len(), 1);
+    assert_eq!(
+        alone.left_out,
+        [liquid_core::LeftOut {
+            kind: BlockKind::Whiteboard,
+            name: String::new()
+        }]
+    );
+    let all = workspace.export_markdown(&trip, true).unwrap();
+    let files: Vec<_> = all
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.text.as_str()))
+        .collect();
+    assert_eq!(
+        files,
+        [
+            ("Trip.md", "# Trip\n\nSee [day one](Trip/Day%20one.md).\n"),
+            (
+                "Trip/Day one.md",
+                "# Day one\n\nBack to [the trip](../Trip.md).\n"
+            ),
+        ]
+    );
+}

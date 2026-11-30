@@ -88,7 +88,7 @@ pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{
-    MarkdownFile, MarkdownImage, PAGE_LINK, resolve as resolve_markdown_path,
+    Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, resolve as resolve_markdown_path,
 };
 
 #[cfg(test)]

@@ -10,6 +10,88 @@ use crate::{
     Mutation, PageId, Place, TextMark, ViewId, section,
 };
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftOut {
+    pub kind: BlockKind,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Export {
+    pub files: Vec<MarkdownFile>,
+    pub left_out: Vec<LeftOut>,
+}
+
+fn file_name(title: &str) -> String {
+    let name: String = title
+        .chars()
+        .map(|ch| {
+            if "/\\:*?\"<>|".contains(ch) || ch.is_control() {
+                '-'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    let name = name.trim().trim_start_matches('.');
+    if name.is_empty() {
+        "Untitled".into()
+    } else {
+        name.into()
+    }
+}
+
+fn relative(from: &str, to: &str) -> String {
+    let from: Vec<&str> = from.split('/').collect();
+    let to: Vec<&str> = to.split('/').collect();
+    let dirs = &from[..from.len() - 1];
+    let same = dirs.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let mut parts = vec![".."; dirs.len() - same];
+    parts.extend(&to[same..]);
+    parts.join("/")
+}
+
+fn cell_text(field: &crate::Field, cell: &Cell) -> String {
+    match cell {
+        Cell::Empty => String::new(),
+        Cell::Text(text) | Cell::Date(text) => text.clone(),
+        Cell::Number(number) => number.to_string(),
+        Cell::Select(option) => field
+            .options
+            .iter()
+            .find(|shown| &shown.id == option)
+            .map(|shown| shown.name.clone())
+            .unwrap_or_default(),
+        Cell::Checkbox(done) => {
+            if *done {
+                "x".into()
+            } else {
+                String::new()
+            }
+        }
+        Cell::Files(files) => files
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
+    }
+}
+
+fn value_text(value: &crate::Value) -> String {
+    match value {
+        crate::Value::Blank | crate::Value::Error(_) => String::new(),
+        crate::Value::Number(number) => number.to_string(),
+        crate::Value::Text(text) => text.clone(),
+        crate::Value::Bool(done) => {
+            if *done {
+                "x".into()
+            } else {
+                String::new()
+            }
+        }
+    }
+}
+
 pub const PAGE_LINK: &str = "liquid://page/";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -385,5 +467,164 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(view)
+    }
+}
+
+impl<S: Store> Workspace<S> {
+    pub fn export_markdown(&mut self, page: &PageId, subpages: bool) -> Result<Export, Error> {
+        let area = self.area_of(page)?;
+        let all = self.pages(&area)?;
+        let root = all
+            .iter()
+            .find(|entry| &entry.id == page)
+            .ok_or(Error::NotFound)?;
+        let mut paths: Vec<(PageId, String, String)> = Vec::new();
+        let name = file_name(&root.title);
+        paths.push((root.id.clone(), root.title.clone(), format!("{name}.md")));
+        let mut at = 0;
+        while subpages && at < paths.len() {
+            let (parent, _, path) = paths[at].clone();
+            let folder = path.trim_end_matches(".md").to_string();
+            let mut used: Vec<String> = Vec::new();
+            for child in all
+                .iter()
+                .filter(|entry| entry.parent.as_ref() == Some(&parent))
+            {
+                let base = file_name(&child.title);
+                let mut name = base.clone();
+                let mut count = 1;
+                while used.contains(&name) {
+                    count += 1;
+                    name = format!("{base} {count}");
+                }
+                used.push(name.clone());
+                paths.push((
+                    child.id.clone(),
+                    child.title.clone(),
+                    format!("{folder}/{name}.md"),
+                ));
+            }
+            at += 1;
+        }
+        let titles: HashMap<String, String> = all
+            .iter()
+            .map(|entry| (entry.id.to_string(), file_name(&entry.title)))
+            .collect();
+        let mut export = Export {
+            files: Vec::new(),
+            left_out: Vec::new(),
+        };
+        for (id, title, path) in &paths {
+            let items = self.page_items(id, &mut export.left_out)?;
+            let link = |url: &str| -> String {
+                let Some(target) = url.strip_prefix(PAGE_LINK) else {
+                    return url.to_string();
+                };
+                match paths.iter().find(|(other, _, _)| other.as_str() == target) {
+                    Some((_, _, to)) => relative(path, to),
+                    None => format!(
+                        "{}.md",
+                        titles.get(target).map_or("Untitled", String::as_str)
+                    ),
+                }
+            };
+            export.files.push(MarkdownFile {
+                path: path.clone(),
+                text: markdown::write(title, &items, &link),
+            });
+        }
+        Ok(export)
+    }
+
+    fn page_items(
+        &mut self,
+        page: &PageId,
+        left_out: &mut Vec<LeftOut>,
+    ) -> Result<Vec<Item>, Error> {
+        let mut items = Vec::new();
+        let mut previous = None;
+        for view in self.views(page, 0, usize::MAX)? {
+            match view.kind {
+                BlockKind::Section => {
+                    if previous == Some(BlockKind::Section) {
+                        items.push(Item::Break);
+                    }
+                    for paragraph in self.section(page, &view.block)?.unwrap_or_default() {
+                        items.push(Item::Line(Line {
+                            style: paragraph.style,
+                            runs: paragraph
+                                .runs
+                                .into_iter()
+                                .map(|run| (run.text, run.marks))
+                                .collect(),
+                        }));
+                    }
+                }
+                BlockKind::Code => {
+                    if let Some(code) = self.code(page, &view.block)? {
+                        items.push(Item::Code {
+                            language: code.language,
+                            text: code.text,
+                        });
+                    }
+                }
+                BlockKind::Math => {
+                    if let Some(text) = self.math(page, &view.block)? {
+                        items.push(Item::Math(text));
+                    }
+                }
+                BlockKind::Database => items.push(Item::Table(self.table_rows(&view.block)?)),
+                kind => {
+                    let name = match kind {
+                        BlockKind::Media => self
+                            .media(page, &view.block)?
+                            .map(|media| media.name)
+                            .unwrap_or_default(),
+                        _ => view.title.clone(),
+                    };
+                    left_out.push(LeftOut { kind, name });
+                }
+            }
+            previous = Some(view.kind);
+        }
+        Ok(items)
+    }
+
+    fn table_rows(&mut self, table: &BlockId) -> Result<Vec<Vec<String>>, Error> {
+        let fields = self
+            .database(table)?
+            .map(|database| database.fields)
+            .unwrap_or_default();
+        let query = crate::RowQuery {
+            sort: None,
+            filter: None,
+            within: None,
+            start: 0,
+            limit: usize::MAX,
+            search: None,
+            totals: Vec::new(),
+        };
+        let mut rows = vec![fields.iter().map(|field| field.name.clone()).collect()];
+        for row in self.rows(table, &query)?.rows {
+            rows.push(
+                fields
+                    .iter()
+                    .map(|field| {
+                        row.computed
+                            .iter()
+                            .find(|(id, _)| id == &field.id)
+                            .map(|(_, value)| value_text(value))
+                            .or_else(|| {
+                                row.cells
+                                    .iter()
+                                    .find(|(id, _)| id == &field.id)
+                                    .map(|(_, cell)| cell_text(field, cell))
+                            })
+                            .unwrap_or_default()
+                    })
+                    .collect(),
+            );
+        }
+        Ok(rows)
     }
 }
