@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/rust/api/session.dart' show BridgePermissions;
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
@@ -467,6 +468,44 @@ void main() {
 
       expect(await state.agents.start('Watch the feeds'), isFalse);
       expect(folders.listSync(), isEmpty);
+    },
+  );
+
+  test('Full access set on an open thread does not carry into the next No project start', () async {
+    host.threadList = [threadOf('open', title: 'Open')];
+    host.threadRoots = {'open': acmeRoot};
+    final state = stateWith();
+    await state.loadStart();
+    await state.open('open', root: acmeRoot);
+    await pumpEventQueue();
+    await state.setPermissions(BridgePermissions.fullAccess);
+    await state.newSession();
+    await pumpEventQueue();
+
+    expect(await state.send('Plan the trip'), isTrue);
+    expect(
+      host.calls.where((call) => call.startsWith('start Plan the trip')).single,
+      endsWith('supervised'),
+    );
+  });
+
+  test(
+    'New thread for another host from an open thread does not carry its model',
+    () async {
+      host.threadList = [threadOf('open', title: 'Open')];
+      host.threadRoots = {'open': acmeRoot};
+      final studio = FakeAgentHost()..hostName = 'Studio mini';
+      final state = stateWith();
+      await state.loadStart();
+      await state.addHost(studioAddress, studio);
+      await state.open('open', root: acmeRoot);
+      await pumpEventQueue();
+      state.model.value = choiceOf('mine');
+      state.chooseStartRoot('/work/studio-app', address: studioAddress);
+      await state.newSession();
+      await pumpEventQueue();
+
+      expect(state.model.value?.model, isNot('mine'));
     },
   );
 
