@@ -641,6 +641,7 @@ impl<S: Store> Workspace<S> {
                     }
                 }
                 Document::Table(table) => ids.extend(self.row_keys(table)?),
+                Document::Source(_) => {}
                 Document::Workspace => {
                     for table in self.tables()? {
                         ids.push((crate::Found::Table, table.id.to_string()));
@@ -717,15 +718,16 @@ impl<S: Store> Workspace<S> {
                 for page in self.pages(area)? {
                     index.push(page_entry(&page.id, &page.title));
                 }
-                let doc = self.doc(document)?;
-                let live = crate::source::entries(doc);
-                for id in crate::source::all_ids(doc) {
-                    let name = live
-                        .iter()
-                        .find(|source| source.id.as_str() == id)
-                        .map(|source| source.name.as_str());
-                    index.push(crate::source::source_entry(&SourceId::stored(&id), name));
+                let ids = crate::source::all_ids(self.doc(document)?);
+                for id in ids {
+                    index.push(self.source_index(&SourceId::stored(&id)));
                 }
+            }
+            Document::Source(source) => {
+                if let Ok(area) = self.area_holding_source(source) {
+                    changed.push(Changed::Pages(area));
+                }
+                index.push(self.source_index(source));
             }
             Document::Page(page) => {
                 changed.push(Changed::Views(page.clone()));

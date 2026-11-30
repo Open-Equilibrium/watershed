@@ -93,6 +93,7 @@ impl<S: Store> Workspace<S> {
         if self.store.index_version()? >= INDEX_VERSION {
             return Ok(());
         }
+        self.migrate_sources()?;
         let mut complete = true;
         for area in self.areas()? {
             let sources: Vec<IndexWrite> = self

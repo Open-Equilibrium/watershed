@@ -6,9 +6,10 @@ use serde::{Deserialize, Serialize};
 use crate::MAX_OPTIONS;
 use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
+use crate::workspace::Written;
 use crate::{
-    AreaId, BlockId, BlockKind, Cell, Document, Error, FieldId, FieldKind, Formula, LineStyle,
-    PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
+    BlockId, BlockKind, Cell, Document, Error, FieldId, FieldKind, Formula, LineStyle, PageId,
+    RowQuery, SourceId, SourceTable, Used, Value, Workspace,
 };
 
 const SETUP: &str = "chart";
@@ -91,8 +92,8 @@ pub(crate) fn set<S: Store>(
     page: &PageId,
     block: &BlockId,
     setup: &ChartSetup,
-) -> Result<Vec<AreaId>, Error> {
-    let mut areas = Vec::new();
+) -> Result<Vec<Written>, Error> {
+    let mut linked = Vec::new();
     match &setup.source {
         Some(ChartSource::Table(table)) => {
             let database = workspace.database(table)?.ok_or(Error::NotFound)?;
@@ -148,14 +149,14 @@ pub(crate) fn set<S: Store>(
     doc.put(&entry, SETUP, encode(setup)?)?;
     if let Some(ChartSource::Source(source)) = before
         && setup.source != Some(ChartSource::Source(source.clone()))
-        && let Ok(area) = workspace.use_source(&source, page, block, false)
+        && let Ok(written) = workspace.use_source(&source, page, block, false)
     {
-        areas.push(area);
+        linked.push(written);
     }
     if let Some(ChartSource::Source(source)) = &setup.source {
-        areas.push(workspace.use_source(source, page, block, true)?);
+        linked.push(workspace.use_source(source, page, block, true)?);
     }
-    Ok(areas)
+    Ok(linked)
 }
 
 pub(crate) fn read<S: Store>(

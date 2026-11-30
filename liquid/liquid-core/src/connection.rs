@@ -83,9 +83,9 @@ fn link<S: Store>(
                 page,
                 block,
             } => {
-                if let Ok(area) = workspace.use_source(&source, &page, &block, on) {
-                    touched.push(Document::Area(area.clone()));
-                    changed.push(Changed::Pages(area));
+                if let Ok(written) = workspace.use_source(&source, &page, &block, on) {
+                    touched.extend(written.touched);
+                    changed.extend(written.changed);
                 }
             }
             Connection::Readers { reader, formulas } => {

@@ -298,6 +298,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<(Document, Vec<u8>)>, Error> {
         let mut documents = vec![Document::Workspace];
         for area in self.areas()? {
+            for source in self.sources(&area.id)? {
+                documents.push(Document::Source(source.id));
+            }
             documents.push(Document::Area(area.id));
         }
         documents.extend(self.page_documents_at(page, to)?);

@@ -31,6 +31,7 @@ pub enum Write {
 pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
     fn history_of(
         &mut self,
@@ -95,25 +96,8 @@ impl MemoryStore {
             .insert(document.clone(), vec![b"spoiled".to_vec()]);
     }
 
-    fn write_index(&mut self, writes: &[IndexWrite]) {
+    fn write_chunks(&mut self, writes: &[Write]) -> Result<(), Error> {
         for write in writes {
-            self.search
-                .retain(|(found, id, _)| (*found, id.as_str()) != (write.found, write.id.as_str()));
-            if let Some(entry) = &write.entry {
-                self.search
-                    .push((write.found, write.id.clone(), entry.clone()));
-            }
-        }
-    }
-}
-
-impl Store for MemoryStore {
-    fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
-        Ok(self.chunks.get(document).cloned().unwrap_or_default())
-    }
-
-    fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
-        for write in &commit.writes {
             match write {
                 Write::Append { document, chunk } => {
                     self.chunks
@@ -132,6 +116,28 @@ impl Store for MemoryStore {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn write_index(&mut self, writes: &[IndexWrite]) {
+        for write in writes {
+            self.search
+                .retain(|(found, id, _)| (*found, id.as_str()) != (write.found, write.id.as_str()));
+            if let Some(entry) = &write.entry {
+                self.search
+                    .push((write.found, write.id.clone(), entry.clone()));
+            }
+        }
+    }
+}
+
+impl Store for MemoryStore {
+    fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
+        Ok(self.chunks.get(document).cloned().unwrap_or_default())
+    }
+
+    fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
+        self.write_chunks(&commit.writes)?;
         for redacted in &commit.redact {
             if let Some(kept) = self.actions.iter_mut().find(|kept| kept.id == redacted.id) {
                 *kept = redacted.clone();
@@ -140,6 +146,10 @@ impl Store for MemoryStore {
         self.actions.push(commit.action.clone());
         self.write_index(&commit.index);
         Ok(())
+    }
+
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+        self.write_chunks(writes)
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {

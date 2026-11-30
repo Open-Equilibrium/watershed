@@ -1,6 +1,6 @@
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, MemoryStore,
-    SourceId, Store,
+    SourceId, Store, Write,
 };
 use liquid_storage::Sqlite;
 
@@ -26,6 +26,13 @@ impl Store for Replica {
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
         match self {
             Self::Disk(store) => store.commit(commit),
+            Self::Version(_) => Err(Error::NotAllowed),
+        }
+    }
+
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+        match self {
+            Self::Disk(store) => store.migrate(writes),
             Self::Version(_) => Err(Error::NotAllowed),
         }
     }

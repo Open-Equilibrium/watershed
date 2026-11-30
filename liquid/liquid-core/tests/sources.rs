@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use common::*;
 use liquid_core::{
     Applied, AreaId, BlockId, BlockKind, Chart, ChartKind, ChartPoint, ChartSetup, ChartSource,
-    ChartValue, Created, EntryQuery, Error, Failure, Found, LineSetup, LineStyle, Mutation, PageId,
-    Place, Shown, SourceId, SourceKind, SourceTable, Value,
+    ChartValue, Created, Document, EntryQuery, Error, Failure, Found, LineSetup, LineStyle,
+    Mutation, PageId, Place, Shown, SourceId, SourceKind, SourceTable, Store, Value,
 };
 
 struct Folder(PathBuf);
@@ -157,6 +157,41 @@ fn assert_points(got: &[ChartPoint], want: &[(&str, f64)]) {
     }
 }
 
+fn replica(workspace: Workspace, documents: &[Document]) -> (Vec<u8>, Workspace) {
+    let mut store = workspace.into_store();
+    let bytes = documents
+        .iter()
+        .flat_map(|document| store.chunks(document).unwrap().concat())
+        .collect();
+    (bytes, Workspace::open(store).unwrap())
+}
+
+fn contains(haystack: &[u8], needle: &str) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle.as_bytes())
+}
+
+#[test]
+fn a_source_s_name_is_kept_in_its_own_document_and_not_in_its_area() {
+    let folder = Folder::new("own-document");
+    let path = folder.write("bank-export.csv", BANK);
+    let mut private = Private::new();
+    let source = private.add(&path);
+    private
+        .edit(Mutation::RenameSource {
+            source: source.clone(),
+            name: "Bank statement".into(),
+        })
+        .unwrap();
+    let area = Document::Area(private.area.clone());
+    let (in_area, workspace) = replica(private.workspace, std::slice::from_ref(&area));
+    let (in_source, _) = replica(workspace, &[Document::Source(source)]);
+    assert!(!contains(&in_area, "bank-export.csv"));
+    assert!(!contains(&in_area, "Bank statement"));
+    assert!(contains(&in_source, "Bank statement"));
+}
+
 #[test]
 fn a_file_source_lists_beside_the_pages_and_keeps_its_path_on_this_device() {
     let folder = Folder::new("file");
@@ -197,6 +232,33 @@ fn a_file_source_lists_beside_the_pages_and_keeps_its_path_on_this_device() {
             .search("STADTWERKE", Found::Source, 10)
             .unwrap()
             .is_empty()
+    );
+}
+
+#[test]
+fn a_version_preview_lists_the_sources_of_its_area() {
+    let folder = Folder::new("preview");
+    let path = folder.write("bank-export.csv", BANK);
+    let mut private = Private::new();
+    let area = private.area.clone();
+    let page = private.page.clone();
+    let source = private.add(&path);
+    private
+        .edit(Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "October".into(),
+        })
+        .unwrap();
+    let versions = private.workspace.versions(&page).unwrap();
+    let mut preview = private
+        .workspace
+        .preview(&page, &versions[0].after)
+        .unwrap();
+    let listed = preview.sources(&area).unwrap();
+    assert_eq!(
+        (listed[0].id.clone(), listed[0].name.as_str()),
+        (source, "bank-export.csv")
     );
 }
 

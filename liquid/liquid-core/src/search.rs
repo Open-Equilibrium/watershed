@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::PageId;
 
-pub const INDEX_VERSION: u32 = 3;
+pub const INDEX_VERSION: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Found {

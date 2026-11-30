@@ -123,6 +123,10 @@ impl Store for Flaky {
         self.inner.commit(commit)
     }
 
+    fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
+        self.inner.migrate(writes)
+    }
+
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
         self.inner.history(before, limit)
     }
@@ -1148,4 +1152,116 @@ fn deleting_a_table_takes_its_formula_readers_of_a_chart_and_undo_restores_them(
         .unwrap()
         .unwrap();
     assert_eq!(readers_on(&mut workspace, &page, &chart).len(), 1);
+}
+
+#[test]
+fn a_replica_in_the_old_source_layout_moves_each_source_into_its_own_document_once() {
+    use automerge::ObjType;
+    use automerge::transaction::Transactable;
+
+    use crate::model::{self, DELETED, KIND, NAME, SORT};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut area_doc = model::load(
+        &store
+            .chunks(&Document::Area(area.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    let sources = area_doc
+        .put_object(automerge::ROOT, "sources", ObjType::Map)
+        .unwrap();
+    for (id, name, deleted) in [("live", "bank.csv", false), ("gone", "old.txt", true)] {
+        let entry = area_doc.put_object(&sources, id, ObjType::Map).unwrap();
+        area_doc.put(&entry, KIND, "file").unwrap();
+        area_doc.put(&entry, NAME, name).unwrap();
+        area_doc.put(&entry, SORT, "a0").unwrap();
+        area_doc.put(&entry, DELETED, deleted).unwrap();
+        area_doc.put(&entry, "used:chart", page.as_str()).unwrap();
+    }
+    let legacy = MemoryStore::holding(vec![
+        (
+            Document::Workspace,
+            store.chunks(&Document::Workspace).unwrap().concat(),
+        ),
+        (Document::Area(area.clone()), area_doc.save()),
+        (
+            Document::Page(page.clone()),
+            store
+                .chunks(&Document::Page(page.clone()))
+                .unwrap()
+                .concat(),
+        ),
+    ]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let listed = opened.sources(&area).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        (listed[0].id.as_str(), listed[0].name.as_str()),
+        ("live", "bank.csv")
+    );
+    assert_eq!(opened.search("bank", Found::Source, 10).unwrap().len(), 1);
+
+    let mut store = opened.into_store();
+    let migrated = model::load(
+        &store
+            .chunks(&Document::Area(area.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    let map = model::child(&migrated, &automerge::ROOT, "sources").unwrap();
+    let live = model::child(&migrated, &map, "live").unwrap();
+    assert_eq!(model::string(&migrated, &live, NAME), None);
+    let content = |store: &mut MemoryStore, id: &str| {
+        model::load(
+            &store
+                .chunks(&Document::Source(crate::SourceId::stored(id)))
+                .unwrap()
+                .concat(),
+            &automerge::ActorId::random(),
+        )
+        .unwrap()
+    };
+    let live_content = content(&mut store, "live");
+    assert_eq!(
+        model::string(&live_content, &automerge::ROOT, NAME).as_deref(),
+        Some("bank.csv")
+    );
+    assert_eq!(
+        model::string(&live_content, &automerge::ROOT, "used:chart").as_deref(),
+        Some(page.as_str())
+    );
+    let gone = content(&mut store, "gone");
+    assert_eq!(
+        model::string(&gone, &automerge::ROOT, NAME).as_deref(),
+        Some("old.txt")
+    );
+
+    let documents = [
+        Document::Workspace,
+        Document::Area(area.clone()),
+        Document::Page(page.clone()),
+        Document::Source(crate::SourceId::stored("live")),
+        Document::Source(crate::SourceId::stored("gone")),
+    ];
+    let before: Vec<Vec<Vec<u8>>> = documents
+        .iter()
+        .map(|document| store.chunks(document).unwrap())
+        .collect();
+    store.drop_index();
+    let reopened = Workspace::open(store).unwrap();
+    let mut store = reopened.into_store();
+    let after: Vec<Vec<Vec<u8>>> = documents
+        .iter()
+        .map(|document| store.chunks(document).unwrap())
+        .collect();
+    assert_eq!(before, after);
+    assert_eq!(store.index_version().unwrap(), crate::INDEX_VERSION);
 }

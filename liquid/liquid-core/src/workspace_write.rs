@@ -138,11 +138,11 @@ impl<S: Store> Workspace<S> {
                 self.add_block(page, after.as_ref(), BlockKind::Chart, chart::create)
             }
             Mutation::SetChart { page, block, setup } => {
-                let areas = chart::set(self, page, block, setup)?;
+                let linked = chart::set(self, page, block, setup)?;
                 let mut written = block_changed(page, block, None);
-                for area in areas {
-                    written.touched.push(Document::Area(area.clone()));
-                    written.changed.push(Changed::Pages(area));
+                for source in linked {
+                    written.touched.extend(source.touched);
+                    written.changed.extend(source.changed);
                 }
                 Ok(written)
             }

@@ -168,6 +168,38 @@ fn forget(transaction: &rusqlite::Transaction<'_>, attachment: &AttachmentId) ->
     Ok(())
 }
 
+fn write_chunks(transaction: &rusqlite::Transaction<'_>, writes: &[Write]) -> Result<(), Error> {
+    for write in writes {
+        match write {
+            Write::Append { document, chunk } => {
+                transaction
+                    .prepare_cached("INSERT INTO chunks (document, bytes) VALUES (?1, ?2)")
+                    .and_then(|mut insert| insert.execute(params![document.key(), chunk]))
+                    .map_err(failed)?;
+            }
+            Write::Replace { document, snapshot } => {
+                let key = document.key();
+                transaction
+                    .execute("DELETE FROM chunks WHERE document = ?1", [&key])
+                    .and_then(|_| {
+                        transaction.execute(
+                            "INSERT INTO chunks (document, bytes) VALUES (?1, ?2)",
+                            params![key, snapshot],
+                        )
+                    })
+                    .map_err(failed)?;
+            }
+            Write::Remove { document } => {
+                transaction
+                    .execute("DELETE FROM chunks WHERE document = ?1", [document.key()])
+                    .map_err(failed)?;
+            }
+            Write::Forget { attachment } => forget(transaction, attachment)?,
+        }
+    }
+    Ok(())
+}
+
 fn index_actions(transaction: &rusqlite::Transaction<'_>) -> Result<(), Error> {
     let mut query = transaction
         .prepare("SELECT seq, record FROM actions")
@@ -221,36 +253,7 @@ impl Store for Sqlite {
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
         let record = serde_json::to_string(commit.action).map_err(failed)?;
         let transaction = self.connection.transaction().map_err(failed)?;
-        for write in &commit.writes {
-            match write {
-                Write::Append { document, chunk } => {
-                    transaction
-                        .prepare_cached("INSERT INTO chunks (document, bytes) VALUES (?1, ?2)")
-                        .and_then(|mut insert| insert.execute(params![document.key(), chunk]))
-                        .map_err(failed)?;
-                }
-                Write::Replace { document, snapshot } => {
-                    let key = document.key();
-                    transaction
-                        .execute("DELETE FROM chunks WHERE document = ?1", [&key])
-                        .and_then(|_| {
-                            transaction.execute(
-                                "INSERT INTO chunks (document, bytes) VALUES (?1, ?2)",
-                                params![key, snapshot],
-                            )
-                        })
-                        .map_err(failed)?;
-                }
-                Write::Remove { document } => {
-                    transaction
-                        .execute("DELETE FROM chunks WHERE document = ?1", [document.key()])
-                        .map_err(failed)?;
-                }
-                Write::Forget { attachment } => {
-                    forget(&transaction, attachment)?;
-                }
-            }
-        }
+        write_chunks(&transaction, &commit.writes)?;
         for redacted in &commit.redact {
             let seq: i64 = transaction
                 .query_row(
@@ -295,6 +298,12 @@ impl Store for Sqlite {
                 .ok();
         }
         Ok(())
+    }
+
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+        let transaction = self.connection.transaction().map_err(failed)?;
+        write_chunks(&transaction, writes)?;
+        transaction.commit().map_err(failed)
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
