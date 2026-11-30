@@ -34,6 +34,7 @@ class FieldMenu extends StatefulWidget {
     required this.onClose,
     required this.onDelete,
     required this.onOption,
+    required this.onRemoveOption,
     required this.onKind,
     required this.onFormat,
     this.formula,
@@ -48,6 +49,7 @@ class FieldMenu extends StatefulWidget {
   final void Function({bool drop}) onClose;
   final VoidCallback onDelete;
   final void Function(BridgeOption option, String name, int color) onOption;
+  final void Function(BridgeOption option) onRemoveOption;
   final ValueChanged<BridgeFieldKind> onKind;
   final ValueChanged<BridgeNumberFormat> onFormat;
 
@@ -366,8 +368,16 @@ class _FieldMenuState extends State<FieldMenu> {
         if (_open == _Open.options)
           for (final option in widget.field.options) ...[
             _optionRow(context, option),
-            if (_editing == option.id)
+            if (_editing == option.id) ...[
               MenuWidget(_optionEditor(context, option)),
+              MenuRow(
+                key: Key('option remove ${option.id}'),
+                icon: LucideIcons.trash,
+                label: 'Remove option…',
+                danger: true,
+                onTap: () => widget.onRemoveOption(option),
+              ),
+            ],
           ],
       ],
       const MenuDivider(),
@@ -416,6 +426,22 @@ class _FieldMenuState extends State<FieldMenu> {
   }
 }
 
+Future<bool> confirmRemoveOption(BuildContext context, BridgeOption option) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => DangerDialog(
+        title: 'Remove the option “${option.name}”?',
+        action: 'Remove option',
+        children: [
+          Text(
+            'Its values go empty in all rows, and Automations that use it turn off.',
+            style: DangerDialog.text(context),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
 Future<bool> confirmDeleteField(
   BuildContext context,
   BridgeField field,
@@ -458,6 +484,7 @@ class FieldMenus extends ChangeNotifier {
     required this.formula,
     required this.rename,
     required this.option,
+    required this.removeOption,
     required this.kind,
     required this.format,
     required this.remove,
@@ -476,6 +503,8 @@ class FieldMenus extends ChangeNotifier {
 
   final void Function(String field, String option, String name, int color)
   option;
+
+  final Future<void> Function(String field, BridgeOption option) removeOption;
 
   final void Function(String field, BridgeFieldKind kind) kind;
 
@@ -558,6 +587,7 @@ class FieldMenus extends ChangeNotifier {
       onDelete: () => unawaited(delete()),
       onOption: (option, name, color) =>
           this.option(field.id, option.id, name, color),
+      onRemoveOption: (option) => unawaited(removeOption(field.id, option)),
       onKind: (kind) => this.kind(field.id, kind),
       onFormat: (format) => this.format(field.id, format),
       formula: FieldFormula(

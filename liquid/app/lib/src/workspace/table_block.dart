@@ -401,6 +401,18 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
       ),
     ),
     confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
+    removeOption: (field, option) async {
+      if (!await confirmRemoveOption(context, option)) return;
+      await _writeField(
+        mutation(
+          BridgeMutationKind.removeOption,
+          page: _page,
+          block: _block,
+          field: field,
+          option: option.id,
+        ),
+      );
+    },
   )..addListener(_menusChanged);
 
   @override

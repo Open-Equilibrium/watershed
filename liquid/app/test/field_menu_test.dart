@@ -82,6 +82,32 @@ void main() {
     );
   });
 
+  testWidgets('Remove option asks first; esc keeps the option', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Category');
+    await tap(tester, inMenu(find.text('Options')));
+    await tap(tester, inMenu(find.text('Home')));
+    await tap(tester, inMenu(find.byKey(const Key('option remove home'))));
+    expect(find.text('Remove the option “Home”?'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(dialog, findsNothing);
+    expect(kit.applied(BridgeMutationKind.removeOption), isEmpty);
+  });
+
+  testWidgets('Remove option clears the option from the column once confirmed', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Category');
+    await tap(tester, inMenu(find.text('Options')));
+    await tap(tester, inMenu(find.text('Home')));
+    await tap(tester, inMenu(find.byKey(const Key('option remove home'))));
+    await key(tester, LogicalKeyboardKey.enter);
+    final removed = kit.applied(BridgeMutationKind.removeOption).single;
+    expect((removed.field, removed.option), ('category', 'home'));
+    expect(find.byKey(const Key('option home')), findsNothing);
+  });
+
   testWidgets('a column changes its type from the column menu', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Name');

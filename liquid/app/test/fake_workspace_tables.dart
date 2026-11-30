@@ -221,6 +221,35 @@ extension _FakeTables on FakeWorkspace {
         ]);
         _changed(_tableResource(mutation.block));
         return _done();
+      case BridgeMutationKind.removeOption:
+        final table = rows[mutation.block]!;
+        _setFields(mutation.block, [
+          for (final field in databases[mutation.block]!.fields)
+            field.id == mutation.field
+                ? changedField(
+                    field,
+                    options: [
+                      for (final option in field.options)
+                        if (option.id != mutation.option) option,
+                    ],
+                  )
+                : field,
+        ]);
+        for (var at = 0; at < table.length; at++) {
+          table[at] = BridgeRow(
+            id: table[at].id,
+            cells: [
+              for (final kept in table[at].cells)
+                if (!(kept.field == mutation.field &&
+                    kept.value.kind == BridgeCellKind.select &&
+                    kept.value.text == mutation.option))
+                  kept,
+            ],
+            computed: table[at].computed,
+          );
+        }
+        _changed(_tableResource(mutation.block));
+        return _done();
       case BridgeMutationKind.addOption:
         final database = databases[mutation.block]!;
         final option = BridgeOption(

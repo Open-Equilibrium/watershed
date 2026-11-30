@@ -32,6 +32,15 @@ class _Attention extends StatelessWidget {
       BridgeAttention(kind: BridgeAttentionKind.tableDeleted, :final table) =>
         'Turned off: its Table “$table” was deleted. Choose another Table, '
             'then turn it on.',
+      BridgeAttention(
+        kind: BridgeAttentionKind.optionRemoved,
+        :final table,
+        :final field,
+        :final option,
+      ) =>
+        'Turned off: the option “$option” of “$field” in “$table” was removed, '
+            'with the conditions and actions that used it. Choose another '
+            'option where one is missing, then turn it on.',
       BridgeAttention(:final table, :final field) =>
         'Turned off: its field “$field” of “$table” was removed, with the '
             'conditions and actions that used it. Choose another field where '
