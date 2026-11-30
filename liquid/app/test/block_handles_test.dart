@@ -6,6 +6,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/section_block.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -233,6 +234,24 @@ void main() {
       expectOne(find.byType(CodeBlock));
     },
   );
+
+  testWidgets('an arranged Page shows each Block’s handle outside Arrange '
+      'mode', (tester) async {
+    await section(tester);
+    final [plan, _, code, _] = views();
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTile,
+        page: kit.page,
+        view: plan.id,
+        tile: const BridgeTile(column: 0, span: 12),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('arranged page')));
+    await hover(tester, slot(code));
+    expectOne(handle(code));
+  });
 
   testWidgets('⌫ on a Table’s last View asks first', (tester) async {
     await section(tester, const TablePart([]));

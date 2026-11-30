@@ -18,6 +18,7 @@ typedef BlockBuilder = Widget Function(
   BridgeView view,
   int index, {
   required bool wide,
+  required bool flow,
 });
 
 class ArrangedPage extends StatefulWidget {
@@ -560,6 +561,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                               tile.lead,
                               tile.first,
                               wide: true,
+                              flow: !arranging,
                             ),
                           ),
                         ),
