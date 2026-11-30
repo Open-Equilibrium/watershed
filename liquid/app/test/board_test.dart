@@ -57,6 +57,30 @@ void main() {
   List<BridgeMutation> cellsSet() =>
       kit.applied(BridgeMutationKind.setCell).toList();
 
+  testWidgets('a card shows the fields its tab chooses, and the default '
+      'again', (tester) async {
+    await board(tester, rows);
+    expectOne(
+      find.descendant(of: card('Groceries'), matching: find.text('84.2')),
+    );
+    await tap(tester, find.byKey(const Key('table fields')));
+    await tap(tester, find.byKey(const Key('card field amount')));
+    expect(view().tabs.first.cards, ['date', 'paid']);
+    expectNone(
+      find.descendant(of: card('Groceries'), matching: find.text('84.2')),
+    );
+    await tap(tester, find.byKey(const Key('card field amount')));
+    expect(view().tabs.first.cards, ['date', 'amount', 'paid']);
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const Key('table query menu')),
+        matching: find.text('Default fields'),
+      ),
+    );
+    expect(view().tabs.first.cards, isNull);
+  });
+
   testWidgets('a Board has a column per option, and a card shows its filled '
       'fields but not the grouped one', (tester) async {
     await board(tester, rows);

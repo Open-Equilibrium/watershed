@@ -42,6 +42,30 @@ void main() {
 
   final dayList = find.byKey(const Key('day list'));
 
+  testWidgets('a chip shows the fields its tab chooses after its title', (
+    tester,
+  ) async {
+    await calendar(tester, [
+      expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),
+    ]);
+    expect(onDay(day(0, 3), 'Groceries'), findsOneWidget);
+    expect(onDay(day(0, 3), 'Groceries · 84.2'), findsNothing);
+    final view = kit.fake.views[kit.page]!.firstWhere(
+      (view) => view.kind == BridgeBlockKind.database,
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTabCards,
+        page: kit.page,
+        view: view.id,
+        tab: view.tabs.first.id,
+        cardFields: const ['amount'],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(onDay(day(0, 3), 'Groceries · 84.2'), findsOneWidget);
+  });
+
   testWidgets('rows land on days; No date lists the rest', (tester) async {
     await calendar(tester, [
       expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),

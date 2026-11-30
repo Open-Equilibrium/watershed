@@ -37,6 +37,7 @@ BridgeTab copiedTab(BridgeTab tab, {List<BridgeCell>? folded}) => BridgeTab(
   group: tab.group,
   date: tab.date,
   groupUnit: tab.groupUnit,
+  cards: tab.cards,
   sorts: tab.sorts,
   filters: tab.filters,
   folded: folded ?? tab.folded,

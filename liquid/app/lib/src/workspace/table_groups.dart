@@ -17,6 +17,24 @@ const groupable = {
   BridgeFieldKind.date,
 };
 
+List<BridgeField> cardFieldsOf(
+  BridgeTab tab,
+  List<BridgeField> fields,
+  String? exclude,
+) {
+  final chosen = tab.cards;
+  if (chosen == null) {
+    return [
+      for (final field in fields.skip(1))
+        if (field.id != exclude) field,
+    ];
+  }
+  return [
+    for (final id in chosen)
+      ?fields.where((field) => field.id == id).firstOrNull,
+  ];
+}
+
 BridgeGroupUnit groupUnitOf(BridgeTab tab) =>
     tab.groupUnit ?? BridgeGroupUnit.month;
 

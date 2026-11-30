@@ -330,6 +330,54 @@ class SortMenu extends StatelessWidget {
   }
 }
 
+class CardFieldsMenu extends StatelessWidget {
+  const CardFieldsMenu({
+    super.key,
+    required this.fields,
+    required this.shown,
+    required this.custom,
+    required this.onSet,
+  });
+
+  final List<BridgeField> fields;
+  final List<BridgeField> shown;
+  final bool custom;
+  final ValueChanged<List<String>?> onSet;
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = {for (final field in shown) field.id};
+    return Menu(
+      key: const Key('table query menu'),
+      width: _menuWidth,
+      entries: [
+        for (final field in fields)
+          MenuRow(
+            key: Key('card field ${field.id}'),
+            icon: fieldKindIcon(field.kind),
+            label: field.name,
+            checked: ids.contains(field.id),
+            onTap: () => onSet([
+              for (final each in fields)
+                if (each.id == field.id
+                    ? !ids.contains(each.id)
+                    : ids.contains(each.id))
+                  each.id,
+            ]),
+          ),
+        if (custom) ...[
+          const MenuDivider(),
+          MenuRow(
+            icon: LucideIcons.undo2,
+            label: 'Default fields',
+            onTap: () => onSet(null),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 enum _Choosing { value, field, match }
 
 class FilterMenu extends StatefulWidget {

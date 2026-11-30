@@ -73,6 +73,25 @@ String fieldNumberText(
   };
 }
 
+String cellPlainText(
+  BridgeField field,
+  BridgeCell cell,
+  NumberFormat numbers,
+  DateFormat days,
+) => switch (cell.kind) {
+  BridgeCellKind.text => cell.text ?? '',
+  BridgeCellKind.number => fieldNumberText(field.format, numbers, cell.number),
+  BridgeCellKind.date => switch (DateTime.tryParse(cell.text ?? '')) {
+    final day? => days.format(day),
+    null => cell.text ?? '',
+  },
+  BridgeCellKind.select =>
+    field.options.where((option) => option.id == cell.text).firstOrNull?.name ??
+        '',
+  BridgeCellKind.checkbox => cell.checked ? '✓' : '',
+  _ => '',
+};
+
 String intlLocale(Locale locale, bool Function(String) exists) {
   final Locale(:languageCode, :scriptCode, :countryCode) = locale;
   return [

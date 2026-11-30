@@ -14,6 +14,7 @@ const LAYOUT: &str = "layout";
 const GROUP: &str = "group";
 const DATE: &str = "date";
 const GROUP_UNIT: &str = "group-unit";
+const CARDS: &str = "cards";
 const FOLDED: &str = "folded";
 const TOTALS: &str = "totals";
 
@@ -50,6 +51,7 @@ pub struct TabSetup {
     pub group: Option<FieldId>,
     pub group_unit: GroupUnit,
     pub date: Option<FieldId>,
+    pub cards: Option<Vec<FieldId>>,
     pub sorts: Vec<Sort>,
     pub filters: Vec<Filter>,
     pub folded: Vec<Cell>,
@@ -70,6 +72,7 @@ impl TabSetup {
             group: None,
             group_unit: GroupUnit::default(),
             date: None,
+            cards: None,
             sorts: Vec::new(),
             filters: Vec::new(),
             folded: Vec::new(),
@@ -95,6 +98,7 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
                     layout: Layout::of(entry.get(LAYOUT)),
                     group: entry.get(GROUP).map(FieldId::stored),
                     group_unit: stored(entry.get(GROUP_UNIT)).unwrap_or_default(),
+                    cards: stored(entry.get(CARDS)),
                     date: entry.get(DATE).map(FieldId::stored),
                     sorts: stored_list(entry.get(ROW_SORT)),
                     filters: stored_list(entry.get(ROW_FILTER)),
@@ -182,6 +186,13 @@ pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSe
         },
         group,
         date: setup.date.clone().filter(|date| !gone(field(date))),
+        cards: setup.cards.as_ref().map(|cards| {
+            cards
+                .iter()
+                .filter(|card| !gone(field(card)))
+                .cloned()
+                .collect()
+        }),
         sorts: setup
             .sorts
             .iter()
@@ -245,6 +256,16 @@ pub(crate) fn check(
         }
         for filter in &after.filters {
             crate::database::check_filter(doc, table, filter)?;
+        }
+    }
+    if let Some(cards) = &after.cards
+        && !kept(|a, b| a.cards == b.cards)
+    {
+        if cards.len() > crate::MAX_FIELDS {
+            return Err(Error::TooMany);
+        }
+        for card in cards {
+            kind(card)?;
         }
     }
     if !kept(|a, b| a.totals == b.totals) {
@@ -347,7 +368,7 @@ fn write(
     Ok(())
 }
 
-fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 9], Error> {
+fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 10], Error> {
     let id = |field: &Option<FieldId>| field.as_ref().map(|field| field.as_str().to_string());
     Ok([
         (NAME, Some(setup.name.clone())),
@@ -360,6 +381,7 @@ fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 9], Error
                 .transpose()?,
         ),
         (DATE, id(&setup.date)),
+        (CARDS, setup.cards.as_ref().map(encode).transpose()?),
         (
             ROW_SORT,
             (!setup.sorts.is_empty())

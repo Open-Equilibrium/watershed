@@ -9,7 +9,7 @@ use super::chart::{BridgeChart, BridgeChartSetup};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
     BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRow, BridgeSort,
-    BridgeTab, BridgeTotal, filters, sorts,
+    BridgeTab, BridgeTotal, filters, optional_fields, sorts,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::media::BridgeMedia;
@@ -40,6 +40,7 @@ pub enum BridgeMutationKind {
     SetTabLayout,
     SetTabGroup,
     SetTabGroupUnit,
+    SetTabCards,
     SetTabDate,
     SetTabSort,
     SetTabFilter,
@@ -159,6 +160,7 @@ pub struct BridgeMutation {
     pub row: Option<String>,
     pub field_kind: Option<BridgeFieldKind>,
     pub group_unit: Option<BridgeGroupUnit>,
+    pub card_fields: Option<Vec<String>>,
     pub format: Option<BridgeNumberFormat>,
     pub color: i64,
     pub option: Option<String>,
@@ -627,6 +629,12 @@ impl BridgeMutation {
                 view: view()?,
                 tab: tab()?,
                 layout: self.layout.to_core(),
+            },
+            BridgeMutationKind::SetTabCards => Mutation::SetTabCards {
+                page: page()?,
+                view: view()?,
+                tab: tab()?,
+                cards: optional_fields(&self.card_fields)?,
             },
             BridgeMutationKind::SetTabGroupUnit => Mutation::SetTabGroupUnit {
                 page: page()?,

@@ -313,6 +313,44 @@ fn a_view_keeps_at_least_one_and_at_most_max_tabs() {
 }
 
 #[test]
+fn a_tab_keeps_the_fields_its_cards_show_until_it_returns_to_the_default() {
+    let mut home = Home::new();
+    let (table, view) = home.table("Expenses", Layout::Board);
+    let amount = home.field(&table, "Amount", FieldKind::Number);
+    let due = home.field(&table, "Due", FieldKind::Date);
+    let tab = home.tabs(&view)[0].id.clone();
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabCards {
+        page,
+        view,
+        tab,
+        cards: Some(vec![due.clone(), amount.clone()]),
+    });
+    assert_eq!(
+        home.tabs(&view)[0].setup.cards,
+        Some(vec![due.clone(), amount.clone()])
+    );
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabCards {
+        page,
+        view,
+        tab,
+        cards: None,
+    });
+    assert_eq!(home.tabs(&view)[0].setup.cards, None);
+    home.edit(Mutation::RemoveField {
+        block: table.clone(),
+        field: amount.clone(),
+    })
+    .unwrap();
+    let removed = Mutation::SetTabCards {
+        page: home.page.clone(),
+        view: view.clone(),
+        tab: tab.clone(),
+        cards: Some(vec![amount.clone()]),
+    };
+    assert_eq!(home.edit(removed), Err(Error::NotFound));
+}
+
+#[test]
 fn a_tab_groups_by_any_value_field_and_keeps_its_date_unit() {
     let mut home = Home::new();
     let (table, view) = home.table("Expenses", Layout::Table);

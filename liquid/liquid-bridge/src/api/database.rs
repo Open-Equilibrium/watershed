@@ -184,6 +184,7 @@ pub struct BridgeTab {
     pub layout: BridgeLayout,
     pub group: Option<String>,
     pub group_unit: Option<BridgeGroupUnit>,
+    pub cards: Option<Vec<String>>,
     pub date: Option<String>,
     pub sorts: Vec<BridgeSort>,
     pub filters: Vec<BridgeFilter>,
@@ -304,6 +305,10 @@ impl BridgeTab {
             layout: BridgeLayout::of(setup.layout),
             group: setup.group.as_ref().map(ToString::to_string),
             group_unit: Some(BridgeGroupUnit::of(setup.group_unit)),
+            cards: setup
+                .cards
+                .as_ref()
+                .map(|cards| cards.iter().map(ToString::to_string).collect()),
             date: setup.date.as_ref().map(ToString::to_string),
             sorts: setup.sorts.iter().map(BridgeSort::of).collect(),
             filters: setup.filters.iter().map(BridgeFilter::of).collect(),
@@ -326,6 +331,7 @@ impl BridgeTab {
                 .group_unit
                 .map_or(GroupUnit::default(), BridgeGroupUnit::to_core),
             date: field(&self.date, "date")?,
+            cards: optional_fields(&self.cards)?,
             sorts: sorts(&self.sorts)?,
             filters: filters(&self.filters)?,
             folded: self
@@ -503,6 +509,18 @@ impl BridgeRow {
             computed: computed(&row.computed),
         }
     }
+}
+
+pub(crate) fn optional_fields(cards: &Option<Vec<String>>) -> Result<Option<Vec<FieldId>>, String> {
+    cards
+        .as_ref()
+        .map(|cards| {
+            cards
+                .iter()
+                .map(|card| id(&Some(card.clone()), FieldId::parse, "card field"))
+                .collect()
+        })
+        .transpose()
 }
 
 pub(crate) fn sorts(sorts: &[BridgeSort]) -> Result<Vec<Sort>, String> {

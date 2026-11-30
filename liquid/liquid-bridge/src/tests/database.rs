@@ -512,6 +512,7 @@ fn a_view_s_tabs_cross_the_bridge_with_their_layout_groups_folds_and_remembered_
             view: Some(view.id.clone()),
             after: Some(view.tabs[0].id.clone()),
             tabs: vec![BridgeTab {
+                cards: None,
                 group_unit: None,
                 group: Some(paid.clone()),
                 sorts: vec![BridgeSort {
@@ -538,6 +539,7 @@ fn a_view_s_tabs_cross_the_bridge_with_their_layout_groups_folds_and_remembered_
             view: Some(view.id.clone()),
             tab: Some(board.clone()),
             tabs: vec![BridgeTab {
+                cards: None,
                 group_unit: None,
                 folded: vec![BridgeCell {
                     checked: true,
@@ -659,6 +661,7 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
             block: Some(expenses.block.clone()),
             text: Some("All costs".into()),
             tabs: vec![BridgeTab {
+                cards: None,
                 group_unit: None,
                 id: String::new(),
                 name: "Table".into(),

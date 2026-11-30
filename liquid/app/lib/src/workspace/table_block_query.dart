@@ -45,6 +45,11 @@ extension _TableBlockQuery on _TableBlockState {
     _setQuery(_tabWrite(BridgeMutationKind.setTabGroup, field: field));
   }
 
+  void _setCards(List<String>? cards) {
+    if (listEquals(cards, _tab.cards)) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabCards, cardFields: cards));
+  }
+
   void _setGroupUnit(BridgeGroupUnit unit) {
     if (unit == groupUnitOf(_tab)) return;
     _setQuery(_tabWrite(BridgeMutationKind.setTabGroupUnit, groupUnit: unit));
@@ -124,6 +129,28 @@ extension _TableBlockQuery on _TableBlockState {
               ],
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _cardsControl(BridgeDatabase database) {
+    final excluded = _tab.layout == BridgeLayout.calendar
+        ? _dateOf(database)?.id
+        : _groupOf(database)?.id;
+    final shown = cardFieldsOf(_tab, database.fields, excluded);
+    return QueryAnchor(
+      anchor: (toggle, _) => SetupControl(
+        key: const Key('table fields'),
+        icon: LucideIcons.layoutList,
+        label: 'Fields',
+        value: null,
+        onTap: toggle,
+      ),
+      menu: (close) => CardFieldsMenu(
+        fields: database.fields.skip(1).toList(),
+        shown: shown,
+        custom: _tab.cards != null,
+        onSet: _setCards,
       ),
     );
   }
@@ -215,6 +242,10 @@ extension _TableBlockQuery on _TableBlockState {
                       ),
                     ),
                   ),
+                  if (_tab.layout != BridgeLayout.table) ...[
+                    const SizedBox(width: WsMetrics.space2),
+                    Flexible(child: _cardsControl(database)),
+                  ],
                 ],
               ),
             ),

@@ -118,6 +118,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         option: None,
         format: None,
         group_unit: None,
+        card_fields: None,
         cell: None,
         sorts: Vec::new(),
         filters: Vec::new(),

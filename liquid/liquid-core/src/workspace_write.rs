@@ -334,6 +334,12 @@ impl<S: Store> Workspace<S> {
                 tab,
                 group,
             } => self.write_tab(page, view, tab, |setup| setup.group.clone_from(group)),
+            Mutation::SetTabCards {
+                page,
+                view,
+                tab,
+                cards,
+            } => self.write_tab(page, view, tab, |setup| setup.cards.clone_from(cards)),
             Mutation::SetTabGroupUnit {
                 page,
                 view,

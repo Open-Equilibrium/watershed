@@ -10,7 +10,10 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_pickers.dart';
 import 'row_popover.dart';
+import 'table_cells.dart';
+import 'table_groups.dart';
 import 'table_tabs.dart';
 import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart';
@@ -175,6 +178,21 @@ class _CalendarLayoutState extends State<CalendarLayout> {
     if (day == '') unawaited(_load());
   }
 
+  String _chipText(BridgeRow row) {
+    final data = widget.data;
+    return [
+      rowTitle(row, data.database),
+      if (widget.tab.cards != null)
+        for (final field in cardFieldsOf(
+          widget.tab,
+          data.database.fields,
+          widget.date?.id,
+        ))
+          if (cellOf(row, field.id) case final cell?)
+            cellPlainText(field, cell, data.numbers, shownDays(data.days)),
+    ].where((text) => text.isNotEmpty).join(' · ');
+  }
+
   Widget _chip(BridgeRow row, {double? width}) {
     final ws = context.ws;
     Widget face({bool lifted = false}) => Container(
@@ -190,7 +208,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
         boxShadow: lifted ? ws.shadow : null,
       ),
       child: Text(
-        rowTitle(row, widget.data.database),
+        _chipText(row),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text),

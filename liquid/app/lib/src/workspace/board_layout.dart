@@ -173,9 +173,8 @@ class _BoardLayoutState extends State<BoardLayout> {
     final days = shownDays(data.days);
     final fields = data.database.fields;
     final shownFields = [
-      for (final field in fields.skip(1))
-        if (field.id != widget.group?.id && cellOf(row, field.id) != null)
-          field,
+      for (final field in cardFieldsOf(widget.tab, fields, widget.group?.id))
+        if (cellOf(row, field.id) != null) field,
     ];
     Widget face({bool lifted = false}) => Container(
       width: _columnWidth - 2 * WsMetrics.space2,
