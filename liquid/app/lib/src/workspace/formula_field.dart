@@ -107,6 +107,7 @@ class _FormulaFieldState extends State<FormulaField> {
       _text.text,
       _text.chips,
       always: widget.always,
+      literal: isLiteral(widget.formula),
     );
     if (formula == widget.formula.trim()) return _finish();
     try {

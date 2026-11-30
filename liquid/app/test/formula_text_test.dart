@@ -25,6 +25,20 @@ void main() {
     expect(storedFormula('to "pay"', const []), '"to ""pay"""');
   });
 
+  test('a literal that reads as a formula or a number stays a literal', () {
+    for (final stored in ['"=SUM(A1)"', '"12"', '"-3"']) {
+      final (text, held) = editable(stored, const <String?>[]);
+      final edited = '${text}4';
+      expect(
+        storedFormula(edited, held, literal: isLiteral(stored)),
+        '"${edited.replaceAll('"', '""')}"',
+        reason: stored,
+      );
+    }
+    expect(isLiteral('"12"'), isTrue);
+    expect(isLiteral('12'), isFalse);
+  });
+
   test('deleting a leading operand keeps the reference that remains', () {
     final text = FormulaText()
       ..load('=￼ + ￼', const [Reference('{a1}', 'A'), Reference('{b2}', 'B')]);

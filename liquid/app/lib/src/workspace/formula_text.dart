@@ -83,6 +83,8 @@ String? _literal(String source) {
   return inner.replaceAll('""', '"');
 }
 
+bool isLiteral(String formula) => _literal(formula.trim()) != null;
+
 bool isComputed(String formula) {
   final source = formula.trim();
   return source.isNotEmpty &&
@@ -114,9 +116,11 @@ String storedFormula(
   String text,
   List<Reference> chips, {
   bool always = false,
+  bool literal = false,
 }) {
   final typed = text.trim();
   if (typed.isEmpty) return '';
+  if (literal && !always) return '"${typed.replaceAll('"', '""')}"';
   if (always || typed.startsWith('=')) {
     var at = 0;
     return (typed.startsWith('=') ? typed.substring(1) : typed)
