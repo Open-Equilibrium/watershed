@@ -733,7 +733,7 @@ void main() {
     expectNone(find.text('Notifications'));
   });
 
-  testWidgets('⌥⌘B shows and hides the session card, and in a narrow window '
+  testWidgets('⌥⌘B shows and hides the thread details, and in a narrow window '
       'it is a popover that Escape closes', (tester) async {
     await show(tester);
     expectOne(find.byType(SessionCard));

@@ -172,7 +172,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       spacing: 10,
       children: [
         Text(
-          'Session statistics',
+          'Thread statistics',
           style: TextStyle(
             fontSize: WsMetrics.fsUi,
             fontWeight: WsMetrics.fwSemibold,

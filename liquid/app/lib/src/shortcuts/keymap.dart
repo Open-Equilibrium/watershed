@@ -295,7 +295,7 @@ enum Command {
     liquid: true,
   ),
   sessionDetails(
-    'Session card',
+    'Thread details',
     Area.app,
     Keys(LogicalKeyboardKey.keyB, meta: true, alt: true),
     liquid: true,
