@@ -1,6 +1,6 @@
 use liquid_core::{
-    Attention, Automation, AutomationSetup, BlockId, CellInput, FieldId, LastRun, Ran, Step,
-    Trigger,
+    AreaId, Attention, Automation, AutomationSetup, BlockId, CellInput, FieldId, LastRun, PageId,
+    Ran, Step, Trigger,
 };
 
 use super::database::{BridgeCell, BridgeFilter, filter};
@@ -24,6 +24,7 @@ pub struct BridgeTrigger {
 pub enum BridgeStepKind {
     Set,
     AddRow,
+    CreatePage,
     Notify,
 }
 
@@ -42,6 +43,9 @@ pub struct BridgeStep {
     pub table: Option<String>,
     pub cells: Vec<BridgeStepCell>,
     pub message: Option<String>,
+    pub template: Option<String>,
+    pub area: Option<String>,
+    pub parent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -72,6 +76,7 @@ pub struct BridgeLastRun {
     pub at: i64,
     pub set: i64,
     pub added: i64,
+    pub pages: i64,
     pub notified: i64,
 }
 
@@ -130,6 +135,9 @@ impl BridgeStep {
             table: None,
             cells: Vec::new(),
             message: None,
+            template: None,
+            area: None,
+            parent: None,
         };
         match step {
             Step::Set { field, value } => Self {
@@ -155,6 +163,19 @@ impl BridgeStep {
                         },
                     })
                     .collect(),
+                ..empty
+            },
+            Step::CreatePage {
+                template,
+                area,
+                parent,
+                title,
+            } => Self {
+                kind: BridgeStepKind::CreatePage,
+                field: title.as_ref().map(ToString::to_string),
+                template: Some(template.to_string()),
+                area: Some(area.to_string()),
+                parent: parent.as_ref().map(ToString::to_string),
                 ..empty
             },
             Step::Notify { message } => Self {
@@ -187,6 +208,20 @@ impl BridgeStep {
                         Ok((field, input))
                     })
                     .collect::<Result<_, String>>()?,
+            },
+            BridgeStepKind::CreatePage => Step::CreatePage {
+                template: id(&self.template, PageId::parse, "template")?,
+                area: id(&self.area, AreaId::parse, "area")?,
+                parent: self
+                    .parent
+                    .as_ref()
+                    .map(|_| id(&self.parent, PageId::parse, "parent"))
+                    .transpose()?,
+                title: self
+                    .field
+                    .as_ref()
+                    .map(|_| id(&self.field, FieldId::parse, "title"))
+                    .transpose()?,
             },
             BridgeStepKind::Notify => Step::Notify {
                 message: self.message.clone().ok_or("message is missing")?,
@@ -261,6 +296,7 @@ impl BridgeWorkspaceAutomation {
                 at: last.at,
                 set: last.set as i64,
                 added: last.added as i64,
+                pages: last.pages as i64,
                 notified: last.notified as i64,
             }),
             owner: automation.owner.map(|owner| owner.to_string()),

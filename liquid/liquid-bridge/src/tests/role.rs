@@ -119,6 +119,9 @@ fn roles_protection_and_refused_runs_cross_the_bridge() {
             table: None,
             cells: Vec::new(),
             message: None,
+            template: None,
+            area: None,
+            parent: None,
         }],
     };
     let automation = workspace

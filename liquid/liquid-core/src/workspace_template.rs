@@ -42,12 +42,23 @@ impl<S: Store> Workspace<S> {
         parent: Option<&PageId>,
         template: &PageId,
     ) -> Result<Written, Error> {
+        self.create_page_from(area, parent, template, None)
+    }
+
+    pub(crate) fn create_page_from(
+        &mut self,
+        area: &AreaId,
+        parent: Option<&PageId>,
+        template: &PageId,
+        title: Option<&str>,
+    ) -> Result<Written, Error> {
         let from = self.area_of(template)?;
         let area_doc = self.doc(&Document::Area(from))?;
         let entry = model::live(area_doc, PAGES, template.as_str()).ok_or(Error::NotFound)?;
-        let title = model::string(area_doc, &entry, TITLE).unwrap_or_default();
+        let base = model::string(area_doc, &entry, TITLE).unwrap_or_default();
         let icon = model::string(area_doc, &entry, ICON).unwrap_or_default();
-        self.copy_page(area, parent, None, template, (&title, &icon), false)
+        let title = title.unwrap_or(base.as_str());
+        self.copy_page(area, parent, None, template, (title, &icon), false)
     }
 
     pub(crate) fn write_insert_template(

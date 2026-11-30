@@ -9,9 +9,9 @@ use crate::model::{self, SORT};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    Action, ActionId, Actor, AutomationId, BlockId, Cell, Changed, Document, Error, FieldId,
-    FieldKind, Filter, Match, Operation, OptionId, Origin, Permission, Place, RowId, Value,
-    Workspace, database,
+    Action, ActionId, Actor, AreaId, AutomationId, BlockId, Cell, Changed, Document, Error,
+    FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin, PageId, Permission,
+    Place, RowId, Value, Workspace, database,
 };
 
 const AUTOMATIONS: &str = "automations";
@@ -57,6 +57,12 @@ pub enum Step {
         table: BlockId,
         cells: Vec<(FieldId, CellInput)>,
     },
+    CreatePage {
+        template: PageId,
+        area: AreaId,
+        parent: Option<PageId>,
+        title: Option<FieldId>,
+    },
     Notify {
         message: String,
     },
@@ -92,6 +98,8 @@ pub struct LastRun {
     pub set: usize,
     pub added: usize,
     pub notified: usize,
+    #[serde(default)]
+    pub pages: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,6 +160,12 @@ impl AutomationSetup {
                 }
                 true
             }
+            Step::CreatePage { title, .. } => {
+                if own && title.as_ref() == Some(field) {
+                    *title = None;
+                }
+                true
+            }
             Step::Notify { message } => {
                 if own {
                     *message = message.replace(&token, &format!("{{{name}}}"));
@@ -177,7 +191,7 @@ impl AutomationSetup {
                 }
                 true
             }
-            Step::Notify { .. } => true,
+            Step::Notify { .. } | Step::CreatePage { .. } => true,
         });
         self
     }
@@ -197,7 +211,7 @@ impl AutomationSetup {
                         .iter()
                         .any(|(set, input)| set == field && given(input, option))
             }
-            Step::Notify { .. } => false,
+            Step::Notify { .. } | Step::CreatePage { .. } => false,
         });
         condition || step
     }
@@ -215,6 +229,7 @@ impl AutomationSetup {
                 (to == table && set == field)
                     || (own && matches!(input, CellInput::Trigger(from) if from == field))
             }),
+            Step::CreatePage { title, .. } => own && title.as_ref() == Some(field),
             Step::Notify { message } => own && tokens(message).any(|token| token == field.as_str()),
         });
         trigger || condition || step
@@ -381,6 +396,27 @@ impl<S: Store> Workspace<S> {
                         }
                     }
                 }
+                Step::CreatePage {
+                    template,
+                    area,
+                    parent,
+                    title,
+                } => {
+                    self.area_of(template)?;
+                    if !self.areas()?.iter().any(|known| known.id == *area) {
+                        return Err(Error::NotFound);
+                    }
+                    if let Some(parent) = parent
+                        && self.area_of(parent)? != *area
+                    {
+                        return Err(Error::NotFound);
+                    }
+                    if let Some(field) = title
+                        && kind(self, table, field)? != FieldKind::Text
+                    {
+                        return Err(Error::WrongKind);
+                    }
+                }
                 Step::Notify { message } => {
                     if long(message) {
                         return Err(Error::TooLong);
@@ -482,6 +518,14 @@ impl<S: Store> Workspace<S> {
         Ok(written())
     }
 
+    fn area_name(&mut self, area: &AreaId) -> Result<String, Error> {
+        Ok(self
+            .areas()?
+            .into_iter()
+            .find(|known| known.id == *area)
+            .map_or_else(String::new, |known| known.name))
+    }
+
     fn permitted(&mut self, automation: &Automation, table: &BlockId) -> Result<(), Error> {
         let mut needs = vec![(crate::Capability::Read, table.clone())];
         for step in &automation.setup.steps {
@@ -489,6 +533,17 @@ impl<S: Store> Workspace<S> {
                 Step::Set { .. } => needs.push((crate::Capability::Apply, table.clone())),
                 Step::AddRow { table: to, .. } => {
                     needs.push((crate::Capability::Apply, to.clone()));
+                }
+                Step::CreatePage { area, .. } => {
+                    if !self
+                        .allows_area(&automation.role, area)?
+                        .allows(crate::Capability::Apply)
+                    {
+                        return Err(Error::Denied {
+                            capability: crate::Capability::Apply,
+                            table: self.area_name(area)?,
+                        });
+                    }
                 }
                 Step::Notify { .. } => {}
             }
@@ -781,6 +836,13 @@ impl<S: Store> Workspace<S> {
             at: now(),
             ..LastRun::default()
         };
+        let triggering = self
+            .database_index(&table)?
+            .1
+            .cells(row)
+            .cloned()
+            .unwrap_or_default();
+        let mut writes = Vec::new();
         for step in &automation.setup.steps {
             match step {
                 Step::Set { field, value } => {
@@ -791,12 +853,6 @@ impl<S: Store> Workspace<S> {
                 }
                 Step::AddRow { table: to, cells } => {
                     self.table_doc(to)?;
-                    let triggering = self
-                        .database_index(&table)?
-                        .1
-                        .cells(row)
-                        .cloned()
-                        .unwrap_or_default();
                     let (doc, index) = self.database_index(to)?;
                     let added = database::add_row(doc, index, to, Place::Last)?;
                     for (field, input) in cells {
@@ -812,6 +868,31 @@ impl<S: Store> Workspace<S> {
                     last.added += 1;
                     touched.push(Document::Table(to.clone()));
                     changed.push(Changed::Table(to.clone()));
+                }
+                Step::CreatePage {
+                    template,
+                    area,
+                    parent,
+                    title,
+                } => {
+                    let title =
+                        title
+                            .as_ref()
+                            .and_then(|field| match triggering.get(field.as_str()) {
+                                Some(Cell::Text(text)) if !text.is_empty() => Some(text.clone()),
+                                _ => None,
+                            });
+                    let written =
+                        self.create_page_from(area, parent.as_ref(), template, title.as_deref())?;
+                    let made = Mutation::CreatePageFrom {
+                        area: area.clone(),
+                        parent: parent.clone(),
+                        template: template.clone(),
+                    };
+                    writes.extend(self.index_writes(&made, &written, None)?);
+                    last.pages += 1;
+                    touched.extend(written.touched);
+                    changed.extend(written.changed);
                 }
                 Step::Notify { message } => {
                     notices.push(self.render(&table, row, message)?);
@@ -840,7 +921,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
         };
-        self.record(action, &touched, Vec::new(), Vec::new())?;
+        self.record(action, &touched, Vec::new(), writes)?;
         Ok(id)
     }
 

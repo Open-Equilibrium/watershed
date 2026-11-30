@@ -367,6 +367,23 @@ class _AutomationEditorState extends State<AutomationEditor> {
                               ],
                             ),
                           ),
+                          if (_state.templates.firstOrNull
+                              case (final area, final template)?)
+                            (
+                              'create a Page',
+                              false,
+                              () => _write(
+                                steps: [
+                                  ...setup.steps,
+                                  BridgeStep(
+                                    kind: BridgeStepKind.createPage,
+                                    template: template.id,
+                                    area: area,
+                                    cells: const [],
+                                  ),
+                                ],
+                              ),
+                            ),
                           (
                             'show a notification',
                             false,

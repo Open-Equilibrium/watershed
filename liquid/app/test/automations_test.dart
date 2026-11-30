@@ -307,6 +307,31 @@ void main() {
     expect(lastSetup(kit).steps.single.cells.single.from, isNull);
   });
 
+  testWidgets('a Create a Page step names a template, an area, a Page and '
+      'the title field', (tester) async {
+    final kit = PageKit(statusBar: true);
+    await showBudget(tester, kit);
+    await kit.workspace.duplicatePage(kit.page, template: true);
+    await tester.pumpAndSettle();
+    final area = kit.fake.areas.single.id;
+    final template = kit.fake.pages[area]!
+        .singleWhere((page) => page.template)
+        .id;
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    await choose(tester, 'when', 'a field changes');
+    await choose(tester, 'table', 'Expenses');
+    await choose(tester, 'field', 'Amount');
+    await choose(tester, 'add action', 'create a Page');
+    final created = lastSetup(kit).steps.single;
+    expect(
+      (created.kind, created.template, created.area, created.field),
+      (BridgeStepKind.createPage, template, area, null),
+    );
+    await choose(tester, 'page title 0', 'Name');
+    expect(lastSetup(kit).steps.single.field, 'name');
+  });
+
   testWidgets('a formula field is a condition, tested as a number', (
     tester,
   ) async {

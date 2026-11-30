@@ -74,18 +74,24 @@ class BridgeLastRun {
   final PlatformInt64 at;
   final PlatformInt64 set_;
   final PlatformInt64 added;
+  final PlatformInt64 pages;
   final PlatformInt64 notified;
 
   const BridgeLastRun({
     required this.at,
     required this.set_,
     required this.added,
+    required this.pages,
     required this.notified,
   });
 
   @override
   int get hashCode =>
-      at.hashCode ^ set_.hashCode ^ added.hashCode ^ notified.hashCode;
+      at.hashCode ^
+      set_.hashCode ^
+      added.hashCode ^
+      pages.hashCode ^
+      notified.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -95,6 +101,7 @@ class BridgeLastRun {
           at == other.at &&
           set_ == other.set_ &&
           added == other.added &&
+          pages == other.pages &&
           notified == other.notified;
 }
 
@@ -133,6 +140,9 @@ class BridgeStep {
   final String? table;
   final List<BridgeStepCell> cells;
   final String? message;
+  final String? template;
+  final String? area;
+  final String? parent;
 
   const BridgeStep({
     required this.kind,
@@ -141,6 +151,9 @@ class BridgeStep {
     this.table,
     required this.cells,
     this.message,
+    this.template,
+    this.area,
+    this.parent,
   });
 
   @override
@@ -150,7 +163,10 @@ class BridgeStep {
       value.hashCode ^
       table.hashCode ^
       cells.hashCode ^
-      message.hashCode;
+      message.hashCode ^
+      template.hashCode ^
+      area.hashCode ^
+      parent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -162,7 +178,10 @@ class BridgeStep {
           value == other.value &&
           table == other.table &&
           cells == other.cells &&
-          message == other.message;
+          message == other.message &&
+          template == other.template &&
+          area == other.area &&
+          parent == other.parent;
 }
 
 class BridgeStepCell {
@@ -185,7 +204,7 @@ class BridgeStepCell {
           from == other.from;
 }
 
-enum BridgeStepKind { set_, addRow, notify }
+enum BridgeStepKind { set_, addRow, createPage, notify }
 
 class BridgeTrigger {
   final BridgeTriggerKind kind;

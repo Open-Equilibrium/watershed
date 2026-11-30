@@ -223,6 +223,18 @@ fn written() -> Written {
     Written::new(Document::Workspace, Changed::Roles)
 }
 
+fn inherited(role: &Role, area: &AreaId) -> Allows {
+    role.setup
+        .grants
+        .iter()
+        .filter(|grant| match &grant.target {
+            Target::Workspace => true,
+            Target::Area(granted) => granted == area,
+            Target::Table(_) => false,
+        })
+        .fold(Allows::default(), |all, grant| all.with(grant.allows))
+}
+
 impl<S: Store> Workspace<S> {
     pub fn roles(&mut self) -> Result<Vec<Role>, Error> {
         Ok(read(self.doc(&Document::Workspace)?))
@@ -248,16 +260,7 @@ impl<S: Store> Workspace<S> {
             Some((automerge::Value::Scalar(value), _))
                 if value.as_ref() == &automerge::ScalarValue::Boolean(true)
         );
-        let inherited = role
-            .setup
-            .grants
-            .iter()
-            .filter(|grant| match &grant.target {
-                Target::Workspace => true,
-                Target::Area(granted) => *granted == area,
-                Target::Table(_) => false,
-            })
-            .fold(Allows::default(), |all, grant| all.with(grant.allows));
+        let inherited = inherited(&role, &area);
         let own = role
             .setup
             .grants
@@ -273,6 +276,14 @@ impl<S: Store> Workspace<S> {
         } else {
             inherited.with(own)
         })
+    }
+
+    pub fn allows_area(&mut self, role: &RoleId, area: &AreaId) -> Result<Allows, Error> {
+        let role = self.role(role)?;
+        if role.template == Some(Template::CanManage) {
+            return Ok(Allows::ALL);
+        }
+        Ok(inherited(&role, area))
     }
 
     fn check_role(&mut self, setup: &RoleSetup) -> Result<(), Error> {

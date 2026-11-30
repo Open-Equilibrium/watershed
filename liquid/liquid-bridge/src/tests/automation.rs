@@ -39,6 +39,9 @@ fn step(kind: BridgeStepKind) -> BridgeStep {
         table: None,
         cells: Vec::new(),
         message: None,
+        template: None,
+        area: None,
+        parent: None,
     }
 }
 

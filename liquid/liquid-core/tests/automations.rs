@@ -4,9 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, Applied, Attention, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Changed,
-    Created, Error, FieldId, FieldKind, Filter, MAX_AUTOMATION_TEXT, MAX_CONDITIONS, Match,
-    Mutation, Operation, OptionId, Origin, PersonId, Place, Request, RowId, Step, Trigger,
+    Actor, Applied, Attention, AutomationId, AutomationSetup, BlockId, Capability, Cell, CellInput,
+    Changed, Created, Error, FieldId, FieldKind, Filter, MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
+    Match, Mutation, Operation, OptionId, Origin, PageId, PersonId, Place, Request, RowId, Step,
+    Template, Trigger,
 };
 
 fn setup(name: &str, trigger: Trigger, steps: Vec<Step>) -> AutomationSetup {
@@ -885,4 +886,126 @@ fn removing_the_field_an_added_row_copies_from_turns_the_automation_off() {
             cells: Vec::new(),
         }]
     );
+}
+
+#[test]
+fn a_step_creates_a_page_from_a_template_titled_by_a_row_field_as_its_role() {
+    let mut budget = Budget::new();
+    let expenses = budget.expenses.clone();
+    let (item, amount) = (budget.item.clone(), budget.amount.clone());
+    let area = budget.workspace.areas().unwrap().remove(0).id;
+    let template = page(&mut budget.workspace, &area, "Monthly template");
+    let titled = setup(
+        "New month page",
+        Trigger::FieldChanged(expenses.clone(), item.clone()),
+        vec![Step::CreatePage {
+            template: template.clone(),
+            area: area.clone(),
+            parent: None,
+            title: Some(item.clone()),
+        }],
+    );
+    let titled = budget.create(titled).unwrap();
+    let untitled = setup(
+        "Copy template",
+        Trigger::FieldChanged(expenses.clone(), amount.clone()),
+        vec![Step::CreatePage {
+            template: template.clone(),
+            area: area.clone(),
+            parent: None,
+            title: None,
+        }],
+    );
+    budget.create(untitled).unwrap();
+
+    let rent = budget.expense();
+    let named = budget.set(&rent, &item, Cell::Text("Rent".into()));
+    assert_eq!(named.ran.len(), 1);
+    assert!(named.ran[0].outcome.is_ok());
+    assert!(named.ran[0].changed.contains(&Changed::Pages(area.clone())));
+    let pages = |budget: &mut Budget| {
+        budget
+            .workspace
+            .pages(&area)
+            .unwrap()
+            .into_iter()
+            .filter(|page| page.id != template)
+            .map(|page| page.title)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(pages(&mut budget), ["Rent"]);
+    let copied = budget.set(&rent, &amount, Cell::Number(12.0));
+    assert!(copied.ran[0].outcome.is_ok());
+    assert_eq!(pages(&mut budget), ["Rent", "Monthly template"]);
+    let last = budget
+        .workspace
+        .automations()
+        .unwrap()
+        .into_iter()
+        .find(|automation| automation.id == titled)
+        .unwrap()
+        .last
+        .unwrap();
+    assert_eq!(last.pages, 1);
+
+    budget
+        .edit(Mutation::SetAutomationRole {
+            automation: titled.clone(),
+            role: Template::CanView.id(),
+        })
+        .unwrap();
+    let refused = budget.set(&rent, &item, Cell::Text("Water".into()));
+    assert_eq!(
+        refused.ran[0].outcome,
+        Err(Error::Denied {
+            capability: Capability::Apply,
+            table: "Private".into(),
+        })
+    );
+    assert_eq!(pages(&mut budget), ["Rent", "Monthly template"]);
+}
+
+#[test]
+fn a_create_page_step_names_a_template_a_parent_in_its_area_and_a_text_field() {
+    let mut budget = Budget::new();
+    let expenses = budget.expenses.clone();
+    let (item, amount) = (budget.item.clone(), budget.amount.clone());
+    let area = budget.workspace.areas().unwrap().remove(0).id;
+    let template = page(&mut budget.workspace, &area, "Monthly template");
+    let work = common::area(&mut budget.workspace, "Work");
+    let elsewhere = page(&mut budget.workspace, &work, "Elsewhere");
+    let create = |parent: Option<PageId>, title: Option<FieldId>| {
+        setup(
+            "Create",
+            Trigger::FieldChanged(expenses.clone(), item.clone()),
+            vec![Step::CreatePage {
+                template: template.clone(),
+                area: area.clone(),
+                parent,
+                title,
+            }],
+        )
+    };
+    assert_eq!(
+        budget.create(create(Some(elsewhere), None)).unwrap_err(),
+        Error::NotFound
+    );
+    assert_eq!(
+        budget
+            .create(create(None, Some(amount.clone())))
+            .unwrap_err(),
+        Error::WrongKind
+    );
+    let missing = PageId::parse(&"0".repeat(32)).unwrap();
+    let no_template = AutomationSetup {
+        steps: vec![Step::CreatePage {
+            template: missing,
+            area: area.clone(),
+            parent: None,
+            title: None,
+        }],
+        ..create(None, None)
+    };
+    assert_eq!(budget.create(no_template).unwrap_err(), Error::NotFound);
+    assert!(budget.create(create(None, Some(item.clone()))).is_ok());
 }

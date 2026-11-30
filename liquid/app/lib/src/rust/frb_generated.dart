@@ -8315,13 +8315,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeLastRun dco_decode_bridge_last_run(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeLastRun(
       at: dco_decode_i_64(arr[0]),
       set_: dco_decode_i_64(arr[1]),
       added: dco_decode_i_64(arr[2]),
-      notified: dco_decode_i_64(arr[3]),
+      pages: dco_decode_i_64(arr[3]),
+      notified: dco_decode_i_64(arr[4]),
     );
   }
 
@@ -9315,8 +9316,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeStep dco_decode_bridge_step(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return BridgeStep(
       kind: dco_decode_bridge_step_kind(arr[0]),
       field: dco_decode_opt_String(arr[1]),
@@ -9324,6 +9325,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       table: dco_decode_opt_String(arr[3]),
       cells: dco_decode_list_bridge_step_cell(arr[4]),
       message: dco_decode_opt_String(arr[5]),
+      template: dco_decode_opt_String(arr[6]),
+      area: dco_decode_opt_String(arr[7]),
+      parent: dco_decode_opt_String(arr[8]),
     );
   }
 
@@ -12298,11 +12302,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_at = sse_decode_i_64(deserializer);
     var var_set_ = sse_decode_i_64(deserializer);
     var var_added = sse_decode_i_64(deserializer);
+    var var_pages = sse_decode_i_64(deserializer);
     var var_notified = sse_decode_i_64(deserializer);
     return BridgeLastRun(
       at: var_at,
       set_: var_set_,
       added: var_added,
+      pages: var_pages,
       notified: var_notified,
     );
   }
@@ -13459,6 +13465,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_table = sse_decode_opt_String(deserializer);
     var var_cells = sse_decode_list_bridge_step_cell(deserializer);
     var var_message = sse_decode_opt_String(deserializer);
+    var var_template = sse_decode_opt_String(deserializer);
+    var var_area = sse_decode_opt_String(deserializer);
+    var var_parent = sse_decode_opt_String(deserializer);
     return BridgeStep(
       kind: var_kind,
       field: var_field,
@@ -13466,6 +13475,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       table: var_table,
       cells: var_cells,
       message: var_message,
+      template: var_template,
+      area: var_area,
+      parent: var_parent,
     );
   }
 
@@ -17161,6 +17173,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.at, serializer);
     sse_encode_i_64(self.set_, serializer);
     sse_encode_i_64(self.added, serializer);
+    sse_encode_i_64(self.pages, serializer);
     sse_encode_i_64(self.notified, serializer);
   }
 
@@ -18029,6 +18042,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.table, serializer);
     sse_encode_list_bridge_step_cell(self.cells, serializer);
     sse_encode_opt_String(self.message, serializer);
+    sse_encode_opt_String(self.template, serializer);
+    sse_encode_opt_String(self.area, serializer);
+    sse_encode_opt_String(self.parent, serializer);
   }
 
   @protected

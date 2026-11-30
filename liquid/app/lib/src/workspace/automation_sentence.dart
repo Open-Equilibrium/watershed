@@ -36,7 +36,22 @@ extension _SentenceEditing on _AutomationEditorState {
           ? [
               for (final step in _setup.steps)
                 if (step.kind == BridgeStepKind.addRow)
-                  step
+                  BridgeStep(
+                    kind: BridgeStepKind.addRow,
+                    table: step.table,
+                    cells: [
+                      for (final cell in step.cells)
+                        if (cell.from == null) cell,
+                    ],
+                  )
+                else if (step.kind == BridgeStepKind.createPage)
+                  BridgeStep(
+                    kind: BridgeStepKind.createPage,
+                    template: step.template,
+                    area: step.area,
+                    parent: step.parent,
+                    cells: const [],
+                  )
                 else if (step.kind == BridgeStepKind.notify)
                   BridgeStep(
                     kind: BridgeStepKind.notify,
@@ -47,6 +62,9 @@ extension _SentenceEditing on _AutomationEditorState {
           : null,
     );
   }
+
+  List<BridgePage> _pagesIn(String? area) =>
+      area == null ? const [] : _state.pages(area).value;
 
   Iterable<BridgeField> _fields(bool Function(BridgeField) keep) =>
       (_database?.fields ?? const <BridgeField>[]).where(keep);
@@ -457,6 +475,153 @@ extension _SentenceEditing on _AutomationEditorState {
                         ),
                   ],
                 ),
+              ],
+            ),
+          ],
+        );
+      case BridgeStepKind.createPage:
+        final chosen = _state.templates
+            .where((known) => known.$2.id == step.template)
+            .firstOrNull;
+        final area = _state.areas.value
+            .where((known) => known.id == step.area)
+            .firstOrNull;
+        final parent = _pagesIn(step.area)
+            .where((known) => known.id == step.parent)
+            .firstOrNull;
+        final title = _fieldOf(step.field);
+        BridgeStep page({
+          required String? template,
+          required String? area,
+          required String? parent,
+          required String? title,
+        }) => BridgeStep(
+          kind: BridgeStepKind.createPage,
+          template: template,
+          area: area,
+          parent: parent,
+          field: title,
+          cells: const [],
+        );
+        return _Line(
+          keyword: keyword,
+          onRemove: remove,
+          removeKey: removeKey,
+          children: [
+            const Text('create a Page from'),
+            Token(
+              name: 'page template $index',
+              label: chosen?.$2.title ?? 'a template',
+              reference: true,
+              danger: step.template != null && chosen == null,
+              choices: [
+                for (final (templateArea, known) in _state.templates)
+                  (
+                    known.title.isEmpty ? untitled : known.title,
+                    known.id == step.template,
+                    () => _setStep(
+                      index,
+                      page(
+                        template: known.id,
+                        area: step.area ?? templateArea,
+                        parent: step.parent,
+                        title: step.field,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const Text('in'),
+            Token(
+              name: 'page area $index',
+              label: area?.name ?? 'an area',
+              reference: true,
+              danger: step.area != null && area == null,
+              choices: [
+                for (final known in _state.areas.value)
+                  (
+                    known.name.isEmpty ? untitled : known.name,
+                    known.id == step.area,
+                    () => _setStep(
+                      index,
+                      page(
+                        template: step.template,
+                        area: known.id,
+                        parent: null,
+                        title: step.field,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const Text('under'),
+            Token(
+              name: 'page parent $index',
+              label: parent?.title ?? 'no Page',
+              reference: true,
+              choices: [
+                ('no Page', step.parent == null, () => _setStep(
+                  index,
+                  page(
+                    template: step.template,
+                    area: step.area,
+                    parent: null,
+                    title: step.field,
+                  ),
+                )),
+                for (final known in _pagesIn(step.area))
+                  if (!known.template)
+                    (
+                      known.title.isEmpty ? untitled : known.title,
+                      known.id == step.parent,
+                      () => _setStep(
+                        index,
+                        page(
+                          template: step.template,
+                          area: step.area,
+                          parent: known.id,
+                          title: step.field,
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+            const Text('titled'),
+            Token(
+              name: 'page title $index',
+              label: title?.name ?? "the template's title",
+              reference: title != null,
+              danger: step.field != null && title == null,
+              choices: [
+                (
+                  "the template's title",
+                  step.field == null,
+                  () => _setStep(
+                    index,
+                    page(
+                      template: step.template,
+                      area: step.area,
+                      parent: step.parent,
+                      title: null,
+                    ),
+                  ),
+                ),
+                for (final known in _fields(
+                  (known) => known.kind == BridgeFieldKind.text,
+                ))
+                  (
+                    known.name,
+                    known.id == step.field,
+                    () => _setStep(
+                      index,
+                      page(
+                        template: step.template,
+                        area: step.area,
+                        parent: step.parent,
+                        title: known.id,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ],

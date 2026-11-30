@@ -9606,11 +9606,13 @@ impl SseDecode for crate::api::automation::BridgeLastRun {
         let mut var_at = <i64>::sse_decode(deserializer);
         let mut var_set_ = <i64>::sse_decode(deserializer);
         let mut var_added = <i64>::sse_decode(deserializer);
+        let mut var_pages = <i64>::sse_decode(deserializer);
         let mut var_notified = <i64>::sse_decode(deserializer);
         return crate::api::automation::BridgeLastRun {
             at: var_at,
             set: var_set_,
             added: var_added,
+            pages: var_pages,
             notified: var_notified,
         };
     }
@@ -11103,6 +11105,9 @@ impl SseDecode for crate::api::automation::BridgeStep {
         let mut var_table = <Option<String>>::sse_decode(deserializer);
         let mut var_cells = <Vec<crate::api::automation::BridgeStepCell>>::sse_decode(deserializer);
         let mut var_message = <Option<String>>::sse_decode(deserializer);
+        let mut var_template = <Option<String>>::sse_decode(deserializer);
+        let mut var_area = <Option<String>>::sse_decode(deserializer);
+        let mut var_parent = <Option<String>>::sse_decode(deserializer);
         return crate::api::automation::BridgeStep {
             kind: var_kind,
             field: var_field,
@@ -11110,6 +11115,9 @@ impl SseDecode for crate::api::automation::BridgeStep {
             table: var_table,
             cells: var_cells,
             message: var_message,
+            template: var_template,
+            area: var_area,
+            parent: var_parent,
         };
     }
 }
@@ -11135,7 +11143,8 @@ impl SseDecode for crate::api::automation::BridgeStepKind {
         return match inner {
             0 => crate::api::automation::BridgeStepKind::Set,
             1 => crate::api::automation::BridgeStepKind::AddRow,
-            2 => crate::api::automation::BridgeStepKind::Notify,
+            2 => crate::api::automation::BridgeStepKind::CreatePage,
+            3 => crate::api::automation::BridgeStepKind::Notify,
             _ => unreachable!("Invalid variant for BridgeStepKind: {}", inner),
         };
     }
@@ -15887,6 +15896,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeLastRun {
             self.at.into_into_dart().into_dart(),
             self.set.into_into_dart().into_dart(),
             self.added.into_into_dart().into_dart(),
+            self.pages.into_into_dart().into_dart(),
             self.notified.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -17874,6 +17884,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeStep {
             self.table.into_into_dart().into_dart(),
             self.cells.into_into_dart().into_dart(),
             self.message.into_into_dart().into_dart(),
+            self.template.into_into_dart().into_dart(),
+            self.area.into_into_dart().into_dart(),
+            self.parent.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -17917,7 +17930,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeStepKind {
         match self {
             Self::Set => 0.into_dart(),
             Self::AddRow => 1.into_dart(),
-            Self::Notify => 2.into_dart(),
+            Self::CreatePage => 2.into_dart(),
+            Self::Notify => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19851,6 +19865,7 @@ impl SseEncode for crate::api::automation::BridgeLastRun {
         <i64>::sse_encode(self.at, serializer);
         <i64>::sse_encode(self.set, serializer);
         <i64>::sse_encode(self.added, serializer);
+        <i64>::sse_encode(self.pages, serializer);
         <i64>::sse_encode(self.notified, serializer);
     }
 }
@@ -21020,6 +21035,9 @@ impl SseEncode for crate::api::automation::BridgeStep {
         <Option<String>>::sse_encode(self.table, serializer);
         <Vec<crate::api::automation::BridgeStepCell>>::sse_encode(self.cells, serializer);
         <Option<String>>::sse_encode(self.message, serializer);
+        <Option<String>>::sse_encode(self.template, serializer);
+        <Option<String>>::sse_encode(self.area, serializer);
+        <Option<String>>::sse_encode(self.parent, serializer);
     }
 }
 
@@ -21039,7 +21057,8 @@ impl SseEncode for crate::api::automation::BridgeStepKind {
             match self {
                 crate::api::automation::BridgeStepKind::Set => 0,
                 crate::api::automation::BridgeStepKind::AddRow => 1,
-                crate::api::automation::BridgeStepKind::Notify => 2,
+                crate::api::automation::BridgeStepKind::CreatePage => 2,
+                crate::api::automation::BridgeStepKind::Notify => 3,
                 _ => {
                     unimplemented!("");
                 }
