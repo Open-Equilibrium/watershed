@@ -31,7 +31,7 @@ class MovingNotice extends StatelessWidget {
         ],
         children: [
           Text(
-            'The session continues here. If ${move.targetName} already started it, it runs on both hosts until you delete one of them.',
+            'The thread continues here. If ${move.targetName} already started it, it runs on both hosts until you delete one of them.',
           ),
         ],
       ),
@@ -77,7 +77,7 @@ class MovingNotice extends StatelessWidget {
                 Text(
                   waitingFor == null
                       ? 'Liquid waits five minutes after the move started before it finishes it.'
-                      : '$waitingFor does not answer, so this session waits for it.',
+                      : '$waitingFor does not answer, so this thread waits for it.',
                   style: TextStyle(color: ws.textMuted),
                 ),
                 Row(

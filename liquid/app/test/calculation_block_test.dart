@@ -158,7 +158,7 @@ void main() {
     expect(linesOf(0)[3].formula, 'SUM(ABOVE)');
 
     await tap(tester, actions);
-    await tap(tester, find.text('Remove line'));
+    await tap(tester, find.text('Delete line'));
     expect(linesOf(0).map((line) => line.label), [
       'Income',
       'Salary',

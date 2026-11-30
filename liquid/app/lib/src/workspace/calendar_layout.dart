@@ -395,7 +395,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
               ),
             ),
             SecondaryButton(
-              label: 'Add a Date field',
+              label: 'Add a date field',
               onPressed: widget.onAddDate,
             ),
           ],

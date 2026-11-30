@@ -129,7 +129,7 @@ void main() {
 
     await tester.tap(find.byTooltip('More thread actions'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Disconnect agent session'));
+    await tester.tap(find.text('Disconnect agent thread'));
     await tester.pumpAndSettle();
     expect(session.calls, contains('disconnect'));
   });

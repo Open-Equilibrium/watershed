@@ -78,7 +78,7 @@ class _AgentSectionState extends State<AgentSection> {
         .split('\n')
         .where((line) => line.trim().isNotEmpty && !line.startsWith('# '))
         .toList();
-    return lines.isEmpty ? 'No instructions yet.' : lines.take(3).join('\n');
+    return lines.isEmpty ? 'No instructions yet' : lines.take(3).join('\n');
   }
 
   @override

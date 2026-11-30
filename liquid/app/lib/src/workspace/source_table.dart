@@ -82,7 +82,7 @@ class SourceTable extends StatelessWidget {
         const SizedBox(height: WsMetrics.space4),
         Text('Used by', style: caption),
         const SizedBox(height: WsMetrics.space1),
-        if (users.isEmpty) Text('Nothing yet.', style: caption),
+        if (users.isEmpty) Text('No Pages yet', style: caption),
         for (final (page, _, title) in users)
           InkWell(
             key: ValueKey('source user $page'),

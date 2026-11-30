@@ -503,7 +503,7 @@ class _SessionRow extends StatelessWidget {
           () => onMove?.call(listed),
           enabled: listed.thread.movable,
           disabledReason: listed.thread.harnessKnown
-              ? 'Only Claude Code and Codex sessions can move.'
+              ? 'Only Claude Code and Codex threads can move.'
               : 'This host needs a newer Meta-Harness',
         ),
         RowAction(
@@ -519,7 +519,7 @@ class _SessionRow extends StatelessWidget {
         ),
         null,
         RowAction(
-          'Delete',
+          'Delete…',
           () => unawaited(confirmDeleteSession(context, state, listed)),
           danger: true,
         ),

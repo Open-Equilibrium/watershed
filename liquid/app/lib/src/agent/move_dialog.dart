@@ -23,7 +23,7 @@ Future<void> moveSession(
   if (source == null) {
     state.notify(
       NoticeLevel.error,
-      'Could not move the session: its agent host does not answer.',
+      'Could not move the thread: its agent host does not answer.',
     );
     return;
   }
@@ -51,14 +51,14 @@ Future<void> moveSession(
   if (check == null) {
     state.notify(
       NoticeLevel.error,
-      model.problem ?? 'Could not read the session.',
+      model.problem ?? 'Could not read the thread.',
     );
     return;
   }
   if (!check.movable) {
     state.notify(
       NoticeLevel.error,
-      'Only Claude Code and Codex sessions can move.',
+      'Only Claude Code and Codex threads can move.',
     );
     return;
   }
@@ -143,7 +143,7 @@ class MoveDialog extends StatelessWidget {
             ? switch (check?.agent) {
                 final agent? => 'Move agent “${agent.name}” to another host',
                 null =>
-                  'Move “${check?.title ?? 'this session'}” to another host',
+                  'Move “${check?.title ?? 'this thread'}” to another host',
               }
             : 'Moving to $target',
         actions: [move],
@@ -202,7 +202,7 @@ class _Choices extends StatelessWidget {
             onTap: option.available ? () => model.select(option) : null,
           ),
         if (model.options.every((option) => !option.available))
-          const WarningNotice('No other agent host can take this session.'),
+          const WarningNotice('No other agent host can take this thread.'),
         if (check != null && selected != null && target != null)
           _CheckBox(
             children: [
@@ -216,9 +216,7 @@ class _Choices extends StatelessWidget {
                   'Memory folder, ${_size(agent.memoryBytes)}, is copied '
                   '(at most 100 MiB)',
                 ),
-                const _Check.ok(
-                  'The current thread moves with a handoff, as a session does',
-                ),
+                const _Check.ok('The current thread moves with a handoff'),
                 if (agent.routines > 0)
                   _Check.ok(
                     '${agent.routines} routine${agent.routines == 1 ? ' is' : 's are'} '
@@ -231,7 +229,7 @@ class _Choices extends StatelessWidget {
                   ),
               ],
               const _Check.info(
-                'Secrets you entered in this session are asked for again there',
+                'Secrets you entered in this thread are asked for again there',
               ),
             ],
           ),
@@ -432,10 +430,10 @@ class _ProjectCheckState extends State<_ProjectCheck> {
           _Check.warn(reason),
         BridgeLanding(kind: BridgeLandingKind.continue_, path: final path?) =>
           _Check.info(
-            'The branch is checked out at $path, so the session continues there.',
+            'The branch is checked out at $path, so the thread continues there.',
           ),
         BridgeLanding(kind: BridgeLandingKind.attach) => const _Check.info(
-          'The branch is not checked out here, so the session gets a worktree from it.',
+          'The branch is not checked out here, so the thread gets a worktree from it.',
         ),
         _ => null,
       };
@@ -718,12 +716,12 @@ class _ConfigCheckState extends State<_ConfigCheck> {
     final target = widget.target;
     if (differences.isEmpty) {
       return _Check.info(
-        "$target's configuration matches ${model.sourceName}'s",
+        '$target’s configuration matches ${model.sourceName}’s',
       );
     }
     final ws = context.ws;
     return _Check.warn(
-      "$target's configuration differs: ${describeDifferences(differences)}",
+      '$target’s configuration differs: ${describeDifferences(differences)}',
       control: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space2,
@@ -753,8 +751,8 @@ class _ConfigCheckState extends State<_ConfigCheck> {
             ),
           Segments<bool>(
             options: [
-              (false, "Use $target's"),
-              (true, "Bring ${model.sourceName}'s"),
+              (false, 'Use $target’s'),
+              (true, 'Bring ${model.sourceName}’s'),
             ],
             selected: model.bringConfiguration,
             onSelect: (bring) => model.bringConfiguration = bring,

@@ -261,7 +261,7 @@ enum Fixed {
 
 enum Command {
   newSession(
-    'New Session',
+    'New thread',
     Area.app,
     Keys(LogicalKeyboardKey.keyN, meta: true),
     liquid: true,
@@ -303,7 +303,7 @@ enum Command {
     liquid: true,
   ),
   focusInput(
-    'Focus Input',
+    'Focus input',
     Area.app,
     Keys(LogicalKeyboardKey.keyL, meta: true),
     liquid: true,

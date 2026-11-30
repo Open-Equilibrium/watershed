@@ -178,7 +178,7 @@ void main() {
 
   Finder usedFor(String? address) => find.descendant(
     of: find.byKey(ValueKey<String?>(address)),
-    matching: find.text('Used for sessions'),
+    matching: find.text('Used for threads'),
   );
 
   test(
@@ -236,7 +236,7 @@ void main() {
     );
     expectOne(find.text('Connected'));
     expectOne(find.text('$remote · Offline'));
-    expectOne(find.text('Used for sessions'));
+    expectOne(find.text('Used for threads'));
     expect(bridge.calls, containsAll(['reach local', 'reach $remote']));
 
     int checks(String? address) => bridge.calls
@@ -304,7 +304,7 @@ void main() {
     bridge.pairError = null;
     await tap(tester, find.widgetWithText(PrimaryButton, 'Add agent host'));
 
-    expectNone(find.text('Add Agent Host'));
+    expectNone(find.widgetWithText(PrimaryButton, 'Add agent host'));
     expectOne(find.text('Studio mini'));
     expect(bridge.calls, contains('pair $remote AAAA-AAAA'));
     expect(saved.single.activeAddress, isNull);
@@ -324,11 +324,11 @@ void main() {
       ),
     );
 
-    await chooseInRow(tester, remote, 'Use for sessions');
+    await chooseInRow(tester, remote, 'Use for threads');
 
     expectOne(
       find.text(
-        'Could not use Studio mini for sessions; nothing changed. Liquid could not connect to the agent host $remote: no answer.',
+        'Could not use Studio mini for threads; nothing changed. Liquid could not connect to the agent host $remote: no answer.',
       ),
     );
     expect(saved.map((next) => next.activeAddress), [remote, null]);
@@ -420,7 +420,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await openAgentHosts(tester);
-    await chooseInRow(tester, null, 'Use for sessions');
+    await chooseInRow(tester, null, 'Use for threads');
 
     expect(switched, [null]);
     expectOne(usedFor(null));

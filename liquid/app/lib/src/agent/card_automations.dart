@@ -102,7 +102,7 @@ class AutomationsSection extends StatelessWidget {
                 key: const Key('add-routine'),
                 onTap: onAdd,
                 child: Text(
-                  'Add routine',
+                  'Add routine…',
                   style: TextStyle(
                     color: context.ws.accent,
                     fontSize: WsMetrics.fsSmall,

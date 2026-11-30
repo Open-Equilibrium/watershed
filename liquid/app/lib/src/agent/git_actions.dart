@@ -307,7 +307,7 @@ List<_Entry> _menu(
       },
     if (!status.remote)
       _Entry(
-        'Publish repository...',
+        'Publish repository…',
         LucideIcons.cloudUpload,
         () => unawaited(showPublishDialog(context, state)),
       ),

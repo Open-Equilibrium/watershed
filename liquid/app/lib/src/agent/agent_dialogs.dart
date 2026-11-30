@@ -38,7 +38,7 @@ Future<void> showEditInstructions(
       title: 'Instructions · ${agents.open.value?.name ?? ''}',
       action: 'Save',
       initial: text,
-      hint: 'The first line, # name, is the agent\'s name.',
+      hint: 'The first line, # name, is the agent’s name.',
       lines: 12,
     ),
   );

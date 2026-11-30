@@ -376,7 +376,7 @@ class _SourcePageState extends State<SourcePage> {
                   ),
                 ),
               ),
-              (LucideIcons.trash, 'Remove Source', () => unawaited(_remove())),
+              (LucideIcons.trash, 'Remove Source…', () => unawaited(_remove())),
             ],
           ),
         ],
@@ -505,7 +505,7 @@ class _SourcePageState extends State<SourcePage> {
       case BridgeRead.unreadable:
         children.add(
           SourceCard(
-            text: 'Liquid can\'t read this file as text.',
+            text: 'Liquid can’t read this file as text.',
             path: shown.path,
             onOpen: launch,
           ),
@@ -608,7 +608,7 @@ class _SourcePageState extends State<SourcePage> {
         spacing: WsMetrics.space3,
         children: [
           Text(
-            'Liquid can\'t find this ${folder ? 'folder' : 'file'} on this device.',
+            'Liquid can’t find this ${folder ? 'folder' : 'file'} on this device.',
             style: const TextStyle(fontWeight: WsMetrics.fwSemibold),
           ),
           Text(
@@ -629,7 +629,7 @@ class _SourcePageState extends State<SourcePage> {
                       unawaited(_state.locateSource(_source, folder: folder)),
                 ),
                 SecondaryButton(
-                  label: 'Remove Source',
+                  label: 'Remove Source…',
                   onPressed: () => unawaited(_remove()),
                 ),
               ],

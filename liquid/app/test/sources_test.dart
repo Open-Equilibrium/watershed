@@ -238,7 +238,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Source actions'));
     await settle(tester);
-    await tester.tap(find.text('Remove Source'));
+    await tester.tap(find.text('Remove Source…'));
     await settle(tester);
     await tester.tap(find.text('Remove Source').last);
     await settle(tester);

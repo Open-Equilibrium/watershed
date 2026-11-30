@@ -182,7 +182,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         action: 'Delete for good',
         children: [
           Text(
-            'The deleted Table\'s rows and every earlier version of it leave '
+            'The deleted Table’s rows and every earlier version of it leave '
             'this device for good. Its deletion can no longer be reverted, '
             'and History keeps its entries as “a deleted Table”.',
             style: DangerDialog.text(context),
@@ -409,10 +409,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final entry = _chosen;
     if (entry == null) {
       return Center(
-        child: Text(
-          'Nothing changed yet.',
-          style: TextStyle(color: ws.textFaint),
-        ),
+        child: Text('No changes yet', style: TextStyle(color: ws.textFaint)),
       );
     }
     final page = entry.page;

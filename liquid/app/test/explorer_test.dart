@@ -83,7 +83,7 @@ void main() {
       buttons: kSecondaryButton,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add a page inside'));
+    await tester.tap(find.text('Add a Page inside'));
     await tester.pumpAndSettle();
   }
 
@@ -181,7 +181,7 @@ void main() {
   ) async {
     await show(tester);
     await typeTitle(tester, 'Trip');
-    final add = find.byTooltip('Add a page inside');
+    final add = find.byTooltip('Add a Page inside');
     double opacity() => tester
         .widget<Opacity>(
           find.ancestor(of: add, matching: find.byType(Opacity)).first,
@@ -207,7 +207,7 @@ void main() {
   ) async {
     await show(tester);
     await typeTitle(tester, 'Trip');
-    final add = find.byTooltip('Add a page inside');
+    final add = find.byTooltip('Add a Page inside');
     double opacity() => tester
         .widget<Opacity>(
           find.ancestor(of: add, matching: find.byType(Opacity)).first,

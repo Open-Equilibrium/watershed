@@ -69,7 +69,7 @@ class GitState {
     _showResult(null);
     final since = DateTime.now();
     running.value = (
-      label: 'Starting source control action...',
+      label: 'Starting source control action…',
       output: null,
       since: since,
     );
@@ -85,7 +85,7 @@ class GitState {
             running.value = (label: step.text, output: null, since: since);
           case BridgeGitProgressKind.hook:
             running.value = (
-              label: 'Running ${step.text}...',
+              label: 'Running ${step.text}…',
               output: null,
               since: since,
             );
@@ -114,7 +114,7 @@ class GitState {
   Future<void> pull() async {
     if (busy) return;
     running.value = (
-      label: 'Pulling latest changes...',
+      label: 'Pulling latest changes…',
       output: null,
       since: DateTime.now(),
     );
@@ -131,7 +131,7 @@ class GitState {
   Future<void> initialize() async {
     if (busy) return;
     running.value = (
-      label: 'Initializing...',
+      label: 'Initializing…',
       output: null,
       since: DateTime.now(),
     );
@@ -287,7 +287,7 @@ List<(MenuItem, String?)> buildMenuItems(
   final push = reason(switch (()) {
     _ when !branch => 'Detached HEAD: check out a branch before pushing.',
     _ when behind => 'Branch is behind upstream. Pull/rebase before pushing.',
-    _ when !reachable => 'Add an "origin" remote before pushing.',
+    _ when !reachable => 'Add an “origin” remote before pushing.',
     _ when !ahead => 'No local commits to push.',
     _ => null,
   });
@@ -296,7 +296,7 @@ List<(MenuItem, String?)> buildMenuItems(
     _ when !branch =>
       'Detached HEAD: check out a branch before creating a ${terms.singular}.',
     _ when !reachable =>
-      'Add an "origin" remote before creating a ${terms.singular}.',
+      'Add an “origin” remote before creating a ${terms.singular}.',
     _ when (status.aheadOfDefault ?? status.ahead) <= 0 =>
       'No local commits to include in a ${terms.singular}.',
     _ when behind =>
@@ -317,7 +317,7 @@ List<(MenuItem, String?)> buildMenuItems(
   required Terminology terms,
 }) {
   final suffix =
-      ' on "$branch". You can continue on this ref or create a feature ref and run the same '
+      ' on “$branch”. You can continue on this ref or create a feature ref and run the same '
       'action there.';
   final pushes =
       action == BridgeGitAction.push || action == BridgeGitAction.commitPush;
@@ -355,12 +355,12 @@ String? featureBranchUnavailable(
   required bool changes,
 }) {
   if (!changes) {
-    return "There are no changes to commit, so a feature branch can't be named. Create a branch "
+    return 'There are no changes to commit, so a feature branch can’t be named. Create a branch '
         'yourself or continue on $branch.';
   }
   if (action == BridgeGitAction.push ||
       action == BridgeGitAction.createPullRequest) {
-    return "This action doesn't commit your changes, so a feature branch can't be named. "
+    return 'This action doesn’t commit your changes, so a feature branch can’t be named. '
         'Create a branch yourself or continue on $branch.';
   }
   return null;

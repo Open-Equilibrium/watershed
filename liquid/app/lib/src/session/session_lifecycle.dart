@@ -20,7 +20,7 @@ extension SessionLifecycle on SessionState {
     try {
       _attach(await _connected(address).open(id), switchRequest, address);
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not open the session: $error');
+      notify(NoticeLevel.error, 'Could not open the thread: $error');
     }
   }
 
@@ -79,7 +79,7 @@ extension SessionLifecycle on SessionState {
         } on Object catch (error) {
           if (generation == _generation) {
             await _detach();
-            notify(NoticeLevel.error, 'Could not open the session: $error');
+            notify(NoticeLevel.error, 'Could not open the thread: $error');
           }
           return;
         }

@@ -728,7 +728,7 @@ class _ProtectDialogState extends State<_ProtectDialog> {
         ),
         Text(
           'Reading still follows the area, and every device in this '
-          'Workspace holds its content. To keep it off other people\'s '
+          'Workspace holds its content. To keep it off other people’s '
           'devices, put it in a separate Workspace.',
           style: TextStyle(color: ws.textMuted),
         ),

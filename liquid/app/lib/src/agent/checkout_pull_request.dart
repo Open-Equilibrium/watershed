@@ -182,14 +182,12 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
       dismissReason: 'Wait for the checkout to finish',
       actions: [
         PrimaryButton(
-          label: _preparing == 'worktree'
-              ? 'Preparing worktree...'
-              : 'Worktree',
+          label: _preparing == 'worktree' ? 'Preparing worktree…' : 'Worktree',
           onPressed: _ready ? () => unawaited(_checkOut(worktree: true)) : null,
           disabledReason: notReady,
         ),
         SecondaryButton(
-          label: _preparing == 'local' ? 'Preparing local...' : 'Local',
+          label: _preparing == 'local' ? 'Preparing local…' : 'Local',
           onPressed: _ready
               ? () => unawaited(_checkOut(worktree: false))
               : null,
@@ -232,7 +230,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
                 child: CircularProgressIndicator(strokeWidth: 1.5),
               ),
               Text(
-                'Resolving ${terms.singular}...',
+                'Resolving ${terms.singular}…',
                 style: DangerDialog.text(context),
               ),
             ],

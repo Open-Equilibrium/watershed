@@ -13,7 +13,7 @@ import 'session_card_statistics.dart';
 import 'statistics_chart.dart';
 import 'statistics_table.dart';
 
-const askStart = 'About this session: ';
+const askStart = 'About this thread: ';
 
 enum _View { cost, tokens, time }
 
@@ -210,7 +210,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       children: [
         _heading(ws, 'T3 Code reports no cost'),
         Text(
-          'Tokens and times are counted from the session and are on their views.',
+          'Tokens and times are counted from the thread and are on their views.',
           style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
         ),
       ],
@@ -638,7 +638,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
     spacing: 16,
     children: [
       SecondaryButton(
-        label: 'Ask the agent about this session…',
+        label: 'Ask the agent about this thread…',
         onPressed: _ask,
       ),
       Flexible(

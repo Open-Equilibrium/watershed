@@ -25,7 +25,7 @@ extension SessionMoves on SessionState {
         kind == BridgeArrivalKind.unknown) {
       notify(
         NoticeLevel.warning,
-        '${move.targetName} is still taking the session, so the move cannot be cancelled yet.',
+        '${move.targetName} is still taking the thread, so the move cannot be cancelled yet.',
       );
       return;
     }
@@ -38,7 +38,7 @@ extension SessionMoves on SessionState {
         await source.moveFinish(id, move.transfer, move.targetName);
         notify(
           NoticeLevel.info,
-          '${move.targetName} already had this session, so the move finished.',
+          '${move.targetName} already had this thread, so the move finished.',
         );
         await open(landed, address: reach.address);
         await loadStart();
@@ -143,7 +143,7 @@ extension SessionMoves on SessionState {
         } else if (outcome.settled == Settled.released) {
           notify(
             NoticeLevel.warning,
-            'The move of “${listed.thread.title}” to ${moving.targetName} did not happen; the session stayed on ${hostNameOf(source)}.',
+            'The move of “${listed.thread.title}” to ${moving.targetName} did not happen; the thread stayed on ${hostNameOf(source)}.',
           );
         }
         if (outcome.settled != Settled.unfinished) _settledListing(listed);

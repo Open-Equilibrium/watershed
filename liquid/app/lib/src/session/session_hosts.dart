@@ -77,7 +77,7 @@ extension SessionHosts on SessionState {
         base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
       }
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not read the sessions: $error');
+      notify(NoticeLevel.error, 'Could not read the threads: $error');
     }
   }
 

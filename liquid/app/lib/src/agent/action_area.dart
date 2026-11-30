@@ -429,7 +429,7 @@ class _ComposerState extends State<Composer> {
                             hintText: approving
                                 ? 'Send a message to decline and redirect the agent'
                                 : state.agents.composing.value
-                                ? 'Describe the agent\'s job…'
+                                ? 'Describe the agent’s job…'
                                 : 'Ask anything. @ files, \$ skills, / commands',
                             hintStyle: TextStyle(color: ws.textFaint),
                           ),

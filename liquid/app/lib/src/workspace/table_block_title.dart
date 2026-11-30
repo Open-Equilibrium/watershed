@@ -247,7 +247,7 @@ extension _TableBlockTitle on _TableBlockState {
                   'Change Table…',
                   () => unawaited(_changeSource()),
                 ),
-                (LucideIcons.trash, 'Delete View', _deleteView),
+                (LucideIcons.trash, 'Delete View…', _deleteView),
               ],
             ),
           ],

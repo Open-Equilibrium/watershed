@@ -98,7 +98,7 @@ class DiffPanel extends StatelessWidget {
                         ),
                         IconButton(
                           key: const Key('diff-panel-close'),
-                          tooltip: 'Close the Diff',
+                          tooltip: 'Close the diff panel',
                           onPressed: onClose,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints.tightFor(

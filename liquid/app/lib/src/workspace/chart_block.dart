@@ -376,12 +376,12 @@ class _ChartBlockState extends State<ChartBlock> {
               null => const SizedBox.shrink(),
               BridgeChart(source: null) => Center(
                 child: Text(
-                  'Choose its data from a Table, a Calculation or a Source',
+                  'Choose its data from a Table, a calculation or a Source',
                   style: faint,
                 ),
               ),
               BridgeChart(:final points) when points.isEmpty => Center(
-                child: Text('Nothing to draw yet', style: faint),
+                child: Text('No data yet', style: faint),
               ),
               BridgeChart(
                 :final points,
@@ -723,11 +723,11 @@ class ChartPanel extends StatelessWidget {
                     ],
                   ),
                 ),
-                null => Text('Nothing yet.', style: caption),
+                null => Text('No uses yet', style: caption),
               },
               Text('Used by', style: heading),
               Text(
-                'Nothing yet. A formula or Automation that reads this Chart appears here.',
+                'No uses yet. A formula or Automation that reads this Chart appears here.',
                 style: caption,
               ),
               Text(

@@ -415,7 +415,7 @@ class _LineState extends State<_Line> {
         ),
         (LucideIcons.equal, 'Total', () => _restyle(BridgeLineStyle.total)),
       ],
-      items: [(LucideIcons.trash, 'Remove line', widget.remove)],
+      items: [(LucideIcons.trash, 'Delete line', widget.remove)],
     );
     final label = TextField(
       controller: _label,

@@ -475,6 +475,11 @@ class _CodeBlockState extends State<CodeBlock> {
               isDense: true,
               hintText: 'Search',
               hintStyle: TextStyle(color: ws.textFaint),
+              prefixIcon: Icon(
+                LucideIcons.search,
+                size: 14,
+                color: ws.textFaint,
+              ),
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: WsMetrics.space3,
                 vertical: WsMetrics.space2,

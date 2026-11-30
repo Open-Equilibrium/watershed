@@ -248,7 +248,7 @@ Future<bool> _carryChanges(
       ],
       children: [
         Text(
-          "You have uncommitted changes. They'll carry over to the other branch, or block the switch if they conflict.",
+          'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
           style: DangerDialog.text(context),
         ),
       ],
@@ -373,9 +373,14 @@ class _BranchPickerState extends State<_BranchPicker> {
                               fontSize: WsMetrics.fsCompact,
                               color: ws.text,
                             ),
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               isDense: true,
-                              hintText: 'Search refs...',
+                              hintText: 'Search refs…',
+                              prefixIcon: Icon(
+                                LucideIcons.search,
+                                size: 14,
+                                color: ws.textFaint,
+                              ),
                             ),
                           ),
                           const SizedBox(height: WsMetrics.space1),
@@ -404,7 +409,7 @@ class _BranchPickerState extends State<_BranchPicker> {
                                 size: 14,
                                 color: ws.textMuted,
                               ),
-                              name: Text('Create new ref "$name"'),
+                              name: Text('Create new ref “$name”'),
                               onTap: running
                                   ? null
                                   : () =>
@@ -412,11 +417,11 @@ class _BranchPickerState extends State<_BranchPicker> {
                                             .pop(_Create(name)),
                             ),
                           if (refs == null)
-                            const _Foot('Loading refs...')
+                            const _Foot('Loading refs…')
                           else if (refs.refs.isEmpty &&
                               checkout == null &&
                               create == null)
-                            const _Foot('No refs found.')
+                            const _Foot('No results')
                           else if (refs.next != null)
                             _Foot(
                               'Showing ${refs.refs.length} of ${refs.total} refs',

@@ -143,7 +143,7 @@ extension SessionActions on SessionState {
       await loadStart();
       return true;
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not delete the session: $error');
+      notify(NoticeLevel.error, 'Could not delete the thread: $error');
       return false;
     }
   }
@@ -152,7 +152,7 @@ extension SessionActions on SessionState {
       _act(() async {
         await _connected(address).archive(id, archived: archived);
         await loadStart();
-      }, archived ? 'archive the session' : 'restore the session');
+      }, archived ? 'archive the thread' : 'restore the thread');
 
   Future<String?> exportRecord({
     required String host,
@@ -195,7 +195,7 @@ extension SessionActions on SessionState {
   }
 
   Future<void> disconnect() =>
-      _act(() => _session!.disconnect(), 'disconnect agent session');
+      _act(() => _session!.disconnect(), 'disconnect agent thread');
 
   Future<void> stopSubagent(String id) =>
       _act(() => _session!.stopSubagent(id), 'stop subagent');

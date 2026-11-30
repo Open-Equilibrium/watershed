@@ -50,7 +50,7 @@ void main() {
       'Category',
     );
     expect(inMenu(find.text('Select')), findsOneWidget);
-    expect(inMenu(find.text('Delete field')), findsOneWidget);
+    expect(inMenu(find.text('Delete field…')), findsOneWidget);
   });
 
   testWidgets('hovering a header shows every chevron at the right edge, with '
@@ -114,7 +114,7 @@ void main() {
   testWidgets('Delete field asks first; ⏎ deletes the field', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Category');
-    await tap(tester, inMenu(find.text('Delete field')));
+    await tap(tester, inMenu(find.text('Delete field…')));
     expect(menu, findsNothing);
     expect(find.text('Delete the field “Category”?'), findsOneWidget);
     expect(find.text('Its values in all 2 rows go with it.'), findsOneWidget);
@@ -128,7 +128,7 @@ void main() {
   testWidgets('esc in the question keeps the field', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Category');
-    await tap(tester, inMenu(find.text('Delete field')));
+    await tap(tester, inMenu(find.text('Delete field…')));
     await key(tester, LogicalKeyboardKey.escape);
     expect(dialog, findsNothing);
     expect(kit.applied(BridgeMutationKind.removeField), isEmpty);
@@ -140,7 +140,7 @@ void main() {
     await open(tester, 'Category');
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(
-      location: tester.getCenter(inMenu(find.text('Delete field'))),
+      location: tester.getCenter(inMenu(find.text('Delete field…'))),
     );
     addTearDown(mouse.removePointer);
     await tester.pumpAndSettle();

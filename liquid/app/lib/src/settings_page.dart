@@ -345,7 +345,7 @@ class _WriterModelPaneState extends State<WriterModelPane> {
             ),
           ),
           Text(
-            'Writes commit messages left blank, pull request titles and descriptions, and session titles.',
+            'Writes commit messages left blank, pull request titles and descriptions, and thread titles.',
             style: TextStyle(
               fontSize: WsMetrics.fsCompact,
               color: ws.textMuted,

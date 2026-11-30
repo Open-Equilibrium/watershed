@@ -99,7 +99,7 @@ void main() {
 
       expect(find.text('Moving to studio.'), findsOneWidget);
       expect(
-        find.text('studio does not answer, so this session waits for it.'),
+        find.text('studio does not answer, so this thread waits for it.'),
         findsOneWidget,
       );
       expect(find.text('Try again'), findsOneWidget);
@@ -126,7 +126,7 @@ void main() {
       expect(source.calls, contains(sealCall));
       expect(
         state.notice.value?.text,
-        'studio already had this session, so the move finished.',
+        'studio already had this thread, so the move finished.',
       );
       expect(state.sessionAddress, studio);
       await state.dispose();
@@ -148,7 +148,7 @@ void main() {
       expect(source.calls, isNot(contains(sealCall)));
       expect(
         state.notice.value?.text,
-        'studio is still taking the session, so the move cannot be cancelled yet.',
+        'studio is still taking the thread, so the move cannot be cancelled yet.',
       );
       await state.dispose();
     },
@@ -181,7 +181,7 @@ void main() {
       expect(find.text('Cancel the move to studio?'), findsOneWidget);
       expect(
         find.text(
-          'The session continues here. If studio already started it, it runs on both hosts until you delete one of them.',
+          'The thread continues here. If studio already started it, it runs on both hosts until you delete one of them.',
         ),
         findsOneWidget,
       );

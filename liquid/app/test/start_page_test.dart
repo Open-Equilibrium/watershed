@@ -68,7 +68,7 @@ void main() {
 
   Future<void> deleteFixLogin(WidgetTester tester) async {
     await openMenu(tester, 'Fix login');
-    await tap(tester, find.text('Delete'));
+    await tap(tester, find.text('Delete…'));
   }
 
   testWidgets('a new worktree starts from the branch picked', (tester) async {

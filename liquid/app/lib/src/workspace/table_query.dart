@@ -456,7 +456,7 @@ class SortMenu extends StatelessWidget {
               Divider(height: 9, thickness: 1, color: ws.border),
               _Item(
                 icon: LucideIcons.trash,
-                label: 'Remove the sort',
+                label: 'Delete the sort',
                 muted: true,
                 onTap: () {
                   onSet(null);
@@ -886,7 +886,7 @@ class _FilterMenuState extends State<FilterMenu> {
               Divider(height: 9, thickness: 1, color: ws.border),
               _Item(
                 icon: LucideIcons.trash,
-                label: 'Remove the filter',
+                label: 'Delete the filter',
                 muted: true,
                 onTap: () {
                   _dropTyped = true;

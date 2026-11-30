@@ -25,9 +25,9 @@ const build = 'ws://build.local:3774';
 const info = SessionInfo(project: 'acme-api');
 
 const otherRemote =
-    "This project's Git remote is not the session's remote, so the session cannot move here.";
+    'This project’s Git remote is not the thread’s remote, so the thread cannot move here.';
 const noRemote =
-    'This project has no Git remote that T3 can resolve, so the session cannot move here.';
+    'This project has no Git remote that T3 can resolve, so the thread cannot move here.';
 const landingBlocked =
     'This project has commits that are not pushed, so the session cannot continue there.';
 
@@ -301,9 +301,9 @@ void main() {
         'No project on studio has this remote',
         'Clone to',
         'Use a project',
-        "studio's configuration differs: 1 skill, AGENTS.md",
-        "Use studio's",
-        "Bring This Mac's",
+        'studio’s configuration differs: 1 skill, AGENTS.md',
+        'Use studio’s',
+        'Bring This Mac’s',
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
@@ -360,7 +360,7 @@ void main() {
         find.text('Committed 3 files and pushed fix/ports to its remote'),
         findsOneWidget,
       );
-      expect(find.text('Starting the session on studio…'), findsOneWidget);
+      expect(find.text('Starting the thread on studio…'), findsOneWidget);
       expect(moveButton(tester).onPressed, isNull);
 
       held.gate.complete();
@@ -417,7 +417,7 @@ void main() {
 
       expect(find.text('Needs a newer Meta-Harness'), findsOneWidget);
       expect(
-        find.text('No other agent host can take this session.'),
+        find.text('No other agent host can take this thread.'),
         findsOneWidget,
       );
       await tester.tap(find.text('studio'));
@@ -573,7 +573,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.byTooltip('Only Claude Code and Codex sessions can move.'),
+        find.byTooltip('Only Claude Code and Codex threads can move.'),
         findsNothing,
       );
     },
@@ -596,7 +596,7 @@ void main() {
 
       expect(find.text('Move to host…'), findsOneWidget);
       expect(
-        find.byTooltip('Only Claude Code and Codex sessions can move.'),
+        find.byTooltip('Only Claude Code and Codex threads can move.'),
         findsOneWidget,
       );
     },
@@ -691,7 +691,7 @@ void main() {
 
       expect(
         find.text(
-          "Could not read studio's projects or configuration: the host is busy.",
+          'Could not read studio’s projects or configuration: the host is busy.',
         ),
         findsOneWidget,
       );

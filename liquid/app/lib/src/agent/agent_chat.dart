@@ -148,7 +148,7 @@ class OpeningLine extends StatelessWidget {
     final name = state.agents.open.value?.name ?? 'an agent';
     return Text(
       item.opening == BridgeOpening.handoff
-          ? 'Continued from the earlier thread, with $name\'s memory'
+          ? 'Continued from the earlier thread, with $name’s memory'
           : 'Started as $name',
       style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
     );

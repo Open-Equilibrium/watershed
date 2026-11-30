@@ -523,7 +523,7 @@ class _IconPickerState extends State<IconPicker> {
           ),
           Expanded(
             child: sections.isEmpty
-                ? Center(child: Text('Nothing found', style: label))
+                ? Center(child: Text('No results', style: label))
                 : ListView(
                     primary: false,
                     padding: const EdgeInsets.fromLTRB(

@@ -424,7 +424,7 @@ class _AgentShellState extends State<AgentShell> {
           ],
         ),
         PlatformMenu(label: 'Page', menus: [item(Command.newPage)]),
-        PlatformMenu(label: 'Session', menus: [item(Command.newSession)]),
+        PlatformMenu(label: 'Thread', menus: [item(Command.newSession)]),
         PlatformMenu(
           label: 'View',
           menus: [

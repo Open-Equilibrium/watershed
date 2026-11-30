@@ -113,7 +113,7 @@ const slashCommands = [
     'Chart',
     LucideIcons.barChart3,
     block: BridgeBlockKind.chart,
-    description: 'Draws data from a Table or a Calculation',
+    description: 'Draws data from a Table or a calculation',
   ),
   SlashCommand(
     'Calculation',

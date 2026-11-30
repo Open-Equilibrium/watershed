@@ -86,7 +86,7 @@ void main() {
     }
     await search(tester, 'fea');
     expectNone(find.text('main'));
-    expectOne(find.text('Create new ref "fea"'));
+    expectOne(find.text('Create new ref “fea”'));
 
     await search(tester, 'main');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -158,13 +158,13 @@ void main() {
     await pump(tester);
     await openPicker(tester);
     await search(tester, 'new feature');
-    await tap(tester, find.text('Create new ref "new-feature"'));
+    await tap(tester, find.text('Create new ref “new-feature”'));
     expect(git.calls, ['create new-feature']);
 
     await openPicker(tester);
     await search(tester, 'taken');
     git.refError = Exception('ref exists');
-    await tap(tester, find.text('Create new ref "taken"'));
+    await tap(tester, find.text('Create new ref “taken”'));
     expect(
       state.notice.value?.text,
       contains('Failed to create and switch ref.'),

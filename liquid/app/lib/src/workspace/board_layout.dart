@@ -369,7 +369,7 @@ class _BoardLayoutState extends State<BoardLayout> {
               ),
             ),
             SecondaryButton(
-              label: 'Add a Select field',
+              label: 'Add a select field',
               onPressed: widget.onAddGroup,
             ),
           ],

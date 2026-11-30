@@ -18,7 +18,7 @@ const metaD = Keys(LogicalKeyboardKey.keyD, meta: true);
 const metaE = Keys(LogicalKeyboardKey.keyE, meta: true);
 const metaN = Keys(LogicalKeyboardKey.keyN, meta: true);
 const replaceAsk = 'Replace the Custom profile?';
-const clearNew = 'Use anyway, clear New Session';
+const clearNew = 'Use anyway, clear New thread';
 
 void main() {
   late FakeHost host;

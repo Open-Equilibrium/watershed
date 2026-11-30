@@ -85,7 +85,7 @@ extension _TableBlockQuery on _TableBlockState {
       menu: (close) => ChoiceMenu(
         title: calendar ? 'Date' : 'Group by',
         onClose: close,
-        hint: calendar ? 'Date fields' : 'Select and Checkbox fields',
+        hint: calendar ? 'Date fields' : 'Select and checkbox fields',
         sections: [
           (
             label: null,

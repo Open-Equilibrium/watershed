@@ -57,13 +57,13 @@ class _FirstStart extends StatelessWidget {
                             points: const [
                               'Tap Caps Lock in any app to open Liquid.',
                               'In Liquid, hold it to see shortcuts; add a key to run one, like '
-                                  'Caps Lock + N for a new session.',
+                                  'Caps Lock + N for a new thread.',
                               'Shift + Caps Lock still turns capitals on or off.',
                               '⌘ shortcuts keep working.',
                             ],
                             note:
                                 'Adds a small background item, so the key also opens Liquid when '
-                                "it isn't running. macOS lists it under Login Items.",
+                                'it isn’t running. macOS lists it under Login Items.',
                             action: 'Use ${Profile.liquidKey.label}',
                             onChoose: () => choose(Profile.liquidKey),
                           ),
@@ -75,7 +75,7 @@ class _FirstStart extends StatelessWidget {
                             name: Profile.standard.label,
                             points: const [
                               'Caps Lock stays as it is.',
-                              '⌘ shortcuts, like ⌘N for a new session.',
+                              '⌘ shortcuts, like ⌘N for a new thread.',
                               'Hold ⌘ to see shortcuts.',
                             ],
                             action: 'Use Standard',

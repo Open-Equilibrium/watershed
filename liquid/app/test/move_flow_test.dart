@@ -246,7 +246,7 @@ void main() {
       'Cloned the project to /home/me/acme-api on studio',
       'Brought the configuration to studio',
       'Committed 3 files and pushed fix/ports to its remote',
-      'Started the session on studio',
+      'Started the thread on studio',
     ]);
     expect(flow.steps.value.map((step) => step.state).toSet(), {
       MoveStepState.done,

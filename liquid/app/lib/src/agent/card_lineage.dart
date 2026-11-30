@@ -298,7 +298,7 @@ class _MoreMenu extends StatelessWidget {
             Icon(LucideIcons.unplug, size: 14, color: context.ws.textMuted),
             Flexible(
               child: Text(
-                'Disconnect agent session',
+                'Disconnect agent thread',
                 style: TextStyle(fontSize: WsMetrics.fsCompact),
               ),
             ),

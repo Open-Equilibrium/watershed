@@ -20,9 +20,9 @@ class MoveStep {
 }
 
 const otherRemoteReason =
-    "This project's Git remote is not the session's remote, so the session cannot move here.";
+    'This project’s Git remote is not the thread’s remote, so the thread cannot move here.';
 const noRemoteReason =
-    'This project has no Git remote that T3 can resolve, so the session cannot move here.';
+    'This project has no Git remote that T3 can resolve, so the thread cannot move here.';
 const olderHostReason = 'Needs a newer Meta-Harness';
 const noRemoteFilesReason =
     'The project has no Git remote, so its files cannot travel';
@@ -192,7 +192,7 @@ class MoveFlow {
     _pushed = true;
     if (turn != null) _finish(turn, 'The current turn ended');
     _finish(pushing, _pushedDone);
-    final index = _begin('Starting the session on ${plan.targetName}…');
+    final index = _begin('Starting the thread on ${plan.targetName}…');
     final SessionBackend session;
     try {
       session = await _arrive(carried);
@@ -200,7 +200,7 @@ class MoveFlow {
       _set(index, MoveStepState.failed);
       rethrow;
     }
-    _finish(index, 'Started the session on ${plan.targetName}');
+    _finish(index, 'Started the thread on ${plan.targetName}');
     final sealing = await _settle(transfer);
     if (sealing.settled == Settled.sealed) return session;
     if (sealing.settled == Settled.unfinished) {
@@ -211,7 +211,7 @@ class MoveFlow {
     }
     throw _failure(
       'sealing it on ${plan.sourceName}',
-      'the move was released after the session started',
+      'the move was released after the thread started',
     );
   }
 
@@ -567,7 +567,7 @@ class MoveModel extends ChangeNotifier {
     } on Object catch (error) {
       if (turn != _selection) return;
       _problem =
-          "Could not read ${option.candidate.name}'s projects or configuration: ${messageOf(error)}";
+          'Could not read ${option.candidate.name}’s projects or configuration: ${messageOf(error)}';
     }
     notifyListeners();
   }
@@ -605,7 +605,7 @@ class MoveModel extends ChangeNotifier {
     }
     final root = plan?.root;
     if (root != null && _blocked(root)) {
-      return _landings[root]?.reason ?? 'This project cannot take the session.';
+      return _landings[root]?.reason ?? 'This project cannot take the thread.';
     }
     if (plan?.root.isEmpty ?? false) {
       return 'Enter the folder of the project on ${_selected!.candidate.name}.';

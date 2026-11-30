@@ -184,7 +184,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
     return switch (detail.action) {
       'resolve' => (
         label: 'Resolve',
-        pending: 'Preparing...',
+        pending: 'Preparing…',
         tooltip:
             'Check the branch out and resolve the conflicts in a new thread',
         destructive: true,
@@ -192,21 +192,21 @@ class _PullRequestRowState extends State<_PullRequestRow> {
       ),
       'ready' => (
         label: 'Ready',
-        pending: 'Marking...',
+        pending: 'Marking…',
         tooltip: 'Mark this $singular as ready for review',
         destructive: false,
         run: () => unawaited(_act('ready')),
       ),
       'fix' => (
         label: 'Fix',
-        pending: 'Preparing...',
+        pending: 'Preparing…',
         tooltip: 'Fix the failing checks in a new thread',
         destructive: true,
         run: () => unawaited(_checkOut(detail.fixPrompt)),
       ),
       'merge' => (
-        label: 'Merge',
-        pending: 'Merging...',
+        label: 'Merge…',
+        pending: 'Merging…',
         tooltip: 'Merge this $singular (${detail.mergeMethod})',
         destructive: false,
         run: () => unawaited(_confirmMerge(detail)),
@@ -596,7 +596,7 @@ class _CheckRow extends StatelessWidget {
 
 String _rollupLabel(String checksState) => switch (checksState) {
   'failing' => 'Some checks were not successful',
-  'pending' => "Some checks haven't completed yet",
+  'pending' => 'Some checks haven’t completed yet',
   _ => 'All checks have passed',
 };
 

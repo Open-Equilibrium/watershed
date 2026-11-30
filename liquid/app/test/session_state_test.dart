@@ -673,7 +673,7 @@ void main() {
       await pumpEventQueue();
 
       expect(state.session, isNull);
-      expectNotice('Could not open the session: the stream is gone');
+      expectNotice('Could not open the thread: the stream is gone');
     });
   });
 

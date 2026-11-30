@@ -209,14 +209,14 @@ void main() {
       final state = gitState(git);
 
       final run = state.run(commitPush, message: 'Fix');
-      expect(state.running.value?.label, 'Starting source control action...');
+      expect(state.running.value?.label, 'Starting source control action…');
 
       git.progress.add(progressOf(BridgeGitProgressKind.phase, 'Committing'));
       await pumpEventQueue();
       expect(state.running.value?.label, 'Committing');
       git.progress.add(progressOf(BridgeGitProgressKind.hook, 'lint'));
       await pumpEventQueue();
-      expect(state.running.value?.label, 'Running lint...');
+      expect(state.running.value?.label, 'Running lint…');
       git.progress.add(
         progressOf(BridgeGitProgressKind.output, '1 file changed'),
       );

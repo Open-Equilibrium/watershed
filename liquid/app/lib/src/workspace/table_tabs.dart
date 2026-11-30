@@ -292,7 +292,7 @@ class _TabStripState extends State<TabStrip> {
             QueryAnchor(
               anchor: (toggle, open) => Semantics(
                 button: true,
-                label: 'Add a tab',
+                label: 'New tab',
                 child: GestureDetector(
                   key: const Key('add tab'),
                   behavior: HitTestBehavior.opaque,

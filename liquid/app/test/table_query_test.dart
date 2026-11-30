@@ -90,7 +90,7 @@ void main() {
     expect(view().tabs.first.sort?.descending, isTrue);
     expect(names(tester), ['Rent', 'Electricity', 'Groceries']);
     expect(shows('table sort', 'Amount, descending'), findsOneWidget);
-    await tap(tester, menuText('Remove the sort'));
+    await tap(tester, menuText('Delete the sort'));
     expect(view().tabs.first.sort, isNull);
     expect(shows('table sort', 'Sort'), findsOneWidget);
   });
@@ -104,7 +104,7 @@ void main() {
     expect(names(tester), ['Electricity', 'Rent']);
     expect(find.text('2 of 3 rows'), findsOneWidget);
     expect(find.text('Category is Home'), findsOneWidget);
-    await tap(tester, menuText('Remove the filter'));
+    await tap(tester, menuText('Delete the filter'));
     expect(view().tabs.first.filter, isNull);
     expect(find.text('3 rows'), findsOneWidget);
   });
@@ -205,9 +205,9 @@ void main() {
     expect(names(tester), ['Rent', 'Electricity', 'Groceries']);
     expect(shows('table sort', 'Amount, descending'), findsOneWidget);
     await tap(tester, sortButton);
-    expect(menuText('Remove the sort'), findsOneWidget);
+    expect(menuText('Delete the sort'), findsOneWidget);
     await key(tester, LogicalKeyboardKey.escape);
-    expect(menuText('Remove the sort'), findsNothing);
+    expect(menuText('Delete the sort'), findsNothing);
   });
 
   testWidgets('a new row takes the value the filter asks for', (tester) async {
@@ -264,7 +264,7 @@ void main() {
       buttons: kSecondaryButton,
     );
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Delete field'));
+    await tap(tester, find.text('Delete field…'));
     expect(find.textContaining('all 3 rows'), findsOneWidget);
   });
 

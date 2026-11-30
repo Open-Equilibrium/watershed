@@ -357,13 +357,21 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                     border: Border.all(color: ws.borderStrong),
                     borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
                   ),
-                  child: TextField(
-                    controller: _search,
-                    style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                    decoration: InputDecoration.collapsed(
-                      hintText: 'Search actions or keys',
-                      hintStyle: TextStyle(color: ws.textFaint),
-                    ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.search, size: 14, color: ws.textFaint),
+                      const SizedBox(width: WsMetrics.space2),
+                      Expanded(
+                        child: TextField(
+                          controller: _search,
+                          style: const TextStyle(fontSize: WsMetrics.fsCompact),
+                          decoration: InputDecoration.collapsed(
+                            hintText: 'Search actions or keys',
+                            hintStyle: TextStyle(color: ws.textFaint),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

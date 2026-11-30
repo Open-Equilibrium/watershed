@@ -31,7 +31,7 @@ void main() {
 
   Future<void> deleteView(WidgetTester tester) async {
     await tap(tester, find.byKey(const Key('View actions')));
-    await tap(tester, find.text('Delete View'));
+    await tap(tester, find.text('Delete View…'));
   }
 
   List<BridgeView> viewsOf(String block) =>

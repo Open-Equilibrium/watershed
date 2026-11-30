@@ -142,7 +142,7 @@ class _FieldMenuState extends State<FieldMenu> {
                 child: _item(
                   context,
                   icon: LucideIcons.trash,
-                  label: 'Delete field',
+                  label: 'Delete field…',
                   color: ws.danger,
                   on: _deleting || _hovered,
                 ),

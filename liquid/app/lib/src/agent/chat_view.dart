@@ -352,7 +352,7 @@ const _defaultOptions = [
   BridgeApprovalOption(decision: 'decline', label: 'Decline'),
   BridgeApprovalOption(
     decision: 'acceptForSession',
-    label: 'Always allow this session',
+    label: 'Always allow this thread',
   ),
   BridgeApprovalOption(decision: 'accept', label: 'Approve'),
 ];

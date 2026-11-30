@@ -263,7 +263,7 @@ void main() {
     await show(tester, threads: [threadOf('thread-2', title: 'Fix login')]);
     await tester.tap(find.text('Fix login'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.text('Delete…'));
     await tester.pumpAndSettle();
     await key(tester, LogicalKeyboardKey.enter);
     expect(project.calls, contains('delete thread-2 worktree=false'));

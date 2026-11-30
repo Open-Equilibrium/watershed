@@ -140,7 +140,7 @@ void main() {
     expect(source.calls, contains(releaseCall));
     expect(
       state.notice.value?.text,
-      'The move of “Fix the flaky port test” to studio did not happen; the session stayed on This Mac.',
+      'The move of “Fix the flaky port test” to studio did not happen; the thread stayed on This Mac.',
     );
     expect(state.notice.value?.level, NoticeLevel.warning);
   });

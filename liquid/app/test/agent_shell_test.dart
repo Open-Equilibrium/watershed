@@ -389,7 +389,7 @@ void main() {
       requests: [approvalOf('a1')],
     );
     await tap(tester, find.text('More'));
-    await tap(tester, find.text('Always allow this session'));
+    await tap(tester, find.text('Always allow this thread'));
     expect(actions(), ['respond a1 acceptForSession']);
   });
 
