@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use liquid_core::{
-    Actor, Binding, Content, Created, Document, Element, Error, Found, Frame, InkColor, Mutation,
-    Operation, Origin, PageId, PersonId, Place, Request, SectionEdit, Shape, Store, Workspace,
+    ActionId, Actor, Binding, Content, Created, Document, Element, Error, Found, Frame, InkColor,
+    Mutation, Operation, Origin, PageId, PersonId, Place, Request, SectionEdit, Shape, Store,
+    Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -517,7 +518,19 @@ fn a_page_s_earlier_versions_deleted_for_good_stay_gone_after_a_reopen() {
 #[test]
 fn an_upgrade_that_cannot_index_its_actions_is_retried_on_the_next_open() {
     let scratch = Scratch::new("upgrade");
-    let (workspace, page, _) = lisbon(&scratch.db());
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let expected: Vec<ActionId> = workspace
+        .history(None, 100)
+        .unwrap()
+        .into_iter()
+        .filter(|action| {
+            action
+                .changes
+                .iter()
+                .any(|(document, _)| *document == Document::Page(page.clone()))
+        })
+        .map(|action| action.id)
+        .collect();
     drop(workspace);
     let connection = keyed(&scratch.db());
     let (seq, record): (i64, String) = connection
@@ -546,12 +559,13 @@ fn an_upgrade_that_cannot_index_its_actions_is_retried_on_the_next_open() {
         )
         .unwrap();
     let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    assert!(
-        !store
-            .history_of(&[Document::Page(page)], None, 100)
-            .unwrap()
-            .is_empty()
-    );
+    let actual: Vec<ActionId> = store
+        .history_of(&[Document::Page(page)], None, 100)
+        .unwrap()
+        .into_iter()
+        .map(|action| action.id)
+        .collect();
+    assert_eq!(actual, expected);
 }
 
 #[test]
