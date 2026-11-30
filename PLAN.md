@@ -93,11 +93,13 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Database and drawing bounds (ADR-0243, ADR-0306, ADR-0307): sync must keep a Database's reads within 500 fields and options, and a drawing's within its element and point caps, per page and in all, when replicas add them concurrently; loading fields in pages or asynchronously may replace the Database caps.
 - Date cells hold days only (ADR-0242); the Inbox and tasks slice decides how a time is stored, as the wall clock or as an instant with its zone, as Notion does.
 - The app's structure (ADR-0239, ADR-0241): rail, tabs with splits, Chats as Blocks, the Inbox and Templates; mockups for implementation and their place in this order follow. Calls and meetings come after the core works. Until the Inbox, a question from an agent while a Page is open shows only as "waiting" on its thread in the sidebar.
+- At the M3a DoD, before the remaining "Left from" items: decide [D-116](docs/decisions/open-decisions.html#d-116), the App SDK's shape, against Lakebed's docs as they stand then.
 
 **M3a DoD:** offline, a user can create and navigate Pages/Sources, act immediately on a blank Page, edit and connect Blocks, reuse a Block through synchronized Views, arrange the Page responsively, assign a Role, run a simple Automation and recover the tested deletion cascade through History.
 
 #### M3b — Apps and agent actions
 
+- Before the CLI/API or another version of Liquid writes to a replica: History and the upgrade's reindex skip an action they cannot decode instead of failing (`liquid-storage`), a setting it cannot decode stays as stored, a Role whose grants it cannot decode grants nothing instead of its template's defaults, and an unknown Block keeps its kind's name.
 - Restricted local JavaScript/TypeScript App Runtime with declarative UI, resource limits and explicit capabilities; WASM is a later extension.
 - App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
 - Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236).
