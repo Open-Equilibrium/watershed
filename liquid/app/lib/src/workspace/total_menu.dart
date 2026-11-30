@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/database.dart';
-import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 
 String totalName(BridgeTotal total) => switch (total) {
   BridgeTotal.sum => 'Sum',
@@ -34,7 +31,6 @@ class TotalMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final choices = <BridgeTotal?>[
       null,
       for (final total in BridgeTotal.values)
@@ -44,42 +40,17 @@ class TotalMenu extends StatelessWidget {
             total == BridgeTotal.filled)
           total,
     ];
-    return FloatingPanel(
+    return Menu(
       key: const Key('total menu'),
       width: 180,
-      padding: const EdgeInsets.all(WsMetrics.space1),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final total in choices)
-            InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              onTap: () => onPick(total),
-              child: Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        total == null ? 'None' : totalName(total),
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsUi,
-                          color: ws.text,
-                        ),
-                      ),
-                    ),
-                    if (total == chosen)
-                      Icon(LucideIcons.check, size: 14, color: ws.accent),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
+      entries: [
+        for (final total in choices)
+          MenuRow(
+            label: total == null ? 'None' : totalName(total),
+            checked: total == chosen,
+            onTap: () => onPick(total),
+          ),
+      ],
     );
   }
 }

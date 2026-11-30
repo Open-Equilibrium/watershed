@@ -72,16 +72,19 @@ class _CommitDialogState extends State<_CommitDialog> {
         color: ws.textMuted,
         fontSize: WsMetrics.fsCompact,
       );
+      const noChange = 'Choose at least one change to commit';
       return ActionDialog(
         title: 'Commit changes',
         actions: [
           PrimaryButton(
             label: 'Commit',
             onPressed: none ? null : () => _commit(),
+            disabledReason: noChange,
           ),
           SecondaryButton(
             label: 'Commit on new branch',
             onPressed: none ? null : () => _commit(onNewBranch: true),
+            disabledReason: noChange,
           ),
         ],
         children: [
@@ -131,8 +134,6 @@ class _CommitDialogState extends State<_CommitDialog> {
                     if (_editing && files.isNotEmpty)
                       Checkbox(
                         tristate: true,
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         value: none ? false : (all ? true : null),
                         onChanged: (_) => setState(() {
                           if (all) {
@@ -234,8 +235,6 @@ class _CommitDialogState extends State<_CommitDialog> {
       children: [
         if (_editing)
           Checkbox(
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             value: !excluded,
             onChanged: (_) => setState(() {
               if (excluded) {

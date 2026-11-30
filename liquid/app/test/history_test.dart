@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/page_icon.dart';
@@ -177,7 +178,7 @@ void main() {
     await tap(tester, find.text('Restore version'));
     expect(kit.fake.restored.single, (kit.page, 'v1'));
 
-    await tap(tester, find.byTooltip('Page history actions'));
+    await tap(tester, find.byKey(const Key('page history actions')));
     await tap(tester, find.text('Delete earlier versions…'));
     expect(
       find.text('Delete the earlier versions of “Untitled”?'),
@@ -267,7 +268,7 @@ void main() {
     await tap(tester, find.byTooltip('Close'));
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
-    await tap(tester, find.byTooltip('Table actions'));
+    await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete earlier versions…'));
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.fake.purged.last, (null, table));
@@ -281,10 +282,7 @@ void main() {
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, find.byKey(const Key('filter page')));
     expect(
-      find.descendant(
-        of: find.byType(PopupMenuItem<VoidCallback>),
-        matching: find.byType(PageIcon),
-      ),
+      find.descendant(of: find.byType(Menu), matching: find.byType(PageIcon)),
       findsOneWidget,
     );
   });

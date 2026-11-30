@@ -66,12 +66,12 @@ class SlowCancel extends FakeSession {
 
 void main() {
   late FakeSession session;
-  late FakeProject project;
+  late FakeAgentHost project;
   late SessionState state;
 
   setUp(() {
     session = FakeSession();
-    project = FakeProject(session: session);
+    project = FakeAgentHost(session: session);
     state = SessionState(project);
   });
 
@@ -82,7 +82,7 @@ void main() {
 
   Future<void> open([BridgeSnapshot? snapshot]) async {
     if (snapshot != null) session.current = snapshot;
-    await state.open('thread-1');
+    await state.open('thread-1', root: acmeRoot);
     await pumpEventQueue();
   }
 
@@ -90,7 +90,7 @@ void main() {
 
   Future<void> switchTo(FakeSession next) async {
     project.session = next;
-    await state.open(next.id);
+    await state.open(next.id, root: acmeRoot);
     await pumpEventQueue();
   }
 
@@ -140,6 +140,7 @@ void main() {
         refOf('main', isDefault: true),
       ];
 
+      state.chooseStartRoot(acmeRoot);
       await state.loadStart();
 
       expect(state.recent.value.map((listed) => listed.thread.title), [
@@ -157,7 +158,7 @@ void main() {
         ..gates['title'] = gate
         ..sessionTitle = 'Old title'
         ..chosen = choiceOf('old-model');
-      unawaited(state.open('thread-1'));
+      unawaited(state.open('thread-1', root: acmeRoot));
       await pumpEventQueue();
 
       await switchTo(
@@ -187,12 +188,12 @@ void main() {
       final gate = Completer<void>();
       project.session = older;
       project.hold = gate;
-      unawaited(state.open('thread-1'));
+      unawaited(state.open('thread-1', root: acmeRoot));
       await pumpEventQueue();
 
       project.hold = null;
       project.session = newer;
-      await state.open('thread-2');
+      await state.open('thread-2', root: acmeRoot);
       gate.complete();
       await pumpEventQueue();
 
@@ -206,7 +207,7 @@ void main() {
       final gate = Completer<void>();
       project.session = older;
       project.hold = gate;
-      unawaited(state.open('thread-1'));
+      unawaited(state.open('thread-1', root: acmeRoot));
       await pumpEventQueue();
 
       await state.newSession();
@@ -219,6 +220,7 @@ void main() {
 
     test('a start returning after another open is closed', () async {
       await state.loadStart();
+      state.chooseStartRoot(acmeRoot);
       final started = FakeSession(id: 'thread-3');
       final gate = Completer<void>();
       project.session = started;
@@ -228,7 +230,7 @@ void main() {
 
       project.hold = null;
       project.session = session;
-      await state.open('thread-1');
+      await state.open('thread-1', root: acmeRoot);
       gate.complete();
       await pumpEventQueue();
 
@@ -239,14 +241,14 @@ void main() {
     test('a switch is dropped while the old session still releases', () async {
       final slow = SlowCancel(id: 'thread-1');
       project.session = slow;
-      await state.open('thread-1');
+      await state.open('thread-1', root: acmeRoot);
       await pumpEventQueue();
 
       final release = Completer<void>();
       final newer = FakeSession(id: 'thread-2')..sessionTitle = 'Stale title';
       slow.cancelGate = release;
       project.session = newer;
-      unawaited(state.open('thread-2'));
+      unawaited(state.open('thread-2', root: acmeRoot));
       await pumpEventQueue();
       unawaited(state.newSession());
       release.complete();
@@ -403,7 +405,7 @@ void main() {
       'an agent created after the Chat moved does not open over it',
       () async {
         final gate = Completer<void>();
-        final hosted = FakeProject()..gates['agentStart'] = gate;
+        final hosted = FakeAgentHost()..gates['agentStart'] = gate;
         final moving = SessionState(hosted);
         addTearDown(moving.dispose);
         moving.model.value = choiceOf('claude-opus-5-5');
@@ -412,7 +414,7 @@ void main() {
         await pumpEventQueue();
 
         hosted.session = FakeSession(id: 'thread-2');
-        await moving.open('thread-2');
+        await moving.open('thread-2', root: acmeRoot);
         gate.complete();
         await pumpEventQueue();
 
@@ -424,16 +426,16 @@ void main() {
       'an agent found after the Chat moved is not selected for the new thread',
       () async {
         final gate = Completer<void>();
-        final hosted = FakeProject()
+        final hosted = FakeAgentHost()
           ..gates['agents'] = gate
           ..agentList = [agentOf('news-bot', thread: 'thread-1')];
         final moving = SessionState(hosted);
         addTearDown(moving.dispose);
-        await moving.open('thread-1');
+        await moving.open('thread-1', root: acmeRoot);
         await pumpEventQueue();
 
         hosted.session = FakeSession(id: 'thread-2');
-        await moving.open('thread-2');
+        await moving.open('thread-2', root: acmeRoot);
         await pumpEventQueue();
         gate.complete();
         await pumpEventQueue();
@@ -444,7 +446,7 @@ void main() {
 
     testWidgets('mention polling resumes after one read fails', (tester) async {
       final session = FakeSession();
-      final project = FakeProject(session: session)
+      final project = FakeAgentHost(session: session)
         ..mentionList = [
           BridgeMention(
             agent: 'agent-news-bot',
@@ -459,7 +461,7 @@ void main() {
         ];
       final moving = SessionState(project);
       addTearDown(moving.dispose);
-      await moving.open('thread-1');
+      await moving.open('thread-1', root: acmeRoot);
       await tester.pump();
 
       project.failures['agentMentions'] = StateError('the host blinked');
@@ -582,6 +584,7 @@ void main() {
       expect(state.model.value, choiceOf('claude-haiku'));
       expectNotice('Could not apply the model selection: the model is gone');
       session.permissionsError = 'the agent is busy';
+      state.permissions.value = BridgePermissions.fullAccess;
 
       await state.setPermissions(BridgePermissions.supervised);
 
@@ -642,7 +645,7 @@ void main() {
     Future<Completer<void>> selectOverSlowerRead() async {
       final held = HeldChanges()..turnList = [turnOf(1), turnOf(2)];
       project.session = held;
-      await state.open('thread-1');
+      await state.open('thread-1', root: acmeRoot);
       await pumpEventQueue();
 
       final older = Completer<void>();
@@ -669,11 +672,11 @@ void main() {
     test('a session whose stream fails to attach is not left active', () async {
       final flaky = FakeSession()..failures['subscribe'] = 'the stream is gone';
       project.session = flaky;
-      await state.open('thread-1');
+      await state.open('thread-1', root: acmeRoot);
       await pumpEventQueue();
 
       expect(state.session, isNull);
-      expectNotice('Could not open the session: the stream is gone');
+      expectNotice('Could not open the thread: the stream is gone');
     });
   });
 
@@ -735,24 +738,26 @@ void main() {
 
   group('agent hosts (ADR-0295)', () {
     const studioAddress = 'ws://studio.local:3774';
-    FakeProject listing(String id) =>
-        FakeProject()..threadList = [threadOf(id)];
+    FakeAgentHost listing(String id) =>
+        FakeAgentHost()..threadList = [threadOf(id)];
     String unreachable(String reason) =>
         'Liquid could not connect to the agent host $studioAddress: $reason';
 
     test('a session opens or starts on its own agent host', () async {
-      final local = FakeProject();
+      final local = FakeAgentHost();
       final studio = listing('studio');
       final state = SessionState(local);
       await state.addHost(studioAddress, studio);
 
-      await state.open('studio', address: studioAddress);
+      await state.open('studio', address: studioAddress, root: acmeRoot);
       await pumpEventQueue();
       expect(studio.calls, ['open studio']);
       expect(state.sessionAddress, studioAddress);
 
       await state.newSession();
       await state.startOn(studioAddress);
+      state.chooseStartRoot(acmeRoot, address: studioAddress);
+      await pumpEventQueue();
       await state.send('Fix the login');
       await pumpEventQueue();
       expect(studio.calls.last, startsWith('start Fix the login'));
@@ -763,11 +768,11 @@ void main() {
       'an open session stays open and reopens when its host answers',
       () async {
         final session = FakeSession(id: 'studio');
-        final studio = FakeProject(session: session)
+        final studio = FakeAgentHost(session: session)
           ..threadList = [threadOf('studio')];
-        final state = SessionState(FakeProject());
+        final state = SessionState(FakeAgentHost());
         await state.addHost(studioAddress, studio);
-        await state.open('studio', address: studioAddress);
+        await state.open('studio', address: studioAddress, root: acmeRoot);
         await pumpEventQueue();
 
         session.fail('the host is down');
@@ -776,7 +781,7 @@ void main() {
         expect(state.session, same(session), reason: 'the Chat stays open');
         expect(state.sessionProblem.value, unreachable('the host is down.'));
 
-        final back = FakeProject(session: session);
+        final back = FakeAgentHost(session: session);
         await state.addHost(studioAddress, back);
         await pumpEventQueue();
 
@@ -788,7 +793,7 @@ void main() {
     test('a late listing does not hide a newer listing\'s hosts', () async {
       final gate = Completer<void>();
       final state = SessionState(
-        FakeProject()
+        FakeAgentHost()
           ..gates['threads'] = gate
           ..threadList = [threadOf('local')],
       );
@@ -805,10 +810,10 @@ void main() {
       'a failed listing of a replaced host cannot close its replacement',
       () async {
         final gate = Completer<void>();
-        final replaced = FakeProject()
+        final replaced = FakeAgentHost()
           ..gates['threads'] = gate
           ..failures['threads'] = StateError('the listing is gone');
-        final state = SessionState(FakeProject());
+        final state = SessionState(FakeAgentHost());
         unawaited(state.addHost(studioAddress, replaced));
         await pumpEventQueue();
         final replacement = listing('studio');
@@ -824,7 +829,7 @@ void main() {
 
     test('providers of a host no longer selected are not shown', () async {
       final gate = Completer<void>();
-      final studio = FakeProject()
+      final studio = FakeAgentHost()
         ..gates['providers'] = gate
         ..providerList = [
           BridgeProvider(
@@ -834,7 +839,7 @@ void main() {
             models: [modelOf('studio-model', 'Studio model')],
           ),
         ];
-      final state = SessionState(FakeProject());
+      final state = SessionState(FakeAgentHost());
       await state.addHost(studioAddress, studio);
       unawaited(state.startOn(studioAddress));
       await pumpEventQueue();

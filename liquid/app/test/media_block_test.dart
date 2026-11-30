@@ -7,10 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
   final picked = <MediaSource>[];
   String? saveTo;
 
@@ -132,9 +133,10 @@ void main() {
     await slash(tester, 1, '/media');
     await key(tester, LogicalKeyboardKey.enter);
     expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);
-    expect(
-      kit.workspace.problem.value,
-      '“Castle drone flight.mov” is 7.8 GB; a file can be at most 5 GiB.',
+    expectOne(
+      find.text(
+        '“Castle drone flight.mov” is 7.8 GB; a file can be at most 5 GiB.',
+      ),
     );
   });
 

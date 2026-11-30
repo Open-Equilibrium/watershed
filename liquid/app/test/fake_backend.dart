@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/backend.dart';
 
 const fakeEnvironment = 'env-fake';
+const acmeRoot = '/work/acme-api';
 
 mixin CallHooks {
   final gates = <String, Completer<void>>{};
@@ -22,8 +23,8 @@ mixin CallHooks {
   }
 }
 
-class FakeProject with CallHooks implements ProjectBackend {
-  FakeProject({FakeSession? session, FakeGit? git})
+class FakeAgentHost with CallHooks implements HostBackend {
+  FakeAgentHost({FakeSession? session, FakeGit? git})
     : session = session ?? FakeSession(),
       gitBackend = git ?? FakeGit();
 
@@ -40,8 +41,9 @@ class FakeProject with CallHooks implements ProjectBackend {
   Object? openError;
   Completer<void>? hold;
   Object? onlyInWorktreeError;
-  @override
   String root = '/work/acme-api';
+  Map<String, String> threadRoots = {};
+  final startRoots = <String>[];
   BridgeMoveCheck moveCheckAnswer = moveCheckOf();
   Map<String, BridgeLanding> landings = {};
   Object? moveCheckError;
@@ -51,7 +53,6 @@ class FakeProject with CallHooks implements ProjectBackend {
   String? clonedRoot;
   List<BridgeHostProject> projectList = [];
   Object? hostProjectsError;
-  bool movesSupported = true;
   BridgeMoveRecord? moveRecordAnswer;
   List<BridgeConfigChange> configChanges = [];
   BridgeHostProject? addedProject;
@@ -81,19 +82,24 @@ class FakeProject with CallHooks implements ProjectBackend {
   }
 
   @override
-  Future<List<BridgeThreadSummary>> threads() async {
+  Future<List<BridgeHostThread>> threads() async {
     await hook('threads');
-    return threadList;
+    return [
+      for (final thread in threadList)
+        BridgeHostThread(root: threadRoots[thread.id] ?? root, thread: thread),
+    ];
   }
 
   @override
   Future<SessionBackend> start(
+    String root,
     String text,
     BridgeModelChoice model, {
     String? base,
     String? worktree,
     required BridgePermissions permissions,
   }) async {
+    startRoots.add(root);
     calls.add(
       'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}',
     );
@@ -105,7 +111,7 @@ class FakeProject with CallHooks implements ProjectBackend {
   }
 
   @override
-  Future<SessionBackend> open(String id) async {
+  Future<SessionBackend> open(String root, String id) async {
     calls.add('open $id');
     final gate = hold;
     final next = session;
@@ -115,17 +121,17 @@ class FakeProject with CallHooks implements ProjectBackend {
   }
 
   @override
-  Future<bool> onlySessionInWorktree(String id) async {
+  Future<bool> onlySessionInWorktree(String root, String id) async {
     if (onlyInWorktreeError case final error?) throw error;
     return onlyInWorktree;
   }
 
   @override
-  Future<void> delete(String id, {required bool worktree}) async =>
+  Future<void> delete(String root, String id, {required bool worktree}) async =>
       calls.add('delete $id worktree=$worktree');
 
   @override
-  Future<BridgeMoveCheck> moveCheck(String id) async {
+  Future<BridgeMoveCheck> moveCheck(String root, String id) async {
     await hook('moveCheck');
     calls.add('move check $id');
     if (moveCheckError case final error?) throw error;
@@ -141,6 +147,7 @@ class FakeProject with CallHooks implements ProjectBackend {
 
   @override
   Future<CarriedMove> moveOut(
+    String root,
     String id, {
     required String transfer,
     required String targetAddress,
@@ -161,7 +168,12 @@ class FakeProject with CallHooks implements ProjectBackend {
   }
 
   @override
-  Future<void> moveFinish(String id, String transfer, String? toHost) async {
+  Future<void> moveFinish(
+    String root,
+    String id,
+    String transfer,
+    String? toHost,
+  ) async {
     await hook('moveFinish');
     calls.add('move finish $id $transfer ${toHost ?? 'null'}');
     if (toHost != null) _sealed = true;
@@ -191,10 +203,8 @@ class FakeProject with CallHooks implements ProjectBackend {
   }
 
   @override
-  Future<BridgeMoveRecord?> moveRecord(String id) async => moveRecordAnswer;
-
-  @override
-  Future<bool> supportsMoves() async => movesSupported;
+  Future<BridgeMoveRecord?> moveRecord(String root, String id) async =>
+      moveRecordAnswer;
 
   @override
   Future<List<BridgeHostProject>> hostProjects() async {
@@ -255,13 +265,12 @@ class FakeProject with CallHooks implements ProjectBackend {
   }
 
   @override
-  Future<ConfigurationChanges> configurationChanges(
-    ProjectBackend from,
-  ) async => FakeConfigurationChanges(configChanges);
+  Future<ConfigurationChanges> configurationChanges(HostBackend from) async =>
+      FakeConfigurationChanges(configChanges);
 
   @override
   Future<void> bringConfiguration(
-    ProjectBackend from,
+    HostBackend from,
     ConfigurationChanges shown,
   ) async {
     broughtChanges = shown;
@@ -269,11 +278,14 @@ class FakeProject with CallHooks implements ProjectBackend {
   }
 
   @override
-  Future<void> archive(String id, {required bool archived}) async =>
-      calls.add('archive $id $archived');
+  Future<void> archive(
+    String root,
+    String id, {
+    required bool archived,
+  }) async => calls.add('archive $id $archived');
 
   @override
-  GitBackend git() => gitBackend;
+  GitBackend git(String root) => gitBackend;
 
   @override
   Future<List<BridgeProvider>> providers() async {
@@ -308,6 +320,7 @@ class FakeProject with CallHooks implements ProjectBackend {
 
   @override
   Future<BridgeAgent> agentStart(
+    String root,
     BridgeModelChoice model,
     BridgePermissions permissions,
     String request,
@@ -395,7 +408,12 @@ class FakeProject with CallHooks implements ProjectBackend {
   }
 
   @override
-  Future<String> agentMention(String name, String thread, String text) async {
+  Future<String> agentMention(
+    String root,
+    String name,
+    String thread,
+    String text,
+  ) async {
     calls.add('agent mention $name $thread $text');
     if (mentionError case final error?) throw error;
     return 'msg-1';
@@ -432,10 +450,9 @@ BridgeAgent agentOf(
   nextRunMs: nextRunMs,
 );
 
-class UnreachableProject extends FakeProject {
+class UnreachableProject extends FakeAgentHost {
   @override
-  Future<List<BridgeThreadSummary>> threads() =>
-      Future.error('the host is down');
+  Future<List<BridgeHostThread>> threads() => Future.error('the host is down');
 }
 
 class FakeSession with CallHooks implements SessionBackend {

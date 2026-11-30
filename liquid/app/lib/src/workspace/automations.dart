@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/automation.dart';
@@ -125,47 +124,33 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
-      },
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: widget.onClose,
-              child: ColoredBox(color: Colors.black.withValues(alpha: 0.18)),
-            ),
+    return LargeDialog(
+      onClose: widget.onClose,
+      child: Focus(
+        autofocus: true,
+        child: Container(
+          key: const Key('automations'),
+          width: automationsWidth,
+          constraints: const BoxConstraints(maxHeight: 640),
+          decoration: BoxDecoration(
+            color: ws.surface,
+            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            boxShadow: ws.shadow,
           ),
-          Center(
-            child: Focus(
-              autofocus: true,
-              child: Container(
-                key: const Key('automations'),
-                width: automationsWidth,
-                constraints: const BoxConstraints(maxHeight: 640),
-                decoration: BoxDecoration(
-                  color: ws.surface,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
-                  boxShadow: ws.shadow,
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: switch (_open) {
-                    final open? => AutomationEditor(
-                      key: ValueKey(open),
-                      state: _state,
-                      automation: open,
-                      onBack: () => setState(() => _open = null),
-                      onClose: widget.onClose,
-                    ),
-                    null => _list(context),
-                  },
-                ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: switch (_open) {
+              final open? => AutomationEditor(
+                key: ValueKey(open),
+                state: _state,
+                automation: open,
+                onBack: () => setState(() => _open = null),
+                onClose: widget.onClose,
               ),
-            ),
+              null => _list(context),
+            },
           ),
-        ],
+        ),
       ),
     );
   }
@@ -363,10 +348,10 @@ class DialogHeader extends StatelessWidget {
         spacing: WsMetrics.space3,
         children: [
           if (onBack case final back?)
-            IconButton(
+            LiquidIconButton(
               key: const Key('automations back'),
+              icon: LucideIcons.arrowLeft,
               tooltip: 'All Automations',
-              icon: Icon(LucideIcons.arrowLeft, size: 16, color: ws.textMuted),
               onPressed: back,
             ),
           Expanded(
@@ -380,9 +365,9 @@ class DialogHeader extends StatelessWidget {
             ),
           ),
           ...actions,
-          IconButton(
+          LiquidIconButton(
+            icon: LucideIcons.x,
             tooltip: 'Close',
-            icon: Icon(LucideIcons.x, size: 16, color: ws.textMuted),
             onPressed: onClose,
           ),
         ],

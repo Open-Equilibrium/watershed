@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -63,7 +64,10 @@ class _Progress extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: WsMetrics.space2,
+      ),
       child: Row(
         spacing: 10,
         children: [
@@ -127,7 +131,10 @@ class _Result extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: WsMetrics.space2,
+      ),
       child: Row(
         spacing: 10,
         children: [
@@ -206,47 +213,40 @@ class _SplitRow extends StatelessWidget {
       children: [
         Expanded(
           child: onPressed == null
-              ? Tooltip(
-                  message: quick.hint ?? quick.label,
-                  child: Opacity(opacity: 0.45, child: row),
-                )
+              ? DisabledAction(reason: quick.hint ?? quick.label, child: row)
               : row,
         ),
         SizedBox(
           width: 32,
-          child: PopupMenuButton<VoidCallback>(
+          child: MenuButton<VoidCallback>(
             tooltip: 'Git action options',
             enabled: entries.isNotEmpty,
-            padding: EdgeInsets.zero,
-            icon: Icon(LucideIcons.chevronDown, size: 16, color: ws.textFaint),
             onSelected: (run) => run(),
-            itemBuilder: (_) => [
+            entries: (choose) => [
               for (final entry in entries)
-                PopupMenuItem<VoidCallback>(
-                  value: entry.run,
-                  enabled: entry.reason == null,
-                  height: 32,
-                  child: switch (entry.reason) {
-                    final reason? => Tooltip(
-                      message: reason,
-                      child: _EntryLabel(entry),
-                    ),
-                    null => _EntryLabel(entry),
-                  },
+                MenuRow.custom(
+                  child: _EntryLabel(entry),
+                  disabledReason: entry.reason,
+                  onTap: entry.reason == null ? () => choose(entry.run) : null,
                 ),
               if (status != null)
                 for (final notice in _notices(status))
-                  PopupMenuItem<VoidCallback>(
-                    enabled: false,
-                    child: Text(
-                      notice,
-                      style: TextStyle(
-                        color: ws.warning,
-                        fontSize: WsMetrics.fsSmall,
+                  MenuWidget(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: WsMetrics.space3,
                       ),
+                      child: WarningNotice(notice),
                     ),
                   ),
             ],
+            child: Center(
+              child: Icon(
+                LucideIcons.chevronDown,
+                size: WsMetrics.iconMd,
+                color: ws.textFaint,
+              ),
+            ),
           ),
         ),
       ],
@@ -310,7 +310,7 @@ List<_Entry> _menu(
       },
     if (!status.remote)
       _Entry(
-        'Publish repository...',
+        'Publish repository…',
         LucideIcons.cloudUpload,
         () => unawaited(showPublishDialog(context, state)),
       ),
@@ -381,6 +381,7 @@ Future<void> _run(
           onPressed: unavailable == null
               ? () => Navigator.of(context).pop(true)
               : null,
+          disabledReason: unavailable,
         ),
         SecondaryButton(
           label: copy.continueLabel,

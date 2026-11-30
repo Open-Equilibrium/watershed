@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -57,38 +59,6 @@ class KeyBadge extends StatelessWidget {
   }
 }
 
-class StatusBadge extends StatelessWidget {
-  const StatusBadge({
-    super.key,
-    required this.text,
-    required this.color,
-    required this.background,
-  });
-
-  final String text;
-  final Color color;
-  final Color background;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 22,
-    height: 22,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: background,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: color,
-        fontWeight: WsMetrics.fwBold,
-        fontSize: WsMetrics.fsSmall,
-      ),
-    ),
-  );
-}
-
 class _Button extends StatelessWidget {
   const _Button({
     required this.label,
@@ -100,7 +70,11 @@ class _Button extends StatelessWidget {
     this.shortcut,
     this.focusNode,
     this.semanticsLabel,
-  });
+    this.disabledReason,
+  }) : assert(
+         onPressed != null || disabledReason != null,
+         'A disabled button says why',
+       );
 
   final String label;
   final String? shortcut;
@@ -115,6 +89,8 @@ class _Button extends StatelessWidget {
   final IconData? icon;
 
   final FocusNode? focusNode;
+
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) {
@@ -161,24 +137,50 @@ class _Button extends StatelessWidget {
         ),
       ),
     );
-    if (onPressed == null) return Opacity(opacity: 0.45, child: button);
+    if (onPressed == null) {
+      return DisabledAction(reason: disabledReason!, child: button);
+    }
     final hint = shortcut;
     if (hint == null || hint.isEmpty || !ShortcutReveal.shown(context)) {
       return button;
     }
-    return Stack(
-      clipBehavior: Clip.none,
-      fit: StackFit.passthrough,
-      children: [
-        button,
-        Positioned(
-          top: -9,
-          right: -6,
-          child: IgnorePointer(child: KeyBadge(hint)),
-        ),
-      ],
-    );
+    return BadgedAction(hint: hint, child: button);
   }
+}
+
+class BadgedAction extends StatelessWidget {
+  const BadgedAction({super.key, required this.hint, required this.child});
+
+  final String hint;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    fit: StackFit.passthrough,
+    children: [
+      child,
+      Positioned(
+        top: -9,
+        right: -6,
+        child: IgnorePointer(child: KeyBadge(hint)),
+      ),
+    ],
+  );
+}
+
+class DisabledAction extends StatelessWidget {
+  const DisabledAction({super.key, required this.reason, required this.child});
+
+  final String reason;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: reason,
+    child: Opacity(opacity: 0.45, child: child),
+  );
 }
 
 const _buttonLabel = TextStyle(
@@ -194,6 +196,7 @@ class PrimaryButton extends StatelessWidget {
     required this.onPressed,
     this.shortcut,
     this.focusNode,
+    this.disabledReason,
   });
 
   final String label;
@@ -201,6 +204,7 @@ class PrimaryButton extends StatelessWidget {
 
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) => _Button(
@@ -208,6 +212,7 @@ class PrimaryButton extends StatelessWidget {
     shortcut: shortcut,
     onPressed: onPressed,
     focusNode: focusNode,
+    disabledReason: disabledReason,
     foreground: context.ws.onAccent,
     background: context.ws.accent,
   );
@@ -219,18 +224,21 @@ class DangerButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.shortcut,
+    this.disabledReason,
   });
 
   final String label;
   final String? shortcut;
 
   final VoidCallback? onPressed;
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) => _Button(
     label: label,
     shortcut: shortcut,
     onPressed: onPressed,
+    disabledReason: disabledReason,
     foreground: context.ws.onAccent,
     background: context.ws.danger,
   );
@@ -242,13 +250,11 @@ class DangerDialog extends StatelessWidget {
     required this.title,
     required this.children,
     this.action,
-    this.allowed = true,
   });
 
   final String title;
   final List<Widget> children;
   final String? action;
-  final bool allowed;
 
   static TextStyle text(BuildContext context) => TextStyle(
     color: context.ws.textMuted,
@@ -257,26 +263,18 @@ class DangerDialog extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
-    final confirm = action != null && allowed;
-    void confirmed() => Navigator.of(context).pop(true);
-    return ActionDialog(
-      title: title,
-      bindings: {
-        if (confirm) const Keys(LogicalKeyboardKey.enter).activator: confirmed,
-      },
-      cancelled: false,
-      actions: [
-        if (action case final label?)
-          DangerButton(
-            label: label,
-            shortcut: confirm ? '⏎' : null,
-            onPressed: confirm ? confirmed : null,
-          ),
-      ],
-      children: children,
-    );
-  }
+  Widget build(BuildContext context) => ActionDialog(
+    title: title,
+    cancelled: false,
+    actions: [
+      if (action case final label?)
+        DangerButton(
+          label: label,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+    ],
+    children: children,
+  );
 }
 
 class ActionDialog extends StatelessWidget {
@@ -285,26 +283,45 @@ class ActionDialog extends StatelessWidget {
     required this.title,
     required this.children,
     required this.actions,
-    this.bindings = const {},
     this.cancelled,
     this.dismiss,
     this.dismissible = true,
+    this.dismissReason,
   });
 
   final String title;
   final List<Widget> children;
   final List<Widget> actions;
-  final Map<ShortcutActivator, VoidCallback> bindings;
   final Object? cancelled;
 
   final String? dismiss;
 
   final bool dismissible;
+  final String? dismissReason;
+
+  VoidCallback? get _main => switch (actions.firstOrNull) {
+    PrimaryButton(:final onPressed) ||
+    DangerButton(:final onPressed) => onPressed,
+    _ => null,
+  };
+
+  KeyEventResult _enter(KeyEvent event) {
+    final main = _main;
+    final field = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>();
+    if (main == null ||
+        event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.enter ||
+        (field != null && field.maxLines != 1)) {
+      return KeyEventResult.ignored;
+    }
+    main();
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
-      ...bindings,
       if (dismissible)
         const Keys(LogicalKeyboardKey.escape).activator: () =>
             Navigator.of(context).pop(cancelled),
@@ -313,6 +330,7 @@ class ActionDialog extends StatelessWidget {
       canPop: dismissible,
       child: Focus(
         autofocus: true,
+        onKeyEvent: (_, event) => _enter(event),
         child: Dialog(
           backgroundColor: context.ws.surface,
           shape: RoundedRectangleBorder(
@@ -355,8 +373,14 @@ class ActionDialog extends StatelessWidget {
                         onPressed: dismissible
                             ? () => Navigator.of(context).pop(cancelled)
                             : null,
+                        disabledReason: dismissReason,
                       ),
-                      ...actions.reversed,
+                      for (final action in actions.reversed)
+                        ShortcutReveal.shown(context) &&
+                                _main != null &&
+                                identical(action, actions.first)
+                            ? BadgedAction(hint: '⏎', child: action)
+                            : action,
                     ],
                   ),
                 ],
@@ -367,6 +391,93 @@ class ActionDialog extends StatelessWidget {
       ),
     ),
   );
+}
+
+class LargeDialog extends StatelessWidget {
+  const LargeDialog({
+    super.key,
+    required this.onClose,
+    this.alignment = Alignment.center,
+    required this.child,
+  });
+
+  final VoidCallback onClose;
+
+  final AlignmentGeometry alignment;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            onTap: onClose,
+            child: ColoredBox(color: context.ws.scrim),
+          ),
+        ),
+        Align(alignment: alignment, child: child),
+      ],
+    ),
+  );
+}
+
+class LoadingRow extends StatefulWidget {
+  const LoadingRow({super.key});
+
+  @override
+  State<LoadingRow> createState() => _LoadingRowState();
+}
+
+class _LoadingRowState extends State<LoadingRow> {
+  Timer? _delay;
+  var _shown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _delay = Timer(WsMetrics.motionPanel, () => setState(() => _shown = true));
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return SizedBox(
+      height: WsMetrics.rowMenu,
+      child: _shown
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              child: Row(
+                spacing: WsMetrics.space3,
+                children: [
+                  SizedBox.square(
+                    dimension: WsMetrics.iconSm,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.5,
+                      color: ws.textFaint,
+                    ),
+                  ),
+                  Text(
+                    'Loading…',
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsSmall,
+                      color: ws.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : null,
+    );
+  }
 }
 
 class WarningNotice extends StatelessWidget {
@@ -399,7 +510,7 @@ class WarningNotice extends StatelessWidget {
             : ws.warningSubtle,
         borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
       ),
-      child: Text(
+      child: SelectableText(
         text,
         style: TextStyle(
           color: info
@@ -424,6 +535,7 @@ class SecondaryButton extends StatelessWidget {
     this.color,
     this.focusNode,
     this.semanticsLabel,
+    this.disabledReason,
   });
 
   final String label;
@@ -433,6 +545,7 @@ class SecondaryButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
   final String? semanticsLabel;
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) => _Button(
@@ -442,6 +555,7 @@ class SecondaryButton extends StatelessWidget {
     onPressed: onPressed,
     focusNode: focusNode,
     semanticsLabel: semanticsLabel,
+    disabledReason: disabledReason,
     foreground: color ?? context.ws.text,
     background: context.ws.canvas,
     outline: context.ws.borderStrong,
@@ -516,6 +630,100 @@ class FloatingPanel extends StatelessWidget {
   }
 }
 
+class LiquidIconButton extends StatefulWidget {
+  const LiquidIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.semanticsLabel,
+    this.caption,
+    this.on = false,
+    this.disabledReason,
+    this.focusNode,
+  }) : assert(
+         onPressed != null || disabledReason != null,
+         'A disabled button says why',
+       );
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final String? semanticsLabel;
+  final String? caption;
+  final bool on;
+  final String? disabledReason;
+  final FocusNode? focusNode;
+
+  @override
+  State<LiquidIconButton> createState() => _LiquidIconButtonState();
+}
+
+class _LiquidIconButtonState extends State<LiquidIconButton> {
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final enabled = widget.onPressed != null;
+    final on = widget.on;
+    final button = Semantics(
+      button: true,
+      enabled: enabled,
+      selected: on,
+      label: widget.semanticsLabel ?? widget.tooltip,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: widget.onPressed,
+          focusNode: widget.focusNode,
+          onFocusChange: (focused) => setState(() => _focused = focused),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          child: Container(
+            width: WsMetrics.rowMenu,
+            height: WsMetrics.rowMenu,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on ? ws.accentSubtle : null,
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              border: _focused
+                  ? Border.all(color: ws.focus, width: WsMetrics.focusWidth)
+                  : null,
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  widget.icon,
+                  size: WsMetrics.iconMd,
+                  color: on ? ws.accent : ws.textMuted,
+                ),
+                if (widget.caption case final caption?)
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Text(
+                      caption,
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsCaption,
+                        color: ws.textFaint,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final tip = Tooltip(
+      message: enabled ? widget.tooltip : widget.disabledReason!,
+      child: button,
+    );
+    return enabled ? tip : Opacity(opacity: 0.45, child: tip);
+  }
+}
+
 class InputCard extends StatelessWidget {
   const InputCard({
     super.key,
@@ -542,47 +750,6 @@ class InputCard extends StatelessWidget {
     child: Material(type: MaterialType.transparency, child: child),
   );
 }
-
-bool writeText(TextEditingController controller, TextEditingValue value) {
-  if (controller.text != value.text) {
-    controller.value = value;
-    return true;
-  }
-  if (value.selection.isValid) controller.selection = value.selection;
-  return false;
-}
-
-TextEditingController adoptController(
-  TextEditingController previous, {
-  VoidCallback? listener,
-  TextEditingController Function(TextEditingValue value)? create,
-}) {
-  if (listener != null) previous.removeListener(listener);
-  final fresh = (create ?? TextEditingController.fromValue)(previous.value);
-  if (listener != null) fresh.addListener(listener);
-  WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
-  return fresh;
-}
-
-Size measureText(String text, TextStyle style, TextScaler scaler) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
-    textScaler: scaler,
-  )..layout();
-  final size = painter.size;
-  painter.dispose();
-  return size;
-}
-
-Widget composingField(TextEditingController controller, Widget field) => Focus(
-  canRequestFocus: false,
-  skipTraversal: true,
-  onKeyEvent: (_, _) => controller.value.composing.isCollapsed
-      ? KeyEventResult.ignored
-      : KeyEventResult.skipRemainingHandlers,
-  child: field,
-);
 
 const activateKeys = <ShortcutActivator, Intent>{
   SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
@@ -612,7 +779,7 @@ class Segments<T> extends StatelessWidget {
       decoration: BoxDecoration(
         color: ws.subtle,
         border: Border.all(color: ws.borderStrong),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd + 1),
+        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -664,9 +831,8 @@ class _Segment extends StatelessWidget {
             ),
             decoration: selected
                 ? BoxDecoration(
-                    color: ws.canvas,
+                    color: ws.accentSubtle,
                     borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                    border: Border.all(color: ws.borderStrong),
                   )
                 : null,
             child: Center(
@@ -675,7 +841,7 @@ class _Segment extends StatelessWidget {
                 label,
                 style: TextStyle(
                   fontSize: dense ? WsMetrics.fsCaption : WsMetrics.fsCompact,
-                  color: selected ? ws.text : ws.textMuted,
+                  color: selected ? ws.accent : ws.textMuted,
                   fontWeight: selected
                       ? WsMetrics.fwMedium
                       : WsMetrics.fwRegular,

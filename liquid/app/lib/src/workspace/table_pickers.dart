@@ -1,37 +1,40 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
+import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'explorer.dart' show untitled;
+import 'page_icon.dart';
 import 'table_tabs.dart';
 import 'workspace_state.dart';
 
-typedef ExistingView = ({String table, String title, List<BridgeTab> tabs});
+typedef TableChoice = ({BridgeTable? table, List<BridgeTab> tabs});
+
+typedef _Offered = ({String title, String detail, List<BridgeTab> tabs});
 
 String _named(String name) => name.isEmpty ? untitled : name;
 
-Future<ExistingView?> pickExistingTable(
+Future<TableChoice?> pickTable(
   BuildContext context,
   WorkspaceState state,
+  BridgeLayout layout,
 ) async {
-  final tables = state.tables.value;
-  if (tables.isEmpty) {
-    state.report('There is no Table yet; choose Table to make one.');
-    return null;
-  }
-  final table = await showDialog<BridgeTable>(
-    context: context,
-    builder: (_) => _ChooseTable(tables: tables),
-  );
-  if (table == null || !context.mounted) return null;
+  final choice = await _choose(context, state, newTable: true);
+  if (choice == null || !context.mounted) return null;
+  final table = choice.table;
+  if (table == null) return (table: null, tabs: const <BridgeTab>[]);
   final shown = (await state.read(
     query(BridgeQueryKind.tableViews, block: table.id),
   )).shown;
   if (!context.mounted) return null;
+  if (shown.isEmpty) return (table: table, tabs: [tabOfLayout(layout)]);
   final pages = {
     for (final area in state.areas.value)
       for (final page in state.pages(area.id).value) page.id: page.title,
@@ -39,7 +42,8 @@ Future<ExistingView?> pickExistingTable(
   final tabs = await showDialog<List<BridgeTab>>(
     context: context,
     builder: (_) => _AddView(
-      name: table.name,
+      table: table,
+      layout: layout,
       views: [
         for (final view in shown)
           (
@@ -53,104 +57,209 @@ Future<ExistingView?> pickExistingTable(
     ),
   );
   if (tabs == null) return null;
-  return (table: table.id, title: table.name, tabs: tabs);
+  return (table: table, tabs: tabs);
 }
 
-class _ChooseTable extends StatelessWidget {
-  const _ChooseTable({required this.tables});
+Future<BridgeTable?> pickSourceTable(
+  BuildContext context,
+  WorkspaceState state,
+  String current,
+) async =>
+    (await _choose(context, state, newTable: false, current: current))?.table;
+
+Future<({BridgeTable? table})?> _choose(
+  BuildContext context,
+  WorkspaceState state, {
+  required bool newTable,
+  String? current,
+}) => showDialog<({BridgeTable? table})>(
+  context: context,
+  barrierColor: context.ws.scrim,
+  builder: (_) => _ChooseTable(
+    tables: state.tables.value,
+    newTable: newTable,
+    current: current,
+  ),
+);
+
+class _ChooseTable extends StatefulWidget {
+  const _ChooseTable({
+    required this.tables,
+    required this.newTable,
+    this.current,
+  });
 
   final List<BridgeTable> tables;
+  final bool newTable;
+  final String? current;
+
+  @override
+  State<_ChooseTable> createState() => _ChooseTableState();
+}
+
+class _ChooseTableState extends State<_ChooseTable> {
+  var _query = '';
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return ActionDialog(
-      title: 'Add a View of a Table',
-      actions: const [],
-      dismiss: 'Cancel',
-      children: [
-        for (final table in tables)
-          InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            onTap: () => Navigator.of(context).pop(table),
-            child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-              child: Row(
-                children: [
-                  Icon(LucideIcons.table, size: 14, color: ws.textFaint),
-                  const SizedBox(width: WsMetrics.space3),
-                  Expanded(
-                    child: Text(
-                      _named(table.name),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsUi,
-                        color: ws.text,
+    final typed = _query.trim().toLowerCase();
+    final found = [
+      for (final table in widget.tables)
+        if (_named(table.name).toLowerCase().contains(typed)) table,
+    ];
+    final rows = <BridgeTable?>[if (widget.newTable) null, ...found];
+    return CallbackShortcuts(
+      bindings: {escapeKey: () => Navigator.of(context).pop()},
+      child: Dialog(
+        key: const Key('table picker'),
+        backgroundColor: ws.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Padding(
+            padding: const EdgeInsets.all(WsMetrics.space2),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: ChoiceList(
+                      count: rows.length,
+                      headings: {
+                        if (found.isNotEmpty)
+                          (widget.newTable ? 1 : 0): 'Existing',
+                      },
+                      header: Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: WsMetrics.space2,
+                        ),
+                        child: TextField(
+                          key: const Key('table search'),
+                          autofocus: true,
+                          onChanged: (text) => setState(() => _query = text),
+                          style: const TextStyle(fontSize: WsMetrics.fsCompact),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: 'Search Tables',
+                            prefixIcon: Icon(
+                              LucideIcons.search,
+                              size: WsMetrics.iconSm,
+                              color: ws.textFaint,
+                            ),
+                            prefixIconConstraints: const BoxConstraints(
+                              minWidth: 28,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                WsMetrics.radiusMd,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      onChoose: (index) =>
+                          Navigator.of(context).pop((table: rows[index])),
+                      itemBuilder: (context, index, _) => _TableRow(
+                        table: rows[index],
+                        current:
+                            widget.current != null &&
+                            rows[index]?.id == widget.current,
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+                if (found.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(WsMetrics.space2),
+                    child: Text(
+                      widget.tables.isEmpty ? 'No Tables yet' : 'No results',
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsSmall,
+                        color: ws.textFaint,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }
 
-typedef _Offered = ({String title, String detail, List<BridgeTab> tabs});
+class _TableRow extends StatelessWidget {
+  const _TableRow({required this.table, required this.current});
 
-class _AddView extends StatefulWidget {
-  const _AddView({required this.name, required this.views});
-
-  final String name;
-  final List<_Offered> views;
-
-  @override
-  State<_AddView> createState() => _AddViewState();
-}
-
-class _AddViewState extends State<_AddView> {
-  int? _copied;
-  var _layout = BridgeLayout.table;
+  final BridgeTable? table;
+  final bool current;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Widget option(int? index, Widget child) {
-      final on = _copied == index;
-      return InkWell(
-        key: Key('setup ${index ?? 'none'}'),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-        onTap: () => setState(() => _copied = index),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 32),
-          padding: const EdgeInsets.symmetric(
-            horizontal: WsMetrics.space2,
-            vertical: WsMetrics.space1,
-          ),
-          decoration: BoxDecoration(
-            color: on ? ws.hover : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                on ? LucideIcons.circleDot : LucideIcons.circle,
-                size: 14,
-                color: on ? ws.accent : ws.textFaint,
+    final table = this.table;
+    final label = table == null ? 'New Table' : _named(table.name);
+    return MergeSemantics(
+      child: Semantics(
+        key: Key(table == null ? 'new table' : 'table ${table.id}'),
+        label: label,
+        button: true,
+        selected: current,
+        child: Row(
+          children: [
+            table == null
+                ? Icon(
+                    LucideIcons.plus,
+                    size: WsMetrics.iconSm,
+                    color: ws.textFaint,
+                  )
+                : PageIcon(
+                    table.icon,
+                    fallback: LucideIcons.table,
+                    size: WsMetrics.iconSm,
+                    color: ws.textFaint,
+                  ),
+            const SizedBox(width: WsMetrics.space3),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
               ),
-              const SizedBox(width: WsMetrics.space3),
-              Expanded(child: child),
-            ],
-          ),
+            ),
+            if (current)
+              Icon(
+                LucideIcons.check,
+                size: WsMetrics.iconSm,
+                color: ws.textMuted,
+              ),
+          ],
         ),
-      );
-    }
+      ),
+    );
+  }
+}
 
-    Text text(String text, {bool faint = false}) => Text(
+class _AddView extends StatelessWidget {
+  const _AddView({
+    required this.table,
+    required this.layout,
+    required this.views,
+  });
+
+  final BridgeTable table;
+  final BridgeLayout layout;
+  final List<_Offered> views;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    Widget text(String text, {bool faint = false}) => Text(
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -159,104 +268,33 @@ class _AddViewState extends State<_AddView> {
         color: faint ? ws.textFaint : ws.text,
       ),
     );
-
-    final layoutChoice = Row(
-      children: [
-        for (final (layout, icon, name) in layouts)
-          Padding(
-            padding: const EdgeInsets.only(right: WsMetrics.space1),
-            child: InkWell(
-              key: Key('layout $name'),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              onTap: () => setState(() {
-                _copied = null;
-                _layout = layout;
-              }),
-              child: Container(
-                height: 26,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space2,
-                ),
-                decoration: BoxDecoration(
-                  color: _layout == layout ? ws.surface : null,
-                  border: Border.all(
-                    color: _layout == layout ? ws.borderStrong : ws.border,
-                  ),
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 13, color: ws.textMuted),
-                    const SizedBox(width: WsMetrics.space1),
-                    text(name),
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-
     return ActionDialog(
-      title: 'Add a View of “${_named(widget.name)}”',
-      actions: [
-        PrimaryButton(
-          label: 'Add View',
-          onPressed: () => Navigator.of(context).pop(switch (_copied) {
-            final index? => widget.views[index].tabs,
-            null => [tabOfLayout(_layout)],
-          }),
-        ),
-      ],
+      title: 'Add a View of “${_named(table.name)}”',
+      actions: const [],
+      dismiss: 'Cancel',
       children: [
-        Container(
-          padding: const EdgeInsets.all(WsMetrics.space1),
-          decoration: BoxDecoration(
-            color: ws.subtle,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              option(
-                null,
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: WsMetrics.space1,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        ChoiceList(
+          count: views.length + 1,
+          headings: const {1: 'Or copy the tabs of'},
+          onChoose: (index) => Navigator.of(context)
+              .pop(index == 0 ? [tabOfLayout(layout)] : views[index - 1].tabs),
+          itemBuilder: (context, index, chosen) => Container(
+            child: index == 0
+                ? text('Start with one ${layoutName(layout)} tab')
+                : Row(
                     children: [
-                      text('Start with one tab'),
-                      const SizedBox(height: WsMetrics.space2),
-                      layoutChoice,
-                    ],
-                  ),
-                ),
-              ),
-              if (widget.views.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    WsMetrics.space2,
-                    WsMetrics.space2,
-                    WsMetrics.space2,
-                    WsMetrics.space1,
-                  ),
-                  child: text('Or copy the tabs of', faint: true),
-                ),
-              for (final (index, view) in widget.views.indexed)
-                option(
-                  index,
-                  Row(
-                    children: [
-                      Expanded(child: text(view.title)),
+                      PageIcon(
+                        table.icon,
+                        fallback: LucideIcons.table,
+                        size: WsMetrics.iconSm,
+                        color: ws.textFaint,
+                      ),
                       const SizedBox(width: WsMetrics.space3),
-                      text(view.detail, faint: true),
+                      Expanded(child: text(views[index - 1].title)),
+                      const SizedBox(width: WsMetrics.space3),
+                      text(views[index - 1].detail, faint: true),
                     ],
                   ),
-                ),
-            ],
           ),
         ),
       ],

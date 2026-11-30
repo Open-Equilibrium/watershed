@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, AreaId, BlockId, Cell, Changed, Created, Error, FieldKind, Filter, Layout, Match,
-    Mutation, PageId, RowId, RowQuery, Sort, TabSetup, View, ViewId,
+    Applied, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error, FieldKind, Filter, Layout,
+    Match, Mutation, PageId, RowId, RowQuery, Sort, TabSetup, View, ViewId,
 };
 
 struct Home {
@@ -98,6 +98,38 @@ impl Home {
 }
 
 #[test]
+fn a_table_s_icon_is_set_listed_bounded_and_removed() {
+    let mut home = Home::new();
+    let table = home.table.clone();
+    let icon = |home: &mut Home| home.workspace.tables().unwrap()[0].icon.clone();
+    let set = |icon: String| Mutation::SetTableIcon {
+        block: table.clone(),
+        icon,
+    };
+    home.edit(set("📊".into())).unwrap();
+    assert_eq!(icon(&mut home), "📊");
+    assert_eq!(home.edit(set("x".repeat(65))).unwrap_err(), Error::TooLong);
+    home.edit(set(String::new())).unwrap();
+    assert_eq!(icon(&mut home), "");
+    let listed = home
+        .workspace
+        .entries(&EntryQuery {
+            page: None,
+            actor: None,
+            origin: None,
+            before: None,
+            limit: 10,
+        })
+        .unwrap()
+        .entries;
+    assert!(
+        listed
+            .iter()
+            .any(|entry| entry.title == "Changed the icon of “Expenses”")
+    );
+}
+
+#[test]
 fn a_table_is_listed_in_tables_and_read_without_its_page() {
     let mut home = Home::new();
     let tables = home.workspace.tables().unwrap();
@@ -125,7 +157,8 @@ fn a_table_is_listed_in_tables_and_read_without_its_page() {
 fn views_on_two_pages_show_and_change_the_same_rows() {
     let mut home = Home::new();
     let (budget, review) = (home.budget.clone(), home.review.clone());
-    home.show(&review, "All costs");
+    let budget_view = home.first_view(&budget).id;
+    let review_view = home.show(&review, "All costs");
     let name = home.name_field();
     let row = home.row();
     let set = home.set_cell(&row, &name, Cell::Text("Rent".into()));
@@ -139,15 +172,9 @@ fn views_on_two_pages_show_and_change_the_same_rows() {
     assert_eq!(shown, [home.table.clone(), home.table.clone()]);
     let mut where_shown = home.workspace.table_views(&home.table).unwrap();
     where_shown.sort();
-    let mut expected = vec![budget, review];
+    let mut expected = vec![(budget, budget_view), (review, review_view)];
     expected.sort();
-    assert_eq!(
-        where_shown
-            .into_iter()
-            .map(|(page, _)| page)
-            .collect::<Vec<_>>(),
-        expected
-    );
+    assert_eq!(where_shown, expected);
 }
 
 #[test]
@@ -273,6 +300,136 @@ fn a_table_made_in_tables_belongs_to_its_area_and_a_new_view_may_copy_a_setup() 
         TabSetup::of(Layout::Table),
         "another Table's fields are not this one's"
     );
+}
+
+#[test]
+fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields() {
+    let mut home = Home::new();
+    let (budget, review) = (home.budget.clone(), home.review.clone());
+    let budget_view = home.first_view(&budget).id;
+    let amount = home.field("Amount", FieldKind::Number);
+    let category = home.field("Category", FieldKind::Select);
+    let home_option = option(&mut home.workspace, &home.table, &category, "Home");
+    let by_amount = TabSetup {
+        name: "By amount".into(),
+        sort: Some(Sort {
+            field: amount.clone(),
+            descending: true,
+        }),
+        filter: Some(Filter {
+            field: amount,
+            matches: Match::Is(Cell::Number(5.0)),
+        }),
+        ..TabSetup::of(Layout::Table)
+    };
+    let by_category = TabSetup {
+        name: "By category".into(),
+        group: Some(category),
+        folded: vec![Cell::Select(home_option)],
+        ..TabSetup::of(Layout::Board)
+    };
+    let setups = vec![by_amount.clone(), by_category.clone()];
+    let Created::Block { view, .. } = home.create(Mutation::AddTableView {
+        page: review.clone(),
+        after: None,
+        table: home.table.clone(),
+        title: "All costs".into(),
+        tabs: vec![by_amount, by_category],
+    }) else {
+        panic!("a View")
+    };
+    let Created::Block {
+        block: copy,
+        view: copy_view,
+    } = home.create(Mutation::DuplicateTable {
+        page: review.clone(),
+        after: None,
+        table: home.table.clone(),
+        name: "Expenses (copy)".into(),
+        tabs: Vec::new(),
+    })
+    else {
+        panic!("a Table")
+    };
+    let Some(Created::Table(trips)) = home
+        .edit(Mutation::CreateTable {
+            area: home.area.clone(),
+            name: "Trips".into(),
+        })
+        .unwrap()
+        .created
+    else {
+        panic!("a Table")
+    };
+    let retarget = |home: &mut Home, table: &BlockId| {
+        home.edit(Mutation::SetViewTable {
+            page: review.clone(),
+            view: view.clone(),
+            table: table.clone(),
+        })
+    };
+    let shown = |home: &mut Home| {
+        home.views(&review)
+            .into_iter()
+            .find(|shown| shown.id == view)
+            .unwrap()
+    };
+
+    retarget(&mut home, &copy).unwrap();
+    let kept = shown(&mut home);
+    assert_eq!((&kept.block, kept.title.as_str()), (&copy, "All costs"));
+    assert_eq!(
+        kept.tabs
+            .iter()
+            .map(|tab| tab.setup.clone())
+            .collect::<Vec<_>>(),
+        setups,
+        "the copy has the same fields"
+    );
+
+    retarget(&mut home, &trips).unwrap();
+    let moved = shown(&mut home);
+    assert_eq!(moved.block, trips);
+    assert_eq!(
+        moved.tabs.iter().map(|tab| &tab.setup).collect::<Vec<_>>(),
+        [
+            &TabSetup {
+                name: "By amount".into(),
+                ..TabSetup::of(Layout::Table)
+            },
+            &TabSetup {
+                name: "By category".into(),
+                ..TabSetup::of(Layout::Board)
+            },
+        ],
+        "Trips lacks the fields, so the tabs keep their names and layouts only"
+    );
+    let listed = |home: &mut Home, table: &BlockId| -> Vec<(PageId, ViewId)> {
+        home.workspace.table_views(table).unwrap()
+    };
+    let expenses = home.table.clone();
+    assert_eq!(listed(&mut home, &expenses), [(budget, budget_view)]);
+    assert_eq!(listed(&mut home, &trips), [(review.clone(), view.clone())]);
+    assert_eq!(listed(&mut home, &copy), [(review.clone(), copy_view)]);
+    assert_eq!(
+        retarget(&mut home, &trips).unwrap_err(),
+        Error::NoChange,
+        "the same Table changes nothing"
+    );
+    let listed = home
+        .workspace
+        .entries(&EntryQuery {
+            page: None,
+            actor: None,
+            origin: None,
+            before: None,
+            limit: 20,
+        })
+        .unwrap()
+        .entries;
+    assert!(listed.iter().any(|entry| {
+        entry.title == "Changed the Table of a View on “Monthly review” to “Trips”"
+    }));
 }
 
 #[test]

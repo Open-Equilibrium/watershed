@@ -105,12 +105,14 @@ class _AddAgentHostDialogState extends State<AddAgentHostDialog> {
 
   @override
   Widget build(BuildContext context) => ActionDialog(
-    title: 'Add Agent Host',
+    title: 'Add agent host',
     dismissible: !_adding,
+    dismissReason: 'Wait until the agent host is added',
     actions: [
       PrimaryButton(
         label: _adding ? 'Adding…' : 'Add agent host',
         onPressed: _adding ? null : () => unawaited(_add()),
+        disabledReason: 'Wait until the agent host is added',
       ),
     ],
     children: [

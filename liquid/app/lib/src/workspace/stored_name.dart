@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../controls.dart';
+import '../text.dart';
 
 class StoredName {
   StoredName(

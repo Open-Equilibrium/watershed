@@ -16,6 +16,7 @@ import '../rust/api/source.dart';
 import '../settings_file.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/workspace.dart';
+import '../session/session_state.dart';
 import 'follow.dart';
 import 'page_views.dart';
 
@@ -137,14 +138,6 @@ typedef CopiedView = ({
   List<BridgeTab> tabs,
 });
 
-@immutable
-class Notice {
-  const Notice(this.id, this.text);
-
-  final int id;
-  final String text;
-}
-
 class EditChain {
   Object? refused;
 }
@@ -181,9 +174,6 @@ class OpenPage {
 }
 
 abstract final class SourcePlatform {
-  static Future<String?> Function() pickFile = () async =>
-      (await openFile())?.path;
-
   static Future<List<String>> Function({bool multiple}) pick =
       ({bool multiple = false}) async {
         if (Platform.isMacOS) {
@@ -306,8 +296,6 @@ class WorkspaceState {
     }
   }
 
-  final notices = ValueNotifier<List<Notice>>(const []);
-
   Future<Map<String, BridgeAllows>> allowsOn(String table) async {
     final answer = await read(query(BridgeQueryKind.allows, block: table));
     return {for (final kept in answer.allows) kept.role: kept.allows};
@@ -317,33 +305,14 @@ class WorkspaceState {
       roles.value.where((kept) => kept.id == role).firstOrNull?.setup.name ??
       'a deleted Role';
 
-  static const noticeShown = Duration(seconds: 5);
-
-  var _notices = 0;
-
-  final _noticeTimers = <Timer>{};
-
-  void _notice(String text) {
-    if (_disposed) return;
-    final notice = Notice(_notices++, text);
-    notices.value = [...notices.value, notice];
-    late final Timer shown;
-    shown = Timer(noticeShown, () {
-      _noticeTimers.remove(shown);
-      notices.value = [
-        for (final kept in notices.value)
-          if (kept != notice) kept,
-      ];
-    });
-    _noticeTimers.add(shown);
-  }
-
   void _ran(List<BridgeRan> ran) {
     for (final run in ran) {
       if (run.failure case final failure?) {
-        _notice('“${run.name}” did not run: $failure');
+        _notify(NoticeLevel.error, '“${run.name}” did not run: $failure');
       } else {
-        run.notices.forEach(_notice);
+        for (final text in run.notices) {
+          _notify(NoticeLevel.warning, text);
+        }
       }
     }
   }
@@ -411,10 +380,9 @@ class WorkspaceState {
     );
   }
 
-  final problem = ValueNotifier<String?>(null);
+  void Function(NoticeLevel level, String text)? notify;
 
-  String? _changeFailed;
-  String? _readFailed;
+  final problem = ValueNotifier<String?>(null);
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
   final _treeReads = <String, _Reread>{};
@@ -459,7 +427,7 @@ class WorkspaceState {
       final name = paths.length == 1
           ? '“${paths.single.split(Platform.pathSeparator).last}”'
           : '${paths.length} items';
-      _notice('Imported $name.');
+      _notify(NoticeLevel.info, 'Imported $name.');
     } on Object catch (error) {
       report('Liquid did not import this Markdown: $error');
     }
@@ -470,9 +438,9 @@ class WorkspaceState {
   Stream<String> get located => _located.stream;
 
   Future<void> locateSource(String source, {required bool folder}) async {
-    final path = await (folder
-        ? SourcePlatform.pickFolder()
-        : SourcePlatform.pickFile());
+    final path = folder
+        ? await SourcePlatform.pickFolder()
+        : (await SourcePlatform.pick()).firstOrNull;
     if (path == null) return;
     try {
       await workspace.locateSource(sourceId: source, path: path);
@@ -491,15 +459,18 @@ class WorkspaceState {
     }
   }
 
-  void report(String problem) => _show(change: problem, read: _readFailed);
+  void _notify(NoticeLevel level, String text) {
+    if (_disposed) return;
+    notify?.call(level, text);
+  }
+
+  void report(String problem) => _notify(NoticeLevel.error, problem);
 
   void readFailed(Object error) => _show(
-    change: _changeFailed,
-    read:
-        'Liquid could not read the Workspace, so what shows may be out of date: $error',
+    'Liquid could not read the Workspace, so what shows may be out of date: $error',
   );
 
-  void readSucceeded() => _show(change: _changeFailed, read: null);
+  void readSucceeded() => _show(null);
 
   Future<BridgeAnswer> read(BridgeQuery asked) async {
     final answer = await workspace.query(query: asked);
@@ -507,12 +478,9 @@ class WorkspaceState {
     return answer;
   }
 
-  void _show({required String? change, required String? read}) {
+  void _show(String? read) {
     if (_disposed) return;
-    _changeFailed = change;
-    _readFailed = read;
-    final shown = [?change, ?read];
-    problem.value = shown.isEmpty ? null : shown.join('\n');
+    problem.value = read;
   }
 
   Future<void> get settled => _applied;
@@ -522,15 +490,12 @@ class WorkspaceState {
         .then((_) => _applyIn(chain, change))
         .then(
           (applied) {
-            _show(change: null, read: null);
+            _show(null);
             _ran(applied.ran);
             return applied;
           },
           onError: (Object error) {
-            _show(
-              change: 'Liquid did not save this change: $error',
-              read: _readFailed,
-            );
+            report('Liquid did not save this change: $error');
             throw error;
           },
         );
@@ -669,6 +634,10 @@ class WorkspaceState {
   Future<void> setPageIcon(String page, String icon) =>
       apply(mutation(BridgeMutationKind.setPageIcon, page: page, text: icon));
 
+  Future<void> setTableIcon(String table, String icon) => apply(
+    mutation(BridgeMutationKind.setTableIcon, block: table, text: icon),
+  );
+
   String titleOf(String page) {
     for (final tree in _trees.values) {
       for (final known in tree.value) {
@@ -678,7 +647,7 @@ class WorkspaceState {
     return '';
   }
 
-  void inform(String text) => _notice(text);
+  void inform(String text) => _notify(NoticeLevel.info, text);
 
   String iconOf(String page) {
     for (final tree in _trees.values) {
@@ -795,15 +764,11 @@ class WorkspaceState {
     final followed = [..._followed];
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
-    for (final timer in _noticeTimers) {
-      timer.cancel();
-    }
     areas.dispose();
     tables.dispose();
     automations.dispose();
     roles.dispose();
     pageHistory.dispose();
-    notices.dispose();
     named.dispose();
     folded.dispose();
     open.dispose();

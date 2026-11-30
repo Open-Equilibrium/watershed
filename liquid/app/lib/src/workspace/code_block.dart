@@ -7,13 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../text.dart';
+import '../menu.dart';
 import '../highlight.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
 import 'follow.dart';
 import 'text_edit.dart';
 import 'page_views.dart';
@@ -104,7 +105,9 @@ TextEditingValue indentLines(TextEditingValue value, {required bool out}) {
 }
 
 class _CodeText extends TextEditingController {
-  _CodeText.fromValue(super.value) : super.fromValue();
+  _CodeText.fromValue(super.value, this.language) : super.fromValue();
+
+  final String Function() language;
 
   @override
   TextSpan buildTextSpan({
@@ -119,7 +122,7 @@ class _CodeText extends TextEditingController {
         withComposing: withComposing,
       );
     }
-    return highlight(context, text);
+    return highlight(context, text, language: language());
   }
 }
 
@@ -141,7 +144,10 @@ class CodeBlock extends StatefulWidget {
 }
 
 class _CodeBlockState extends State<CodeBlock> {
-  TextEditingController _text = _CodeText.fromValue(TextEditingValue.empty);
+  late TextEditingController _text = _CodeText.fromValue(
+    TextEditingValue.empty,
+    () => _language,
+  );
   late final _focus = LiveFocusNode(
     debugLabel: 'Code Block',
     onKeyEvent: (_, event) => _key(event),
@@ -359,6 +365,9 @@ class _CodeBlockState extends State<CodeBlock> {
         return _move(-1) ? KeyEventResult.handled : KeyEventResult.ignored;
       case LogicalKeyboardKey.arrowDown
           when collapsed && !text.substring(at).contains('\n'):
+        return _move(1, below: true)
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
       case LogicalKeyboardKey.arrowRight when collapsed && at == text.length:
         return _move(1) ? KeyEventResult.handled : KeyEventResult.ignored;
       default:
@@ -367,16 +376,8 @@ class _CodeBlockState extends State<CodeBlock> {
     return KeyEventResult.handled;
   }
 
-  bool _move(int by) {
-    final neighbour = widget.views.caretFrom(widget.index + by, by);
-    if (neighbour == null) return false;
-    widget.views.caret.value = Caret(
-      neighbour.id,
-      by < 0 ? caretEnd : 0,
-      kind: neighbour.kind,
-    );
-    return true;
-  }
+  bool _move(int by, {bool below = false}) =>
+      widget.views.stepCaret(widget.index, by, below: below);
 
   void _leave() {
     final below = widget.views.textFrom(widget.index + 1, 1);
@@ -436,21 +437,22 @@ class _CodeBlockState extends State<CodeBlock> {
     );
   }
 
+  Picker get _choiceKeys {
+    final choices = _choices;
+    return Picker(
+      count: choices.length,
+      chosen: _chosen,
+      onChoose: (index) => setState(() => _chosen = index),
+      onTake: (index) => _choose(choices[index]),
+    );
+  }
+
   KeyEventResult _pickerKey(KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final choices = _choices;
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp
-          when choices.isNotEmpty:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        setState(() => _chosen = (_chosen + by) % choices.length);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (choices.isNotEmpty) _choose(choices[_chosen % choices.length]);
-      case LogicalKeyboardKey.escape:
-        _closePicker();
-      default:
-        return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
+      return _choiceKeys.key(event);
     }
+    _closePicker();
     return KeyEventResult.handled;
   }
 
@@ -460,87 +462,45 @@ class _CodeBlockState extends State<CodeBlock> {
     return FloatingPanel(
       key: const Key('language picker'),
       width: 240,
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const EdgeInsets.all(WsMetrics.space1),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            key: const Key('language search'),
-            controller: _search,
-            focusNode: _searchFocus,
-            autofocus: true,
-            onChanged: (_) => setState(() => _chosen = 0),
-            style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: 'Search',
-              hintStyle: TextStyle(color: ws.textFaint),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: WsMetrics.space3,
-                vertical: WsMetrics.space2,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              ),
-            ),
-          ),
-          const SizedBox(height: WsMetrics.space1),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (index, language) in choices.indexed)
-                    MouseRegion(
-                      onEnter: (_) => setState(() => _chosen = index),
-                      child: GestureDetector(
-                        onTap: () => _choose(language),
-                        child: Container(
-                          height: 30,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: WsMetrics.space3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: index == _chosen ? ws.hover : null,
-                            borderRadius: BorderRadius.circular(
-                              WsMetrics.radiusMd,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  language.$2,
-                                  style: TextStyle(
-                                    fontSize: WsMetrics.fsUi,
-                                    color: ws.text,
-                                  ),
-                                ),
-                              ),
-                              if (language.$1 == _language)
-                                Icon(
-                                  LucideIcons.check,
-                                  size: 14,
-                                  color: ws.textMuted,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          Divider(height: WsMetrics.space3, color: ws.border),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            child: Text(
-              '↑↓ · ⏎ · esc',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
+            padding: const EdgeInsets.all(WsMetrics.space1),
+            child: TextField(
+              key: const Key('language search'),
+              controller: _search,
+              focusNode: _searchFocus,
+              autofocus: true,
+              onChanged: (_) => setState(() => _chosen = 0),
+              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Search',
+                hintStyle: TextStyle(color: ws.textFaint),
+                prefixIcon: Icon(
+                  LucideIcons.search,
+                  size: WsMetrics.iconSm,
+                  color: ws.textFaint,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space3,
+                  vertical: WsMetrics.space2,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                ),
+              ),
+            ),
+          ),
+          Flexible(
+            child: _choiceKeys.menu(
+              (index, take) => MenuRow(
+                label: choices[index].$2,
+                checked: choices[index].$1 == _language,
+                onTap: take,
               ),
             ),
           ),
@@ -572,7 +532,7 @@ class _CodeBlockState extends State<CodeBlock> {
       _text = adoptController(
         _text,
         listener: _typed,
-        create: _CodeText.fromValue,
+        create: (value) => _CodeText.fromValue(value, () => _language),
       );
     }
     final small = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);

@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../text.dart';
+import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
@@ -12,7 +14,6 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/anchored_menu.dart';
 import 'mention_menu.dart';
 import 'moving_notice.dart';
 import 'question_card.dart';
@@ -258,19 +259,21 @@ class _ComposerState extends State<Composer> {
 
   KeyEventResult _menuKey(KeyEvent event) {
     if (!_menu.isShowing || event is KeyUpEvent) return KeyEventResult.ignored;
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        setState(() => _chosen = (_chosen + by) % _choices.length);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.tab:
-        _take(_choices[_chosen]);
-      case LogicalKeyboardKey.escape:
-        _dismissedFor = widget.controller.text;
-        _offer();
-      default:
-        return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      _take(_choices[_chosen]);
+      return KeyEventResult.handled;
     }
-    return KeyEventResult.handled;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _dismissedFor = widget.controller.text;
+      _offer();
+      return KeyEventResult.handled;
+    }
+    return Picker(
+      count: _choices.length,
+      chosen: _chosen,
+      onChoose: (index) => setState(() => _chosen = index),
+      onTake: (index) => _take(_choices[index]),
+    ).key(event);
   }
 
   void _send({required bool steer}) {
@@ -429,7 +432,7 @@ class _ComposerState extends State<Composer> {
                             hintText: approving
                                 ? 'Send a message to decline and redirect the agent'
                                 : state.agents.composing.value
-                                ? 'Describe the agent\'s job…'
+                                ? 'Describe the agent’s job…'
                                 : 'Ask anything. @ files, \$ skills, / commands',
                             hintStyle: TextStyle(color: ws.textFaint),
                           ),
@@ -470,6 +473,7 @@ class _ComposerState extends State<Composer> {
                           : 'Submit message',
                       shortcut: keys.label(Command.send),
                       onPressed: sendable ? () => _send(steer: busy) : null,
+                      disabledReason: 'Type a message first',
                     ),
                   ],
                 ],

@@ -3,13 +3,17 @@ use crate::api::{
 };
 use crate::config::{Change, Current, LogEntry, Proposal};
 use crate::hosts::{Access, ClientKind, HostList};
-use crate::{Arrival, HostProject, Landing, ModelChoice, Provider};
+use crate::{Arrival, HostProject, HostThread, Landing, ModelChoice, Provider};
 
 use super::Host;
 
 impl Host {
     pub async fn status(&self) -> Result<api::Status, String> {
         self.call(Call::Host(HostCall::Status)).await
+    }
+
+    pub async fn threads(&self) -> Result<Vec<HostThread>, String> {
+        self.call(Call::Host(HostCall::Threads)).await
     }
 
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {

@@ -1,25 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/session_card.dart';
+import 'package:liquid/src/agent/start_page.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/theme/icons.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const info = SessionInfo(project: 'acme-api');
-
 void main() {
-  late FakeProject project;
+  late FakeAgentHost project;
   late SessionState state;
   var sequence = 0;
 
@@ -32,7 +34,7 @@ void main() {
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
-    project = FakeProject();
+    project = FakeAgentHost();
     project.session
       ..current = snapshotOf(
         transcript: transcript,
@@ -43,11 +45,8 @@ void main() {
       ..chosen = choiceOf('claude-opus-5-5')
       ..sessionTitle = 'Login work';
     state = SessionState(project);
-    await state.open('thread-1');
-    await pumpApp(
-      tester,
-      AgentShell(state: state, info: info, parseDiff: parsePatch),
-    );
+    await state.open('thread-1', root: acmeRoot);
+    await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
   }
 
   Future<void> emit(
@@ -180,6 +179,8 @@ void main() {
   ) async {
     await show(tester);
     await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
     state.model.value = null;
     await typeInComposer(tester, 'Hello agent');
     await tap(tester, find.text('Submit message'));
@@ -389,7 +390,7 @@ void main() {
       requests: [approvalOf('a1')],
     );
     await tap(tester, find.text('More'));
-    await tap(tester, find.text('Always allow this session'));
+    await tap(tester, find.text('Always allow this thread'));
     expect(actions(), ['respond a1 acceptForSession']);
   });
 
@@ -433,6 +434,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Plain'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Bold'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Bold'));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Submit answers'));
@@ -478,20 +482,25 @@ void main() {
         questionsOf('q1', [questionOf('name', 'Your name')]),
       ],
     );
-    await tap(tester, find.byTooltip('Dismiss question without answering'));
+    await tap(tester, find.byTooltip('Close'));
     expect(actions(), isEmpty, reason: 'too early to answer');
     await read(tester);
-    await tap(tester, find.byTooltip('Dismiss question without answering'));
+    await tap(tester, find.byTooltip('Close'));
     expect(actions(), ['dismiss q1']);
   });
 
-  testWidgets('⌘L focuses the composer, and ⌘N starts a new '
-      'session', (tester) async {
+  testWidgets('⌘L focuses the composer, and ⌘N asks for the project of a new '
+      'thread', (tester) async {
     await show(tester, transcript: [userMessage(1, 'Fix login')]);
     expect(focused(tester, const Key('composer')), isFalse);
     await chord(tester, LogicalKeyboardKey.keyL);
     expect(focused(tester, const Key('composer')), isTrue);
     await chord(tester, LogicalKeyboardKey.keyN);
+    expectOne(find.byKey(const Key('project picker')));
+    expectOne(find.byKey(const Key('project no project')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('project picker')));
     expectNone(find.text('Fix login'));
   });
 
@@ -617,6 +626,56 @@ void main() {
     expectOne(find.text('Plain failure'));
   });
 
+  testWidgets(
+    'info and warnings fade from the status bar after 6 s, an error stays until dismissed',
+    (tester) async {
+      await show(tester);
+      state.notify(NoticeLevel.info, 'Path copied: /tmp/a');
+      await tester.pump();
+      expectOne(find.text('Path copied: /tmp/a'));
+      await tester.pump(const Duration(seconds: 6));
+      expectNone(find.text('Path copied: /tmp/a'));
+      expectOne(find.text('● idle'));
+
+      state.notify(NoticeLevel.warning, 'lint: 2 warnings');
+      await tester.pump(const Duration(seconds: 6));
+      expectNone(find.text('lint: 2 warnings'));
+
+      state.notify(NoticeLevel.error, 'Could not save: disk full');
+      await tester.pump(const Duration(minutes: 10));
+      expectOne(find.text('Could not save: disk full'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expectNone(find.text('Could not save: disk full'));
+    },
+  );
+
+  testWidgets(
+    'a Chat still reading its transcript says Loading…, and the start page waits for it',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1600, 900));
+      project = FakeAgentHost();
+      final read = Completer<void>();
+      project.session.gates['subscribe'] = read;
+      state = SessionState(project);
+      unawaited(state.open('thread-1', root: acmeRoot));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: AgentShell(state: state, parseDiff: parsePatch),
+        ),
+      );
+      await tester.pump(WsMetrics.motionPanel);
+      expectOne(find.text('Loading…'));
+      expectNone(find.byType(StartPage));
+
+      read.complete();
+      await tester.pumpAndSettle();
+      expectNone(find.text('Loading…'));
+      expectOne(find.byType(StartPage));
+    },
+  );
+
   testWidgets('notices show in the status bar until cleared, and their list '
       'closes on a click, outside, esc or a question', (tester) async {
     await show(tester);
@@ -674,7 +733,7 @@ void main() {
     expectNone(find.text('Notifications'));
   });
 
-  testWidgets('⌥⌘B shows and hides the session card, and in a narrow window '
+  testWidgets('⌥⌘B shows and hides the thread details, and in a narrow window '
       'it is a popover that Escape closes', (tester) async {
     await show(tester);
     expectOne(find.byType(SessionCard));
@@ -694,5 +753,14 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expectNone(find.byType(SessionCard));
+  });
+
+  testWidgets('the thread details toggle fills with the accent while the card '
+      'shows', (tester) async {
+    await show(tester);
+    final toggle = find.byKey(const Key('session-card-toggle'));
+    expect(boxOf(tester, toggle).color, tester.element(toggle).ws.accentSubtle);
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    expect(boxOf(tester, toggle).color, isNull);
   });
 }

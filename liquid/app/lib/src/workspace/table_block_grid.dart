@@ -277,9 +277,9 @@ extension _TableBlockGrid on _TableBlockState {
                   ? Border(left: BorderSide(color: ws.border))
                   : null,
               boxShadow: index == 0 && offset > 0
-                  ? const [
+                  ? [
                       BoxShadow(
-                        color: Color(0x40000000),
+                        color: ws.scrim,
                         blurRadius: 6,
                         offset: Offset(4, 0),
                         spreadRadius: -4,
@@ -396,7 +396,7 @@ extension _TableBlockGrid on _TableBlockState {
                                 color: ws.textFaint,
                               ),
                               const SizedBox(width: WsMetrics.space2),
-                              Flexible(child: cellText(fields[index].name)),
+                              Expanded(child: cellText(fields[index].name)),
                               if (_liveSort case final sort?
                                   when sort.field == fields[index].id) ...[
                                 const SizedBox(width: WsMetrics.space1),
@@ -409,7 +409,6 @@ extension _TableBlockGrid on _TableBlockState {
                                   color: ws.accent,
                                 ),
                               ],
-                              const Spacer(),
                               _ColumnMenuButton(
                                 shown:
                                     _headerHovered ||

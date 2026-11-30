@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
@@ -162,12 +163,10 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                       ),
                     ),
                   const SizedBox(width: WsMetrics.space3),
-                  Tooltip(
-                    message: 'Dismiss question without answering',
-                    child: InkWell(
-                      onTap: _dismiss,
-                      child: Icon(LucideIcons.x, size: 14, color: ws.textFaint),
-                    ),
+                  LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Close',
+                    onPressed: _dismiss,
                   ),
                 ],
               ),
@@ -226,6 +225,9 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                     label: label,
                     shortcut: keys.label(Command.answer),
                     onPressed: ready ? () => decided(_primary) : null,
+                    disabledReason: _last
+                        ? 'Answer every question first'
+                        : 'Answer this question first',
                   ),
                 ],
               ),

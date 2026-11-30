@@ -63,10 +63,10 @@ class AgentsState {
     final loading = ++_loads;
     final found = <HostAgent>[];
     for (final address in _state.hostAddresses) {
-      final project = _state.projectOf(address);
-      if (project == null) continue;
+      final host = _state.hostOf(address);
+      if (host == null) continue;
       try {
-        for (final agent in await project.agents()) {
+        for (final agent in await host.agents()) {
           found.add(HostAgent(address: address, agent: agent));
         }
       } on Object catch (_) {}
@@ -81,7 +81,11 @@ class AgentsState {
 
   Future<void> show(HostAgent hosted) async {
     composing.value = false;
-    await _state.open(hosted.agent.thread, address: hosted.address);
+    await _state.open(
+      hosted.agent.thread,
+      address: hosted.address,
+      root: hosted.agent.root,
+    );
   }
 
   Future<void> compose() async {
@@ -90,23 +94,31 @@ class AgentsState {
   }
 
   Future<bool> start(String request) async {
-    final project = _state.project;
     final model = _state.model.value;
-    if (project == null || model == null) {
+    if (model == null) {
       _state.notify(NoticeLevel.error, 'No model is available.');
       return false;
     }
     final navigations = _state.navigations;
+    final mode = _state.permissions.value;
+    final project = _state.startRoot.value != null;
     try {
-      final agent = await project.agentStart(
-        model,
-        _state.permissions.value,
-        request,
-      );
+      final target = await _state.newTarget();
+      final BridgeAgent agent;
+      try {
+        final host = _state.hostOf(target.address);
+        if (host == null) {
+          throw StateError('Liquid is not connected to the agent host.');
+        }
+        agent = await host.agentStart(target.root, model, mode, request);
+      } on Object {
+        if (!project) await _state.discardFolder(target.root);
+        rethrow;
+      }
       composing.value = false;
       await load();
       if (navigations != _state.navigations) return true;
-      await show(HostAgent(address: _state.startAddress, agent: agent));
+      await show(HostAgent(address: target.address, agent: agent));
       return true;
     } on Object catch (error) {
       _state.notify(NoticeLevel.error, 'Could not start the agent: $error');
@@ -147,7 +159,7 @@ class AgentsState {
     final hosted = open.value;
     if (hosted == null) return;
     try {
-      final read = await _project(hosted).agentChanges(hosted.agent.id);
+      final read = await _host(hosted).agentChanges(hosted.agent.id);
       if (open.value?.agent.id == hosted.agent.id) changes.value = read;
     } on Object catch (error) {
       _state.notify(NoticeLevel.warning, 'Could not read the agent: $error');
@@ -156,10 +168,10 @@ class AgentsState {
 
   Future<void> readMentions() async {
     final thread = _state.session?.id;
-    final project = _state.projectOf(_state.sessionAddress);
-    if (thread == null || project == null) return;
+    final host = _state.hostOf(_state.sessionAddress);
+    if (thread == null || host == null) return;
     try {
-      final read = await project.agentMentions(thread);
+      final read = await host.agentMentions(thread);
       if (_state.session?.id != thread) return;
       mentions.value = read;
       _poll?.cancel();
@@ -191,10 +203,11 @@ class AgentsState {
   Future<bool> mention(String text) async {
     final found = _mentioned(text);
     final thread = _state.session?.id;
-    if (found == null || thread == null) return false;
+    final root = _state.sessionRoot;
+    if (found == null || thread == null || root == null) return false;
     final (hosted, said) = found;
     try {
-      await _project(hosted).agentMention(hosted.agent.id, thread, said);
+      await _host(hosted).agentMention(root, hosted.agent.id, thread, said);
       await readMentions();
       return true;
     } on Object catch (error) {
@@ -206,36 +219,32 @@ class AgentsState {
     }
   }
 
-  Future<void> apply(BridgeAgentChange change) => _change(
-    'apply the change',
-    (project, id) => project.agentApply(id, change.id),
-  );
+  Future<void> apply(BridgeAgentChange change) =>
+      _change('apply the change', (host, id) => host.agentApply(id, change.id));
 
-  Future<void> undo(BridgeAgentChange change) => _change(
-    'undo the change',
-    (project, id) => project.agentUndo(id, change.id),
-  );
+  Future<void> undo(BridgeAgentChange change) =>
+      _change('undo the change', (host, id) => host.agentUndo(id, change.id));
 
   Future<void> rename(String name) => _change(
     'rename the agent',
-    (project, id) => project.agentUpdate(id, rename: name),
+    (host, id) => host.agentUpdate(id, rename: name),
   );
 
   Future<void> setModel(BridgeModelChoice model) => _change(
     'change the model',
-    (project, id) => project.agentUpdate(id, model: model),
+    (host, id) => host.agentUpdate(id, model: model),
   );
 
   Future<void> setPermissions(BridgePermissions permissions) => _change(
     'change the permissions',
-    (project, id) => project.agentUpdate(id, permissions: permissions),
+    (host, id) => host.agentUpdate(id, permissions: permissions),
   );
 
   Future<String?> instructions() async {
     final hosted = open.value;
     if (hosted == null) return null;
     try {
-      return await _project(hosted).agentInstructions(hosted.agent.id);
+      return await _host(hosted).agentInstructions(hosted.agent.id);
     } on Object catch (error) {
       _state.notify(
         NoticeLevel.error,
@@ -247,7 +256,7 @@ class AgentsState {
 
   Future<void> setInstructions(String text) => _change(
     'save the instructions',
-    (project, id) => project.agentSetInstructions(id, text),
+    (host, id) => host.agentSetInstructions(id, text),
   );
 
   Future<BridgeAddedRoutine?> addRoutine(
@@ -258,7 +267,7 @@ class AgentsState {
     final hosted = open.value;
     if (hosted == null) return null;
     try {
-      final added = await _project(hosted)
+      final added = await _host(hosted)
           .agentRoutineAdd(hosted.agent.id, title, prompt, schedule);
       await load();
       return added;
@@ -270,7 +279,7 @@ class AgentsState {
 
   Future<String?> remove(HostAgent hosted) async {
     try {
-      final memory = await _project(hosted).agentRemove(hosted.agent.id);
+      final memory = await _host(hosted).agentRemove(hosted.agent.id);
       if (open.value?.agent.id == hosted.agent.id) await _state.newSession();
       await load();
       return memory;
@@ -282,12 +291,12 @@ class AgentsState {
 
   Future<void> _change(
     String what,
-    Future<Object?> Function(ProjectBackend project, String id) action,
+    Future<Object?> Function(HostBackend host, String id) action,
   ) async {
     final hosted = open.value;
     if (hosted == null) return;
     try {
-      await action(_project(hosted), hosted.agent.id);
+      await action(_host(hosted), hosted.agent.id);
       await load();
       await readChanges();
     } on Object catch (error) {
@@ -295,8 +304,8 @@ class AgentsState {
     }
   }
 
-  ProjectBackend _project(HostAgent hosted) =>
-      _state.projectOf(hosted.address) ??
+  HostBackend _host(HostAgent hosted) =>
+      _state.hostOf(hosted.address) ??
       (throw StateError('Liquid is not connected to the agent host.'));
 
   void dispose() => _poll?.cancel();

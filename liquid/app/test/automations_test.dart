@@ -116,7 +116,7 @@ void main() {
       'status, and the sidebar counts those that need attention', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = PageKit(statusBar: true);
     final table = await showBudget(tester, kit);
     kit.fake.automations
       ..add(automationOf(table, flagLarge(table)))
@@ -169,7 +169,7 @@ void main() {
 
   testWidgets('a new Automation is built as a sentence: when, if and '
       'then', (tester) async {
-    final kit = PageKit();
+    final kit = PageKit(statusBar: true);
     final table = await showBudget(tester, kit);
     await openAutomations(tester);
 
@@ -244,49 +244,50 @@ void main() {
     expect(lastSetup(kit).name, 'Flag large expenses');
   });
 
-  testWidgets('a button cell runs its Automations and their notices and '
-      'failures show as toasts; Test and the switch reach the core', (
-    tester,
-  ) async {
-    final kit = PageKit();
-    final table = await showBudget(tester, kit, rows: expenses);
-    kit.fake.automations.add(automationOf(table, flagLarge(table)));
-    await turnOn(tester, kit);
+  testWidgets(
+    'a button cell runs its Automations and their notices and '
+    'failures show as status-bar notices; Test and the switch reach the core',
+    (tester) async {
+      final kit = PageKit(statusBar: true);
+      final table = await showBudget(tester, kit, rows: expenses);
+      kit.fake.automations.add(automationOf(table, flagLarge(table)));
+      await turnOn(tester, kit);
 
-    kit.fake.ranNext = const [
-      BridgeRan(
-        automation: 'a1',
-        name: 'Flag large expenses',
-        notices: ['Large expense: Groceries'],
-      ),
-    ];
-    await tester.tap(kit.inTable(find.byType(CellButton)).first);
-    await tester.pump();
-    expect(kit.fake.pressed.single, (table, 'r1', 'flag'));
-    expectOne(find.text('Large expense: Groceries'));
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pumpAndSettle();
-    expectNone(find.text('Large expense: Groceries'));
+      kit.fake.ranNext = const [
+        BridgeRan(
+          automation: 'a1',
+          name: 'Flag large expenses',
+          notices: ['Large expense: Groceries'],
+        ),
+      ];
+      await tester.tap(kit.inTable(find.byType(CellButton)).first);
+      await tester.pump();
+      expect(kit.fake.pressed.single, (table, 'r1', 'flag'));
+      expectOne(find.text('Large expense: Groceries'));
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expectNone(find.text('Large expense: Groceries'));
 
-    await openAutomations(tester);
-    await tap(tester, find.text('Flag large expenses'));
-    kit.fake.ranNext = const [
-      BridgeRan(
-        automation: 'a1',
-        name: 'Flag large expenses',
-        notices: [],
-        failure: 'not found',
-      ),
-    ];
-    await tester.tap(find.text('Test'));
-    await tester.pump();
-    expect(kit.fake.tested, ['a1']);
-    expectOne(find.text('“Flag large expenses” did not run: not found'));
+      await openAutomations(tester);
+      await tap(tester, find.text('Flag large expenses'));
+      kit.fake.ranNext = const [
+        BridgeRan(
+          automation: 'a1',
+          name: 'Flag large expenses',
+          notices: [],
+          failure: 'not found',
+        ),
+      ];
+      await tester.tap(find.text('Test'));
+      await tester.pump();
+      expect(kit.fake.tested, ['a1']);
+      expectOne(find.text('“Flag large expenses” did not run: not found'));
 
-    await tap(tester, find.byKey(const Key('automation on')));
-    expect(kit.applied(BridgeMutationKind.setAutomationOn).last.on_, isFalse);
-    await tester.pump(const Duration(seconds: 6));
-  });
+      await tap(tester, find.byKey(const Key('automation on')));
+      expect(kit.applied(BridgeMutationKind.setAutomationOn).last.on_, isFalse);
+      await tester.pump(const Duration(seconds: 6));
+    },
+  );
 
   testWidgets('a large number condition is shown without clamping to the '
       'integer range', (tester) async {
@@ -314,7 +315,7 @@ void main() {
 
   testWidgets('a date that does not exist is refused, not moved to the next '
       'day', (tester) async {
-    final kit = PageKit();
+    final kit = PageKit(statusBar: true);
     await openEditor(
       tester,
       kit,
@@ -364,7 +365,7 @@ void main() {
   testWidgets('a rename Liquid did not save can be submitted again unchanged', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = PageKit(statusBar: true);
     await openEditor(tester, kit, flagLarge);
     kit.fake.refuseKinds = {BridgeMutationKind.setAutomation};
     await rename(tester, 'Big expenses');

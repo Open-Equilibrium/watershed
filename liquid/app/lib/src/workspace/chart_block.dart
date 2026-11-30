@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
 import 'block_title_field.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
@@ -337,19 +337,17 @@ class _ChartBlockState extends State<ChartBlock> {
                 AnchoredMenu(
                   controller: _kinds,
                   onTapOutside: (_) => setState(_kinds.hide),
-                  menu: (_) => ChoiceList(
-                    choices: [
-                      for (final kind in BridgeChartKind.values)
-                        (
-                          chartKindName(kind),
-                          kind == _setup.kind,
-                          () {
-                            setState(_kinds.hide);
-                            _set(_with(kind: kind));
-                          },
-                        ),
-                    ],
-                  ),
+                  menu: (_) => choiceMenu([
+                    for (final kind in BridgeChartKind.values)
+                      (
+                        chartKindName(kind),
+                        kind == _setup.kind,
+                        () {
+                          setState(_kinds.hide);
+                          _set(_with(kind: kind));
+                        },
+                      ),
+                  ]),
                   child: _Chip(
                     key: const Key('chart kind'),
                     label: chartKindName(_setup.kind),
@@ -376,12 +374,12 @@ class _ChartBlockState extends State<ChartBlock> {
               null => const SizedBox.shrink(),
               BridgeChart(source: null) => Center(
                 child: Text(
-                  'Choose its data from a Table, a Calculation or a Source',
+                  'Choose its data from a Table, a calculation or a Source',
                   style: faint,
                 ),
               ),
               BridgeChart(:final points) when points.isEmpty => Center(
-                child: Text('Nothing to draw yet', style: faint),
+                child: Text('No data yet', style: faint),
               ),
               BridgeChart(
                 :final points,
@@ -446,57 +444,6 @@ class _Chip extends StatelessWidget {
             ),
             const SizedBox(width: WsMetrics.space1),
             Icon(LucideIcons.chevronDown, size: 12, color: ws.textFaint),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class ChoiceList extends StatelessWidget {
-  const ChoiceList({super.key, required this.choices});
-
-  final List<(String, bool, VoidCallback)> choices;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return FloatingPanel(
-      width: 220,
-      constraints: const BoxConstraints(maxHeight: 320),
-      padding: const EdgeInsets.all(WsMetrics.space1),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (label, chosen, onTap) in choices)
-              InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: onTap,
-                child: Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          label,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsUi,
-                            color: ws.text,
-                          ),
-                        ),
-                      ),
-                      if (chosen)
-                        Icon(LucideIcons.check, size: 14, color: ws.accent),
-                    ],
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -599,9 +546,10 @@ class ChartPanel extends StatelessWidget {
                       ),
                     ),
                   ),
-                  GestureDetector(
-                    onTap: onClose,
-                    child: Icon(LucideIcons.x, size: 16, color: ws.textFaint),
+                  LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Close',
+                    onPressed: onClose,
                   ),
                 ],
               ),
@@ -723,11 +671,11 @@ class ChartPanel extends StatelessWidget {
                     ],
                   ),
                 ),
-                null => Text('Nothing yet.', style: caption),
+                null => Text('No uses yet', style: caption),
               },
               Text('Used by', style: heading),
               Text(
-                'Nothing yet. A formula or Automation that reads this Chart appears here.',
+                'No uses yet. A formula or Automation that reads this Chart appears here.',
                 style: caption,
               ),
               Text(
@@ -777,19 +725,17 @@ class _FieldState extends State<_Field> {
             controller: _menu,
             group: widget.group,
             onTapOutside: (_) => setState(_menu.hide),
-            menu: (_) => ChoiceList(
-              choices: [
-                for (final (label, chosen, onTap) in widget.choices)
-                  (
-                    label,
-                    chosen,
-                    () {
-                      setState(_menu.hide);
-                      onTap();
-                    },
-                  ),
-              ],
-            ),
+            menu: (_) => choiceMenu([
+              for (final (label, chosen, onTap) in widget.choices)
+                (
+                  label,
+                  chosen,
+                  () {
+                    setState(_menu.hide);
+                    onTap();
+                  },
+                ),
+            ]),
             child: GestureDetector(
               key: Key('chart ${widget.label}'),
               behavior: HitTestBehavior.opaque,

@@ -5,13 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
 import 'cell_pickers.dart';
 import 'explorer.dart' show untitled;
 import 'field_panel.dart' show fieldKindIcon;
@@ -461,7 +461,6 @@ class _RowPopoverState extends State<RowPopover> {
                   ),
                   MoreMenu(
                     key: const Key('row popover actions'),
-                    label: 'Row actions',
                     items: [
                       (
                         LucideIcons.trash,

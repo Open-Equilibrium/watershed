@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/role.dart';
 import '../rust/api/workspace.dart';
@@ -294,7 +295,7 @@ class _RolesPaneState extends State<RolesPane> {
             ),
             if (role.template == null)
               MoreMenu(
-                label: 'Role actions',
+                key: const Key('role actions'),
                 items: [
                   (
                     LucideIcons.trash,
@@ -592,11 +593,10 @@ class _Grid extends StatelessWidget {
                     : (on) => onAllow(index, capability, on ?? false),
               ),
             if (!fixed)
-              IconButton(
+              LiquidIconButton(
                 key: Key('remove grant $index'),
+                icon: LucideIcons.x,
                 tooltip: 'Remove',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(LucideIcons.x, size: 14, color: ws.textFaint),
                 onPressed: () => onRemove(index),
               ),
           ]),
@@ -728,7 +728,7 @@ class _ProtectDialogState extends State<_ProtectDialog> {
         ),
         Text(
           'Reading still follows the area, and every device in this '
-          'Workspace holds its content. To keep it off other people\'s '
+          'Workspace holds its content. To keep it off other people’s '
           'devices, put it in a separate Workspace.',
           style: TextStyle(color: ws.textMuted),
         ),

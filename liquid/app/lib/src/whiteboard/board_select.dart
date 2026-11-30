@@ -34,9 +34,9 @@ extension _BoardSelect on BoardSurfaceState {
   }
 
   void _show(Map<String, BridgeElement> moved) {
-    board.elements = [
+    board.elements = settled([
       for (final element in board.elements) moved[element.id] ?? element,
-    ];
+    ]);
     board.notifyListeners();
   }
 
@@ -131,16 +131,19 @@ extension _BoardSelect on BoardSurfaceState {
 
   void _endTransform() {
     final changes = [
-      for (final element in board.selection)
-        if (_before[element.id] case final before?
-            when before.x != element.x ||
-                before.y != element.y ||
-                before.w != element.w ||
-                before.h != element.h ||
-                before.rotation != element.rotation)
+      for (final element in board.elements)
+        if (_snapshot[element.id] case final before?
+            when isStored(element) &&
+                (before.x != element.x ||
+                    before.y != element.y ||
+                    before.w != element.w ||
+                    before.h != element.h ||
+                    before.rotation != element.rotation ||
+                    before.binding != element.binding))
           changeOf(element),
     ];
     _before = const {};
+    _snapshot = const {};
     _boxBefore = null;
     unawaited(board.edit(change: changes));
   }
@@ -162,7 +165,19 @@ extension _BoardSelect on BoardSurfaceState {
     if (box != null) {
       final corners = [for (final corner in box.$1) board.toView(corner)];
       final (_, knob) = rotateHandle(corners);
-      _before = {for (final element in board.selection) element.id!: element};
+      final held = {for (final element in board.selection) element.id!};
+      _before = {
+        for (final element in board.selection)
+          element.id!: copyElement(
+            element,
+            id: element.id,
+            binding: keptBindings(element.binding, held),
+          ),
+      };
+      _snapshot = {
+        for (final element in board.elements)
+          if (element.id != null) element.id!: element,
+      };
       _boxBefore = box;
       if ((view - knob).distance <= 9) {
         _drag = _Drag.rotate;

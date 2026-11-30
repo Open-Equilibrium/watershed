@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/appearance.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
@@ -11,11 +11,11 @@ import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/whiteboard/board_controller.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-const info = SessionInfo(project: 'acme-api');
 
 class _Disk extends SettingsFile {
   _Disk() : super(File('unused'));
@@ -51,16 +51,16 @@ void main() {
     AppearanceController? appearance,
     DiffSettingsController? diff,
     SessionCardSettingsController? cards,
+    SavedSettings<Map<String, Object?>>? whiteboardInks,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     await tester.pumpWidget(
       LiquidApp(
-        launch: ValueNotifier(
-          Launch.session(state ?? SessionState(FakeProject()), info),
-        ),
+        launch: ValueNotifier(Launch(state ?? SessionState(FakeAgentHost()))),
         appearance: appearance ?? AppearanceController(),
         diffSettings: diff,
         cardSettings: cards,
+        whiteboardInks: whiteboardInks,
       ),
     );
     await tester.pumpAndSettle();
@@ -103,7 +103,13 @@ void main() {
     expectOne(find.bySemanticsLabel('Thread details: 9 of 11 on'));
     await tap(tester, find.text('9 of 11 on'));
     expectOne(find.text('Show in thread details'));
-    await tap(tester, find.widgetWithText(CheckboxMenuButton, 'Usage limits'));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(Menu),
+        matching: find.text('Usage limits'),
+      ),
+    );
 
     expect(cards.value.shows(CardItem.usage), isTrue);
     expectOne(find.text('10 of 11 on'));
@@ -113,16 +119,35 @@ void main() {
       'saved', (tester) async {
     final appearance = failingAppearance();
     final diff = DiffSettingsController(const DiffSettings(), _Disk());
-    final state = SessionState(FakeProject());
-    await pumpApp(tester, state: state, appearance: appearance, diff: diff);
+    final inks = SavedSettings<Map<String, Object?>>(
+      {},
+      _Disk().save,
+      'the Whiteboard colors',
+    );
+    boardTools.saveTo = inks.change;
+    addTearDown(
+      () => boardTools
+        ..saveTo = null
+        ..customInks.clear(),
+    );
+    final state = SessionState(FakeAgentHost());
+    await pumpApp(
+      tester,
+      state: state,
+      appearance: appearance,
+      diff: diff,
+      whiteboardInks: inks,
+    );
     await appearance.change(const Appearance(theme: ThemeChoice.dark));
     await diff.change(const DiffSettings(layout: DiffLayout.split));
+    boardTools.keepInk(BoardTool.pen, '#123456');
     await tester.pumpAndSettle();
     expect(
       [for (final notice in state.notices.value) notice.text],
       containsAll([
         'Could not save the appearance: disk full',
         'Could not save the Diff settings: disk full',
+        'Could not save the Whiteboard colors: disk full',
       ]),
     );
     expect(appearance.value.theme, ThemeChoice.dark, reason: 'still applies');

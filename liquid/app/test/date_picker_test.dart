@@ -8,7 +8,7 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
 
   Finder cell(String row, String field) =>
       kit.inTable(find.byKey(ValueKey('cell $row $field')));
@@ -130,9 +130,8 @@ void main() {
     await type(tester, 'soon');
     await kit.workspace.drain();
     await tester.pumpAndSettle();
-    expect(
-      kit.workspace.problem.value,
-      '“soon” is no date. It was not kept, as the Table closed.',
+    expectOne(
+      find.text('“soon” is no date. It was not kept, as the Table closed.'),
     );
     expect(written(), isEmpty);
   });

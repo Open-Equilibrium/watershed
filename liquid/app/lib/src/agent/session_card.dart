@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../menu.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/details.dart';
 import '../session/session_statistics.dart';
@@ -52,16 +53,6 @@ class SessionCard extends StatefulWidget {
 class _SessionCardState extends State<SessionCard> {
   final _contentKey = GlobalKey(debugLabel: 'session card content');
 
-  final _menu = MenuController();
-
-  final _menuFirst = FocusNode(debugLabel: 'rows menu');
-
-  @override
-  void dispose() {
-    _menuFirst.dispose();
-    super.dispose();
-  }
-
   Map<CardDensity, double> _heights = const {};
   String? _measuredFor;
 
@@ -71,7 +62,7 @@ class _SessionCardState extends State<SessionCard> {
     final route = ModalRoute.of(context);
     void leave() {
       final coveredByRoute = route != null && !route.isCurrent;
-      if (!widget.beside && !_menu.isOpen && !coveredByRoute) {
+      if (!widget.beside && !coveredByRoute) {
         widget.onOutsidePress();
       }
     }
@@ -286,27 +277,21 @@ class _SessionCardState extends State<SessionCard> {
       add(
         (divided) => CardSection(
           divided: divided,
-          children: [_ChooseRow(onOpen: _openMenuFrom)],
+          children: [
+            MenuButton<bool>(
+              listenable: widget.settings,
+              entries: (choose) =>
+                  threadDetailsEntries(widget.settings, choose),
+              trigger: (open) => _ChooseRow(onOpen: open),
+            ),
+          ],
         ),
       );
     }
 
-    return MenuAnchor(
-      controller: _menu,
-      style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(
-          Theme.of(context).colorScheme.surface,
-        ),
-      ),
-      menuChildren: threadDetailsMenuItems(
-        context,
-        widget.settings,
-        first: _menuFirst,
-      ),
-      builder: (context, controller, child) => GestureDetector(
-        onSecondaryTapUp: (details) => _openMenu(details.localPosition),
-        child: child,
-      ),
+    return GestureDetector(
+      onSecondaryTapUp: (details) =>
+          unawaited(_openMenu(details.globalPosition)),
       child: _ScrollFade(
         child: ListView(
           shrinkWrap: true,
@@ -340,31 +325,23 @@ class _SessionCardState extends State<SessionCard> {
     });
   }
 
-  void _openMenu(Offset position) {
-    _menu.open(position: position);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_menu.isOpen) _menuFirst.requestFocus();
-    });
-  }
-
-  void _openMenuFrom(BuildContext row) {
-    final box = row.findRenderObject()! as RenderBox;
-    final card = context.findRenderObject()! as RenderBox;
-    _openMenu(
-      card.globalToLocal(box.localToGlobal(Offset(0, box.size.height))),
-    );
-  }
+  Future<void> _openMenu(Offset at) => showContextMenu<bool>(
+    context,
+    at,
+    (choose) => threadDetailsEntries(widget.settings, choose),
+    listenable: widget.settings,
+  );
 }
 
 class _ChooseRow extends StatelessWidget {
   const _ChooseRow({required this.onOpen});
 
-  final void Function(BuildContext row) onOpen;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) => CardRow(
     key: const Key('choose-rows'),
-    onTap: () => onOpen(context),
+    onTap: onOpen,
     children: [
       Icon(
         LucideIcons.slidersHorizontal,

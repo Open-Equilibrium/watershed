@@ -4,15 +4,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-final info = SessionInfo(project: 'acme-api', path: '/work/acme-api');
 
 List<BridgeThreadSummary> fixLogin({
   String id = 'thread-2',
@@ -29,7 +26,7 @@ Future<void> tap(
 }
 
 void main() {
-  late FakeProject project;
+  late FakeAgentHost project;
   late SessionState state;
 
   Future<void> show(
@@ -39,7 +36,7 @@ void main() {
     Size size = const Size(1600, 900),
   }) async {
     await tester.binding.setSurfaceSize(size);
-    project = FakeProject()
+    project = FakeAgentHost()
       ..providerList =
           providers ??
           [
@@ -52,9 +49,9 @@ void main() {
           ]
       ..threadList = threads
       ..gitBackend.refList.add(refOf('develop'));
-    state = SessionState(project);
+    state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    await pumpApp(tester, AgentShell(state: state, info: info));
+    await pumpApp(tester, AgentShell(state: state));
   }
 
   Future<void> sendFirst(WidgetTester tester, String text) async {
@@ -68,7 +65,7 @@ void main() {
 
   Future<void> deleteFixLogin(WidgetTester tester) async {
     await openMenu(tester, 'Fix login');
-    await tap(tester, find.text('Delete'));
+    await tap(tester, find.text('Delete…'));
   }
 
   testWidgets('a new worktree starts from the branch picked', (tester) async {
@@ -180,7 +177,7 @@ void main() {
       await show(tester, threads: fixLogin(worktree: '/worktrees/fix'));
       project.onlyInWorktree = true;
       await deleteFixLogin(tester);
-      await tap(tester, find.text('Confirm'));
+      await tap(tester, find.text('Delete thread'));
       expect(find.text('Delete the worktree too?'), findsOneWidget);
       expect(
         find.text(
@@ -201,7 +198,7 @@ void main() {
   testWidgets('cancelling a delete deletes nothing', (tester) async {
     await show(tester, threads: fixLogin());
     await deleteFixLogin(tester);
-    expect(find.text('Delete thread "Fix login"?'), findsOneWidget);
+    expect(find.text('Delete thread “Fix login”?'), findsOneWidget);
     await tap(tester, find.text('Cancel'));
     expect(project.calls.where((call) => call.startsWith('delete')), isEmpty);
   });
@@ -212,8 +209,8 @@ void main() {
     await show(tester, threads: fixLogin(worktree: '/worktrees/fix'));
     project.onlyInWorktree = true;
     await deleteFixLogin(tester);
-    await tap(tester, find.text('Confirm'));
-    await tap(tester, find.text('Confirm'));
+    await tap(tester, find.text('Delete thread'));
+    await tap(tester, find.text('Delete worktree'));
     expect(project.calls, contains('delete thread-2 worktree=true'));
   });
 
@@ -223,10 +220,10 @@ void main() {
     await show(tester, threads: fixLogin(worktree: '/worktrees/fix'));
     project.onlyInWorktreeError = 'the worktree is locked';
     await deleteFixLogin(tester);
-    await tap(tester, find.text('Confirm'));
+    await tap(tester, find.text('Delete thread'));
     expect(
       state.notice.value?.text,
-      'Could not delete the session: the worktree is locked',
+      'Could not delete the thread: the worktree is locked',
     );
     expect(project.calls.where((call) => call.startsWith('delete')), isEmpty);
   });

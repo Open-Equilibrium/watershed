@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/settings_file.dart';
@@ -86,10 +87,27 @@ void main() {
     );
   });
 
+  testWidgets('a Table takes an icon beside its title and in Tables, and loses '
+      'it on Remove', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    await tap(tester, inSidebar(find.text('Expenses')));
+    await tap(tester, find.byKey(const Key('add page icon')));
+    await tap(tester, find.text('💰').last);
+    expect(kit.fake.tables.single.icon, '💰');
+    expect(inSidebar(find.text('💰')), findsOneWidget);
+    expect(onTablePage(find.text('💰')), findsOneWidget);
+
+    await tap(tester, find.byKey(const Key('page icon')));
+    await tap(tester, find.text('Remove'));
+    expect(kit.fake.tables.single.icon, '');
+    expect(inSidebar(find.text('💰')), findsNothing);
+    expect(onTablePage(find.text('💰')), findsNothing);
+  });
+
   testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Expenses')));
-    await tap(tester, find.byKey(const Key('Table actions')));
+    await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
     expect(find.text('Delete the Table “Expenses”?'), findsOneWidget);
     expect(
@@ -126,5 +144,36 @@ void main() {
     await again.start();
     expect(again.folded.value, {'tables'});
     await again.dispose();
+  });
+  testWidgets('a Table\'s Add icon shows above its title on hover, and beside '
+      'the title once set', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    await tap(tester, inSidebar(find.text('Expenses')));
+    final add = onTablePage(find.byKey(const Key('add page icon')));
+    final title = onTablePage(find.byKey(const Key('table page name')));
+    double shown() => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(of: add, matching: find.byType(AnimatedOpacity)),
+        )
+        .opacity;
+    expect(
+      tester.getBottomLeft(add).dy,
+      lessThanOrEqualTo(tester.getTopLeft(title).dy),
+    );
+    expect(shown(), 0);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(title));
+    addTearDown(mouse.removePointer);
+    await tester.pumpAndSettle();
+    expect(shown(), 1);
+
+    await tap(tester, add);
+    await tap(tester, find.text('💰').last);
+    final icon = onTablePage(find.text('💰'));
+    expect(
+      tester.getRect(icon).right,
+      lessThanOrEqualTo(tester.getRect(title).left),
+    );
+    expect(tester.getRect(icon).top, lessThan(tester.getRect(title).bottom));
   });
 }

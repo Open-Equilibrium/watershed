@@ -14,6 +14,7 @@ use crate::api::moves::{BridgeArrivalKind, BridgeLandingKind, BridgeMovePackage}
 use crate::api::session::RUNTIME;
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeModelChoice, BridgePermissions,
+    BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 
@@ -541,6 +542,39 @@ fn closing_liquid_leaves_the_service_running() {
 }
 
 #[test]
+fn a_host_lists_every_session_of_each_project_with_its_root() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let other = fixture.0.join("other");
+    std::fs::create_dir_all(&other).expect("folder");
+    git(&other, &["init", "-q", "-b", "main"]);
+    git(&other, &["config", "user.name", "Bridge"]);
+    git(&other, &["config", "user.email", "bridge@example.invalid"]);
+    std::fs::write(other.join("README.md"), "other\n").expect("readme");
+    git(&other, &["add", "."]);
+    git(&other, &["commit", "-qm", "start"]);
+    let first = begin(&project_at(&host, &fixture.repo()), "append first");
+    let second = begin(&project_at(&host, &other), "append second");
+    follow_turns(&first, 1);
+    follow_turns(&second, 1);
+
+    let mut listed: Vec<(String, String)> = host
+        .threads()
+        .expect("threads")
+        .into_iter()
+        .map(|listed| (listed.thread.id, listed.root))
+        .collect();
+    listed.sort();
+    let mut expected = vec![
+        (first.id(), fixture.repo().to_string_lossy().into_owned()),
+        (second.id(), other.to_string_lossy().into_owned()),
+    ];
+    expected.sort();
+    assert_eq!(listed, expected);
+    stop(service);
+}
+
+#[test]
 fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
@@ -567,19 +601,19 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
         second.worktree().expect("the worktree").map(PathBuf::from),
         Some(worktree.clone())
     );
-    assert_eq!(project.threads().expect("threads").len(), 2);
+    assert_eq!(listed_in(&host, &fixture.repo()).len(), 2);
     assert!(!project.only_session_in_worktree(first.id()).expect("query"));
     assert_eq!(project.open(second.id()).expect("opened").id(), second.id());
 
     project.archive(first.id(), true).expect("archived");
     project.archive(first.id(), false).expect("restored");
     project.delete(second.id(), false).expect("deleted");
-    until(|| project.threads().expect("threads").len() == 1);
+    until(|| listed_in(&host, &fixture.repo()).len() == 1);
     assert!(project.only_session_in_worktree(first.id()).expect("query"));
     project
         .delete(first.id(), true)
         .expect("deleted with its worktree");
-    until(|| project.threads().expect("threads").is_empty());
+    until(|| listed_in(&host, &fixture.repo()).is_empty());
     until(|| !worktree.exists());
 
     let checkout = project
@@ -926,6 +960,16 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
 fn project_at(host: &AgentHost, folder: &Path) -> AgentProject {
     host.project(folder.to_string_lossy().into_owned())
         .expect("project")
+}
+
+fn listed_in(host: &AgentHost, folder: &Path) -> Vec<BridgeThreadSummary> {
+    let root = folder.to_string_lossy().into_owned();
+    host.threads()
+        .expect("threads")
+        .into_iter()
+        .filter(|listed| listed.root == root)
+        .map(|listed| listed.thread)
+        .collect()
 }
 
 #[cfg(unix)]

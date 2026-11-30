@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -184,7 +185,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
     return switch (detail.action) {
       'resolve' => (
         label: 'Resolve',
-        pending: 'Preparing...',
+        pending: 'Preparing…',
         tooltip:
             'Check the branch out and resolve the conflicts in a new thread',
         destructive: true,
@@ -192,21 +193,21 @@ class _PullRequestRowState extends State<_PullRequestRow> {
       ),
       'ready' => (
         label: 'Ready',
-        pending: 'Marking...',
+        pending: 'Marking…',
         tooltip: 'Mark this $singular as ready for review',
         destructive: false,
         run: () => unawaited(_act('ready')),
       ),
       'fix' => (
         label: 'Fix',
-        pending: 'Preparing...',
+        pending: 'Preparing…',
         tooltip: 'Fix the failing checks in a new thread',
         destructive: true,
         run: () => unawaited(_checkOut(detail.fixPrompt)),
       ),
       'merge' => (
-        label: 'Merge',
-        pending: 'Merging...',
+        label: 'Merge…',
+        pending: 'Merging…',
         tooltip: 'Merge this $singular (${detail.mergeMethod})',
         destructive: false,
         run: () => unawaited(_confirmMerge(detail)),
@@ -264,7 +265,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
             splashColor: Colors.transparent,
             onTap: () => unawaited(openInBrowser(widget.state, pr.url)),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+              padding: const EdgeInsets.fromLTRB(10, WsMetrics.space2, 10, 0),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 10,
@@ -295,7 +296,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(36, 2, 10, 6),
+          padding: const EdgeInsets.fromLTRB(36, 2, 10, WsMetrics.space2),
           child: Row(
             spacing: 4,
             children: [
@@ -386,50 +387,34 @@ class _ChecksBadge extends StatelessWidget {
         ? '$failed failed'
         : null;
     final (icon, tone) = _rollupIcon(detail.checksState, ws);
-    return Semantics(
-      button: true,
-      label: 'Open checks: ${detail.checksSummary}',
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-        onTap: () => unawaited(_showChecks(context)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 4,
-          children: [
-            Icon(icon, size: 14, color: tone),
-            if (count case final count?)
-              Text(
-                count,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textMuted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+    return MenuButton<void>(
+      width: 360 + 2 * WsMetrics.space1,
+      entries: (_) => [MenuWidget(_ChecksBody(state: state, detail: detail))],
+      trigger: (open) => Semantics(
+        button: true,
+        label: 'Open checks: ${detail.checksSummary}',
+        excludeSemantics: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+          onTap: open,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              Icon(icon, size: 14, color: tone),
+              if (count case final count?)
+                Text(
+                  count,
+                  style: TextStyle(
+                    fontSize: WsMetrics.fsSmall,
+                    color: ws.textMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
-    );
-  }
-
-  Future<void> _showChecks(BuildContext context) async {
-    final badge = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final at = badge.localToGlobal(Offset.zero, ancestor: overlay);
-    await showMenu<void>(
-      context: context,
-      position: RelativeRect.fromRect(
-        at & badge.size,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        PopupMenuItem<void>(
-          enabled: false,
-          child: _ChecksBody(state: state, detail: detail),
-        ),
-      ],
     );
   }
 }
@@ -596,7 +581,7 @@ class _CheckRow extends StatelessWidget {
 
 String _rollupLabel(String checksState) => switch (checksState) {
   'failing' => 'Some checks were not successful',
-  'pending' => "Some checks haven't completed yet",
+  'pending' => 'Some checks haven’t completed yet',
   _ => 'All checks have passed',
 };
 

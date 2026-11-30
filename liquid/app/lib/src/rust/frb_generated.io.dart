@@ -248,6 +248,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAgentMove dco_decode_box_autoadd_bridge_agent_move(dynamic raw);
 
   @protected
+  BridgeAnchor dco_decode_box_autoadd_bridge_anchor(dynamic raw);
+
+  @protected
   BridgeApproval dco_decode_box_autoadd_bridge_approval(dynamic raw);
 
   @protected
@@ -396,6 +399,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAllows dco_decode_bridge_allows(dynamic raw);
 
   @protected
+  BridgeAnchor dco_decode_bridge_anchor(dynamic raw);
+
+  @protected
   BridgeAnswer dco_decode_bridge_answer(dynamic raw);
 
   @protected
@@ -427,6 +433,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAutomationSetup dco_decode_bridge_automation_setup(dynamic raw);
+
+  @protected
+  BridgeBinding dco_decode_bridge_binding(dynamic raw);
 
   @protected
   BridgeBlockKind dco_decode_bridge_block_kind(dynamic raw);
@@ -576,7 +585,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeHostProject dco_decode_bridge_host_project(dynamic raw);
 
   @protected
-  BridgeInkColor dco_decode_bridge_ink_color(dynamic raw);
+  BridgeHostThread dco_decode_bridge_host_thread(dynamic raw);
 
   @protected
   BridgeItem dco_decode_bridge_item(dynamic raw);
@@ -985,6 +994,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeHostProject> dco_decode_list_bridge_host_project(dynamic raw);
 
   @protected
+  List<BridgeHostThread> dco_decode_list_bridge_host_thread(dynamic raw);
+
+  @protected
   List<BridgeLeftOut> dco_decode_list_bridge_left_out(dynamic raw);
 
   @protected
@@ -1094,9 +1106,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeTaskStep> dco_decode_list_bridge_task_step(dynamic raw);
 
   @protected
-  List<BridgeThreadSummary> dco_decode_list_bridge_thread_summary(dynamic raw);
-
-  @protected
   List<BridgeToolCalls> dco_decode_list_bridge_tool_calls(dynamic raw);
 
   @protected
@@ -1152,6 +1161,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAgentMove? dco_decode_opt_box_autoadd_bridge_agent_move(dynamic raw);
+
+  @protected
+  BridgeAnchor? dco_decode_opt_box_autoadd_bridge_anchor(dynamic raw);
 
   @protected
   BridgeApproval? dco_decode_opt_box_autoadd_bridge_approval(dynamic raw);
@@ -1472,6 +1484,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeAnchor sse_decode_box_autoadd_bridge_anchor(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeApproval sse_decode_box_autoadd_bridge_approval(
     SseDeserializer deserializer,
   );
@@ -1680,6 +1697,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAllows sse_decode_bridge_allows(SseDeserializer deserializer);
 
   @protected
+  BridgeAnchor sse_decode_bridge_anchor(SseDeserializer deserializer);
+
+  @protected
   BridgeAnswer sse_decode_bridge_answer(SseDeserializer deserializer);
 
   @protected
@@ -1719,6 +1739,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAutomationSetup sse_decode_bridge_automation_setup(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeBinding sse_decode_bridge_binding(SseDeserializer deserializer);
 
   @protected
   BridgeBlockKind sse_decode_bridge_block_kind(SseDeserializer deserializer);
@@ -1888,7 +1911,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeInkColor sse_decode_bridge_ink_color(SseDeserializer deserializer);
+  BridgeHostThread sse_decode_bridge_host_thread(SseDeserializer deserializer);
 
   @protected
   BridgeItem sse_decode_bridge_item(SseDeserializer deserializer);
@@ -2371,6 +2394,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeHostThread> sse_decode_list_bridge_host_thread(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeLeftOut> sse_decode_list_bridge_left_out(
     SseDeserializer deserializer,
   );
@@ -2518,11 +2546,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeThreadSummary> sse_decode_list_bridge_thread_summary(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeToolCalls> sse_decode_list_bridge_tool_calls(
     SseDeserializer deserializer,
   );
@@ -2584,6 +2607,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAgentMove? sse_decode_opt_box_autoadd_bridge_agent_move(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeAnchor? sse_decode_opt_box_autoadd_bridge_anchor(
     SseDeserializer deserializer,
   );
 
@@ -2996,6 +3024,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_anchor(
+    BridgeAnchor self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_approval(
     BridgeApproval self,
     SseSerializer serializer,
@@ -3275,6 +3309,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_allows(BridgeAllows self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_anchor(BridgeAnchor self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_answer(BridgeAnswer self, SseSerializer serializer);
 
   @protected
@@ -3327,6 +3364,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeAutomationSetup self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_binding(BridgeBinding self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_block_kind(
@@ -3569,8 +3609,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_ink_color(
-    BridgeInkColor self,
+  void sse_encode_bridge_host_thread(
+    BridgeHostThread self,
     SseSerializer serializer,
   );
 
@@ -4226,6 +4266,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_host_thread(
+    List<BridgeHostThread> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_left_out(
     List<BridgeLeftOut> self,
     SseSerializer serializer,
@@ -4436,12 +4482,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_thread_summary(
-    List<BridgeThreadSummary> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_tool_calls(
     List<BridgeToolCalls> self,
     SseSerializer serializer,
@@ -4528,6 +4568,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_agent_move(
     BridgeAgentMove? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_anchor(
+    BridgeAnchor? self,
     SseSerializer serializer,
   );
 

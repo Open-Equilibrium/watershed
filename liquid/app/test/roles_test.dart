@@ -51,7 +51,7 @@ void main() {
     await tap(tester, find.byKey(const Key('remove grant 0')));
     expect(lastRole(kit).grants, isEmpty);
 
-    await tap(tester, find.byTooltip('Role actions'));
+    await tap(tester, find.byKey(const Key('role actions')));
     await tap(tester, find.text('Delete Role'));
     expect(kit.applied(BridgeMutationKind.removeRole), hasLength(1));
   });
@@ -62,7 +62,7 @@ void main() {
     final table = await showBudget(tester, kit);
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
-    await tap(tester, find.byTooltip('Table actions'));
+    await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Protect…'));
     expect(find.text('Protect “Expenses”?'), findsOneWidget);
     expect(find.text('always'), findsOneWidget);
@@ -73,7 +73,7 @@ void main() {
     expect(protect.roles, [canEdit]);
     expect(find.text('Protected'), findsWidgets);
 
-    await tap(tester, find.byTooltip('Table actions'));
+    await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Stop protecting'));
     expect(kit.applied(BridgeMutationKind.unprotectTable), hasLength(1));
     expect(find.text('Protected'), findsNothing);

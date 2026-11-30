@@ -2,37 +2,50 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../menu.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'input_lane.dart';
-import 'sidebar.dart';
+import 'project_picker.dart';
 
 class StartPage extends StatelessWidget {
-  const StartPage({super.key, required this.state, required this.info});
+  const StartPage({super.key, required this.state});
 
   final SessionState state;
-  final SessionInfo info;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      const SizedBox(height: WsMetrics.space8),
-      Expanded(
-        child: Center(
-          child: Text(
-            'What should we build in ${info.project}?',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: state.startRoot,
+    builder: (context, root, _) => Column(
+      children: [
+        const SizedBox(height: WsMetrics.space8),
+        Expanded(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: WsMetrics.space3,
+              children: [
+                Text(
+                  root == null
+                      ? 'What should we build?'
+                      : 'What should we build in ${projectName(root)}?',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+                ),
+                ProjectMenu(state: state),
+              ],
+            ),
           ),
         ),
-      ),
-      const SizedBox(height: inputClearance),
-    ],
+        const SizedBox(height: inputClearance),
+      ],
+    ),
   );
 }
 
@@ -48,12 +61,14 @@ class StartChips extends StatelessWidget {
       state.providers,
       state.permissions,
       state.agents.composing,
+      state.startRoot,
     ]),
     builder: (context, _) => Wrap(
       spacing: WsMetrics.space2,
       runSpacing: WsMetrics.space2,
       children: [
-        if (!state.agents.composing.value) WorkspaceMenu(state: state),
+        if (!state.agents.composing.value && state.startRoot.value != null)
+          WorkspaceMenu(state: state),
         ModelMenu(
           providers: state.providers.value,
           choice: state.model.value,
@@ -64,6 +79,27 @@ class StartChips extends StatelessWidget {
           onChanged: (next) => unawaited(state.setPermissions(next)),
         ),
       ],
+    ),
+  );
+}
+
+class ProjectMenu extends StatelessWidget {
+  const ProjectMenu({super.key, required this.state});
+
+  final SessionState state;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: state.startRoot,
+    builder: (context, root, _) => InkWell(
+      key: const Key('start project'),
+      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      onTap: () => unawaited(pickProject(context, state)),
+      child: _Chip(
+        icon: root == null ? LucideIcons.folderOpen : LucideIcons.folder,
+        label: root == null ? 'Choose project…' : projectName(root),
+        menu: true,
+      ),
     ),
   );
 }
@@ -90,12 +126,12 @@ class WorkspaceMenu extends StatelessWidget {
         spacing: WsMetrics.space2,
         runSpacing: WsMetrics.space2,
         children: [
-          PopupMenuButton<bool>(
+          MenuButton<bool>(
             tooltip: 'Workspace',
             onSelected: (next) => state.newWorktree.value = next,
-            itemBuilder: (context) => [
-              PopupMenuItem(value: false, child: Text(current)),
-              const PopupMenuItem(value: true, child: Text('New worktree')),
+            entries: (choose) => [
+              MenuRow(label: current, onTap: () => choose(false)),
+              MenuRow(label: 'New worktree', onTap: () => choose(true)),
             ],
             child: _Chip(
               icon: worktree ? LucideIcons.gitBranch : LucideIcons.folder,
@@ -103,31 +139,28 @@ class WorkspaceMenu extends StatelessWidget {
               menu: true,
             ),
           ),
-          if (worktree)
-            Builder(
-              builder: (context) => InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: () => _pickBase(context),
-                child: _Chip(
-                  icon: LucideIcons.gitBranch,
-                  label: base == null ? 'Select ref' : 'From $base',
-                  menu: true,
-                ),
-              ),
-            ),
+          if (worktree) _BasePicker(state: state, base: base),
         ],
       );
     },
   );
+}
 
-  Future<void> _pickBase(BuildContext context) async {
-    final box = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final position = RelativeRect.fromRect(
-      box.localToGlobal(Offset.zero) & box.size,
-      Offset.zero & overlay.size,
-    );
+class _BasePicker extends StatefulWidget {
+  const _BasePicker({required this.state, required this.base});
+
+  final SessionState state;
+  final String? base;
+
+  @override
+  State<_BasePicker> createState() => _BasePickerState();
+}
+
+class _BasePickerState extends State<_BasePicker> {
+  BridgeRefs? _refs;
+
+  Future<void> _load(VoidCallback? open) async {
+    final state = widget.state;
     final BridgeRefs refs;
     try {
       refs = await state.git.value.backend.refs('', limit: 200);
@@ -135,17 +168,28 @@ class WorkspaceMenu extends StatelessWidget {
       state.notify(NoticeLevel.error, 'Could not read the branches: $error');
       return;
     }
-    if (!context.mounted) return;
-    final chosen = await showMenu<String>(
-      context: context,
-      position: position,
-      items: [
-        for (final ref in refs.refs)
-          PopupMenuItem(value: ref.name, child: Text(ref.shown)),
-      ],
-    );
-    if (chosen != null) state.base.value = chosen;
+    if (!mounted) return;
+    setState(() => _refs = refs);
+    open?.call();
   }
+
+  @override
+  Widget build(BuildContext context) => MenuButton<String>(
+    onSelected: (name) => widget.state.base.value = name,
+    entries: (choose) => [
+      for (final ref in _refs?.refs ?? const [])
+        MenuRow(label: ref.shown, onTap: () => choose(ref.name)),
+    ],
+    trigger: (open) => InkWell(
+      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      onTap: () => unawaited(_load(open)),
+      child: _Chip(
+        icon: LucideIcons.gitBranch,
+        label: widget.base == null ? 'Select ref' : 'From ${widget.base}',
+        menu: true,
+      ),
+    ),
+  );
 }
 
 class ModelMenu extends StatelessWidget {
@@ -162,7 +206,6 @@ class ModelMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final current = choice;
     final model = current == null ? null : modelOf(providers, current);
     return Row(
@@ -170,33 +213,26 @@ class ModelMenu extends StatelessWidget {
       spacing: WsMetrics.space2,
       children: [
         Flexible(
-          child: PopupMenuButton<BridgeModelChoice>(
+          child: MenuButton<BridgeModelChoice>(
             tooltip: 'Model',
             onSelected: onChanged,
-            itemBuilder: (context) => [
+            entries: (choose) => [
               for (final provider in providers)
                 if (provider.models.isNotEmpty) ...[
-                  PopupMenuItem(
-                    enabled: false,
-                    height: 28,
-                    child: Text(
-                      provider.name,
-                      style: TextStyle(
-                        color: ws.textFaint,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
-                    ),
-                  ),
+                  MenuHeading(provider.name),
                   for (final entry in provider.models)
-                    PopupMenuItem(
-                      value: BridgeModelChoice(
-                        instance: provider.instance,
-                        model: entry.id,
-                        optionIds: const [],
-                        values: const [],
-                      ),
-                      enabled: provider.available,
-                      child: Text(entry.name),
+                    MenuRow(
+                      label: entry.name,
+                      onTap: provider.available
+                          ? () => choose(
+                              BridgeModelChoice(
+                                instance: provider.instance,
+                                model: entry.id,
+                                optionIds: const [],
+                                values: const [],
+                              ),
+                            )
+                          : null,
                     ),
                 ],
             ],
@@ -231,12 +267,12 @@ class _EffortMenu extends StatelessWidget {
     final at = choice.optionIds.indexOf(option.id);
     final value = at < 0 ? option.default_ : choice.values[at];
     final picked = option.choices.indexOf(value ?? '');
-    return PopupMenuButton<String>(
+    return MenuButton<String>(
       tooltip: option.label,
       onSelected: (id) => onChanged(_withValue(choice, option.id, id)),
-      itemBuilder: (context) => [
+      entries: (choose) => [
         for (final (index, id) in option.choices.indexed)
-          PopupMenuItem(value: id, child: Text(option.labels[index])),
+          MenuRow(label: option.labels[index], onTap: () => choose(id)),
       ],
       child: _Chip(
         icon: LucideIcons.slidersHorizontal,
@@ -312,28 +348,16 @@ class PermissionsMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
-    return PopupMenuButton<BridgePermissions>(
+    return MenuButton<BridgePermissions>(
       tooltip: 'Permissions',
       onSelected: onChanged,
-      itemBuilder: (context) => [
+      width: 280,
+      entries: (choose) => [
         for (final mode in BridgePermissions.values)
-          PopupMenuItem(
-            value: mode,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(permissionsText(mode).$1),
-                Text(
-                  permissionsText(mode).$2,
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
-                ),
-              ],
-            ),
+          MenuRow(
+            label: permissionsText(mode).$1,
+            detail: permissionsText(mode).$2,
+            onTap: () => choose(mode),
           ),
       ],
       child: _Chip(

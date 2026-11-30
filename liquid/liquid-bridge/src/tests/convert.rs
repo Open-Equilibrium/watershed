@@ -748,20 +748,31 @@ fn providers_and_model_choices_cross_with_their_options_both_ways() {
     assert!(convert::to_model_choice(unpaired(&["effort"], &["high", "fast"])).is_err());
 }
 
+fn thread_of(id: &str, title: &str) -> ThreadSummary {
+    ThreadSummary {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        updated_ms: None,
+        branch: None,
+        worktree: None,
+        running: false,
+        archived: false,
+        harness: None,
+        harness_known: true,
+        moving: None,
+        visited_ms: None,
+    }
+}
+
 #[test]
 fn a_thread_summary_crosses_with_its_title_and_worktree() {
     let summary = convert::thread_summary(ThreadSummary {
-        id: "t1".to_owned(),
-        title: "Fix\u{200b} bug".to_owned(),
         updated_ms: Some(5),
         branch: Some("main".to_owned()),
         worktree: Some(PathBuf::from("/wt")),
         running: true,
-        archived: false,
         harness: Some(Harness::ClaudeCode),
-        harness_known: true,
-        moving: None,
-        visited_ms: None,
+        ..thread_of("t1", "Fix\u{200b} bug")
     });
     assert_eq!(
         summary,
@@ -779,34 +790,13 @@ fn a_thread_summary_crosses_with_its_title_and_worktree() {
             visited_ms: None,
         }
     );
-    let other = convert::thread_summary(ThreadSummary {
-        id: "t2".to_owned(),
-        title: "Other".to_owned(),
-        updated_ms: None,
-        branch: None,
-        worktree: None,
-        running: false,
-        archived: false,
-        harness: None,
-        harness_known: true,
-        moving: None,
-        visited_ms: None,
-    });
+    let other = convert::thread_summary(thread_of("t2", "Other"));
     assert!(!other.movable, "a thread of another harness cannot move");
     assert!(other.harness_known, "its service reported the harness");
 
     let older = convert::thread_summary(ThreadSummary {
-        id: "t3".to_owned(),
-        title: "Older".to_owned(),
-        updated_ms: None,
-        branch: None,
-        worktree: None,
-        running: false,
-        archived: false,
-        harness: None,
         harness_known: false,
-        moving: None,
-        visited_ms: None,
+        ..thread_of("t3", "Older")
     });
     assert!(!older.movable);
     assert!(!older.harness_known, "an older service reported no harness");

@@ -9,6 +9,7 @@ import '../rust/api/drawing.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'board.dart';
+import 'board_binding.dart';
 import 'board_claim.dart';
 import 'board_controller.dart';
 import 'board_painter.dart';
@@ -50,7 +51,6 @@ class BoardSurfaceState extends State<BoardSurface> {
   var _drag = _Drag.none;
   int? _pointer;
   var _rightDown = false;
-  var _spaceDown = false;
   Offset _start = Offset.zero;
   Offset _last = Offset.zero;
 
@@ -59,6 +59,7 @@ class BoardSurfaceState extends State<BoardSurface> {
   Timer? _hold;
 
   Map<String, BridgeElement> _before = const {};
+  Map<String, BridgeElement> _snapshot = const {};
   (List<Offset>, double)? _boxBefore;
   int _corner = 0;
 
@@ -76,7 +77,9 @@ class BoardSurfaceState extends State<BoardSurface> {
     super.initState();
     tools.addListener(_toolsChanged);
     _typing.addListener(() {
-      if (!_typing.hasFocus) _endText();
+      if (_typing.hasFocus) return;
+      _endText();
+      if (mounted && widget.focused) widget.onFocus();
     });
   }
 
@@ -100,6 +103,9 @@ class BoardSurfaceState extends State<BoardSurface> {
       _held = false;
       board.release();
     }
+    final pending = _text;
+    _text = null;
+    if (pending != null) _commitText(pending);
     _typed.dispose();
     _typing.dispose();
     super.dispose();
@@ -123,13 +129,17 @@ class BoardSurfaceState extends State<BoardSurface> {
       return;
     }
     _pointer = event.pointer;
-    if (_spaceDown) {
+    if (HardwareKeyboard.instance.logicalKeysPressed.contains(
+      LogicalKeyboardKey.space,
+    )) {
       _drag = _Drag.pan;
       return;
     }
     final at = board.toBoard(event.localPosition);
-    final drawing =
-        tools.tool != BoardTool.lasso && tools.tool != BoardTool.eraser;
+    final drawing = switch (tools.tool) {
+      BoardTool.lasso || BoardTool.eraser || BoardTool.hand => false,
+      _ => true,
+    };
     if (board.paged && drawing && board.pageAt(at) == null) {
       _pointer = null;
       return;
@@ -149,6 +159,8 @@ class BoardSurfaceState extends State<BoardSurface> {
       case BoardTool.text:
         _pointer = null;
         _startText(at);
+      case BoardTool.hand:
+        _drag = _Drag.pan;
     }
     if (_drag != _Drag.none && _drag != _Drag.pan) {
       _held = true;
@@ -308,6 +320,9 @@ class BoardSurfaceState extends State<BoardSurface> {
           frame: Rect.fromLTWH(at.dx, at.dy - 12, textWidth, 30),
           color: tools.colorOf(BoardTool.text),
           width: tools.widthOf(BoardTool.text),
+          binding: BridgeBinding(
+            centredIn: centreShapeAt(board.elements, at)?.id,
+          ),
         );
     setState(() {
       _text = element;
@@ -322,6 +337,10 @@ class BoardSurfaceState extends State<BoardSurface> {
     final element = _text;
     if (element == null) return;
     setState(() => _text = null);
+    _commitText(element);
+  }
+
+  void _commitText(BridgeElement element) {
     final text = _typed.text.trimRight();
     final height = BoardPainter.textHeight(
       text,
@@ -329,7 +348,14 @@ class BoardSurfaceState extends State<BoardSurface> {
       element.width,
       board.handDrawn,
     );
-    final frame = Rect.fromLTWH(element.x, element.y, element.w, height);
+    final box = centreShapeOf(board.elements, element.binding.centredIn);
+    final frame = box == null
+        ? Rect.fromLTWH(element.x, element.y, element.w, height)
+        : Rect.fromCenter(
+            center: frameOf(box).center,
+            width: element.w,
+            height: height,
+          );
     if (element.id == null) {
       if (text.isEmpty) return;
       unawaited(board.edit(add: [_withText(element, frame, text)]));
@@ -368,8 +394,8 @@ class BoardSurfaceState extends State<BoardSurface> {
       }
       return KeyEventResult.ignored;
     }
+    if (editingText()) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.space) {
-      _spaceDown = event is! KeyUpEvent;
       return KeyEventResult.handled;
     }
     if (event is KeyUpEvent) return KeyEventResult.ignored;
@@ -397,23 +423,25 @@ class BoardSurfaceState extends State<BoardSurface> {
         board.fit(_size);
       case _ when meta || keys.isControlPressed || keys.isAltPressed:
         return KeyEventResult.ignored;
-      case LogicalKeyboardKey.keyL:
+      case LogicalKeyboardKey.keyV:
         tools.tool = BoardTool.lasso;
       case LogicalKeyboardKey.keyP:
         tools.tool = BoardTool.pen;
-      case LogicalKeyboardKey.keyH:
+      case LogicalKeyboardKey.keyM:
         tools.tool = BoardTool.highlighter;
       case LogicalKeyboardKey.keyE:
         tools.tool = BoardTool.eraser;
+      case LogicalKeyboardKey.keyS:
+        tools.tool = BoardTool.shape;
       case LogicalKeyboardKey.keyT:
         tools.tool = BoardTool.text;
-      case LogicalKeyboardKey.keyS:
-        _shape(ShapeKind.snap);
+      case LogicalKeyboardKey.keyH:
+        tools.tool = BoardTool.hand;
       case LogicalKeyboardKey.keyR:
         _shape(ShapeKind.rectangle);
       case LogicalKeyboardKey.keyO:
         _shape(ShapeKind.ellipse);
-      case LogicalKeyboardKey.keyI:
+      case LogicalKeyboardKey.keyL:
         _shape(ShapeKind.line);
       case LogicalKeyboardKey.keyA:
         _shape(ShapeKind.arrow);
@@ -460,9 +488,11 @@ class BoardSurfaceState extends State<BoardSurface> {
                   onPointerCancel: _up,
                   onPointerSignal: _signal,
                   child: MouseRegion(
-                    cursor: widget.focused && tools.tool != BoardTool.lasso
-                        ? SystemMouseCursors.precise
-                        : MouseCursor.defer,
+                    cursor: !widget.focused || tools.tool == BoardTool.lasso
+                        ? MouseCursor.defer
+                        : tools.tool == BoardTool.hand
+                        ? SystemMouseCursors.grab
+                        : SystemMouseCursors.precise,
                     child: CustomPaint(
                       key: const Key('whiteboard canvas'),
                       size: Size.infinite,
@@ -532,3 +562,8 @@ class BoardSurfaceState extends State<BoardSurface> {
     );
   }
 }
+
+bool editingText() =>
+    FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>() !=
+    null;

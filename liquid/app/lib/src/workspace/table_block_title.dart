@@ -58,6 +58,27 @@ extension _TableBlockTitle on _TableBlockState {
     );
   }
 
+  List<MenuEntry> _viewRows() => [
+    MenuRow(icon: LucideIcons.copy, label: 'Duplicate', onTap: _duplicate),
+    MenuRow(
+      icon: LucideIcons.clipboardCopy,
+      label: 'Copy',
+      onTap: () => unawaited(_copy()),
+    ),
+    MenuRow(
+      icon: LucideIcons.arrowLeftRight,
+      label: 'Change Table…',
+      onTap: () => unawaited(_changeSource()),
+    ),
+    const MenuDivider(),
+    MenuRow(
+      icon: LucideIcons.trash,
+      label: 'Delete View…',
+      danger: true,
+      onTap: () => unawaited(_deleteView()),
+    ),
+  ];
+
   void _duplicate() {
     final name = _database?.name ?? widget.view.title;
     unawaited(
@@ -69,6 +90,21 @@ extension _TableBlockTitle on _TableBlockState {
           block: _block,
           text: '${name.isEmpty ? untitled : name} (copy)',
           tabs: widget.view.tabs,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _changeSource() async {
+    final table = await pickSourceTable(context, _state, _block);
+    if (table == null || !mounted || table.id == _block) return;
+    unawaited(
+      _write(
+        mutation(
+          BridgeMutationKind.setViewTable,
+          page: _page,
+          view: widget.view.id,
+          block: table.id,
         ),
       ),
     );
@@ -151,11 +187,10 @@ extension _TableBlockTitle on _TableBlockState {
                   onPressed: () => unawaited(_pasteAsView(pasted.copied)),
                   child: const Text('Paste as View'),
                 ),
-                IconButton(
-                  tooltip: 'Keep the copy',
-                  iconSize: 14,
+                LiquidIconButton(
+                  icon: LucideIcons.x,
+                  tooltip: 'Close',
                   onPressed: () => widget.views.pastedCopy.value = null,
-                  icon: Icon(LucideIcons.x, color: ws.textFaint),
                 ),
               ],
             ),
@@ -174,7 +209,16 @@ extension _TableBlockTitle on _TableBlockState {
         height: 32,
         child: Row(
           children: [
-            Icon(LucideIcons.table, size: 16, color: ws.textFaint),
+            ValueListenableBuilder(
+              valueListenable: _state.tables,
+              builder: (context, tables, _) => PageIcon(
+                tables.where((table) => table.id == _block).firstOrNull?.icon ??
+                    '',
+                fallback: LucideIcons.table,
+                size: 16,
+                color: ws.textFaint,
+              ),
+            ),
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: BlockTitleField(
@@ -213,12 +257,21 @@ extension _TableBlockTitle on _TableBlockState {
               ),
             ],
             MoreMenu(
-              label: 'View actions',
+              key: const Key('view actions'),
               visible: _hovered || touchFirst,
+              plain: [
+                if (BlockMenuScope.maybeOf(context) case final scope?)
+                  (LucideIcons.layoutGrid, 'Arrange', scope.arrange),
+              ],
               items: [
                 (LucideIcons.copy, 'Duplicate', _duplicate),
                 (LucideIcons.clipboardCopy, 'Copy', () => unawaited(_copy())),
-                (LucideIcons.trash, 'Delete View', _deleteView),
+                (
+                  LucideIcons.arrowLeftRight,
+                  'Change Table…',
+                  () => unawaited(_changeSource()),
+                ),
+                (LucideIcons.trash, 'Delete View…', _deleteView),
               ],
             ),
           ],

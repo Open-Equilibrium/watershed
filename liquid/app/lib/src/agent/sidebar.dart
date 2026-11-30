@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/session.dart';
+import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -19,15 +20,6 @@ import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
 import 'session_menus.dart';
-
-@immutable
-class SessionInfo {
-  const SessionInfo({required this.project, this.path});
-
-  final String project;
-
-  final String? path;
-}
 
 class SessionTitle extends StatelessWidget {
   const SessionTitle({super.key, required this.state, this.style});
@@ -53,7 +45,6 @@ class Sidebar extends StatelessWidget {
   const Sidebar({
     super.key,
     this.state,
-    this.info,
     this.workspace,
     this.workspaceProblem,
     this.workspaces,
@@ -68,7 +59,6 @@ class Sidebar extends StatelessWidget {
   });
 
   final SessionState? state;
-  final SessionInfo? info;
 
   final WorkspaceState? workspace;
   final String? workspaceProblem;
@@ -228,20 +218,20 @@ class Sidebar extends StatelessWidget {
                           onShow: onShowSession,
                           onMove: onMove,
                         ),
-                      const SidebarHeading('Threads'),
-                      if ((state, info) case (final state?, final info?)) ...[
-                        _ProjectRow(
-                          state: state,
-                          info: info,
-                          onNewSession: onNewSession,
-                        ),
-                        _Sessions(
+                      SidebarHeading(
+                        'Threads',
+                        trailing: switch (onNewSession) {
+                          final onNew? => _NewThreadButton(onTap: onNew),
+                          null => null,
+                        },
+                      ),
+                      if (state case final state?)
+                        _ThreadGroups(
                           state: state,
                           workspace: workspace,
                           onShow: onShowSession,
                           onMove: onMove,
                         ),
-                      ],
                     ],
                   ),
                 ),
@@ -353,59 +343,22 @@ class _FootRow extends StatelessWidget {
   }
 }
 
-class _ProjectRow extends StatelessWidget {
-  const _ProjectRow({
-    required this.state,
-    required this.info,
-    required this.onNewSession,
-  });
+class _NewThreadButton extends StatelessWidget {
+  const _NewThreadButton({required this.onTap});
 
-  final SessionState state;
-  final SessionInfo info;
-  final VoidCallback? onNewSession;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return RowMenu(
-      actions: [
-        if (info.path case final path?)
-          RowAction(
-            'Copy path',
-            () => unawaited(Clipboard.setData(ClipboardData(text: path))),
-          ),
-        RowAction(
-          'New thread',
-          onNewSession ?? () => unawaited(state.newSession()),
-          shortcut: Keymap.of(context).label(Command.newSession),
-        ),
-      ],
-      builder: (context, menu, _) => Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: WsMetrics.space3,
-          vertical: WsMetrics.space2,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                info.project,
-                style: TextStyle(
-                  color: ws.textMuted,
-                  fontWeight: WsMetrics.fwMedium,
-                ),
-              ),
-            ),
-            menu,
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LiquidIconButton(
+    key: const Key('new-thread'),
+    icon: LucideIcons.plus,
+    tooltip: 'New thread',
+    onPressed: onTap,
+  );
 }
 
-class _Sessions extends StatelessWidget {
-  const _Sessions({
+class _ThreadGroups extends StatelessWidget {
+  const _ThreadGroups({
     required this.state,
     required this.workspace,
     required this.onShow,
@@ -420,6 +373,7 @@ class _Sessions extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
+      state.projects.roots,
       state.recent,
       state.sessionTitle,
       state.status,
@@ -431,32 +385,188 @@ class _Sessions extends StatelessWidget {
       final open = workspace?.open.value == null;
       final current = state.session?.id;
       final agentThreads = state.agents.threads;
+      final listed = [
+        for (final listed in state.recent.value)
+          if (!agentThreads.contains(listed.thread.id)) listed,
+      ];
+      if (state.projects.roots.value.isEmpty && listed.isEmpty) {
+        return _NoThreads(state: state);
+      }
+      final roots = <({String? address, String root})>{
+        for (final root in state.projects.roots.value)
+          (address: null, root: root),
+        for (final thread in listed)
+          if (!state.isNoProject(thread))
+            (address: thread.address, root: thread.root),
+      };
+      Widget session(HostThread listed) => _SessionRow(
+        state: state,
+        listed: listed,
+        selected:
+            open &&
+            listed.thread.id == current &&
+            listed.address == state.sessionAddress,
+        status:
+            listed.thread.id == current &&
+                listed.address == state.sessionAddress
+            ? state.status.value
+            : listed.thread.running
+            ? RunStatus.running
+            : RunStatus.idle,
+        onShow: onShow,
+        onMove: onMove,
+      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final listed in state.recent.value)
-            if (!agentThreads.contains(listed.thread.id))
-              _SessionRow(
-                state: state,
-                listed: listed,
-                selected:
-                    open &&
-                    listed.thread.id == current &&
-                    listed.address == state.sessionAddress,
-                status:
-                    listed.thread.id == current &&
-                        listed.address == state.sessionAddress
-                    ? state.status.value
-                    : listed.thread.running
-                    ? RunStatus.running
-                    : RunStatus.idle,
-                onShow: onShow,
-                onMove: onMove,
-              ),
+          for (final project in roots) ...[
+            _ProjectRow(
+              state: state,
+              address: project.address,
+              root: project.root,
+              onShow: onShow,
+            ),
+            for (final thread in listed)
+              if (thread.address == project.address &&
+                  thread.root == project.root &&
+                  !state.isNoProject(thread))
+                session(thread),
+          ],
+          if (listed.any(state.isNoProject)) ...[
+            _ProjectRow(
+              state: state,
+              address: null,
+              root: null,
+              onShow: onShow,
+            ),
+            for (final thread in listed)
+              if (state.isNoProject(thread)) session(thread),
+          ],
         ],
       );
     },
   );
+}
+
+class _NoThreads extends StatelessWidget {
+  const _NoThreads({required this.state});
+
+  final SessionState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: WsMetrics.space3,
+            vertical: WsMetrics.space2,
+          ),
+          child: Text(
+            'Add a project folder to start threads in it.',
+            style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
+          ),
+        ),
+        InkWell(
+          key: const Key('add-project'),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          onTap: () => unawaited(_addProject(state)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: WsMetrics.space3,
+              vertical: WsMetrics.space2,
+            ),
+            child: Row(
+              children: [
+                Icon(LucideIcons.plus, size: 14, color: ws.textMuted),
+                const SizedBox(width: WsMetrics.space3),
+                Text('Add project…', style: TextStyle(color: ws.textMuted)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+Future<void> _addProject(SessionState state) async {
+  final root = await SourcePlatform.pickFolder();
+  if (root != null) await state.addProject(root);
+}
+
+class _ProjectRow extends StatelessWidget {
+  const _ProjectRow({
+    required this.state,
+    required this.address,
+    required this.root,
+    required this.onShow,
+  });
+
+  final SessionState state;
+  final String? address;
+  final String? root;
+  final VoidCallback? onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final root = this.root;
+    final address = this.address;
+    return RowMenu(
+      key: Key(['sidebar project', ?address, root ?? 'no project'].join(' ')),
+      actions: [
+        if (root != null)
+          RowAction(
+            'Copy path',
+            () => unawaited(Clipboard.setData(ClipboardData(text: root))),
+          ),
+        RowAction('New thread', () {
+          state.chooseStartRoot(root, address: address);
+          unawaited(state.newSession());
+          onShow?.call();
+        }),
+        if (address == null &&
+            root != null &&
+            state.projects.canRemove(root)) ...[
+          null,
+          RowAction(
+            'Remove project',
+            () => unawaited(state.removeProject(root)),
+          ),
+        ],
+      ],
+      builder: (context, menu, _) => Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: WsMetrics.space3,
+          vertical: WsMetrics.space2,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                root == null ? 'No project' : projectName(root),
+                style: TextStyle(
+                  color: ws.textMuted,
+                  fontWeight: WsMetrics.fwMedium,
+                ),
+              ),
+            ),
+            if (address case final host?) ...[
+              MachineIcon(
+                state.machineOf(host) ?? 'server',
+                name: state.hostNameOf(host),
+              ),
+              const SizedBox(width: WsMetrics.space2),
+            ],
+            menu,
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _SessionRow extends StatelessWidget {
@@ -503,7 +613,7 @@ class _SessionRow extends StatelessWidget {
           () => onMove?.call(listed),
           enabled: listed.thread.movable,
           disabledReason: listed.thread.harnessKnown
-              ? 'Only Claude Code and Codex sessions can move.'
+              ? 'Only Claude Code and Codex threads can move.'
               : 'This host needs a newer Meta-Harness',
         ),
         RowAction(
@@ -512,6 +622,7 @@ class _SessionRow extends StatelessWidget {
             state.archive(
               thread.id,
               address: listed.address,
+              root: listed.root,
               archived: !thread.archived,
             ),
           ),
@@ -519,7 +630,7 @@ class _SessionRow extends StatelessWidget {
         ),
         null,
         RowAction(
-          'Delete',
+          'Delete…',
           () => unawaited(confirmDeleteSession(context, state, listed)),
           danger: true,
         ),
@@ -533,7 +644,13 @@ class _SessionRow extends StatelessWidget {
             onTap: () {
               if (state.session?.id != thread.id ||
                   state.sessionAddress != listed.address) {
-                unawaited(state.open(thread.id, address: listed.address));
+                unawaited(
+                  state.open(
+                    thread.id,
+                    address: listed.address,
+                    root: listed.root,
+                  ),
+                );
               }
               onShow?.call();
             },

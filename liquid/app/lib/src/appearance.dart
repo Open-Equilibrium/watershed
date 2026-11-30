@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'agent/session_card_rows.dart';
 import 'agent/session_card_settings.dart';
 import 'controls.dart';
+import 'menu.dart';
 import 'settings_file.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
@@ -220,22 +221,12 @@ class _ThreadDetailsMenu extends StatefulWidget {
 }
 
 class _ThreadDetailsMenuState extends State<_ThreadDetailsMenu> {
-  final _menu = MenuController();
   final _button = FocusNode(debugLabel: 'thread details');
-  final _first = FocusNode(debugLabel: 'thread details menu');
 
   @override
   void dispose() {
     _button.dispose();
-    _first.dispose();
     super.dispose();
-  }
-
-  void _open() {
-    _menu.open();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_menu.isOpen) _first.requestFocus();
-    });
   }
 
   @override
@@ -244,23 +235,14 @@ class _ThreadDetailsMenuState extends State<_ThreadDetailsMenu> {
     builder: (context, _) {
       final shown = CardItem.values.where(widget.settings.value.shows).length;
       final count = '$shown of ${CardItem.values.length} on';
-      return MenuAnchor(
-        controller: _menu,
-        style: MenuStyle(
-          backgroundColor: WidgetStatePropertyAll(
-            Theme.of(context).colorScheme.surface,
-          ),
-        ),
-        menuChildren: threadDetailsMenuItems(
-          context,
-          widget.settings,
-          first: _first,
-        ),
-        builder: (context, controller, _) => SecondaryButton(
+      return MenuButton<bool>(
+        listenable: widget.settings,
+        entries: (choose) => threadDetailsEntries(widget.settings, choose),
+        trigger: (open) => SecondaryButton(
           label: count,
           semanticsLabel: 'Thread details: $count',
           focusNode: _button,
-          onPressed: _open,
+          onPressed: open,
         ),
       );
     },

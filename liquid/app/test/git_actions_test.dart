@@ -138,7 +138,8 @@ Future<SessionState> pumpIn(
   FakeGit git,
   Widget Function(SessionState state) body,
 ) async {
-  final state = SessionState(FakeProject(git: git));
+  final state = SessionState(FakeAgentHost(git: git))
+    ..chooseStartRoot(acmeRoot);
   addTearDown(state.dispose);
   await pumpApp(tester, Scaffold(body: body(state)));
   return state;
@@ -214,7 +215,7 @@ void main() {
       final state = await pumpGit(tester, git);
       await tap(tester, find.text('Push'));
       expect(find.text('Push to default ref?'), findsOneWidget);
-      expect(find.textContaining('on "main"'), findsOneWidget);
+      expect(find.textContaining('on “main”'), findsOneWidget);
       expect(
         onPressed(
           tester,
@@ -405,23 +406,23 @@ void main() {
   ) async {
     final git = _prGit(detailOf(action: 'merge'));
     final state = await pumpGit(tester, git);
-    await tap(tester, find.text('Merge'));
+    await tap(tester, find.text('Merge…'));
     expect(find.text('Merge pull request?'), findsOneWidget);
     expect(find.text('This merges #7 using squash.'), findsOneWidget);
     await tap(tester, find.text('Cancel'));
     expect(git.calls, isEmpty);
-    await tap(tester, find.text('Merge'));
+    await tap(tester, find.text('Merge…'));
     await tap(tester, find.widgetWithText(PrimaryButton, 'Merge'));
     expect(git.calls, ['pr 7 merge merge=squash']);
 
     git.failures['runPullRequestAction'] = Exception('host refused');
-    await tap(tester, find.text('Merge'));
+    await tap(tester, find.text('Merge…'));
     await tap(tester, find.widgetWithText(PrimaryButton, 'Merge'));
     expect(
       state.notice.value?.text,
       'Could not merge this pull request. Exception: host refused',
     );
-    expect(find.text('Merge'), findsOneWidget);
+    expect(find.text('Merge…'), findsOneWidget);
   });
 
   testWidgets('a merge confirmed for one pull request never merges the next', (
@@ -429,7 +430,7 @@ void main() {
   ) async {
     final git = _prGit(detailOf(action: 'merge'));
     await pumpGit(tester, git);
-    await tap(tester, find.text('Merge'));
+    await tap(tester, find.text('Merge…'));
     git.detail = null;
     git.change(gitStatusOf(pullRequest: prOf(number: 8)));
     await tester.pumpAndSettle();

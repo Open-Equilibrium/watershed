@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,6 +85,45 @@ void main() {
     await openPanel(tester);
     return gate;
   }
+
+  testWidgets(
+    'a Table’s ··· hides once its menu closes with the pointer away',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      final viewActions = find.byKey(const Key('view actions'));
+      final more = find.descendant(
+        of: viewActions,
+        matching: find.byTooltip('More actions'),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(kit.inTable(find.text('Expenses'))));
+      await tester.pumpAndSettle();
+      await mouse.moveTo(tester.getCenter(more));
+      await tester.pumpAndSettle();
+      await mouse.down(tester.getCenter(more));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      await mouse.moveTo(const Offset(1300, 850));
+      await tester.pumpAndSettle();
+      expect(find.text('Duplicate'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Duplicate'), findsNothing);
+      expect(
+        tester
+            .widget<Opacity>(
+              find
+                  .descendant(of: viewActions, matching: find.byType(Opacity))
+                  .first,
+            )
+            .opacity,
+        0,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 
   testWidgets('a Table shows its name, fields and rows', (tester) async {
     await kit.show(tester, [const TextPart('October'), TablePart(expenses)]);
@@ -365,6 +405,31 @@ void main() {
       expect(sideways.offset, sideways.position.maxScrollExtent);
     },
   );
+
+  testWidgets('End picks the last field kind and Home the first', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await openPanel(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(
+      kit.applied(BridgeMutationKind.addField).single.fieldKind,
+      BridgeFieldKind.button,
+    );
+    await openPanel(tester);
+    for (var press = 0; press < 3; press++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(
+      kit.applied(BridgeMutationKind.addField).last.fieldKind,
+      BridgeFieldKind.text,
+    );
+  });
 
   testWidgets('a nameless field takes its kind and is added', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);

@@ -124,7 +124,7 @@ void main() {
     expect(view().tabs.last.id, first);
   });
 
-  testWidgets('Group sets the tab’s group from Select and Checkbox fields', (
+  testWidgets('Group sets the tab’s group from Select and checkbox fields', (
     tester,
   ) async {
     await kit.show(tester, [TablePart(expenses)]);

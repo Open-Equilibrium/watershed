@@ -3,11 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../controls.dart';
+import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
 import 'formula_text.dart';
 
 const formulaHint = 'A value, or = and a formula';
@@ -136,14 +135,9 @@ class _FormulaFieldState extends State<FormulaField> {
     }
     final key = event.logicalKey;
     final count = _suggestions.length;
-    if (count > 0 && key == LogicalKeyboardKey.arrowDown) {
-      setState(() => _chosen = (_chosen + 1) % count);
-    } else if (count > 0 && key == LogicalKeyboardKey.arrowUp) {
-      setState(() => _chosen = (_chosen - 1 + count) % count);
-    } else if (count > 0 &&
-        (key == LogicalKeyboardKey.tab || key == LogicalKeyboardKey.enter)) {
+    if (count > 0 && key == LogicalKeyboardKey.tab) {
       _take(_suggestions[_chosen]);
-    } else if (key == LogicalKeyboardKey.enter) {
+    } else if (key == LogicalKeyboardKey.enter && count == 0) {
       unawaited(_commit());
     } else if (key == LogicalKeyboardKey.escape && count > 0) {
       setState(() => _suggestions = const []);
@@ -151,7 +145,7 @@ class _FormulaFieldState extends State<FormulaField> {
     } else if (key == LogicalKeyboardKey.escape) {
       _finish();
     } else {
-      return KeyEventResult.ignored;
+      return _choices.key(event);
     }
     return KeyEventResult.handled;
   }
@@ -161,7 +155,7 @@ class _FormulaFieldState extends State<FormulaField> {
     final ws = context.ws;
     return AnchoredMenu(
       controller: _menu,
-      height: 28.0 * _suggestions.length + 8,
+      height: WsMetrics.rowMenu * _suggestions.length + 2 * WsMetrics.space1,
       menu: (_) => _list(ws),
       child: Container(
         height: 26,
@@ -189,55 +183,26 @@ class _FormulaFieldState extends State<FormulaField> {
     );
   }
 
-  Widget _list(WsPalette ws) => FloatingPanel(
+  Picker get _choices => Picker(
+    count: _suggestions.length,
+    chosen: _chosen,
+    onChoose: (index) => setState(() => _chosen = index),
+    onTake: (index) => _take(_suggestions[index]),
     width: 280,
-    padding: const EdgeInsets.all(WsMetrics.space1),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (at, suggestion) in _suggestions.indexed)
-          GestureDetector(
-            onTap: () => _take(suggestion),
-            child: Container(
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              decoration: BoxDecoration(
-                color: at == _chosen ? ws.selected : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    suggestion.reference == null
-                        ? LucideIcons.functionSquare
-                        : LucideIcons.hash,
-                    size: 14,
-                    color: ws.textFaint,
-                  ),
-                  const SizedBox(width: WsMetrics.space3),
-                  Expanded(
-                    child: Text(
-                      suggestion.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.text,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    suggestion.detail,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textFaint,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    ),
   );
+
+  Widget _list(WsPalette ws) => _choices.menu((index, take) {
+    final suggestion = _suggestions[index];
+    return MenuRow(
+      icon: suggestion.reference == null
+          ? LucideIcons.functionSquare
+          : LucideIcons.hash,
+      label: suggestion.name,
+      trailing: Text(
+        suggestion.detail,
+        style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+      ),
+      onTap: take,
+    );
+  }, framed: true);
 }

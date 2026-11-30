@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
+import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -203,11 +205,18 @@ final _emojiWords = {
 };
 
 class PageIcon extends StatelessWidget {
-  const PageIcon(this.icon, {super.key, this.size = 14, this.color});
+  const PageIcon(
+    this.icon, {
+    super.key,
+    this.size = 14,
+    this.color,
+    this.fallback = LucideIcons.file,
+  });
 
   final String icon;
   final double size;
   final Color? color;
+  final IconData fallback;
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +228,7 @@ class PageIcon extends StatelessWidget {
         color: tint,
       );
     }
-    if (icon.isEmpty) return Icon(LucideIcons.file, size: size, color: tint);
+    if (icon.isEmpty) return Icon(fallback, size: size, color: tint);
     return Text(
       icon,
       style: TextStyle(fontSize: size, height: 1.15),
@@ -231,7 +240,7 @@ class PageIcon extends StatelessWidget {
   }
 }
 
-class PageIconButton extends StatefulWidget {
+class PageIconButton extends StatelessWidget {
   const PageIconButton({
     super.key,
     required this.state,
@@ -246,44 +255,67 @@ class PageIconButton extends StatefulWidget {
   final bool shown;
 
   @override
-  State<PageIconButton> createState() => _PageIconButtonState();
+  Widget build(BuildContext context) => TitleIconButton(
+    state: state,
+    icon: icon,
+    shown: shown,
+    onIcon: (icon) => state.setPageIcon(page, icon),
+  );
 }
 
-class _PageIconButtonState extends State<PageIconButton> {
-  final _menu = MenuController();
+class TitleIconButton extends StatefulWidget {
+  const TitleIconButton({
+    super.key,
+    required this.state,
+    required this.icon,
+    required this.shown,
+    required this.onIcon,
+    this.size = WsMetrics.fsDisplay,
+  });
+
+  final WorkspaceState state;
+  final String icon;
+  final bool shown;
+  final Future<void> Function(String icon) onIcon;
+  final double size;
+
+  @override
+  State<TitleIconButton> createState() => _TitleIconButtonState();
+}
+
+class _TitleIconButtonState extends State<TitleIconButton> {
+  final _menu = OverlayPortalController();
   var _focused = false;
 
+  void _close() {
+    if (mounted && _menu.isShowing) setState(_menu.hide);
+  }
+
   Future<void> _set(String icon) async {
-    _menu.close();
-    await widget.state
-        .setPageIcon(widget.page, icon)
-        .then<void>((_) {}, onError: (Object _) {});
+    _close();
+    await widget.onIcon(icon).then<void>((_) {}, onError: (Object _) {});
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return MenuAnchor(
+    return AnchoredMenu(
       controller: _menu,
-      alignmentOffset: const Offset(0, WsMetrics.space1),
-      style: MenuStyle(
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        backgroundColor: WidgetStatePropertyAll(ws.surface),
-      ),
-      menuChildren: [
-        IconPicker(
+      onTapOutside: (_) => _close(),
+      menu: (_) => FloatingPanel(
+        child: IconPicker(
           state: widget.state,
           icon: widget.icon,
           onIcon: (icon) => unawaited(_set(icon)),
         ),
-      ],
-      builder: (context, controller, _) => widget.icon.isEmpty
+      ),
+      child: widget.icon.isEmpty
           ? AnimatedOpacity(
-              opacity: widget.shown || _focused || controller.isOpen ? 1 : 0,
-              duration: const Duration(milliseconds: 120),
+              opacity: widget.shown || _focused || _menu.isShowing ? 1 : 0,
+              duration: WsMetrics.motionFast,
               child: TextButton.icon(
                 key: const Key('add page icon'),
-                onPressed: controller.open,
+                onPressed: () => setState(_menu.show),
                 onFocusChange: (focused) => setState(() => _focused = focused),
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
@@ -305,14 +337,14 @@ class _PageIconButtonState extends State<PageIconButton> {
               child: InkWell(
                 key: const Key('page icon'),
                 borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: controller.open,
+                onTap: () => setState(_menu.toggle),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: WsMetrics.space1,
                   ),
                   child: PageIcon(
                     widget.icon,
-                    size: WsMetrics.fsDisplay,
+                    size: widget.size,
                     color: ws.text,
                   ),
                 ),
@@ -414,7 +446,7 @@ class _IconPickerState extends State<IconPicker> {
             height: 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: icon == widget.icon ? ws.hover : null,
+              color: icon == widget.icon ? ws.selected : null,
               borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
             ),
             child: ExcludeSemantics(
@@ -493,7 +525,7 @@ class _IconPickerState extends State<IconPicker> {
           ),
           Expanded(
             child: sections.isEmpty
-                ? Center(child: Text('Nothing found', style: label))
+                ? Center(child: Text('No results', style: label))
                 : ListView(
                     primary: false,
                     padding: const EdgeInsets.fromLTRB(

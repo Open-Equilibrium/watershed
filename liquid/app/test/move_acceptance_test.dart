@@ -179,7 +179,7 @@ class World {
   }
 }
 
-class WorldHost extends FakeProject {
+class WorldHost extends FakeAgentHost {
   WorldHost(this.world, this.address) {
     environment = address == null ? 'env-local' : 'env-studio';
   }
@@ -227,15 +227,18 @@ class WorldHost extends FakeProject {
   }
 
   @override
-  Future<List<BridgeThreadSummary>> threads() async {
+  Future<List<BridgeHostThread>> threads() async {
     final fault = await _begin();
     final listed = [
       for (final thread in threadsById.values)
         if (!thread.sealed)
-          threadOf(
-            thread.id,
-            title: 'Fix the flaky port test',
-            moving: thread.moving,
+          BridgeHostThread(
+            root: thread.root ?? acmeRoot,
+            thread: threadOf(
+              thread.id,
+              title: 'Fix the flaky port test',
+              moving: thread.moving,
+            ),
           ),
     ];
     await _end(fault, _crash(fault));
@@ -243,7 +246,7 @@ class WorldHost extends FakeProject {
   }
 
   @override
-  Future<BridgeMoveCheck> moveCheck(String id) async {
+  Future<BridgeMoveCheck> moveCheck(String root, String id) async {
     final fault = await _begin();
     final thread = _thread(id);
     final check = moveCheckWith(
@@ -257,6 +260,7 @@ class WorldHost extends FakeProject {
 
   @override
   Future<CarriedMove> moveOut(
+    String root,
     String id, {
     required String transfer,
     required String targetAddress,
@@ -422,7 +426,12 @@ class WorldHost extends FakeProject {
   }
 
   @override
-  Future<void> moveFinish(String id, String transfer, String? toHost) async {
+  Future<void> moveFinish(
+    String root,
+    String id,
+    String transfer,
+    String? toHost,
+  ) async {
     final fault = await _begin();
     final crash = _crash(fault);
     final thread = _thread(id);
@@ -453,7 +462,7 @@ class WorldHost extends FakeProject {
   }
 
   @override
-  Future<SessionBackend> open(String id) async {
+  Future<SessionBackend> open(String root, String id) async {
     final fault = await _begin();
     await _end(fault, _crash(fault));
     return FakeSession(id: id);
@@ -462,7 +471,7 @@ class WorldHost extends FakeProject {
 
 void liquidMoves(World world) {
   final flow = MoveFlow(
-    open: (address, root) async => world.hostFor(address),
+    open: (address) async => world.hostFor(address),
     from: (address: world.source.address, root: sourceRoot),
     to: (address: world.target.address, root: targetRoot),
     threadId: 't1',
@@ -477,7 +486,7 @@ void liquidMoves(World world) {
 Future<void> recover(World world, {bool paired = true}) async {
   final state = SessionState(world.local)
     ..clock = (() => world.now)
-    ..openProject = (address, root) async {
+    ..openHost = (address) async {
       if (address == studio && !paired) {
         throw 'studio is not paired with this Mac';
       }
@@ -492,10 +501,10 @@ Future<void> recover(World world, {bool paired = true}) async {
 Future<void> userCancels(World world) async {
   final state = SessionState(world.local)
     ..clock = (() => world.now)
-    ..openProject = (address, root) async => world.hostFor(address);
+    ..openHost = (address) async => world.hostFor(address);
   await state.addHost(studio, world.remote);
   await pumpEventQueue();
-  await state.open('t1', address: world.source.address);
+  await state.open('t1', address: world.source.address, root: acmeRoot);
   await pumpEventQueue();
   await state.cancelMove();
   await pumpEventQueue();

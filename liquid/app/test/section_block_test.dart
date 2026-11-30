@@ -9,7 +9,7 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
 
   List<List<String>> sections() => kit.fake.sectionsOf(kit.page);
 
@@ -182,6 +182,7 @@ void main() {
     await typeIn(tester, '/');
     await typeIn(tester, 'table');
     await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, LogicalKeyboardKey.enter);
     expect(kinds(), [
       BridgeBlockKind.section,
       BridgeBlockKind.database,
@@ -211,4 +212,38 @@ void main() {
     await undo(tester);
     expect(kit.fake.undos, 1);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a click below the last Block adds an empty Section there', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('One'), const TextPart('Two')]);
+    await tester.tap(find.byKey(const Key('page-tail')));
+    await tester.pumpAndSettle();
+    expect(kit.texts, ['One', 'Two', '']);
+    expect(editorOf(tester, 2).focus.hasFocus, isTrue);
+  });
+
+  testWidgets('a click below an empty last Section only focuses it', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('One'), const TextPart('')]);
+    await tester.tap(find.byKey(const Key('page-tail')));
+    await tester.pumpAndSettle();
+    expect(kit.texts, ['One', '']);
+    expect(editorOf(tester, 1).focus.hasFocus, isTrue);
+  });
+
+  testWidgets('a click below a Code Block that ends the Page adds a Section', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('One'), const CodePart('x')]);
+    await tester.tap(find.byKey(const Key('page-tail')));
+    await tester.pumpAndSettle();
+    expect(kit.fake.views[kit.page]!.map((view) => view.kind), [
+      BridgeBlockKind.section,
+      BridgeBlockKind.code,
+      BridgeBlockKind.section,
+    ]);
+    expect(editorOf(tester, 1).focus.hasFocus, isTrue);
+  });
 }

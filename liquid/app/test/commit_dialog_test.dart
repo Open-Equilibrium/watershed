@@ -20,7 +20,8 @@ Future<({FakeGit git, SessionState state})> openCommit(
       changes: changes,
     ),
   );
-  final state = SessionState(FakeProject(git: git));
+  final state = SessionState(FakeAgentHost(git: git))
+    ..chooseStartRoot(acmeRoot);
   await tester.pumpWidget(
     MaterialApp(
       theme: liquidTheme(Brightness.light),

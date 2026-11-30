@@ -13,7 +13,7 @@ import 'session_card_statistics.dart';
 import 'statistics_chart.dart';
 import 'statistics_table.dart';
 
-const askStart = 'About this session: ';
+const askStart = 'About this thread: ';
 
 enum _View { cost, tokens, time }
 
@@ -111,7 +111,12 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                     child: stored == null
                         ? _unread(ws, widget.state.statisticsProblem.value)
                         : SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                            padding: const EdgeInsets.fromLTRB(
+                              WsMetrics.space6,
+                              WsMetrics.space5,
+                              WsMetrics.space6,
+                              WsMetrics.space6,
+                            ),
                             child: _body(
                               ws,
                               SessionStatistics(stored, running: running),
@@ -129,7 +134,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
 
   Widget _unread(WsPalette ws, ({String title, String text})? problem) =>
       Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(WsMetrics.space6),
         child: problem == null
             ? Text(
                 'Reading the statistics…',
@@ -156,7 +161,10 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
 
   Widget _header(WsPalette ws) => Container(
     height: 44,
-    padding: const EdgeInsets.only(left: 20, right: 8),
+    padding: const EdgeInsets.only(
+      left: WsMetrics.space6,
+      right: WsMetrics.space3,
+    ),
     decoration: BoxDecoration(
       border: Border(bottom: BorderSide(color: ws.border)),
     ),
@@ -164,7 +172,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       spacing: 10,
       children: [
         Text(
-          'Session statistics',
+          'Thread statistics',
           style: TextStyle(
             fontSize: WsMetrics.fsUi,
             fontWeight: WsMetrics.fwSemibold,
@@ -181,10 +189,10 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
           selected: _view,
           onSelect: _select,
         ),
-        IconButton(
+        LiquidIconButton(
+          icon: LucideIcons.x,
           tooltip: 'Close',
           onPressed: widget.onClose,
-          icon: Icon(LucideIcons.x, size: 16, color: ws.textFaint),
         ),
       ],
     ),
@@ -210,7 +218,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       children: [
         _heading(ws, 'T3 Code reports no cost'),
         Text(
-          'Tokens and times are counted from the session and are on their views.',
+          'Tokens and times are counted from the thread and are on their views.',
           style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
         ),
       ],
@@ -242,7 +250,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                   hero,
                   style: TextStyle(
                     fontSize: WsMetrics.fsH1,
-                    height: 40 / 32,
+                    height: WsMetrics.lhH1 / WsMetrics.fsH1,
                     fontWeight: WsMetrics.fwSemibold,
                     fontFeatures: const [FontFeature.tabularFigures()],
                     color: ws.text,
@@ -638,7 +646,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
     spacing: 16,
     children: [
       SecondaryButton(
-        label: 'Ask the agent about this session…',
+        label: 'Ask the agent about this thread…',
         onPressed: _ask,
       ),
       Flexible(

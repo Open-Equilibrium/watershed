@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
@@ -243,6 +244,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
               onPressed: setup.trigger == null
                   ? null
                   : () => unawaited(_state.testAutomation(widget.automation)),
+              disabledReason: 'Choose a trigger first',
             ),
             Text(
               automation.on_ ? 'On' : 'Off',
@@ -254,7 +256,6 @@ class _AutomationEditorState extends State<AutomationEditor> {
               child: FittedBox(
                 child: Switch(
                   key: const Key('automation on'),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   value: automation.on_,
                   onChanged: (on) => _mutate(
                     mutation(
@@ -267,7 +268,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
               ),
             ),
             MoreMenu(
-              label: 'More',
+              key: const Key('automation actions'),
               items: [
                 (
                   LucideIcons.trash,

@@ -100,7 +100,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
       context: context,
       builder: (context) => DangerDialog(
         title: 'Remove ${host.name} from this device?',
-        action: 'Remove',
+        action: 'Remove host',
         children: [
           Text(
             'This forgets its address and device token here. ${host.name} keeps this device paired as ${host.client}, until meta host revoke ${host.client} runs there.',
@@ -134,7 +134,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
       key: ValueKey<String?>(address),
       actions: [
         RowAction(
-          'Use for sessions',
+          'Use for threads',
           () => unawaited(_use(address)),
           enabled: !active && !widget.hosts.changing,
         ),
@@ -188,7 +188,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
                   borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
                 ),
                 child: Text(
-                  'Used for sessions',
+                  'Used for threads',
                   style: TextStyle(
                     color: ws.accent,
                     fontSize: WsMetrics.fsSmall,

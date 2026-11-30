@@ -4,9 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, BlockId, Content, DrawingStyle, Element, Error, Frame, InkColor, MAX_BOARD_POINTS,
-    MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENTS, MAX_POINTS, Mutation,
-    PageId, Pen, Shape,
+    Applied, Binding, BlockId, Content, DrawingStyle, Element, Error, Frame, InkColor,
+    MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENTS,
+    MAX_POINTS, Mutation, PageId, Pen, Shape,
 };
 
 fn agreement() -> (Workspace, PageId, BlockId, BlockId) {
@@ -54,6 +54,7 @@ fn mark(doc_page: u32, color: InkColor) -> Element {
             pen: Pen::Highlighter,
             points,
         },
+        binding: Binding::default(),
     }
 }
 
@@ -73,6 +74,7 @@ fn box_on(doc_page: u32) -> Element {
             shape: Shape::Rectangle,
             seed: 1,
         },
+        binding: Binding::default(),
     }
 }
 

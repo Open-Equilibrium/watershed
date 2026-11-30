@@ -8,6 +8,7 @@ import 'agent_hosts/agent_hosts.dart';
 import 'appearance.dart';
 import 'diff/diff_settings.dart';
 import 'launch.dart';
+import 'settings_file.dart';
 import 'settings_page.dart';
 import 'shortcuts/shortcut_store.dart';
 import 'theme/theme.dart';
@@ -25,6 +26,7 @@ class LiquidApp extends StatefulWidget {
     this.shortcuts,
     this.diffSettings,
     this.cardSettings,
+    this.whiteboardInks,
     this.appearance,
     this.agentHosts,
     this.workspace,
@@ -41,6 +43,7 @@ class LiquidApp extends StatefulWidget {
   final ShortcutController? shortcuts;
   final DiffSettingsController? diffSettings;
   final SessionCardSettingsController? cardSettings;
+  final SavedSettings<Map<String, Object?>>? whiteboardInks;
 
   final AppearanceController? appearance;
 
@@ -92,7 +95,6 @@ class _LiquidAppState extends State<LiquidApp> {
                 : AgentShell(
                     key: ValueKey((current, widget.workspaces?.current)),
                     state: current.state,
-                    info: current.info,
                     workspace: widget.workspaces?.current ?? widget.workspace,
                     workspaceProblem:
                         widget.workspaces?.problem ?? widget.workspaceProblem,
@@ -101,6 +103,7 @@ class _LiquidAppState extends State<LiquidApp> {
                     shortcuts: widget.shortcuts,
                     diffSettings: widget.diffSettings,
                     cardSettings: widget.cardSettings,
+                    whiteboardInks: widget.whiteboardInks,
                     appearance: appearance,
                     agentHosts: widget.agentHosts,
                     settings: _settings,

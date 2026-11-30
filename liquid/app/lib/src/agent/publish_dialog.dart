@@ -80,18 +80,23 @@ class _PublishDialogState extends State<_PublishDialog> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final published = _published;
+    final blocked = _publishing
+        ? 'Wait until the repository is published'
+        : 'Name the repository as owner/repo';
     return ActionDialog(
       title: 'Publish repository',
       dismissible: !_publishing,
+      dismissReason: 'Wait until the repository is published',
       dismiss: published ? 'Done' : null,
       actions: published
           ? const []
           : [
               PrimaryButton(
-                label: _publishing ? 'Publishing...' : 'Publish',
+                label: _publishing ? 'Publishing…' : 'Publish',
                 onPressed: _named && !_publishing
                     ? () => unawaited(_publish())
                     : null,
+                disabledReason: blocked,
               ),
             ],
       children: published
@@ -140,7 +145,7 @@ class _PublishDialogState extends State<_PublishDialog> {
               ),
               if (_publishing)
                 const WarningNotice(
-                  'Publishing repository to GitHub...',
+                  'Publishing repository to GitHub…',
                   info: true,
                 ),
               if (_error case final error?) WarningNotice(error, danger: true),

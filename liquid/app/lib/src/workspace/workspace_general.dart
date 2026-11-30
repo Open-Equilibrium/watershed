@@ -1,14 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/workspace.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../menu.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
@@ -58,7 +57,6 @@ class _RenameAreaState extends State<_RenameArea> {
   @override
   Widget build(BuildContext context) => ActionDialog(
     title: 'Rename area',
-    bindings: {const Keys(LogicalKeyboardKey.enter).activator: _rename},
     actions: [
       PrimaryButton(label: 'Rename', shortcut: '⏎', onPressed: _rename),
     ],
@@ -252,22 +250,21 @@ class _AreaRow extends StatelessWidget {
                 fontSize: WsMetrics.fsCompact,
               ),
             ),
-            MenuAnchor(
-              menuChildren: [
-                MenuItemButton(
+            MenuButton<VoidCallback>(
+              key: Key('area menu ${area.id}'),
+              tooltip: 'More actions',
+              icon: LucideIcons.ellipsis,
+              end: true,
+              onSelected: (run) => run(),
+              entries: (choose) => [
+                MenuRow(
                   key: Key('rename ${area.id}'),
-                  onPressed: () => unawaited(renameArea(context, state, area)),
-                  child: const Text('Rename…'),
+                  icon: LucideIcons.pencil,
+                  label: 'Rename…',
+                  onTap: () =>
+                      choose(() => unawaited(renameArea(context, state, area))),
                 ),
               ],
-              builder: (context, controller, _) => IconButton(
-                key: Key('area menu ${area.id}'),
-                tooltip: 'More',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(LucideIcons.ellipsis, size: 14, color: ws.textMuted),
-                onPressed: () =>
-                    controller.isOpen ? controller.close() : controller.open(),
-              ),
             ),
           ],
         ),

@@ -73,6 +73,12 @@ pub enum BridgePermissions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeHostThread {
+    pub root: String,
+    pub thread: BridgeThreadSummary,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadSummary {
     pub id: String,
     pub title: String,
@@ -162,6 +168,16 @@ impl AgentHost {
             .set_writer_model(&convert::to_model_choice(choice)?))
     }
 
+    pub fn threads(&self) -> Result<Vec<BridgeHostThread>, String> {
+        Ok(run(self.host.threads())?
+            .into_iter()
+            .map(|listed| BridgeHostThread {
+                root: listed.root,
+                thread: convert::thread_summary(listed.thread),
+            })
+            .collect())
+    }
+
     pub fn project(&self, root: String) -> Result<AgentProject, String> {
         let project = run(self.host.project(Path::new(&root)))?;
         Ok(AgentProject {
@@ -178,13 +194,6 @@ pub struct AgentProject {
 }
 
 impl AgentProject {
-    pub fn threads(&self) -> Result<Vec<BridgeThreadSummary>, String> {
-        Ok(run(self.project.threads())?
-            .into_iter()
-            .map(convert::thread_summary)
-            .collect())
-    }
-
     pub fn start(
         &self,
         text: String,

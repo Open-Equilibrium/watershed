@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -157,20 +159,18 @@ void main() {
     );
   });
 
-  testWidgets('Existing Table… asks for the Table while the end loads', (
+  testWidgets('/table opens the Table picker, and ⏎ there makes a Table', (
     tester,
   ) async {
-    await kit.show(tester, [
-      TablePart(expenses),
-      for (var at = 0; at < 150; at++) TextPart('Line $at'),
-    ]);
-    kit.fake.deferredKinds = {BridgeQueryKind.views};
-    kit.fake.deferred = [];
+    await kit.show(tester, [const TextPart('Plan')]);
     await open(tester);
-    await type(tester, '/exist');
+    await type(tester, '/table');
+    expect(inBar('Existing Table…'), findsNothing);
     await enter(tester);
     expect(bar(), findsNothing);
-    expect(find.text('Add a View of a Table'), findsOneWidget);
+    expect(find.byKey(const Key('table picker')), findsOneWidget);
+    await enter(tester);
+    expect(kit.applied(BridgeMutationKind.addDatabaseBlock), hasLength(1));
   });
 
   testWidgets('a Block goes after the last View once the focused one left', (
@@ -228,7 +228,7 @@ void main() {
     await tester.tap(find.text('Search or run a command'));
     await tester.pumpAndSettle();
     expect(bar(), findsOneWidget);
-    await type(tester, '/exist');
+    await type(tester, '/table');
     await enter(tester);
     expect(find.byType(Dialog), findsOneWidget);
     await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
@@ -236,6 +236,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(bar(), findsNothing, reason: 'a dialog keeps the keys');
   });
+
+  testWidgets(
+    'a search still waiting shows Loading… after a short delay, then its results',
+    (tester) async {
+      await kit.show(tester, [const TextPart('We expect rain on Tuesday.')]);
+      await open(tester);
+      kit.fake.deferredKinds = {BridgeQueryKind.search};
+      kit.fake.deferred = [];
+      await tester.enterText(
+        find.descendant(of: bar(), matching: find.byType(TextField)),
+        'rain',
+      );
+      await tester.pump();
+      expectNone(inBar('Loading…'));
+      await tester.pump(WsMetrics.motionPanel);
+      expectOne(inBar('Loading…'));
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      kit.fake.deferredKinds = {};
+      await tester.pumpAndSettle();
+      expectNone(inBar('Loading…'));
+    },
+  );
 
   testWidgets('an Enter that commits an IME candidate runs no command', (
     tester,
@@ -269,5 +293,18 @@ void main() {
         .stateList<SectionEditorState>(find.byType(SectionEditor))
         .where((editor) => editor.focus.hasFocus);
     expect(focused.single.model.paras.single.text, 'Book the flat in Alfama');
+  });
+  testWidgets('a Table in the results shows its icon', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = kit.fake.tables.single.id;
+    await kit.workspace.apply(
+      mutation(BridgeMutationKind.setTableIcon, block: table, text: '💰'),
+    );
+    await open(tester);
+    await type(tester, 'Expen');
+    expect(
+      find.descendant(of: bar(), matching: find.text('💰')),
+      findsOneWidget,
+    );
   });
 }

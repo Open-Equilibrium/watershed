@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -10,8 +9,6 @@ import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-const info = SessionInfo(project: 'acme-api');
 
 BridgeStatistics statistics() {
   const model = 'anthropic/claude-sonnet-4-5';
@@ -86,15 +83,15 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     scrolls.clear();
     session = (using ?? FakeSession())..stats = statistics();
-    state = SessionState(FakeProject(session: session));
+    state = SessionState(FakeAgentHost(session: session));
     state.scrollChatTo.addListener(() => scrolls.add(state.scrollChatTo.value));
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(Brightness.light),
-        home: AgentShell(state: state, info: info),
+        home: AgentShell(state: state),
       ),
     );
-    await state.open('thread-1');
+    await state.open('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
   }
 

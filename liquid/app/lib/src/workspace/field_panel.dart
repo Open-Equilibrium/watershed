@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -35,17 +34,14 @@ IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
 class FieldPanel extends StatefulWidget {
   const FieldPanel({super.key, required this.onAdd, required this.onClose});
 
-  static const _rowHeight = 30.0;
+  static const _rowHeight = WsMetrics.rowMenu;
   static const _labelHeight = 22.0;
 
   static double get height =>
-      2 * WsMetrics.space2 +
-      2 +
+      2 * WsMetrics.space1 +
       _rowHeight +
-      WsMetrics.space1 +
-      WsMetrics.space2 +
+      2 * WsMetrics.space1 +
       _labelHeight +
-      2 +
       BridgeFieldKind.values.length * _rowHeight;
 
   final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
@@ -57,7 +53,10 @@ class FieldPanel extends StatefulWidget {
 
 class _FieldPanelState extends State<FieldPanel> {
   final _name = TextEditingController();
-  late final _focus = FocusNode(debugLabel: 'Field name', onKeyEvent: _key);
+  late final _focus = FocusNode(
+    debugLabel: 'Field name',
+    onKeyEvent: (_, event) => _picker.key(event),
+  );
   var _kind = BridgeFieldKind.text;
 
   var _adding = false;
@@ -89,53 +88,43 @@ class _FieldPanelState extends State<FieldPanel> {
     }
   }
 
-  KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent || !_name.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
-    }
-    if (event is KeyRepeatEvent &&
-        (event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-      return KeyEventResult.handled;
-    }
-    const kinds = BridgeFieldKind.values;
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        setState(
-          () => _kind = kinds[(kinds.indexOf(_kind) + by) % kinds.length],
-        );
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        unawaited(_add(_kind));
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
-      default:
-        return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
-  }
+  Picker get _picker => Picker(
+    count: BridgeFieldKind.values.length,
+    chosen: BridgeFieldKind.values.indexOf(_kind),
+    onChoose: (index) => setState(() => _kind = BridgeFieldKind.values[index]),
+    onTake: (index) => unawaited(_add(BridgeFieldKind.values[index])),
+    field: _name,
+    onEscape: widget.onClose,
+    width: 250,
+  );
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return FloatingPanel(
+    const kinds = BridgeFieldKind.values;
+    return KeyedSubtree(
       key: const Key('field panel'),
-      width: 250,
-      padding: const EdgeInsets.all(WsMetrics.space2),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
+      child: _picker.menu(
+        framed: true,
+        (index, take) => MenuRow(
+          icon: fieldKindIcon(kinds[index]),
+          label: fieldKindName(kinds[index]),
+          onTap: take,
+        ),
+        top: [
+          MenuWidget(
             Container(
-              height: 30,
-              margin: const EdgeInsets.fromLTRB(2, 2, 2, WsMetrics.space1),
+              height: FieldPanel._rowHeight,
+              margin: const EdgeInsets.all(WsMetrics.space1),
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
               alignment: Alignment.centerLeft,
               decoration: BoxDecoration(
                 color: ws.canvas,
                 borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                border: Border.all(color: ws.accent, width: 1.5),
+                border: Border.all(
+                  color: ws.focus,
+                  width: WsMetrics.focusWidth,
+                ),
               ),
               child: TextField(
                 controller: _name,
@@ -148,55 +137,9 @@ class _FieldPanelState extends State<FieldPanel> {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                WsMetrics.space3,
-                WsMetrics.space2,
-                WsMetrics.space3,
-                2,
-              ),
-              child: Text(
-                'Kind',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textFaint,
-                ),
-              ),
-            ),
-            for (final kind in BridgeFieldKind.values)
-              MouseRegion(
-                onEnter: (_) => setState(() => _kind = kind),
-                child: Semantics(
-                  button: true,
-                  selected: kind == _kind,
-                  child: GestureDetector(
-                    onTap: () => unawaited(_add(kind)),
-                    child: Container(
-                      height: 30,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: WsMetrics.space3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: kind == _kind ? ws.hover : null,
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            fieldKindIcon(kind),
-                            size: 14,
-                            color: ws.textFaint,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(fieldKindName(kind)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+          ),
+          const MenuHeading('Kind'),
+        ],
       ),
     );
   }
@@ -227,10 +170,8 @@ class FieldPanelPortal extends StatelessWidget {
       final at = anchor;
       if (at == null) return const SizedBox.shrink();
       const gap = WsMetrics.space1;
-      final window = info.overlaySize;
-      final below = window.height - at.bottom - gap - WsMetrics.space1;
-      final above = at.top - gap - WsMetrics.space1;
-      final up = FieldPanel.height > below && above > below;
+      final room = menuRoom(at, info.overlaySize, FieldPanel.height, gap: gap);
+      final up = room.up;
       return Align(
         alignment: Alignment.topLeft,
         child: CompositedTransformFollower(
@@ -241,7 +182,7 @@ class FieldPanelPortal extends StatelessWidget {
           offset: Offset(0, up ? -gap : gap),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: math.max(0, up ? above : below),
+              maxHeight: math.max(0, up ? room.above : room.below),
             ),
             child: TapRegion(
               groupId: panel,

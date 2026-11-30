@@ -39,8 +39,8 @@ pub use git::{
 pub use git::{PullRequestCheck, PullRequestDetail};
 pub use host::projects::HostProject;
 pub use host::{
-    AcpAgent, Host, HostConfig, Model, ModelChoice, ModelOption, Permissions, Project, Provider,
-    StartThread, ThreadSummary, Workspace,
+    AcpAgent, Host, HostConfig, HostThread, Model, ModelChoice, ModelOption, Permissions, Project,
+    Provider, StartThread, ThreadSummary, Workspace,
 };
 pub use host_move::{
     Arrival, Harness, Landing, MoveCheck, MoveFinish, MovePackage, MovePhase, MoveRecord, Moving,

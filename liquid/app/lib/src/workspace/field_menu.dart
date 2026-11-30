@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -39,7 +40,6 @@ class _FieldMenuState extends State<FieldMenu> {
   late final _focus = FocusNode(debugLabel: 'Field menu', onKeyEvent: _key);
 
   var _deleting = false;
-  var _hovered = false;
 
   @override
   void initState() {
@@ -83,108 +83,85 @@ class _FieldMenuState extends State<FieldMenu> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final kind = widget.field.kind;
-    return FloatingPanel(
-      key: const Key('field menu'),
-      width: 230,
-      padding: const EdgeInsets.all(WsMetrics.space2),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              height: 30,
-              margin: const EdgeInsets.fromLTRB(2, 2, 2, WsMetrics.space1),
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: ws.canvas,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                border: Border.all(color: ws.accent, width: 1.5),
-              ),
-              child: TextField(
-                controller: widget.name,
-                focusNode: _focus,
-                selectAllOnFocus: false,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                decoration: const InputDecoration.collapsed(hintText: null),
-              ),
-            ),
-            _item(
-              context,
-              icon: fieldKindIcon(kind),
-              label: fieldKindName(kind),
-              trailing: 'kind',
-            ),
-            if (widget.formula case final formula?
-                when kind == BridgeFieldKind.formula)
-              Padding(
-                padding: const EdgeInsets.all(2),
-                child: FormulaField(
-                  key: ValueKey(widget.field.formula),
-                  formula: widget.field.formula,
-                  names: formula.names,
-                  known: formula.known,
-                  onCommit: formula.write,
-                  onDone: () {},
-                  always: true,
-                  autofocus: false,
-                ),
-              ),
-            Divider(height: 9, thickness: 1, color: ws.border),
-            MouseRegion(
-              onEnter: (_) => setState(() => _hovered = true),
-              onExit: (_) => setState(() => _hovered = false),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onDelete,
-                child: _item(
-                  context,
-                  icon: LucideIcons.trash,
-                  label: 'Delete field',
-                  color: ws.danger,
-                  on: _deleting || _hovered,
-                ),
-              ),
-            ),
-          ],
+    final entries = <MenuEntry>[
+      MenuWidget(
+        Container(
+          height: WsMetrics.rowMenu,
+          margin: const EdgeInsets.all(WsMetrics.space1),
+          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          alignment: Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: ws.canvas,
+            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+          ),
+          child: TextField(
+            controller: widget.name,
+            focusNode: _focus,
+            selectAllOnFocus: false,
+            style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+            decoration: const InputDecoration.collapsed(hintText: null),
+          ),
         ),
       ),
+      MenuWidget(_kindRow(context, kind)),
+      if (widget.formula case final formula?
+          when kind == BridgeFieldKind.formula)
+        MenuWidget(
+          Padding(
+            padding: const EdgeInsets.all(WsMetrics.space1),
+            child: FormulaField(
+              key: ValueKey(widget.field.formula),
+              formula: widget.field.formula,
+              names: formula.names,
+              known: formula.known,
+              onCommit: formula.write,
+              onDone: () {},
+              always: true,
+              autofocus: false,
+            ),
+          ),
+        ),
+      const MenuDivider(),
+      MenuRow(
+        icon: LucideIcons.trash,
+        label: 'Delete field…',
+        danger: true,
+        onTap: () => widget.onDelete(),
+      ),
+    ];
+    return Menu(
+      key: const Key('field menu'),
+      width: 230,
+      highlight: _deleting ? entries.length - 1 : 0,
+      onHighlight: (_) => setState(() => _deleting = true),
+      entries: entries,
     );
   }
 
-  static Widget _item(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    String? trailing,
-    Color? color,
-    bool on = false,
-  }) {
+  static Widget _kindRow(BuildContext context, BridgeFieldKind kind) {
     final ws = context.ws;
     return Container(
-      height: 30,
+      height: WsMetrics.rowMenu,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: on ? ws.hover : null,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-      ),
       child: Row(
+        spacing: WsMetrics.space3,
         children: [
-          Icon(icon, size: 14, color: color ?? ws.textFaint),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(label, style: TextStyle(color: color)),
+          Icon(
+            fieldKindIcon(kind),
+            size: WsMetrics.iconMd,
+            color: ws.textMuted,
           ),
-          if (trailing != null)
-            Text(
-              trailing,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+          Expanded(
+            child: Text(
+              fieldKindName(kind),
+              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
             ),
+          ),
+          Text(
+            'kind',
+            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+          ),
         ],
       ),
     );

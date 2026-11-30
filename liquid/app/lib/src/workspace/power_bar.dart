@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
@@ -51,6 +51,9 @@ class PowerBar extends StatefulWidget {
   State<PowerBar> createState() => _PowerBarState();
 }
 
+bool _searchable(String typed) =>
+    typed.trim().isNotEmpty && !typed.startsWith('/') && !typed.startsWith('>');
+
 class _PowerBarState extends State<PowerBar> {
   final _text = TextEditingController();
   final _focus = FocusNode(debugLabel: 'PowerBar');
@@ -82,11 +85,7 @@ class _PowerBarState extends State<PowerBar> {
     setState(() => _chosen = 0);
     final typed = _text.text;
     _settle?.cancel();
-    if (typed.startsWith('/') ||
-        typed.startsWith('>') ||
-        typed.trim().isEmpty) {
-      return;
-    }
+    if (!_searchable(typed)) return;
     _settle = Timer(const Duration(milliseconds: 120), () => _search(typed));
   }
 
@@ -100,7 +99,9 @@ class _PowerBarState extends State<PowerBar> {
         setState(() => _hits = (typed, hits));
       }
     } on Object {
-      return;
+      if (mounted && search == _searches) {
+        setState(() => _hits = (typed, const []));
+      }
     }
   }
 
@@ -234,10 +235,10 @@ class _PowerBarState extends State<PowerBar> {
     final views = _state.currentPage.value;
     if (views == null) return;
     final state = _state;
-    final existing = command.existing
-        ? await pickExistingTable(Navigator.of(context).context, state)
+    final picked = command.block == BridgeBlockKind.database
+        ? await pickTable(Navigator.of(context).context, state, command.layout)
         : null;
-    if (command.existing && existing == null) return;
+    if (command.block == BridgeBlockKind.database && picked == null) return;
     final focused = views.lastFocused;
     final count = views.count ?? 0;
     final last = count == 0 ? null : await views.viewAt(count - 1);
@@ -248,29 +249,24 @@ class _PowerBarState extends State<PowerBar> {
         mutation(kind, page: views.page, after: after, text: text);
     try {
       switch (command) {
-        case SlashCommand(existing: true):
-          await views.write(
-            mutation(
+        case SlashCommand(block: BridgeBlockKind.database, :final layout):
+          await views.write(switch (picked) {
+            (table: final table?, :final tabs) => mutation(
               BridgeMutationKind.addTableView,
               page: views.page,
               after: after,
-              block: existing!.table,
-              text: existing.title,
-              tabs: existing.tabs,
+              block: table.id,
+              text: table.name,
+              tabs: tabs,
             ),
-            const [],
-          );
-        case SlashCommand(block: BridgeBlockKind.database, :final layout):
-          await views.write(
-            mutation(
+            _ => mutation(
               BridgeMutationKind.addDatabaseBlock,
               page: views.page,
               after: after,
               text: '',
               layout: layout,
             ),
-            const [],
-          );
+          }, const []);
         case SlashCommand(block: BridgeBlockKind.whiteboard):
           await views.write(
             change(BridgeMutationKind.addWhiteboardBlock),
@@ -347,14 +343,9 @@ class _PowerBarState extends State<PowerBar> {
             command.block != null || command.style == BridgeTextStyle.paragraph,
       );
       return [
-        for (final command in [
-          ...commands.where((command) => !command.existing),
-          ...commands.where((command) => command.existing),
-        ])
+        for (final command in commands)
           (
-            group: command.existing
-                ? 'Reuse'
-                : 'Add to $title, below the selection',
+            group: 'Add to $title, below the selection',
             icon: command.icon,
             label: command.label,
             detail: command.description,
@@ -378,7 +369,10 @@ class _PowerBarState extends State<PowerBar> {
             ),
             BridgeFound.table => (
               group: 'Tables',
-              icon: LucideIcons.table,
+              icon: switch (tables[hit.id]?.icon) {
+                final icon? when icon.isNotEmpty => icon,
+                _ => LucideIcons.table,
+              },
               label: hit.text.isEmpty ? untitled : hit.text,
               detail: 'Table',
               keys: null,
@@ -438,30 +432,19 @@ class _PowerBarState extends State<PowerBar> {
     await item.run();
   }
 
-  KeyEventResult _key(FocusNode _, KeyEvent event, List<_Item> items) {
-    if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
-    }
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
-      case LogicalKeyboardKey.arrowDown:
-        if (items.isNotEmpty) {
-          setState(() => _chosen = (_chosen + 1) % items.length);
-        }
-      case LogicalKeyboardKey.arrowUp:
-        if (items.isNotEmpty) {
-          setState(() => _chosen = (_chosen - 1) % items.length);
-        }
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (items.isNotEmpty) {
-          unawaited(_run(items[_chosen.clamp(0, items.length - 1)]));
-        }
-      default:
-        return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
-  }
+  Picker _choices(List<_Item> items, {Map<int, MenuEntry> before = const {}}) =>
+      Picker(
+        count: items.length,
+        chosen: _chosen,
+        onChoose: (index) => setState(() => _chosen = index),
+        onTake: (index) => unawaited(_run(items[index])),
+        before: before,
+        field: _text,
+        onEscape: widget.onClose,
+      );
+
+  KeyEventResult _key(FocusNode _, KeyEvent event, List<_Item> items) =>
+      _choices(items).key(event);
 
   @override
   Widget build(BuildContext context) {
@@ -471,192 +454,129 @@ class _PowerBarState extends State<PowerBar> {
     final footer = typed.startsWith('>')
         ? 'Only actions your Role allows'
         : typed.startsWith('/')
-        ? '⏎ adds it to the Page'
+        ? null
         : '/ Blocks    > Actions';
-    final rows = <Widget>[];
+    final before = <int, MenuEntry>{};
     String? group;
     for (final (index, item) in items.indexed) {
       if (item.group != group) {
         group = item.group;
-        rows.add(
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              WsMetrics.space3,
-              WsMetrics.space2,
-              WsMetrics.space3,
-              WsMetrics.space1,
-            ),
-            child: Text(
-              item.group,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
-            ),
-          ),
-        );
+        before[index] = MenuHeading(item.group);
       }
-      final on = index == _chosen;
-      rows.add(
-        InkWell(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          onTap: () => unawaited(_run(item)),
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            decoration: BoxDecoration(
-              color: on ? ws.hover : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            ),
-            child: Row(
-              children: [
-                switch (item.icon) {
-                  final IconData icon => Icon(
-                    icon,
-                    size: 15,
-                    color: ws.textMuted,
-                  ),
-                  final icon => SizedBox(
-                    width: 15,
-                    child: Center(
-                      child: PageIcon('$icon', size: 15, color: ws.textMuted),
+    }
+    if (_searchable(typed) && _hits.$1 != typed) {
+      before[items.length] = const MenuWidget(LoadingRow());
+    }
+    final choices = _choices(items, before: before);
+    return LargeDialog(
+      onClose: widget.onClose,
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 96),
+        child: Focus(
+          onKeyEvent: (node, event) => _key(node, event, items),
+          child: FloatingPanel(
+            key: const Key('power bar'),
+            width: _width,
+            constraints: const BoxConstraints(maxHeight: 520),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space3,
                     ),
-                  ),
-                },
-                const SizedBox(width: WsMetrics.space3),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsUi,
-                            color: ws.text,
-                          ),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: ws.border)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          LucideIcons.search,
+                          size: WsMetrics.iconMd,
+                          color: ws.textFaint,
                         ),
-                      ),
-                      if (item.detail case final detail?) ...[
-                        const SizedBox(width: WsMetrics.space2),
-                        Flexible(
-                          child: Text(
-                            detail,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        const SizedBox(width: WsMetrics.space3),
+                        Expanded(
+                          child: TextField(
+                            controller: _text,
+                            focusNode: _focus,
                             style: TextStyle(
-                              fontSize: WsMetrics.fsCompact,
-                              color: ws.textFaint,
+                              fontSize: WsMetrics.fsProse,
+                              color: ws.text,
+                            ),
+                            decoration: InputDecoration.collapsed(
+                              hintText: 'Search or run a command',
+                              hintStyle: TextStyle(color: ws.textFaint),
                             ),
                           ),
                         ),
                       ],
-                    ],
-                  ),
-                ),
-                if (item.keys case final keys?)
-                  Text(
-                    keys,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsCompact,
-                      color: ws.textFaint,
                     ),
                   ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: widget.onClose,
-            child: ColoredBox(color: Colors.black.withValues(alpha: 0.18)),
-          ),
-        ),
-        Align(
-          alignment: Alignment.topCenter,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 96),
-            child: Focus(
-              onKeyEvent: (node, event) => _key(node, event, items),
-              child: FloatingPanel(
-                key: const Key('power bar'),
-                width: _width,
-                constraints: const BoxConstraints(maxHeight: 520),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        height: 48,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space3,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border(bottom: BorderSide(color: ws.border)),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              LucideIcons.search,
-                              size: 16,
-                              color: ws.textFaint,
-                            ),
-                            const SizedBox(width: WsMetrics.space3),
-                            Expanded(
-                              child: TextField(
-                                controller: _text,
-                                focusNode: _focus,
-                                style: TextStyle(
-                                  fontSize: WsMetrics.fsProse,
-                                  color: ws.text,
-                                ),
-                                decoration: InputDecoration.collapsed(
-                                  hintText: 'Search or run a command',
-                                  hintStyle: TextStyle(color: ws.textFaint),
-                                ),
+                  Flexible(
+                    child: choices.menu((index, take) {
+                      final item = items[index];
+                      return MenuRow(
+                        leading: switch (item.icon) {
+                          final IconData icon => Icon(
+                            icon,
+                            size: WsMetrics.iconMd,
+                            color: ws.textMuted,
+                          ),
+                          final icon => SizedBox(
+                            width: WsMetrics.iconMd,
+                            child: Center(
+                              child: PageIcon(
+                                '$icon',
+                                size: WsMetrics.iconMd,
+                                color: ws.textMuted,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      Flexible(
-                        child: ListView(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.all(WsMetrics.space1),
-                          children: rows,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space3,
-                          vertical: WsMetrics.space2,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border(top: BorderSide(color: ws.border)),
-                        ),
-                        child: Text(
-                          footer,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: ws.textFaint,
                           ),
+                        },
+                        label: item.label,
+                        detail: item.detail,
+                        trailing: item.keys == null
+                            ? null
+                            : Text(
+                                item.keys!,
+                                style: TextStyle(
+                                  fontSize: WsMetrics.fsCompact,
+                                  color: ws.textFaint,
+                                ),
+                              ),
+                        onTap: take,
+                      );
+                    }),
+                  ),
+                  if (footer case final footer?)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: WsMetrics.space3,
+                        vertical: WsMetrics.space2,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(top: BorderSide(color: ws.border)),
+                      ),
+                      child: Text(
+                        footer,
+                        style: TextStyle(
+                          fontSize: WsMetrics.fsSmall,
+                          color: ws.textFaint,
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+                ],
               ),
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

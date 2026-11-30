@@ -6,40 +6,32 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_view.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
-const info = SessionInfo(project: 'acme-api');
 const readOnly = 'the replica is read-only';
 const refusal = 'Liquid did not save this change: the replica is read-only';
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
 
   Future<void> show(WidgetTester tester, {SessionState? session}) async {
     if (session != null) {
       await session.loadStart();
-      await session.open('thread-1');
+      await session.open('thread-1', root: acmeRoot);
     }
-    await kit.show(
-      tester,
-      const [],
-      fresh: true,
-      session: session,
-      info: session == null ? null : info,
-    );
+    await kit.show(tester, const [], fresh: true, session: session);
   }
 
   SessionState agent() => SessionState(
-    FakeProject()..threadList = [threadOf('thread-1', title: 'Fix login')],
+    FakeAgentHost()..threadList = [threadOf('thread-1', title: 'Fix login')],
   );
 
   Finder title() => find.byKey(const Key('page-title'));
@@ -83,7 +75,7 @@ void main() {
       buttons: kSecondaryButton,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add a page inside'));
+    await tester.tap(find.text('Add a Page inside'));
     await tester.pumpAndSettle();
   }
 
@@ -176,6 +168,48 @@ void main() {
     expect(find.bySemanticsLabel('Expand'), findsOneWidget);
   });
 
+  testWidgets('a Page row’s + adds a Page inside it, shown on hover or focus', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final add = find.byTooltip('Add a Page inside');
+    double opacity() => tester
+        .widget<Opacity>(
+          find.ancestor(of: add, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    expect(opacity(), 0);
+    await mouse.moveTo(tester.getCenter(inSidebar('Trip')));
+    await tester.pumpAndSettle();
+    expect(opacity(), 1);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    final area = kit.fake.areas.single.id;
+    final trip = kit.fake.pages[area]!.first.id;
+    expect(kit.fake.pages[area]![1].parent, trip);
+    expect(kit.workspace.open.value?.page, kit.fake.pages[area]![1].id);
+  });
+
+  testWidgets('a Page row’s + shows while keyboard focus is on it', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final add = find.byTooltip('Add a Page inside');
+    double opacity() => tester
+        .widget<Opacity>(
+          find.ancestor(of: add, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    expect(opacity(), 0);
+    await tabTo(tester, add);
+    expect(opacity(), 1);
+  });
+
   testWidgets('a Page and the agent session take turns', (tester) async {
     await show(tester, session: agent());
     expect(find.byType(ChatView), findsOneWidget);
@@ -196,39 +230,35 @@ void main() {
     expect(find.byType(ChatView), findsOneWidget);
   });
 
-  testWidgets('a Workspace problem shows in the sidebar', (tester) async {
-    await show(tester, session: agent());
-    kit.fake.refuse = readOnly;
-    await shortcut(tester, LogicalKeyboardKey.keyN, shift: true);
-    expect(inSidebar(refusal), findsOneWidget);
-    expect(
-      tester
-          .widget<WarningNotice>(
-            find.descendant(
-              of: find.byType(Sidebar),
-              matching: find.byType(WarningNotice),
-            ),
-          )
-          .danger,
-      isTrue,
-      reason: 'a failure shows as one',
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: AgentShell(
-          state: agent(),
-          info: info,
-          workspaceProblem: 'another Liquid session holds this replica',
+  testWidgets(
+    'a refused change is an error notice, and a Workspace problem shows in the sidebar',
+    (tester) async {
+      final session = agent();
+      await show(tester, session: session);
+      kit.fake.refuse = readOnly;
+      await shortcut(tester, LogicalKeyboardKey.keyN, shift: true);
+      expectOne(find.text(refusal));
+      expect(
+        session.notice.value?.level,
+        NoticeLevel.error,
+        reason: 'a failure is an error notice',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: AgentShell(
+            state: agent(),
+            workspaceProblem: 'another Liquid session holds this replica',
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      inSidebar('another Liquid session holds this replica'),
-      findsOneWidget,
-    );
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(
+        inSidebar('another Liquid session holds this replica'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('a title is renamed when its composition ends', (tester) async {
     await show(tester);

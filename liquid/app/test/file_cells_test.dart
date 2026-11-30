@@ -32,7 +32,7 @@ const fields = [
 const bookingTable = TablePart([], fields: fields);
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
   final picked = <MediaSource>[];
   String? saveTo;
 
@@ -297,6 +297,6 @@ void main() {
     await press(tester, LogicalKeyboardKey.enter);
     await tap(tester, find.byKey(const Key('add files')));
     expect(kit.applied(BridgeMutationKind.setCell), isEmpty);
-    expect(kit.workspace.problem.value, 'A cell holds at most 100 files.');
+    expectOne(find.text('A cell holds at most 100 files.'));
   });
 }

@@ -257,7 +257,7 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
     final failure = await links.startOn(null);
     if (failure != null && choice == _choices) {
       throw AgentHostsError(
-        'Removed ${host.name} from this device, but new sessions could not start on $thisMacName. $failure',
+        'Removed ${host.name} from this device, but new threads could not start on $thisMacName. $failure',
       );
     }
   });
@@ -266,7 +266,7 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
     final choice = ++_choices;
     final previous = value;
     final failed =
-        'Could not use ${_nameOf(address, previous)} for sessions; nothing changed.';
+        'Could not use ${_nameOf(address, previous)} for threads; nothing changed.';
     await _step(failed, () => _write((current) => current.withActive(address)));
     if (choice != _choices) return;
     final failure = await links.startOn(address);
@@ -275,7 +275,7 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
       await _write((current) => current.withActive(previous.activeAddress));
     } on Object catch (error) {
       throw AgentHostsError(
-        'Could not use ${_nameOf(address, previous)} for sessions, and the saved choice could not be restored, so the next start uses ${_nameOf(address, previous)}. ${messageOf(error)}',
+        'Could not use ${_nameOf(address, previous)} for threads, and the saved choice could not be restored, so the next start uses ${_nameOf(address, previous)}. ${messageOf(error)}',
       );
     }
     throw AgentHostsError('$failed $failure');

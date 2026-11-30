@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -21,7 +22,7 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
 
   testWidgets('Import Markdown… in an area opens the imported Page', (
     tester,
@@ -42,11 +43,8 @@ void main() {
     final opened = kit.workspace.open.value!.page;
     expect(kit.workspace.titleOf(opened), 'Trip');
     expect(kit.fake.textsOf(opened), ['From Trip']);
-    expect(
-      [for (final notice in kit.workspace.notices.value) notice.text],
-      ['Imported “Trip.md”.'],
-    );
-    await tester.pump(WorkspaceState.noticeShown);
+    expect(find.text('Imported “Trip.md”.'), findsOneWidget);
+    await tester.pump(noticeFade);
   });
 
   testWidgets('Export as Markdown… names what it leaves out and saves', (
@@ -90,7 +88,8 @@ void main() {
       '${folder.path}/$title.md':
           '# ${kit.workspace.titleOf(kit.page)}\n\nFive days\n',
     });
-    await tester.pump(WorkspaceState.noticeShown);
+    expect(find.text('Exported “$title” as Markdown.'), findsOneWidget);
+    await tester.pump(noticeFade);
   });
 
   testWidgets('pasted Markdown becomes styled Paragraphs, and code a Block', (

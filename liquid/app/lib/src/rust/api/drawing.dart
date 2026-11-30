@@ -7,8 +7,51 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `color`, `of`, `of`, `of`, `to_core`, `to_core`, `to_core`, `width`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `ink`, `of`, `of`, `of`, `of`, `of`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `width`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+class BridgeAnchor {
+  final String element;
+  final double x;
+  final double y;
+
+  const BridgeAnchor({required this.element, required this.x, required this.y});
+
+  @override
+  int get hashCode => element.hashCode ^ x.hashCode ^ y.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAnchor &&
+          runtimeType == other.runtimeType &&
+          element == other.element &&
+          x == other.x &&
+          y == other.y;
+}
+
+class BridgeBinding {
+  final BridgeAnchor? start;
+  final BridgeAnchor? end;
+  final String? centredIn;
+
+  const BridgeBinding({this.start, this.end, this.centredIn});
+
+  static Future<BridgeBinding> default_() =>
+      RustLib.instance.api.crateApiDrawingBridgeBindingDefault();
+
+  @override
+  int get hashCode => start.hashCode ^ end.hashCode ^ centredIn.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeBinding &&
+          runtimeType == other.runtimeType &&
+          start == other.start &&
+          end == other.end &&
+          centredIn == other.centredIn;
+}
 
 class BridgeDrawing {
   final BridgeDrawingStyle style;
@@ -65,7 +108,7 @@ class BridgeElement {
   final double w;
   final double h;
   final double rotation;
-  final BridgeInkColor color;
+  final String color;
   final PlatformInt64 width;
   final PlatformInt64 docPage;
   final BridgePen pen;
@@ -75,6 +118,7 @@ class BridgeElement {
   final bool arrowhead;
   final Float64List corners;
   final String text;
+  final BridgeBinding binding;
 
   const BridgeElement({
     this.id,
@@ -94,6 +138,7 @@ class BridgeElement {
     required this.arrowhead,
     required this.corners,
     required this.text,
+    required this.binding,
   });
 
   @override
@@ -114,7 +159,8 @@ class BridgeElement {
       seed.hashCode ^
       arrowhead.hashCode ^
       corners.hashCode ^
-      text.hashCode;
+      text.hashCode ^
+      binding.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -137,7 +183,8 @@ class BridgeElement {
           seed == other.seed &&
           arrowhead == other.arrowhead &&
           corners == other.corners &&
-          text == other.text;
+          text == other.text &&
+          binding == other.binding;
 }
 
 class BridgeElementChange {
@@ -147,10 +194,11 @@ class BridgeElementChange {
   final double w;
   final double h;
   final double rotation;
-  final BridgeInkColor color;
+  final String color;
   final PlatformInt64 width;
   final String? text;
   final bool? arrowhead;
+  final BridgeBinding binding;
 
   const BridgeElementChange({
     required this.id,
@@ -163,6 +211,7 @@ class BridgeElementChange {
     required this.width,
     this.text,
     this.arrowhead,
+    required this.binding,
   });
 
   @override
@@ -176,7 +225,8 @@ class BridgeElementChange {
       color.hashCode ^
       width.hashCode ^
       text.hashCode ^
-      arrowhead.hashCode;
+      arrowhead.hashCode ^
+      binding.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -192,12 +242,11 @@ class BridgeElementChange {
           color == other.color &&
           width == other.width &&
           text == other.text &&
-          arrowhead == other.arrowhead;
+          arrowhead == other.arrowhead &&
+          binding == other.binding;
 }
 
 enum BridgeElementKind { stroke, shape, text }
-
-enum BridgeInkColor { text, data1, data2, data3, yellow, green, blue, pink }
 
 enum BridgePen { ball, fountain, brush, highlighter }
 

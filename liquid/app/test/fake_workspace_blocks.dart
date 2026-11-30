@@ -163,6 +163,7 @@ BridgeElement withId(BridgeElement element, String id) => BridgeElement(
   arrowhead: element.arrowhead,
   corners: element.corners,
   text: element.text,
+  binding: element.binding,
 );
 
 BridgeElement changed(BridgeElement element, BridgeElementChange change) =>
@@ -184,4 +185,5 @@ BridgeElement changed(BridgeElement element, BridgeElementChange change) =>
       arrowhead: change.arrowhead ?? element.arrowhead,
       corners: element.corners,
       text: change.text ?? element.text,
+      binding: change.binding,
     );

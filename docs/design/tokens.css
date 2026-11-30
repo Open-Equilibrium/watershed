@@ -41,14 +41,20 @@
   --ws-radius-md: 6px;
   --ws-radius-lg: 8px;
   --ws-radius-xl: 12px;
+  --ws-radius-pill: 999px;
+  --ws-icon-md: 16px;
+  --ws-icon-sm: 14px;
+  --ws-focus-width: 2px;
   --ws-row-nav: 28px;
   --ws-row-side: 28px;
+  --ws-row-menu: 28px;
   --ws-width-side: 240px;
   --ws-width-reading: 708px;
   --ws-row-header: 45px;
   --ws-row-table: 34px;
   --ws-motion-fast: 120ms;
   --ws-motion-panel: 200ms;
+  --ws-tooltip-wait: 600ms;
   --ws-ease: cubic-bezier(0, 0, 0.2, 1);
 }
 
@@ -67,6 +73,7 @@
   --ws-accent: #0064d2;
   --ws-on-accent: #ffffff;
   --ws-accent-subtle: #e5f0fd;
+  --ws-focus: #0064d2;
   --ws-success: #376e4f;
   --ws-success-subtle: #edf3ec;
   --ws-warning: #9a4f00;
@@ -98,6 +105,7 @@
   --ws-tag-7: #e8deee;
   --ws-tag-8: #f5e0e9;
   --ws-tag-9: #ffe2dd;
+  --ws-scrim: rgba(0, 0, 0, 0.18);
   --ws-shadow: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.1), 0 9px 24px rgba(15, 15, 15, 0.2);
 }
 
@@ -116,6 +124,7 @@
   --ws-accent: #3d9bff;
   --ws-on-accent: #0b1626;
   --ws-accent-subtle: #182c44;
+  --ws-focus: #3d9bff;
   --ws-success: #4dab9a;
   --ws-success-subtle: #1c302b;
   --ws-warning: #ffa344;
@@ -147,5 +156,6 @@
   --ws-tag-7: #492f64;
   --ws-tag-8: #69314c;
   --ws-tag-9: #6e3630;
+  --ws-scrim: rgba(0, 0, 0, 0.18);
   --ws-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 3px 6px rgba(0, 0, 0, 0.3), 0 9px 24px rgba(0, 0, 0, 0.4);
 }

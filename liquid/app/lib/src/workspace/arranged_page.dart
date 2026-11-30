@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../rust/api/workspace.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'arrange_layout.dart';
@@ -17,16 +18,6 @@ typedef BlockBuilder = Widget Function(
   int index, {
   required bool wide,
 });
-
-class InTile extends InheritedWidget {
-  const InTile({super.key, required super.child});
-
-  static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<InTile>() != null;
-
-  @override
-  bool updateShouldNotify(InTile old) => false;
-}
 
 class ArrangedPage extends StatefulWidget {
   const ArrangedPage({super.key, required this.views, required this.block});
@@ -63,6 +54,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     _views.addListener(_reread);
     _views.arranging.addListener(_arranging);
     _views.narrowPreview.addListener(_changed);
+    _selected = _views.takeArrangeFrom();
     if (_views.arranging.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _keys.requestFocus();
@@ -88,7 +80,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
 
   void _arranging() {
     if (!mounted) return;
-    setState(() => _selected = null);
+    setState(() => _selected = _views.takeArrangeFrom());
     if (_views.arranging.value) _keys.requestFocus();
   }
 
@@ -385,16 +377,13 @@ class _ArrangedPageState extends State<ArrangedPage> {
               decoration: BoxDecoration(
                 color: selected ? ws.accent : ws.surface,
                 border: Border.all(color: selected ? ws.accent : ws.border),
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
               ),
               alignment: Alignment.center,
-              child: Text(
-                '···',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  height: 1,
-                  color: selected ? ws.surface : ws.textMuted,
-                ),
+              child: Icon(
+                LucideIcons.gripVertical,
+                size: WsMetrics.iconSm,
+                color: selected ? ws.surface : ws.textMuted,
               ),
             ),
           ),
@@ -412,7 +401,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 height: 32,
                 decoration: BoxDecoration(
                   color: selected ? ws.accent : ws.borderStrong,
-                  borderRadius: BorderRadius.circular(3),
+                  borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
                 ),
               ),
             ),
@@ -478,64 +467,61 @@ class _ArrangedPageState extends State<ArrangedPage> {
           child: Focus(
             focusNode: _keys,
             onKeyEvent: _key,
-            child: InTile(
-              child: Center(
-                child: SizedBox(
-                  key: const Key('arranged page'),
-                  width: width,
-                  height: total + (arranging ? WsMetrics.space6 : 0),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      if (arranging)
-                        Positioned.fill(
-                          child: Row(
-                            children: [
-                              for (
-                                var column = 0;
-                                column < gridColumns;
-                                column++
-                              )
-                                Padding(
-                                  padding: EdgeInsets.only(
-                                    right: column + 1 < gridColumns
-                                        ? tileGap
-                                        : 0,
-                                  ),
-                                  child: Container(
-                                    width: step - tileGap,
-                                    color: ws.accentSubtle.withValues(
-                                      alpha: 0.5,
-                                    ),
-                                  ),
+            child: Center(
+              child: SizedBox(
+                key: const Key('arranged page'),
+                width: width,
+                height: total + (arranging ? WsMetrics.space6 : 0),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (arranging)
+                      Positioned.fill(
+                        child: Row(
+                          children: [
+                            for (var column = 0; column < gridColumns; column++)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  right: column + 1 < gridColumns ? tileGap : 0,
                                 ),
-                            ],
-                          ),
-                        ),
-                      for (final (index, tile) in tiles.indexed)
-                        if (rects[index].bottom >= from &&
-                            rects[index].top <= to)
-                          Positioned(
-                            key: ValueKey('tile ${tile.lead.id}'),
-                            left: rects[index].left,
-                            top: rects[index].top,
-                            width: rects[index].width,
-                            child: _tile(
-                              tile: tile,
-                              rect: rects[index],
-                              step: step,
-                              tiles: tiles,
-                              rects: rects,
-                              index: index,
-                              child: widget.block(
-                                tile.lead,
-                                tile.first,
-                                wide: !tile.section,
+                                child: Container(
+                                  width: step - tileGap,
+                                  color: ws.accentSubtle.withValues(alpha: 0.5),
+                                ),
                               ),
+                          ],
+                        ),
+                      ),
+                    if (!arranging)
+                      for (final (index, rect) in rects.indexed)
+                        if (ruleBeside(rect, rects) case final rule?)
+                          Positioned.fromRect(
+                            key: ValueKey('rule ${tiles[index].lead.id}'),
+                            rect: rule,
+                            child: ColoredBox(color: ws.border),
+                          ),
+                    for (final (index, tile) in tiles.indexed)
+                      if (rects[index].bottom >= from && rects[index].top <= to)
+                        Positioned(
+                          key: ValueKey('tile ${tile.lead.id}'),
+                          left: rects[index].left,
+                          top: rects[index].top,
+                          width: rects[index].width,
+                          child: _tile(
+                            tile: tile,
+                            rect: rects[index],
+                            step: step,
+                            tiles: tiles,
+                            rects: rects,
+                            index: index,
+                            child: widget.block(
+                              tile.lead,
+                              tile.first,
+                              wide: true,
                             ),
                           ),
-                    ],
-                  ),
+                        ),
+                  ],
                 ),
               ),
             ),

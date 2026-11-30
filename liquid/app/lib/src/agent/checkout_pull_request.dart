@@ -171,21 +171,27 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
         ? 'Use a ${terms.singular} URL, checkout command, 123, or #123.'
         : null;
     final error = validation ?? _prepareError ?? _resolveError;
+    final notReady = _preparing != null
+        ? 'Wait for the checkout to finish'
+        : _resolving
+        ? 'Wait until the ${terms.singular} is found'
+        : 'Resolve a ${terms.singular} first';
     return ActionDialog(
       title: 'Checkout ${terms.singular}',
       dismissible: _preparing == null,
+      dismissReason: 'Wait for the checkout to finish',
       actions: [
         PrimaryButton(
-          label: _preparing == 'worktree'
-              ? 'Preparing worktree...'
-              : 'Worktree',
+          label: _preparing == 'worktree' ? 'Preparing worktree…' : 'Worktree',
           onPressed: _ready ? () => unawaited(_checkOut(worktree: true)) : null,
+          disabledReason: notReady,
         ),
         SecondaryButton(
-          label: _preparing == 'local' ? 'Preparing local...' : 'Local',
+          label: _preparing == 'local' ? 'Preparing local…' : 'Local',
           onPressed: _ready
               ? () => unawaited(_checkOut(worktree: false))
               : null,
+          disabledReason: notReady,
         ),
       ],
       children: [
@@ -224,16 +230,12 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
                 child: CircularProgressIndicator(strokeWidth: 1.5),
               ),
               Text(
-                'Resolving ${terms.singular}...',
+                'Resolving ${terms.singular}…',
                 style: DangerDialog.text(context),
               ),
             ],
           ),
-        if (error != null)
-          Text(
-            error,
-            style: TextStyle(color: ws.danger, fontSize: WsMetrics.fsCompact),
-          ),
+        if (error != null) WarningNotice(error, danger: true),
       ],
     );
   }

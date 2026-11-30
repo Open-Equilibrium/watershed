@@ -93,7 +93,7 @@ void main() {
 
     await tester.tap(find.text('Planner'));
     await tester.pumpAndSettle();
-    expect((state.project as FakeProject).calls, contains('open thread-2'));
+    expect((state.startHost as FakeAgentHost).calls, contains('open thread-2'));
   });
 
   testWidgets('Lineage actions reach the session', (tester) async {
@@ -127,10 +127,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.calls, contains('stop subagent sub-1'));
 
-    await tester.tap(find.byTooltip('More thread actions'));
+    await tester.tap(find.byTooltip('More actions'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Disconnect agent session'));
+    await tester.tap(find.text('Disconnect agent thread'));
     await tester.pumpAndSettle();
     expect(session.calls, contains('disconnect'));
+  });
+
+  testWidgets('Lineage opens a related thread on the agent host of this chat', (
+    tester,
+  ) async {
+    final session = FakeSession()
+      ..family = lineageWith([
+        rowOf(
+          'thread-2',
+          title: 'Planner',
+          relation: BridgeLineageRelation.parentThread,
+          group: BridgeLineageGroup.related,
+          statusLabel: 'Idle',
+        ),
+      ]);
+    final state = await pumpCard(tester, session: session, address: 'studio');
+    expect(state.sessionAddress, 'studio');
+
+    await tester.tap(find.text('Planner'));
+    await tester.pumpAndSettle();
+
+    expect(state.sessionAddress, 'studio');
   });
 }

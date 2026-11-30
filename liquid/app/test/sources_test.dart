@@ -6,13 +6,13 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 import 'package:liquid/src/workspace/source_page.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 
 import 'page_kit.dart';
 
@@ -118,7 +118,7 @@ void main() {
   testWidgets('a CSV Source added from the area’s + opens as a table, '
       'follows its file and feeds a Chart on a Page', (tester) async {
     const path = '/Users/benni/Documents/bank-export.csv';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFiles[(path, '')] = csv([
@@ -162,7 +162,6 @@ void main() {
   testWidgets('a folder Source unfolds in the Explorer, and its files open in '
       'the same view with the breadcrumb leading back', (tester) async {
     const path = '/Users/benni/docs';
-    SourcePlatform.pickFolder = () async => path;
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFolders[(path, '')] = [
@@ -208,7 +207,7 @@ void main() {
   testWidgets('a missing file offers to choose another or to remove the '
       'Source, and any other file opens in its default app', (tester) async {
     const path = '/Users/benni/Documents/gone.csv';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     final opened = <List<String>>[];
     SourceOpener.run = (program, arguments) async {
@@ -221,7 +220,7 @@ void main() {
 
     final source = kit.fake.sourceList.values.single.single.id;
     const moved = '/Users/benni/Documents/schema.sql';
-    SourcePlatform.pickFile = () async => moved;
+    SourcePlatform.pick = ({bool multiple = false}) async => [moved];
     SourcePlatform.pick = ({bool multiple = false}) async => [moved];
     kit.fake.sourceFiles[(source, '')] = BridgeSourceFile(
       read: BridgeRead.read,
@@ -240,9 +239,9 @@ void main() {
     await settle(tester);
     expect(opened.last, [moved]);
 
-    await tester.tap(find.byTooltip('Source actions'));
+    await tester.tap(find.byKey(const Key('source actions')));
     await settle(tester);
-    await tester.tap(find.text('Remove Source'));
+    await tester.tap(find.text('Remove Source…'));
     await settle(tester);
     await tester.tap(find.text('Remove Source').last);
     await settle(tester);
@@ -254,7 +253,7 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/Pictures/receipt.png';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFiles[(path, '')] = BridgeSourceFile(
@@ -280,7 +279,7 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/Documents/offer.pdf';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     final pdf = Uint8List.fromList('%PDF-1.4 offer'.codeUnits);
@@ -299,7 +298,7 @@ void main() {
   testWidgets('a Chart offers CSV Sources as its data and their columns for '
       'Group by and Value', (tester) async {
     const path = '/Users/benni/Documents/bank-export.csv';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [
       ChartPart(
@@ -334,7 +333,6 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/archive';
-    SourcePlatform.pickFolder = () async => path;
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFolders[(path, '')] = [
@@ -357,7 +355,7 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/Documents/long.pdf';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     final image = await pixel(tester);
@@ -380,7 +378,7 @@ void main() {
 
   testWidgets('Reload shows a PDF that changed on disk', (tester) async {
     const path = '/Users/benni/Documents/offer.pdf';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     final opened = <Uint8List>[];
@@ -406,7 +404,7 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/Documents/offer.pdf';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     final rendered = Completer<ui.Image>();

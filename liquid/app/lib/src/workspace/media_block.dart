@@ -9,12 +9,13 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
+import 'block_bar.dart';
 import 'document_block.dart';
 import 'follow.dart';
 import 'page_views.dart';
@@ -290,7 +291,7 @@ class UploadRow extends StatelessWidget {
                 minHeight: 4,
                 color: ws.accent,
                 backgroundColor: ws.border,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
               ),
             ),
           ],
@@ -313,9 +314,9 @@ class _FileLine extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
       padding: const EdgeInsets.fromLTRB(
         WsMetrics.space2,
-        WsMetrics.space1 + 2,
+        WsMetrics.space2,
         WsMetrics.space3,
-        WsMetrics.space1 + 2,
+        WsMetrics.space2,
       ),
       decoration: BoxDecoration(
         border: Border.all(color: ws.border),
@@ -383,11 +384,15 @@ class _MediaBlockState extends State<MediaBlock> {
         block: widget.view.block,
       ),
     ).listen((_) => unawaited(_read()), onError: _report);
+    widget.views.blockRows[widget.view.id] = _rows;
   }
 
   @override
   void dispose() {
     unawaited(_followed?.cancel());
+    if (widget.views.blockRows[widget.view.id] == _rows) {
+      widget.views.blockRows.remove(widget.view.id);
+    }
     super.dispose();
   }
 
@@ -460,134 +465,27 @@ class _MediaBlockState extends State<MediaBlock> {
     );
   }
 
-  Widget _button(
-    BuildContext context,
-    IconData icon, {
-    String? label,
-    required VoidCallback onTap,
-    required Key key,
-  }) {
-    final ws = context.ws;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        key: key,
-        onTap: onTap,
-        child: Container(
-          height: 24,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 14, color: ws.textMuted),
-              if (label != null) ...[
-                const SizedBox(width: WsMetrics.space2),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textMuted,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _menuItem(
-    BuildContext context,
-    IconData icon,
-    String label,
-    VoidCallback onTap, {
-    bool danger = false,
-  }) {
-    final ws = context.ws;
-    final color = danger ? ws.danger : ws.text;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        key: ValueKey('media $label'),
-        onTap: onTap,
-        child: Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-          child: Row(
-            children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: WsMetrics.space2),
-              Text(
-                label,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: color),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _bar(BuildContext context, {required bool file}) {
-    final ws = context.ws;
-    return FloatingPanel(
-      padding: const EdgeInsets.all(2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _button(
-            context,
-            LucideIcons.download,
-            label: file ? 'Save as…' : null,
-            onTap: () => unawaited(_saveAs()),
-            key: const Key('media save'),
-          ),
-          AnchoredMenu(
-            controller: _more,
-            onTapOutside: (_) => setState(_more.hide),
-            menu: (context) => FloatingPanel(
-              width: 170,
-              padding: const EdgeInsets.all(WsMetrics.space1 + 2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _menuItem(
-                    context,
-                    LucideIcons.download,
-                    'Save as…',
-                    () => unawaited(_saveAs()),
-                  ),
-                  Divider(height: WsMetrics.space2, color: ws.border),
-                  _menuItem(
-                    context,
-                    LucideIcons.trash,
-                    'Delete',
-                    _delete,
-                    danger: true,
-                  ),
-                ],
-              ),
-            ),
-            child: _button(
-              context,
-              LucideIcons.ellipsis,
-              onTap: () => setState(_more.show),
-              key: const Key('media more'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  List<MenuEntry> _rows() => [
+    MenuRow(
+      icon: LucideIcons.download,
+      label: 'Save as…',
+      onTap: () => unawaited(_saveAs()),
+    ),
+    const MenuDivider(),
+    MenuRow(
+      key: const ValueKey('media Delete'),
+      icon: LucideIcons.trash,
+      label: 'Delete',
+      danger: true,
+      onTap: _delete,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final media = _media;
-    if (media == null) return const SizedBox(height: WsMetrics.lhProse);
+    if (media == null) return const LoadingRow();
     if (media.mediaType == 'application/pdf' &&
         media.size <= maxShown &&
         !_unreadable) {
@@ -652,12 +550,24 @@ class _MediaBlockState extends State<MediaBlock> {
         child: Stack(
           children: [
             shown,
-            if (_hovered || _more.isShowing)
-              Positioned(
-                top: image == null ? WsMetrics.space1 + 2 : WsMetrics.space2,
-                right: image == null ? WsMetrics.space2 : WsMetrics.space2,
-                child: _bar(context, file: image == null),
+            Positioned(
+              top: WsMetrics.space2,
+              right: WsMetrics.space2,
+              child: BlockBar(
+                name: 'media',
+                more: _more,
+                hovered: _hovered,
+                buttons: [
+                  LiquidIconButton(
+                    key: const Key('media save'),
+                    icon: LucideIcons.download,
+                    tooltip: 'Save as…',
+                    onPressed: () => unawaited(_saveAs()),
+                  ),
+                ],
+                rows: _rows(),
               ),
+            ),
           ],
         ),
       ),

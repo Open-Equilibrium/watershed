@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../agent/session_menus.dart';
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -253,7 +254,9 @@ class _TableRow extends StatelessWidget {
         const SizedBox(width: 12 + WsMetrics.space2),
         SizedBox(
           width: 18,
-          child: Icon(LucideIcons.table, size: 14, color: ws.textFaint),
+          child: Center(
+            child: PageIcon(table.icon, fallback: LucideIcons.table),
+          ),
         ),
         const SizedBox(width: WsMetrics.space2),
         Expanded(
@@ -410,7 +413,6 @@ class _AreaState extends State<_Area> {
   );
 
   Widget _build(BuildContext context, bool folded) {
-    final ws = context.ws;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -424,55 +426,50 @@ class _AreaState extends State<_Area> {
             trailing: Opacity(
               opacity: _hovered || _focused ? 1 : 0,
               alwaysIncludeSemantics: true,
-              child: MenuAnchor(
-                menuChildren: [
-                  MenuItemButton(
-                    key: const Key('new page'),
-                    leadingIcon: Icon(LucideIcons.file, size: 14),
-                    onPressed: _newPage,
-                    child: const Text('New Page'),
-                  ),
-                  MenuItemButton(
-                    key: const Key('add source'),
-                    leadingIcon: Icon(LucideIcons.folderOpen, size: 14),
-                    onPressed: () =>
-                        unawaited(widget.state.addSource(widget.area.id)),
-                    child: const Text('Add Source…'),
-                  ),
-                  MenuItemButton(
-                    key: const Key('rename area'),
-                    leadingIcon: Icon(LucideIcons.pencil, size: 14),
-                    onPressed: () => unawaited(
-                      renameArea(context, widget.state, widget.area),
+              child: Focus(
+                canRequestFocus: false,
+                onFocusChange: (focused) => setState(() => _focused = focused),
+                child: MenuButton<VoidCallback>(
+                  tooltip: 'New Page or Source',
+                  icon: LucideIcons.plus,
+                  onSelected: (run) => run(),
+                  entries: (choose) => [
+                    MenuRow(
+                      key: const Key('new page'),
+                      icon: LucideIcons.filePlus,
+                      label: 'New Page',
+                      onTap: () => choose(_newPage),
                     ),
-                    child: const Text('Rename area…'),
-                  ),
-                  MenuItemButton(
-                    key: const Key('import markdown'),
-                    leadingIcon: Icon(LucideIcons.download, size: 14),
-                    onPressed: () =>
-                        unawaited(widget.state.importMarkdown(widget.area.id)),
-                    child: const Text('Import Markdown…'),
-                  ),
-                ],
-                builder: (context, controller, _) => Tooltip(
-                  message: 'New Page or Source',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-                    onFocusChange: (focused) =>
-                        setState(() => _focused = focused),
-                    onTap: () => controller.isOpen
-                        ? controller.close()
-                        : controller.open(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(WsMetrics.space1),
-                      child: Icon(
-                        LucideIcons.plus,
-                        size: 14,
-                        color: ws.textMuted,
+                    const MenuDivider(),
+                    MenuRow(
+                      key: const Key('add source'),
+                      icon: LucideIcons.folderOpen,
+                      label: 'Add Source…',
+                      onTap: () => choose(
+                        () => unawaited(widget.state.addSource(widget.area.id)),
                       ),
                     ),
-                  ),
+                    MenuRow(
+                      key: const Key('rename area'),
+                      icon: LucideIcons.pencil,
+                      label: 'Rename area…',
+                      onTap: () => choose(
+                        () => unawaited(
+                          renameArea(context, widget.state, widget.area),
+                        ),
+                      ),
+                    ),
+                    MenuRow(
+                      key: const Key('import markdown'),
+                      icon: LucideIcons.download,
+                      label: 'Import Markdown…',
+                      onTap: () => choose(
+                        () => unawaited(
+                          widget.state.importMarkdown(widget.area.id),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -589,8 +586,8 @@ class _PageRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return RowMenu(
-      actions: [RowAction('Add a page inside', onAddInside)],
-      builder: (context, menu, _) => Shortcuts(
+      actions: [RowAction('Add a Page inside', onAddInside)],
+      builder: (context, menu, shown) => Shortcuts(
         shortcuts: activateKeys,
         child: _RowShell(
           selected: selected,
@@ -633,12 +630,45 @@ class _PageRow extends StatelessWidget {
                 ),
               ),
             ),
+            _AddInside(shown: shown, onAdd: onAddInside),
             menu,
           ],
         ),
       ),
     );
   }
+}
+
+class _AddInside extends StatefulWidget {
+  const _AddInside({required this.shown, required this.onAdd});
+
+  final bool shown;
+  final VoidCallback onAdd;
+
+  @override
+  State<_AddInside> createState() => _AddInsideState();
+}
+
+class _AddInsideState extends State<_AddInside> {
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: widget.shown || _focused ? 1 : 0,
+    alwaysIncludeSemantics: true,
+    child: Tooltip(
+      message: 'Add a Page inside',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        onTap: widget.onAdd,
+        child: Padding(
+          padding: const EdgeInsets.all(WsMetrics.space1),
+          child: Icon(LucideIcons.plus, size: 14, color: context.ws.textMuted),
+        ),
+      ),
+    ),
+  );
 }
 
 class _SourceRow extends StatelessWidget {

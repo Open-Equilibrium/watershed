@@ -222,6 +222,10 @@ enum Fixed {
   turnMenu('Choose the turn', Area.diff, 'T', [
     Keys(LogicalKeyboardKey.keyT),
   ], repeats: false),
+  deleteBlock('Delete the selected Block', Area.page, '⌫', [
+    Keys(LogicalKeyboardKey.backspace),
+    Keys(LogicalKeyboardKey.delete),
+  ], repeats: false),
   switchWorkspace('Switch to a Workspace', Area.app, '⌥⌘1–⌥⌘9', [
     Keys(LogicalKeyboardKey.digit1, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit2, meta: true, alt: true),
@@ -261,7 +265,7 @@ enum Fixed {
 
 enum Command {
   newSession(
-    'New Session',
+    'New thread',
     Area.app,
     Keys(LogicalKeyboardKey.keyN, meta: true),
     liquid: true,
@@ -291,7 +295,7 @@ enum Command {
     liquid: true,
   ),
   sessionDetails(
-    'Session card',
+    'Thread details',
     Area.app,
     Keys(LogicalKeyboardKey.keyB, meta: true, alt: true),
     liquid: true,
@@ -303,7 +307,7 @@ enum Command {
     liquid: true,
   ),
   focusInput(
-    'Focus Input',
+    'Focus input',
     Area.app,
     Keys(LogicalKeyboardKey.keyL, meta: true),
     liquid: true,
@@ -327,6 +331,18 @@ enum Command {
     'Tick or untick a to-do',
     Area.page,
     Keys(LogicalKeyboardKey.enter, meta: true),
+    liquid: true,
+  ),
+  moveBlockUp(
+    'Move the selected Block up',
+    Area.page,
+    Keys(LogicalKeyboardKey.arrowUp, meta: true, shift: true),
+    liquid: true,
+  ),
+  moveBlockDown(
+    'Move the selected Block down',
+    Area.page,
+    Keys(LogicalKeyboardKey.arrowDown, meta: true, shift: true),
     liquid: true,
   ),
   stop('Stop the run', Area.input, Keys(LogicalKeyboardKey.escape)),

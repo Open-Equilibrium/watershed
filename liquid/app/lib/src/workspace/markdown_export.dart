@@ -2,12 +2,10 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/markdown.dart';
 import '../rust/api/workspace.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -126,7 +124,6 @@ class _ExportDialogState extends State<ExportDialog> {
     final leftOut = _leftOut;
     return ActionDialog(
       title: 'Export as Markdown',
-      bindings: {const Keys(LogicalKeyboardKey.enter).activator: _export},
       actions: [
         PrimaryButton(label: 'Export…', shortcut: '⏎', onPressed: _export),
       ],

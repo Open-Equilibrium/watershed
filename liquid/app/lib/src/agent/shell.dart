@@ -9,13 +9,16 @@ import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
 import '../controls.dart';
+import '../text.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
+import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../settings_file.dart';
+import '../session/backend.dart';
 import '../settings_page.dart';
 import '../shortcuts/first_start.dart';
 import '../shortcuts/keymap.dart';
@@ -27,8 +30,6 @@ import '../theme/tokens.g.dart';
 import '../workspace/source_page.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
-import '../workspace/notices.dart';
-import '../session/backend.dart';
 import '../workspace/page_history.dart';
 import '../workspace/workspace_general.dart';
 import '../workspace/power_bar.dart';
@@ -40,6 +41,7 @@ import '../workspace/workspace_state.dart';
 import 'action_area.dart';
 import 'chat_view.dart';
 import 'move_dialog.dart';
+import 'project_picker.dart';
 import 'session_card_area.dart';
 import 'session_card_layout.dart';
 import 'session_card_settings.dart';
@@ -52,7 +54,6 @@ class AgentShell extends StatefulWidget {
   const AgentShell({
     super.key,
     this.state,
-    this.info,
     this.workspace,
     this.workspaceProblem,
     this.workspaces,
@@ -60,14 +61,14 @@ class AgentShell extends StatefulWidget {
     this.shortcuts,
     this.diffSettings,
     this.cardSettings,
+    this.whiteboardInks,
     this.appearance,
     this.agentHosts,
     this.settings,
     this.parseDiff = parsePatchInBackground,
-  }) : assert((state == null) == (info == null));
+  });
 
   final SessionState? state;
-  final SessionInfo? info;
 
   final WorkspaceState? workspace;
   final String? workspaceProblem;
@@ -83,6 +84,8 @@ class AgentShell extends StatefulWidget {
   final DiffSettingsController? diffSettings;
 
   final SessionCardSettingsController? cardSettings;
+
+  final SavedSettings<Map<String, Object?>>? whiteboardInks;
 
   final AgentHostsController? agentHosts;
 
@@ -116,6 +119,7 @@ class _AgentShellState extends State<AgentShell> {
     _diffSettings,
     _cardSettings,
     widget.appearance,
+    widget.whiteboardInks,
   ];
 
   final _saveFailure = ValueNotifier<SaveFailure?>(null);
@@ -162,6 +166,7 @@ class _AgentShellState extends State<AgentShell> {
       unawaited(state.loadStart());
     }
     widget.workspace?.open.addListener(_pageOpened);
+    widget.workspace?.notify = widget.state?.notify;
     for (final settings in _saved.nonNulls) {
       void report(String problem) => widget.state != null
           ? widget.state!.notify(NoticeLevel.error, problem)
@@ -352,9 +357,16 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _newSession() {
+    final state = widget.state;
+    if (state == null) return;
+    unawaited(_chooseThread(state));
+  }
+
+  Future<void> _chooseThread(SessionState state) async {
+    if (!await pickProject(context, state) || !mounted) return;
     _showSession();
     _composerFocus.requestFocus();
-    unawaited(widget.state!.newSession());
+    await state.newSession();
   }
 
   void _newPage() {
@@ -445,7 +457,7 @@ class _AgentShellState extends State<AgentShell> {
           ],
         ),
         PlatformMenu(label: 'Page', menus: [item(Command.newPage)]),
-        PlatformMenu(label: 'Session', menus: [item(Command.newSession)]),
+        PlatformMenu(label: 'Thread', menus: [item(Command.newSession)]),
         PlatformMenu(
           label: 'View',
           menus: [
@@ -484,7 +496,7 @@ class _AgentShellState extends State<AgentShell> {
 
   Widget _build(BuildContext context, ShortcutSettings keys) {
     final ws = context.ws;
-    final project = widget.state?.project;
+    final host = widget.state?.startHost;
     if (_composerReplaced) {
       _composerReplaced = false;
       _composer = adoptController(_composer);
@@ -511,7 +523,7 @@ class _AgentShellState extends State<AgentShell> {
                 autofocus: true,
                 skipTraversal: true,
                 child: _withSettings(
-                  project,
+                  host,
                   _withPowerBar(
                     Material(
                       color: ws.canvas,
@@ -520,7 +532,6 @@ class _AgentShellState extends State<AgentShell> {
                         children: [
                           Sidebar(
                             state: widget.state,
-                            info: widget.info,
                             workspace: widget.workspace,
                             workspaceProblem: widget.workspaceProblem,
                             workspaces: widget.workspaces,
@@ -555,41 +566,59 @@ class _AgentShellState extends State<AgentShell> {
                               ]),
                               builder: (context, agent) {
                                 final open = widget.workspace?.open.value;
-                                return IndexedStack(
-                                  index: open == null ? 0 : 1,
-                                  sizing: StackFit.expand,
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
-                                    agent ?? const SizedBox.shrink(),
-                                    if (open?.table case final table?)
-                                      TablePage(
-                                        key: ValueKey(table),
-                                        state: widget.workspace!,
-                                        table: table,
-                                      )
-                                    else if (open?.source case final source?)
-                                      SourcePage(
-                                        key: ValueKey((source, open!.inside)),
-                                        state: widget.workspace!,
-                                        open: open,
-                                      )
-                                    else if (open != null)
-                                      WorkspacePage(
-                                        key: ValueKey(open.page),
-                                        state: widget.workspace!,
-                                        open: open,
-                                      )
-                                    else
-                                      const SizedBox.shrink(),
+                                    Expanded(
+                                      child: IndexedStack(
+                                        index: open == null ? 0 : 1,
+                                        sizing: StackFit.expand,
+                                        children: [
+                                          agent ?? const SizedBox.shrink(),
+                                          if (open?.table case final table?)
+                                            TablePage(
+                                              key: ValueKey(table),
+                                              state: widget.workspace!,
+                                              table: table,
+                                            )
+                                          else if (open?.source
+                                              case final source?)
+                                            SourcePage(
+                                              key: ValueKey((
+                                                source,
+                                                open!.inside,
+                                              )),
+                                              state: widget.workspace!,
+                                              open: open,
+                                            )
+                                          else if (open != null)
+                                            WorkspacePage(
+                                              key: ValueKey(open.page),
+                                              state: widget.workspace!,
+                                              open: open,
+                                            )
+                                          else
+                                            const SizedBox.shrink(),
+                                        ],
+                                      ),
+                                    ),
+                                    if (widget.state case final state?)
+                                      ListenableBuilder(
+                                        listenable: _diffOpen,
+                                        builder: (context, _) => StatusBar(
+                                          state: state,
+                                          keys: _diffOpen.value
+                                              ? diffKeys()
+                                              : '',
+                                        ),
+                                      ),
                                   ],
                                 );
                               },
-                              child: switch ((widget.state, widget.info)) {
-                                (final state?, final info?) => _agentSurface(
-                                  context,
-                                  state,
-                                  info,
-                                ),
-                                _ => null,
+                              child: switch (widget.state) {
+                                final state? => _agentSurface(context, state),
+                                null => null,
                               },
                             ),
                           ),
@@ -606,57 +635,53 @@ class _AgentShellState extends State<AgentShell> {
     );
   }
 
-  Widget _withSettings(ProjectBackend? project, Widget child) =>
-      ListenableBuilder(
-        listenable: _settings,
-        builder: (context, _) => Stack(
-          children: [
-            ExcludeFocus(excluding: _settings.value != null, child: child),
-            if (_settings.value case final section?)
-              Positioned.fill(
-                child: SettingsDialog(
-                  onClose: _toggleSettings,
-                  child: SettingsPage(
-                    shortcuts: _shortcuts,
-                    section: section,
-                    onSection: (next) => _settings.value = next,
-                    appearance: widget.appearance,
-                    cardSettings: _cardSettings,
-                    onClose: _toggleSettings,
-                    saveFailure: _saveFailure,
-                    onDismissSaveFailure: () => _saveFailure.value = null,
-                    writer: project == null
-                        ? null
-                        : WriterModelPane(project: project),
-                    general: switch (widget.workspace) {
-                      final workspace? => WorkspaceGeneralPane(
-                        state: workspace,
-                        dir: switch (widget.workspaces) {
-                          final workspaces?
-                              when workspaces.entries.isNotEmpty =>
-                            workspaces.entries[workspaces.at].dir,
-                          _ => 'Workspace',
-                        },
-                      ),
-                      null => null,
+  Widget _withSettings(HostBackend? host, Widget child) => ListenableBuilder(
+    listenable: _settings,
+    builder: (context, _) => Stack(
+      children: [
+        ExcludeFocus(excluding: _settings.value != null, child: child),
+        if (_settings.value case final section?)
+          Positioned.fill(
+            child: SettingsDialog(
+              onClose: _toggleSettings,
+              child: SettingsPage(
+                shortcuts: _shortcuts,
+                section: section,
+                onSection: (next) => _settings.value = next,
+                appearance: widget.appearance,
+                cardSettings: _cardSettings,
+                onClose: _toggleSettings,
+                saveFailure: _saveFailure,
+                onDismissSaveFailure: () => _saveFailure.value = null,
+                writer: host == null ? null : WriterModelPane(host: host),
+                general: switch (widget.workspace) {
+                  final workspace? => WorkspaceGeneralPane(
+                    state: workspace,
+                    dir: switch (widget.workspaces) {
+                      final workspaces? when workspaces.entries.isNotEmpty =>
+                        workspaces.entries[workspaces.at].dir,
+                      _ => 'Workspace',
                     },
-                    roles: switch (widget.workspace) {
-                      final workspace? => RolesPane(state: workspace),
-                      null => null,
-                    },
-                    agentHosts: widget.agentHosts == null
-                        ? null
-                        : AgentHostsPane(
-                            hosts: widget.agentHosts!,
-                            saveOutcome: (failure) =>
-                                _saveOutcome(widget.agentHosts!, failure),
-                          ),
                   ),
-                ),
+                  null => null,
+                },
+                roles: switch (widget.workspace) {
+                  final workspace? => RolesPane(state: workspace),
+                  null => null,
+                },
+                agentHosts: widget.agentHosts == null
+                    ? null
+                    : AgentHostsPane(
+                        hosts: widget.agentHosts!,
+                        saveOutcome: (failure) =>
+                            _saveOutcome(widget.agentHosts!, failure),
+                      ),
               ),
-          ],
-        ),
-      );
+            ),
+          ),
+      ],
+    ),
+  );
 
   Widget _withPowerBar(Widget child) {
     final workspace = widget.workspace;
@@ -715,25 +740,17 @@ class _AgentShellState extends State<AgentShell> {
                 onSettings: _toggleSettings,
               ),
             ),
-          Positioned.fill(
-            child: IgnorePointer(child: Notices(state: workspace)),
-          ),
         ],
       ),
     );
   }
 
-  Widget _agentSurface(
-    BuildContext context,
-    SessionState state,
-    SessionInfo info,
-  ) {
+  Widget _agentSurface(BuildContext context, SessionState state) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Header(
           state: state,
-          project: info.project,
           card: _card,
           toggleFocus: _cardToggleFocus,
           onDetails: _toggleCard,
@@ -773,7 +790,6 @@ class _AgentShellState extends State<AgentShell> {
                           : null,
                       child: ChatView(
                         state: state,
-                        info: info,
                         input: input,
                         onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
                       ),
@@ -809,11 +825,6 @@ class _AgentShellState extends State<AgentShell> {
             ],
           ),
         ),
-        ListenableBuilder(
-          listenable: _diffOpen,
-          builder: (context, _) =>
-              StatusBar(state: state, keys: _diffOpen.value ? diffKeys() : ''),
-        ),
       ],
     );
   }
@@ -822,17 +833,24 @@ class _AgentShellState extends State<AgentShell> {
 class _Header extends StatelessWidget {
   const _Header({
     required this.state,
-    required this.project,
     required this.card,
     required this.toggleFocus,
     required this.onDetails,
   });
 
   final SessionState state;
-  final String project;
   final CardVisibility card;
   final FocusNode toggleFocus;
   final VoidCallback onDetails;
+
+  String get _project {
+    final root = state.session == null
+        ? state.startRoot.value
+        : state.sessionRoot;
+    return root == null || state.isNoProjectRoot(root)
+        ? 'No project'
+        : projectName(root);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -870,7 +888,15 @@ class _Header extends StatelessWidget {
                         ?.copyWith(fontWeight: WsMetrics.fwSemibold),
                   ),
                 ),
-                Flexible(child: chip(project)),
+                Flexible(
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([
+                      state.startRoot,
+                      state.sessionTitle,
+                    ]),
+                    builder: (context, _) => chip(_project),
+                  ),
+                ),
                 Flexible(
                   child: ListenableBuilder(
                     listenable: Listenable.merge([
@@ -907,47 +933,23 @@ class _DetailsButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return ListenableBuilder(
-      listenable: card,
-      builder: (context, _) {
-        final shown = card.shown;
-        return TapRegion(
-          groupId: cardTapGroup,
-          child: CommandHint(
-            command: Command.sessionDetails,
-            child: Tooltip(
-              message: 'Toggle thread details',
-              child: Semantics(
-                button: true,
-                selected: shown,
-                child: InkWell(
-                  key: const Key('session-card-toggle'),
-                  focusNode: focus,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                  onTap: onPressed,
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: shown ? ws.hover : null,
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                    ),
-                    child: Icon(
-                      LucideIcons.slidersHorizontal,
-                      size: 16,
-                      color: shown ? ws.text : ws.textMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: card,
+    builder: (context, _) => TapRegion(
+      groupId: cardTapGroup,
+      child: CommandHint(
+        command: Command.sessionDetails,
+        child: LiquidIconButton(
+          key: const Key('session-card-toggle'),
+          icon: LucideIcons.slidersHorizontal,
+          tooltip: 'Toggle thread details',
+          on: card.shown,
+          focusNode: focus,
+          onPressed: onPressed,
+        ),
+      ),
+    ),
+  );
 }
 
 class _Tabs extends StatelessWidget {

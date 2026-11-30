@@ -4,20 +4,20 @@ import '../agent_hosts/agent_hosts.dart';
 import 'backend.dart';
 
 class AgentHostSet {
-  final _projects = <String?, ProjectBackend>{};
+  final _hosts = <String?, HostBackend>{};
   final _machines = <String?, String>{};
   final _names = <String?, String>{};
 
   final problems = ValueNotifier<Map<String?, String>>(const {});
 
-  ProjectBackend? operator [](String? address) => _projects[address];
+  HostBackend? operator [](String? address) => _hosts[address];
 
-  bool answers(String? address) => _projects.containsKey(address);
+  bool answers(String? address) => _hosts.containsKey(address);
 
-  List<String?> get connected => _projects.keys.toList();
+  List<String?> get connected => _hosts.keys.toList();
 
   List<String?> get addresses =>
-      {..._projects.keys, ...problems.value.keys}.toList();
+      {..._hosts.keys, ...problems.value.keys}.toList();
 
   String? machineOf(String? address) => _machines[address];
 
@@ -30,9 +30,9 @@ class AgentHostSet {
 
   Iterable<MapEntry<String?, String>> get names => _names.entries;
 
-  void put(String? address, ProjectBackend project, String? machine) {
-    _projects.remove(address)?.close();
-    _projects[address] = project;
+  void put(String? address, HostBackend host, String? machine) {
+    _hosts.remove(address)?.close();
+    _hosts[address] = host;
     if (machine == null) {
       _machines.remove(address);
     } else {
@@ -40,13 +40,13 @@ class AgentHostSet {
     }
   }
 
-  void close(String? address) => _projects.remove(address)?.close();
+  void close(String? address) => _hosts.remove(address)?.close();
 
   void closeAll() {
-    for (final project in _projects.values) {
-      project.close();
+    for (final host in _hosts.values) {
+      host.close();
     }
-    _projects.clear();
+    _hosts.clear();
   }
 
   void setProblem(String? address, String? problem) {

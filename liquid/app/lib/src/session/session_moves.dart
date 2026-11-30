@@ -6,8 +6,9 @@ extension SessionMoves on SessionState {
   Future<void> cancelMove() async {
     final id = _session?.id;
     final move = moving.value;
-    final source = projectOf(_sessionAddress);
-    if (id == null || move == null || source == null) return;
+    final source = hostOf(_sessionAddress);
+    final root = _sessionRoot;
+    if (id == null || move == null || source == null || root == null) return;
     final reach = await _linkTo(
       move.targetEnvironment,
       except: [_sessionAddress],
@@ -25,23 +26,31 @@ extension SessionMoves on SessionState {
         kind == BridgeArrivalKind.unknown) {
       notify(
         NoticeLevel.warning,
-        '${move.targetName} is still taking the session, so the move cannot be cancelled yet.',
+        '${move.targetName} is still taking the thread, so the move cannot be cancelled yet.',
       );
       return;
     }
     final landed = kind == BridgeArrivalKind.landed ? answer?.thread : null;
     try {
       if (landed == null) {
-        await source.moveFinish(id, move.transfer, null);
+        await source.moveFinish(root, id, move.transfer, null);
         await loadStart();
       } else {
-        await source.moveFinish(id, move.transfer, move.targetName);
+        await source.moveFinish(root, id, move.transfer, move.targetName);
         notify(
           NoticeLevel.info,
-          '${move.targetName} already had this session, so the move finished.',
+          '${move.targetName} already had this thread, so the move finished.',
         );
-        await open(landed, address: reach.address);
         await loadStart();
+        final arrived = recent.value
+            .where(
+              (listed) =>
+                  listed.thread.id == landed && listed.address == reach.address,
+            )
+            .firstOrNull;
+        if (arrived != null) {
+          await open(landed, address: reach.address, root: arrived.root);
+        }
       }
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not cancel the move: $error');
@@ -69,6 +78,7 @@ extension SessionMoves on SessionState {
         if (identical(item, listed))
           HostThread(
             address: item.address,
+            root: item.root,
             machine: item.machine,
             thread: BridgeThreadSummary(
               id: thread.id,
@@ -130,6 +140,7 @@ extension SessionMoves on SessionState {
           target: targetLink,
           sourceName: hostNameOf(source),
           targetName: moving.targetName,
+          sourceRoot: listed.root,
           threadId: listed.thread.id,
           transfer: moving.transfer,
           startedHere: started,
@@ -143,7 +154,7 @@ extension SessionMoves on SessionState {
         } else if (outcome.settled == Settled.released) {
           notify(
             NoticeLevel.warning,
-            'The move of “${listed.thread.title}” to ${moving.targetName} did not happen; the session stayed on ${hostNameOf(source)}.',
+            'The move of “${listed.thread.title}” to ${moving.targetName} did not happen; the thread stayed on ${hostNameOf(source)}.',
           );
         }
         if (outcome.settled != Settled.unfinished) _settledListing(listed);
@@ -186,9 +197,13 @@ extension SessionMoves on SessionState {
     entry,
   );
 
-  Future<BridgeMoveRecord?> _recordOf(ProjectBackend host, String id) async {
+  Future<BridgeMoveRecord?> _recordOf(
+    HostBackend host,
+    String root,
+    String id,
+  ) async {
     try {
-      return await host.moveRecord(id);
+      return await host.moveRecord(root, id);
     } on Object {
       return null;
     }

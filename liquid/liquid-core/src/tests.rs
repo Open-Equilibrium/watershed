@@ -806,3 +806,104 @@ fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
         "All"
     );
 }
+
+#[test]
+fn a_stored_anchor_outside_the_board_loads_as_unbound_and_its_arrow_stays_editable() {
+    use automerge::transaction::Transactable;
+
+    use crate::model;
+    use crate::{
+        Anchor, Binding, BlockKind, Content, Element, ElementChange, ElementId, Frame, InkColor,
+        Shape,
+    };
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block, .. } = created(
+        &mut workspace,
+        Mutation::AddWhiteboardBlock {
+            page: page.clone(),
+            after: None,
+        },
+    ) else {
+        panic!("a Whiteboard Block")
+    };
+    let arrow = Element {
+        frame: Frame {
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+            rotation: 0.0,
+        },
+        color: InkColor::Data1,
+        width: 1,
+        doc_page: 0,
+        content: Content::Shape {
+            shape: Shape::Line { arrowhead: true },
+            seed: 1,
+        },
+        binding: Binding {
+            start: Some(Anchor {
+                target: ElementId::stored("target"),
+                x: 0.5,
+                y: 0.5,
+            }),
+            end: None,
+            centred_in: None,
+        },
+    };
+    let added = apply(
+        &mut workspace,
+        Mutation::EditDrawing {
+            page: page.clone(),
+            block: block.clone(),
+            add: vec![arrow],
+            change: vec![],
+            remove: vec![],
+        },
+    )
+    .unwrap()
+    .created;
+    let Some(Created::Elements(ids)) = added else {
+        panic!("the arrow")
+    };
+
+    let loaded = workspace
+        .docs
+        .get_mut(&Document::Page(page.clone()))
+        .unwrap();
+    let entry = model::of_kind(&loaded.doc, block.as_str(), BlockKind::Whiteboard).unwrap();
+    let elements = model::child(&loaded.doc, &entry, "elements").unwrap();
+    let obj = model::child(&loaded.doc, &elements, ids[0].as_str()).unwrap();
+    loaded.doc.put(&obj, "binding-start-x", 3.0_f64).unwrap();
+    loaded.doc.commit();
+
+    let (id, element) = workspace
+        .drawing(&page, &block, 0..1)
+        .unwrap()
+        .unwrap()
+        .elements
+        .remove(0);
+    assert_eq!(element.binding.start, None);
+    let change = ElementChange {
+        id,
+        frame: element.frame,
+        color: element.color,
+        width: element.width,
+        text: None,
+        arrowhead: Some(false),
+        binding: element.binding,
+    };
+    let edited = apply(
+        &mut workspace,
+        Mutation::EditDrawing {
+            page,
+            block,
+            add: vec![],
+            change: vec![change],
+            remove: vec![],
+        },
+    );
+    assert!(edited.is_ok(), "{edited:?}");
+}

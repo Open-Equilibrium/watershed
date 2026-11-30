@@ -168,7 +168,7 @@ class OptionTag extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: WsMetrics.fsCompact,
-          height: 20 / WsMetrics.fsCompact,
+          height: WsMetrics.lhCompact / WsMetrics.fsCompact,
           color: ws.tagText,
         ),
       ),
@@ -191,7 +191,7 @@ class CellCheckbox extends StatelessWidget {
         height: 14,
         decoration: BoxDecoration(
           color: checked ? ws.accent : null,
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
           border: checked
               ? null
               : Border.all(color: ws.borderStrong, width: 1.5),

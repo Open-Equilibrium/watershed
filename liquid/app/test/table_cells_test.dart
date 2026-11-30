@@ -5,10 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
 
   Finder cellOf(String row, String field) =>
       kit.inTable(find.byKey(ValueKey('cell $row $field')));
@@ -185,7 +186,7 @@ void main() {
     expect(editor(), findsNothing);
     expect(kit.inTable(find.text('Row 3')), findsOneWidget);
     expect(written(), [('r2', 'name', text('Power'))]);
-    expect(kit.workspace.problem.value, isNotNull);
+    expectOne(find.textContaining('Liquid did not save this change'));
   });
 
   testWidgets('scrolling sideways keeps an edit in view', (tester) async {
@@ -312,14 +313,14 @@ void main() {
     await kit.workspace.newPage(kit.workspace.open.value!.area);
     await tester.pumpAndSettle();
     expect(written(), isEmpty);
-    expect(kit.workspace.problem.value, contains('“12x” is no number'));
+    expectOne(find.textContaining('“12x” is no number'));
   });
 
   testWidgets('a refused tick leaves the next click ticking', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     kit.fake.refuseKinds = {BridgeMutationKind.setCell};
     await clickCell(tester, 'r2', 'paid');
-    expect(kit.workspace.problem.value, isNotNull);
+    expectOne(find.textContaining('Liquid did not save this change'));
     kit.fake.refuseKinds = {};
     await clickCell(tester, 'r2', 'paid');
     expect(written().single.$3.checked, isTrue);

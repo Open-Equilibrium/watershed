@@ -120,14 +120,15 @@ impl<S: Store> Workspace<S> {
         Ok((table, written))
     }
 
-    pub(crate) fn write_rename_database(
+    pub(crate) fn write_table_field(
         &mut self,
         table: &BlockId,
-        name: &str,
+        field: &str,
+        value: &str,
     ) -> Result<Written, Error> {
         let workspace = self.doc(&Document::Workspace)?;
         let entry = model::live(workspace, TABLES, table.as_str()).ok_or(Error::NotFound)?;
-        workspace.put(&entry, NAME, name)?;
+        workspace.put(&entry, field, value)?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.changed.push(Changed::Table(table.clone()));
         Ok(written)

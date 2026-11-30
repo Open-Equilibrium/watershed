@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/launch.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -100,14 +101,19 @@ void main() {
     expect(fake.pages.values.single.single.title, 'Lisbon');
   });
 
-  test('a refused write is reported and the next one still runs', () async {
+  test('a refused write is reported as an error notice and the next one still runs', () async {
     final (fake, state, page) = await startedPage();
+    final sent = <(NoticeLevel, String)>[];
+    state.notify = (level, text) => sent.add((level, text));
     fake.refuse = 'the replica is read-only';
     await expectLater(state.rename(page, 'A'), throwsA(isA<String>()));
-    expect(
-      state.problem.value,
-      'Liquid did not save this change: the replica is read-only',
-    );
+    expect(sent, [
+      (
+        NoticeLevel.error,
+        'Liquid did not save this change: the replica is read-only',
+      ),
+    ]);
+    expect(state.problem.value, isNull);
     fake.refuse = null;
     await state.rename(page, 'B');
     expect(state.problem.value, isNull);
@@ -184,20 +190,21 @@ void main() {
     expect(state.problem.value, isNull);
 
     state.readFailed('disk I/O error');
+    final sent = <(NoticeLevel, String)>[];
+    state.notify = (level, text) => sent.add((level, text));
     fake.refuse = 'the replica is read-only';
     await expectLater(state.rename(page, 'B'), throwsA(isA<String>()));
+    expect(sent.single, (
+      NoticeLevel.error,
+      'Liquid did not save this change: the replica is read-only',
+    ));
     expect(
       state.problem.value,
-      'Liquid did not save this change: the replica is read-only\n'
       'Liquid could not read the Workspace, so what shows may be out of date: '
       'disk I/O error',
     );
     await state.read(pages);
-    expect(
-      state.problem.value,
-      'Liquid did not save this change: the replica is read-only',
-      reason: 'a read does not say the change was kept',
-    );
+    expect(state.problem.value, isNull);
   });
 
   test('a Workspace whose first read fails says so', () async {

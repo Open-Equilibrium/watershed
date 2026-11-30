@@ -50,9 +50,7 @@ List<Rect> place(
       final half = columns ~/ 2;
       if (span < half) {
         span = half;
-        final left = tops.sublist(0, half).reduce(math.max);
-        final right = tops.sublist(half).reduce(math.max);
-        column = right < left ? half : 0;
+        column = column < half ? 0 : half;
       } else {
         (column, span) = (0, columns);
       }
@@ -66,3 +64,13 @@ List<Rect> place(
   }
   return placed;
 }
+
+Rect? ruleBeside(Rect rect, List<Rect> rects) =>
+    rects.any(
+      (other) =>
+          (rect.left - other.right - tileGap).abs() < 0.5 &&
+          other.top < rect.bottom &&
+          rect.top < other.bottom,
+    )
+    ? Rect.fromLTWH(rect.left - tileGap / 2, rect.top, 1, rect.height)
+    : null;

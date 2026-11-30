@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/details.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -83,10 +84,10 @@ class _ServerRow extends StatelessWidget {
             ),
           ),
           if (pid != null)
-            CardIconButton(
+            LiquidIconButton(
               icon: LucideIcons.square,
               tooltip: 'Stop server',
-              label: 'Stop localhost:${server.port}',
+              semanticsLabel: 'Stop localhost:${server.port}',
               onPressed: () => unawaited(state.stopServer(pid, server.port)),
             ),
         ],

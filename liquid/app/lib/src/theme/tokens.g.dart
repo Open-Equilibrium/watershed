@@ -61,14 +61,20 @@ abstract final class WsMetrics {
   static const double radiusMd = 6;
   static const double radiusLg = 8;
   static const double radiusXl = 12;
+  static const double radiusPill = 999;
+  static const double iconMd = 16;
+  static const double iconSm = 14;
+  static const double focusWidth = 2;
   static const double rowNav = 28;
   static const double rowSide = 28;
+  static const double rowMenu = 28;
   static const double widthSide = 240;
   static const double widthReading = 708;
   static const double rowHeader = 45;
   static const double rowTable = 34;
   static const Duration motionFast = Duration(milliseconds: 120);
   static const Duration motionPanel = Duration(milliseconds: 200);
+  static const Duration tooltipWait = Duration(milliseconds: 600);
   static const Cubic ease = Cubic(0, 0, 0.2, 1);
 }
 
@@ -89,6 +95,7 @@ final class WsPalette {
     required this.accent,
     required this.onAccent,
     required this.accentSubtle,
+    required this.focus,
     required this.success,
     required this.successSubtle,
     required this.warning,
@@ -120,6 +127,7 @@ final class WsPalette {
     required this.tag7,
     required this.tag8,
     required this.tag9,
+    required this.scrim,
     required this.shadow,
   });
 
@@ -137,6 +145,7 @@ final class WsPalette {
   final Color accent;
   final Color onAccent;
   final Color accentSubtle;
+  final Color focus;
   final Color success;
   final Color successSubtle;
   final Color warning;
@@ -168,6 +177,7 @@ final class WsPalette {
   final Color tag7;
   final Color tag8;
   final Color tag9;
+  final Color scrim;
   final List<BoxShadow> shadow;
 
   static const light = WsPalette(
@@ -185,6 +195,7 @@ final class WsPalette {
     accent: Color(0xFF0064D2),
     onAccent: Color(0xFFFFFFFF),
     accentSubtle: Color(0xFFE5F0FD),
+    focus: Color(0xFF0064D2),
     success: Color(0xFF376E4F),
     successSubtle: Color(0xFFEDF3EC),
     warning: Color(0xFF9A4F00),
@@ -216,6 +227,7 @@ final class WsPalette {
     tag7: Color(0xFFE8DEEE),
     tag8: Color(0xFFF5E0E9),
     tag9: Color(0xFFFFE2DD),
+    scrim: Color(0x2E000000),
     shadow: [
       BoxShadow(
         offset: Offset(0, 0),
@@ -253,6 +265,7 @@ final class WsPalette {
     accent: Color(0xFF3D9BFF),
     onAccent: Color(0xFF0B1626),
     accentSubtle: Color(0xFF182C44),
+    focus: Color(0xFF3D9BFF),
     success: Color(0xFF4DAB9A),
     successSubtle: Color(0xFF1C302B),
     warning: Color(0xFFFFA344),
@@ -284,6 +297,7 @@ final class WsPalette {
     tag7: Color(0xFF492F64),
     tag8: Color(0xFF69314C),
     tag9: Color(0xFF6E3630),
+    scrim: Color(0x2E000000),
     shadow: [
       BoxShadow(
         offset: Offset(0, 0),

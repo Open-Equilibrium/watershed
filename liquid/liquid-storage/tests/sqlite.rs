@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use liquid_core::{
-    Actor, Created, Document, Error, Found, Mutation, Operation, Origin, PageId, PersonId, Place,
-    Request, SectionEdit, Store, Workspace,
+    ActionId, Actor, Binding, Content, Created, Document, Element, Error, Found, Frame, InkColor,
+    Mutation, Operation, Origin, PageId, PersonId, Place, Request, SectionEdit, Shape, Store,
+    Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -517,7 +518,19 @@ fn a_page_s_earlier_versions_deleted_for_good_stay_gone_after_a_reopen() {
 #[test]
 fn an_upgrade_that_cannot_index_its_actions_is_retried_on_the_next_open() {
     let scratch = Scratch::new("upgrade");
-    let (workspace, page, _) = lisbon(&scratch.db());
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let expected: Vec<ActionId> = workspace
+        .history(None, 100)
+        .unwrap()
+        .into_iter()
+        .filter(|action| {
+            action
+                .changes
+                .iter()
+                .any(|(document, _)| *document == Document::Page(page.clone()))
+        })
+        .map(|action| action.id)
+        .collect();
     drop(workspace);
     let connection = keyed(&scratch.db());
     let (seq, record): (i64, String) = connection
@@ -546,12 +559,13 @@ fn an_upgrade_that_cannot_index_its_actions_is_retried_on_the_next_open() {
         )
         .unwrap();
     let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    assert!(
-        !store
-            .history_of(&[Document::Page(page)], None, 100)
-            .unwrap()
-            .is_empty()
-    );
+    let actual: Vec<ActionId> = store
+        .history_of(&[Document::Page(page)], None, 100)
+        .unwrap()
+        .into_iter()
+        .map(|action| action.id)
+        .collect();
+    assert_eq!(actual, expected);
 }
 
 #[test]
@@ -591,4 +605,91 @@ fn a_source_s_path_stays_on_this_device_after_a_reopen() {
             .unwrap();
         assert_eq!(holding, 0, "{table}");
     }
+}
+
+fn without_key(value: &mut serde_json::Value, key: &str) {
+    match value {
+        serde_json::Value::Object(map) => {
+            map.remove(key);
+            map.values_mut().for_each(|value| without_key(value, key));
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(|item| without_key(item, key)),
+        _ => {}
+    }
+}
+
+#[test]
+fn an_upgrade_indexes_a_whiteboard_action_recorded_before_bindings() {
+    let scratch = Scratch::new("whiteboard-upgrade");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let Some(Created::Block { block, .. }) = apply(
+        &mut workspace,
+        Mutation::AddWhiteboardBlock {
+            page: page.clone(),
+            after: None,
+        },
+    ) else {
+        panic!("a Whiteboard Block")
+    };
+    let rectangle = Element {
+        frame: Frame {
+            x: 1.0,
+            y: 2.0,
+            width: 3.0,
+            height: 4.0,
+            rotation: 0.0,
+        },
+        color: InkColor::Data1,
+        width: 1,
+        doc_page: 0,
+        content: Content::Shape {
+            shape: Shape::Rectangle,
+            seed: 1,
+        },
+        binding: Binding::default(),
+    };
+    let drawing = workspace
+        .apply(Request {
+            actor: owner(),
+            origin: Origin::Ui,
+            mutation: Mutation::EditDrawing {
+                page: page.clone(),
+                block,
+                add: vec![rectangle],
+                change: vec![],
+                remove: vec![],
+            },
+        })
+        .unwrap()
+        .action;
+    drop(workspace);
+
+    let connection = keyed(&scratch.db());
+    let records: Vec<(i64, String)> = connection
+        .prepare("SELECT seq, record FROM actions")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    for (seq, record) in records {
+        let mut value: serde_json::Value = serde_json::from_str(&record).unwrap();
+        without_key(&mut value, "binding");
+        connection
+            .execute(
+                "UPDATE actions SET record = ?1 WHERE seq = ?2",
+                rusqlite::params![value.to_string(), seq],
+            )
+            .unwrap();
+    }
+    connection
+        .execute_batch("DROP TABLE action_documents; PRAGMA user_version = 2;")
+        .unwrap();
+    drop(connection);
+
+    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
+    let history = store
+        .history_of(&[Document::Page(page)], None, 100)
+        .unwrap();
+    assert!(history.iter().any(|action| action.id == drawing));
 }

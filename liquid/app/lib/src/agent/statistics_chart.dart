@@ -145,7 +145,10 @@ BoxDecoration statisticsTipDecoration(WsPalette ws) => BoxDecoration(
   borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
 );
 
-const statisticsTipPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 6);
+const statisticsTipPadding = EdgeInsets.symmetric(
+  horizontal: 10,
+  vertical: WsMetrics.space2,
+);
 
 TextStyle statisticsTipStyle(WsPalette ws) => TextStyle(
   fontSize: WsMetrics.fsSmall,

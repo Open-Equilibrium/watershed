@@ -2,8 +2,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Actor, BlockId, Content, Created, Element, Frame, InkColor, MAX_BOARD_POINTS, MAX_POINTS,
-    Mutation, Origin, PageId, Pen, PersonId, Request, SectionEdit, Workspace,
+    Actor, Binding, BlockId, Content, Created, Element, Frame, InkColor, MAX_BOARD_POINTS,
+    MAX_POINTS, Mutation, Origin, PageId, Pen, PersonId, Request, SectionEdit, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -252,6 +252,7 @@ fn stroke(row: usize, points: usize) -> Element {
             pen: Pen::Fountain,
             points: bytes,
         },
+        binding: Binding::default(),
     }
 }
 

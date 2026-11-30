@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -19,6 +20,7 @@ import 'media_block.dart';
 import 'arrange_bar.dart';
 import 'arrange_layout.dart' show arrangedWidth;
 import 'arranged_page.dart';
+import 'block_handle.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
@@ -158,6 +160,15 @@ class _WorkspacePageState extends State<WorkspacePage> {
     return KeyEventResult.handled;
   }
 
+  void _tailTapped() {
+    final count = _views.count ?? 0;
+    if (count == 0) {
+      _firstLine.currentState?.editor?.place((para: 0, offset: 0));
+    } else {
+      unawaited(_views.caretAfter(count - 1));
+    }
+  }
+
   Widget _withFullBoard(Widget page) => ValueListenableBuilder(
     valueListenable: _views.fullBoard,
     builder: (context, board, _) => Stack(
@@ -175,19 +186,33 @@ class _WorkspacePageState extends State<WorkspacePage> {
     ),
   );
 
-  Widget _column(Widget child, {double maxWidth = readingWidth}) => Center(
+  Widget _column(
+    Widget child, {
+    double maxWidth = readingWidth,
+    AlignmentGeometry alignment = Alignment.center,
+  }) => Align(
+    alignment: alignment,
     child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: child,
     ),
   );
 
+  Widget Function(Widget) _frame({
+    required bool wide,
+    AlignmentGeometry alignment = Alignment.center,
+  }) => wide
+      ? (Widget child) => child
+      : (Widget child) => _column(child, alignment: alignment);
+
   Widget _withUploads(
     BridgeView view,
     int index,
     Widget block, {
     bool wide = false,
-  }) => (wide ? (Widget child) => child : _column)(
+    bool flow = false,
+    AlignmentGeometry alignment = Alignment.center,
+  }) => _frame(wide: wide, alignment: alignment)(
     ValueListenableBuilder(
       valueListenable: _views.uploads,
       builder: (context, uploads, child) => Column(
@@ -204,17 +229,31 @@ class _WorkspacePageState extends State<WorkspacePage> {
       ),
       child: KeyedSubtree(
         key: const ValueKey('block'),
-        child: MediaDropZone(
-          views: _views,
-          view: view,
-          index: index,
-          child: block,
+        child: _slot(
+          view,
+          index,
+          MediaDropZone(views: _views, view: view, index: index, child: block),
+          flow: flow,
         ),
       ),
     ),
   );
 
-  Widget _block(BridgeView view, int index, {required bool wide}) {
+  Widget _slot(
+    BridgeView view,
+    int index,
+    Widget block, {
+    required bool flow,
+  }) => flow
+      ? FlowSlot(views: _views, view: view, index: index, child: block)
+      : block;
+
+  Widget _block(
+    BridgeView view,
+    int index, {
+    required bool wide,
+    bool flow = false,
+  }) {
     if (view.kind == BridgeBlockKind.section) {
       final divided =
           index > 0 && _views.peek(index - 1)?.kind == BridgeBlockKind.section;
@@ -233,6 +272,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
                 view: view,
                 index: index,
               ),
+              flow: flow,
+              alignment: wide ? Alignment.centerLeft : Alignment.center,
             ),
           ],
         ),
@@ -240,26 +281,36 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
     return KeyedSubtree(
       key: ValueKey(view.id),
-      child: _withUploads(view, index, switch (view.kind) {
-        BridgeBlockKind.database => TableBlock(views: _views, view: view),
-        BridgeBlockKind.code => CodeBlock(
-          views: _views,
-          view: view,
-          index: index,
-        ),
-        BridgeBlockKind.media => MediaBlock(views: _views, view: view),
-        BridgeBlockKind.whiteboard => WhiteboardBlock(
-          views: _views,
-          view: view,
-        ),
-        BridgeBlockKind.calculation => CalculationBlock(
-          views: _views,
-          view: view,
-        ),
-        BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
-        BridgeBlockKind.math => MathBlock(views: _views, view: view),
-        _ => const _Placeholder(),
-      }, wide: wide),
+      child: _withUploads(
+        view,
+        index,
+        switch (view.kind) {
+          BridgeBlockKind.database => TableBlock(
+            key: ValueKey(view.block),
+            views: _views,
+            view: view,
+          ),
+          BridgeBlockKind.code => CodeBlock(
+            views: _views,
+            view: view,
+            index: index,
+          ),
+          BridgeBlockKind.media => MediaBlock(views: _views, view: view),
+          BridgeBlockKind.whiteboard => WhiteboardBlock(
+            views: _views,
+            view: view,
+          ),
+          BridgeBlockKind.calculation => CalculationBlock(
+            views: _views,
+            view: view,
+          ),
+          BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
+          BridgeBlockKind.math => MathBlock(views: _views, view: view),
+          _ => const _Placeholder(),
+        },
+        wide: wide,
+        flow: flow,
+      ),
     );
   }
 
@@ -440,12 +491,27 @@ class _WorkspacePageState extends State<WorkspacePage> {
                                   height: WsMetrics.lhProse,
                                 );
                               }
-                              return _block(view, index, wide: false);
+                              return _block(
+                                view,
+                                index,
+                                wide: false,
+                                flow: true,
+                              );
                             },
                           ),
                       ],
                     ),
                   ),
+                  if (!(_views.arranged || _views.arranging.value))
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: GestureDetector(
+                        key: const Key('page-tail'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _tailTapped,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -534,7 +600,7 @@ class _Breadcrumb extends StatelessWidget {
               ),
               PageIcon(state.iconOf(open.page), size: 14),
               const SizedBox(width: WsMetrics.space2),
-              Flexible(
+              Expanded(
                 child: Text(
                   title == null || title.isEmpty ? untitled : title,
                   maxLines: 1,
@@ -545,34 +611,24 @@ class _Breadcrumb extends StatelessWidget {
                   ),
                 ),
               ),
-              const Spacer(),
-              MenuAnchor(
-                menuChildren: [
-                  MenuItemButton(
+              MenuButton<VoidCallback>(
+                key: const Key('page menu'),
+                tooltip: 'More',
+                icon: LucideIcons.ellipsis,
+                onSelected: (run) => run(),
+                entries: (choose) => [
+                  MenuRow(
                     key: const Key('export markdown'),
-                    leadingIcon: Icon(LucideIcons.fileText, size: 14),
-                    onPressed: () => exportMarkdown(context, state, open.page),
-                    child: const Text('Export as Markdown…'),
+                    icon: LucideIcons.fileText,
+                    label: 'Export as Markdown…',
+                    onTap: () =>
+                        choose(() => exportMarkdown(context, state, open.page)),
                   ),
                 ],
-                builder: (context, controller, _) => IconButton(
-                  key: const Key('page menu'),
-                  tooltip: 'More',
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    LucideIcons.ellipsis,
-                    size: 14,
-                    color: ws.textMuted,
-                  ),
-                  onPressed: () => controller.isOpen
-                      ? controller.close()
-                      : controller.open(),
-                ),
               ),
-              IconButton(
+              LiquidIconButton(
+                icon: LucideIcons.clock,
                 tooltip: 'Page history',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(LucideIcons.clock, size: 14, color: ws.textMuted),
                 onPressed: () => state.pageHistory.value = open.page,
               ),
               InkWell(

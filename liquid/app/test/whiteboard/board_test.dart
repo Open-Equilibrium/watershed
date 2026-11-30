@@ -23,7 +23,7 @@ void main() {
     final shape = newElement(
       BridgeElementKind.shape,
       frame: const Rect.fromLTWH(0, 0, 40, 30),
-      color: BridgeInkColor.text,
+      color: InkName.text,
       width: 1,
     );
     for (final seed in [0, 1, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF]) {
@@ -44,6 +44,7 @@ void main() {
         arrowhead: false,
         corners: shape.corners,
         text: '',
+        binding: const BridgeBinding(),
       );
       expect(shapePath(stored, true).getBounds().width, greaterThan(30));
     }

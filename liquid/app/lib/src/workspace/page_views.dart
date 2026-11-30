@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../rust/api/workspace.dart';
 import '../whiteboard/board_controller.dart';
+import '../menu.dart';
 import 'follow.dart';
 import 'media_block.dart';
 import 'windowed_list.dart';
@@ -51,6 +52,46 @@ class PageViews extends ChangeNotifier {
   final arranging = ValueNotifier(false);
 
   final narrowPreview = ValueNotifier(false);
+
+  final selected = ValueNotifier<String?>(null);
+
+  final blockRows = <String, List<MenuEntry> Function()>{};
+
+  String? _arrangeFrom;
+
+  void arrange(String view) {
+    selected.value = null;
+    _arrangeFrom = view;
+    arranging.value = true;
+  }
+
+  String? takeArrangeFrom() {
+    final view = _arrangeFrom;
+    _arrangeFrom = null;
+    return view;
+  }
+
+  Future<void> moveBlock(String view, String? after) => write(
+    mutation(
+      BridgeMutationKind.moveViews,
+      page: page,
+      view: view,
+      lastView: view,
+      after: after,
+    ),
+    const [],
+  ).then((_) {}, onError: (Object _) {});
+
+  Future<void> stepBlock(String view, int by) async {
+    final index = indexOf(view);
+    if (index == null) return;
+    final edge = index + by;
+    final next = await viewAt(edge);
+    if (next == null) return;
+    final after = by > 0 ? next : await viewAt(edge - 1);
+    if (by < 0 && edge > 0 && after == null) return;
+    await moveBlock(view, after?.id);
+  }
 
   String? lastFocused;
 
@@ -137,13 +178,63 @@ class PageViews extends ChangeNotifier {
   BridgeView? caretFrom(int index, int by) {
     for (var at = index; ; at += by) {
       final view = _views.at(at);
-      if (view == null ||
-          view.kind == BridgeBlockKind.section ||
-          view.kind == BridgeBlockKind.code ||
-          view.kind == BridgeBlockKind.math) {
-        return view;
+      if (view == null || _takesCaret(view)) return view;
+    }
+  }
+
+  static bool _takesCaret(BridgeView view) =>
+      view.kind == BridgeBlockKind.section ||
+      view.kind == BridgeBlockKind.code ||
+      view.kind == BridgeBlockKind.math;
+
+  bool stepCaret(
+    int index,
+    int by, {
+    bool below = false,
+    VoidCallback? beforeMove,
+  }) {
+    if (!ready.value) return false;
+    final neighbour = caretFrom(index + by, by);
+    if (neighbour == null && !below) return false;
+    beforeMove?.call();
+    if (neighbour == null) {
+      unawaited(caretAfter(index));
+      return true;
+    }
+    moveCaret(Caret(neighbour.id, by < 0 ? caretEnd : 0, kind: neighbour.kind));
+    return true;
+  }
+
+  Future<void> caretAfter(int index) async {
+    if (!ready.value || _disposed) return;
+    final count = this.count ?? 0;
+    for (var at = index + 1; at < count; at++) {
+      final view = await viewAt(at);
+      if (view == null) return;
+      if (_takesCaret(view)) {
+        moveCaret(Caret(view.id, 0, kind: view.kind));
+        return;
       }
     }
+    final last = await viewAt(count - 1);
+    if (last == null) return;
+    try {
+      if (last.kind == BridgeBlockKind.section &&
+          await sectionLength(last.block) == 0) {
+        moveCaret(Caret(last.id, 0));
+        return;
+      }
+      final added = await write(
+        mutation(
+          BridgeMutationKind.addSection,
+          page: page,
+          after: last.id,
+          text: '',
+        ),
+        const [],
+      );
+      moveCaret(Caret(added.view!, 0));
+    } on Object catch (_) {}
   }
 
   final _pending = <String, int>{};
@@ -252,6 +343,7 @@ class PageViews extends ChangeNotifier {
     pastedCopy.dispose();
     arranging.dispose();
     narrowPreview.dispose();
+    selected.dispose();
     uploads.dispose();
     for (final (board, _) in _boards.values) {
       board.dispose();

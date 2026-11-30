@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/history.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -109,10 +110,6 @@ class _HistoryDialogState extends State<HistoryDialog> {
       context: context,
       builder: (_) => ActionDialog(
         title: 'Revert “${entry.title}”?',
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.enter): () =>
-              Navigator.of(context).pop(true),
-        },
         actions: [
           PrimaryButton(
             label: 'Revert',
@@ -186,7 +183,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         action: 'Delete for good',
         children: [
           Text(
-            'The deleted Table\'s rows and every earlier version of it leave '
+            'The deleted Table’s rows and every earlier version of it leave '
             'this device for good. Its deletion can no longer be reverted, '
             'and History keeps its entries as “a deleted Table”.',
             style: DangerDialog.text(context),
@@ -206,58 +203,44 @@ class _HistoryDialogState extends State<HistoryDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
-      },
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: widget.onClose,
-              child: ColoredBox(color: Colors.black.withValues(alpha: 0.18)),
-            ),
+    return LargeDialog(
+      onClose: widget.onClose,
+      child: Focus(
+        autofocus: true,
+        child: Container(
+          key: const Key('history'),
+          width: historyWidth,
+          height: 640,
+          decoration: BoxDecoration(
+            color: ws.surface,
+            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            boxShadow: ws.shadow,
           ),
-          Center(
-            child: Focus(
-              autofocus: true,
-              child: Container(
-                key: const Key('history'),
-                width: historyWidth,
-                height: 640,
-                decoration: BoxDecoration(
-                  color: ws.surface,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
-                  boxShadow: ws.shadow,
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DialogHeader(
+                  title: const Text('History'),
+                  actions: const [],
+                  onClose: widget.onClose,
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Column(
+                Expanded(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      DialogHeader(
-                        title: const Text('History'),
-                        actions: const [],
-                        onClose: widget.onClose,
-                      ),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(width: 430, child: _list(context)),
-                            VerticalDivider(width: 1, color: ws.border),
-                            Expanded(child: _detail(context)),
-                          ],
-                        ),
-                      ),
+                      SizedBox(width: 430, child: _list(context)),
+                      VerticalDivider(width: 1, color: ws.border),
+                      Expanded(child: _detail(context)),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -271,16 +254,15 @@ class _HistoryDialogState extends State<HistoryDialog> {
       String name,
       String label,
       List<(Widget, VoidCallback)> choices,
-    ) => PopupMenuButton<VoidCallback>(
+    ) => MenuButton<VoidCallback>(
       key: Key('filter $name'),
-      tooltip: '',
       onSelected: (choose) {
         choose();
         unawaited(_read(fresh: true));
       },
-      itemBuilder: (_) => [
+      entries: (pick) => [
         for (final (child, choose) in choices)
-          PopupMenuItem(value: choose, height: 32, child: child),
+          MenuRow.custom(child: child, onTap: () => pick(choose)),
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -413,10 +395,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final entry = _chosen;
     if (entry == null) {
       return Center(
-        child: Text(
-          'Nothing changed yet.',
-          style: TextStyle(color: ws.textFaint),
-        ),
+        child: Text('No changes yet', style: TextStyle(color: ws.textFaint)),
       );
     }
     final page = entry.page;
@@ -462,9 +441,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
               ),
             ),
             if (entry.deletedTable != null)
-              SecondaryButton(
+              DangerButton(
                 label: 'Delete for good…',
-                color: ws.danger,
                 onPressed: () => unawaited(_purgeTable(entry)),
               ),
             SecondaryButton(
@@ -473,6 +451,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
               onPressed: entry.revertable
                   ? () => unawaited(_revert(entry))
                   : null,
+              disabledReason: 'This change cannot be reverted',
             ),
           ],
         ),

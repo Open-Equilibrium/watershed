@@ -15,25 +15,78 @@ extension SessionActions on SessionState {
         notify(NoticeLevel.error, 'No model is available.');
         return false;
       }
-      final start = _startAddress;
+      final project = startRoot.value != null;
+      final mode = permissions.value;
+      final fromBase = project && newWorktree.value ? base.value : null;
+      final inWorktree = project && !newWorktree.value ? worktree.value : null;
+      final target = await newTarget();
       final switchRequest = ++_switchRequests;
-      _attach(
-        await _connected(start).start(
+      final SessionBackend next;
+      try {
+        next = await _connected(target.address).start(
+          target.root,
           text,
           chosen,
-          base: newWorktree.value ? base.value : null,
-          worktree: newWorktree.value ? null : worktree.value,
-          permissions: permissions.value,
-        ),
-        switchRequest,
-        start,
-      );
+          base: fromBase,
+          worktree: inWorktree,
+          permissions: mode,
+        );
+      } on Object {
+        if (!project) await discardFolder(target.root);
+        rethrow;
+      }
+      _attach(next, switchRequest, target.address, target.root);
       unawaited(loadStart());
       return true;
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not send the message: $error');
       return false;
     }
+  }
+
+  Future<void> addProject(String root) async {
+    try {
+      await projects.add(root);
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not remember the project: $error');
+    }
+  }
+
+  Future<void> removeProject(String root) async {
+    if (startRoot.value == root) chooseStartRoot(null);
+    try {
+      await projects.remove(root);
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not remove the project: $error');
+    }
+  }
+
+  void chooseStartRoot(String? root, {String? address}) {
+    final host = _startHostAddress;
+    startRoot.value = root;
+    if (root != null) _projectAddress = address;
+    if (_startHostAddress != host && _session == null) model.value = null;
+    base.value = null;
+    worktree.value = null;
+    permissions.value = _defaultPermissions;
+    if (_session == null) _showStartCheckout();
+    unawaited(loadStart());
+  }
+
+  Future<void> discardFolder(String root) async {
+    try {
+      await folders?.discardIfEmpty(root);
+    } on Object catch (_) {}
+  }
+
+  Future<({String? address, String root})> newTarget() async {
+    final root = startRoot.value;
+    if (root != null) return (address: _projectAddress, root: root);
+    final folders = this.folders;
+    if (folders == null) {
+      throw StateError('Liquid has no folder for a thread without a project.');
+    }
+    return (address: null, root: await folders.create());
   }
 
   Future<void> setBranch(String branch, {String? worktree}) async {
@@ -91,11 +144,12 @@ extension SessionActions on SessionState {
   Future<void> fork(int turn) async {
     final session = _session;
     final address = _sessionAddress;
+    final root = _sessionRoot;
     final generation = _generation;
     try {
       final id = await session!.fork(turn);
       if (generation != _generation) return;
-      await open(id, address: address);
+      await open(id, address: address, root: root!);
       unawaited(loadStart());
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Failed to fork this response. $error');
@@ -127,32 +181,40 @@ extension SessionActions on SessionState {
     }
   }
 
-  Future<bool> onlySessionInWorktree(String id, {String? address}) =>
-      _connected(address).onlySessionInWorktree(id);
+  Future<bool> onlySessionInWorktree(
+    String id, {
+    String? address,
+    required String root,
+  }) => _connected(address).onlySessionInWorktree(root, id);
 
   Future<bool> delete(
     String id, {
     required bool worktree,
+    required String root,
     String? address,
   }) async {
     try {
       if (_session?.id == id && _sessionAddress == address) {
         await newSession();
       }
-      await _connected(address).delete(id, worktree: worktree);
+      await _connected(address).delete(root, id, worktree: worktree);
       await loadStart();
       return true;
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not delete the session: $error');
+      notify(NoticeLevel.error, 'Could not delete the thread: $error');
       return false;
     }
   }
 
-  Future<void> archive(String id, {String? address, required bool archived}) =>
-      _act(() async {
-        await _connected(address).archive(id, archived: archived);
-        await loadStart();
-      }, archived ? 'archive the session' : 'restore the session');
+  Future<void> archive(
+    String id, {
+    String? address,
+    required String root,
+    required bool archived,
+  }) => _act(() async {
+    await _connected(address).archive(root, id, archived: archived);
+    await loadStart();
+  }, archived ? 'archive the thread' : 'restore the thread');
 
   Future<String?> exportRecord({
     required String host,
@@ -190,12 +252,12 @@ extension SessionActions on SessionState {
       return;
     }
     if (target != null && generation == _generation) {
-      await open(target, address: _sessionAddress);
+      await open(target, address: _sessionAddress, root: _sessionRoot!);
     }
   }
 
   Future<void> disconnect() =>
-      _act(() => _session!.disconnect(), 'disconnect agent session');
+      _act(() => _session!.disconnect(), 'disconnect agent thread');
 
   Future<void> stopSubagent(String id) =>
       _act(() => _session!.stopSubagent(id), 'stop subagent');

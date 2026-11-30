@@ -67,51 +67,44 @@ final class _Sketch {
   double _offsetOpt(double x, [double gain = 1]) => _offset(-x, x, gain);
 
   void polyline(List<Offset> points, {required bool close}) {
-    if (points.length == 2) {
-      _doubleLine(points[0], points[1]);
-    } else if (points.length > 2) {
-      for (var i = 0; i < points.length - 1; i++) {
-        _doubleLine(points[i], points[i + 1]);
-      }
-      if (close) _doubleLine(points.last, points.first);
+    if (points.length < 2) return;
+    final spread = _options.maxRandomnessOffset;
+    final stroke = [for (final point in points) _jittered(point, spread)];
+    if (close) stroke.add(stroke.first);
+    _pass(stroke);
+    if (_options.roughness != 0) {
+      _pass([for (final point in stroke) _jittered(point, spread / 4)]);
     }
   }
 
-  void _doubleLine(Offset a, Offset b) {
-    _line(a.dx, a.dy, b.dx, b.dy, overlay: false);
-    _line(a.dx, a.dy, b.dx, b.dy, overlay: true);
-  }
+  Offset _jittered(Offset point, double spread) =>
+      point + Offset(_offsetOpt(spread), _offsetOpt(spread));
 
-  void _line(
-    double x1,
-    double y1,
-    double x2,
-    double y2, {
-    required bool overlay,
-  }) {
-    final lengthSq = (x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2);
-    final length = math.sqrt(lengthSq);
-    final gain = _lengthGain(length);
+  void _pass(List<Offset> vertices) {
     final maxOffset = _options.maxRandomnessOffset;
-    final offset = maxOffset * maxOffset * 100 > lengthSq
-        ? length / 10
-        : maxOffset;
-    final spread = overlay ? offset / 2 : offset;
-    double jitter() => _offsetOpt(spread, gain);
-
-    final divergePoint = 0.2 + _next() * 0.2;
-    final bow = _options.bowing * maxOffset;
-    final midX = _offsetOpt(bow * (y2 - y1) / 200, gain);
-    final midY = _offsetOpt(bow * (x1 - x2) / 200, gain);
-    path.moveTo(x1 + jitter(), y1 + jitter());
-    path.cubicTo(
-      midX + x1 + (x2 - x1) * divergePoint + jitter(),
-      midY + y1 + (y2 - y1) * divergePoint + jitter(),
-      midX + x1 + 2 * (x2 - x1) * divergePoint + jitter(),
-      midY + y1 + 2 * (y2 - y1) * divergePoint + jitter(),
-      x2 + jitter(),
-      y2 + jitter(),
-    );
+    path.moveTo(vertices.first.dx, vertices.first.dy);
+    for (var i = 0; i + 1 < vertices.length; i++) {
+      final from = vertices[i], to = vertices[i + 1];
+      final delta = to - from;
+      final length = delta.distance;
+      final gain = _lengthGain(length);
+      final offset = maxOffset * maxOffset * 100 > length * length
+          ? length / 10
+          : maxOffset;
+      final divergePoint = 0.2 + _next() * 0.2;
+      final bow = _options.bowing * maxOffset;
+      final bowed = Offset(
+        _offsetOpt(bow * delta.dy / 200, gain),
+        _offsetOpt(-bow * delta.dx / 200, gain),
+      );
+      Offset along(double t) =>
+          from +
+          delta * t +
+          bowed +
+          Offset(_offsetOpt(offset, gain), _offsetOpt(offset, gain));
+      final first = along(divergePoint), second = along(2 * divergePoint);
+      path.cubicTo(first.dx, first.dy, second.dx, second.dy, to.dx, to.dy);
+    }
   }
 
   _Ellipse ellipseParams(double width, double height) {
@@ -138,7 +131,7 @@ final class _Sketch {
     final overlap = e.increment * _offset(0.1, _offset(0.4, 1));
     _curve(_ellipsePoints(center.dx, center.dy, e, 1, overlap));
     if (_options.roughness != 0) {
-      _curve(_ellipsePoints(center.dx, center.dy, e, 1.5, 0));
+      _curve(_ellipsePoints(center.dx, center.dy, e, 0.5, 0));
     }
   }
 

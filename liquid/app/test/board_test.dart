@@ -204,7 +204,7 @@ void main() {
   testWidgets('a Board without a Select field offers to add '
       'one', (tester) async {
     await board(tester, const [], fields: [expenseFields.first]);
-    await tap(tester, find.text('Add a Select field'));
+    await tap(tester, find.text('Add a select field'));
     final field = kit.applied(BridgeMutationKind.addField).single;
     expect((field.text, field.fieldKind), ('Status', BridgeFieldKind.select));
     expect(view().tabs.first.group, isNotNull);

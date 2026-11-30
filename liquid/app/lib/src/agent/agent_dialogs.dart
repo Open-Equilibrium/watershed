@@ -38,7 +38,7 @@ Future<void> showEditInstructions(
       title: 'Instructions · ${agents.open.value?.name ?? ''}',
       action: 'Save',
       initial: text,
-      hint: 'The first line, # name, is the agent\'s name.',
+      hint: 'The first line, # name, is the agent’s name.',
       lines: 12,
     ),
   );
@@ -78,10 +78,6 @@ class _TextDialogState extends State<_TextDialog> {
   @override
   Widget build(BuildContext context) => ActionDialog(
     title: widget.title,
-    bindings: {
-      if (widget.lines == 1)
-        const SingleActivator(LogicalKeyboardKey.enter): _save,
-    },
     actions: [PrimaryButton(label: widget.action, onPressed: _save)],
     children: [
       TextField(
@@ -270,6 +266,7 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
           key: const Key('routine-add'),
           label: 'Add routine',
           onPressed: _saving ? null : () => unawaited(_add()),
+          disabledReason: 'Wait until the routine is added',
         ),
       ],
       children: [

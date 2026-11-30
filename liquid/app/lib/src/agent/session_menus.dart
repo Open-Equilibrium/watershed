@@ -3,10 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 
 class RowAction {
   const RowAction(
@@ -14,7 +13,6 @@ class RowAction {
     this.onSelected, {
     this.danger = false,
     this.enabled = true,
-    this.shortcut,
     this.disabledReason,
   });
 
@@ -23,7 +21,6 @@ class RowAction {
   final bool danger;
 
   final bool enabled;
-  final String? shortcut;
 
   final String? disabledReason;
 }
@@ -43,56 +40,21 @@ class _RowMenuState extends State<RowMenu> {
   bool _hovered = false;
   bool _focused = false;
 
+  List<MenuEntry> _entries(ValueChanged<RowAction> choose) => [
+    for (final action in widget.actions)
+      if (action == null)
+        const MenuDivider()
+      else
+        MenuRow(
+          label: action.label,
+          danger: action.danger,
+          disabledReason: action.disabledReason,
+          onTap: action.enabled ? () => choose(action) : null,
+        ),
+  ];
+
   Future<void> _open(Offset at) async {
-    final ws = context.ws;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final chosen = await showMenu<RowAction>(
-      context: context,
-      position: RelativeRect.fromRect(
-        at & Size.zero,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        for (final action in widget.actions)
-          if (action == null)
-            const PopupMenuDivider()
-          else
-            PopupMenuItem(
-              value: action,
-              enabled: action.enabled,
-              height: 32,
-              child: _withReason(
-                action,
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        action.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: action.danger ? ws.danger : ws.text,
-                        ),
-                      ),
-                    ),
-                    if (action.shortcut case final keys?
-                        when keys.isNotEmpty) ...[
-                      const SizedBox(width: WsMetrics.space5),
-                      Text(
-                        keys,
-                        style: TextStyle(
-                          color: ws.textFaint,
-                          fontSize: WsMetrics.fsSmall,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-      ],
-    );
+    final chosen = await showContextMenu<RowAction>(context, at, _entries);
     chosen?.onSelected();
   }
 
@@ -112,30 +74,14 @@ class _RowMenuState extends State<RowMenu> {
   Widget _menu(bool shown) => Opacity(
     opacity: shown ? 1 : 0,
     alwaysIncludeSemantics: true,
-    child: Semantics(
-      label: 'More actions',
-      button: true,
-      child: Tooltip(
-        message: 'More actions',
-        excludeFromSemantics: true,
-        child: Builder(
-          builder: (context) => InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-            onFocusChange: (focused) => setState(() => _focused = focused),
-            onTap: () {
-              final box = context.findRenderObject()! as RenderBox;
-              _open(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-              child: Icon(
-                LucideIcons.ellipsis,
-                size: 16,
-                color: context.ws.textMuted,
-              ),
-            ),
-          ),
-        ),
+    child: Focus(
+      canRequestFocus: false,
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      child: MenuButton<RowAction>(
+        icon: LucideIcons.ellipsis,
+        tooltip: 'More actions',
+        entries: _entries,
+        onSelected: (action) => action.onSelected(),
       ),
     ),
   );
@@ -150,8 +96,8 @@ Future<void> confirmDeleteSession(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => DangerDialog(
-      title: 'Delete thread "${thread.title}"?',
-      action: 'Confirm',
+      title: 'Delete thread “${thread.title}”?',
+      action: 'Delete thread',
       children: [
         Text(
           'This permanently clears conversation history for this thread.',
@@ -167,9 +113,13 @@ Future<void> confirmDeleteSession(
   try {
     only =
         worktree != null &&
-        await state.onlySessionInWorktree(thread.id, address: listed.address);
+        await state.onlySessionInWorktree(
+          thread.id,
+          address: listed.address,
+          root: listed.root,
+        );
   } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Could not delete the session: $error');
+    state.notify(NoticeLevel.error, 'Could not delete the thread: $error');
     return;
   }
   if (only) {
@@ -179,7 +129,7 @@ Future<void> confirmDeleteSession(
           context: context,
           builder: (context) => DangerDialog(
             title: 'Delete the worktree too?',
-            action: 'Confirm',
+            action: 'Delete worktree',
             children: [
               Text(
                 'This thread is the only one linked to this worktree:\n$worktree',
@@ -193,6 +143,7 @@ Future<void> confirmDeleteSession(
   await state.delete(
     thread.id,
     worktree: deleteWorktree,
+    root: listed.root,
     address: listed.address,
   );
 }
@@ -246,11 +197,4 @@ Future<void> _openWithSystem(SessionState state, String target) async {
   } on ProcessException catch (error) {
     state.notify(NoticeLevel.error, 'Could not open $target: ${error.message}');
   }
-}
-
-Widget _withReason(RowAction action, Widget child) {
-  final reason = action.disabledReason;
-  return reason == null || action.enabled
-      ? child
-      : Tooltip(message: reason, child: child);
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import '../menu.dart';
 import '../session/task_tree.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -44,87 +44,50 @@ class MentionMenu extends StatelessWidget {
   final ValueChanged<MentionChoice> onChoose;
   final ValueChanged<int> onHover;
 
-  static const _labelHeight = 26.0;
-  static const _rowHeight = 32.0;
-
-  static double heightFor(List<MentionChoice> choices) =>
-      2 * WsMetrics.space2 +
-      {for (final choice in choices) choice.agent}.length * _labelHeight +
-      choices.length * _rowHeight;
-
-  Widget _label(BuildContext context, String text) => Container(
-    height: _labelHeight,
-    alignment: Alignment.bottomLeft,
-    padding: const EdgeInsets.fromLTRB(
-      WsMetrics.space3,
-      WsMetrics.space2,
-      WsMetrics.space3,
-      2,
-    ),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        color: context.ws.textFaint,
-      ),
-    ),
-  );
+  static double heightFor(List<MentionChoice> choices) => Menu.heightOf([
+    for (final (index, choice) in choices.indexed) ...[
+      if (index == 0 || choices[index - 1].agent != choice.agent)
+        const MenuHeading(''),
+      MenuRow(label: choice.name),
+    ],
+  ]);
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return FloatingPanel(
+    return Picker(
+      count: choices.length,
+      chosen: chosen,
+      onChoose: onHover,
+      onTake: (index) => onChoose(choices[index]),
+      before: {
+        for (final (index, choice) in choices.indexed)
+          if (index == 0 || choices[index - 1].agent != choice.agent)
+            index: MenuHeading(choice.agent ? 'Agents' : 'Running instances'),
+      },
       width: 340,
-      padding: const EdgeInsets.all(WsMetrics.space2),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, choice) in choices.indexed) ...[
-              if (index == 0 || choices[index - 1].agent != choice.agent)
-                _label(context, choice.agent ? 'Agents' : 'Running instances'),
-              MouseRegion(
-                onEnter: (_) => onHover(index),
-                child: GestureDetector(
-                  onTap: () => onChoose(choice),
-                  child: Container(
-                    height: _rowHeight,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: index == chosen ? ws.hover : null,
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                    ),
-                    child: Row(
-                      children: [
-                        if (choice.agent)
-                          AgentInitial(choice.name[0].toUpperCase())
-                        else
-                          Icon(LucideIcons.loader, size: 14, color: ws.accent),
-                        const SizedBox(width: WsMetrics.space3),
-                        Expanded(
-                          child: Text(
-                            choice.name,
-                            style: choice.agent ? null : monoStyle(context),
-                          ),
-                        ),
-                        Text(
-                          choice.detail,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: ws.textFaint,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+    ).menu((index, take) {
+      final choice = choices[index];
+      return MenuRow.custom(
+        leading: choice.agent
+            ? AgentInitial(choice.name[0].toUpperCase())
+            : Icon(
+                LucideIcons.loader,
+                size: WsMetrics.iconMd,
+                color: ws.accent,
               ),
-            ],
-          ],
+        child: Text(
+          choice.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: choice.agent ? null : monoStyle(context),
         ),
-      ),
-    );
+        trailing: Text(
+          choice.detail,
+          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+        ),
+        onTap: take,
+      );
+    }, framed: true);
   }
 }

@@ -29,7 +29,7 @@ use crate::hosts::{self, Links};
 use crate::store::{Store, now_ms};
 
 use crate::util::IDLE;
-use crate::{AcpAgent, Host, HostConfig, Project, Thread, Watch, tunnel};
+use crate::{AcpAgent, Host, HostConfig, Project, Thread, ThreadSummary, Watch, tunnel};
 use admit::{Admission, Caller, Listener, admit, header, revoked};
 
 pub const CONNECTION_FILE: &str = "connection.json";
@@ -487,6 +487,24 @@ pub(crate) async fn answer(
     let _ = out.send(frame_of(&Reply::End { id, end: () })).await;
 }
 
+fn open_listing<T>(
+    db: &rusqlite::Connection,
+    threads: Vec<T>,
+    summary: impl Fn(&mut T) -> &mut ThreadSummary,
+) -> Result<Vec<T>, String> {
+    let sealed = host_move::sealed_threads(db)?;
+    let mut open = Vec::with_capacity(threads.len());
+    for mut item in threads {
+        let thread = summary(&mut item);
+        if sealed.contains(&thread.id) {
+            continue;
+        }
+        thread.moving = host_move::open_move(db, &thread.id)?;
+        open.push(item);
+    }
+    Ok(open)
+}
+
 fn to(value: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|e| e.to_string())
 }
@@ -640,6 +658,12 @@ impl Session {
             HostCall::EnvironmentMachine => to(host.environment_machine().await?),
             HostCall::EnvironmentId => to(host.environment_id().await?),
             HostCall::Projects => to(host.projects().await?),
+            HostCall::Threads => {
+                let listed = host.threads().await?;
+                to(open_listing(&self.shared.store.db(), listed, |listed| {
+                    &mut listed.thread
+                })?)
+            }
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
             }
@@ -663,13 +687,10 @@ impl Session {
         let project = self.project(root).await?;
         match call {
             ProjectCall::Threads => {
-                let sealed = host_move::sealed_threads(&self.shared.store.db())?;
-                let mut threads = project.threads().await?;
-                threads.retain(|thread| !sealed.contains(&thread.id));
-                for thread in &mut threads {
-                    thread.moving = host_move::open_move(&self.shared.store.db(), &thread.id)?;
-                }
-                to(threads)
+                let threads = project.threads().await?;
+                to(open_listing(&self.shared.store.db(), threads, |thread| {
+                    thread
+                })?)
             }
             ProjectCall::MoveIn(package) => self.move_in(root, &project, package).await,
             ProjectCall::Start(start) => {

@@ -22,16 +22,18 @@ Future<SessionState> pumpCard(
   bool beside = true,
   ValueChanged<DiffScope>? onChanges,
   VoidCallback? onOutsidePress,
+  String? address,
 }) async {
-  final project = FakeProject(session: session)
+  final project = FakeAgentHost(session: session)
     ..agentList = agents
     ..threadList = [
       threadOf('thread-1', worktree: '/repo/.worktrees/fix-login'),
     ];
-  final state = SessionState(project);
+  final state = SessionState(address == null ? project : FakeAgentHost());
   addTearDown(state.dispose);
+  if (address != null) await state.addHost(address, project);
   await state.loadStart();
-  await state.open('thread-1');
+  await state.open('thread-1', address: address, root: acmeRoot);
   await pumpApp(
     tester,
     Material(

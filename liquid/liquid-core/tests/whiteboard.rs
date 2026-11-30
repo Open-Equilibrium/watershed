@@ -4,9 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, BlockId, BlockKind, Content, Created, Drawing, DrawingStyle, Element, ElementChange,
-    ElementId, Error, Frame, InkColor, MAX_BOARD_POINTS, MAX_ELEMENTS, MAX_POINTS, Mutation,
-    PageId, Pen, Shape,
+    Applied, Binding, BlockId, BlockKind, Content, Created, Drawing, DrawingStyle, Element,
+    ElementChange, ElementId, Error, Frame, InkColor, MAX_BOARD_POINTS, MAX_ELEMENTS, MAX_POINTS,
+    Mutation, PageId, Pen, Shape,
 };
 
 struct Board {
@@ -117,6 +117,7 @@ fn stroke(xs: &[f32]) -> Element {
             pen: Pen::Fountain,
             points: points(&drawn),
         },
+        binding: Binding::default(),
     }
 }
 
@@ -130,6 +131,7 @@ fn rectangle() -> Element {
             shape: Shape::Rectangle,
             seed: 7,
         },
+        binding: Binding::default(),
     }
 }
 
@@ -140,6 +142,7 @@ fn text(text: &str) -> Element {
         width: 1,
         doc_page: 0,
         content: Content::Text { text: text.into() },
+        binding: Binding::default(),
     }
 }
 
@@ -188,6 +191,7 @@ fn a_change_moves_and_restyles_an_element_but_never_redraws_its_ink() {
         width: 2,
         text: matches!(element.content, Content::Text { .. }).then(|| "Porto".to_string()),
         arrowhead: None,
+        binding: Binding::default(),
     };
     let changes = ids
         .iter()
@@ -218,6 +222,82 @@ fn a_change_moves_and_restyles_an_element_but_never_redraws_its_ink() {
     let unknown = change(&missing, &originals[0]);
     let refused = board.edit(vec![], vec![unknown], vec![]);
     assert_eq!(refused, Err(Error::NotFound));
+}
+
+#[test]
+fn an_element_keeps_a_named_colour_or_any_rgb_colour_and_a_change_takes_rgb() {
+    let mut board = Board::new();
+    let rgb = InkColor::Rgb {
+        red: 18,
+        green: 52,
+        blue: 86,
+    };
+    let ids = board.add(vec![
+        Element {
+            color: rgb,
+            ..stroke(&[10.0, 20.0])
+        },
+        rectangle(),
+    ]);
+    let colours: Vec<_> = board
+        .elements()
+        .into_iter()
+        .map(|(_, element)| element.color)
+        .collect();
+    assert_eq!(colours, [rgb, InkColor::Data1]);
+
+    let change = ElementChange {
+        id: ids[1].clone(),
+        frame: frame(40.0, 66.0, 150.0, 70.0),
+        color: rgb,
+        width: 1,
+        text: None,
+        arrowhead: None,
+        binding: Binding::default(),
+    };
+    board.edit(vec![], vec![change], vec![]).unwrap();
+    assert_eq!(board.elements()[1].1.color, rgb);
+}
+
+#[test]
+fn text_takes_four_sizes_and_strokes_and_shapes_stop_at_three_widths() {
+    let mut board = Board::new();
+    let ids = board.add(vec![Element {
+        width: 3,
+        ..text("Lisbon")
+    }]);
+    assert_eq!(board.elements()[0].1.width, 3);
+    let too_big = Element {
+        width: 4,
+        ..text("Porto")
+    };
+    assert_eq!(
+        board.edit(vec![too_big], vec![], vec![]),
+        Err(Error::WrongKind)
+    );
+    let wide_stroke = Element {
+        width: 3,
+        ..stroke(&[10.0, 20.0])
+    };
+    assert_eq!(
+        board.edit(vec![wide_stroke], vec![], vec![]),
+        Err(Error::WrongKind)
+    );
+    let resized = |width| ElementChange {
+        id: ids[0].clone(),
+        frame: frame(115.0, 97.0, 120.0, 24.0),
+        color: InkColor::Text,
+        width,
+        text: None,
+        arrowhead: None,
+        binding: Binding::default(),
+    };
+    assert_eq!(
+        board.edit(vec![], vec![resized(4)], vec![]),
+        Err(Error::WrongKind)
+    );
+    board.edit(vec![], vec![resized(2)], vec![]).unwrap();
+    assert_eq!(board.elements()[0].1.width, 2);
 }
 
 #[test]
@@ -303,4 +383,30 @@ fn a_board_holds_a_bounded_number_of_elements_and_points() {
     board.add(vec![stroke(&longest); MAX_BOARD_POINTS / MAX_POINTS]);
     let refused = board.edit(vec![stroke(&[1.0])], vec![], vec![]);
     assert_eq!(refused, Err(Error::TooMany));
+}
+
+#[test]
+fn an_element_stored_before_bindings_existed_reads_as_unbound() {
+    let stored: Element = serde_json::from_str(
+        r#"{"color":"Data1","content":{"Shape":{"seed":7,"shape":"Rectangle"}},"doc_page":0,"frame":{"height":70.0,"rotation":0.0,"width":150.0,"x":40.0,"y":66.0},"width":1}"#,
+    )
+    .unwrap();
+    assert_eq!(stored, rectangle());
+
+    let stored: ElementChange = serde_json::from_str(
+        r#"{"arrowhead":null,"color":"Data1","frame":{"height":70.0,"rotation":0.0,"width":150.0,"x":40.0,"y":66.0},"id":"00000000000000000000000000000000","text":null,"width":1}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        stored,
+        ElementChange {
+            id: ElementId::parse(&"0".repeat(32)).unwrap(),
+            frame: frame(40.0, 66.0, 150.0, 70.0),
+            color: InkColor::Data1,
+            width: 1,
+            text: None,
+            arrowhead: None,
+            binding: Binding::default(),
+        }
+    );
 }

@@ -357,13 +357,21 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                     border: Border.all(color: ws.borderStrong),
                     borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
                   ),
-                  child: TextField(
-                    controller: _search,
-                    style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                    decoration: InputDecoration.collapsed(
-                      hintText: 'Search actions or keys',
-                      hintStyle: TextStyle(color: ws.textFaint),
-                    ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.search, size: 14, color: ws.textFaint),
+                      const SizedBox(width: WsMetrics.space2),
+                      Expanded(
+                        child: TextField(
+                          controller: _search,
+                          style: const TextStyle(fontSize: WsMetrics.fsCompact),
+                          decoration: InputDecoration.collapsed(
+                            hintText: 'Search actions or keys',
+                            hintStyle: TextStyle(color: ws.textFaint),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -500,8 +508,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
             _Link('Cancel', onTap: _stop),
           ],
         ),
-        if (refused != null)
-          _Notice(children: [Text(refused, style: _Notice.text(context))]),
+        if (refused != null) WarningNotice(refused),
         if (_replacing case final replacing? when settings.replaced != null)
           _ReplaceCustom(
             settings: settings,
@@ -512,25 +519,18 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
             onReplace: () =>
                 _apply(replacing.command, replacing.keys, replacing.clear),
           ),
-        if (pressed != null && conflicts.isNotEmpty)
-          _Notice(
-            children: [
-              for (final conflict in conflicts)
-                Text.rich(
-                  TextSpan(
-                    text: '${conflict.keys.label} already runs ',
-                    children: _ownerSpans(conflict.owners),
-                  ),
-                  style: _Notice.text(context),
-                ),
-              _Link(
-                'Use anyway, clear ${_ownerNames(owners)}',
-                onTap: () => _restoring
-                    ? _restore(command)
-                    : _change(command, pressed, clear: owners),
-              ),
-            ],
+        if (pressed != null && conflicts.isNotEmpty) ...[
+          for (final conflict in conflicts)
+            WarningNotice(
+              '${conflict.keys.label} already runs ${_ownerNames(conflict.owners)}.',
+            ),
+          _Link(
+            'Use anyway, clear ${_ownerNames(owners)}',
+            onTap: () => _restoring
+                ? _restore(command)
+                : _change(command, pressed, clear: owners),
           ),
+        ],
       ];
     }
     final changed = settings.changed(command);
@@ -609,9 +609,7 @@ class _ProfileRow extends StatelessWidget {
           valueListenable: shortcuts.liquidKeyProblem,
           builder: (context, problem, _) => problem == null
               ? const SizedBox.shrink()
-              : _Notice(
-                  children: [Text(problem, style: _Notice.text(context))],
-                ),
+              : WarningNotice(problem),
         ),
         if (available && settings.profile == Profile.custom)
           _Row(
@@ -687,17 +685,6 @@ class _Row extends StatelessWidget {
 
 enum _Tone { plain, faint, changed, recording }
 
-List<InlineSpan> _ownerSpans(List<Command> owners) => [
-  for (final (index, owner) in owners.indexed) ...[
-    if (index > 0) TextSpan(text: index == owners.length - 1 ? ' and ' : ', '),
-    TextSpan(
-      text: owner.label,
-      style: const TextStyle(fontWeight: WsMetrics.fwSemibold),
-    ),
-  ],
-  const TextSpan(text: '.'),
-];
-
 String _ownerNames(List<Command> owners) {
   final labels = [for (final owner in owners) owner.label];
   return labels.length < 2
@@ -729,13 +716,13 @@ class _Kbd extends StatelessWidget {
           _Tone.recording => ws.canvas,
         },
         border: Border.all(color: border),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
       ),
       child: Text(
         text,
         style: TextStyle(
           fontSize: WsMetrics.fsSmall,
-          height: 20 / WsMetrics.fsSmall,
+          height: WsMetrics.lhUi / WsMetrics.fsSmall,
           fontWeight: WsMetrics.fwMedium,
           color: switch (tone) {
             _Tone.plain || _Tone.changed => ws.text,
@@ -746,32 +733,6 @@ class _Kbd extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice({required this.children});
-
-  final List<Widget> children;
-
-  static TextStyle text(BuildContext context) =>
-      TextStyle(color: context.ws.warning, fontSize: WsMetrics.fsSmall);
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-    padding: const EdgeInsets.symmetric(
-      horizontal: WsMetrics.space3,
-      vertical: WsMetrics.space2,
-    ),
-    decoration: BoxDecoration(
-      color: context.ws.warningSubtle,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-    ),
-    child: Material(
-      type: MaterialType.transparency,
-      child: Wrap(spacing: WsMetrics.space3, children: children),
-    ),
-  );
 }
 
 class _Link extends StatelessWidget {

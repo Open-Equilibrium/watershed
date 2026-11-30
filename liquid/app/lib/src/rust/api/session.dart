@@ -15,7 +15,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -122,7 +122,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> setWriterModel({required BridgeModelChoice choice});
 
-  Future<bool> supportsMoves();
+  Future<List<BridgeHostThread>> threads();
 
   Future<BridgeModelChoice?> writerModel();
 }
@@ -146,8 +146,6 @@ abstract class AgentProject implements RustOpaqueInterface {
     String? worktree,
     required BridgePermissions permissions,
   });
-
-  Future<List<BridgeThreadSummary>> threads();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentSession>>
@@ -278,6 +276,24 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> visit();
 
   Future<String?> worktree();
+}
+
+class BridgeHostThread {
+  final String root;
+  final BridgeThreadSummary thread;
+
+  const BridgeHostThread({required this.root, required this.thread});
+
+  @override
+  int get hashCode => root.hashCode ^ thread.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeHostThread &&
+          runtimeType == other.runtimeType &&
+          root == other.root &&
+          thread == other.thread;
 }
 
 class BridgeModel {

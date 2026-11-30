@@ -10,7 +10,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'page_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
   const textTableText = [
     BridgeBlockKind.section,
     BridgeBlockKind.database,
@@ -47,6 +47,7 @@ void main() {
     await type(tester, index, '/');
     await type(tester, index, 'table');
     await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, LogicalKeyboardKey.enter);
   }
 
   Future<Completer<void>> startTableAdd(
@@ -58,6 +59,8 @@ void main() {
     await type(tester, 1, 'table');
     final gate = kit.fake.gate = Completer<void>();
     kit.fake.gatedKinds = {BridgeMutationKind.addDatabaseBlock};
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     return gate;
@@ -145,6 +148,7 @@ void main() {
       await show(tester, ['Intro', '', 'After']);
       await type(tester, 1, '/');
       await type(tester, 1, 'tab');
+      await key(tester, LogicalKeyboardKey.enter);
       await key(tester, LogicalKeyboardKey.enter);
       expect(kinds(), textTableText);
       expect(kit.fake.textsOf(kit.page), ['Intro', 'After']);
@@ -294,6 +298,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(item('Table'), findsOneWidget);
     expect(item('Text'), findsNothing);
+    await key(tester, LogicalKeyboardKey.enter);
     await key(tester, LogicalKeyboardKey.enter);
     expect(kit.fake.views[kit.page]!.first.kind, BridgeBlockKind.database);
   });

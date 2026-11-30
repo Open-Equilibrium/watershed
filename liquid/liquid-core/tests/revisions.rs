@@ -99,6 +99,24 @@ impl Budget {
         self.workspace.history(None, 1).unwrap().remove(0)
     }
 
+    fn records(&mut self) -> String {
+        serde_json::to_string(&self.workspace.history(None, 100).unwrap()).unwrap()
+    }
+
+    fn undo(&mut self) {
+        self.workspace.undo(&owner()).unwrap().unwrap();
+    }
+
+    fn redo(&mut self) {
+        self.workspace.redo(&owner()).unwrap().unwrap();
+    }
+
+    fn revert(&mut self, action: &ActionId) {
+        self.workspace
+            .revert(&owner(), std::slice::from_ref(action))
+            .unwrap();
+    }
+
     fn automation(&self, name: &str, step: Step) -> Mutation {
         Mutation::CreateAutomation {
             setup: Box::new(AutomationSetup {
@@ -201,7 +219,7 @@ fn reverting_a_deleted_table_brings_back_its_rows_views_and_automations() {
     assert!(budget.workspace.tables().unwrap().is_empty());
     assert!(budget.workspace.automations().unwrap().is_empty());
 
-    budget.workspace.revert(&owner(), &[deleted]).unwrap();
+    budget.revert(&deleted);
     assert_eq!(budget.workspace.tables().unwrap()[0].name, "Expenses");
     assert_eq!(budget.amounts(), [Cell::Number(950.0)]);
     assert_eq!(budget.workspace.automations().unwrap().len(), 1);
@@ -230,21 +248,21 @@ fn undo_takes_back_the_last_pause_of_typing_and_redo_brings_it_again() {
             ..
         }
     ));
-    budget.workspace.redo(&owner()).unwrap().unwrap();
+    budget.redo();
     assert_eq!(budget.text(), "Rent");
     assert_eq!(
         budget.entries()[0].title,
         "Redo: Edited text on “Household budget”"
     );
-    budget.workspace.undo(&owner()).unwrap().unwrap();
+    budget.undo();
     assert_eq!(budget.text(), "");
 
     budget.typed(0, "Food");
     assert!(budget.workspace.redo(&owner()).unwrap().is_none());
-    budget.workspace.undo(&owner()).unwrap().unwrap();
+    budget.undo();
     assert_eq!(budget.text(), "");
     budget.row();
-    budget.workspace.undo(&owner()).unwrap().unwrap();
+    budget.undo();
     assert!(budget.amounts().is_empty());
 }
 
@@ -308,7 +326,7 @@ fn deleting_earlier_versions_keeps_the_page_and_drops_what_only_they_held() {
         .purge(&owner(), &Purge::Page(budget.page.clone()))
         .unwrap();
     assert_eq!(budget.text(), "Rent");
-    let records = serde_json::to_string(&budget.workspace.history(None, 100).unwrap()).unwrap();
+    let records = budget.records();
     assert!(!records.contains("hunter2"));
     assert!(!records.contains("Severance") && !records.contains("Household"));
     assert_eq!(
@@ -331,8 +349,8 @@ fn deleting_earlier_versions_keeps_the_page_and_drops_what_only_they_held() {
     );
     assert!(budget.workspace.versions(&budget.page).unwrap().len() <= 1);
     let redone = budget.typed(4, "!");
-    budget.workspace.undo(&owner()).unwrap().unwrap();
-    budget.workspace.redo(&owner()).unwrap().unwrap();
+    budget.undo();
+    budget.redo();
     budget
         .workspace
         .purge(&owner(), &Purge::Page(budget.page.clone()))
@@ -366,8 +384,7 @@ fn a_deleted_table_deleted_for_good_leaves_only_that_it_was() {
         Some(budget.table.clone())
     );
     budget.workspace.purge(&owner(), &live).unwrap();
-    let records = serde_json::to_string(&budget.workspace.history(None, 100).unwrap()).unwrap();
-    assert!(!records.contains("Expenses"));
+    assert!(!budget.records().contains("Expenses"));
     let rows = RowQuery { limit: 1, ..all() };
     assert!(budget.workspace.rows(&budget.table, &rows).is_err());
     let entries = budget.entries();
@@ -385,7 +402,7 @@ fn an_undone_edit_stays_undone_once_its_page_loads_again() {
     let mut budget = Budget::new();
     budget.typed(0, "Rent");
     budget.workspace.close_page(&budget.page.clone());
-    budget.workspace.undo(&owner()).unwrap().unwrap();
+    budget.undo();
     budget.workspace.close_page(&budget.page.clone());
     assert_eq!(budget.text(), "");
 }
@@ -395,8 +412,8 @@ fn reverting_an_edit_that_was_undone_and_redone_reverts_what_now_carries_it() {
     let mut budget = Budget::new();
     let first = budget.typed(0, "Re");
     let typed = budget.typed(2, "nt");
-    budget.workspace.undo(&owner()).unwrap().unwrap();
-    budget.workspace.redo(&owner()).unwrap().unwrap();
+    budget.undo();
+    budget.redo();
     assert_eq!(budget.text(), "Rent");
     budget
         .workspace
@@ -410,12 +427,9 @@ fn reverting_an_edit_that_was_undone_and_redone_reverts_what_now_carries_it() {
 fn a_version_before_an_undo_and_a_revert_can_be_restored() {
     let mut budget = Budget::new();
     let typed = budget.typed(0, "Rent");
-    budget.workspace.undo(&owner()).unwrap().unwrap();
-    budget.workspace.redo(&owner()).unwrap().unwrap();
-    budget
-        .workspace
-        .revert(&owner(), std::slice::from_ref(&typed))
-        .unwrap();
+    budget.undo();
+    budget.redo();
+    budget.revert(&typed);
     assert_eq!(budget.text(), "");
     let page = budget.page.clone();
     budget.workspace.close_page(&page);
@@ -442,10 +456,7 @@ fn deleting_a_table_for_good_leaves_other_workspace_changes_revertable() {
         .purge(&owner(), &Purge::Table(budget.table.clone()))
         .unwrap();
     assert!(budget.entry_of(&other).revertable);
-    budget
-        .workspace
-        .revert(&owner(), std::slice::from_ref(&other))
-        .unwrap();
+    budget.revert(&other);
     assert_eq!(budget.workspace.areas().unwrap().len(), 1);
 }
 
@@ -458,10 +469,7 @@ fn an_action_older_than_ten_thousand_others_still_reverts() {
         budget.typed(at, "x");
     }
     assert!(!budget.entries_up_to(10).is_empty());
-    budget
-        .workspace
-        .revert(&owner(), std::slice::from_ref(&early))
-        .unwrap();
+    budget.revert(&early);
     assert_eq!(budget.amounts(), [Cell::Empty]);
 }
 
@@ -596,9 +604,10 @@ fn restore_version_leaves_a_table_deleted_since_to_its_own_revert() {
     budget.workspace.restore(&owner(), &page, &point).unwrap();
     assert_eq!(budget.text(), "");
     assert_eq!(tables(&mut budget.workspace), 0);
-    budget.workspace.revert(&owner(), &[deleted]).unwrap();
+    budget.revert(&deleted);
     assert_eq!(tables(&mut budget.workspace), 1);
 }
+
 #[test]
 fn a_version_brings_back_a_table_the_page_showed_then_as_it_was() {
     let mut budget = Budget::new();
@@ -632,17 +641,7 @@ fn history_reaches_past_a_long_stretch_of_typing() {
     for at in 0..5_000 {
         budget.typed(at, "x");
     }
-    let listed = budget
-        .workspace
-        .entries(&EntryQuery {
-            page: None,
-            actor: None,
-            origin: None,
-            before: None,
-            limit: 60,
-        })
-        .unwrap()
-        .entries;
+    let listed = budget.entries_up_to(60);
     assert_eq!(listed[0].actions.len(), 5_000);
     assert!(
         listed

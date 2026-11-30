@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 
 import 'page_kit.dart';
@@ -20,6 +21,15 @@ void main() {
   ];
   String codeOf(int index) =>
       kit.fake.texts[kit.fake.views[kit.page]![index].block]!;
+
+  Color? colourOf(WidgetTester tester, String token) {
+    final shown = codeField(tester).controller!
+        .buildTextSpan(context: tester.element(code), withComposing: false);
+    return [
+      for (final run in shown.children ?? const <InlineSpan>[])
+        if (run is TextSpan && run.text == token) run.style?.color,
+    ].single;
+  }
 
   TextEditingValue valueOf(String text, [int? offset]) => TextEditingValue(
     text: text,
@@ -119,6 +129,66 @@ void main() {
     expect(find.text('TypeScript'), findsOneWidget, reason: 'in the header');
   });
 
+  testWidgets(
+    '⇧↑ in the language search selects to its start, not the previous choice',
+    (tester) async {
+      await kit.show(tester, [const CodePart('let x = 1;')]);
+      await tester.tap(find.text('Plain text'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('language search')), 'type');
+      await tester.pumpAndSettle();
+      final search = tester
+          .widget<TextField>(find.byKey(const Key('language search')))
+          .controller!;
+      search.selection = const TextSelection.collapsed(offset: 4);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(
+        search.selection,
+        const TextSelection(baseOffset: 4, extentOffset: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    '⇧End in the language search selects to its end, not the last choice',
+    (tester) async {
+      await kit.show(tester, [const CodePart('let x = 1;')]);
+      await tester.tap(find.text('Plain text'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('language search')), 'type');
+      await tester.pumpAndSettle();
+      final search = tester
+          .widget<TextField>(find.byKey(const Key('language search')))
+          .controller!;
+      search.selection = const TextSelection.collapsed(offset: 0);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await key(tester, LogicalKeyboardKey.end);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(
+        search.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 4),
+      );
+    },
+  );
+
+  testWidgets('the language picked colours the code', (tester) async {
+    await kit.show(tester, [const CodePart('# Title')]);
+    await tester.tap(find.text('Plain text'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('language search')),
+      'markdown',
+    );
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+
+    expect(colourOf(tester, '# Title'), tester.element(code).ws.synKw);
+  });
+
   testWidgets('the caret moves in and out of code; esc leaves', (tester) async {
     await kit.show(tester, [
       const TextPart('Shares round:'),
@@ -146,6 +216,26 @@ void main() {
     expect(editorOf(tester, 1).focus.hasFocus, isTrue);
     expect(editorOf(tester, 1).caret, (para: 0, offset: 0));
   });
+
+  testWidgets(
+    '↓ on the last line of a Code Block that ends the Page adds a Section',
+    (tester) async {
+      await kit.show(tester, [const TextPart('Intro'), const CodePart('a\nb')]);
+      await caretInCode(tester, 3);
+      await key(tester, LogicalKeyboardKey.arrowRight);
+      expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
+
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(kinds(), [
+        BridgeBlockKind.section,
+        BridgeBlockKind.code,
+        BridgeBlockKind.section,
+      ]);
+      expect(codeOf(1), 'a\nb');
+      expect(kit.fake.sectionsOf(kit.page).last, ['']);
+      expect(editorOf(tester, 1).focus.hasFocus, isTrue);
+    },
+  );
 
   testWidgets('⌫ in an empty Code Block makes a Section again, joined to the '
       'one above', (tester) async {

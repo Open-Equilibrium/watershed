@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/media.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -65,7 +66,7 @@ class FileChips extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: ws.subtle,
-                        borderRadius: BorderRadius.circular(5),
+                        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
                         border: Border.all(color: ws.border),
                       ),
                       child: Row(
@@ -128,13 +129,12 @@ class FilesPicker extends StatefulWidget {
   final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys;
 
   static const _labelHeight = 26.0;
-  static const _itemHeight = 30.0;
   static const _width = 300.0;
 
   static double heightFor(int files) =>
-      2 * WsMetrics.space2 +
-      (files > 0 ? _labelHeight + files * _itemHeight + 9 : 0) +
-      _itemHeight;
+      2 * WsMetrics.space1 +
+      (files > 0 ? _labelHeight + files * WsMetrics.rowMenu + 9 : 0) +
+      WsMetrics.rowMenu;
 
   @override
   State<FilesPicker> createState() => _FilesPickerState();
@@ -142,20 +142,9 @@ class FilesPicker extends StatefulWidget {
 
 class _FilesPickerState extends State<FilesPicker> {
   late final _focus = FocusNode(debugLabel: 'Files picker', onKeyEvent: _key);
-  final _list = ScrollController();
   var _chosen = 0;
 
-  void _choose(int index) {
-    setState(() => _chosen = index);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_list.hasClients || index >= widget.files.length) return;
-      final position = _list.position;
-      final top = index * FilesPicker._itemHeight;
-      final bottom = top + FilesPicker._itemHeight - position.viewportDimension;
-      if (top < position.pixels) position.jumpTo(top);
-      if (bottom > position.pixels) position.jumpTo(bottom);
-    });
-  }
+  void _choose(int index) => setState(() => _chosen = index);
 
   @override
   void initState() {
@@ -170,7 +159,6 @@ class _FilesPickerState extends State<FilesPicker> {
   void dispose() {
     widget.onKeys?.call(null);
     _focus.dispose();
-    _list.dispose();
     super.dispose();
   }
 
@@ -184,23 +172,32 @@ class _FilesPickerState extends State<FilesPicker> {
     }
   }
 
+  Picker get _keys => Picker(
+    count: _count,
+    chosen: _chosen,
+    onChoose: _choose,
+    onTake: _take,
+    before: {
+      if (widget.files.isNotEmpty) ...{
+        0: MenuHeading(
+          widget.files.length == 1 ? '1 file' : '${widget.files.length} files',
+        ),
+        widget.files.length: const MenuDivider(),
+      },
+    },
+    onEscape: widget.onClose,
+  );
+
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        _choose((_chosen + by) % _count);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (event is! KeyRepeatEvent) _take(_chosen);
       case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete
           when _chosen < widget.files.length:
         if (event is! KeyRepeatEvent) widget.onRemove(_chosen);
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
       case LogicalKeyboardKey.tab:
         widget.onTab(HardwareKeyboard.instance.isShiftPressed);
       default:
-        return KeyEventResult.ignored;
+        return _keys.key(event);
     }
     return KeyEventResult.handled;
   }
@@ -215,74 +212,27 @@ class _FilesPickerState extends State<FilesPicker> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final files = widget.files;
-    Widget action(IconData icon, Key key, VoidCallback onTap) => MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        key: key,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Icon(icon, size: 14, color: ws.textMuted),
-        ),
-      ),
-    );
-    Widget item(int index, List<Widget> children) => MouseRegion(
-      onEnter: (_) => setState(() => _chosen = index),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _take(index),
-        child: Container(
-          height: FilesPicker._itemHeight,
-          padding: const EdgeInsets.only(left: WsMetrics.space2, right: 2),
-          decoration: BoxDecoration(
-            color: index == _chosen ? ws.hover : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          ),
-          child: Row(children: children),
-        ),
-      ),
-    );
     return Focus(
       focusNode: _focus,
       child: FloatingPanel(
         key: const Key('files picker'),
         width: FilesPicker._width,
-        padding: const EdgeInsets.all(WsMetrics.space2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (files.isNotEmpty) ...[
-              SizedBox(
-                height: FilesPicker._labelHeight,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: WsMetrics.space2),
-                    child: Text(
-                      files.length == 1 ? '1 file' : '${files.length} files',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.textFaint,
+        padding: const EdgeInsets.all(WsMetrics.space1),
+        child: _keys.menu(
+          (index, take) => index < files.length
+              ? MenuRow.custom(
+                  onTap: take,
+                  child: Row(
+                    spacing: WsMetrics.space2,
+                    children: [
+                      Icon(
+                        _iconOf(files[index]),
+                        size: WsMetrics.iconSm,
+                        color: ws.textMuted,
                       ),
-                    ),
-                  ),
-                ),
-              ),
-              Flexible(
-                child: ListView.builder(
-                  controller: _list,
-                  shrinkWrap: true,
-                  itemExtent: FilesPicker._itemHeight,
-                  itemCount: files.length,
-                  itemBuilder: (context, index) {
-                    final file = files[index];
-                    return item(index, [
-                      Icon(_iconOf(file), size: 14, color: ws.textMuted),
-                      const SizedBox(width: WsMetrics.space2),
                       Expanded(
                         child: Text(
-                          '${file.name} · ${sizeLabel(file.size)}',
+                          '${files[index].name} · ${sizeLabel(files[index].size)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -291,34 +241,34 @@ class _FilesPickerState extends State<FilesPicker> {
                           ),
                         ),
                       ),
-                      if (index == _chosen) ...[
-                        action(
-                          LucideIcons.download,
-                          ValueKey('file save ${file.name}'),
-                          () => widget.onSave(file),
-                        ),
-                        action(
-                          LucideIcons.x,
-                          ValueKey('file remove ${file.name}'),
-                          () => widget.onRemove(index),
-                        ),
-                      ],
-                    ]);
-                  },
+                    ],
+                  ),
+                  trailing: index == _chosen
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            LiquidIconButton(
+                              key: ValueKey('file save ${files[index].name}'),
+                              icon: LucideIcons.download,
+                              tooltip: 'Save as…',
+                              onPressed: () => widget.onSave(files[index]),
+                            ),
+                            LiquidIconButton(
+                              key: ValueKey('file remove ${files[index].name}'),
+                              icon: LucideIcons.x,
+                              tooltip: 'Remove',
+                              onPressed: () => widget.onRemove(index),
+                            ),
+                          ],
+                        )
+                      : null,
+                )
+              : MenuRow(
+                  key: const Key('add files'),
+                  icon: LucideIcons.plus,
+                  label: 'Add files…',
+                  onTap: take,
                 ),
-              ),
-              Divider(height: 9, thickness: 1, color: ws.border),
-            ],
-            item(files.length, [
-              Icon(LucideIcons.plus, size: 14, color: ws.textMuted),
-              const SizedBox(width: WsMetrics.space2),
-              Text(
-                'Add files…',
-                key: const Key('add files'),
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-              ),
-            ]),
-          ],
         ),
       ),
     );

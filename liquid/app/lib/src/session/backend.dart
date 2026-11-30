@@ -7,6 +7,7 @@ import '../rust/api/git.dart';
 import '../rust/api/moves.dart' as moves;
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
+import 'project_handles.dart';
 
 class MoveConnectionLost implements Exception {
   const MoveConnectionLost(this.message);
@@ -17,10 +18,7 @@ class MoveConnectionLost implements Exception {
   String toString() => message;
 }
 
-typedef ProjectOpener = Future<ProjectBackend> Function(
-  String? address,
-  String root,
-);
+typedef HostOpener = Future<HostBackend> Function(String? address);
 
 abstract interface class CarriedMove {
   String get transfer;
@@ -30,34 +28,34 @@ abstract interface class ConfigurationChanges {
   List<moves.BridgeConfigChange> get changes;
 }
 
-abstract interface class ProjectBackend {
-  String get root;
-
-  Future<List<BridgeThreadSummary>> threads();
+abstract interface class HostBackend {
+  Future<List<BridgeHostThread>> threads();
 
   Future<SessionBackend> start(
+    String root,
     String text,
     BridgeModelChoice model, {
     String? base,
     String? worktree,
     required BridgePermissions permissions,
   });
-  Future<SessionBackend> open(String id);
+  Future<SessionBackend> open(String root, String id);
 
-  Future<bool> onlySessionInWorktree(String id);
-  Future<void> delete(String id, {required bool worktree});
-  Future<void> archive(String id, {required bool archived});
+  Future<bool> onlySessionInWorktree(String root, String id);
+  Future<void> delete(String root, String id, {required bool worktree});
+  Future<void> archive(String root, String id, {required bool archived});
 
-  GitBackend git();
+  GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
   Future<BridgeModelChoice?> writerModel();
   Future<void> setWriterModel(BridgeModelChoice model);
 
   Future<String> environmentName();
 
-  Future<moves.BridgeMoveCheck> moveCheck(String id);
+  Future<moves.BridgeMoveCheck> moveCheck(String root, String id);
   Future<String> environmentId();
   Future<CarriedMove> moveOut(
+    String root,
     String id, {
     required String transfer,
     required String targetAddress,
@@ -65,27 +63,29 @@ abstract interface class ProjectBackend {
     required String targetEnvironment,
     required bool commit,
   });
-  Future<void> moveFinish(String id, String transfer, String? toHost);
+  Future<void> moveFinish(
+    String root,
+    String id,
+    String transfer,
+    String? toHost,
+  );
   Future<moves.BridgeArrival> moveStatus(String transfer);
   Future<moves.BridgeArrival> moveAbort(String transfer);
   Future<moves.BridgeLanding> preflight(String root, String branch);
 
-  Future<moves.BridgeMoveRecord?> moveRecord(String id);
+  Future<moves.BridgeMoveRecord?> moveRecord(String root, String id);
 
-  Future<bool> supportsMoves();
   Future<List<moves.BridgeHostProject>> hostProjects();
   Future<moves.BridgeHostProject> addProject(String root);
   Future<moves.BridgeHostProject> cloneProject(String remoteUrl, String path);
-  Future<ConfigurationChanges> configurationChanges(ProjectBackend from);
-  Future<void> bringConfiguration(
-    ProjectBackend from,
-    ConfigurationChanges shown,
-  );
+  Future<ConfigurationChanges> configurationChanges(HostBackend from);
+  Future<void> bringConfiguration(HostBackend from, ConfigurationChanges shown);
   Future<SessionBackend> moveIn(CarriedMove move, {required String root});
   Future<String> environmentMachine();
 
   Future<List<BridgeAgent>> agents();
   Future<BridgeAgent> agentStart(
+    String root,
     BridgeModelChoice model,
     BridgePermissions permissions,
     String request,
@@ -108,7 +108,12 @@ abstract interface class ProjectBackend {
     String prompt,
     BridgeSchedule schedule,
   );
-  Future<String> agentMention(String name, String thread, String text);
+  Future<String> agentMention(
+    String root,
+    String name,
+    String thread,
+    String text,
+  );
   Future<List<BridgeMention>> agentMentions(String thread);
 
   void close();
@@ -225,22 +230,29 @@ abstract interface class GitBackend {
   void close();
 }
 
-class RustProjectBackend implements ProjectBackend {
-  RustProjectBackend(this._host, this._project, {required this.root});
+class RustHostBackend implements HostBackend {
+  RustHostBackend(AgentHost host)
+    : _host = host,
+      _projects = ProjectHandles<AgentProject>(
+        open: (root) => host.project(root: root),
+        dispose: (project) async => project.dispose(),
+      );
 
   final AgentHost _host;
-  final AgentProject _project;
-  @override
-  final String root;
+  final ProjectHandles<AgentProject> _projects;
 
   @override
-  Future<moves.BridgeMoveCheck> moveCheck(String id) async =>
-      (await _project.open(id: id)).moveCheck();
+  Future<List<BridgeHostThread>> threads() => _host.threads();
+
+  @override
+  Future<moves.BridgeMoveCheck> moveCheck(String root, String id) => _projects
+      .use(root, (project) async => (await project.open(id: id)).moveCheck());
   @override
   Future<String> environmentId() => _host.environmentId();
 
   @override
   Future<CarriedMove> moveOut(
+    String root,
     String id, {
     required String transfer,
     required String targetAddress,
@@ -248,20 +260,31 @@ class RustProjectBackend implements ProjectBackend {
     required String targetEnvironment,
     required bool commit,
   }) async {
-    final package = await (await _project.open(id: id)).moveOut(
-      transfer: transfer,
-      targetAddress: targetAddress,
-      targetName: targetName,
-      targetEnvironment: targetEnvironment,
-      commit: commit,
+    final package = await _projects.use(
+      root,
+      (project) async => (await project.open(id: id)).moveOut(
+        transfer: transfer,
+        targetAddress: targetAddress,
+        targetName: targetName,
+        targetEnvironment: targetEnvironment,
+        commit: commit,
+      ),
     );
     return _RustCarriedMove(package, await package.transfer());
   }
 
   @override
-  Future<void> moveFinish(String id, String transfer, String? toHost) async =>
-      (await _project.open(id: id))
-          .moveFinish(transfer: transfer, toHost: toHost);
+  Future<void> moveFinish(
+    String root,
+    String id,
+    String transfer,
+    String? toHost,
+  ) => _projects.use(
+    root,
+    (project) async =>
+        (await project.open(id: id))
+            .moveFinish(transfer: transfer, toHost: toHost),
+  );
   @override
   Future<moves.BridgeArrival> moveStatus(String transfer) =>
       _host.moveStatus(transfer: transfer);
@@ -272,10 +295,11 @@ class RustProjectBackend implements ProjectBackend {
   Future<moves.BridgeLanding> preflight(String root, String branch) =>
       _host.preflight(root: root, branch: branch);
   @override
-  Future<moves.BridgeMoveRecord?> moveRecord(String id) async =>
-      (await _project.open(id: id)).moveRecord();
-  @override
-  Future<bool> supportsMoves() => _host.supportsMoves();
+  Future<moves.BridgeMoveRecord?> moveRecord(String root, String id) =>
+      _projects.use(
+        root,
+        (project) async => (await project.open(id: id)).moveRecord(),
+      );
   @override
   Future<List<moves.BridgeHostProject>> hostProjects() => _host.hostProjects();
   @override
@@ -285,19 +309,19 @@ class RustProjectBackend implements ProjectBackend {
   Future<moves.BridgeHostProject> cloneProject(String remoteUrl, String path) =>
       _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
   @override
-  Future<ConfigurationChanges> configurationChanges(ProjectBackend from) async {
+  Future<ConfigurationChanges> configurationChanges(HostBackend from) async {
     final plan = await _host.configurationChanges(
-      from: (from as RustProjectBackend)._host,
+      from: (from as RustHostBackend)._host,
     );
     return _RustConfigurationChanges(plan, await plan.changes());
   }
 
   @override
   Future<void> bringConfiguration(
-    ProjectBackend from,
+    HostBackend from,
     ConfigurationChanges shown,
   ) => _host.bringConfiguration(
-    from: (from as RustProjectBackend)._host,
+    from: (from as RustHostBackend)._host,
     shown: (shown as _RustConfigurationChanges).plan,
   );
   @override
@@ -312,8 +336,9 @@ class RustProjectBackend implements ProjectBackend {
       if (arrival.lost) throw MoveConnectionLost(arrival.message);
       throw arrival.message;
     }
-    final project = await _host.project(root: root);
-    return RustSessionBackend.of(await project.open(id: thread));
+    return RustSessionBackend.of(
+      await _projects.use(root, (project) => project.open(id: thread)),
+    );
   }
 
   @override
@@ -323,6 +348,7 @@ class RustProjectBackend implements ProjectBackend {
   Future<List<BridgeAgent>> agents() => _host.agents();
   @override
   Future<BridgeAgent> agentStart(
+    String root,
     BridgeModelChoice model,
     BridgePermissions permissions,
     String request,
@@ -374,44 +400,59 @@ class RustProjectBackend implements ProjectBackend {
     schedule: schedule,
   );
   @override
-  Future<String> agentMention(String name, String thread, String text) =>
-      _host.agentMention(name: name, root: root, thread: thread, text: text);
+  Future<String> agentMention(
+    String root,
+    String name,
+    String thread,
+    String text,
+  ) => _host.agentMention(name: name, root: root, thread: thread, text: text);
   @override
   Future<List<BridgeMention>> agentMentions(String thread) =>
       _host.agentMentions(thread: thread);
 
   @override
-  Future<List<BridgeThreadSummary>> threads() => _project.threads();
-  @override
   Future<SessionBackend> start(
+    String root,
     String text,
     BridgeModelChoice model, {
     String? base,
     String? worktree,
     required BridgePermissions permissions,
   }) async => RustSessionBackend.of(
-    await _project.start(
-      text: text,
-      model: model,
-      base: base,
-      worktree: worktree,
-      permissions: permissions,
+    await _projects.use(
+      root,
+      (project) => project.start(
+        text: text,
+        model: model,
+        base: base,
+        worktree: worktree,
+        permissions: permissions,
+      ),
     ),
   );
   @override
-  Future<SessionBackend> open(String id) async =>
-      RustSessionBackend.of(await _project.open(id: id));
+  Future<SessionBackend> open(String root, String id) async =>
+      RustSessionBackend.of(
+        await _projects.use(root, (project) => project.open(id: id)),
+      );
   @override
-  Future<bool> onlySessionInWorktree(String id) =>
-      _project.onlySessionInWorktree(id: id);
+  Future<bool> onlySessionInWorktree(String root, String id) =>
+      _projects.use(root, (project) => project.onlySessionInWorktree(id: id));
   @override
-  Future<void> delete(String id, {required bool worktree}) =>
-      _project.delete(id: id, worktree: worktree);
+  Future<void> delete(String root, String id, {required bool worktree}) =>
+      _projects.use(
+        root,
+        (project) => project.delete(id: id, worktree: worktree),
+      );
   @override
-  Future<void> archive(String id, {required bool archived}) =>
-      _project.archive(id: id, archived: archived);
+  Future<void> archive(String root, String id, {required bool archived}) =>
+      _projects.use(
+        root,
+        (project) => project.archive(id: id, archived: archived),
+      );
   @override
-  GitBackend git() => RustGitBackend(_project.git());
+  GitBackend git(String root) =>
+      RustGitBackend(_projects.use(root, (project) => project.git()));
   @override
   Future<List<BridgeProvider>> providers() => _host.providers();
   @override
@@ -422,10 +463,7 @@ class RustProjectBackend implements ProjectBackend {
   @override
   Future<String> environmentName() => _host.environmentName();
   @override
-  void close() {
-    _project.dispose();
-    _host.dispose();
-  }
+  void close() => unawaited(_projects.close().whenComplete(_host.dispose));
 }
 
 class _RustConfigurationChanges implements ConfigurationChanges {

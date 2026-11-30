@@ -6,13 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import '../menu.dart';
+import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
+import 'block_handle.dart';
 import 'block_title_field.dart';
 import 'board_layout.dart';
 import 'calendar_layout.dart';
@@ -21,12 +23,14 @@ import 'explorer.dart' show untitled;
 import 'field_menu.dart';
 import 'field_panel.dart';
 import 'media_block.dart';
+import 'page_icon.dart';
 import 'row_menu.dart';
 import 'row_popover.dart';
 import 'stored_name.dart';
 import 'table_cells.dart';
 import 'table_query.dart';
 import 'table_groups.dart';
+import 'table_pickers.dart';
 import 'table_selection.dart';
 import 'table_tabs.dart';
 import 'roles.dart' show ProtectedMark;
@@ -265,6 +269,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     super.initState();
     _rows.addListener(_changed);
     widget.views.cellDrops[widget.view.id] = this;
+    widget.views.blockRows[widget.view.id] = _viewRows;
     _sideways
       ..addListener(_closePanel)
       ..addListener(_scrolled);
@@ -325,6 +330,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     _sourcesFollowed.dispose();
     if (widget.views.cellDrops[widget.view.id] == this) {
       widget.views.cellDrops.remove(widget.view.id);
+      widget.views.blockRows.remove(widget.view.id);
     }
     _pageScroll?.removeListener(_moved);
     _state.finishing.remove(_name.typed);

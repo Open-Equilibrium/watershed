@@ -25,6 +25,13 @@ const ARROWHEAD: &str = "arrowhead";
 const CORNERS: &str = "corners";
 const TEXT: &str = "text";
 const DOC_PAGE: &str = "doc-page";
+const BINDING_START: &str = "binding-start";
+const BINDING_START_X: &str = "binding-start-x";
+const BINDING_START_Y: &str = "binding-start-y";
+const BINDING_END: &str = "binding-end";
+const BINDING_END_X: &str = "binding-end-x";
+const BINDING_END_Y: &str = "binding-end-y";
+const BINDING_CENTRED_IN: &str = "binding-centred-in";
 
 pub const MAX_ELEMENTS: usize = 10_000;
 pub const MAX_DOC_PAGES: u32 = 2_000;
@@ -34,6 +41,7 @@ pub const MAX_DRAWING_ELEMENTS: usize = 10 * MAX_ELEMENTS;
 pub const MAX_DRAWING_POINTS: usize = 10 * MAX_BOARD_POINTS;
 pub const MAX_ELEMENT_TEXT: usize = 10_000;
 const MAX_COORDINATE: f64 = 1e7;
+const MAX_ANCHOR: f64 = 2.0;
 const POINT: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +98,7 @@ pub enum InkColor {
     Green,
     Blue,
     Pink,
+    Rgb { red: u8, green: u8, blue: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +132,30 @@ impl PartialEq for Shape {
 
 impl Eq for Shape {}
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Anchor {
+    pub target: ElementId,
+    pub x: f64,
+    pub y: f64,
+}
+
+impl PartialEq for Anchor {
+    fn eq(&self, other: &Self) -> bool {
+        self.target == other.target
+            && self.x.to_bits() == other.x.to_bits()
+            && self.y.to_bits() == other.y.to_bits()
+    }
+}
+
+impl Eq for Anchor {}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Binding {
+    pub start: Option<Anchor>,
+    pub end: Option<Anchor>,
+    pub centred_in: Option<ElementId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Content {
     Stroke {
@@ -147,6 +180,8 @@ pub struct Element {
     #[serde(default)]
     pub doc_page: u32,
     pub content: Content,
+    #[serde(default)]
+    pub binding: Binding,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +192,8 @@ pub struct ElementChange {
     pub width: u8,
     pub text: Option<String>,
     pub arrowhead: Option<bool>,
+    #[serde(default)]
+    pub binding: Binding,
 }
 
 fn hex<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
@@ -183,17 +220,51 @@ fn style_name(style: DrawingStyle) -> &'static str {
     }
 }
 
-fn color_name(color: InkColor) -> &'static str {
-    match color {
-        InkColor::Text => "text",
-        InkColor::Data1 => "data-1",
-        InkColor::Data2 => "data-2",
-        InkColor::Data3 => "data-3",
-        InkColor::Yellow => "yellow",
-        InkColor::Green => "green",
-        InkColor::Blue => "blue",
-        InkColor::Pink => "pink",
+impl InkColor {
+    pub fn name(self) -> String {
+        let named = match self {
+            Self::Text => "text",
+            Self::Data1 => "data-1",
+            Self::Data2 => "data-2",
+            Self::Data3 => "data-3",
+            Self::Yellow => "yellow",
+            Self::Green => "green",
+            Self::Blue => "blue",
+            Self::Pink => "pink",
+            Self::Rgb { red, green, blue } => {
+                return format!("#{red:02x}{green:02x}{blue:02x}");
+            }
+        };
+        named.to_string()
     }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "text" => Self::Text,
+            "data-1" => Self::Data1,
+            "data-2" => Self::Data2,
+            "data-3" => Self::Data3,
+            "yellow" => Self::Yellow,
+            "green" => Self::Green,
+            "blue" => Self::Blue,
+            "pink" => Self::Pink,
+            hex => {
+                let digits = hex.strip_prefix('#').filter(|digits| {
+                    digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
+                })?;
+                let channel = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
+                Self::Rgb {
+                    red: channel(0)?,
+                    green: channel(2)?,
+                    blue: channel(4)?,
+                }
+            }
+        })
+    }
+}
+
+fn largest_width(text: bool) -> u8 {
+    if text { 3 } else { 2 }
 }
 
 fn pen_name(pen: Pen) -> &'static str {
@@ -351,7 +422,6 @@ pub(crate) fn edit(
     }
     for changed in change {
         if !changed.frame.valid()
-            || changed.width > 2
             || changed
                 .text
                 .as_ref()
@@ -376,15 +446,22 @@ pub(crate) fn edit(
             .find(|stored| stored.id == changed.id.as_str())
             .ok_or(Error::NotFound)?;
         let kind = stored.text(KIND);
+        if changed.width > largest_width(kind == Some(TEXT)) {
+            return Err(Error::WrongKind);
+        }
         if changed.text.is_some() && kind != Some(TEXT) {
             return Err(Error::WrongKind);
         }
         if changed.arrowhead.is_some() && stored.text(SHAPE) != Some("line") {
             return Err(Error::WrongKind);
         }
+        let line = kind == Some("shape") && stored.text(SHAPE) == Some("line");
+        if !binding_fits(&changed.binding, kind == Some(TEXT), line) {
+            return Err(Error::WrongKind);
+        }
         let obj = stored.obj.clone();
         put_frame(doc, &obj, &changed.frame)?;
-        doc.put(&obj, COLOR, color_name(changed.color))?;
+        doc.put(&obj, COLOR, changed.color.name())?;
         doc.put(&obj, WIDTH, u64::from(changed.width))?;
         if let Some(text) = &changed.text {
             doc.put(&obj, TEXT, text.as_str())?;
@@ -392,6 +469,7 @@ pub(crate) fn edit(
         if let Some(arrowhead) = changed.arrowhead {
             doc.put(&obj, ARROWHEAD, arrowhead)?;
         }
+        put_binding(doc, &obj, &changed.binding)?;
     }
     let mut pages: HashMap<u32, (usize, usize)> = HashMap::new();
     let mut all = (0, 0);
@@ -444,8 +522,36 @@ fn point_count(element: &Element) -> usize {
     }
 }
 
+fn anchor_fits(anchor: &Anchor) -> bool {
+    anchor.x.is_finite()
+        && anchor.y.is_finite()
+        && anchor.x.abs() <= MAX_ANCHOR
+        && anchor.y.abs() <= MAX_ANCHOR
+}
+
+fn binding_fits(binding: &Binding, text: bool, line: bool) -> bool {
+    binding
+        .start
+        .iter()
+        .chain(binding.end.iter())
+        .all(anchor_fits)
+        && (line || (binding.start.is_none() && binding.end.is_none()))
+        && (text || binding.centred_in.is_none())
+}
+
 fn check(element: &Element) -> Result<(), Error> {
-    if !element.frame.valid() || element.width > 2 {
+    let text = matches!(element.content, Content::Text { .. });
+    if !element.frame.valid() || element.width > largest_width(text) {
+        return Err(Error::WrongKind);
+    }
+    let line = matches!(
+        element.content,
+        Content::Shape {
+            shape: Shape::Line { .. },
+            ..
+        }
+    );
+    if !binding_fits(&element.binding, text, line) {
         return Err(Error::WrongKind);
     }
     match &element.content {
@@ -483,6 +589,54 @@ fn check(element: &Element) -> Result<(), Error> {
     Ok(())
 }
 
+fn put_binding(doc: &mut AutoCommit, obj: &ObjId, binding: &Binding) -> Result<(), Error> {
+    put_anchor(
+        doc,
+        obj,
+        [BINDING_START, BINDING_START_X, BINDING_START_Y],
+        binding.start.as_ref(),
+    )?;
+    put_anchor(
+        doc,
+        obj,
+        [BINDING_END, BINDING_END_X, BINDING_END_Y],
+        binding.end.as_ref(),
+    )?;
+    match &binding.centred_in {
+        Some(centred_in) => doc.put(obj, BINDING_CENTRED_IN, centred_in.as_str())?,
+        None => clear(doc, obj, BINDING_CENTRED_IN)?,
+    }
+    Ok(())
+}
+
+fn put_anchor(
+    doc: &mut AutoCommit,
+    obj: &ObjId,
+    [target, x, y]: [&str; 3],
+    anchor: Option<&Anchor>,
+) -> Result<(), Error> {
+    match anchor {
+        Some(anchor) => {
+            doc.put(obj, target, anchor.target.as_str())?;
+            doc.put(obj, x, anchor.x + 0.0)?;
+            doc.put(obj, y, anchor.y + 0.0)?;
+        }
+        None => {
+            for key in [target, x, y] {
+                clear(doc, obj, key)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn clear(doc: &mut AutoCommit, obj: &ObjId, key: &str) -> Result<(), Error> {
+    if doc.get(obj, key)?.is_some() {
+        doc.delete(obj, key)?;
+    }
+    Ok(())
+}
+
 fn put_frame(doc: &mut AutoCommit, obj: &ObjId, frame: &Frame) -> Result<(), Error> {
     for (key, value) in [X, Y, W, H, ROTATION].into_iter().zip(frame.values()) {
         doc.put(obj, key, value + 0.0)?;
@@ -501,8 +655,9 @@ fn write(
     doc.put(&obj, SORT, sort)?;
     doc.put(&obj, DELETED, false)?;
     put_frame(doc, &obj, &element.frame)?;
-    doc.put(&obj, COLOR, color_name(element.color))?;
+    doc.put(&obj, COLOR, element.color.name())?;
     doc.put(&obj, WIDTH, u64::from(element.width))?;
+    put_binding(doc, &obj, &element.binding)?;
     if element.doc_page > 0 {
         doc.put(&obj, DOC_PAGE, u64::from(element.doc_page))?;
     }
@@ -629,18 +784,11 @@ impl Stored {
             height: self.number(H)?,
             rotation: self.number(ROTATION)?,
         };
-        let color = match self.text(COLOR)? {
-            "text" => InkColor::Text,
-            "data-1" => InkColor::Data1,
-            "data-2" => InkColor::Data2,
-            "data-3" => InkColor::Data3,
-            "yellow" => InkColor::Yellow,
-            "green" => InkColor::Green,
-            "blue" => InkColor::Blue,
-            "pink" => InkColor::Pink,
-            _ => return None,
-        };
-        let width = self.number(WIDTH).filter(|width| *width <= 2.0)? as u8;
+        let color = InkColor::parse(self.text(COLOR)?)?;
+        let text = self.text(KIND) == Some(TEXT);
+        let width = self
+            .number(WIDTH)
+            .filter(|width| *width <= f64::from(largest_width(text)))? as u8;
         let content = match self.text(KIND)? {
             "stroke" => Content::Stroke {
                 pen: match self.text(PEN)? {
@@ -677,7 +825,25 @@ impl Stored {
             width,
             doc_page: self.doc_page(),
             content,
+            binding: self.binding(),
         })
+    }
+
+    fn binding(&self) -> Binding {
+        Binding {
+            start: self.anchor(BINDING_START, BINDING_START_X, BINDING_START_Y),
+            end: self.anchor(BINDING_END, BINDING_END_X, BINDING_END_Y),
+            centred_in: self.text(BINDING_CENTRED_IN).map(ElementId::stored),
+        }
+    }
+
+    fn anchor(&self, target: &str, x: &str, y: &str) -> Option<Anchor> {
+        let anchor = Anchor {
+            target: ElementId::stored(self.text(target)?),
+            x: self.number(x)?,
+            y: self.number(y)?,
+        };
+        anchor_fits(&anchor).then_some(anchor)
     }
 
     fn corners(&self) -> Option<[f64; 6]> {

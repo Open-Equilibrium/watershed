@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -12,24 +11,19 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const info = SessionInfo(project: 'acme-api');
 const macos = 'macos';
 
 void main() {
-  late FakeProject project;
+  late FakeAgentHost project;
 
   Future<void> show(WidgetTester tester, ShortcutSettings settings) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
-    project = FakeProject();
+    project = FakeAgentHost();
     final state = SessionState(project);
-    await state.open('thread-1');
+    await state.open('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
-      AgentShell(
-        state: state,
-        info: info,
-        shortcuts: ShortcutController.memory(settings),
-      ),
+      AgentShell(state: state, shortcuts: ShortcutController.memory(settings)),
     );
   }
 

@@ -3,23 +3,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
-import 'package:liquid/src/diff/turn_scope.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const info = SessionInfo(project: 'acme-api');
-
 void main() {
-  late FakeProject project;
+  late FakeAgentHost project;
 
   Future<void> show(
     WidgetTester tester, {
@@ -32,21 +30,16 @@ void main() {
     Size size = const Size(1600, 900),
   }) async {
     await tester.binding.setSurfaceSize(size);
-    project = FakeProject(session: session);
+    project = FakeAgentHost(session: session);
     project.session
       ..turnList = turns
       ..changes = changes
       ..patches = patches;
     final state = SessionState(project);
-    await state.open('thread-1');
+    await state.open('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
-      AgentShell(
-        state: state,
-        info: info,
-        parseDiff: parse,
-        diffSettings: diffSettings,
-      ),
+      AgentShell(state: state, parseDiff: parse, diffSettings: diffSettings),
     );
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
@@ -61,7 +54,9 @@ void main() {
   ) async {
     await tester.tap(find.text(current));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<DiffScope>, name));
+    await tester.tap(
+      find.descendant(of: find.byType(Menu), matching: find.text(name)),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -74,6 +69,14 @@ void main() {
 
   Finder containing(String text) =>
       find.textContaining(text, findRichText: true);
+
+  Iterable<TextSpan> leaves(InlineSpan span) sync* {
+    if (span is! TextSpan) return;
+    if (span.text != null) yield span;
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      yield* leaves(child);
+    }
+  }
 
   final twoTurns = [
     turnOf(1, prompt: 'Add login', files: 1, added: 1),
@@ -102,6 +105,19 @@ void main() {
     await tester.tap(find.byKey(const Key('diff-panel-close')));
     await tester.pumpAndSettle();
     expect(find.byType(DiffPanel), findsNothing);
+  });
+
+  testWidgets('a file\'s lines are coloured in its language', (tester) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('lib/app.dart')],
+      patches: {'lib/app.dart': '@@ -1 +1 @@\n-x\n+final value = 42;\n'},
+    );
+    final keyword = leaves(
+      tester.widget<RichText>(containing('final value')).text,
+    ).firstWhere((run) => run.text == 'final').style?.color;
+    expect(keyword, tester.element(containing('final value')).ws.synKw);
   });
 
   testWidgets('a refresh while a patch loads shows the newer patch', (
@@ -150,12 +166,14 @@ void main() {
       'Uncommitted',
     ]) {
       expect(
-        find.widgetWithText(PopupMenuItem<DiffScope>, name),
+        find.descendant(of: find.byType(Menu), matching: find.text(name)),
         findsOneWidget,
         reason: name,
       );
     }
-    await tester.tap(find.widgetWithText(PopupMenuItem<DiffScope>, 'Turn 1'));
+    await tester.tap(
+      find.descendant(of: find.byType(Menu), matching: find.text('Turn 1')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Turn 1'), findsOneWidget);
     expect(project.session.calls, contains('changes 1..1'));

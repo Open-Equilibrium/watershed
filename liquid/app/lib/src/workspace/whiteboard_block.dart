@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -12,13 +13,18 @@ import '../whiteboard/board_controller.dart';
 import '../whiteboard/board_surface.dart';
 import '../whiteboard/board_tools.dart';
 import '../whiteboard/document_pages.dart';
-import 'anchored_menu.dart';
+import 'block_bar.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
 const whiteboardHeight = 360.0;
 
 const documentHeight = 560.0;
+
+Size _sizeOf(GlobalKey key) => switch (key.currentContext?.findRenderObject()) {
+  final RenderBox box when box.hasSize => box.size,
+  _ => Size.zero,
+};
 
 class WhiteboardBlock extends StatelessWidget {
   const WhiteboardBlock({super.key, required this.views, required this.view});
@@ -69,12 +75,10 @@ class _DrawingFrameState extends State<DrawingFrame> {
   final _surface = GlobalKey<BoardSurfaceState>();
   final _more = OverlayPortalController();
   final _frame = GlobalKey(debugLabel: 'Drawing frame');
+  final _below = OverlayPortalController();
   var _hovered = false;
 
-  Size _size() => switch (_frame.currentContext?.findRenderObject()) {
-    final RenderBox box when box.hasSize => box.size,
-    _ => Size.zero,
-  };
+  Size _size() => _sizeOf(_frame);
 
   @override
   void initState() {
@@ -85,8 +89,6 @@ class _DrawingFrameState extends State<DrawingFrame> {
     widget.views.focusBoard.addListener(_takeFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
   }
-
-  final _below = OverlayPortalController();
 
   void _changed() {
     if (!mounted) return;
@@ -159,7 +161,7 @@ class _DrawingFrameState extends State<DrawingFrame> {
             decoration: widget.framed
                 ? BoxDecoration(
                     color: _board.paged ? ws.subtle : ws.canvas,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
                     border: Border.all(
                       color: focused ? ws.accent : ws.border,
                       width: focused ? 1.5 : 1,
@@ -200,18 +202,38 @@ class _DrawingFrameState extends State<DrawingFrame> {
                   Positioned(
                     right: 10,
                     bottom: 12,
-                    child: ZoomBar(
-                      board: _board,
-                      size: () => context.size ?? Size.zero,
-                    ),
+                    child: ZoomBar(board: _board, size: _size),
                   ),
                 ],
-                if (widget.bar && (_hovered || _more.isShowing))
+                if (widget.bar)
                   Positioned(
                     key: ValueKey('$name bar'),
-                    top: 8,
-                    right: 8,
-                    child: _bar(context),
+                    top: WsMetrics.space2,
+                    right: WsMetrics.space2,
+                    child: BlockBar(
+                      name: name,
+                      more: _more,
+                      hovered: _hovered,
+                      buttons: [
+                        LiquidIconButton(
+                          key: Key('$name full screen'),
+                          icon: LucideIcons.maximize2,
+                          tooltip: 'Full screen',
+                          onPressed: () =>
+                              widget.views.fullBoard.value = widget.view,
+                        ),
+                        ...widget.buttons,
+                      ],
+                      rows: [
+                        MenuRow(
+                          key: ValueKey('$name Delete'),
+                          icon: LucideIcons.trash,
+                          label: 'Delete',
+                          danger: true,
+                          onTap: _delete,
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -237,112 +259,6 @@ class _DrawingFrameState extends State<DrawingFrame> {
         );
       },
       child: frame,
-    );
-  }
-
-  Widget _bar(BuildContext context) {
-    final ws = context.ws;
-    final name = widget.name;
-    return FloatingPanel(
-      padding: const EdgeInsets.all(2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          BarButton(
-            icon: LucideIcons.maximize2,
-            key: Key('$name full screen'),
-            label: 'Full screen',
-            onTap: () => widget.views.fullBoard.value = widget.view,
-          ),
-          ...widget.buttons,
-          AnchoredMenu(
-            controller: _more,
-            onTapOutside: (_) => setState(_more.hide),
-            menu: (context) => FloatingPanel(
-              width: 150,
-              padding: const EdgeInsets.all(WsMetrics.space1 + 2),
-              child: GestureDetector(
-                key: ValueKey('$name Delete'),
-                onTap: _delete,
-                child: Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space2,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.trash, size: 14, color: ws.danger),
-                      const SizedBox(width: WsMetrics.space2),
-                      Text(
-                        'Delete',
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsUi,
-                          color: ws.danger,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            child: BarButton(
-              icon: LucideIcons.ellipsis,
-              key: Key('$name more'),
-              label: 'More',
-              onTap: () => setState(_more.toggle),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class BarButton extends StatelessWidget {
-  const BarButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.showLabel = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool showLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Tooltip(
-      message: label,
-      waitDuration: const Duration(milliseconds: 600),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 14, color: ws.textMuted),
-                if (showLabel) ...[
-                  const SizedBox(width: WsMetrics.space1),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsCompact,
-                      color: ws.textMuted,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -382,7 +298,7 @@ class PageCounter extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
             boxShadow: ws.shadow,
           ),
           child: Text(
@@ -434,10 +350,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
 
   void _done() => widget.views.fullBoard.value = null;
 
-  Size _size() => switch (_canvas.currentContext?.findRenderObject()) {
-    final RenderBox box when box.hasSize => box.size,
-    _ => Size.zero,
-  };
+  Size _size() => _sizeOf(_canvas);
 
   int _page() =>
       _board.pages?.pageNear(_board.toBoard(_size().center(Offset.zero))) ?? 0;
@@ -460,7 +373,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
   }
 
   KeyEventResult _key(KeyEvent event) {
-    if (_board.paged && event is! KeyUpEvent) {
+    if (_board.paged && event is! KeyUpEvent && !editingText()) {
       switch (event.logicalKey) {
         case LogicalKeyboardKey.arrowDown:
           _show(_page() + 1);
@@ -487,8 +400,11 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              height: 44,
-              padding: const EdgeInsets.only(left: 20, right: 12),
+              height: WsMetrics.rowHeader,
+              padding: const EdgeInsets.only(
+                left: WsMetrics.space6,
+                right: WsMetrics.space4,
+              ),
               decoration: BoxDecoration(
                 color: ws.canvas,
                 border: Border(bottom: BorderSide(color: ws.border)),
@@ -497,7 +413,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                 children: [
                   Icon(
                     paged ? LucideIcons.file : LucideIcons.presentation,
-                    size: 14,
+                    size: WsMetrics.iconSm,
                     color: ws.textMuted,
                   ),
                   const SizedBox(width: WsMetrics.space2),
@@ -509,7 +425,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                       style: TextStyle(
                         fontSize: WsMetrics.fsCompact,
                         color: ws.text,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: WsMetrics.fwMedium,
                       ),
                     ),
                   ),
@@ -518,18 +434,18 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                     PageCounter(board: _board, size: _size),
                     const SizedBox(width: WsMetrics.space2),
                   ],
-                  TextButton(
+                  GhostButton(
                     key: const Key('whiteboard fit'),
+                    label: paged ? 'Fit width' : 'Fit',
                     onPressed: () =>
                         paged ? _show(_page()) : _board.fit(_size()),
-                    child: Text(paged ? 'Fit width' : 'Fit'),
                   ),
                   const SizedBox(width: WsMetrics.space1),
-                  TextButton.icon(
+                  SecondaryButton(
                     key: const Key('whiteboard done'),
+                    label: 'Done',
+                    icon: LucideIcons.minimize2,
                     onPressed: _done,
-                    icon: const Icon(LucideIcons.minimize2, size: 14),
-                    label: const Text('Done'),
                   ),
                 ],
               ),

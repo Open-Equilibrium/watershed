@@ -2,16 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'dart:async';
 
-import 'package:flutter/services.dart';
-
 import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
+import '../text.dart';
 import '../format.dart';
 import '../rust/api/moves.dart';
 import '../session/backend.dart';
 import '../session/move.dart';
 import '../session/session_state.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -22,17 +20,18 @@ Future<void> moveSession(
   HostThread listed, {
   required String Function(String? address) nameOf,
 }) async {
-  final source = state.projectOf(listed.address);
+  final source = state.hostOf(listed.address);
   if (source == null) {
     state.notify(
       NoticeLevel.error,
-      'Could not move the session: its agent host does not answer.',
+      'Could not move the thread: its agent host does not answer.',
     );
     return;
   }
   final model = MoveModel(
     source: source,
     sourceAddress: listed.address,
+    sourceRoot: listed.root,
     open: state.connectTo,
     running: state.runningMoves,
     started: state.startedMoves,
@@ -44,7 +43,7 @@ Future<void> moveSession(
           MoveCandidate(
             address: address,
             name: nameOf(address),
-            project: state.projectOf(address),
+            host: state.hostOf(address),
           ),
     ],
   );
@@ -54,14 +53,14 @@ Future<void> moveSession(
   if (check == null) {
     state.notify(
       NoticeLevel.error,
-      model.problem ?? 'Could not read the session.',
+      model.problem ?? 'Could not read the thread.',
     );
     return;
   }
   if (!check.movable) {
     state.notify(
       NoticeLevel.error,
-      'Only Claude Code and Codex sessions can move.',
+      'Only Claude Code and Codex threads can move.',
     );
     return;
   }
@@ -80,22 +79,22 @@ Future<void> moveSession(
       dialog = dialogContext;
       return MoveDialog(
         model: model,
-        onMoved: (session, address) {
+        onMoved: (session, address, root) {
           close();
           state.notify(
             NoticeLevel.info,
             'Moved “$title” to ${nameOf(address)}.',
           );
-          unawaited(state.showMoved(session, address));
+          unawaited(state.showMoved(session, address, root));
         },
-        onUnconfirmed: (unconfirmed, address) {
+        onUnconfirmed: (unconfirmed, address, root) {
           close();
           state.notify(NoticeLevel.warning, unconfirmed.message);
           final session = unconfirmed.session;
           unawaited(
             session == null
                 ? state.loadStart()
-                : state.showMoved(session, address),
+                : state.showMoved(session, address, root),
           );
         },
         onFailed: (failure) {
@@ -119,9 +118,10 @@ class MoveDialog extends StatelessWidget {
 
   final MoveModel model;
 
-  final void Function(SessionBackend session, String? address) onMoved;
+  final void Function(SessionBackend session, String? address, String root)
+  onMoved;
 
-  final void Function(MoveUnconfirmed unconfirmed, String? address)
+  final void Function(MoveUnconfirmed unconfirmed, String? address, String root)
   onUnconfirmed;
 
   final void Function(MoveFailure failure) onFailed;
@@ -133,29 +133,23 @@ class MoveDialog extends StatelessWidget {
       final flow = model.flow;
       final check = model.check;
       final target = model.selected?.candidate.name;
+      final reason = model.blockedReason;
       final move = PrimaryButton(
         label: 'Move',
         onPressed: flow == null && model.canMove ? _start : null,
+        disabledReason: flow != null
+            ? 'The move is under way'
+            : reason ?? 'Choose a host to move to first',
       );
-      final reason = model.blockedReason;
       return ActionDialog(
         title: flow == null || target == null
             ? switch (check?.agent) {
                 final agent? => 'Move agent “${agent.name}” to another host',
                 null =>
-                  'Move “${check?.title ?? 'this session'}” to another host',
+                  'Move “${check?.title ?? 'this thread'}” to another host',
               }
             : 'Moving to $target',
-        bindings: {
-          if (flow == null && model.canMove)
-            const Keys(LogicalKeyboardKey.enter).activator: () => _start(),
-        },
-        actions: [
-          if (reason == null || flow != null)
-            move
-          else
-            Tooltip(message: reason, child: move),
-        ],
+        actions: [move],
         children: flow == null
             ? [_Choices(model: model)]
             : [_Progress(flow: flow)],
@@ -167,9 +161,13 @@ class MoveDialog extends StatelessWidget {
     if (model.flow != null) return;
     final address = model.selected?.candidate.address;
     model.start().then(
-      (session) => onMoved(session, address),
+      (session) => onMoved(session, address, model.flow!.targetRoot),
       onError: (Object error) => switch (error) {
-        MoveUnconfirmed() => onUnconfirmed(error, address),
+        MoveUnconfirmed() => onUnconfirmed(
+          error,
+          address,
+          model.flow!.targetRoot,
+        ),
         MoveFailure() => onFailed(error),
         _ => onFailed(MoveFailure('starting the move', '$error')),
       },
@@ -211,7 +209,7 @@ class _Choices extends StatelessWidget {
             onTap: option.available ? () => model.select(option) : null,
           ),
         if (model.options.every((option) => !option.available))
-          const WarningNotice('No other agent host can take this session.'),
+          const WarningNotice('No other agent host can take this thread.'),
         if (check != null && selected != null && target != null)
           _CheckBox(
             children: [
@@ -225,9 +223,7 @@ class _Choices extends StatelessWidget {
                   'Memory folder, ${_size(agent.memoryBytes)}, is copied '
                   '(at most 100 MiB)',
                 ),
-                const _Check.ok(
-                  'The current thread moves with a handoff, as a session does',
-                ),
+                const _Check.ok('The current thread moves with a handoff'),
                 if (agent.routines > 0)
                   _Check.ok(
                     '${agent.routines} routine${agent.routines == 1 ? ' is' : 's are'} '
@@ -240,7 +236,7 @@ class _Choices extends StatelessWidget {
                   ),
               ],
               const _Check.info(
-                'Secrets you entered in this session are asked for again there',
+                'Secrets you entered in this thread are asked for again there',
               ),
             ],
           ),
@@ -296,11 +292,17 @@ class _HostRow extends StatelessWidget {
                     style: TextStyle(color: color),
                   ),
                 ),
-                Text(
-                  option.reason ?? (option.available ? 'Connected' : 'Offline'),
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
+                Expanded(
+                  child: Text(
+                    option.reason ??
+                        (option.available ? 'Connected' : 'Offline'),
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: ws.textFaint,
+                      fontSize: WsMetrics.fsSmall,
+                    ),
                   ),
                 ),
               ],
@@ -441,10 +443,10 @@ class _ProjectCheckState extends State<_ProjectCheck> {
           _Check.warn(reason),
         BridgeLanding(kind: BridgeLandingKind.continue_, path: final path?) =>
           _Check.info(
-            'The branch is checked out at $path, so the session continues there.',
+            'The branch is checked out at $path, so the thread continues there.',
           ),
         BridgeLanding(kind: BridgeLandingKind.attach) => const _Check.info(
-          'The branch is not checked out here, so the session gets a worktree from it.',
+          'The branch is not checked out here, so the thread gets a worktree from it.',
         ),
         _ => null,
       };
@@ -615,14 +617,7 @@ class _ProjectRow extends StatelessWidget {
                 fontSize: WsMetrics.fsSmall,
               ),
             ),
-            if (reason case final reason?)
-              Text(
-                reason,
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsSmall,
-                ),
-              ),
+            if (reason case final reason?) WarningNotice(reason),
           ],
         ),
       ),
@@ -670,7 +665,6 @@ class _AddFolderState extends State<_AddFolder> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: WsMetrics.space2,
@@ -693,14 +687,11 @@ class _AddFolderState extends State<_AddFolder> {
               key: const Key('add-folder-submit'),
               label: 'Add folder',
               onPressed: _adding ? null : _add,
+              disabledReason: 'Wait until the folder is added',
             ),
           ],
         ),
-        if (_problem case final problem?)
-          Text(
-            problem,
-            style: TextStyle(color: ws.warning, fontSize: WsMetrics.fsSmall),
-          ),
+        if (_problem case final problem?) WarningNotice(problem, danger: true),
       ],
     );
   }
@@ -726,12 +717,12 @@ class _ConfigCheckState extends State<_ConfigCheck> {
     final target = widget.target;
     if (differences.isEmpty) {
       return _Check.info(
-        "$target's configuration matches ${model.sourceName}'s",
+        '$target’s configuration matches ${model.sourceName}’s',
       );
     }
     final ws = context.ws;
     return _Check.warn(
-      "$target's configuration differs: ${describeDifferences(differences)}",
+      '$target’s configuration differs: ${describeDifferences(differences)}',
       control: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space2,
@@ -761,8 +752,8 @@ class _ConfigCheckState extends State<_ConfigCheck> {
             ),
           Segments<bool>(
             options: [
-              (false, "Use $target's"),
-              (true, "Bring ${model.sourceName}'s"),
+              (false, 'Use $target’s'),
+              (true, 'Bring ${model.sourceName}’s'),
             ],
             selected: model.bringConfiguration,
             onSelect: (bring) => model.bringConfiguration = bring,

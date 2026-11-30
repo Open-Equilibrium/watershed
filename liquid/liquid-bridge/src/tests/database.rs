@@ -758,6 +758,70 @@ fn a_workspace_s_name_and_icon_are_read_and_announced() {
 }
 
 #[test]
+fn a_table_s_icon_crosses_the_bridge_and_is_listed_with_it() {
+    let expenses = Expenses::new("table-icon");
+    expenses
+        .workspace
+        .apply(BridgeMutation {
+            block: Some(expenses.block.clone()),
+            text: Some("📊".into()),
+            ..mutation(BridgeMutationKind::SetTableIcon)
+        })
+        .unwrap();
+    let tables = expenses
+        .workspace
+        .query(query(BridgeQueryKind::Tables))
+        .unwrap()
+        .tables;
+    assert_eq!(tables[0].icon, "📊");
+}
+
+#[test]
+fn a_view_changes_its_table_across_the_bridge() {
+    let expenses = Expenses::new("view-table");
+    let shown = expenses
+        .views()
+        .into_iter()
+        .find(|view| view.block == expenses.block)
+        .unwrap();
+    let area = expenses
+        .workspace
+        .query(query(BridgeQueryKind::Tables))
+        .unwrap()
+        .tables
+        .remove(0)
+        .area;
+    let trips = expenses
+        .workspace
+        .apply(BridgeMutation {
+            area: Some(area),
+            text: Some("Trips".into()),
+            ..mutation(BridgeMutationKind::CreateTable)
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    expenses
+        .workspace
+        .apply(BridgeMutation {
+            page: Some(expenses.page.clone()),
+            view: Some(shown.id.clone()),
+            block: Some(trips.clone()),
+            ..mutation(BridgeMutationKind::SetViewTable)
+        })
+        .unwrap();
+    let moved = expenses
+        .views()
+        .into_iter()
+        .find(|view| view.id == shown.id)
+        .unwrap();
+    assert_eq!(
+        (moved.block.as_str(), moved.title.as_str()),
+        (trips.as_str(), "Expenses")
+    );
+}
+
+#[test]
 fn a_formula_field_crosses_with_its_formula_and_each_row_s_value() {
     let expenses = Expenses::new("formula-field");
     let amount = expenses.field(&expenses.name, "Amount", BridgeFieldKind::Number);

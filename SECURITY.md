@@ -137,7 +137,7 @@ Meta-Harness starts its own T3 Code server at the pinned version (ADR-0281) on 1
 
 Meta-Harness leaves governance to the harness (ADR-0252). What an agent may do without asking is T3's Permissions choice, Full access by default as in T3; then the agent and every tool call run with the user's operating-system permissions. The queue to Liquid is bounded by count, not bytes: at most 256 events are sent and unconfirmed and at most 256 more wait, merged only while fewer than 256 are unconfirmed; past that, waiting streaming text is dropped and Liquid reloads the Chat from a snapshot (ADR-0272, ADR-0290). A misbehaving agent that sends huge events can still exhaust Liquid's memory, an accepted risk of a trusted agent (ADR-0273).
 
-The tool names and targets, the approval prompts with their reasons, options and warnings, the questions with their headers, options and descriptions the Chat shows, the names, titles and statuses of the session card and the Git dialogs, and the Diff panel's file names and lines, write out the characters that could hide or reorder what a call does or changed, such as `<U+202E>`. Links from the session card open in the default browser only over `https`, or over `http` to the loopback.
+The tool names and targets, the approval prompts with their reasons, options and warnings, the questions with their headers, options and descriptions the Chat shows, the names, titles and statuses of the thread details card and the Git dialogs, and the Diff panel's file names and lines, write out the characters that could hide or reorder what a call does or changed, such as `<U+202E>`. Links from the thread details card open in the default browser only over `https`, or over `http` to the loopback.
 
 “Export record” writes T3's record of the session, with its prompts and tool output, into a new folder in Downloads, along with each turn's changed file paths and line counts; it copies no file contents. The copies are plain files with the person's permissions, unencrypted, and Watershed never sends them anywhere; the record claims no completeness (ADR-0257).
 
@@ -188,7 +188,7 @@ A PR that adds a dependency or moves its pin, a Dependabot PR before its merge i
 - maintainer activity: authors, releases, and answers to bugs on our platforms;
 - for a crate that vendors a C library, the same for that library.
 
-Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for Cargo, pub, npm and GitHub Actions, each release at least three days old. A monthly dependency audit covers what Dependabot and the advisory gates cannot see (ADR-0320):
+Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for Cargo, pub, npm and GitHub Actions, each release at least three days old. A monthly dependency audit covers what Dependabot and the advisory gates cannot see:
 
 - toolchains: both `rust-toolchain.toml` files, Flutter in `liquid/app/pubspec.yaml`, `.node-version` and pnpm;
 - the tools and downloads in `.github/workflows/ci.yml`, including the flutter_rust_bridge codegen;

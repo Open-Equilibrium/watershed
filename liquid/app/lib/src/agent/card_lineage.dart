@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
+import '../menu.dart';
 import '../format.dart';
 import '../rust/api/details.dart';
 import '../session/session_state.dart';
@@ -194,7 +196,7 @@ class _LineageRow extends StatelessWidget {
     return Tooltip(
       message: '${row.title}\nOpen ${relation.toLowerCase()} in this chat',
       child: CardRow(
-        onTap: () => unawaited(state.open(row.threadId)),
+        onTap: () => unawaited(state.openRelated(row.threadId)),
         children: [
           Icon(_relationIcon(row.relation), size: 16, color: ws.textFaint),
           Flexible(
@@ -211,19 +213,20 @@ class _LineageRow extends StatelessWidget {
                 : small.copyWith(color: ws.textMuted),
           ),
           if (row.mergeTarget)
-            CardIconButton(
+            LiquidIconButton(
               icon: LucideIcons.gitMerge,
               tooltip: _mergeTip(lineage),
-              label: _mergeLabel(lineage),
+              semanticsLabel: _mergeLabel(lineage),
               onPressed: lineage.canMerge
                   ? () => unawaited(state.mergeBack())
                   : null,
+              disabledReason: _mergeTip(lineage),
             ),
           if (stop != null)
-            CardIconButton(
+            LiquidIconButton(
               icon: LucideIcons.square,
               tooltip: 'Stop subagent',
-              label: 'Stop subagent ${row.title}',
+              semanticsLabel: 'Stop subagent ${row.title}',
               onPressed: () => unawaited(state.stopSubagent(stop)),
             ),
         ],
@@ -286,24 +289,15 @@ class _MoreMenu extends StatelessWidget {
   final SessionState state;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<void>(
-    tooltip: 'More thread actions',
-    icon: Icon(LucideIcons.ellipsis, size: 16, color: context.ws.textMuted),
-    itemBuilder: (context) => [
-      PopupMenuItem<void>(
-        onTap: () => unawaited(state.disconnect()),
-        child: Row(
-          spacing: 8,
-          children: [
-            Icon(LucideIcons.unplug, size: 14, color: context.ws.textMuted),
-            Flexible(
-              child: Text(
-                'Disconnect agent session',
-                style: TextStyle(fontSize: WsMetrics.fsCompact),
-              ),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => MenuButton<bool>(
+    tooltip: 'More actions',
+    icon: LucideIcons.ellipsis,
+    onSelected: (_) => unawaited(state.disconnect()),
+    entries: (choose) => [
+      MenuRow(
+        icon: LucideIcons.unplug,
+        label: 'Disconnect agent thread',
+        onTap: () => choose(true),
       ),
     ],
   );

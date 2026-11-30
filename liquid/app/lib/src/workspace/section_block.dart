@@ -3,14 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../menu.dart';
 import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
-import 'arranged_page.dart' show InTile;
 import 'follow.dart';
 import 'media_block.dart';
 import 'page_views.dart';
@@ -468,22 +467,22 @@ class SectionBlockState extends State<SectionBlock> {
         });
       default:
     }
-    ExistingView? existing;
-    if (choice.existing) {
-      existing = await pickExistingTable(context, _state);
-      if (existing == null || !mounted) return;
+    TableChoice? picked;
+    if (choice.block == BridgeBlockKind.database) {
+      picked = await pickTable(context, _state, choice.layout);
+      if (picked == null || !mounted) return;
     }
     _insert(para, (after) async {
-      final added = await views.write(switch (existing) {
-        final existing? => mutation(
+      final added = await views.write(switch (picked) {
+        (table: final table?, :final tabs) => mutation(
           BridgeMutationKind.addTableView,
           page: _page,
           after: after,
-          block: existing.table,
-          text: existing.title,
-          tabs: existing.tabs,
+          block: table.id,
+          text: table.name,
+          tabs: tabs,
         ),
-        null => mutation(
+        _ => mutation(
           BridgeMutationKind.addDatabaseBlock,
           page: _page,
           after: after,
@@ -511,18 +510,16 @@ class SectionBlockState extends State<SectionBlock> {
       return KeyEventResult.handled;
     }
     if (!_menu.isShowing) return KeyEventResult.ignored;
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        setState(() => _chosen = (_chosen + by) % _choices.length);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        _take(_choices[_chosen]);
-      case LogicalKeyboardKey.escape:
-        _closeMenu();
-      default:
-        return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeMenu();
+      return KeyEventResult.handled;
     }
-    return KeyEventResult.handled;
+    return Picker(
+      count: _choices.length,
+      chosen: _chosen,
+      onChoose: (index) => setState(() => _chosen = index),
+      onTake: (index) => _take(_choices[index]),
+    ).key(event);
   }
 
   Future<void> _paste() async {
@@ -634,11 +631,9 @@ class SectionDivider extends StatelessWidget {
   const SectionDivider({super.key = const Key('section-divider')});
 
   @override
-  Widget build(BuildContext context) => InTile.of(context)
-      ? const SizedBox.shrink()
-      : Container(
-          height: 1,
-          margin: const EdgeInsets.symmetric(vertical: WsMetrics.space4),
-          color: context.ws.border,
-        );
+  Widget build(BuildContext context) => Container(
+    height: 1,
+    margin: const EdgeInsets.symmetric(vertical: WsMetrics.space4),
+    color: context.ws.border,
+  );
 }

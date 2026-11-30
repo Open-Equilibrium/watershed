@@ -368,11 +368,25 @@ impl<S: Store> Workspace<S> {
                 } => {
                     format!("Added a View of {} to {}", table(self, shown), page(on))
                 }
+                Mutation::SetViewTable {
+                    page: on,
+                    table: to,
+                    ..
+                } => {
+                    format!(
+                        "Changed the Table of a View on {} to {}",
+                        page(on),
+                        table(self, to)
+                    )
+                }
                 Mutation::DeleteTable { block } => {
                     format!("Deleted the Table {}", table(self, block))
                 }
                 Mutation::RenameDatabase { name, .. } => {
                     format!("Renamed a Table to {}", quoted(name))
+                }
+                Mutation::SetTableIcon { block, .. } => {
+                    format!("Changed the icon of {}", table(self, block))
                 }
                 Mutation::AddField { block, .. }
                 | Mutation::RenameField { block, .. }

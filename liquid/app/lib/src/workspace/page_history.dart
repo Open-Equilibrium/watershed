@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
@@ -152,82 +151,68 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
-      },
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: widget.onClose,
-              child: ColoredBox(color: Colors.black.withValues(alpha: 0.18)),
-            ),
+    return LargeDialog(
+      onClose: widget.onClose,
+      child: Focus(
+        autofocus: true,
+        child: Container(
+          key: const Key('page history'),
+          width: 1080,
+          height: 680,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: ws.surface,
+            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            boxShadow: ws.shadow,
           ),
-          Center(
-            child: Focus(
-              autofocus: true,
-              child: Container(
-                key: const Key('page history'),
-                width: 1080,
-                height: 680,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: ws.surface,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
-                  boxShadow: ws.shadow,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DialogHeader(
+                  title: Text.rich(
+                    TextSpan(
+                      text: 'Page history ',
+                      children: [
+                        TextSpan(
+                          text: '· $_title',
+                          style: TextStyle(
+                            fontWeight: WsMetrics.fwRegular,
+                            color: ws.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    MoreMenu(
+                      key: const Key('page history actions'),
+                      items: [
+                        (
+                          LucideIcons.trash,
+                          'Delete earlier versions…',
+                          () => unawaited(_purge()),
+                        ),
+                      ],
+                    ),
+                  ],
+                  onClose: widget.onClose,
                 ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Column(
+                Expanded(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      DialogHeader(
-                        title: Text.rich(
-                          TextSpan(
-                            text: 'Page history ',
-                            children: [
-                              TextSpan(
-                                text: '· $_title',
-                                style: TextStyle(
-                                  fontWeight: WsMetrics.fwRegular,
-                                  color: ws.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        actions: [
-                          MoreMenu(
-                            label: 'Page history actions',
-                            items: [
-                              (
-                                LucideIcons.trash,
-                                'Delete earlier versions…',
-                                () => unawaited(_purge()),
-                              ),
-                            ],
-                          ),
-                        ],
-                        onClose: widget.onClose,
-                      ),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(child: _shown(context)),
-                            VerticalDivider(width: 1, color: ws.border),
-                            SizedBox(width: 300, child: _list(context)),
-                          ],
-                        ),
-                      ),
+                      Expanded(child: _shown(context)),
+                      VerticalDivider(width: 1, color: ws.border),
+                      SizedBox(width: 300, child: _list(context)),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -238,6 +223,11 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
     final preview = _preview;
     final page = _page;
     final current = chosen == _versions.firstOrNull;
+    final restoreReason = chosen == null
+        ? 'There is no version to restore'
+        : current
+        ? 'This is the current version'
+        : 'Wait until this version is shown';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -265,6 +255,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                 onPressed: chosen == null || current || chosen != _loaded
                     ? null
                     : () => unawaited(_restore(chosen)),
+                disabledReason: restoreReason,
               ),
             ],
           ),

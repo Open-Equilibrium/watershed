@@ -509,6 +509,7 @@ impl LiquidWorkspace {
                         id: table.id.to_string(),
                         area: table.area.to_string(),
                         name: table.name,
+                        icon: table.icon,
                         protected: table.protected,
                     })
                     .collect();

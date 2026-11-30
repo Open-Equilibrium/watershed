@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -36,12 +37,7 @@ class _BranchRowState extends State<BranchRow> {
         if (git.problem.value case final problem?) {
           return Tooltip(
             message: problem,
-            child: CardRow(
-              children: [
-                Icon(LucideIcons.triangleAlert, size: 16, color: ws.danger),
-                Text('Git unavailable', style: TextStyle(color: ws.danger)),
-              ],
-            ),
+            child: const WarningNotice('Git unavailable', danger: true),
           );
         }
         final status = git.status.value;
@@ -124,17 +120,12 @@ Future<void> _copyName(
   String name,
   Offset at,
 ) async {
-  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-  await showMenu<void>(
-    context: context,
-    position: RelativeRect.fromRect(at & Size.zero, Offset.zero & overlay.size),
-    items: [
-      PopupMenuItem<void>(
-        onTap: () => unawaited(_copy(state, name)),
-        child: const Text('Copy branch name'),
-      ),
-    ],
+  final copy = await showContextMenu<bool>(
+    context,
+    at,
+    (choose) => [MenuRow(label: 'Copy branch name', onTap: () => choose(true))],
   );
+  if (copy == true) await _copy(state, name);
 }
 
 Future<void> _copy(SessionState state, String name) async {
@@ -248,7 +239,7 @@ Future<bool> _carryChanges(
       ],
       children: [
         Text(
-          "You have uncommitted changes. They'll carry over to the other branch, or block the switch if they conflict.",
+          'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
           style: DangerDialog.text(context),
         ),
       ],
@@ -345,85 +336,90 @@ class _BranchPickerState extends State<_BranchPicker> {
           top: 76,
           right: WsMetrics.space7,
           width: 360,
-          child: Material(
-            color: ws.surface,
-            elevation: 8,
-            shadowColor: Colors.black54,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-            child: CallbackShortcuts(
-              bindings: {
-                const Keys(LogicalKeyboardKey.enter).activator: _submit,
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(WsMetrics.space2),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 420),
-                  child: ValueListenableBuilder<RunStatus>(
-                    valueListenable: widget.state.status,
-                    builder: (context, status, _) {
-                      final running = status != RunStatus.idle;
-                      return ListView(
-                        shrinkWrap: true,
-                        children: [
-                          TextField(
-                            key: const Key('branch-search'),
-                            controller: _query,
-                            autofocus: true,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsCompact,
-                              color: ws.text,
-                            ),
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              hintText: 'Search refs...',
-                            ),
-                          ),
-                          const SizedBox(height: WsMetrics.space1),
-                          if (running) const WarningNotice(stopFirstNotice),
-                          if (checkout case final reference?)
-                            _MenuRow(
-                              leading: Icon(
-                                LucideIcons.gitPullRequest,
-                                size: 14,
-                                color: ws.textMuted,
+          child: FloatingPanel(
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              type: MaterialType.transparency,
+              child: CallbackShortcuts(
+                bindings: {
+                  const Keys(LogicalKeyboardKey.enter).activator: _submit,
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(WsMetrics.space2),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 420),
+                    child: ValueListenableBuilder<RunStatus>(
+                      valueListenable: widget.state.status,
+                      builder: (context, status, _) {
+                        final running = status != RunStatus.idle;
+                        return ListView(
+                          shrinkWrap: true,
+                          children: [
+                            TextField(
+                              key: const Key('branch-search'),
+                              controller: _query,
+                              autofocus: true,
+                              style: TextStyle(
+                                fontSize: WsMetrics.fsCompact,
+                                color: ws.text,
                               ),
-                              name: Text('Checkout ${terms.singular}'),
-                              detail: reference,
-                              onTap: running
-                                  ? null
-                                  : () =>
-                                        Navigator.of(context)
-                                            .pop(_Checkout(reference)),
-                            ),
-                          if (refs != null)
-                            for (final ref in refs.refs) _ref(ref, running),
-                          if (create case final name?)
-                            _MenuRow(
-                              leading: Icon(
-                                LucideIcons.gitBranch,
-                                size: 14,
-                                color: ws.textMuted,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                hintText: 'Search refs…',
+                                prefixIcon: Icon(
+                                  LucideIcons.search,
+                                  size: 14,
+                                  color: ws.textFaint,
+                                ),
                               ),
-                              name: Text('Create new ref "$name"'),
-                              onTap: running
-                                  ? null
-                                  : () =>
-                                        Navigator.of(context)
-                                            .pop(_Create(name)),
                             ),
-                          if (refs == null)
-                            const _Foot('Loading refs...')
-                          else if (refs.refs.isEmpty &&
-                              checkout == null &&
-                              create == null)
-                            const _Foot('No refs found.')
-                          else if (refs.next != null)
-                            _Foot(
-                              'Showing ${refs.refs.length} of ${refs.total} refs',
-                            ),
-                        ],
-                      );
-                    },
+                            const SizedBox(height: WsMetrics.space1),
+                            if (running) const WarningNotice(stopFirstNotice),
+                            if (checkout case final reference?)
+                              _MenuRow(
+                                leading: Icon(
+                                  LucideIcons.gitPullRequest,
+                                  size: 14,
+                                  color: ws.textMuted,
+                                ),
+                                name: Text('Checkout ${terms.singular}'),
+                                detail: reference,
+                                onTap: running
+                                    ? null
+                                    : () =>
+                                          Navigator.of(context)
+                                              .pop(_Checkout(reference)),
+                              ),
+                            if (refs != null)
+                              for (final ref in refs.refs) _ref(ref, running),
+                            if (create case final name?)
+                              _MenuRow(
+                                leading: Icon(
+                                  LucideIcons.gitBranch,
+                                  size: 14,
+                                  color: ws.textMuted,
+                                ),
+                                name: Text('Create new ref “$name”'),
+                                onTap: running
+                                    ? null
+                                    : () =>
+                                          Navigator.of(context)
+                                              .pop(_Create(name)),
+                              ),
+                            if (refs == null)
+                              const LoadingRow()
+                            else if (refs.refs.isEmpty &&
+                                checkout == null &&
+                                create == null)
+                              const _Foot('No results')
+                            else if (refs.next != null)
+                              _Foot(
+                                'Showing ${refs.refs.length} of ${refs.total} refs',
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),

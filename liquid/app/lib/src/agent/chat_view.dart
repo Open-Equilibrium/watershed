@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../diff/revert_dialog.dart';
 import '../format.dart';
 import '../rust/api/events.dart';
@@ -15,25 +16,16 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
-import 'sidebar.dart';
 import 'new_agent_page.dart';
 import 'start_page.dart';
 import 'task_list_row.dart';
 
 class ChatView extends StatefulWidget {
-  const ChatView({
-    super.key,
-    required this.state,
-    required this.info,
-    this.input,
-    this.onOpenDiff,
-  });
+  const ChatView({super.key, required this.state, this.input, this.onOpenDiff});
 
   final SessionState state;
 
   final ValueChanged<int>? onOpenDiff;
-
-  final SessionInfo info;
 
   final Widget? input;
 
@@ -113,6 +105,7 @@ class _ChatViewState extends State<ChatView> {
       child: ListenableBuilder(
         listenable: Listenable.merge([
           state.items,
+          state.readingChat,
           state.request,
           state.agents.mentions,
           state.agents.composing,
@@ -120,7 +113,17 @@ class _ChatViewState extends State<ChatView> {
         builder: (context, _) {
           final items = state.items.value;
           if (state.agents.composing.value) return NewAgentPage(state: state);
-          if (items.isEmpty) return StartPage(state: state, info: widget.info);
+          if (items.isEmpty) {
+            return state.session != null && state.readingChat.value
+                ? const Padding(
+                    padding: EdgeInsets.only(top: WsMetrics.space5),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: LoadingRow(),
+                    ),
+                  )
+                : StartPage(state: state);
+          }
           final extras = agentExtras(state, items);
           final request = state.request.value;
           final approval = request?.approval;
@@ -314,12 +317,12 @@ class ApprovalRow extends StatelessWidget {
               const Spacer(),
               for (final option in primary) _answerButton(option, answer),
               if (more.isNotEmpty)
-                PopupMenuButton<BridgeApprovalOption>(
+                MenuButton<BridgeApprovalOption>(
                   tooltip: 'More approval options',
                   onSelected: answer,
-                  itemBuilder: (context) => [
+                  entries: (choose) => [
                     for (final option in more)
-                      PopupMenuItem(value: option, child: Text(option.label)),
+                      MenuRow(label: option.label, onTap: () => choose(option)),
                   ],
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -352,7 +355,7 @@ const _defaultOptions = [
   BridgeApprovalOption(decision: 'decline', label: 'Decline'),
   BridgeApprovalOption(
     decision: 'acceptForSession',
-    label: 'Always allow this session',
+    label: 'Always allow this thread',
   ),
   BridgeApprovalOption(decision: 'accept', label: 'Approve'),
 ];
@@ -492,32 +495,8 @@ class _ErrorRow extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WsMetrics.space4,
-        vertical: WsMetrics.space3,
-      ),
-      decoration: BoxDecoration(
-        color: ws.dangerSubtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(LucideIcons.circleX, size: 14, color: ws.danger),
-          const SizedBox(width: WsMetrics.space3),
-          Expanded(
-            child: SelectableText(
-              _errorMessage(text),
-              style: TextStyle(color: ws.danger, fontSize: WsMetrics.fsCompact),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      WarningNotice(_errorMessage(text), danger: true);
 
   static String _errorMessage(String text) {
     try {

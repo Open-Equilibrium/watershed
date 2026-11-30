@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -42,13 +43,12 @@ class SelectPicker extends StatefulWidget {
 
   static const _filterHeight = 34.0;
   static const _labelHeight = 22.0;
-  static const _itemHeight = 30.0;
 
   static double heightFor(int options) =>
       _filterHeight +
       2 * WsMetrics.space2 +
       _labelHeight +
-      options * _itemHeight;
+      options * WsMetrics.rowMenu;
 
   @override
   State<SelectPicker> createState() => _SelectPickerState();
@@ -57,7 +57,6 @@ class SelectPicker extends StatefulWidget {
 class _SelectPickerState extends State<SelectPicker> {
   TextEditingController get _text => widget.text;
   late final _focus = FocusNode(debugLabel: 'Select picker', onKeyEvent: _key);
-  final _list = ScrollController();
   var _chosen = 0;
 
   @override
@@ -72,25 +71,13 @@ class _SelectPickerState extends State<SelectPicker> {
 
   void _filtered() => _choose(0);
 
-  void _choose(int index) {
-    setState(() => _chosen = index);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_list.hasClients) return;
-      final position = _list.position;
-      final top = _chosen * SelectPicker._itemHeight;
-      final bottom =
-          top + SelectPicker._itemHeight - position.viewportDimension;
-      if (top < position.pixels) position.jumpTo(top);
-      if (bottom > position.pixels) position.jumpTo(bottom);
-    });
-  }
+  void _choose(int index) => setState(() => _chosen = index);
 
   @override
   void dispose() {
     _text.removeListener(_filtered);
     widget.onKeys?.call(null);
     _focus.dispose();
-    _list.dispose();
     super.dispose();
   }
 
@@ -115,24 +102,22 @@ class _SelectPickerState extends State<SelectPicker> {
     }
   }
 
+  Picker get _keys => Picker(
+    count: _count,
+    chosen: _chosen,
+    onChoose: _choose,
+    onTake: _take,
+    before: const {0: MenuHeading('Choose an option or create one')},
+    field: _text,
+    onEscape: widget.onClose,
+  );
+
   KeyEventResult _key(FocusNode _, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.tab) return _keys.key(event);
     if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
       return KeyEventResult.ignored;
     }
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        if (_count == 0) break;
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        _choose((_chosen + by) % _count);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (event is! KeyRepeatEvent) _take(_chosen);
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
-      case LogicalKeyboardKey.tab:
-        widget.onTab(HardwareKeyboard.instance.isShiftPressed);
-      default:
-        return KeyEventResult.ignored;
-    }
+    widget.onTab(HardwareKeyboard.instance.isShiftPressed);
     return KeyEventResult.handled;
   }
 
@@ -140,113 +125,58 @@ class _SelectPickerState extends State<SelectPicker> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final options = _options;
-    Widget item(int index, Widget child) => MouseRegion(
-      onEnter: (_) => setState(() => _chosen = index),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _take(index),
-        child: Container(
-          height: SelectPicker._itemHeight,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-          alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: index == _chosen ? ws.hover : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          ),
-          child: child,
-        ),
-      ),
-    );
     return FloatingPanel(
       key: const Key('select picker'),
       width: 240,
       clipBehavior: Clip.antiAlias,
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              height: SelectPicker._filterHeight,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: ws.subtle,
-                border: Border(bottom: BorderSide(color: ws.border)),
-              ),
-              child: TextField(
-                controller: _text,
-                focusNode: _focus,
-                selectAllOnFocus: false,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                decoration: const InputDecoration.collapsed(hintText: null),
-              ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: SelectPicker._filterHeight,
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: ws.subtle,
+              border: Border(bottom: BorderSide(color: ws.border)),
             ),
-            Flexible(
-              child: Padding(
-                padding: const EdgeInsets.all(WsMetrics.space2),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      height: SelectPicker._labelHeight,
-                      padding: const EdgeInsets.fromLTRB(
-                        WsMetrics.space3,
-                        WsMetrics.space1,
-                        WsMetrics.space3,
-                        2,
-                      ),
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Choose an option or create one',
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          color: ws.textFaint,
-                        ),
-                      ),
-                    ),
-                    Flexible(
-                      child: ListView.builder(
-                        controller: _list,
-                        shrinkWrap: true,
-                        itemExtent: SelectPicker._itemHeight,
-                        itemCount: _count,
-                        itemBuilder: (context, index) => index < options.length
-                            ? item(
-                                index,
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: OptionTag(options[index]),
-                                ),
-                              )
-                            : item(
-                                index,
-                                Row(
-                                  children: [
-                                    const Text('Create'),
-                                    const SizedBox(width: WsMetrics.space2),
-                                    Flexible(
-                                      child: OptionTag(
-                                        BridgeOption(
-                                          id: '',
-                                          name: _typed,
-                                          color: nextColor(widget.field),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+            child: TextField(
+              controller: _text,
+              focusNode: _focus,
+              selectAllOnFocus: false,
+              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              decoration: const InputDecoration.collapsed(hintText: null),
+            ),
+          ),
+          Flexible(
+            child: _keys.menu(
+              (index, take) => MenuRow.custom(
+                child: index < options.length
+                    ? Align(
+                        alignment: Alignment.centerLeft,
+                        child: OptionTag(options[index]),
+                      )
+                    : Row(
+                        spacing: WsMetrics.space2,
+                        children: [
+                          const Text('Create'),
+                          Flexible(
+                            child: OptionTag(
+                              BridgeOption(
+                                id: '',
+                                name: _typed,
+                                color: nextColor(widget.field),
                               ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
+                onTap: take,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -487,7 +417,12 @@ class _DatePickerState extends State<DatePicker> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                padding: const EdgeInsets.fromLTRB(
+                  WsMetrics.space2,
+                  0,
+                  WsMetrics.space2,
+                  WsMetrics.space2,
+                ),
                 child: Column(
                   children: [
                     SizedBox(

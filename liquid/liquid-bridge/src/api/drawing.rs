@@ -1,5 +1,6 @@
 use liquid_core::{
-    Content, Drawing, DrawingStyle, Element, ElementChange, ElementId, Frame, InkColor, Pen, Shape,
+    Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, ElementId, Frame,
+    InkColor, Pen, Shape,
 };
 
 use super::workspace::id;
@@ -49,16 +50,18 @@ pub enum BridgeShape {
     Triangle,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeInkColor {
-    Text,
-    Data1,
-    Data2,
-    Data3,
-    Yellow,
-    Green,
-    Blue,
-    Pink,
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeAnchor {
+    pub element: String,
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct BridgeBinding {
+    pub start: Option<BridgeAnchor>,
+    pub end: Option<BridgeAnchor>,
+    pub centred_in: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -70,7 +73,7 @@ pub struct BridgeElement {
     pub w: f64,
     pub h: f64,
     pub rotation: f64,
-    pub color: BridgeInkColor,
+    pub color: String,
     pub width: i64,
     pub doc_page: i64,
     pub pen: BridgePen,
@@ -80,6 +83,7 @@ pub struct BridgeElement {
     pub arrowhead: bool,
     pub corners: Vec<f64>,
     pub text: String,
+    pub binding: BridgeBinding,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -90,10 +94,11 @@ pub struct BridgeElementChange {
     pub w: f64,
     pub h: f64,
     pub rotation: f64,
-    pub color: BridgeInkColor,
+    pub color: String,
     pub width: i64,
     pub text: Option<String>,
     pub arrowhead: Option<bool>,
+    pub binding: BridgeBinding,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -122,21 +127,52 @@ impl BridgeDrawing {
     }
 }
 
-fn color(color: BridgeInkColor) -> InkColor {
-    match color {
-        BridgeInkColor::Text => InkColor::Text,
-        BridgeInkColor::Data1 => InkColor::Data1,
-        BridgeInkColor::Data2 => InkColor::Data2,
-        BridgeInkColor::Data3 => InkColor::Data3,
-        BridgeInkColor::Yellow => InkColor::Yellow,
-        BridgeInkColor::Green => InkColor::Green,
-        BridgeInkColor::Blue => InkColor::Blue,
-        BridgeInkColor::Pink => InkColor::Pink,
-    }
+fn ink(color: &str) -> Result<InkColor, String> {
+    InkColor::parse(color).ok_or_else(|| "a color is a palette name or #rrggbb".to_string())
 }
 
 fn width(width: i64) -> Result<u8, String> {
-    u8::try_from(width).map_err(|_| "a width is 0, 1 or 2".to_string())
+    u8::try_from(width).map_err(|_| "a width is out of range".to_string())
+}
+
+impl BridgeAnchor {
+    fn of(anchor: Anchor) -> Self {
+        Self {
+            element: anchor.target.to_string(),
+            x: anchor.x,
+            y: anchor.y,
+        }
+    }
+
+    fn to_core(&self) -> Result<Anchor, String> {
+        Ok(Anchor {
+            target: id(&Some(self.element.clone()), ElementId::parse, "element")?,
+            x: self.x,
+            y: self.y,
+        })
+    }
+}
+
+impl BridgeBinding {
+    fn of(binding: Binding) -> Self {
+        Self {
+            start: binding.start.map(BridgeAnchor::of),
+            end: binding.end.map(BridgeAnchor::of),
+            centred_in: binding.centred_in.map(|centred_in| centred_in.to_string()),
+        }
+    }
+
+    fn to_core(&self) -> Result<Binding, String> {
+        Ok(Binding {
+            start: self.start.as_ref().map(BridgeAnchor::to_core).transpose()?,
+            end: self.end.as_ref().map(BridgeAnchor::to_core).transpose()?,
+            centred_in: self
+                .centred_in
+                .as_ref()
+                .map(|centred_in| id(&Some(centred_in.clone()), ElementId::parse, "element"))
+                .transpose()?,
+        })
+    }
 }
 
 impl BridgeElement {
@@ -149,16 +185,7 @@ impl BridgeElement {
             w: element.frame.width,
             h: element.frame.height,
             rotation: element.frame.rotation,
-            color: match element.color {
-                InkColor::Text => BridgeInkColor::Text,
-                InkColor::Data1 => BridgeInkColor::Data1,
-                InkColor::Data2 => BridgeInkColor::Data2,
-                InkColor::Data3 => BridgeInkColor::Data3,
-                InkColor::Yellow => BridgeInkColor::Yellow,
-                InkColor::Green => BridgeInkColor::Green,
-                InkColor::Blue => BridgeInkColor::Blue,
-                InkColor::Pink => BridgeInkColor::Pink,
-            },
+            color: element.color.name(),
             width: i64::from(element.width),
             doc_page: i64::from(element.doc_page),
             pen: BridgePen::Ball,
@@ -168,6 +195,7 @@ impl BridgeElement {
             arrowhead: false,
             corners: Vec::new(),
             text: String::new(),
+            binding: BridgeBinding::of(element.binding),
         };
         match element.content {
             Content::Stroke { pen, points } => {
@@ -241,11 +269,12 @@ impl BridgeElement {
                 height: self.h,
                 rotation: self.rotation,
             },
-            color: color(self.color),
+            color: ink(&self.color)?,
             width: width(self.width)?,
             doc_page: u32::try_from(self.doc_page)
                 .map_err(|_| "a document page is from 0".to_string())?,
             content,
+            binding: self.binding.to_core()?,
         })
     }
 }
@@ -272,10 +301,11 @@ impl BridgeDrawingEdit {
                         height: changed.h,
                         rotation: changed.rotation,
                     },
-                    color: color(changed.color),
+                    color: ink(&changed.color)?,
                     width: width(changed.width)?,
                     text: changed.text.clone(),
                     arrowhead: changed.arrowhead,
+                    binding: changed.binding.to_core()?,
                 })
             })
             .collect::<Result<_, String>>()?;

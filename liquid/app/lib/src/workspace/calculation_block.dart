@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
@@ -399,7 +399,7 @@ class _LineState extends State<_Line> {
       color: heading ? ws.textFaint : ws.text,
     );
     final menu = MoreMenu(
-      label: 'Line actions',
+      key: const Key('line actions'),
       visible: _hovered || touchFirst,
       plain: [
         (LucideIcons.text, 'Plain line', () => _restyle(BridgeLineStyle.plain)),
@@ -415,7 +415,7 @@ class _LineState extends State<_Line> {
         ),
         (LucideIcons.equal, 'Total', () => _restyle(BridgeLineStyle.total)),
       ],
-      items: [(LucideIcons.trash, 'Remove line', widget.remove)],
+      items: [(LucideIcons.trash, 'Delete line', widget.remove)],
     );
     final label = TextField(
       controller: _label,

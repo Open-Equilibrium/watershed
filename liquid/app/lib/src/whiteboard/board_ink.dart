@@ -15,7 +15,7 @@ extension _BoardInk on BoardSurfaceState {
     BoardTool.shape || BoardTool.highlighter => tools.tool,
     _ => BoardTool.pen,
   };
-  BridgeInkColor get _inkColor => tools.colorOf(_inkTool);
+  String get _inkColor => tools.colorOf(_inkTool);
   int get _inkWidth => tools.widthOf(_inkTool);
   BridgePen get _inkPen => switch (tools.tool) {
     BoardTool.shape => BridgePen.ball,
@@ -136,8 +136,16 @@ extension _BoardInk on BoardSurfaceState {
       final side = math.max(d.dx.abs(), d.dy.abs());
       end = from + Offset(side * d.dx.sign, side * d.dy.sign);
     }
+    final bound = kind == ShapeKind.arrow
+        ? bindArrow(board.elements, from, end, 12 / board.zoom)
+        : (binding: const BridgeBinding(), from: from, to: end);
     final frame = line
-        ? Rect.fromLTWH(from.dx, from.dy, end.dx - from.dx, end.dy - from.dy)
+        ? Rect.fromLTWH(
+            bound.from.dx,
+            bound.from.dy,
+            bound.to.dx - bound.from.dx,
+            bound.to.dy - bound.from.dy,
+          )
         : Rect.fromPoints(from, end);
     return newElement(
       BridgeElementKind.shape,
@@ -150,6 +158,7 @@ extension _BoardInk on BoardSurfaceState {
         _ => BridgeShape.rectangle,
       },
       arrowhead: kind == ShapeKind.arrow,
+      binding: bound.binding,
     );
   }
 }

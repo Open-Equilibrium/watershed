@@ -3,10 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
 import '../whiteboard/board_controller.dart';
 import '../whiteboard/document_pages.dart';
 import 'media_block.dart';
@@ -92,10 +94,10 @@ class _DocumentBlockState extends State<DocumentBlock> {
       return Container(
         key: const Key('document loading'),
         height: documentHeight,
-        margin: const EdgeInsets.symmetric(vertical: 4),
+        margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
         decoration: BoxDecoration(
           color: context.ws.subtle,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
         ),
       );
     }
@@ -108,12 +110,11 @@ class _DocumentBlockState extends State<DocumentBlock> {
           name: 'document',
           height: documentHeight,
           buttons: [
-            BarButton(
+            LiquidIconButton(
               key: const Key('document save'),
               icon: LucideIcons.download,
-              label: 'Save as…',
-              showLabel: true,
-              onTap: () =>
+              tooltip: 'Save as…',
+              onPressed: () =>
                   unawaited(saveCopy(widget.views.state, widget.media)),
             ),
           ],

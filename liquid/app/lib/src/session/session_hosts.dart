@@ -1,10 +1,8 @@
 part of 'session_state.dart';
 
 extension SessionHosts on SessionState {
-  OwnConnection _ownConnection(String? address) => OwnConnection(connectTo, (
-    address: address,
-    root: projectOf(address)?.root ?? '',
-  ));
+  OwnConnection _ownConnection(String? address) =>
+      OwnConnection(connectTo, address);
 
   Future<({HostLink link, String? address})> _linkTo(
     String environment, {
@@ -23,22 +21,22 @@ extension SessionHosts on SessionState {
     return (link: UnreachableLink(environment), address: null);
   }
 
-  Future<ProjectBackend> connectTo(String? address, String root) {
-    final open = openProject;
+  Future<HostBackend> connectTo(String? address) {
+    final open = openHost;
     if (open == null) {
       throw StateError(
         'Liquid cannot open its own connection to ${hostNameOf(address)}.',
       );
     }
-    return open(address, root);
+    return open(address);
   }
 
   bool answers(String? address) => _agents.answers(address);
 
-  ProjectBackend? get _viewProject =>
-      _agents[_session == null ? _startAddress : _sessionAddress];
+  HostBackend? get _viewProject =>
+      _agents[_session == null ? _startHostAddress : _sessionAddress];
 
-  ProjectBackend _connected(String? address) =>
+  HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
 
   String _unanswered(String? address) =>
@@ -71,13 +69,17 @@ extension SessionHosts on SessionState {
           model.value ??= _firstModel(listed);
         }
       }
-      final start = project;
-      if (base.value == null && start != null) {
-        final refs = await start.git().refs('', limit: 200);
-        base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
+      final address = _startHostAddress;
+      final start = startHost;
+      final root = startRoot.value;
+      if (base.value == null && start != null && root != null) {
+        final refs = await start.git(root).refs('', limit: 200);
+        if (_startHostAddress == address && startRoot.value == root) {
+          base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
+        }
       }
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not read the sessions: $error');
+      notify(NoticeLevel.error, 'Could not read the threads: $error');
     }
   }
 
@@ -91,10 +93,11 @@ extension SessionHosts on SessionState {
     }
     try {
       return [
-        for (final thread in await host.threads())
+        for (final listed in await host.threads())
           HostThread(
             address: address,
-            thread: thread,
+            root: listed.root,
+            thread: listed.thread,
             machine: _agents.machineOf(address),
           ),
       ];
@@ -108,15 +111,19 @@ extension SessionHosts on SessionState {
 
   Future<void> addHost(
     String? address,
-    ProjectBackend project, {
+    HostBackend host, {
     String? machine,
   }) async {
-    _agents.put(address, project, machine);
+    _agents.put(address, host, machine);
     _setProblem(address, null);
     _checkoutIfIdle(address);
     final session = _session;
-    if (_sessionLost && session != null && address == _sessionAddress) {
-      unawaited(open(session.id, address: address));
+    final root = _sessionRoot;
+    if (_sessionLost &&
+        session != null &&
+        root != null &&
+        address == _sessionAddress) {
+      unawaited(open(session.id, address: address, root: root));
     }
     await loadStart();
   }
@@ -141,6 +148,9 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> startOn(String? address) async {
+    if (address != _startAddress && startRoot.value != null) {
+      chooseStartRoot(null);
+    }
     _startAddress = address;
     worktree.value = null;
     base.value = null;
@@ -160,10 +170,14 @@ extension SessionHosts on SessionState {
       ? null
       : hostProblems.value[_sessionAddress];
 
-  void _showStartCheckout() => _setGit(project?.git() ?? const NoCheckout());
+  void _showStartCheckout() {
+    final root = startRoot.value;
+    final host = startHost;
+    _setGit(root == null || host == null ? const NoCheckout() : host.git(root));
+  }
 
   void _checkoutIfIdle(String? address) {
-    if (address == _startAddress && _session == null) _showStartCheckout();
+    if (address == _startHostAddress && _session == null) _showStartCheckout();
   }
 }
 

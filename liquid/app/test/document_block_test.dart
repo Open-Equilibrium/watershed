@@ -22,7 +22,7 @@ final tramPng = base64Decode(
 );
 
 void main() {
-  final kit = PageKit();
+  final kit = PageKit(statusBar: true);
   late ui.Image page;
   final rendered = <(int, int)>[];
 
@@ -200,7 +200,7 @@ void main() {
     BridgeElement box(int page) => newElement(
       BridgeElementKind.shape,
       frame: const Rect.fromLTWH(100, 100, 80, 50),
-      color: BridgeInkColor.data1,
+      color: InkName.data1,
       width: 1,
       docPage: page,
     );
@@ -233,7 +233,7 @@ void main() {
         newElement(
           BridgeElementKind.shape,
           frame: const Rect.fromLTWH(100, 700, 80, 50),
-          color: BridgeInkColor.data1,
+          color: InkName.data1,
           width: 1,
         ),
       ],
@@ -242,7 +242,7 @@ void main() {
     final first = board(tester).sheets.first;
     final box = first.topLeft + const Offset(140, 725);
     await scrollBoard(tester, first.bottom - 220);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
     await tester.pumpAndSettle();
     await draw(tester, [box, box + const Offset(1, 1)]);
     await draw(tester, [box, box + const Offset(0, 150)]);

@@ -10,9 +10,10 @@ import '../workspace/follow.dart';
 import '../workspace/page_views.dart';
 import '../workspace/workspace_state.dart';
 import 'board.dart';
+import 'board_binding.dart';
 import 'document_pages.dart';
 
-enum BoardTool { lasso, pen, highlighter, eraser, shape, text }
+enum BoardTool { lasso, pen, highlighter, eraser, shape, text, hand }
 
 enum ShapeKind { snap, rectangle, ellipse, line, arrow }
 
@@ -28,11 +29,11 @@ class BoardTools extends ChangeNotifier {
 
   bool highlighterOnly = false;
 
-  final colors = <BoardTool, BridgeInkColor>{
-    BoardTool.pen: BridgeInkColor.data3,
-    BoardTool.highlighter: BridgeInkColor.yellow,
-    BoardTool.shape: BridgeInkColor.data2,
-    BoardTool.text: BridgeInkColor.text,
+  final colors = <BoardTool, String>{
+    BoardTool.pen: InkName.data3,
+    BoardTool.highlighter: InkName.yellow,
+    BoardTool.shape: InkName.data2,
+    BoardTool.text: InkName.text,
   };
   final widths = <BoardTool, int>{
     BoardTool.pen: 1,
@@ -42,8 +43,37 @@ class BoardTools extends ChangeNotifier {
     BoardTool.eraser: 1,
   };
 
-  BridgeInkColor colorOf(BoardTool tool) => colors[tool] ?? BridgeInkColor.text;
+  final customInks = <BoardTool, String>{};
+
+  Future<void> Function(Map<String, Object?> json)? saveTo;
+
+  String colorOf(BoardTool tool) => colors[tool] ?? InkName.text;
   int widthOf(BoardTool tool) => widths[tool] ?? 1;
+
+  void keepInk(BoardTool tool, String color) {
+    customInks[tool] = color;
+    update(() => colors[tool] = color);
+    unawaited(saveTo?.call(toJson()));
+  }
+
+  Map<String, Object?> toJson() => {
+    'custom': {
+      for (final entry in customInks.entries) entry.key.name: entry.value,
+    },
+  };
+
+  void restore(Map<String, Object?> json) {
+    customInks.clear();
+    final custom = json['custom'];
+    if (custom is Map<String, Object?>) {
+      for (final tool in BoardTool.values) {
+        if (custom[tool.name] case final String color when isHexInk(color)) {
+          customInks[tool] = color;
+        }
+      }
+    }
+    notifyListeners();
+  }
 
   void update(VoidCallback change) => _set(change);
 
@@ -133,7 +163,9 @@ class BoardController extends ChangeNotifier {
         if (views.fullBoard.value?.id == view.id) views.fullBoard.value = null;
         return;
       }
-      elements = [for (final element in board.elements) ?_onBoard(element)];
+      elements = settled([
+        for (final element in board.elements) ?_onBoard(element),
+      ]);
       style = board.style;
       loaded = true;
       selected = {
@@ -207,10 +239,12 @@ class BoardController extends ChangeNotifier {
             rotation: element.rotation,
             color: element.color,
             width: element.width,
+            binding: element.binding,
           ),
           id: true,
         ),
     ];
+    elements = settled(elements);
     selected = selected.difference(removed);
     notifyListeners();
     _writing++;
@@ -302,6 +336,7 @@ class BoardController extends ChangeNotifier {
       width: change.width,
       text: change.text,
       arrowhead: change.arrowhead,
+      binding: change.binding,
     );
   }
 
@@ -332,6 +367,7 @@ class BoardController extends ChangeNotifier {
     width: c.width,
     arrowhead: c.arrowhead,
     text: c.text,
+    binding: c.binding,
   );
 
   Future<void> toggleStyle() async {

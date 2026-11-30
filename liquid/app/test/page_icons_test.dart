@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/page_icon.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -134,7 +134,7 @@ void main() {
   testWidgets(
     'an icon that cannot be saved shows the notice and nothing else',
     (tester) async {
-      final kit = PageKit();
+      final kit = PageKit(statusBar: true);
       await kit.show(tester, const [TextPart('October')]);
       kit.fake.refuseKinds = {BridgeMutationKind.setPageIcon};
       await tester.tap(find.byKey(const Key('add page icon')));

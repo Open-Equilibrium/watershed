@@ -16,7 +16,7 @@ class Draft {
     this.loop = const [],
     this.eraser,
     this.eraserRadius = 0,
-    this.color = BridgeInkColor.text,
+    this.color = InkName.text,
     this.width = 1,
   });
 
@@ -26,7 +26,7 @@ class Draft {
   final List<Offset> loop;
   final Offset? eraser;
   final double eraserRadius;
-  final BridgeInkColor color;
+  final String color;
   final int width;
 
   static const none = Draft();
@@ -179,7 +179,7 @@ class BoardPainter extends CustomPainter {
   }
 
   static TextStyle textStyle(int size, Color color, bool hand) => TextStyle(
-    fontSize: textSizes[size.clamp(0, 2)],
+    fontSize: textSizes[size.clamp(0, 3)],
     height: 1.25,
     color: color,
     fontFamily: hand ? handFont : WsMetrics.fontUi.first,

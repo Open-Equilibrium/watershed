@@ -48,7 +48,7 @@ import 'diff_model.dart';
   );
 }
 
-Widget _code(BuildContext context, DiffLine line) {
+Widget _code(BuildContext context, DiffLine line, {String language = ''}) {
   final faint = context.ws.textFaint;
   if (line.kind == DiffKind.hunk) {
     return Text(
@@ -69,6 +69,7 @@ Widget _code(BuildContext context, DiffLine line) {
   final shown = highlight(
     context,
     crlf ? text.substring(0, text.length - 1) : text,
+    language: language,
   );
   return Text.rich(
     end == null
@@ -90,7 +91,7 @@ Widget _code(BuildContext context, DiffLine line) {
 }
 
 class UnifiedLineRow extends StatelessWidget {
-  const UnifiedLineRow({super.key, required this.line});
+  const UnifiedLineRow({super.key, required this.line, this.language = ''});
 
   static const height = 22.0;
 
@@ -104,6 +105,7 @@ class UnifiedLineRow extends StatelessWidget {
   static const side = 44.0 + 20.0;
 
   final DiffLine line;
+  final String language;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +118,7 @@ class UnifiedLineRow extends StatelessWidget {
           old.number,
           now.number,
           old.sign,
-          Expanded(child: _code(context, line)),
+          Expanded(child: _code(context, line, language: language)),
         ],
       ),
     );
@@ -124,9 +126,10 @@ class UnifiedLineRow extends StatelessWidget {
 }
 
 class SplitLineRow extends StatelessWidget {
-  const SplitLineRow({super.key, required this.row});
+  const SplitLineRow({super.key, required this.row, this.language = ''});
 
   final SplitRow row;
+  final String language;
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +156,7 @@ class SplitLineRow extends StatelessWidget {
             children: [
               parts.number,
               parts.sign,
-              Expanded(child: _code(context, line)),
+              Expanded(child: _code(context, line, language: language)),
             ],
           ),
         ),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../rust/api/details.dart';
 import '../session/session_state.dart';
@@ -102,7 +103,7 @@ class AutomationsSection extends StatelessWidget {
                 key: const Key('add-routine'),
                 onTap: onAdd,
                 child: Text(
-                  'Add routine',
+                  'Add routine…',
                   style: TextStyle(
                     color: context.ws.accent,
                     fontSize: WsMetrics.fsSmall,
@@ -171,13 +172,14 @@ class _AutomationRow extends StatelessWidget {
           ),
         ),
         if (task.schedule.kind != BridgeScheduleKind.webhook)
-          CardIconButton(
+          LiquidIconButton(
             icon: LucideIcons.play,
             tooltip: 'Run now',
-            label: 'Run ${task.title} now',
+            semanticsLabel: 'Run ${task.title} now',
             onPressed: running
                 ? null
                 : () => unawaited(state.runAutomation(task.id)),
+            disabledReason: 'Already running',
           ),
         SizedBox(
           width: 36,
@@ -188,7 +190,6 @@ class _AutomationRow extends StatelessWidget {
                   ? 'Pause ${task.title}'
                   : 'Resume ${task.title}',
               child: Switch(
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 value: task.enabled,
                 onChanged: (on) =>
                     unawaited(state.setAutomationEnabled(task.id, on)),
