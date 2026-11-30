@@ -475,6 +475,11 @@ pub enum Mutation {
         name: String,
         color: u8,
     },
+    RemoveOption {
+        block: BlockId,
+        field: FieldId,
+        option: OptionId,
+    },
     SetFieldKind {
         block: BlockId,
         field: FieldId,

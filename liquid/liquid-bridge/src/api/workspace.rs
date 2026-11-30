@@ -81,6 +81,7 @@ pub enum BridgeMutationKind {
     SetFieldLink,
     AddOption,
     SetOption,
+    RemoveOption,
     AddRow,
     RemoveRow,
     MoveRow,
@@ -892,6 +893,11 @@ impl BridgeMutation {
                 option: option()?,
                 name: text()?,
                 color: u8::try_from(self.color).map_err(|_| "color is out of range")?,
+            },
+            BridgeMutationKind::RemoveOption => Mutation::RemoveOption {
+                block: block()?,
+                field: field()?,
+                option: option()?,
             },
             BridgeMutationKind::AddRow => Mutation::AddRow {
                 block: block()?,

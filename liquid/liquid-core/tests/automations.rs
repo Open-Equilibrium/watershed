@@ -659,3 +659,90 @@ fn a_deleted_trigger_table_takes_its_uses_along_so_choosing_another_repairs() {
         })
         .unwrap();
 }
+
+#[test]
+fn removing_a_select_option_clears_its_cells_and_turns_off_the_automations_that_use_it() {
+    let mut budget = Budget::new();
+    let flag = budget.create(budget.flag_large()).unwrap();
+    let (expenses, category, review) = (
+        budget.expenses.clone(),
+        budget.category.clone(),
+        budget.review.clone(),
+    );
+    let early = AutomationSetup {
+        conditions: vec![Filter {
+            field: category.clone(),
+            matches: Match::Is(Cell::Select(review.clone())),
+        }],
+        ..setup(
+            "Reviewed",
+            Trigger::FieldChanged(expenses.clone(), budget.amount.clone()),
+            vec![notify("Reviewed")],
+        )
+    };
+    let reviewed_id = budget.create(early).unwrap();
+    let rent = budget.expense();
+    budget.set(&rent, &category, Cell::Select(review.clone()));
+
+    budget
+        .edit(Mutation::RemoveOption {
+            block: expenses.clone(),
+            field: category.clone(),
+            option: review.clone(),
+        })
+        .unwrap();
+    assert_eq!(budget.cell(&rent, &category), Cell::Empty);
+    let automations = budget.workspace.automations().unwrap();
+    assert_eq!(automations.len(), 2);
+    assert!(automations.iter().all(|automation| !automation.on));
+    let flagged = automations
+        .iter()
+        .find(|automation| automation.id == flag)
+        .unwrap();
+    assert_eq!(
+        flagged.attention,
+        Some(Attention::OptionRemoved {
+            table: "Expenses".into(),
+            field: "Category".into(),
+            option: "Review".into(),
+        })
+    );
+    assert_eq!(
+        flagged.setup.steps,
+        [notify(&format!("Large expense: {{{}}}", budget.item))]
+    );
+    let reviewed = automations
+        .iter()
+        .find(|automation| automation.id == reviewed_id)
+        .unwrap();
+    assert!(reviewed.setup.conditions.is_empty());
+    budget
+        .edit(Mutation::SetAutomationOn {
+            automation: flag,
+            on: true,
+        })
+        .unwrap();
+}
+
+#[test]
+fn only_a_select_field_removes_an_option_and_the_option_must_exist() {
+    let mut budget = Budget::new();
+    let (expenses, amount, review) = (
+        budget.expenses.clone(),
+        budget.amount.clone(),
+        budget.review.clone(),
+    );
+    let wrong_field = Mutation::RemoveOption {
+        block: expenses.clone(),
+        field: amount,
+        option: review.clone(),
+    };
+    assert_eq!(budget.edit(wrong_field).unwrap_err(), Error::WrongKind);
+    let unknown = OptionId::parse(&"0".repeat(32)).unwrap();
+    let missing = Mutation::RemoveOption {
+        block: expenses,
+        field: budget.category.clone(),
+        option: unknown,
+    };
+    assert_eq!(budget.edit(missing).unwrap_err(), Error::NotFound);
+}

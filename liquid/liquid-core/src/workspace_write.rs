@@ -284,6 +284,17 @@ impl<S: Store> Workspace<S> {
                 database::set_option(doc, block, field, option, name, *color)?;
                 Ok(table_changed(block, None))
             }
+            Mutation::RemoveOption {
+                block,
+                field,
+                option,
+            } => {
+                let mut written = table_changed(block, None);
+                self.option_removed(block, field, option, &mut written)?;
+                let (doc, index) = self.table_index(block)?;
+                database::remove_option(doc, index, block, field, option)?;
+                Ok(written)
+            }
             Mutation::SetFieldKind { block, field, kind } => {
                 let (doc, index) = self.table_index(block)?;
                 database::set_kind(doc, index, block, field, *kind)?;

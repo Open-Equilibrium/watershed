@@ -533,6 +533,7 @@ enum BridgeMutationKind {
   setFieldLink,
   addOption,
   setOption,
+  removeOption,
   addRow,
   removeRow,
   moveRow,

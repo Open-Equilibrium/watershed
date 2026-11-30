@@ -7585,12 +7585,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAttention dco_decode_bridge_attention(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return BridgeAttention(
       kind: dco_decode_bridge_attention_kind(arr[0]),
       table: dco_decode_String(arr[1]),
       field: dco_decode_opt_String(arr[2]),
+      option: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -11465,7 +11466,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_bridge_attention_kind(deserializer);
     var var_table = sse_decode_String(deserializer);
     var var_field = sse_decode_opt_String(deserializer);
-    return BridgeAttention(kind: var_kind, table: var_table, field: var_field);
+    var var_option = sse_decode_opt_String(deserializer);
+    return BridgeAttention(
+      kind: var_kind,
+      table: var_table,
+      field: var_field,
+      option: var_option,
+    );
   }
 
   @protected
@@ -16469,6 +16476,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bridge_attention_kind(self.kind, serializer);
     sse_encode_String(self.table, serializer);
     sse_encode_opt_String(self.field, serializer);
+    sse_encode_opt_String(self.option, serializer);
   }
 
   @protected

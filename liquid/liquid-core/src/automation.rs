@@ -10,8 +10,8 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AutomationId, BlockId, Cell, Changed, Document, Error, FieldId,
-    FieldKind, Filter, Match, Operation, Origin, Permission, Place, RowId, Value, Workspace,
-    database,
+    FieldKind, Filter, Match, Operation, OptionId, Origin, Permission, Place, RowId, Value,
+    Workspace, database,
 };
 
 const AUTOMATIONS: &str = "automations";
@@ -66,8 +66,18 @@ pub struct AutomationSetup {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Attention {
-    TableDeleted { name: String },
-    FieldRemoved { table: String, field: String },
+    TableDeleted {
+        name: String,
+    },
+    FieldRemoved {
+        table: String,
+        field: String,
+    },
+    OptionRemoved {
+        table: String,
+        field: String,
+        option: String,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,6 +151,46 @@ impl AutomationSetup {
         self
     }
 
+    fn without_option(mut self, table: &BlockId, field: &FieldId, option: &OptionId) -> Self {
+        let own = self.trigger.as_ref().is_some_and(|t| t.table() == table);
+        if own {
+            self.conditions.retain(|condition| {
+                !(condition.field == *field && names(&condition.matches, option))
+            });
+        }
+        self.steps.retain_mut(|step| match step {
+            Step::Set { field: set, value } => !(own && set == field && chose(value, option)),
+            Step::AddRow { table: to, cells } => {
+                if to == table {
+                    cells.retain(|(set, value)| !(set == field && chose(value, option)));
+                }
+                true
+            }
+            Step::Notify { .. } => true,
+        });
+        self
+    }
+
+    fn uses_option(&self, table: &BlockId, field: &FieldId, option: &OptionId) -> bool {
+        let own = self.trigger.as_ref().is_some_and(|t| t.table() == table);
+        let condition = own
+            && self
+                .conditions
+                .iter()
+                .any(|c| c.field == *field && names(&c.matches, option));
+        let step = self.steps.iter().any(|step| match step {
+            Step::Set { field: set, value } => own && set == field && chose(value, option),
+            Step::AddRow { table: to, cells } => {
+                to == table
+                    && cells
+                        .iter()
+                        .any(|(set, value)| set == field && chose(value, option))
+            }
+            Step::Notify { .. } => false,
+        });
+        condition || step
+    }
+
     fn uses_field(&self, table: &BlockId, field: &FieldId) -> bool {
         let own = self.trigger.as_ref().is_some_and(|t| t.table() == table);
         let trigger = matches!(
@@ -157,6 +207,14 @@ impl AutomationSetup {
         });
         trigger || condition || step
     }
+}
+
+fn chose(value: &Cell, option: &OptionId) -> bool {
+    matches!(value, Cell::Select(chosen) if chosen == option)
+}
+
+fn names(matches: &Match, option: &OptionId) -> bool {
+    matches!(matches, Match::Is(value) | Match::IsNot(value) if chose(value, option))
 }
 
 fn token_at(text: &str, at: usize) -> Option<&str> {
@@ -420,6 +478,49 @@ impl<S: Store> Workspace<S> {
         let entry = entry(doc, automation)?;
         model::mark_deleted(doc, &entry)?;
         Ok(written())
+    }
+
+    pub(crate) fn option_removed(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        option: &OptionId,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let using: Vec<Automation> = read(doc)
+            .into_iter()
+            .filter(|automation| automation.setup.uses_option(table, field, option))
+            .collect();
+        if using.is_empty() {
+            return Ok(());
+        }
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let known = database
+            .fields
+            .iter()
+            .find(|known| known.id == *field)
+            .ok_or(Error::NotFound)?;
+        let attention = Attention::OptionRemoved {
+            table: database.name.clone(),
+            field: known.name.clone(),
+            option: known
+                .options
+                .iter()
+                .find(|known| known.id == *option)
+                .map(|known| known.name.clone())
+                .unwrap_or_default(),
+        };
+        let doc = self.doc(&Document::Workspace)?;
+        for automation in using {
+            let entry = entry(doc, &automation.id)?;
+            let setup = automation.setup.without_option(table, field, option);
+            doc.put(&entry, SETUP, encode(&setup)?)?;
+            turn_off(doc, &entry, &attention)?;
+        }
+        written.touched.push(Document::Workspace);
+        written.changed.push(Changed::Automations);
+        Ok(())
     }
 
     pub(crate) fn table_deleted(

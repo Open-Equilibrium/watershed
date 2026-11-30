@@ -680,6 +680,30 @@ pub(crate) fn set_option(
     Ok(doc.put(&option_entry, COLOR, color.to_string())?)
 }
 
+pub(crate) fn remove_option(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    field_id: &FieldId,
+    option: &OptionId,
+) -> Result<(), Error> {
+    let (entry, kind) = field(doc, block, field_id)?;
+    if kind != FieldKind::Select {
+        return Err(Error::WrongKind);
+    }
+    let options = map(doc, &entry, OPTIONS)?;
+    let option_entry = model::live_in(doc, &options, option.as_str()).ok_or(Error::NotFound)?;
+    let holders: Vec<RowId> = index
+        .entries()
+        .filter(|(_, cells)| cells.get(field_id.as_str()) == Some(&Cell::Select(option.clone())))
+        .map(|(row, _)| row.clone())
+        .collect();
+    for row in holders {
+        set_cell(doc, index, block, &row, field_id, &Cell::Empty)?;
+    }
+    model::mark_deleted(doc, &option_entry)
+}
+
 pub(crate) fn add_row(
     doc: &mut AutoCommit,
     index: &mut Index,
