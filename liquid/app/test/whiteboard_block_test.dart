@@ -885,6 +885,18 @@ void main() {
     },
   );
 
+  testWidgets('esc closes the custom color panel and keeps the tool', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await tap(tester, find.byKey(const ValueKey('custom color')));
+    await tap(tester, find.byKey(const Key('custom hex')));
+    expectOne(find.byKey(const Key('custom colors')));
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(find.byKey(const Key('custom colors')));
+    expect(boardTools.tool, BoardTool.pen);
+  });
+
   testWidgets('a typed letter in the hex field picks no tool', (tester) async {
     await showFocused(tester);
     await tap(tester, find.byKey(const ValueKey('custom color')));

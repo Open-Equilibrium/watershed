@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/drawing.dart';
@@ -86,6 +87,11 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     });
   }
 
+  void _closeInk(BuildContext context) {
+    setState(() => _inkOpen = false);
+    Focus.maybeOf(context, createDependency: false)?.requestFocus();
+  }
+
   void _press(BoardTool tool) {
     if (boardTools.tool != tool) {
       boardTools.tool = tool;
@@ -147,12 +153,9 @@ class _BoardToolBarsState extends State<BoardToolBars> {
               _InkPicker(
                 onPick: (color) {
                   ink(color);
-                  setState(() => _inkOpen = false);
-                  Focus.maybeOf(
-                    context,
-                    createDependency: false,
-                  )?.requestFocus();
+                  _closeInk(context);
                 },
+                onClose: () => _closeInk(context),
               ),
               const SizedBox(height: WsMetrics.space2),
             ],
@@ -619,9 +622,10 @@ class _Choice extends StatelessWidget {
 }
 
 class _InkPicker extends StatefulWidget {
-  const _InkPicker({required this.onPick});
+  const _InkPicker({required this.onPick, required this.onClose});
 
   final ValueChanged<String> onPick;
+  final VoidCallback onClose;
 
   @override
   State<_InkPicker> createState() => _InkPickerState();
@@ -650,7 +654,13 @@ class _InkPickerState extends State<_InkPicker> {
   @override
   Widget build(BuildContext context) => Focus(
     canRequestFocus: false,
-    onKeyEvent: (_, _) => KeyEventResult.handled,
+    onKeyEvent: (_, event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        widget.onClose();
+      }
+      return KeyEventResult.handled;
+    },
     child: FloatingPanel(
       key: const Key('custom colors'),
       padding: const EdgeInsets.all(WsMetrics.space3),
