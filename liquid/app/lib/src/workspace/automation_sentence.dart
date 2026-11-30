@@ -163,7 +163,7 @@ extension _SentenceEditing on _AutomationEditorState {
 
   Widget _condition(int index, BridgeFilter condition) {
     final field = _fieldOf(condition.field);
-    final comparable = _comparable(field);
+    final comparable = _comparable(field, _lastResults[condition.field]);
     final tests = _tests(comparable?.kind ?? BridgeFieldKind.file);
     final shown =
         tests
@@ -195,7 +195,12 @@ extension _SentenceEditing on _AutomationEditorState {
               (
                 known.name,
                 known.id == condition.field,
-                () => _setCondition(index, _firstCondition(known)),
+                () => _setCondition(
+                  index,
+                  _firstCondition(
+                    _comparable(known, _lastResults[known.id]) ?? known,
+                  ),
+                ),
               ),
           ],
         ),

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/api/calculation.dart' show BridgeValueKind;
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -330,6 +331,80 @@ void main() {
     );
     await choose(tester, 'page title 0', 'Name');
     expect(lastSetup(kit).steps.single.field, 'name');
+  });
+
+  testWidgets('a formula field is tested as the kind of its last value', (
+    tester,
+  ) async {
+    final kit = PageKit(statusBar: true);
+    await kit.show(tester, [
+      TablePart(
+        const [],
+        fields: [
+          ...buttonFields,
+          const BridgeField(
+            id: 'label',
+            name: 'Label',
+            kind: BridgeFieldKind.formula,
+            options: [],
+            formula: 'IF({amount} > 100, "big", "")',
+          ),
+        ],
+      ),
+    ]);
+    kit.fake.formulaLast[kit.fake.databases.keys.single] = [
+      const BridgeComputed(
+        field: 'label',
+        value: 'big',
+        kind: BridgeValueKind.text,
+        number: 0,
+      ),
+    ];
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    await choose(tester, 'when', 'a field changes');
+    await choose(tester, 'table', 'Expenses');
+    await choose(tester, 'field', 'Amount');
+    await choose(tester, 'add condition', 'Label');
+    await choose(tester, 'test 0', 'contains');
+    await tester.enterText(find.byKey(const Key('value 0')), 'big');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final condition = lastSetup(kit).conditions.single;
+    expect(
+      (condition.field, condition.matches, condition.value?.text),
+      ('label', BridgeMatch.contains, 'big'),
+    );
+  });
+
+  testWidgets('a template deleted turns its Automation off and says which '
+      'template went', (tester) async {
+    final kit = PageKit(statusBar: true);
+    final table = await showBudget(tester, kit);
+    kit.fake.automations.add(
+      BridgeWorkspaceAutomation(
+        id: 'a1',
+        setup: flagLarge(table),
+        on_: false,
+        role: canEdit,
+        attention: const BridgeAttention(
+          kind: BridgeAttentionKind.templateDeleted,
+          table: '',
+          page: 'Monthly template',
+        ),
+      ),
+    );
+    await kit.workspace.apply(
+      mutation(BridgeMutationKind.setAutomationOn, automation: 'a1', on: false),
+    );
+    await tester.pumpAndSettle();
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag large expenses'));
+    expectOne(
+      find.textContaining(
+        'Turned off: its template “Monthly template” was deleted.',
+      ),
+    );
   });
 
   testWidgets('an option removed turns its Automation off and says which '

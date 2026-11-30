@@ -105,13 +105,17 @@ bool _conditionable(BridgeField field) => field.kind != BridgeFieldKind.button;
 bool _copyable(BridgeFieldKind kind) =>
     kind != BridgeFieldKind.select && _settable.contains(kind);
 
-BridgeField? _comparable(BridgeField? field) =>
+BridgeField? _comparable(BridgeField? field, BridgeComputed? last) =>
     field == null || field.kind != BridgeFieldKind.formula
     ? field
     : BridgeField(
         id: field.id,
         name: field.name,
-        kind: BridgeFieldKind.number,
+        kind: switch (last?.kind) {
+          BridgeValueKind.text => BridgeFieldKind.text,
+          BridgeValueKind.bool => BridgeFieldKind.checkbox,
+          _ => BridgeFieldKind.number,
+        },
         options: const [],
         formula: field.formula,
       );
