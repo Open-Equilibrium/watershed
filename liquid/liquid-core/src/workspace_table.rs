@@ -115,8 +115,12 @@ impl<S: Store> Workspace<S> {
             Some(source) => database::copy(self.table_doc(source)?, source, &mut doc, &table)?,
             None => database::create(&mut doc, &table)?,
         }
+        let fields = database::read(&doc, &table)?.map_or_else(Vec::new, |read| read.fields);
+        let (touched, changed) = connection::connect(self, connection::of_table(&table, &fields))?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.touched.push(Document::Table(table.clone()));
+        written.touched.extend(touched);
+        written.changed.extend(changed);
         written.new.push((Document::Table(table.clone()), doc));
         Ok((table, written))
     }

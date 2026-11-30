@@ -8,7 +8,9 @@ use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::add_view;
-use crate::{AreaId, BlockId, BlockKind, Changed, Created, Document, Error, PageId, ViewId};
+use crate::{
+    AreaId, BlockId, BlockKind, Changed, Created, Document, Error, PageId, ViewId, connection,
+};
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn write_duplicate_page(
@@ -136,6 +138,7 @@ impl<S: Store> Workspace<S> {
         let mut blocks: HashMap<BlockId, BlockId> = HashMap::new();
         let mut tables = Vec::new();
         let mut copied = Vec::new();
+        let mut connections = Vec::new();
         {
             let (doc, order) = self.page(to)?;
             for view in &views {
@@ -170,7 +173,13 @@ impl<S: Store> Workspace<S> {
                     .changed
                     .push(Changed::Block(to.clone(), block.clone()));
             }
+            for (block, _) in &copied {
+                connections.extend(connection::of_block(doc, to, block));
+            }
         }
+        let (touched, changed) = connection::connect(self, connections)?;
+        written.touched.extend(touched);
+        written.changed.extend(changed);
         if let Some(loaded) = self.docs.get_mut(&Document::Page(to.clone())) {
             loaded.order = None;
         }

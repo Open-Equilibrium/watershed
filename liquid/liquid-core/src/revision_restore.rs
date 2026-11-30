@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
 
+use crate::connection::{self, Connection};
 use crate::model::{self};
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, SAVE_POINT_GAP_MS, Version};
@@ -9,7 +10,7 @@ use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, Applied, BlockKind, Document, Error, MemoryStore, Operation, Origin,
-    PageId, Permission, Purge, patch,
+    PageId, Permission, Purge, database, patch,
 };
 
 fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
@@ -229,6 +230,11 @@ impl<S: Store> Workspace<S> {
         if touched.is_empty() {
             return Err(Error::NoChange);
         }
+        let connections = self.restored_connections(&touched)?;
+        let (linked, mut linked_changes) = connection::connect(self, connections)?;
+        touched.extend(linked);
+        touched.sort_by_key(Document::key);
+        touched.dedup();
         let id = ActionId::new()?;
         let action = Action {
             id: id.clone(),
@@ -243,7 +249,8 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
         };
-        let (changed, index) = self.reindex(&touched, before)?;
+        let (mut changed, index) = self.reindex(&touched, before)?;
+        changed.append(&mut linked_changes);
         self.record(action, &touched, Vec::new(), index)?;
         Ok(Applied {
             action: id,
@@ -251,6 +258,28 @@ impl<S: Store> Workspace<S> {
             changed,
             ran: Vec::new(),
         })
+    }
+
+    fn restored_connections(&mut self, documents: &[Document]) -> Result<Vec<Connection>, Error> {
+        let mut found = Vec::new();
+        for document in documents {
+            match document {
+                Document::Page(page) => {
+                    let doc = self.doc(document)?;
+                    for view in Order::read(doc).window(0, usize::MAX) {
+                        found.extend(connection::of_block(doc, page, &view.block));
+                    }
+                }
+                Document::Table(table) => {
+                    let doc = self.doc(document)?;
+                    let fields =
+                        database::read(doc, table)?.map_or_else(Vec::new, |read| read.fields);
+                    found.extend(connection::of_table(table, &fields));
+                }
+                _ => {}
+            }
+        }
+        Ok(found)
     }
 
     pub fn preview(

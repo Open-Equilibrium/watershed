@@ -297,22 +297,15 @@ fn edit_readers<S: Store>(
     Ok(touched)
 }
 
-pub(crate) fn add_readers<S: Store>(
-    workspace: &mut Workspace<S>,
-    reader: &Used,
-    formula: &str,
-) -> Result<Vec<Document>, Error> {
-    edit_readers(workspace, reader, formula, true)
-}
-
-pub(crate) fn forget_readers<S: Store>(
+pub(crate) fn readers<S: Store>(
     workspace: &mut Workspace<S>,
     reader: &Used,
     formulas: &[String],
+    add: bool,
 ) -> Result<Vec<Document>, Error> {
     let mut touched = Vec::new();
     for formula in formulas {
-        touched.extend(edit_readers(workspace, reader, formula, false)?);
+        touched.extend(edit_readers(workspace, reader, formula, add)?);
     }
     Ok(touched)
 }

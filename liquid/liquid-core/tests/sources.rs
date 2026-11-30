@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use common::*;
 use liquid_core::{
-    Applied, AreaId, BlockId, Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue,
-    Created, EntryQuery, Error, Failure, Found, LineSetup, LineStyle, Mutation, PageId, Place,
-    Shown, SourceId, SourceKind, SourceTable, Value,
+    Applied, AreaId, BlockId, BlockKind, Chart, ChartKind, ChartPoint, ChartSetup, ChartSource,
+    ChartValue, Created, EntryQuery, Error, Failure, Found, LineSetup, LineStyle, Mutation, PageId,
+    Place, Shown, SourceId, SourceKind, SourceTable, Value,
 };
 
 struct Folder(PathBuf);
@@ -665,5 +665,92 @@ fn removing_a_chart_takes_its_source_user_and_undo_brings_it_back() {
     assert!(private.workspace.source_users(&source).unwrap().is_empty());
 
     private.workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(private.workspace.source_users(&source).unwrap().len(), 1);
+}
+
+#[test]
+fn a_copied_page_s_chart_is_listed_as_a_user_of_its_source() {
+    let folder = Folder::new("copied-source-chart");
+    let path = folder.write("bank-export.csv", BANK);
+    let mut private = Private::new();
+    let source = private.add(&path);
+    let table = private.table(&source);
+    let block = private.new_chart();
+    private
+        .set_chart(
+            &block,
+            ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Source(source.clone())),
+                group: Some(table.columns[0].id.clone()),
+                value: ChartValue::Count,
+            },
+        )
+        .unwrap();
+    let page = private.page.clone();
+    let Some(Created::Page(copy)) = private
+        .edit(Mutation::DuplicatePage {
+            page,
+            template: false,
+        })
+        .unwrap()
+        .created
+    else {
+        panic!("a Page")
+    };
+    let copied = private
+        .workspace
+        .views(&copy, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.kind == BlockKind::Chart)
+        .unwrap()
+        .block;
+    let users = private.workspace.source_users(&source).unwrap();
+    assert!(
+        users
+            .iter()
+            .any(|user| user.page == copy && user.block == copied)
+    );
+}
+
+#[test]
+fn restoring_a_removed_chart_lists_it_as_a_user_of_its_source_again() {
+    let folder = Folder::new("restored-source-chart");
+    let path = folder.write("bank-export.csv", BANK);
+    let mut private = Private::new();
+    let source = private.add(&path);
+    let table = private.table(&source);
+    let block = private.new_chart();
+    let set = private
+        .set_chart(
+            &block,
+            ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Source(source.clone())),
+                group: Some(table.columns[0].id.clone()),
+                value: ChartValue::Count,
+            },
+        )
+        .unwrap()
+        .action;
+    let page = private.page.clone();
+    let view = private
+        .workspace
+        .views(&page, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.block == block)
+        .unwrap()
+        .id;
+    private
+        .edit(Mutation::RemoveView {
+            page: page.clone(),
+            view,
+        })
+        .unwrap();
+    assert!(private.workspace.source_users(&source).unwrap().is_empty());
+
+    private.workspace.restore(&owner(), &page, &set).unwrap();
     assert_eq!(private.workspace.source_users(&source).unwrap().len(), 1);
 }

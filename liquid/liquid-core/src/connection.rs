@@ -55,9 +55,24 @@ pub(crate) fn of_table(table: &BlockId, fields: &[Field]) -> Vec<Connection> {
     }]
 }
 
+pub(crate) fn connect<S: Store>(
+    workspace: &mut Workspace<S>,
+    connections: Vec<Connection>,
+) -> Result<(Vec<Document>, Vec<Changed>), Error> {
+    link(workspace, connections, true)
+}
+
 pub(crate) fn disconnect<S: Store>(
     workspace: &mut Workspace<S>,
     connections: Vec<Connection>,
+) -> Result<(Vec<Document>, Vec<Changed>), Error> {
+    link(workspace, connections, false)
+}
+
+fn link<S: Store>(
+    workspace: &mut Workspace<S>,
+    connections: Vec<Connection>,
+    on: bool,
 ) -> Result<(Vec<Document>, Vec<Changed>), Error> {
     let mut touched = Vec::new();
     let mut changed = Vec::new();
@@ -68,13 +83,13 @@ pub(crate) fn disconnect<S: Store>(
                 page,
                 block,
             } => {
-                if let Ok(area) = workspace.use_source(&source, &page, &block, false) {
+                if let Ok(area) = workspace.use_source(&source, &page, &block, on) {
                     touched.push(Document::Area(area.clone()));
                     changed.push(Changed::Pages(area));
                 }
             }
             Connection::Readers { reader, formulas } => {
-                touched.extend(chart::forget_readers(workspace, &reader, &formulas)?);
+                touched.extend(chart::readers(workspace, &reader, &formulas, on)?);
             }
         }
     }

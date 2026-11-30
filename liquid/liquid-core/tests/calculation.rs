@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Created, Error,
-    FieldId, FieldKind, FieldTotal, Filter, GroupUnit, LineId, LineSetup, LineStyle,
+    Applied, BlockId, BlockKind, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Created,
+    Error, FieldId, FieldKind, FieldTotal, Filter, GroupUnit, LineId, LineSetup, LineStyle,
     MAX_CHART_POINTS, MAX_DEPTH, MAX_FORMULA, MAX_LINES, MAX_NESTING, Match, Mutation, PageId,
     RowId, RowQuery, Sort, Total, Used, Value,
 };
@@ -1189,5 +1189,136 @@ fn a_formula_field_filters_sorts_and_groups_the_rows_by_its_values() {
             .map(|group| (group.value.clone(), group.count))
             .collect::<Vec<_>>(),
         [(Cell::Number(38.45), 1), (Cell::Number(90.0), 1)]
+    );
+}
+
+#[test]
+fn a_copied_page_s_formulas_are_listed_as_used_by_the_charts_they_read() {
+    let mut home = Home::new();
+    let (page, other) = (home.page.clone(), home.other.clone());
+    let chart = home.chart(&page);
+    let reader = home.calculation(&other);
+    let reading = home.first_line(&other, &reader);
+    home.set_line(
+        &other,
+        &reader,
+        &reading,
+        line(
+            "Count",
+            &format!("COUNT({{{page}.{chart}}})"),
+            LineStyle::Plain,
+        ),
+    );
+    let Created::Page(copy) = created(
+        &mut home.workspace,
+        Mutation::DuplicatePage {
+            page: other.clone(),
+            template: false,
+        },
+    ) else {
+        panic!("a Page")
+    };
+    let copied = home
+        .workspace
+        .views(&copy, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.kind == BlockKind::Calculation)
+        .unwrap()
+        .block;
+    let used_by = home
+        .workspace
+        .chart(&page, &chart)
+        .unwrap()
+        .unwrap()
+        .used_by;
+    assert!(used_by.contains(&Used::Block(copy, copied)));
+}
+
+#[test]
+fn a_duplicated_table_s_formulas_are_listed_as_used_by_the_charts_they_read() {
+    let mut home = Home::new();
+    let (page, table, amount) = (home.page.clone(), home.table.clone(), home.amount.clone());
+    let chart = home.chart(&page);
+    home.set_chart(
+        &page,
+        &chart,
+        ChartSetup {
+            source: Some(ChartSource::Table(table.clone())),
+            value: ChartValue::Sum(amount),
+            ..ChartSetup::default()
+        },
+    )
+    .unwrap();
+    let doubled = home.field("Doubled", FieldKind::Formula);
+    home.set_formula(&doubled, format!("{{{page}.{chart}}}"))
+        .unwrap();
+    let Created::Block { block: copy, .. } = created(
+        &mut home.workspace,
+        Mutation::DuplicateTable {
+            page: page.clone(),
+            after: None,
+            table,
+            name: "Expenses copy".into(),
+            tabs: Vec::new(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let used_by = home
+        .workspace
+        .chart(&page, &chart)
+        .unwrap()
+        .unwrap()
+        .used_by;
+    assert!(used_by.contains(&Used::Table(copy)));
+}
+
+#[test]
+fn restoring_a_deleted_calculation_lists_the_charts_its_formulas_read_again() {
+    let mut home = Home::new();
+    let (page, other) = (home.page.clone(), home.other.clone());
+    let chart = home.chart(&page);
+    let reader = home.calculation(&other);
+    let reading = home.first_line(&other, &reader);
+    let reads = home
+        .edit(Mutation::SetLine {
+            page: other.clone(),
+            block: reader.clone(),
+            line: reading.clone(),
+            setup: line(
+                "Count",
+                &format!("COUNT({{{page}.{chart}}})"),
+                LineStyle::Plain,
+            ),
+        })
+        .unwrap()
+        .action;
+    let view = home
+        .workspace
+        .views(&other, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.block == reader)
+        .unwrap()
+        .id;
+    home.edit(Mutation::RemoveView {
+        page: other.clone(),
+        view,
+    })
+    .unwrap();
+    let used_by = |home: &mut Home| {
+        home.workspace
+            .chart(&page, &chart)
+            .unwrap()
+            .unwrap()
+            .used_by
+    };
+    assert_eq!(used_by(&mut home), []);
+
+    home.workspace.restore(&owner(), &other, &reads).unwrap();
+    assert_eq!(
+        used_by(&mut home),
+        [Used::Block(other.clone(), reader.clone())]
     );
 }
