@@ -522,17 +522,19 @@ fn point_count(element: &Element) -> usize {
     }
 }
 
+fn anchor_fits(anchor: &Anchor) -> bool {
+    anchor.x.is_finite()
+        && anchor.y.is_finite()
+        && anchor.x.abs() <= MAX_ANCHOR
+        && anchor.y.abs() <= MAX_ANCHOR
+}
+
 fn binding_fits(binding: &Binding, text: bool, line: bool) -> bool {
     binding
         .start
         .iter()
         .chain(binding.end.iter())
-        .all(|anchor| {
-            anchor.x.is_finite()
-                && anchor.y.is_finite()
-                && anchor.x.abs() <= MAX_ANCHOR
-                && anchor.y.abs() <= MAX_ANCHOR
-        })
+        .all(anchor_fits)
         && (line || (binding.start.is_none() && binding.end.is_none()))
         && (text || binding.centred_in.is_none())
 }
@@ -836,11 +838,12 @@ impl Stored {
     }
 
     fn anchor(&self, target: &str, x: &str, y: &str) -> Option<Anchor> {
-        Some(Anchor {
+        let anchor = Anchor {
             target: ElementId::stored(self.text(target)?),
             x: self.number(x)?,
             y: self.number(y)?,
-        })
+        };
+        anchor_fits(&anchor).then_some(anchor)
     }
 
     fn corners(&self) -> Option<[f64; 6]> {
