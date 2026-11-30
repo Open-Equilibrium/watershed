@@ -89,6 +89,7 @@ class SessionState {
   final startRoot = ValueNotifier<String?>(null);
 
   String hostNameOf(String? address) => _agents.nameOf(address);
+  String? machineOf(String? address) => _agents.machineOf(address);
 
   HostOpener? openHost;
 

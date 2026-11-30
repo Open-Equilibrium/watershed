@@ -554,6 +554,13 @@ class _ProjectRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (address case final host?) ...[
+              MachineIcon(
+                state.machineOf(host) ?? 'server',
+                name: state.hostNameOf(host),
+              ),
+              const SizedBox(width: WsMetrics.space2),
+            ],
             menu,
           ],
         ),

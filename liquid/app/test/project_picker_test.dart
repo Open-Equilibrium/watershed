@@ -11,6 +11,7 @@ import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/settings_file.dart';
+import 'package:liquid/src/theme/machine_icon.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -277,6 +278,34 @@ void main() {
       }
       await openMenuOf(tester, '/work/two');
       expectOne(find.text('Remove project'));
+    },
+  );
+
+  testWidgets(
+    'the project row of another agent host names that host, and This Mac’s row for the same folder does not',
+    (tester) async {
+      host.threadList = [threadOf('local', title: 'Local session')];
+      host.threadRoots = {'local': acmeRoot};
+      final studio = FakeAgentHost()
+        ..hostName = 'Studio mini'
+        ..threadList = [threadOf('studio', title: 'Studio session')]
+        ..threadRoots = {'studio': acmeRoot};
+      final state = stateWith();
+      await state.addHost(studioAddress, studio);
+      await show(tester, state);
+
+      expectOne(
+        find.descendant(
+          of: find.byKey(Key('sidebar project $studioAddress $acmeRoot')),
+          matching: find.byTooltip('Studio mini'),
+        ),
+      );
+      expectNone(
+        find.descendant(
+          of: find.byKey(Key('sidebar project $acmeRoot')),
+          matching: find.byType(MachineIcon),
+        ),
+      );
     },
   );
 
