@@ -22,10 +22,10 @@ impl Folder {
         Self(dir)
     }
 
-    fn write(&self, name: &str, text: &str) -> PathBuf {
+    fn write(&self, name: &str, bytes: impl AsRef<[u8]>) -> PathBuf {
         let path = self.0.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, text).unwrap();
+        std::fs::write(&path, bytes).unwrap();
         path
     }
 }
@@ -511,4 +511,38 @@ fn a_formula_reads_a_csv_source_column_and_follows_its_file() {
         })
         .unwrap();
     assert_eq!(private.value(&report), Value::Error(Failure::Ref));
+}
+
+fn utf16(text: &str, bytes: fn(u16) -> [u8; 2]) -> Vec<u8> {
+    text.encode_utf16().flat_map(bytes).collect()
+}
+
+#[test]
+fn a_source_in_another_encoding_reads_as_its_text() {
+    let folder = Folder::new("encodings");
+    let text = "Name,Amount\nCafé,10\n";
+    let little = [&[0xFF, 0xFE][..], &utf16(text, u16::to_le_bytes)].concat();
+    let big = [&[0xFE, 0xFF][..], &utf16(text, u16::to_be_bytes)].concat();
+    let bom = [&[0xEF, 0xBB, 0xBF][..], text.as_bytes()].concat();
+    let windows = b"Name,Amount\nCaf\xE9,10\n".to_vec();
+    let mut private = Private::new();
+    for (name, bytes) in [
+        ("utf16-le.csv", little),
+        ("utf16-be.csv", big),
+        ("utf8-bom.csv", bom),
+        ("windows-1252.csv", windows),
+    ] {
+        let path = folder.write(name, bytes);
+        let source = private.add(&path);
+        let table = private.table(&source);
+        assert_eq!(table.columns[0].name, "Name", "{name}");
+        assert_eq!(table.rows, [["Café", "10"]], "{name}");
+    }
+
+    let notes = folder.write("notes.md", b"\xEF\xBB\xBF# Caf\xC3\xA9\n");
+    let source = private.add(&notes);
+    assert_eq!(private.file(&source, ""), Shown::Text("# Café\n".into()));
+    let latin = folder.write("latin.md", b"# Caf\xE9\n");
+    let source = private.add(&latin);
+    assert_eq!(private.file(&source, ""), Shown::Text("# Café\n".into()));
 }

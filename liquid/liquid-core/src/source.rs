@@ -5,6 +5,7 @@ use std::time::UNIX_EPOCH;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjType, ROOT, ReadDoc, ScalarValueRef, ValueRef};
+use encoding_rs::{Encoding, UTF_8, WINDOWS_1252};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -219,7 +220,7 @@ pub(crate) fn table(text: &str, tab: bool) -> SourceTable {
         ','
     };
     let comma = separator == ';';
-    let mut rows = parse_csv(text.strip_prefix('\u{feff}').unwrap_or(text), separator);
+    let mut rows = parse_csv(text, separator);
     let header = if rows.is_empty() {
         Vec::new()
     } else {
@@ -284,12 +285,30 @@ fn read_capped(path: &Path) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 
+fn decode(bytes: &[u8]) -> String {
+    match Encoding::for_bom(bytes) {
+        Some((encoding, bom)) if encoding != UTF_8 => encoding
+            .decode_without_bom_handling(&bytes[bom..])
+            .0
+            .into_owned(),
+        Some((_, bom)) => utf8_or_windows_1252(&bytes[bom..]),
+        None => utf8_or_windows_1252(bytes),
+    }
+}
+
+fn utf8_or_windows_1252(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_string(),
+        Err(_) => WINDOWS_1252
+            .decode_without_bom_handling(bytes)
+            .0
+            .into_owned(),
+    }
+}
+
 fn shown(path: &Path, size: u64) -> Result<Shown, Error> {
     let extension = extension(path);
-    let text = |path: &Path| -> Result<String, Error> {
-        let bytes = read_capped(path)?;
-        String::from_utf8(bytes).map_err(|_| Error::WrongKind)
-    };
+    let text = |path: &Path| read_capped(path).map(|bytes| decode(&bytes));
     Ok(match extension.as_str() {
         "csv" | "tsv" => Shown::Table(table(&text(path)?, extension == "tsv")),
         "txt" | "md" | "markdown" => Shown::Text(text(path)?),
