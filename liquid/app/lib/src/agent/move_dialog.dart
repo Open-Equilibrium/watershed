@@ -4,6 +4,7 @@ import 'dart:async';
 
 import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
+import '../text.dart';
 import '../format.dart';
 import '../rust/api/moves.dart';
 import '../session/backend.dart';

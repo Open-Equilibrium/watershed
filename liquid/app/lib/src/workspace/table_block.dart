@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';

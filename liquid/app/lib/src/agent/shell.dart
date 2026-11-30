@@ -9,6 +9,7 @@ import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
 import '../controls.dart';
+import '../text.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';

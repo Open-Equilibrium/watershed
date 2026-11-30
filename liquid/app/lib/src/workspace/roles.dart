@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/role.dart';
 import '../rust/api/workspace.dart';

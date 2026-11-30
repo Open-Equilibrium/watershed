@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
-import '../controls.dart';
+import '../text.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';

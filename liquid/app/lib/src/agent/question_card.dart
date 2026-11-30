@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';

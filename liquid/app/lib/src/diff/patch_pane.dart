@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../highlight.dart';
 import '../rust/api/events.dart';
 import '../theme/theme.dart';

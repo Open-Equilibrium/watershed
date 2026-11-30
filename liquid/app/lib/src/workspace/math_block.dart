@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
-import '../controls.dart';
+import '../text.dart';
 import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';

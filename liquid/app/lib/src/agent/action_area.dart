@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';

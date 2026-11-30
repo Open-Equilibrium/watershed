@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';

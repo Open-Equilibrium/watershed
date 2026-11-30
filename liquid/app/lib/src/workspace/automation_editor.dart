@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../menu.dart';
 import '../highlight.dart';
 import '../rust/api/workspace.dart';
