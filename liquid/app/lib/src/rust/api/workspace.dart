@@ -21,6 +21,7 @@ import 'source.dart';
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAnswer {
+  final List<BridgeComputed> formulas;
   final List<BridgeArea> areas;
   final List<BridgePage> pages;
   final List<BridgeView> views;
@@ -47,6 +48,7 @@ class BridgeAnswer {
   final List<BridgeRoleAllows> allows;
 
   const BridgeAnswer({
+    required this.formulas,
     required this.areas,
     required this.pages,
     required this.views,
@@ -75,6 +77,7 @@ class BridgeAnswer {
 
   @override
   int get hashCode =>
+      formulas.hashCode ^
       areas.hashCode ^
       pages.hashCode ^
       views.hashCode ^
@@ -105,6 +108,7 @@ class BridgeAnswer {
       identical(this, other) ||
       other is BridgeAnswer &&
           runtimeType == other.runtimeType &&
+          formulas == other.formulas &&
           areas == other.areas &&
           pages == other.pages &&
           views == other.views &&
@@ -553,6 +557,8 @@ enum BridgeMutationKind {
   duplicatePage,
   createPageFrom,
   insertTemplate,
+  deletePage,
+  movePage,
 }
 
 class BridgePage {
@@ -678,6 +684,7 @@ enum BridgeQueryKind {
   automations,
   roles,
   allows,
+  formulas,
 }
 
 class BridgeResource {

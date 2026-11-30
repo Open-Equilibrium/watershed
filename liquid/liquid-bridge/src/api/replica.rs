@@ -376,6 +376,7 @@ impl LiquidWorkspace {
         limit: usize,
     ) -> Result<BridgeAnswer, String> {
         let mut answer = BridgeAnswer {
+            formulas: Vec::new(),
             areas: Vec::new(),
             pages: Vec::new(),
             views: Vec::new(),
@@ -599,6 +600,11 @@ impl LiquidWorkspace {
                     .take(limit)
                     .map(BridgeRole::of)
                     .collect();
+            }
+            BridgeQueryKind::Formulas => {
+                let block = id(&query.block, BlockId::parse, "block")?;
+                let values = workspace.formula_last_values(&block).map_err(message)?;
+                answer.formulas = computed(&values);
             }
             BridgeQueryKind::Allows => {
                 let block = id(&query.block, BlockId::parse, "block")?;

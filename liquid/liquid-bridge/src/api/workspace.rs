@@ -101,6 +101,8 @@ pub enum BridgeMutationKind {
     DuplicatePage,
     CreatePageFrom,
     InsertTemplate,
+    DeletePage,
+    MovePage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -234,6 +236,7 @@ pub enum BridgeQueryKind {
     Automations,
     Roles,
     Allows,
+    Formulas,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -367,6 +370,7 @@ impl BridgeTile {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAnswer {
+    pub formulas: Vec<BridgeComputed>,
     pub areas: Vec<BridgeArea>,
     pub pages: Vec<BridgePage>,
     pub views: Vec<BridgeView>,
@@ -449,6 +453,7 @@ pub(crate) fn message(error: Error) -> String {
         Error::WrongKind => "the value is not of its kind or not valid".into(),
         Error::TooMany => "it holds the most it may".into(),
         Error::TooLong => "no more fit at this spot; move one of its neighbors first".into(),
+        Error::Nested => "a Page cannot move inside itself".into(),
         Error::TooLarge => format!(
             "a file can be at most 5 GiB; a Page holds at most {} MiB, so move some of its Blocks elsewhere",
             liquid_core::MAX_PAGE_BYTES >> 20
@@ -559,6 +564,17 @@ impl BridgeMutation {
             BridgeMutationKind::DuplicatePage => Mutation::DuplicatePage {
                 page: id(&self.page, PageId::parse, "page")?,
                 template: self.on,
+            },
+            BridgeMutationKind::DeletePage => Mutation::DeletePage {
+                page: id(&self.page, PageId::parse, "page")?,
+            },
+            BridgeMutationKind::MovePage => Mutation::MovePage {
+                page: id(&self.page, PageId::parse, "page")?,
+                parent: optional_id(&self.parent, PageId::parse, "parent")?,
+                place: match optional_id(&self.after, PageId::parse, "after")? {
+                    Some(after) => Place::After(after),
+                    None => Place::Last,
+                },
             },
             BridgeMutationKind::CreatePageFrom => Mutation::CreatePageFrom {
                 area: id(&self.area, AreaId::parse, "area")?,

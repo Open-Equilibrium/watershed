@@ -233,7 +233,7 @@ impl<S: Store> Workspace<S> {
             Purge::Table(_) => (None, Some(vec![document.clone()])),
             Purge::Page(page) => {
                 let mut scanned = vec![document.clone()];
-                scanned.extend(self.area_of(page).ok().map(Document::Area));
+                scanned.extend(self.any_page(page).map(|(area, _)| Document::Area(area)));
                 (Some(Mention::Page(page.as_str())), Some(scanned))
             }
         };

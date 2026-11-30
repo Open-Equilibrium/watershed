@@ -8475,6 +8475,8 @@ impl SseDecode for crate::api::drawing::BridgeAnchor {
 impl SseDecode for crate::api::workspace::BridgeAnswer {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_formulas =
+            <Vec<crate::api::database::BridgeComputed>>::sse_decode(deserializer);
         let mut var_areas = <Vec<crate::api::workspace::BridgeArea>>::sse_decode(deserializer);
         let mut var_pages = <Vec<crate::api::workspace::BridgePage>>::sse_decode(deserializer);
         let mut var_views = <Vec<crate::api::workspace::BridgeView>>::sse_decode(deserializer);
@@ -8504,6 +8506,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
         let mut var_roles = <Vec<crate::api::role::BridgeRole>>::sse_decode(deserializer);
         let mut var_allows = <Vec<crate::api::role::BridgeRoleAllows>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeAnswer {
+            formulas: var_formulas,
             areas: var_areas,
             pages: var_pages,
             views: var_views,
@@ -8644,11 +8647,13 @@ impl SseDecode for crate::api::automation::BridgeAttention {
         let mut var_table = <String>::sse_decode(deserializer);
         let mut var_field = <Option<String>>::sse_decode(deserializer);
         let mut var_option = <Option<String>>::sse_decode(deserializer);
+        let mut var_page = <Option<String>>::sse_decode(deserializer);
         return crate::api::automation::BridgeAttention {
             kind: var_kind,
             table: var_table,
             field: var_field,
             option: var_option,
+            page: var_page,
         };
     }
 }
@@ -8661,6 +8666,7 @@ impl SseDecode for crate::api::automation::BridgeAttentionKind {
             0 => crate::api::automation::BridgeAttentionKind::TableDeleted,
             1 => crate::api::automation::BridgeAttentionKind::FieldRemoved,
             2 => crate::api::automation::BridgeAttentionKind::OptionRemoved,
+            3 => crate::api::automation::BridgeAttentionKind::TemplateDeleted,
             _ => unreachable!("Invalid variant for BridgeAttentionKind: {}", inner),
         };
     }
@@ -10326,6 +10332,8 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
             78 => crate::api::workspace::BridgeMutationKind::DuplicatePage,
             79 => crate::api::workspace::BridgeMutationKind::CreatePageFrom,
             80 => crate::api::workspace::BridgeMutationKind::InsertTemplate,
+            81 => crate::api::workspace::BridgeMutationKind::DeletePage,
+            82 => crate::api::workspace::BridgeMutationKind::MovePage,
             _ => unreachable!("Invalid variant for BridgeMutationKind: {}", inner),
         };
     }
@@ -10668,6 +10676,7 @@ impl SseDecode for crate::api::workspace::BridgeQueryKind {
             17 => crate::api::workspace::BridgeQueryKind::Automations,
             18 => crate::api::workspace::BridgeQueryKind::Roles,
             19 => crate::api::workspace::BridgeQueryKind::Allows,
+            20 => crate::api::workspace::BridgeQueryKind::Formulas,
             _ => unreachable!("Invalid variant for BridgeQueryKind: {}", inner),
         };
     }
@@ -14354,6 +14363,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::drawing::BridgeAnchor>
 impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAnswer {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.formulas.into_into_dart().into_dart(),
             self.areas.into_into_dart().into_dart(),
             self.pages.into_into_dart().into_dart(),
             self.views.into_into_dart().into_dart(),
@@ -14544,6 +14554,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeAttention {
             self.table.into_into_dart().into_dart(),
             self.field.into_into_dart().into_dart(),
             self.option.into_into_dart().into_dart(),
+            self.page.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -14566,6 +14577,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeAttentionKi
             Self::TableDeleted => 0.into_dart(),
             Self::FieldRemoved => 1.into_dart(),
             Self::OptionRemoved => 2.into_dart(),
+            Self::TemplateDeleted => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -16771,6 +16783,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutationKind
             Self::DuplicatePage => 78.into_dart(),
             Self::CreatePageFrom => 79.into_dart(),
             Self::InsertTemplate => 80.into_dart(),
+            Self::DeletePage => 81.into_dart(),
+            Self::MovePage => 82.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -17239,6 +17253,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeQueryKind {
             Self::Automations => 17.into_dart(),
             Self::Roles => 18.into_dart(),
             Self::Allows => 19.into_dart(),
+            Self::Formulas => 20.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19030,6 +19045,7 @@ impl SseEncode for crate::api::drawing::BridgeAnchor {
 impl SseEncode for crate::api::workspace::BridgeAnswer {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::database::BridgeComputed>>::sse_encode(self.formulas, serializer);
         <Vec<crate::api::workspace::BridgeArea>>::sse_encode(self.areas, serializer);
         <Vec<crate::api::workspace::BridgePage>>::sse_encode(self.pages, serializer);
         <Vec<crate::api::workspace::BridgeView>>::sse_encode(self.views, serializer);
@@ -19140,6 +19156,7 @@ impl SseEncode for crate::api::automation::BridgeAttention {
         <String>::sse_encode(self.table, serializer);
         <Option<String>>::sse_encode(self.field, serializer);
         <Option<String>>::sse_encode(self.option, serializer);
+        <Option<String>>::sse_encode(self.page, serializer);
     }
 }
 
@@ -19151,6 +19168,7 @@ impl SseEncode for crate::api::automation::BridgeAttentionKind {
                 crate::api::automation::BridgeAttentionKind::TableDeleted => 0,
                 crate::api::automation::BridgeAttentionKind::FieldRemoved => 1,
                 crate::api::automation::BridgeAttentionKind::OptionRemoved => 2,
+                crate::api::automation::BridgeAttentionKind::TemplateDeleted => 3,
                 _ => {
                     unimplemented!("");
                 }
@@ -20445,6 +20463,8 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
                 crate::api::workspace::BridgeMutationKind::DuplicatePage => 78,
                 crate::api::workspace::BridgeMutationKind::CreatePageFrom => 79,
                 crate::api::workspace::BridgeMutationKind::InsertTemplate => 80,
+                crate::api::workspace::BridgeMutationKind::DeletePage => 81,
+                crate::api::workspace::BridgeMutationKind::MovePage => 82,
                 _ => {
                     unimplemented!("");
                 }
@@ -20730,6 +20750,7 @@ impl SseEncode for crate::api::workspace::BridgeQueryKind {
                 crate::api::workspace::BridgeQueryKind::Automations => 17,
                 crate::api::workspace::BridgeQueryKind::Roles => 18,
                 crate::api::workspace::BridgeQueryKind::Allows => 19,
+                crate::api::workspace::BridgeQueryKind::Formulas => 20,
                 _ => {
                     unimplemented!("");
                 }

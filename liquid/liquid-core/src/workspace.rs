@@ -10,7 +10,7 @@ use crate::order::Order;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    Operation, Origin, PageId, Permission, PersonId, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -52,6 +52,7 @@ pub(crate) struct Written {
     pub(crate) changed: Vec<Changed>,
     pub(crate) touched: Vec<Document>,
     pub(crate) new: Vec<(Document, AutoCommit)>,
+    pub(crate) index: Vec<IndexWrite>,
 }
 
 impl Written {
@@ -61,6 +62,7 @@ impl Written {
             changed: vec![changed],
             touched: vec![touched],
             new: Vec::new(),
+            index: Vec::new(),
         }
     }
 

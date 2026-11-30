@@ -66,7 +66,9 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgeWorkspaceAutomation> automations = const [],
       List<BridgeRole> roles = const [],
       List<BridgeRoleAllows> allows = const [],
+      List<BridgeComputed> formulas = const [],
     }) => BridgeAnswer(
+      formulas: formulas,
       areas: areas,
       pages: pages,
       views: views,
@@ -97,6 +99,9 @@ extension _FakeQueries on FakeWorkspace {
       BridgeQueryKind.areas => answer(
         areas: window(areas),
         count: areas.length,
+      ),
+      BridgeQueryKind.formulas => answer(
+        formulas: formulaLast[query.block] ?? const [],
       ),
       BridgeQueryKind.pages => answer(
         pages: window(pages[query.area]!),

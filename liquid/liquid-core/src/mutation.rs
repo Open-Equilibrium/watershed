@@ -313,6 +313,14 @@ pub enum Mutation {
         page: PageId,
         template: bool,
     },
+    DeletePage {
+        page: PageId,
+    },
+    MovePage {
+        page: PageId,
+        parent: Option<PageId>,
+        place: Place<PageId>,
+    },
     CreatePageFrom {
         area: AreaId,
         parent: Option<PageId>,
@@ -641,6 +649,7 @@ pub enum Error {
     TooMany,
     TooLong,
     TooLarge,
+    Nested,
     Formula {
         at: usize,
     },

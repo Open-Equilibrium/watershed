@@ -419,6 +419,26 @@ pub(crate) fn all_ids(doc: &AutoCommit) -> Vec<String> {
     })
 }
 
+pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<(), Error> {
+    let map = sources_map(doc)?;
+    let under: Vec<String> = entries(doc)
+        .into_iter()
+        .filter(|source| {
+            source
+                .parent
+                .as_ref()
+                .is_some_and(|parent| pages.contains(parent))
+        })
+        .map(|source| source.id.as_str().to_string())
+        .collect();
+    for source in under {
+        if let Some(entry) = model::live_in(doc, &map, &source) {
+            model::mark_deleted(doc, &entry)?;
+        }
+    }
+    Ok(())
+}
+
 impl<S: Store> Workspace<S> {
     pub fn sources(&mut self, area: &AreaId) -> Result<Vec<SourceEntry>, Error> {
         Ok(entries(self.doc(&Document::Area(area.clone()))?))

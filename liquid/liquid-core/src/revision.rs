@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::workspace_index::{page_entry, table_entry};
+use crate::workspace_index::{page_entry, removed, table_entry};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, IndexWrite, Mutation,
     Operation, Origin, PageId, Permission, Purge, RevertKind, SourceId,
@@ -357,6 +357,11 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreatePageFrom { template, .. } => {
                     format!("Created a Page from {}", page(template))
                 }
+                Mutation::DeletePage { page: on } => match self.any_page(on) {
+                    Some((_, name)) => format!("Deleted the Page {}", quoted(&name)),
+                    None => "Deleted a Page".into(),
+                },
+                Mutation::MovePage { page: on, .. } => format!("Moved the Page {}", page(on)),
                 Mutation::InsertTemplate {
                     page: on, template, ..
                 } => {
@@ -634,13 +639,20 @@ impl<S: Store> Workspace<S> {
             self.changes_of(document, &mut changed, &mut index)?;
         }
         let after = self.indexed(documents)?;
-        for (found, id) in before {
-            if !after.contains(&(found, id.clone())) {
-                index.push(IndexWrite {
-                    found,
-                    id,
-                    entry: None,
-                });
+        for (found, id) in &before {
+            if after.contains(&(*found, id.clone())) {
+                continue;
+            }
+            index.push(removed(*found, id));
+            if *found == crate::Found::Page {
+                for block in self.text_blocks(&PageId::stored(id))? {
+                    index.push(removed(crate::Found::Text, block.as_str()));
+                }
+            }
+        }
+        for (found, id) in &after {
+            if *found == crate::Found::Page && !before.contains(&(*found, id.clone())) {
+                index.extend(self.page_text(&PageId::stored(id))?);
             }
         }
         changed.dedup();

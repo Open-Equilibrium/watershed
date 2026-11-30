@@ -81,6 +81,9 @@ pub enum Attention {
     TableDeleted {
         name: String,
     },
+    TemplateDeleted {
+        name: String,
+    },
     FieldRemoved {
         table: String,
         field: String,
@@ -644,6 +647,33 @@ impl<S: Store> Workspace<S> {
             touched = true;
         }
         if touched {
+            written.changed.push(Changed::Automations);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn template_deleted(
+        &mut self,
+        deleted: &[(PageId, String)],
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let mut touched = false;
+        for automation in read(doc) {
+            let gone = automation.setup.steps.iter().find_map(|step| match step {
+                Step::CreatePage { template, .. } => deleted
+                    .iter()
+                    .find(|(page, _)| page == template)
+                    .map(|(_, name)| name.clone()),
+                _ => None,
+            });
+            let Some(name) = gone else { continue };
+            let entry = entry(doc, &automation.id)?;
+            turn_off(doc, &entry, &Attention::TemplateDeleted { name })?;
+            touched = true;
+        }
+        if touched {
+            written.touched.push(Document::Workspace);
             written.changed.push(Changed::Automations);
         }
         Ok(())

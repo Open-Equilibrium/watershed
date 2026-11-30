@@ -41,6 +41,12 @@ impl<S: Store> Workspace<S> {
             Mutation::DuplicatePage { page, template } => {
                 self.write_duplicate_page(page, *template)
             }
+            Mutation::DeletePage { page } => self.write_delete_page(page),
+            Mutation::MovePage {
+                page,
+                parent,
+                place,
+            } => self.write_move_page(page, parent.as_ref(), place.as_ref()),
             Mutation::CreatePageFrom {
                 area,
                 parent,

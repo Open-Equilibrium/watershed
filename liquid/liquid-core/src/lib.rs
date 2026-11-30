@@ -33,6 +33,7 @@ pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_markdown;
 mod workspace_page;
+mod workspace_page_tree;
 mod workspace_read;
 mod workspace_section;
 mod workspace_table;

@@ -16,6 +16,14 @@ pub(crate) fn page_entry(page: &PageId, title: &str) -> IndexWrite {
     }
 }
 
+pub(crate) fn removed(found: Found, id: &str) -> IndexWrite {
+    IndexWrite {
+        found,
+        id: id.to_string(),
+        entry: None,
+    }
+}
+
 pub(crate) fn table_entry(table: &BlockId, name: Option<&str>) -> IndexWrite {
     IndexWrite {
         found: Found::Table,
@@ -69,8 +77,8 @@ impl<S: Store> Workspace<S> {
         self.store.index(&tables, complete.then_some(INDEX_VERSION))
     }
 
-    pub(crate) fn page_text(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
-        let blocks: Vec<BlockId> = self
+    pub(crate) fn text_blocks(&mut self, page: &PageId) -> Result<Vec<BlockId>, Error> {
+        Ok(self
             .views(page, 0, usize::MAX)?
             .into_iter()
             .filter(|view| {
@@ -80,7 +88,11 @@ impl<S: Store> Workspace<S> {
                 )
             })
             .map(|view| view.block)
-            .collect();
+            .collect())
+    }
+
+    pub(crate) fn page_text(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
+        let blocks = self.text_blocks(page)?;
         blocks
             .iter()
             .map(|block| self.text_entry(page, block))
@@ -120,7 +132,7 @@ impl<S: Store> Workspace<S> {
         written: &Written,
         leaving: Option<(PageId, BlockId)>,
     ) -> Result<Vec<IndexWrite>, Error> {
-        let mut writes = Vec::new();
+        let mut writes = written.index.clone();
         let mut blocks: Vec<(PageId, BlockId)> = leaving.into_iter().collect();
         let mut tables: Vec<BlockId> = Vec::new();
         match (mutation, &written.created) {

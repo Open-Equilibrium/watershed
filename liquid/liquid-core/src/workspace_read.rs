@@ -98,6 +98,52 @@ impl<S: Store> Workspace<S> {
         Ok(read.map(|database| database::Database { name, ..database }))
     }
 
+    pub fn formula_last_values(
+        &mut self,
+        table: &BlockId,
+    ) -> Result<Vec<(FieldId, crate::Value)>, Error> {
+        let Some(database) = self.database(table)? else {
+            return Ok(Vec::new());
+        };
+        let formulas: Vec<FieldId> = database
+            .fields
+            .iter()
+            .filter(|field| field.kind == FieldKind::Formula)
+            .map(|field| field.id.clone())
+            .collect();
+        if formulas.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query = database::RowQuery {
+            sorts: Vec::new(),
+            filters: Vec::new(),
+            unit: database::GroupUnit::default(),
+            within: None,
+            start: 0,
+            limit: usize::MAX,
+            search: None,
+            totals: Vec::new(),
+        };
+        let rows = self.rows(table, &query)?.rows;
+        Ok(formulas
+            .into_iter()
+            .filter_map(|field| {
+                let shown = rows.iter().rev().find_map(|row| {
+                    row.computed
+                        .iter()
+                        .find(|(id, _)| *id == field)
+                        .map(|(_, value)| value)
+                        .filter(|value| match value {
+                            crate::Value::Number(_) | crate::Value::Bool(_) => true,
+                            crate::Value::Text(text) => !text.is_empty(),
+                            crate::Value::Blank | crate::Value::Error(_) => false,
+                        })
+                })?;
+                Some((field, shown.clone()))
+            })
+            .collect())
+    }
+
     pub fn rows(
         &mut self,
         table: &BlockId,

@@ -7547,33 +7547,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAnswer dco_decode_bridge_answer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 24)
-      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
+    if (arr.length != 25)
+      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
     return BridgeAnswer(
-      areas: dco_decode_list_bridge_area(arr[0]),
-      pages: dco_decode_list_bridge_page(arr[1]),
-      views: dco_decode_list_bridge_view(arr[2]),
-      count: dco_decode_i_64(arr[3]),
-      arranged: dco_decode_bool(arr[4]),
-      text: dco_decode_opt_String(arr[5]),
-      section: dco_decode_list_bridge_paragraph(arr[6]),
-      language: dco_decode_opt_String(arr[7]),
-      media: dco_decode_opt_box_autoadd_bridge_media(arr[8]),
-      drawing: dco_decode_opt_box_autoadd_bridge_drawing(arr[9]),
-      database: dco_decode_opt_box_autoadd_bridge_database(arr[10]),
-      rows: dco_decode_list_bridge_row(arr[11]),
-      groups: dco_decode_list_bridge_group(arr[12]),
-      hits: dco_decode_list_bridge_hit(arr[13]),
-      tables: dco_decode_list_bridge_table(arr[14]),
-      shown: dco_decode_list_bridge_shown(arr[15]),
-      icon: dco_decode_opt_String(arr[16]),
-      lines: dco_decode_list_bridge_line(arr[17]),
-      totals: dco_decode_list_bridge_computed(arr[18]),
-      chart: dco_decode_opt_box_autoadd_bridge_chart(arr[19]),
-      follows: dco_decode_list_bridge_resource(arr[20]),
-      automations: dco_decode_list_bridge_workspace_automation(arr[21]),
-      roles: dco_decode_list_bridge_role(arr[22]),
-      allows: dco_decode_list_bridge_role_allows(arr[23]),
+      formulas: dco_decode_list_bridge_computed(arr[0]),
+      areas: dco_decode_list_bridge_area(arr[1]),
+      pages: dco_decode_list_bridge_page(arr[2]),
+      views: dco_decode_list_bridge_view(arr[3]),
+      count: dco_decode_i_64(arr[4]),
+      arranged: dco_decode_bool(arr[5]),
+      text: dco_decode_opt_String(arr[6]),
+      section: dco_decode_list_bridge_paragraph(arr[7]),
+      language: dco_decode_opt_String(arr[8]),
+      media: dco_decode_opt_box_autoadd_bridge_media(arr[9]),
+      drawing: dco_decode_opt_box_autoadd_bridge_drawing(arr[10]),
+      database: dco_decode_opt_box_autoadd_bridge_database(arr[11]),
+      rows: dco_decode_list_bridge_row(arr[12]),
+      groups: dco_decode_list_bridge_group(arr[13]),
+      hits: dco_decode_list_bridge_hit(arr[14]),
+      tables: dco_decode_list_bridge_table(arr[15]),
+      shown: dco_decode_list_bridge_shown(arr[16]),
+      icon: dco_decode_opt_String(arr[17]),
+      lines: dco_decode_list_bridge_line(arr[18]),
+      totals: dco_decode_list_bridge_computed(arr[19]),
+      chart: dco_decode_opt_box_autoadd_bridge_chart(arr[20]),
+      follows: dco_decode_list_bridge_resource(arr[21]),
+      automations: dco_decode_list_bridge_workspace_automation(arr[22]),
+      roles: dco_decode_list_bridge_role(arr[23]),
+      allows: dco_decode_list_bridge_role_allows(arr[24]),
     );
   }
 
@@ -7662,13 +7663,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAttention dco_decode_bridge_attention(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeAttention(
       kind: dco_decode_bridge_attention_kind(arr[0]),
       table: dco_decode_String(arr[1]),
       field: dco_decode_opt_String(arr[2]),
       option: dco_decode_opt_String(arr[3]),
+      page: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -11418,6 +11420,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   BridgeAnswer sse_decode_bridge_answer(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_formulas = sse_decode_list_bridge_computed(deserializer);
     var var_areas = sse_decode_list_bridge_area(deserializer);
     var var_pages = sse_decode_list_bridge_page(deserializer);
     var var_views = sse_decode_list_bridge_view(deserializer);
@@ -11445,6 +11448,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_roles = sse_decode_list_bridge_role(deserializer);
     var var_allows = sse_decode_list_bridge_role_allows(deserializer);
     return BridgeAnswer(
+      formulas: var_formulas,
       areas: var_areas,
       pages: var_pages,
       views: var_views,
@@ -11569,11 +11573,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_table = sse_decode_String(deserializer);
     var var_field = sse_decode_opt_String(deserializer);
     var var_option = sse_decode_opt_String(deserializer);
+    var var_page = sse_decode_opt_String(deserializer);
     return BridgeAttention(
       kind: var_kind,
       table: var_table,
       field: var_field,
       option: var_option,
+      page: var_page,
     );
   }
 
@@ -16515,6 +16521,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_bridge_answer(BridgeAnswer self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_bridge_computed(self.formulas, serializer);
     sse_encode_list_bridge_area(self.areas, serializer);
     sse_encode_list_bridge_page(self.pages, serializer);
     sse_encode_list_bridge_view(self.views, serializer);
@@ -16616,6 +16623,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.table, serializer);
     sse_encode_opt_String(self.field, serializer);
     sse_encode_opt_String(self.option, serializer);
+    sse_encode_opt_String(self.page, serializer);
   }
 
   @protected

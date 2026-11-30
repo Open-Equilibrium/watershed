@@ -61,6 +61,7 @@ pub enum BridgeAttentionKind {
     TableDeleted,
     FieldRemoved,
     OptionRemoved,
+    TemplateDeleted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +70,7 @@ pub struct BridgeAttention {
     pub table: String,
     pub field: Option<String>,
     pub option: Option<String>,
+    pub page: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -274,12 +276,21 @@ impl BridgeWorkspaceAutomation {
                     table: name,
                     field: None,
                     option: None,
+                    page: None,
+                },
+                Attention::TemplateDeleted { name } => BridgeAttention {
+                    kind: BridgeAttentionKind::TemplateDeleted,
+                    table: String::new(),
+                    field: None,
+                    option: None,
+                    page: Some(name),
                 },
                 Attention::FieldRemoved { table, field } => BridgeAttention {
                     kind: BridgeAttentionKind::FieldRemoved,
                     table,
                     field: Some(field),
                     option: None,
+                    page: None,
                 },
                 Attention::OptionRemoved {
                     table,
@@ -290,6 +301,7 @@ impl BridgeWorkspaceAutomation {
                     table,
                     field: Some(field),
                     option: Some(option),
+                    page: None,
                 },
             }),
             last: automation.last.map(|last: LastRun| BridgeLastRun {

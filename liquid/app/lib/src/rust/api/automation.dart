@@ -17,17 +17,23 @@ class BridgeAttention {
   final String table;
   final String? field;
   final String? option;
+  final String? page;
 
   const BridgeAttention({
     required this.kind,
     required this.table,
     this.field,
     this.option,
+    this.page,
   });
 
   @override
   int get hashCode =>
-      kind.hashCode ^ table.hashCode ^ field.hashCode ^ option.hashCode;
+      kind.hashCode ^
+      table.hashCode ^
+      field.hashCode ^
+      option.hashCode ^
+      page.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -37,10 +43,16 @@ class BridgeAttention {
           kind == other.kind &&
           table == other.table &&
           field == other.field &&
-          option == other.option;
+          option == other.option &&
+          page == other.page;
 }
 
-enum BridgeAttentionKind { tableDeleted, fieldRemoved, optionRemoved }
+enum BridgeAttentionKind {
+  tableDeleted,
+  fieldRemoved,
+  optionRemoved,
+  templateDeleted,
+}
 
 class BridgeAutomationSetup {
   final String name;

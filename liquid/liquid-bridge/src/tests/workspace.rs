@@ -1089,3 +1089,49 @@ fn a_page_s_icon_crosses_the_bridge() {
         .pages;
     assert_eq!(pages[0].icon, "🧳");
 }
+
+#[test]
+fn a_page_moves_inside_another_and_is_deleted_with_its_subpages_through_the_bridge() {
+    let (_folder, workspace) = open("page-tree");
+    let (area, lisbon, _, _) = lisbon(&workspace);
+    let budget = workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Budget".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let pages = |workspace: &LiquidWorkspace| {
+        workspace
+            .query(BridgeQuery {
+                area: Some(area.clone()),
+                ..query(BridgeQueryKind::Pages)
+            })
+            .unwrap()
+            .pages
+    };
+    workspace
+        .apply(BridgeMutation {
+            page: Some(budget.clone()),
+            parent: Some(lisbon.clone()),
+            ..mutation(BridgeMutationKind::MovePage)
+        })
+        .unwrap();
+    assert_eq!(pages(&workspace)[1].parent, Some(lisbon.clone()));
+    let inside = workspace.apply(BridgeMutation {
+        page: Some(lisbon.clone()),
+        parent: Some(budget.clone()),
+        ..mutation(BridgeMutationKind::MovePage)
+    });
+    assert_eq!(inside.unwrap_err(), "a Page cannot move inside itself");
+
+    workspace
+        .apply(BridgeMutation {
+            page: Some(lisbon),
+            ..mutation(BridgeMutationKind::DeletePage)
+        })
+        .unwrap();
+    assert!(pages(&workspace).is_empty());
+}

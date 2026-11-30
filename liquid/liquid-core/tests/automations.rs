@@ -7,7 +7,7 @@ use liquid_core::{
     Actor, Applied, Attention, AutomationId, AutomationSetup, BlockId, Capability, Cell, CellInput,
     Changed, Created, Error, FieldId, FieldKind, Filter, MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
     Match, Mutation, Operation, OptionId, Origin, PageId, PersonId, Place, Request, RowId, Step,
-    Template, Trigger,
+    Template, Trigger, Value,
 };
 
 fn setup(name: &str, trigger: Trigger, steps: Vec<Step>) -> AutomationSetup {
@@ -1070,4 +1070,91 @@ fn a_notification_names_the_rows_a_link_field_holds() {
     )
     .unwrap();
     assert_eq!(applied.ran[0].notices, ["Hosts: Ana, Ben"]);
+}
+
+#[test]
+fn deleting_a_template_page_turns_off_the_automations_that_create_pages_from_it() {
+    let mut budget = Budget::new();
+    let expenses = budget.expenses.clone();
+    let area = budget.workspace.areas().unwrap().remove(0).id;
+    let template = page(&mut budget.workspace, &area, "Monthly template");
+    let make = budget
+        .create(setup(
+            "New month page",
+            Trigger::RowAdded(expenses.clone()),
+            vec![Step::CreatePage {
+                template: template.clone(),
+                area: area.clone(),
+                parent: None,
+                title: None,
+            }],
+        ))
+        .unwrap();
+
+    let deleted = budget
+        .edit(Mutation::DeletePage {
+            page: template.clone(),
+        })
+        .unwrap();
+    assert!(deleted.changed.contains(&Changed::Automations));
+    let left = budget.workspace.automations().unwrap();
+    assert_eq!(left[0].id, make);
+    assert!(!left[0].on);
+    assert_eq!(
+        left[0].attention,
+        Some(Attention::TemplateDeleted {
+            name: "Monthly template".into()
+        })
+    );
+}
+
+#[test]
+fn a_formula_field_reports_the_last_value_it_produced_that_is_not_blank() {
+    let mut budget = Budget::new();
+    let expenses = budget.expenses.clone();
+    let amount = budget.amount.clone();
+    let double = field(
+        &mut budget.workspace,
+        &expenses,
+        "Double",
+        FieldKind::Formula,
+    );
+    let label = field(
+        &mut budget.workspace,
+        &expenses,
+        "Label",
+        FieldKind::Formula,
+    );
+    let large = field(
+        &mut budget.workspace,
+        &expenses,
+        "Large",
+        FieldKind::Formula,
+    );
+    for (field, formula) in [
+        (&double, format!("{{{amount}}} * 2")),
+        (&label, format!("IF({{{amount}}} > 100, \"big\", \"\")")),
+        (&large, format!("{{{amount}}} > 100")),
+    ] {
+        budget
+            .edit(Mutation::SetFieldFormula {
+                block: expenses.clone(),
+                field: field.clone(),
+                formula,
+            })
+            .unwrap();
+    }
+    for value in [50.0, 300.0, 20.0] {
+        let row = budget.expense();
+        budget.set(&row, &amount, Cell::Number(value));
+    }
+    let last = budget.workspace.formula_last_values(&expenses).unwrap();
+    assert_eq!(
+        last,
+        [
+            (double, Value::Number(40.0)),
+            (label, Value::Text("big".into())),
+            (large, Value::Bool(false)),
+        ]
+    );
 }

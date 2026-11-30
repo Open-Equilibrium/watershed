@@ -441,6 +441,7 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   final sourceList = <String, List<BridgeSource>>{};
+  final formulaLast = <String, List<BridgeComputed>>{};
   final sourcePaths = <String, String>{};
   final sourceFiles = <(String, String), BridgeSourceFile>{};
   final sourceFolders = <(String, String), List<BridgeFileEntry>>{};
