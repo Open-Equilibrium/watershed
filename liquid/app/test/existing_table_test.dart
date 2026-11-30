@@ -92,6 +92,22 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Home in the Table picker search moves the highlight back to New Table',
+    (tester) async {
+      await kit.show(tester, [const TextPart('')]);
+      await addTable(tester, 'Expenses');
+      await slash(tester, 'table');
+      await key(tester, LogicalKeyboardKey.end);
+      await key(tester, LogicalKeyboardKey.home);
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(
+        kit.applied(BridgeMutationKind.addDatabaseBlock).single.layout,
+        BridgeLayout.table,
+      );
+    },
+  );
+
   testWidgets('the Table picker says No Tables yet when there are none', (
     tester,
   ) async {
