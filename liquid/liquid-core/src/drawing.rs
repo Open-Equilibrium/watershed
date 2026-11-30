@@ -346,10 +346,7 @@ pub(crate) fn read(
             elements: Vec::new(),
         }));
     };
-    let shown: Vec<Stored> = Stored::all(doc, &elements)
-        .into_iter()
-        .filter(|stored| pages.contains(&stored.doc_page()))
-        .collect();
+    let shown = Stored::all(doc, &elements, &pages);
     let mut per_page: Vec<(u32, usize)> = Vec::new();
     for stored in &shown {
         match per_page
@@ -433,7 +430,7 @@ pub(crate) fn edit(
         }
     }
     let (_, elements) = elements_for_writing(doc, block)?;
-    let mut live = Stored::all(doc, &elements);
+    let mut live = Stored::all(doc, &elements, &(0..u32::MAX));
     let mut order: Vec<(String, Option<String>)> = live
         .iter()
         .map(|stored| (stored.id.clone(), stored.sort.clone()))
@@ -710,6 +707,17 @@ fn write(
     Ok(())
 }
 
+fn page_of(doc: &AutoCommit, obj: &ObjId) -> u32 {
+    match doc.get(obj, DOC_PAGE) {
+        Ok(Some((automerge::Value::Scalar(page), _))) => match page.as_ref() {
+            ScalarValue::Uint(page) => *page as u32,
+            ScalarValue::F64(page) => *page as u32,
+            _ => 0,
+        },
+        _ => 0,
+    }
+}
+
 struct Stored {
     id: String,
     obj: ObjId,
@@ -721,9 +729,10 @@ struct Stored {
 }
 
 impl Stored {
-    fn all(doc: &AutoCommit, elements: &ObjId) -> Vec<Stored> {
+    fn all(doc: &AutoCommit, elements: &ObjId, pages: &Range<u32>) -> Vec<Stored> {
         doc.map_range(elements, ..)
             .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
+            .filter(|item| pages.contains(&page_of(doc, &item.id())))
             .filter_map(|item| Self::read(doc, item.key.to_string(), item.id()))
             .collect()
     }
