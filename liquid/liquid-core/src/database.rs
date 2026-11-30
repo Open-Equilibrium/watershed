@@ -1127,7 +1127,13 @@ fn matching<'a>(
     sorted: bool,
 ) -> Vec<&'a Indexed> {
     let cell = |row, field| cell(live, row, field);
-    let applies = |field: &FieldId| live.contains(&field);
+    let applies = |field: &FieldId| {
+        live.contains(&field)
+            && database
+                .fields
+                .iter()
+                .any(|known| known.id == *field && known.kind != FieldKind::Formula)
+    };
     let filters: Vec<&Filter> = query
         .filters
         .iter()
@@ -1198,7 +1204,7 @@ fn matching<'a>(
 
 pub(crate) fn check_sort(doc: &AutoCommit, block: &BlockId, sort: &Sort) -> Result<(), Error> {
     match field(doc, block, &sort.field)? {
-        (_, FieldKind::File | FieldKind::Formula | FieldKind::Button) => Err(Error::WrongKind),
+        (_, FieldKind::File | FieldKind::Button) => Err(Error::WrongKind),
         _ => Ok(()),
     }
 }
@@ -1211,7 +1217,7 @@ pub(crate) fn check_filter(
     let (entry, kind) = field(doc, block, &filter.field)?;
     let long = |text: &str| text.chars().count() > MAX_FILTER_TEXT;
     match (kind, &filter.matches) {
-        (FieldKind::Formula | FieldKind::Button, _) => Err(Error::WrongKind),
+        (FieldKind::Button, _) => Err(Error::WrongKind),
         (_, Match::Empty | Match::NotEmpty) => Ok(()),
         (_, Match::IsNot(value)) => check_filter(
             doc,
@@ -1221,6 +1227,16 @@ pub(crate) fn check_filter(
                 matches: Match::Is(value.clone()),
             },
         ),
+        (
+            FieldKind::Formula,
+            Match::Is(Cell::Number(number))
+            | Match::Above(Cell::Number(number))
+            | Match::Below(Cell::Number(number)),
+        ) if number.is_finite() => Ok(()),
+        (FieldKind::Formula, Match::Contains(text) | Match::Is(Cell::Text(text))) if long(text) => {
+            Err(Error::TooLong)
+        }
+        (FieldKind::Formula, Match::Contains(_) | Match::Is(Cell::Text(_))) => Ok(()),
         (
             FieldKind::Number,
             Match::Above(Cell::Number(number)) | Match::Below(Cell::Number(number)),
@@ -1310,6 +1326,142 @@ fn cells(
         read.insert(field.clone(), cell);
     }
     read
+}
+
+pub(crate) fn is_formula(database: &Database, field: &FieldId) -> bool {
+    database
+        .fields
+        .iter()
+        .any(|known| known.id == *field && known.kind == FieldKind::Formula)
+}
+
+pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {
+    query
+        .sorts
+        .iter()
+        .map(|sort| &sort.field)
+        .chain(query.filters.iter().map(|filter| &filter.field))
+        .chain(query.within.iter().map(|filter| &filter.field))
+        .any(|field| is_formula(database, field))
+}
+
+fn value_cell(value: &crate::Value) -> Option<Cell> {
+    match value {
+        crate::Value::Number(number) => Some(Cell::Number(*number)),
+        crate::Value::Text(text) if !text.is_empty() => Some(Cell::Text(text.clone())),
+        crate::Value::Bool(checked) => Some(Cell::Checkbox(*checked)),
+        crate::Value::Blank | crate::Value::Text(_) | crate::Value::Error(_) => None,
+    }
+}
+
+fn cell_of(row: &Row, field: &FieldId, formula: bool) -> Option<Cell> {
+    if formula {
+        row.computed
+            .iter()
+            .find(|(id, _)| id == field)
+            .and_then(|(_, value)| value_cell(value))
+    } else {
+        row.cell(field).cloned()
+    }
+}
+
+pub(crate) fn formula_matches(database: &Database, row: &Row, query: &RowQuery) -> bool {
+    query
+        .filters
+        .iter()
+        .chain(&query.within)
+        .filter(|filter| is_formula(database, &filter.field))
+        .all(|filter| matches(cell_of(row, &filter.field, true).as_ref(), &filter.matches))
+}
+
+pub(crate) fn sort_rows(database: &Database, rows: &mut [Row], sorts: &[Sort]) {
+    let positions: HashMap<&str, usize> = database
+        .fields
+        .iter()
+        .flat_map(|field| &field.options)
+        .enumerate()
+        .map(|(position, option)| (option.id.as_str(), position))
+        .collect();
+    rows.sort_by(|a, b| {
+        for sort in sorts {
+            let formula = is_formula(database, &sort.field);
+            let order = match (
+                cell_of(a, &sort.field, formula),
+                cell_of(b, &sort.field, formula),
+            ) {
+                (None, None) => Ordering::Equal,
+                (None, Some(_)) => return Ordering::Greater,
+                (Some(_), None) => return Ordering::Less,
+                (Some(a), Some(b)) => {
+                    let order = compare(&a, &b, &positions);
+                    if sort.descending { order.reverse() } else { order }
+                }
+            };
+            if order != Ordering::Equal {
+                return order;
+            }
+        }
+        Ordering::Equal
+    });
+}
+
+fn group_key(row: &Row, field: &FieldId, kind: FieldKind, unit: GroupUnit) -> Option<Cell> {
+    match (kind, row.cell(field)) {
+        (FieldKind::Formula, _) => cell_of(row, field, true),
+        (FieldKind::Text, Some(Cell::Text(text))) if !text.is_empty() => {
+            Some(Cell::Text(text.clone()))
+        }
+        (FieldKind::Number, Some(Cell::Number(number))) => Some(Cell::Number(*number + 0.0)),
+        (FieldKind::Date, Some(Cell::Date(date))) => Some(Cell::Date(unit.start(date))),
+        (FieldKind::Text | FieldKind::Number | FieldKind::Date, _) => None,
+        (_, cell) => cell.cloned(),
+    }
+}
+
+pub(crate) fn group_values(
+    database: &Database,
+    field: &FieldId,
+    rows: &[Row],
+    unit: GroupUnit,
+) -> Result<Vec<Cell>, Error> {
+    let grouped = database
+        .fields
+        .iter()
+        .find(|known| known.id == *field)
+        .ok_or(Error::NotFound)?;
+    Ok(match grouped.kind {
+        FieldKind::Select => std::iter::once(Cell::Empty)
+            .chain(grouped.options.iter().map(|option| Cell::Select(option.id.clone())))
+            .collect(),
+        FieldKind::Checkbox => vec![Cell::Checkbox(false), Cell::Checkbox(true)],
+        kind @ (FieldKind::Formula | FieldKind::Text | FieldKind::Number | FieldKind::Date) => {
+            let mut found: Vec<Cell> = rows
+                .iter()
+                .filter_map(|row| group_key(row, field, kind, unit))
+                .collect();
+            found.sort_by(|a, b| compare(a, b, &HashMap::new()));
+            let mut seen = std::collections::HashSet::new();
+            found.retain(|value| seen.insert(format!("{value:?}")));
+            std::iter::once(Cell::Empty).chain(found).collect()
+        }
+        _ => return Err(Error::WrongKind),
+    })
+}
+
+pub(crate) fn member(
+    row: &Row,
+    field: &FieldId,
+    kind: FieldKind,
+    unit: GroupUnit,
+    group: &Cell,
+) -> bool {
+    match kind {
+        FieldKind::Select | FieldKind::Checkbox => in_group(row.cell(field), group),
+        _ => match group {
+            Cell::Empty => group_key(row, field, kind, unit).is_none(),
+            group => group_key(row, field, kind, unit).as_ref() == Some(group),
+        },
+    }
 }
 
 pub(crate) fn in_group(cell: Option<&Cell>, group: &Cell) -> bool {

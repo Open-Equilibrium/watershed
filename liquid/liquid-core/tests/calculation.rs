@@ -7,7 +7,7 @@ use liquid_core::{
     Applied, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Created, Error,
     FieldId, FieldKind, FieldTotal, Filter, GroupUnit, LineId, LineSetup, LineStyle,
     MAX_CHART_POINTS, MAX_DEPTH, MAX_FORMULA, MAX_LINES, MAX_NESTING, Match, Mutation, PageId,
-    RowId, RowQuery, Sort, Total, Used,
+    RowId, RowQuery, Sort, Total, Used, Value,
 };
 
 struct Home {
@@ -477,9 +477,9 @@ fn a_formula_field_computes_each_row_from_the_row_s_fields() {
             descending: false,
         }],
     });
+    assert!(by_share.is_ok(), "a formula field can be sorted by");
     let row = home.row();
     for (refused, error) in [
-        (by_share, Error::WrongKind),
         (
             home.edit(Mutation::SetCell {
                 block: table.clone(),
@@ -1137,4 +1137,57 @@ fn a_chart_stops_listing_a_reader_whose_formula_no_longer_reads_it() {
         line("Count", "1", LineStyle::Plain),
     );
     assert_eq!(used_by(&mut home), []);
+}
+
+#[test]
+fn a_formula_field_filters_sorts_and_groups_the_rows_by_its_values() {
+    let mut home = Home::new();
+    let (table, amount) = (home.table.clone(), home.amount.clone());
+    let tip = home.field("Tip", FieldKind::Formula);
+    home.set_formula(&tip, format!("{{{amount}}} / 10"))
+        .unwrap();
+    let tips = |rows: &[liquid_core::Row]| -> Vec<Value> {
+        rows.iter().map(|row| row.computed[0].1.clone()).collect()
+    };
+    let by_tip = |filter: Option<Filter>, sort: Option<Sort>| RowQuery {
+        filters: filter.into_iter().collect(),
+        sorts: sort.into_iter().collect(),
+        ..query(Vec::new())
+    };
+
+    let above = Filter {
+        field: tip.clone(),
+        matches: Match::Above(Cell::Number(50.0)),
+    };
+    let rows = home
+        .workspace
+        .rows(&table, &by_tip(Some(above), None))
+        .unwrap();
+    assert_eq!(rows.count, 1);
+    assert_eq!(tips(&rows.rows), [Value::Number(90.0)]);
+
+    let descending = Sort {
+        field: tip.clone(),
+        descending: true,
+    };
+    let rows = home
+        .workspace
+        .rows(&table, &by_tip(None, Some(descending)))
+        .unwrap();
+    assert_eq!(
+        tips(&rows.rows),
+        [Value::Number(90.0), Value::Number(38.45)]
+    );
+
+    let groups = home
+        .workspace
+        .groups(&table, &by_tip(None, None), &tip)
+        .unwrap();
+    assert_eq!(
+        groups
+            .iter()
+            .map(|group| (group.value.clone(), group.count))
+            .collect::<Vec<_>>(),
+        [(Cell::Number(38.45), 1), (Cell::Number(90.0), 1)]
+    );
 }

@@ -276,7 +276,6 @@ class SortMenu extends StatelessWidget {
     final sortable = [
       for (final field in fields)
         if (field.kind != BridgeFieldKind.file &&
-            field.kind != BridgeFieldKind.formula &&
             field.kind != BridgeFieldKind.button)
           field,
     ];
@@ -552,6 +551,7 @@ class _FilterEditorState extends State<FilterEditor> {
           switch (_field.kind) {
             BridgeFieldKind.text ||
             BridgeFieldKind.number ||
+            BridgeFieldKind.formula ||
             BridgeFieldKind.date => true,
             _ => false,
           });
@@ -649,14 +649,16 @@ class _FilterEditorState extends State<FilterEditor> {
       return _cell(BridgeCellKind.text, text: typed);
     }
     switch (_field.kind) {
-      case BridgeFieldKind.number:
+      case BridgeFieldKind.number || BridgeFieldKind.formula:
         try {
           final number = widget.numbers.parse(typed).toDouble();
           return number.isFinite
               ? _cell(BridgeCellKind.number, number: number)
               : null;
         } on FormatException {
-          return null;
+          return _field.kind == BridgeFieldKind.formula
+              ? _cell(BridgeCellKind.text, text: typed)
+              : null;
         }
       case BridgeFieldKind.date:
         final day = parseDay(typed, widget.locale);

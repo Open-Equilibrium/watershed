@@ -15,6 +15,7 @@ const groupable = {
   BridgeFieldKind.text,
   BridgeFieldKind.number,
   BridgeFieldKind.date,
+  BridgeFieldKind.formula,
 };
 
 List<BridgeField> cardFieldsOf(

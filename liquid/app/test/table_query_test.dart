@@ -340,7 +340,7 @@ void main() {
           BridgeField(
             id: 'total',
             name: 'Total',
-            kind: BridgeFieldKind.formula,
+            kind: BridgeFieldKind.button,
             options: [],
             formula: '',
           ),
@@ -350,5 +350,30 @@ void main() {
     expect(find.byTooltip('No field can be filtered'), findsOneWidget);
     await tap(tester, filterButton);
     expect(find.byKey(const Key('table query menu')), findsNothing);
+  });
+
+  testWidgets('a formula field is offered by Sort and Group by', (tester) async {
+    await kit.show(tester, [
+      TablePart(
+        rows,
+        fields: [
+          ...expenseFields,
+          const BridgeField(
+            id: 'share',
+            name: 'Share',
+            kind: BridgeFieldKind.formula,
+            options: [],
+            formula: '',
+          ),
+        ],
+      ),
+    ]);
+    await tap(tester, sortButton);
+    await tap(tester, menuText('Share'));
+    expect(view().tabs.first.sorts, const [
+      BridgeSort(field: 'share', descending: false),
+    ]);
+    await tap(tester, find.byKey(const Key('table group')));
+    expect(menuText('Share'), findsOneWidget);
   });
 }

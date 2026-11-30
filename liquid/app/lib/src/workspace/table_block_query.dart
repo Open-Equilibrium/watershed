@@ -177,9 +177,7 @@ extension _TableBlockQuery on _TableBlockState {
 
     final filterable = [
       for (final field in database.fields)
-        if (field.kind != BridgeFieldKind.formula &&
-            field.kind != BridgeFieldKind.button)
-          field,
+        if (field.kind != BridgeFieldKind.button) field,
     ];
     return Padding(
       padding: const EdgeInsets.only(
