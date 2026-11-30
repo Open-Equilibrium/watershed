@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/text_block.dart';
 
 import 'focus_kit.dart';
@@ -157,6 +158,30 @@ void main() {
     expect(order(), [plan.id, days.id, ideas.id, code.id]);
     await key(tester, LogicalKeyboardKey.backspace);
     expect(order(), [plan.id, days.id, ideas.id]);
+  });
+
+  testWidgets('⌫ at the start of a Code Block’s code keeps the Block', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const TextPart('Plan'),
+      const CodePart('x'),
+      const TextPart('Ideas'),
+    ]);
+    final code = find.descendant(
+      of: find.byType(CodeBlock),
+      matching: find.byKey(const Key('code')),
+    );
+    final mouse = await hover(tester, code);
+    await mouse.down(tester.getCenter(code));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    tester.widget<TextField>(code).controller!.selection =
+        const TextSelection.collapsed(offset: 0);
+    await tester.pump();
+    await key(tester, LogicalKeyboardKey.backspace);
+    expectOne(find.byType(CodeBlock));
+    expectOne(find.text('x'));
   });
 
   testWidgets('⌫ on a Table’s last View asks first', (tester) async {
