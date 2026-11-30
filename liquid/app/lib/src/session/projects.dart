@@ -47,4 +47,13 @@ class ProjectList {
     roots.value = _merged();
     await file?.save({'projects': _remembered});
   }
+
+  bool canRemove(String root) => root != first && _remembered.contains(root);
+
+  Future<void> remove(String root) async {
+    if (!canRemove(root)) return;
+    _remembered.removeWhere((listed) => listed == root);
+    roots.value = _merged();
+    await file?.save({'projects': _remembered});
+  }
 }

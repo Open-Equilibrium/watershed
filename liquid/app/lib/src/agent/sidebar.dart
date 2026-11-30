@@ -505,6 +505,7 @@ class _ProjectRow extends StatelessWidget {
     final ws = context.ws;
     final root = this.root;
     return RowMenu(
+      key: Key('sidebar project ${root ?? 'no project'}'),
       actions: [
         if (root != null)
           RowAction(
@@ -516,6 +517,13 @@ class _ProjectRow extends StatelessWidget {
           unawaited(state.newSession());
           onShow?.call();
         }),
+        if (root != null && state.projects.canRemove(root)) ...[
+          null,
+          RowAction(
+            'Remove project',
+            () => unawaited(state.removeProject(root)),
+          ),
+        ],
       ],
       builder: (context, menu, _) => Padding(
         padding: const EdgeInsets.symmetric(

@@ -47,6 +47,15 @@ extension SessionActions on SessionState {
     }
   }
 
+  Future<void> removeProject(String root) async {
+    if (startRoot.value == root) chooseStartRoot(null);
+    try {
+      await projects.remove(root);
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not remove the project: $error');
+    }
+  }
+
   void chooseStartRoot(String? root) {
     startRoot.value = root;
     base.value = null;

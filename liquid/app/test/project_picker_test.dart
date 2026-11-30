@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
+import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -155,6 +156,99 @@ void main() {
       await tester.pumpAndSettle();
       expect(state.startRoot.value, '/work/two');
       expectOne(find.text('What should we build in two?'));
+    },
+  );
+
+  test('Remove project saves the remembered list without the removed root, and never removes LIQUID_PROJECT', () async {
+    final file = SettingsFile(File('${folders.path}/projects.json'));
+    final projects = ProjectList(
+      first: acmeRoot,
+      remembered: ['/work/two', '/work/three'],
+      file: file,
+    );
+
+    await projects.remove('/work/two');
+    await projects.remove(acmeRoot);
+
+    expect(projects.roots.value, [acmeRoot, '/work/three']);
+    expect(await file.load(), {
+      'projects': ['/work/three'],
+    });
+  });
+
+  Future<void> openMenuOf(WidgetTester tester, String row) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(Key('sidebar project $row')),
+        matching: find.byTooltip('More actions'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'Remove project forgets a remembered project in the sidebar and the picker, and deletes no folder',
+    (tester) async {
+      final project = Directory('${folders.path}/empty-app')..createSync();
+      host.threadList = [];
+      final state = stateWith(remembered: [project.path]);
+      await state.loadStart();
+      state.chooseStartRoot(project.path);
+      await show(tester, state);
+
+      await openMenuOf(tester, project.path);
+      await tester.tap(find.text('Remove project'));
+      await tester.pumpAndSettle();
+
+      expectNone(find.byKey(Key('sidebar project ${project.path}')));
+      expect(state.projects.roots.value, [acmeRoot]);
+      expect(state.startRoot.value, isNull);
+      expect(project.existsSync(), isTrue);
+      await tester.tap(find.byKey(const Key('new-thread')));
+      await tester.pumpAndSettle();
+      expectNone(find.byKey(Key('project ${project.path}')));
+    },
+  );
+
+  testWidgets(
+    'Remove project keeps the row of a project that still has threads, and leaves its threads in place',
+    (tester) async {
+      final state = stateWith(remembered: ['/work/two']);
+      await state.loadStart();
+      await show(tester, state);
+
+      await openMenuOf(tester, '/work/two');
+      await tester.tap(find.text('Remove project'));
+      await tester.pumpAndSettle();
+
+      expect(state.projects.roots.value, [acmeRoot]);
+      expectOne(find.byKey(const Key('sidebar project /work/two')));
+      expectOne(find.text('Add tests'));
+    },
+  );
+
+  testWidgets(
+    'Remove project is offered only for a remembered project, not LIQUID_PROJECT, a project known from threads alone or No project',
+    (tester) async {
+      host.threadList = [
+        ...host.threadList,
+        threadOf('loose', title: 'Loose'),
+        threadOf('scratch', title: 'Scratch'),
+      ];
+      host.threadRoots['loose'] = '/work/loose';
+      host.threadRoots['scratch'] = '${folders.path}/2026-11-30 0905';
+      final state = stateWith(remembered: ['/work/two']);
+      await state.loadStart();
+      await show(tester, state);
+
+      for (final row in [acmeRoot, '/work/loose', 'no project']) {
+        await openMenuOf(tester, row);
+        expectNone(find.text('Remove project'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+      await openMenuOf(tester, '/work/two');
+      expectOne(find.text('Remove project'));
     },
   );
 }
