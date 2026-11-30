@@ -159,7 +159,11 @@ impl<S: Store> Workspace<S> {
         Ok(uses)
     }
 
-    fn link_names(&mut self, table: &BlockId, rows: &mut [database::Row]) -> Result<(), Error> {
+    pub(crate) fn link_names(
+        &mut self,
+        table: &BlockId,
+        rows: &mut [database::Row],
+    ) -> Result<(), Error> {
         let Some(database) = self.database(table)? else {
             return Ok(());
         };

@@ -690,6 +690,17 @@ impl<S: Store> Workspace<S> {
                             .find(|(id, _)| id == &field.id)
                             .map(|(_, value)| value_text(value))
                             .or_else(|| {
+                                row.links.iter().find(|(id, _)| id == &field.id).map(
+                                    |(_, linked)| {
+                                        linked
+                                            .iter()
+                                            .map(|(_, name)| name.as_str())
+                                            .collect::<Vec<_>>()
+                                            .join(", ")
+                                    },
+                                )
+                            })
+                            .or_else(|| {
                                 row.cells
                                     .iter()
                                     .find(|(id, _)| id == &field.id)

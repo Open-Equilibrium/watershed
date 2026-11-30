@@ -932,13 +932,26 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let (_, index) = self.database_index(table)?;
         let cells = index.cells(row).ok_or(Error::NotFound)?.clone();
-        let shown = self.shown(table, row, &cells)?;
+        let mut shown = vec![self.shown(table, row, &cells)?];
+        self.link_names(table, &mut shown)?;
         let values: HashMap<&str, String> = database
             .fields
             .iter()
             .map(|field| {
                 let text = match field.kind {
-                    FieldKind::Formula => shown
+                    FieldKind::Link => shown[0]
+                        .links
+                        .iter()
+                        .find(|(id, _)| *id == field.id)
+                        .map(|(_, linked)| {
+                            linked
+                                .iter()
+                                .map(|(_, name)| name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        })
+                        .unwrap_or_default(),
+                    FieldKind::Formula => shown[0]
                         .computed
                         .iter()
                         .find(|(id, _)| *id == field.id)

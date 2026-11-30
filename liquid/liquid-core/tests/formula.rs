@@ -9,6 +9,8 @@ use liquid_core::{
 const AMOUNT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const CATEGORY: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cccccccccccccccccccccccccccccccc";
 const LEFT: &str = "dddddddddddddddddddddddddddddddd";
+const LINK: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+const TITLE: &str = "11111111111111111111111111111111";
 const LONG: &str = "ffffffffffffffffffffffffffffffff";
 const NUMBER_TEXT: &str = "0123456789abcdef0123456789abcdef";
 const TEXT_ROW: &str = "fedcba9876543210fedcba9876543210";
@@ -26,6 +28,10 @@ impl Sheet {
             (AMOUNT.into(), Operand::Range(amounts.into())),
             (CATEGORY.into(), Operand::Range(categories.into())),
             (LEFT.into(), Operand::Value(n(715.5))),
+            (
+                format!("{LINK}>{TITLE}"),
+                Operand::Range(vec![n(900.0), n(84.5), Value::Blank, n(300.0)].into()),
+            ),
             (LONG.into(), long),
             (NUMBER_TEXT.into(), Operand::Value(t("10"))),
             (TEXT_ROW.into(), Operand::Range(vec![t("10")].into())),
@@ -39,6 +45,12 @@ impl Resolve for Sheet {
         let missing = Operand::Value(Value::Error(Failure::Ref));
         self.0.get(&key).cloned().unwrap_or(missing)
     }
+
+    fn linked(&mut self, link: &Reference, field: &Reference) -> Operand {
+        let key = format!("{}>{}", link.ids().join("."), field.ids().join("."));
+        let missing = Operand::Value(Value::Error(Failure::Ref));
+        self.0.get(&key).cloned().unwrap_or(missing)
+    }
 }
 
 fn expand(source: &str) -> String {
@@ -49,6 +61,8 @@ fn expand(source: &str) -> String {
         ("$X", LONG),
         ("$N", NUMBER_TEXT),
         ("$R", TEXT_ROW),
+        ("$K", LINK),
+        ("$T", TITLE),
     ]
     .iter()
     .fold(source.to_string(), |s, (key, id)| {
@@ -190,4 +204,19 @@ fn lists_its_references_and_rejects_what_it_cannot_read() {
         assert!(Formula::parse(source).is_err(), "{source:?}");
     }
     assert_eq!(shown(&nested(MAX_NESTING)), "1");
+}
+
+#[test]
+fn a_dot_after_a_link_field_reads_a_field_of_its_linked_rows() {
+    assert_eq!(shown("SUM($K.$T)"), "1284.5");
+    assert_eq!(shown("COUNT($K.$T)"), "3");
+    assert_eq!(shown("ROUND(AVERAGE($K.$T), 1)"), "428.2");
+
+    let formula = Formula::parse(&expand("SUM($K.$T) + $L")).unwrap();
+    let ids: Vec<_> = formula.references().map(|r| r.ids().join(".")).collect();
+    assert_eq!(ids, [LINK, TITLE, LEFT]);
+
+    for source in ["$K.", "$K.1", "$K.$T.$T", "$K.(1)", "1 .$T"] {
+        assert!(Formula::parse(&expand(source)).is_err(), "{source:?}");
+    }
 }

@@ -1009,3 +1009,65 @@ fn a_create_page_step_names_a_template_a_parent_in_its_area_and_a_text_field() {
     assert_eq!(budget.create(no_template).unwrap_err(), Error::NotFound);
     assert!(budget.create(create(None, Some(item.clone()))).is_ok());
 }
+
+#[test]
+fn a_notification_names_the_rows_a_link_field_holds() {
+    let mut workspace = workspace();
+    let area = area(&mut workspace, "Private");
+    let page = page(&mut workspace, &area, "Trips");
+    let (people, _) = table(&mut workspace, &page, "People");
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &name,
+        Cell::Text("Ana".into()),
+    );
+    let ben = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ben,
+        &name,
+        Cell::Text("Ben".into()),
+    );
+    let host = field(&mut workspace, &trips, "Hosts", FieldKind::Link);
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    let trip = row(&mut workspace, &trips);
+    let arrived = setup(
+        "Arrived",
+        Trigger::FieldChanged(trips.clone(), host.clone()),
+        vec![notify(&format!("Hosts: {{{host}}}"))],
+    );
+    apply(
+        &mut workspace,
+        Mutation::CreateAutomation {
+            setup: Box::new(arrived),
+        },
+    )
+    .unwrap();
+    let applied = apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: trips.clone(),
+            row: trip.clone(),
+            field: host.clone(),
+            value: Cell::Links(vec![ana.clone(), ben.clone()]),
+        },
+    )
+    .unwrap();
+    assert_eq!(applied.ran[0].notices, ["Hosts: Ana, Ben"]);
+}

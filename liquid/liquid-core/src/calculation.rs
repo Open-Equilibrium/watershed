@@ -457,40 +457,131 @@ impl<'w, S: Store> Values<'w, S> {
         let Ok(formula) = Formula::parse(source) else {
             return Vec::new();
         };
-        formula
-            .references()
-            .map(|reference| {
-                if let [page, chart] = reference.ids()
-                    && let (Some(page), Some(chart)) = (PageId::parse(page), BlockId::parse(chart))
-                    && let Some(name) = self.chart_name(&page, &chart)
-                {
-                    return Some(name);
-                }
-                match reference.ids() {
-                    [table, field] => {
-                        if let Some(read) = self.source(table) {
-                            let column = read
-                                .1
-                                .columns
-                                .iter()
-                                .find(|known| known.id.as_str() == field)?;
-                            return Some(format!("{}.{}", read.0, column.name));
-                        }
-                        let table = BlockId::parse(table)?;
-                        self.uses.insert(Used::Table(table.clone()));
-                        let database = self.workspace.database(&table).ok()??;
-                        let field = database.fields.iter().find(|f| f.id.as_str() == field)?;
-                        Some(format!("{}.{}", database.name, field.name))
-                    }
-                    [page, block, line] => {
-                        let lines = self.lines(&PageId::parse(page)?, &BlockId::parse(block)?)?;
-                        let found = lines.iter().find(|stored| stored.id == *line)?;
-                        Some(found.setup.label.clone())
-                    }
-                    _ => None,
-                }
+        let references: Vec<&Reference> = formula.references().collect();
+        let linked: HashMap<usize, usize> = formula
+            .links()
+            .iter()
+            .map(|(link, field)| (*field, *link))
+            .collect();
+        (0..references.len())
+            .map(|at| match linked.get(&at) {
+                Some(link) => self.linked_name(references[*link], references[at]),
+                None => self.reference_name(references[at]),
             })
             .collect()
+    }
+
+    fn linked_name(&mut self, link: &Reference, field: &Reference) -> Option<String> {
+        let [table, link] = link.ids() else {
+            return None;
+        };
+        let [field] = field.ids() else {
+            return None;
+        };
+        let table = BlockId::parse(table)?;
+        self.uses.insert(Used::Table(table.clone()));
+        let link = self.field(&table, link)?;
+        let target = link.link?;
+        let target_field = self.field(&target, field)?;
+        let database = self.workspace.database(&target).ok()??;
+        Some(format!("{}.{}", database.name, target_field.name))
+    }
+
+    fn reference_name(&mut self, reference: &Reference) -> Option<String> {
+        if let [page, chart] = reference.ids()
+            && let (Some(page), Some(chart)) = (PageId::parse(page), BlockId::parse(chart))
+            && let Some(name) = self.chart_name(&page, &chart)
+        {
+            return Some(name);
+        }
+        match reference.ids() {
+            [table, field] => {
+                if let Some(read) = self.source(table) {
+                    let column = read
+                        .1
+                        .columns
+                        .iter()
+                        .find(|known| known.id.as_str() == field)?;
+                    return Some(format!("{}.{}", read.0, column.name));
+                }
+                let table = BlockId::parse(table)?;
+                self.uses.insert(Used::Table(table.clone()));
+                let database = self.workspace.database(&table).ok()??;
+                let field = database.fields.iter().find(|f| f.id.as_str() == field)?;
+                Some(format!("{}.{}", database.name, field.name))
+            }
+            [page, block, line] => {
+                let lines = self.lines(&PageId::parse(page)?, &BlockId::parse(block)?)?;
+                let found = lines.iter().find(|stored| stored.id == *line)?;
+                Some(found.setup.label.clone())
+            }
+            _ => None,
+        }
+    }
+
+    fn cell(&mut self, table: &BlockId, row: &RowId, field: &FieldId) -> Option<Cell> {
+        if let Some(cells) = self.known.get(row) {
+            return cells
+                .iter()
+                .find(|(id, _)| id == field)
+                .map(|(_, cell)| cell.clone());
+        }
+        let snapshot = self.snapshot(table)?;
+        snapshot
+            .at
+            .get(row)
+            .and_then(|at| snapshot.cells[*at].get(field.as_str()).cloned())
+    }
+
+    fn linked_values(&mut self, link: &Reference, field: &Reference) -> Operand {
+        let [field] = field.ids() else {
+            return Operand::Value(MISSING);
+        };
+        let (table, link, row) = match link.ids() {
+            [link] => match self.context.clone() {
+                Some(Context::Row(table, row)) => (table, link.clone(), Some(row)),
+                _ => return Operand::Value(MISSING),
+            },
+            [table, link] => match BlockId::parse(table) {
+                Some(table) => (table, link.clone(), None),
+                None => return Operand::Value(MISSING),
+            },
+            _ => return Operand::Value(MISSING),
+        };
+        let Some(link_field) = self.field(&table, &link) else {
+            return Operand::Value(MISSING);
+        };
+        if link_field.kind != FieldKind::Link {
+            return Operand::Value(MISSING);
+        }
+        let Some(target) = link_field.link.clone() else {
+            return Operand::Range(Rc::from(Vec::new()));
+        };
+        let Some(target_field) = self.field(&target, field) else {
+            return Operand::Value(MISSING);
+        };
+        let rows = match row {
+            Some(row) => vec![row],
+            None => match self.snapshot(&table) {
+                Some(snapshot) => snapshot.ids.clone(),
+                None => return Operand::Value(MISSING),
+            },
+        };
+        let mut values = Vec::new();
+        for row in &rows {
+            let Some(Cell::Links(linked)) = self.cell(&table, row, &link_field.id) else {
+                continue;
+            };
+            for linked_row in linked {
+                let held = self
+                    .snapshot(&target)
+                    .is_some_and(|snapshot| snapshot.at.contains_key(&linked_row));
+                if held {
+                    values.push(self.field_value(&target, &linked_row, &target_field));
+                }
+            }
+        }
+        Operand::Range(Rc::from(values))
     }
 
     fn chart_name(&mut self, page: &PageId, chart: &BlockId) -> Option<String> {
@@ -697,6 +788,10 @@ impl<S: Store> Resolve for Values<'_, S> {
             [page, block, line] => Operand::Value(self.line(page, block, line)),
             _ => Operand::Value(MISSING),
         }
+    }
+
+    fn linked(&mut self, link: &Reference, field: &Reference) -> Operand {
+        self.linked_values(link, field)
     }
 
     fn enter(&mut self) -> bool {

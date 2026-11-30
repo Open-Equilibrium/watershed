@@ -5,7 +5,8 @@ mod common;
 use common::*;
 use liquid_core::{
     Applied, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error, FieldKind, Filter, Layout,
-    Match, Mutation, PageId, RowId, RowQuery, Sort, TabSetup, View, ViewId,
+    LineSetup, LineStyle, Match, Mutation, PageId, RowId, RowQuery, Sort, TabSetup, Value, View,
+    ViewId,
 };
 
 struct Home {
@@ -542,4 +543,238 @@ fn a_link_field_holds_rows_of_its_table_named_by_their_first_field() {
         },
     );
     assert_eq!(refused.unwrap_err(), Error::NotFound);
+}
+
+#[test]
+fn a_formula_reads_a_field_of_the_rows_a_link_field_holds() {
+    let (mut workspace, _, page) = private_page("Trips");
+    let (people, _) = table(&mut workspace, &page, "People");
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let age = field(&mut workspace, &people, "Age", FieldKind::Number);
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &name,
+        Cell::Text("Ana".into()),
+    );
+    set_cell(&mut workspace, &people, &ana, &age, Cell::Number(31.0));
+    let ben = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ben,
+        &name,
+        Cell::Text("Ben".into()),
+    );
+    set_cell(&mut workspace, &people, &ben, &age, Cell::Number(45.0));
+    let host = field(&mut workspace, &trips, "Hosts", FieldKind::Link);
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    let both = row(&mut workspace, &trips);
+    set_cell(
+        &mut workspace,
+        &trips,
+        &both,
+        &host,
+        Cell::Links(vec![ana.clone(), ben.clone()]),
+    );
+    let one = row(&mut workspace, &trips);
+    set_cell(
+        &mut workspace,
+        &trips,
+        &one,
+        &host,
+        Cell::Links(vec![ana.clone()]),
+    );
+    let names = field(&mut workspace, &trips, "Names", FieldKind::Formula);
+    let years = field(&mut workspace, &trips, "Years", FieldKind::Formula);
+    let everyone = field(&mut workspace, &trips, "Everyone", FieldKind::Formula);
+    for (field, formula) in [
+        (&names, format!("CONCAT({{{host}}}.{{{name}}})")),
+        (&years, format!("SUM({{{host}}}.{{{age}}})")),
+        (&everyone, format!("COUNTA({{{trips}.{host}}}.{{{name}}})")),
+    ] {
+        apply(
+            &mut workspace,
+            Mutation::SetFieldFormula {
+                block: trips.clone(),
+                field: field.clone(),
+                formula,
+            },
+        )
+        .unwrap();
+    }
+    let computed = |workspace: &mut Workspace, row: &RowId| -> Vec<(String, String)> {
+        let rows = workspace.rows(&trips, &all()).unwrap().rows;
+        let found = rows.iter().find(|shown| shown.id == *row).unwrap();
+        [&names, &years, &everyone]
+            .into_iter()
+            .map(|field| {
+                let value = found
+                    .computed
+                    .iter()
+                    .find(|(id, _)| id == field)
+                    .unwrap()
+                    .1
+                    .to_string();
+                (field.to_string(), value)
+            })
+            .collect()
+    };
+    let shown = |values: Vec<(String, String)>| -> Vec<String> {
+        values.into_iter().map(|(_, value)| value).collect()
+    };
+    assert_eq!(
+        shown(computed(&mut workspace, &both)),
+        ["AnaBen", "76", "3"]
+    );
+    assert_eq!(shown(computed(&mut workspace, &one)), ["Ana", "31", "3"]);
+
+    apply(
+        &mut workspace,
+        Mutation::RemoveRow {
+            block: people.clone(),
+            row: ben.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(shown(computed(&mut workspace, &both)), ["Ana", "31", "2"]);
+}
+
+#[test]
+fn a_calculation_line_reads_a_link_field_s_rows_and_names_both_references() {
+    let (mut workspace, _, page) = private_page("Trips");
+    let (people, _) = table(&mut workspace, &page, "People");
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let age = field(&mut workspace, &people, "Age", FieldKind::Number);
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &name,
+        Cell::Text("Ana".into()),
+    );
+    set_cell(&mut workspace, &people, &ana, &age, Cell::Number(31.0));
+    let host = field(&mut workspace, &trips, "Hosts", FieldKind::Link);
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    let trip = row(&mut workspace, &trips);
+    set_cell(
+        &mut workspace,
+        &trips,
+        &trip,
+        &host,
+        Cell::Links(vec![ana.clone()]),
+    );
+    let (report, _) = block(
+        &mut workspace,
+        Mutation::AddCalculationBlock {
+            page: page.clone(),
+            after: None,
+        },
+    );
+    let lines = workspace
+        .calculation(&page, &report)
+        .unwrap()
+        .unwrap()
+        .lines;
+    apply(
+        &mut workspace,
+        Mutation::SetLine {
+            page: page.clone(),
+            block: report.clone(),
+            line: lines[0].id.clone(),
+            setup: LineSetup {
+                label: "Years".into(),
+                formula: format!("SUM({{{trips}.{host}}}.{{{age}}})"),
+                style: LineStyle::Plain,
+            },
+        },
+    )
+    .unwrap();
+    let line = workspace
+        .calculation(&page, &report)
+        .unwrap()
+        .unwrap()
+        .lines
+        .remove(0);
+    assert_eq!(line.value, Value::Number(31.0));
+    assert_eq!(
+        line.references,
+        [
+            Some("Trips.Hosts".to_string()),
+            Some("People.Age".to_string())
+        ]
+    );
+}
+
+#[test]
+fn a_link_cell_exports_its_rows_names_joined_by_commas() {
+    let (mut workspace, _, page) = private_page("Trips");
+    let (people, _) = table(&mut workspace, &page, "People");
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &name,
+        Cell::Text("Ana".into()),
+    );
+    let ben = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ben,
+        &name,
+        Cell::Text("Ben".into()),
+    );
+    let host = field(&mut workspace, &trips, "Hosts", FieldKind::Link);
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    let trip = row(&mut workspace, &trips);
+    set_cell(
+        &mut workspace,
+        &trips,
+        &trip,
+        &host,
+        Cell::Links(vec![ana.clone(), ben.clone()]),
+    );
+    let text = workspace.export_markdown(&page, false).unwrap().files[0]
+        .text
+        .clone();
+    assert!(text.contains("| Ana, Ben |"), "{text}");
 }
