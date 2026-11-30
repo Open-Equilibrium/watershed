@@ -7,6 +7,7 @@ fn all() -> BridgeEntryQuery {
         automation: None,
         origin: None,
         before: None,
+        block: None,
         limit: 50,
     }
 }

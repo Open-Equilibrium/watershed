@@ -202,6 +202,21 @@ void main() {
     expect(find.byKey(const Key('arrange bar')), findsOneWidget);
   });
 
+  testWidgets('> History and > Page history open them', (tester) async {
+    await kit.show(tester, [const TextPart('Plan')]);
+    await open(tester);
+    await type(tester, '>page hist');
+    await enter(tester);
+    expect(kit.workspace.pageHistory.value, kit.page);
+    kit.workspace.pageHistory.value = null;
+    await tester.pumpAndSettle();
+    await open(tester);
+    await type(tester, '>history');
+    await enter(tester);
+    expect(kit.workspace.history.value?.block, isNull);
+    expect(find.byKey(const Key('history')), findsOneWidget);
+  });
+
   testWidgets('a tap of the Liquid key opens it, and the sidebar does too', (
     tester,
   ) async {

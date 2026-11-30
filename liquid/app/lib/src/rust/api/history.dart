@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `ids`, `of`, `of`, `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -94,6 +94,7 @@ class BridgeEntryQuery {
   final String? automation;
   final BridgeOrigin? origin;
   final String? before;
+  final String? block;
   final PlatformInt64 limit;
 
   const BridgeEntryQuery({
@@ -101,6 +102,7 @@ class BridgeEntryQuery {
     this.automation,
     this.origin,
     this.before,
+    this.block,
     required this.limit,
   });
 
@@ -110,6 +112,7 @@ class BridgeEntryQuery {
       automation.hashCode ^
       origin.hashCode ^
       before.hashCode ^
+      block.hashCode ^
       limit.hashCode;
 
   @override
@@ -121,6 +124,7 @@ class BridgeEntryQuery {
           automation == other.automation &&
           origin == other.origin &&
           before == other.before &&
+          block == other.block &&
           limit == other.limit;
 }
 
@@ -142,21 +146,58 @@ class BridgeHistory {
           more == other.more;
 }
 
+class BridgeObjectChange {
+  final String kind;
+  final String name;
+  final String? before;
+  final String? after;
+
+  const BridgeObjectChange({
+    required this.kind,
+    required this.name,
+    this.before,
+    this.after,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^ name.hashCode ^ before.hashCode ^ after.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeObjectChange &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          name == other.name &&
+          before == other.before &&
+          after == other.after;
+}
+
 enum BridgeOrigin { app, api, automation }
 
 class BridgeReverted {
   final String? action;
   final bool conflict;
   final bool purged;
+  final String? laterAction;
+  final String? laterTitle;
 
   const BridgeReverted({
     this.action,
     required this.conflict,
     required this.purged,
+    this.laterAction,
+    this.laterTitle,
   });
 
   @override
-  int get hashCode => action.hashCode ^ conflict.hashCode ^ purged.hashCode;
+  int get hashCode =>
+      action.hashCode ^
+      conflict.hashCode ^
+      purged.hashCode ^
+      laterAction.hashCode ^
+      laterTitle.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -165,7 +206,9 @@ class BridgeReverted {
           runtimeType == other.runtimeType &&
           action == other.action &&
           conflict == other.conflict &&
-          purged == other.purged;
+          purged == other.purged &&
+          laterAction == other.laterAction &&
+          laterTitle == other.laterTitle;
 }
 
 class BridgeVersion {
@@ -194,4 +237,28 @@ class BridgeVersion {
           at == other.at &&
           actor == other.actor &&
           savePoint == other.savePoint;
+}
+
+class BridgeVersionMarks {
+  final List<String> returning;
+  final List<String> changing;
+  final PlatformInt64 leaving;
+
+  const BridgeVersionMarks({
+    required this.returning,
+    required this.changing,
+    required this.leaving,
+  });
+
+  @override
+  int get hashCode => returning.hashCode ^ changing.hashCode ^ leaving.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeVersionMarks &&
+          runtimeType == other.runtimeType &&
+          returning == other.returning &&
+          changing == other.changing &&
+          leaving == other.leaving;
 }

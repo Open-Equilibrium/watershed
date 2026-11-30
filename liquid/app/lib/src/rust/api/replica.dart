@@ -40,6 +40,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> close({required PlatformInt64 subscription});
 
+  Future<List<BridgeObjectChange>> entryChanges({
+    required List<String> actions,
+  });
+
   Future<BridgeExport> exportMarkdown({
     required String page,
     required bool subpages,
@@ -121,6 +125,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeRan> test({required String automation});
 
   Future<bool> undo();
+
+  Future<BridgeVersionMarks> versionMarks({
+    required String page,
+    required String to,
+  });
 
   Future<List<BridgeVersion>> versions({required String page});
 }

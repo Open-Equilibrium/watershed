@@ -118,6 +118,7 @@ fn a_table_s_icon_is_set_listed_bounded_and_removed() {
             actor: None,
             origin: None,
             before: None,
+            block: None,
             limit: 10,
         })
         .unwrap()
@@ -423,6 +424,7 @@ fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields(
             actor: None,
             origin: None,
             before: None,
+            block: None,
             limit: 20,
         })
         .unwrap()

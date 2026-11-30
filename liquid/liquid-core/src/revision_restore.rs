@@ -40,7 +40,11 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn page_documents_at(&mut self, page: &PageId, to: &ActionId) -> Result<Vec<Document>, Error> {
+    pub(crate) fn page_documents_at(
+        &mut self,
+        page: &PageId,
+        to: &ActionId,
+    ) -> Result<Vec<Document>, Error> {
         let mut documents = self.page_documents(page)?;
         let mut reaching = documents.clone();
         for action in self.actions(std::slice::from_ref(to))? {
@@ -125,7 +129,7 @@ impl<S: Store> Workspace<S> {
         Ok(versions)
     }
 
-    fn heads_at(
+    pub(crate) fn heads_at(
         &mut self,
         documents: &[Document],
         to: &ActionId,

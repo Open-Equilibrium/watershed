@@ -1,0 +1,331 @@
+use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
+
+use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
+use crate::store::Store;
+use crate::workspace::Workspace;
+use crate::{Action, ActionId, BlockId, Document, Error, PageId};
+
+const LIMIT: usize = 300;
+const SKIP: &[&str] = &[
+    "sort",
+    "deleted",
+    "kind",
+    "tile",
+    "row-sort",
+    "row-filter",
+    "id",
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObjectChange {
+    pub kind: String,
+    pub name: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct VersionMarks {
+    pub returning: Vec<BlockId>,
+    pub changing: Vec<BlockId>,
+    pub leaving: usize,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum Target {
+    Block(String),
+    Page(String),
+    Row(String, String),
+    Field(String, String),
+    Table(String),
+    Area(String),
+}
+
+fn keys(path: &[(automerge::ObjId, Prop)], last: Option<&str>) -> Vec<String> {
+    path.iter()
+        .map(|(_, prop)| match prop {
+            Prop::Map(key) => key.clone(),
+            Prop::Seq(at) => at.to_string(),
+        })
+        .chain(last.map(str::to_string))
+        .collect()
+}
+
+fn target(document: &Document, keys: &[String]) -> Option<Target> {
+    let at = |index: usize| keys.get(index).cloned();
+    match (document, keys.first().map(String::as_str)) {
+        (Document::Page(_), Some(BLOCKS)) => at(1).map(Target::Block),
+        (Document::Area(_), Some(PAGES)) => at(1).map(Target::Page),
+        (Document::Table(_), Some(BLOCKS)) => {
+            let table = at(1)?;
+            match (at(2).as_deref(), at(3)) {
+                (Some("rows"), Some(row)) => Some(Target::Row(table, row)),
+                (Some("fields"), Some(field)) => Some(Target::Field(table, field)),
+                _ => Some(Target::Table(table)),
+            }
+        }
+        (Document::Workspace, Some(TABLES)) => at(1).map(Target::Table),
+        (Document::Workspace, Some(AREAS)) => at(1).map(Target::Area),
+        _ => None,
+    }
+}
+
+fn clip(text: String) -> String {
+    let text = text.trim().to_string();
+    match text.char_indices().nth(LIMIT) {
+        Some((cut, _)) => format!("{}…", &text[..cut]),
+        None => text,
+    }
+}
+
+fn scalars(doc: &AutoCommit, obj: &automerge::ObjId, out: &mut Vec<String>) {
+    let Ok(kind) = doc.object_type(obj) else {
+        return;
+    };
+    match kind {
+        ObjType::Text => out.push(doc.text(obj).unwrap_or_default()),
+        ObjType::Map | ObjType::Table => {
+            for item in doc.map_range(obj, ..) {
+                if SKIP.contains(&item.key.as_ref()) {
+                    continue;
+                }
+                let child = item.id();
+                match item.value.into_value() {
+                    Value::Object(_) => scalars(doc, &child, out),
+                    Value::Scalar(value) => match value.as_ref() {
+                        automerge::ScalarValue::Str(text) if !text.is_empty() => {
+                            out.push(text.to_string());
+                        }
+                        automerge::ScalarValue::F64(number) => out.push(number.to_string()),
+                        automerge::ScalarValue::Int(number) => out.push(number.to_string()),
+                        _ => {}
+                    },
+                }
+            }
+        }
+        ObjType::List => {
+            for item in doc.list_range(obj, ..) {
+                let child = item.id();
+                if let Value::Object(_) = item.value.into_value() {
+                    scalars(doc, &child, out);
+                }
+            }
+        }
+    }
+}
+
+fn object(doc: &AutoCommit, path: &[&str]) -> Option<automerge::ObjId> {
+    let mut obj = ROOT;
+    for key in path {
+        obj = model::child(doc, &obj, key)?;
+    }
+    (!model::deleted(doc, &obj)).then_some(obj)
+}
+
+fn block_kind(name: Option<&str>) -> &'static str {
+    match name {
+        Some("section") => "Text",
+        Some("code") => "Code",
+        Some("math") => "Math",
+        Some("media") => "Media",
+        Some("whiteboard") => "Whiteboard",
+        Some("calculation") => "Calculation",
+        Some("chart") => "Chart",
+        Some("database") => "Table",
+        _ => "Block",
+    }
+}
+
+fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> {
+    match target {
+        Target::Block(block) => {
+            let obj = object(doc, &[BLOCKS, block])?;
+            let kind = block_kind(model::string(doc, &obj, KIND).as_deref());
+            let text = match kind {
+                "Text" => model::section(doc, block)?
+                    .iter()
+                    .map(crate::Paragraph::text)
+                    .collect::<Vec<_>>()
+                    .join(" / "),
+                "Code" => model::code(doc, block)?.text,
+                "Math" => model::math(doc, block)?,
+                "Media" => model::media(doc, block)?.name,
+                _ => {
+                    let mut out = Vec::new();
+                    scalars(doc, &obj, &mut out);
+                    out.join(", ")
+                }
+            };
+            Some((kind, clip(text)))
+        }
+        Target::Page(page) => {
+            let obj = object(doc, &[PAGES, page])?;
+            Some((
+                "Page",
+                clip(model::string(doc, &obj, TITLE).unwrap_or_default()),
+            ))
+        }
+        Target::Row(table, row) => {
+            let obj = object(doc, &[BLOCKS, table, "rows", row])?;
+            let mut out = Vec::new();
+            scalars(doc, &obj, &mut out);
+            Some(("Row", clip(out.join(", "))))
+        }
+        Target::Field(table, field) => {
+            let obj = object(doc, &[BLOCKS, table, "fields", field])?;
+            Some((
+                "Field",
+                clip(model::string(doc, &obj, NAME).unwrap_or_default()),
+            ))
+        }
+        Target::Table(table) => {
+            let obj = object(doc, &[TABLES, table]).or_else(|| object(doc, &[BLOCKS, table]))?;
+            Some((
+                "Table",
+                clip(model::string(doc, &obj, NAME).unwrap_or_default()),
+            ))
+        }
+        Target::Area(area) => {
+            let obj = object(doc, &[AREAS, area])?;
+            Some((
+                "Area",
+                clip(model::string(doc, &obj, NAME).unwrap_or_default()),
+            ))
+        }
+    }
+}
+
+impl<S: Store> Workspace<S> {
+    fn targets(
+        &mut self,
+        document: &Document,
+        hash: &ChangeHash,
+    ) -> Result<Vec<(Target, Vec<ChangeHash>)>, Error> {
+        let doc = self.doc(document)?;
+        let Some(change) = doc.get_change_by_hash(hash) else {
+            return Ok(Vec::new());
+        };
+        let deps = change.deps().to_vec();
+        let mut found: Vec<(Target, Vec<ChangeHash>)> = Vec::new();
+        for patch in doc.diff(&deps, &[*hash]) {
+            let last = match &patch.action {
+                automerge::PatchAction::PutMap { key, .. }
+                | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),
+                _ => None,
+            };
+            if let Some(target) = target(document, &keys(&patch.path, last))
+                && !found.iter().any(|(known, _)| *known == target)
+            {
+                found.push((target, deps.clone()));
+            }
+        }
+        Ok(found)
+    }
+
+    pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
+        let actions = self.actions(ids)?;
+        let mut changes: Vec<(Target, ObjectChange)> = Vec::new();
+        for action in actions.iter().rev() {
+            for (document, hash) in &action.changes {
+                for (target, deps) in self.targets(document, hash)? {
+                    let doc = self.doc(document)?;
+                    let before = summary(&doc.fork_at(&deps)?, &target);
+                    let after = summary(&doc.fork_at(&[*hash])?, &target);
+                    let kind = after
+                        .as_ref()
+                        .or(before.as_ref())
+                        .map_or("Block", |found| found.0);
+                    let name = after
+                        .as_ref()
+                        .or(before.as_ref())
+                        .map(|found| found.1.chars().take(60).collect())
+                        .unwrap_or_default();
+                    match changes.iter_mut().find(|(known, _)| *known == target) {
+                        Some((_, change)) => change.after = after.map(|found| found.1),
+                        None => changes.push((
+                            target,
+                            ObjectChange {
+                                kind: kind.into(),
+                                name,
+                                before: before.map(|found| found.1),
+                                after: after.map(|found| found.1),
+                            },
+                        )),
+                    }
+                }
+            }
+        }
+        Ok(changes
+            .into_iter()
+            .map(|(_, change)| change)
+            .filter(|change| change.before != change.after)
+            .collect())
+    }
+
+    pub(crate) fn touches_block(&mut self, action: &Action, block: &BlockId) -> bool {
+        action.changes.iter().any(|(document, hash)| {
+            self.targets(document, hash).is_ok_and(|found| {
+                found.iter().any(|(target, _)| match target {
+                    Target::Block(id) | Target::Table(id) => id == block.as_str(),
+                    Target::Row(table, _) | Target::Field(table, _) => table == block.as_str(),
+                    _ => false,
+                })
+            })
+        })
+    }
+
+    pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {
+        let documents = self.page_documents_at(page, to)?;
+        let heads: std::collections::HashMap<Document, Vec<ChangeHash>> =
+            self.heads_at(&documents, to)?.into_iter().collect();
+        let mut marks = VersionMarks::default();
+        for document in documents {
+            let Some(then) = heads.get(&document) else {
+                continue;
+            };
+            let doc = self.doc(&document)?;
+            if then
+                .iter()
+                .any(|hash| doc.get_change_by_hash(hash).is_none())
+            {
+                continue;
+            }
+            match &document {
+                Document::Page(_) => {
+                    let past = doc.fork_at(then)?;
+                    let live = |doc: &AutoCommit| -> Vec<String> {
+                        model::child(doc, &ROOT, BLOCKS)
+                            .map(|blocks| {
+                                doc.map_range(&blocks, ..)
+                                    .map(|item| item.key.to_string())
+                                    .filter(|key| object(doc, &[BLOCKS, key]).is_some())
+                                    .collect()
+                            })
+                            .unwrap_or_default()
+                    };
+                    let (was, now) = (live(&past), live(doc));
+                    for block in &was {
+                        let target = Target::Block(block.clone());
+                        if !now.contains(block) {
+                            marks.returning.push(BlockId::stored(block));
+                        } else if summary(&past, &target) != summary(doc, &target) {
+                            marks.changing.push(BlockId::stored(block));
+                        }
+                    }
+                    marks.leaving += now.iter().filter(|block| !was.contains(block)).count();
+                }
+                Document::Table(table) => {
+                    let mut current = doc.get_heads();
+                    let mut past = then.clone();
+                    current.sort();
+                    past.sort();
+                    if current != past {
+                        marks.changing.push(table.clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(marks)
+    }
+}

@@ -225,6 +225,7 @@ fn renaming_and_removing_a_source_are_reverted_from_history() {
             actor: None,
             origin: None,
             before: None,
+            block: None,
             limit: 10,
         })
         .unwrap()
@@ -586,6 +587,7 @@ fn a_source_moves_under_a_page_and_among_its_siblings_and_back() {
             actor: None,
             origin: None,
             before: None,
+            block: None,
             limit: 1,
         })
         .unwrap()

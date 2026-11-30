@@ -14,6 +14,7 @@ mod order;
 mod patch;
 mod purge;
 mod revision;
+mod revision_changes;
 mod revision_restore;
 mod revision_undo;
 mod role;
@@ -75,6 +76,7 @@ pub use mutation::{
     TextStyle,
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
+pub use revision_changes::{ObjectChange, VersionMarks};
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Target,
     Template,

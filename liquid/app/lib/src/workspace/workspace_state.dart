@@ -22,6 +22,8 @@ import 'page_views.dart';
 
 const window = 500;
 
+typedef HistoryShown = ({String? block, String name});
+
 BridgeMutation mutation(
   BridgeMutationKind kind, {
   String? area,
@@ -284,6 +286,7 @@ class WorkspaceState {
   final roles = ValueNotifier<List<BridgeRole>>(const []);
 
   final pageHistory = ValueNotifier<String?>(null);
+  final history = ValueNotifier<HistoryShown?>(null);
 
   Future<void> undo() => track(_revise(workspace.undo, 'undo'));
 
@@ -846,6 +849,7 @@ class WorkspaceState {
     automations.dispose();
     roles.dispose();
     pageHistory.dispose();
+    history.dispose();
     named.dispose();
     folded.dispose();
     open.dispose();

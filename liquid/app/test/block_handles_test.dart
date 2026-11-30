@@ -120,6 +120,22 @@ void main() {
     expectOne(find.text('12 of 12'));
   });
 
+  testWidgets('Block history opens History for that Block only', (
+    tester,
+  ) async {
+    await section(tester);
+    final code = views()[2];
+    await reach(tester, code);
+    await tap(tester, handle(code));
+    await tap(tester, find.byKey(const Key('block history')));
+    expect(find.byKey(const Key('history')), findsOneWidget);
+    expect(kit.fake.historyAsked.last.block, code.block);
+    expect(find.byKey(const Key('filter block')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('filter block')));
+    await tester.pumpAndSettle();
+    expect(kit.fake.historyAsked.last.block, isNull);
+  });
+
   testWidgets('clicking the handle again closes the Block menu', (
     tester,
   ) async {

@@ -149,9 +149,9 @@ class _AgentShellState extends State<AgentShell> {
     HardwareKeyboard.instance.addHandler(_liquidTap);
     for (final other in [
       _powerBar,
-      _history,
       _automations,
       ?widget.workspace?.pageHistory,
+      ?widget.workspace?.history,
     ]) {
       other.addListener(_overlaid);
     }
@@ -199,7 +199,7 @@ class _AgentShellState extends State<AgentShell> {
   void _overlaid() {
     final shown = [
       _powerBar.value,
-      _history.value,
+      widget.workspace?.history.value != null,
       _automations.value,
       widget.workspace?.pageHistory.value != null,
     ];
@@ -278,7 +278,6 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.pageHistory.removeListener(_overlaid);
     _powerBar.dispose();
     _automations.dispose();
-    _history.dispose();
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
     widget.state?.draft.removeListener(_applyDraft);
@@ -405,8 +404,6 @@ class _AgentShellState extends State<AgentShell> {
   final _powerBar = ValueNotifier(false);
 
   final _automations = ValueNotifier(false);
-
-  final _history = ValueNotifier(false);
 
   Timer? _liquidAlone;
 
@@ -542,7 +539,10 @@ class _AgentShellState extends State<AgentShell> {
                                 : () => _automations.value = true,
                             onHistory: widget.workspace == null
                                 ? null
-                                : () => _history.value = true,
+                                : () => widget.workspace!.history.value = (
+                                    block: null,
+                                    name: '',
+                                  ),
                             onSearch: widget.workspace == null
                                 ? null
                                 : () => _powerBar.value = true,
@@ -690,18 +690,20 @@ class _AgentShellState extends State<AgentShell> {
       listenable: Listenable.merge([
         _powerBar,
         _automations,
-        _history,
+        workspace.history,
         workspace.pageHistory,
       ]),
       builder: (context, _) => Stack(
         children: [
           child,
-          if (_history.value)
+          if (workspace.history.value case final shown?)
             Positioned.fill(
               child: HistoryDialog(
+                key: ValueKey(shown.block),
                 state: workspace,
+                block: shown,
                 onClose: () {
-                  _history.value = false;
+                  workspace.history.value = null;
                   _focus.requestFocus();
                 },
               ),

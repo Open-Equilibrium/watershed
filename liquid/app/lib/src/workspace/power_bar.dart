@@ -239,6 +239,23 @@ class _PowerBarState extends State<PowerBar> {
       ],
       (
         group: 'Workspace',
+        icon: LucideIcons.clock,
+        label: 'History',
+        detail: null,
+        keys: null,
+        run: () async => _state.history.value = (block: null, name: ''),
+      ),
+      if (views != null)
+        (
+          group: 'This Page',
+          icon: LucideIcons.clock,
+          label: 'Page history',
+          detail: null,
+          keys: null,
+          run: () async => _state.pageHistory.value = views.page,
+        ),
+      (
+        group: 'Workspace',
         icon: LucideIcons.settings,
         label: 'Settings',
         detail: null,

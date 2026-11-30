@@ -209,8 +209,17 @@ class FakeWorkspace implements LiquidWorkspace {
   final allowances = <String, Map<String, BridgeAllows>>{};
   final entries = <BridgeEntry>[];
 
+  final historyAsked = <BridgeEntryQuery>[];
+  final changesOf = <String, List<BridgeObjectChange>>{};
+
+  @override
+  Future<List<BridgeObjectChange>> entryChanges({
+    required List<String> actions,
+  }) async => changesOf[actions.first] ?? const [];
+
   @override
   Future<BridgeHistory> history({required BridgeEntryQuery asked}) async {
+    historyAsked.add(asked);
     final start = asked.before == null
         ? 0
         : entries.indexWhere((entry) => entry.actions.last == asked.before) + 1;
@@ -269,6 +278,16 @@ class FakeWorkspace implements LiquidWorkspace {
   @override
   Future<void> purge({String? page, String? table}) async =>
       purged.add((page, table));
+
+  final marksAt = <String, BridgeVersionMarks>{};
+
+  @override
+  Future<BridgeVersionMarks> versionMarks({
+    required String page,
+    required String to,
+  }) async =>
+      marksAt[to] ??
+      const BridgeVersionMarks(returning: [], changing: [], leaving: 0);
 
   final versionAt = <String, FakeWorkspace>{};
   final previewed = <(String, String)>[];
@@ -625,9 +644,13 @@ class FakeWorkspace implements LiquidWorkspace {
     required String sourceId,
   }) async => const [];
 
+  final attachmentReads = <String>[];
+
   @override
-  Future<Uint8List> readAttachment({required String attachment}) async =>
-      attachments[attachment] ?? (throw 'not found');
+  Future<Uint8List> readAttachment({required String attachment}) async {
+    attachmentReads.add(attachment);
+    return attachments[attachment] ?? (throw 'not found');
+  }
 
   @override
   Future<void> saveAttachment({

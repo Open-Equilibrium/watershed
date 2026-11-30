@@ -268,10 +268,7 @@ void main() {
     await draw(tester, [const Offset(200, 80), const Offset(200, 120)]);
     final cut = lastEdit();
     expect(cut.add, hasLength(2));
-    expect(
-      cut.add.map((piece) => piece.replaces),
-      everyElement('element 0'),
-    );
+    expect(cut.add.map((piece) => piece.replaces), everyElement('element 0'));
   });
 
   testWidgets('the eraser cuts a shape where it passes, and keeps the rest', (

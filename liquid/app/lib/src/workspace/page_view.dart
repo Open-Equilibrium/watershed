@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../rust/api/history.dart' show BridgeVersionMarks;
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -37,9 +38,13 @@ class WorkspacePage extends StatefulWidget {
     required this.state,
     required this.open,
     this.version = false,
+    this.marks,
+    this.shownElsewhere = const {},
   });
 
   final bool version;
+  final BridgeVersionMarks? marks;
+  final Map<String, int> shownElsewhere;
 
   final WorkspaceState state;
   final OpenPage open;
@@ -265,17 +270,20 @@ class _WorkspacePageState extends State<WorkspacePage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (divided) const SectionDivider(),
-            _withUploads(
+            _marked(
               view,
-              index,
-              SectionBlock(
-                key: _views.keyFor(view.id),
-                views: _views,
-                view: view,
-                index: index,
+              _withUploads(
+                view,
+                index,
+                SectionBlock(
+                  key: _views.keyFor(view.id),
+                  views: _views,
+                  view: view,
+                  index: index,
+                ),
+                flow: flow,
+                alignment: wide ? Alignment.centerLeft : Alignment.center,
               ),
-              flow: flow,
-              alignment: wide ? Alignment.centerLeft : Alignment.center,
             ),
           ],
         ),
@@ -283,35 +291,82 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
     return KeyedSubtree(
       key: ValueKey(view.id),
-      child: _withUploads(
+      child: _marked(
         view,
-        index,
-        switch (view.kind) {
-          BridgeBlockKind.database => TableBlock(
-            key: ValueKey(view.block),
-            views: _views,
-            view: view,
+        _withUploads(
+          view,
+          index,
+          switch (view.kind) {
+            BridgeBlockKind.database => TableBlock(
+              key: ValueKey(view.block),
+              views: _views,
+              view: view,
+            ),
+            BridgeBlockKind.code => CodeBlock(
+              views: _views,
+              view: view,
+              index: index,
+            ),
+            BridgeBlockKind.media => MediaBlock(
+              views: _views,
+              view: view,
+              readsFiles: !widget.version,
+            ),
+            BridgeBlockKind.whiteboard => WhiteboardBlock(
+              views: _views,
+              view: view,
+            ),
+            BridgeBlockKind.calculation => CalculationBlock(
+              views: _views,
+              view: view,
+            ),
+            BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
+            BridgeBlockKind.math => MathBlock(views: _views, view: view),
+            _ => const _Placeholder(),
+          },
+          wide: wide,
+          flow: flow,
+        ),
+      ),
+    );
+  }
+
+  Widget _marked(BridgeView view, Widget child) {
+    final marks = widget.marks;
+    if (!widget.version || marks == null) return child;
+    final ws = context.ws;
+    final returning = marks.returning.contains(view.block);
+    final changing = marks.changing.contains(view.block);
+    final others = widget.shownElsewhere[view.block] ?? 0;
+    if (!returning && !changing && others == 0) return child;
+    final color = returning ? ws.success : ws.warning;
+    final label = [
+      if (returning) 'Comes back with this version',
+      if (changing) 'Changes back to this version',
+      if (others > 0)
+        'Also shown on $others other ${others == 1 ? 'Page' : 'Pages'}; '
+            'restoring changes it there too',
+    ].join(' · ');
+    return Container(
+      key: ValueKey('mark ${view.block}'),
+      padding: const EdgeInsets.only(left: WsMetrics.space2),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(
+            color: returning || changing ? color : ws.border,
+            width: 3,
           ),
-          BridgeBlockKind.code => CodeBlock(
-            views: _views,
-            view: view,
-            index: index,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
           ),
-          BridgeBlockKind.media => MediaBlock(views: _views, view: view),
-          BridgeBlockKind.whiteboard => WhiteboardBlock(
-            views: _views,
-            view: view,
-          ),
-          BridgeBlockKind.calculation => CalculationBlock(
-            views: _views,
-            view: view,
-          ),
-          BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
-          BridgeBlockKind.math => MathBlock(views: _views, view: view),
-          _ => const _Placeholder(),
-        },
-        wide: wide,
-        flow: flow,
+          child,
+        ],
       ),
     );
   }

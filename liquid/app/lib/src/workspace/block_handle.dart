@@ -161,9 +161,32 @@ class _FlowSlotState extends State<FlowSlot> {
 
   List<MenuEntry> _menuEntries(ValueChanged<VoidCallback> choose) => [
     arrangeRow(() => choose(() => _views.arrange(_view.id))),
+    MenuRow(
+      key: const Key('block history'),
+      icon: LucideIcons.clock,
+      label: 'Block history',
+      onTap: () => choose(
+        () => _views.state.history.value = (
+          block: _view.block,
+          name: _view.title.isEmpty ? _kindName(_view.kind) : _view.title,
+        ),
+      ),
+    ),
     const MenuDivider(),
     for (final entry in _own()) _choosing(entry, choose),
   ];
+
+  static String _kindName(BridgeBlockKind kind) => switch (kind) {
+    BridgeBlockKind.section => 'Text',
+    BridgeBlockKind.database => 'Table',
+    BridgeBlockKind.code => 'Code',
+    BridgeBlockKind.media => 'Media',
+    BridgeBlockKind.whiteboard => 'Whiteboard',
+    BridgeBlockKind.calculation => 'Calculation',
+    BridgeBlockKind.chart => 'Chart',
+    BridgeBlockKind.math => 'Math',
+    _ => 'Block',
+  };
 
   static MenuEntry _choosing(
     MenuEntry entry,

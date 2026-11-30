@@ -20,6 +20,7 @@ pub struct EntryQuery {
     pub actor: Option<Actor>,
     pub origin: Option<Origin>,
     pub before: Option<ActionId>,
+    pub block: Option<BlockId>,
     pub limit: usize,
 }
 
@@ -148,6 +149,11 @@ impl<S: Store> Workspace<S> {
                         .origin
                         .as_ref()
                         .is_none_or(|origin| *origin == action.origin);
+                let shown = shown
+                    && query
+                        .block
+                        .as_ref()
+                        .is_none_or(|block| self.touches_block(&action, block));
                 if !shown {
                     continue;
                 }
@@ -218,6 +224,55 @@ impl<S: Store> Workspace<S> {
             last = Some(action);
         }
         Ok(Entries { entries, more })
+    }
+
+    pub fn later_change(&mut self, ids: &[ActionId]) -> Result<Option<(ActionId, String)>, Error> {
+        let recent = self.reaching(ids)?;
+        let Some(oldest) = recent.iter().rposition(|action| ids.contains(&action.id)) else {
+            return Ok(None);
+        };
+        let mut undoes: Vec<(Document, HashSet<(automerge::ObjId, String)>)> = Vec::new();
+        for (document, hash) in recent
+            .iter()
+            .filter(|action| ids.contains(&action.id))
+            .flat_map(|action| &action.changes)
+        {
+            let doc = self.doc(document)?;
+            let Some(change) = doc.get_change_by_hash(hash) else {
+                continue;
+            };
+            let deps = change.deps().to_vec();
+            let keys = crate::patch::touched(&doc.diff(&deps, &[*hash]));
+            undoes.push((document.clone(), keys.into_iter().collect()));
+        }
+        for action in recent[..oldest].iter().rev() {
+            if ids.contains(&action.id) {
+                continue;
+            }
+            for (document, hash) in &action.changes {
+                let Some((_, keys)) = undoes.iter().find(|(known, _)| known == document) else {
+                    continue;
+                };
+                let doc = self.doc(document)?;
+                let Some(change) = doc.get_change_by_hash(hash) else {
+                    continue;
+                };
+                let deps = change.deps().to_vec();
+                if crate::patch::touched(&doc.diff(&deps, &[*hash]))
+                    .iter()
+                    .any(|key| keys.contains(key))
+                {
+                    let titles = self.page_titles()?;
+                    let known: HashMap<ActionId, Action> = recent
+                        .iter()
+                        .map(|action| (action.id.clone(), action.clone()))
+                        .collect();
+                    let title = self.title(action, &titles, &known);
+                    return Ok(Some((action.id.clone(), title)));
+                }
+            }
+        }
+        Ok(None)
     }
 
     fn title(

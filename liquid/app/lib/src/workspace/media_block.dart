@@ -373,10 +373,16 @@ class _FileLine extends StatelessWidget {
 }
 
 class MediaBlock extends StatefulWidget {
-  const MediaBlock({super.key, required this.views, required this.view});
+  const MediaBlock({
+    super.key,
+    required this.views,
+    required this.view,
+    this.readsFiles = true,
+  });
 
   final PageViews views;
   final BridgeView view;
+  final bool readsFiles;
 
   @override
   State<MediaBlock> createState() => _MediaBlockState();
@@ -437,7 +443,9 @@ class _MediaBlockState extends State<MediaBlock> {
     }
     if (!mounted || media == null || media == _media) return;
     setState(() => _media = media);
-    if (_shownImages.contains(media.mediaType) && media.size <= maxShown) {
+    if (widget.readsFiles &&
+        _shownImages.contains(media.mediaType) &&
+        media.size <= maxShown) {
       final image = await _decode(media.attachment);
       if (mounted && _media == media) setState(() => _image = image);
     }

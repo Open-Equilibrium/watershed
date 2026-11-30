@@ -82,6 +82,7 @@ impl Budget {
                 actor: None,
                 origin: None,
                 before: None,
+                block: None,
                 limit,
             })
             .unwrap()
@@ -688,4 +689,109 @@ fn a_purged_page_has_no_preview_at_an_undo_action() {
         budget.workspace.preview(&page, &undone).err(),
         Some(Error::Purged)
     );
+}
+
+#[test]
+fn an_entry_lists_what_it_changed_with_the_state_before() {
+    let mut budget = Budget::new();
+    budget.typed(0, "Rent");
+    let edit = budget.typed(4, " due");
+    let changes = budget
+        .workspace
+        .changes(std::slice::from_ref(&edit))
+        .unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, "Text");
+    assert_eq!(changes[0].before.as_deref(), Some("Rent"));
+    assert_eq!(changes[0].after.as_deref(), Some("Rent due"));
+
+    let renamed = budget
+        .edit(Mutation::RenamePage {
+            page: budget.page.clone(),
+            title: "Budget 2027".into(),
+        })
+        .action;
+    let changes = budget.workspace.changes(&[renamed]).unwrap();
+    assert_eq!(
+        (
+            changes[0].kind.as_str(),
+            changes[0].before.as_deref(),
+            changes[0].after.as_deref()
+        ),
+        ("Page", Some("Household budget"), Some("Budget 2027"))
+    );
+
+    budget.row();
+    let added = budget.newest().id;
+    let changes = budget.workspace.changes(&[added]).unwrap();
+    assert!(
+        changes
+            .iter()
+            .any(|change| change.kind == "Row" && change.before.is_none())
+    );
+}
+
+#[test]
+fn a_refused_revert_names_the_later_change_and_history_filters_by_block() {
+    let mut budget = Budget::new();
+    let rent = budget.row();
+    let first = budget.set(&rent, 950.0);
+    let later = budget.set(&rent, 900.0);
+    let (id, title) = budget
+        .workspace
+        .later_change(std::slice::from_ref(&first))
+        .unwrap()
+        .expect("the later change");
+    assert_eq!(id, later);
+    assert!(!title.is_empty());
+
+    budget.typed(0, "Plan");
+    let only_text = budget
+        .workspace
+        .entries(&EntryQuery {
+            page: None,
+            actor: None,
+            origin: None,
+            before: None,
+            block: Some(budget.text.clone()),
+            limit: 100,
+        })
+        .unwrap()
+        .entries;
+    assert!(!only_text.is_empty());
+    assert!(
+        only_text
+            .iter()
+            .all(|entry| !entry.actions.contains(&first))
+    );
+}
+
+#[test]
+fn a_version_marks_what_restoring_it_brings_back_changes_and_removes() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let (plan, _) = section(&mut workspace, &page, None, "Plan");
+    let (_, ideas) = section(&mut workspace, &page, None, "Ideas");
+    let then = apply(&mut workspace, splice(&page, &plan, 5, 0, " A"))
+        .unwrap()
+        .action;
+    apply(&mut workspace, splice(&page, &plan, 7, 0, "B")).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::RemoveView {
+            page: page.clone(),
+            view: ideas,
+        },
+    )
+    .unwrap();
+    block(
+        &mut workspace,
+        Mutation::AddWhiteboardBlock {
+            page: page.clone(),
+            after: None,
+        },
+    );
+    let marks = workspace.version_marks(&page, &then).unwrap();
+    assert_eq!(marks.changing, [plan]);
+    assert_eq!(marks.returning.len(), 1);
+    assert_eq!(marks.leaving, 1);
 }

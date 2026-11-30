@@ -117,6 +117,49 @@ void main() {
     expect(find.byKey(const Key('page history')), findsOneWidget);
   });
 
+  testWidgets('an entry lists what it changed, Revert lists what comes back, '
+      'and a refused revert names the later change', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries
+      ..add(entry('a2', 'Changed a cell of “Expenses”', page: kit.page))
+      ..add(entry('a1', 'Edited text on “Budget”', page: kit.page));
+    kit.fake.changesOf['a1'] = const [
+      BridgeObjectChange(
+        kind: 'Text',
+        name: 'Rent due',
+        before: 'Rent',
+        after: 'Rent due',
+      ),
+    ];
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, inHistory(find.text('Edited text on “Budget”')).first);
+    expect(inHistory(find.text('Was: Rent')), findsOneWidget);
+    expect(inHistory(find.text('Rent due')), findsWidgets);
+
+    kit.fake.revertOutcome = const BridgeReverted(
+      conflict: true,
+      purged: false,
+      laterAction: 'a2',
+      laterTitle: 'Changed a cell of “Expenses”',
+    );
+    await tap(tester, find.text('Revert…'));
+    expect(find.text('Comes back: Rent'), findsOneWidget);
+    await tap(tester, find.text('Revert'));
+    expect(
+      find.textContaining('“Changed a cell of “Expenses”” changed it later'),
+      findsOneWidget,
+    );
+    await tap(tester, find.text('Show the later change'));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('history detail')),
+        matching: find.text('Changed a cell of “Expenses”'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('⌘Z undoes your last change and ⇧⌘Z redoes it, also while '
       'typing', (tester) async {
     final kit = PageKit();
@@ -156,6 +199,12 @@ void main() {
     await kit.show(tester, const [TextPart('October')]);
     withVersions(kit);
     kit.fake.versionAt['v1'] = copyOf(kit, 'May');
+    final text = kit.fake.views[kit.page]!.first.block;
+    kit.fake.marksAt['v1'] = BridgeVersionMarks(
+      returning: const [],
+      changing: [text],
+      leaving: 1,
+    );
     Finder shown(String text) => find.descendant(
       of: find.byKey(const Key('page history')),
       matching: sectionText(text),
@@ -174,6 +223,12 @@ void main() {
     expect(shown('October'), findsNothing);
     expect(shown('May'), findsOneWidget);
     expect(find.textContaining('read-only'), findsOneWidget);
+    expect(find.byKey(ValueKey('mark $text')), findsOneWidget);
+    expect(find.text('Changes back to this version'), findsOneWidget);
+    expect(
+      find.textContaining('restoring removes 1 Block added since'),
+      findsOneWidget,
+    );
     expect(find.byTooltip('Page history'), findsOneWidget);
     await tap(tester, find.text('Restore version'));
     expect(kit.fake.restored.single, (kit.page, 'v1'));
@@ -186,6 +241,27 @@ void main() {
     );
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.fake.purged.single, (kit.page, null));
+  });
+
+  testWidgets('a version shows its Media Blocks without reading their files', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [MediaPart('map.png', [137, 80, 78, 71])]);
+    withVersions(kit);
+    final before = kit.fake.attachmentReads.length;
+    expect(before, greaterThan(0), reason: 'the Page itself shows the image');
+    await tap(tester, find.byTooltip('Page history'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(kit.fake.attachmentReads.length, before);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('page history')),
+        matching: find.textContaining('map.png'),
+      ),
+      findsWidgets,
+    );
   });
 
   testWidgets('Restore waits until the chosen version is shown', (

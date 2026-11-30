@@ -48,10 +48,16 @@ String originName(BridgeOrigin origin) => switch (origin) {
 };
 
 class HistoryDialog extends StatefulWidget {
-  const HistoryDialog({super.key, required this.state, required this.onClose});
+  const HistoryDialog({
+    super.key,
+    required this.state,
+    required this.onClose,
+    this.block,
+  });
 
   final WorkspaceState state;
   final VoidCallback onClose;
+  final HistoryShown? block;
 
   @override
   State<HistoryDialog> createState() => _HistoryDialogState();
@@ -60,9 +66,12 @@ class HistoryDialog extends StatefulWidget {
 class _HistoryDialogState extends State<HistoryDialog> {
   final _entries = <BridgeEntry>[];
   BridgeEntry? _chosen;
+  List<BridgeObjectChange> _changes = const [];
+  int _changing = 0;
   String? _page;
   String? _automation;
   BridgeOrigin? _origin;
+  late HistoryShown? _block = widget.block?.block == null ? null : widget.block;
   bool _more = true;
   bool _reading = false;
   int _reads = 0;
@@ -85,19 +94,22 @@ class _HistoryDialogState extends State<HistoryDialog> {
           page: _page,
           automation: _automation,
           origin: _origin,
+          block: _block?.block,
           before: fresh ? null : _entries.lastOrNull?.actions.last,
           limit: _limit,
         ),
       );
       if (!mounted || read != _reads) return;
+      final before = _chosen;
       setState(() {
         if (fresh) _entries.clear();
         _entries.addAll(page.entries);
         _more = page.more;
-        _chosen = fresh
-            ? _entries.firstOrNull
-            : _chosen ?? _entries.firstOrNull;
       });
+      final chosen = fresh
+          ? _entries.firstOrNull
+          : _chosen ?? _entries.firstOrNull;
+      if (chosen != before || fresh) _choose(chosen);
     } on Object catch (error) {
       _state.readFailed(error);
     } finally {
@@ -105,7 +117,54 @@ class _HistoryDialogState extends State<HistoryDialog> {
     }
   }
 
+  void _choose(BridgeEntry? entry) {
+    setState(() {
+      _chosen = entry;
+      _changes = const [];
+    });
+    if (entry != null) unawaited(_readChanges(entry));
+  }
+
+  Future<void> _readChanges(BridgeEntry entry) async {
+    final read = ++_changing;
+    try {
+      final changes = await _state.workspace.entryChanges(
+        actions: entry.actions,
+      );
+      if (mounted && read == _changing) setState(() => _changes = changes);
+    } on Object catch (error) {
+      _state.readFailed(error);
+    }
+  }
+
+  Widget _changeRow(BridgeObjectChange change, {bool back = false}) {
+    final ws = context.ws;
+    final before = change.before;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            change.kind,
+            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+          ),
+          if (!back) Text(change.after ?? 'Deleted'),
+          Text(
+            before == null
+                ? (back ? 'Goes away: it did not exist before' : 'New')
+                : back
+                ? 'Comes back: $before'
+                : 'Was: $before',
+            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _revert(BridgeEntry entry) async {
+    final changes = _chosen == entry ? _changes : const <BridgeObjectChange>[];
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => ActionDialog(
@@ -117,6 +176,9 @@ class _HistoryDialogState extends State<HistoryDialog> {
           ),
         ],
         children: [
+          for (final change in changes.take(8)) _changeRow(change, back: true),
+          if (changes.length > 8)
+            Text('and ${changes.length - 8} more changes'),
           Text(
             'This adds a new Action that undoes it. The original stays in '
             'History.',
@@ -139,14 +201,16 @@ class _HistoryDialogState extends State<HistoryDialog> {
         'Its content was deleted for good, so it cannot be reverted.',
       );
     } else if (reverted.conflict) {
-      await _conflict(entry);
+      await _conflict(entry, reverted);
+      return;
     }
     await _read(fresh: true);
   }
 
-  Future<void> _conflict(BridgeEntry entry) async {
+  Future<void> _conflict(BridgeEntry entry, BridgeReverted reverted) async {
     final page = entry.page;
-    final restore = await showDialog<bool>(
+    final later = reverted.laterAction;
+    final choice = await showDialog<String>(
       context: context,
       builder: (_) => ActionDialog(
         title: 'Revert “${entry.title}”?',
@@ -154,22 +218,37 @@ class _HistoryDialogState extends State<HistoryDialog> {
           if (page != null)
             PrimaryButton(
               label: 'Restore version…',
-              onPressed: () => Navigator.of(context).pop(true),
+              onPressed: () => Navigator.of(context).pop('restore'),
+            ),
+          if (later != null)
+            SecondaryButton(
+              label: 'Show the later change',
+              onPressed: () => Navigator.of(context).pop('later'),
             ),
         ],
         children: [
-          Text(
-            'It cannot be reverted cleanly: a later change touched the same '
-            'thing. Restore version returns the Page to how it was, and the '
-            'later change stays in History.',
-            style: DangerDialog.text(context),
-          ),
+          Text(switch (reverted.laterTitle) {
+            final title? =>
+              'It cannot be reverted cleanly: “$title” changed it later. '
+                  'Restore version returns the Page to how it was, and the '
+                  'later change stays in History.',
+            null =>
+              'It cannot be reverted cleanly: a later change touched the '
+                  'same thing. Restore version returns the Page to how it '
+                  'was, and the later change stays in History.',
+          }, style: DangerDialog.text(context)),
         ],
       ),
     );
-    if (restore == true && page != null && mounted) {
+    if (!mounted) return;
+    if (choice == 'restore' && page != null) {
       _state.pageHistory.value = page;
       widget.onClose();
+    } else if (choice == 'later') {
+      _choose(
+        _entries.where((shown) => shown.actions.contains(later)).firstOrNull ??
+            _chosen,
+      );
     }
   }
 
@@ -324,6 +403,17 @@ class _HistoryDialogState extends State<HistoryDialog> {
               (Text(originName(origin)), () => _origin = origin),
           ],
         ),
+        if (_block case final block?)
+          GhostButton(
+            key: const Key('filter block'),
+            label: 'Only “${titled(block.name)}”',
+            icon: LucideIcons.x,
+            on: true,
+            onPressed: () {
+              setState(() => _block = null);
+              unawaited(_read(fresh: true));
+            },
+          ),
       ],
     );
   }
@@ -361,7 +451,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
           entry: entry,
           chosen: entry == _chosen,
           by: actorName(_state, entry.actor),
-          onTap: () => setState(() => _chosen = entry),
+          onTap: () => _choose(entry),
         ),
       );
     }
@@ -424,6 +514,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
       if (pageTitle != null) ('On', pageTitle.isEmpty ? untitled : pageTitle),
     ];
     return ListView(
+      key: const Key('history detail'),
       padding: const EdgeInsets.all(WsMetrics.space6),
       children: [
         Row(
@@ -469,6 +560,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
               ],
             ),
           ),
+        if (_changes.isNotEmpty) ...[
+          const SizedBox(height: WsMetrics.space4),
+          for (final change in _changes.take(50)) _changeRow(change),
+        ],
         if (entry.purged || (!entry.revertable && !entry.undone))
           Padding(
             padding: const EdgeInsets.only(top: WsMetrics.space4),
