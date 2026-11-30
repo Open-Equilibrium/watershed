@@ -208,7 +208,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
       moveRecordAnswer;
 
   @override
-  Future<bool> supportsMoves() async => movesSupported;
+  Future<bool> supportsMoves() async =>
+      movesSupported ? true : throw StateError('the host does not answer');
 
   @override
   Future<List<BridgeHostProject>> hostProjects() async {

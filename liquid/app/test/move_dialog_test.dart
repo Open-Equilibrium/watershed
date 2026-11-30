@@ -416,13 +416,12 @@ void main() {
   }
 
   testWidgets(
-    'an agent host that predates moves is listed dimmed with its reason, and no host that can take the session says so',
+    'an agent host that does not answer is listed dimmed, and no host that can take the thread says so',
     (tester) async {
-      final old = FakeAgentHost()..movesSupported = false;
-      final model = await modelOf(studioProject: old);
+      final silent = FakeAgentHost()..movesSupported = false;
+      final model = await modelOf(studioProject: silent);
       await tester.pumpWidget(dialogOf(model));
 
-      expect(find.text('Needs a newer Meta-Harness'), findsOneWidget);
       expect(
         find.text('No other agent host can take this thread.'),
         findsOneWidget,

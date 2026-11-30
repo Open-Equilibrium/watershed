@@ -23,7 +23,6 @@ const otherRemoteReason =
     'This project’s Git remote is not the thread’s remote, so the thread cannot move here.';
 const noRemoteReason =
     'This project has no Git remote that T3 can resolve, so the thread cannot move here.';
-const olderHostReason = 'Needs a newer Meta-Harness';
 const noRemoteFilesReason =
     'The project has no Git remote, so its files cannot travel';
 
@@ -534,12 +533,7 @@ class MoveModel extends ChangeNotifier {
     final project = candidate.host;
     if (project == null) return MoveOption(candidate, available: false);
     try {
-      final supported = await project.supportsMoves();
-      return MoveOption(
-        candidate,
-        available: supported,
-        reason: supported ? null : olderHostReason,
-      );
+      return MoveOption(candidate, available: await project.supportsMoves());
     } on Object {
       return MoveOption(candidate, available: false);
     }
