@@ -77,18 +77,7 @@ sequenceDiagram
 
 ### Native verification status
 
-macOS support is 27 ARM64 only. CI uses GitHub's preview `xcode-27` ARM64 label: the [tested image](https://github.com/actions/runner-images/releases/tag/xcode-27-arm64%2F20260928.0222) runs macOS 27.0, build `26A428`. The early native-host check rejects other releases or architectures.
-
-The complete [push workflow, run 36908028880](https://github.com/Open-Equilibrium/watershed/actions/runs/36908028880), tested [`2b59f10`](https://github.com/Open-Equilibrium/watershed/commit/2b59f10209dbc5e6a7f81c7bab5a6e6d1bdbe413), tree `e0a51276c57a3da2750568f0751069ddfd49dcb4`, a pre-squash commit of [PR #7](https://github.com/Open-Equilibrium/watershed/pull/7) whose tree differs from `main`'s squash commit `51718971`. Both native jobs succeeded. This proves that tree; subsequent changes, remaining closeout gates and public release are unverified.
-
-| Target / job | Established result |
-|---|---|
-| Ubuntu 24.04 x86_64, [job 110523397292](https://github.com/Open-Equilibrium/watershed/actions/runs/36908028880/job/110523397292) | Regular and instrumented suites each pass 1,201/1,201 tests; release Executor passes 16/16; none skipped, nextest exits 0. Line coverage 90.49%, report exit 0. |
-| macOS 27 ARM64, [job 110523397025](https://github.com/Open-Equilibrium/watershed/actions/runs/36908028880/job/110523397025) | Regular and instrumented suites each pass 1,197/1,197 tests; release Executor passes 17/17; none skipped, nextest exits 0. Line coverage 90.50%, report exit 0. |
-
-Both native jobs pass downloaded-archive hash verification and extraction with OS tools, standard/Custom installation and reset, applicable readiness negatives, performance collection and the remaining CI gates.
-
-Mac records synthetic quarantine on the archive and all three extracted files before the additional extracted-file control. Source and installed signatures verify (exit 0), and installed bytes match. Gatekeeper policy is enabled (status exit 0) but rejects source and installed programs (assessment exit 3); byte-copy installation does not preserve quarantine metadata. This run provides no evidence of natural browser transport, Developer ID signing, notarization or Gatekeeper approval.
+CI uses GitHub's `xcode-27` ARM64 image for macOS 27; the early native-host check rejects other macOS releases or architectures. Gatekeeper, Developer ID, notarization and quarantine acceptance remain release gates.
 
 Native tests must run on Ubuntu 24.04 x86_64 and macOS 27 ARM64. Record actual command exits, runner identity and tested artifact; source inspection, cross-builds and Windows shared tests cannot fill missing native evidence.
 
@@ -105,7 +94,7 @@ Repository review and closeout status is canonical in [PLAN.md](PLAN.md#m12--flo
 
 ### Authorized Mac feasibility evaluation
 
-The dev-only probes below are bounded feasibility workloads on macOS ARM64, not the integrated production Executor. Their macOS 26 observations, which informed ADR-0172, live in Git history and their CI runs. Keep these workloads and controls when validating the replacement, but report product evidence in the [native status](#native-verification-status).
+The dev-only probes below are bounded feasibility workloads on macOS ARM64, not the integrated production Executor. Keep these workloads and controls when validating the replacement; they are not product evidence.
 
 The dev-only [App Sandbox comparison](scripts/probe-macos-app-sandbox.py) (`python3 scripts/probe-macos-app-sandbox.py`) runs the same synthetic native helper under several App Sandbox configurations, with ad-hoc signatures and never a release identity. Exit 0 means the observation matrix completed, not that all mechanisms met product requirements; exit 2 means incomplete measurement or setup failure. Its project-directory exception is **not** a test of file-panel grants or bookmarks. Windows classification tests are not sandbox evidence.
 
