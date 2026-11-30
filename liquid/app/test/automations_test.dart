@@ -332,6 +332,37 @@ void main() {
     expect(lastSetup(kit).steps.single.field, 'name');
   });
 
+  testWidgets('an option removed turns its Automation off and says which '
+      'option went', (tester) async {
+    final kit = PageKit(statusBar: true);
+    final table = await showBudget(tester, kit);
+    kit.fake.automations.add(
+      BridgeWorkspaceAutomation(
+        id: 'a1',
+        setup: flagLarge(table),
+        on_: false,
+        role: canEdit,
+        attention: const BridgeAttention(
+          kind: BridgeAttentionKind.optionRemoved,
+          table: 'Expenses',
+          field: 'Category',
+          option: 'Review',
+        ),
+      ),
+    );
+    await kit.workspace.apply(
+      mutation(BridgeMutationKind.setAutomationOn, automation: 'a1', on: false),
+    );
+    await tester.pumpAndSettle();
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag large expenses'));
+    expectOne(
+      find.textContaining(
+        'Turned off: the option “Review” of “Category” in “Expenses” was removed',
+      ),
+    );
+  });
+
   testWidgets('a formula field is a condition, tested as a number', (
     tester,
   ) async {
