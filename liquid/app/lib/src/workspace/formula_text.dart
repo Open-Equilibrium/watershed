@@ -39,6 +39,7 @@ const formulaFunctions = [
   'RIGHT',
   'MID',
   'CONCAT',
+  'TEXTJOIN',
   'INDEX',
   'ISBLANK',
   'ISNUMBER',

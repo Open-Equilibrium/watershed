@@ -332,6 +332,32 @@ void main() {
     expect(editorOf(tester, 0).caret, (para: 0, offset: 7), reason: 'after the value');
   });
 
+  testWidgets('a space right after = closes the formula and keeps a plain =', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Spent ')]);
+    await place(tester, 0, (para: 0, offset: 6));
+    await typeIn(tester, '=');
+    expect(find.byType(FormulaField), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.byType(FormulaField), findsNothing);
+    expect(sections(), [
+      ['Spent = '],
+    ]);
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 8));
+  });
+
+  testWidgets('= after a letter in a Section opens no formula', (tester) async {
+    await kit.show(tester, const [TextPart('Spent')]);
+    await place(tester, 0, (para: 0, offset: 5));
+    await typeIn(tester, '=');
+    expect(find.byType(FormulaField), findsNothing);
+    expect(sections(), [
+      ['Spent='],
+    ]);
+  });
+
   testWidgets('a click on a value edits its formula, which replaces the chip', (
     tester,
   ) async {

@@ -445,6 +445,33 @@ void main() {
       expect(section.sent, isEmpty);
     });
 
+    testWidgets('= after a letter is typed as text and opens no formula', (
+      tester,
+    ) async {
+      final section = Section([paragraph('Spent')]);
+      final at = <Pos>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: Scaffold(
+            body: SectionEditor(
+              model: section.model,
+              onFormula: (caret, _) => at.add(caret),
+            ),
+          ),
+        ),
+      );
+      final focused = tester.state<SectionEditorState>(
+        find.byType(SectionEditor),
+      );
+      focused.select((para: 0, offset: 5));
+      focused.focus.requestFocus();
+      await tester.pump();
+      type(focused, '=');
+      expect(at, isEmpty);
+      expect(section.texts, ['Spent=']);
+    });
+
     testWidgets('arrows step over a value, and ⌫ or ⌦ delete it whole', (
       tester,
     ) async {

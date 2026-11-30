@@ -271,7 +271,7 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   void typeText(String text) {
-    if (text == '=' && collapsed && widget.onFormula != null) {
+    if (text == '=' && collapsed && widget.onFormula != null && _startsWord(caret)) {
       return widget.onFormula!(_outside(caret), _caretRect(caret));
     }
     var at = caret;
@@ -285,6 +285,10 @@ class SectionEditorState extends State<SectionEditor>
     select((para: at.para, offset: at.offset + text.length));
     _shortcut();
   }
+
+  bool _startsWord(Pos at) =>
+      at.offset == 0 ||
+      model.paras[at.para].text[at.offset - 1].trim().isEmpty;
 
   void _shortcut() {
     final c = caret;

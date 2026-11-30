@@ -22,6 +22,7 @@ class FormulaField extends StatefulWidget {
     this.linked,
     this.always = false,
     this.autofocus = true,
+    this.onSpace,
   });
 
   final String formula;
@@ -32,6 +33,7 @@ class FormulaField extends StatefulWidget {
   final VoidCallback onDone;
   final bool always;
   final bool autofocus;
+  final VoidCallback? onSpace;
 
   @override
   State<FormulaField> createState() => _FormulaFieldState();
@@ -155,6 +157,10 @@ class _FormulaFieldState extends State<FormulaField> {
       _menu.hide();
     } else if (key == LogicalKeyboardKey.escape) {
       _finish();
+    } else if (key == LogicalKeyboardKey.space &&
+        _text.text.isEmpty &&
+        widget.onSpace != null) {
+      widget.onSpace!();
     } else {
       return _choices.key(event);
     }
