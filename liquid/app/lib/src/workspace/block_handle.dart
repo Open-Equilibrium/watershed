@@ -59,6 +59,7 @@ class FlowSlot extends StatefulWidget {
 
 class _FlowSlotState extends State<FlowSlot> {
   final _handle = OverlayPortalController();
+  final _menuPortal = OverlayPortalController();
   final _focus = FocusNode(debugLabel: 'Block');
   var _hovered = false;
   var _onHandle = false;
@@ -152,28 +153,40 @@ class _FlowSlotState extends State<FlowSlot> {
       .onTap
       ?.call();
 
-  Future<void> _openMenu() async {
-    _views.selected.value = _view.id;
-    _set(() => _menu = true);
-    final box = context.findRenderObject()! as RenderBox;
-    final chosen = await showMenuAt<VoidCallback>(
-      context,
-      box.localToGlobal(const Offset(-WsMetrics.rowMenu, WsMetrics.rowMenu)),
-      (choose) => [
-        arrangeRow(() => choose(() => _views.arrange(_view.id))),
-        const MenuDivider(),
-        for (final entry in _own()) _choosing(entry, choose),
-      ],
-      width: 220,
-    );
-    if (!mounted) return;
-    _set(() => _menu = false);
-    if (chosen != null) {
-      chosen();
-    } else if (_selected) {
-      _focus.requestFocus();
+  void _toggleMenu() {
+    if (_menuPortal.isShowing) {
+      _dismiss();
+    } else {
+      _openMenu();
     }
   }
+
+  void _openMenu() {
+    _views.selected.value = _view.id;
+    _set(() => _menu = true);
+    _menuPortal.show();
+  }
+
+  void _dismiss() {
+    _closeMenu();
+    if (_selected) _focus.requestFocus();
+  }
+
+  void _closeMenu() {
+    _menuPortal.hide();
+    _set(() => _menu = false);
+  }
+
+  void _choose(VoidCallback action) {
+    _closeMenu();
+    action();
+  }
+
+  List<MenuEntry> _menuEntries() => [
+    arrangeRow(() => _choose(() => _views.arrange(_view.id))),
+    const MenuDivider(),
+    for (final entry in _own()) _choosing(entry, _choose),
+  ];
 
   static MenuEntry _choosing(
     MenuEntry entry,
@@ -271,12 +284,24 @@ class _FlowSlotState extends State<FlowSlot> {
             ),
           ),
         ),
-        child: LiquidIconButton(
-          key: Key('handle ${_view.id}'),
-          icon: LucideIcons.gripVertical,
-          tooltip: 'Drag to move, click to open the menu',
-          on: _selected,
-          onPressed: () => unawaited(_openMenu()),
+        child: AnchoredMenu(
+          controller: _menuPortal,
+          width: 220,
+          height: Menu.heightOf(_menuEntries()),
+          onTapOutside: (_) => _dismiss(),
+          menu: (_) => CallbackShortcuts(
+            bindings: {
+              const Keys(LogicalKeyboardKey.escape).activator: _dismiss,
+            },
+            child: Menu(width: 220, entries: _menuEntries()),
+          ),
+          child: LiquidIconButton(
+            key: Key('handle ${_view.id}'),
+            icon: LucideIcons.gripVertical,
+            tooltip: 'Drag to move, click to open the menu',
+            on: _selected,
+            onPressed: _toggleMenu,
+          ),
         ),
       ),
     );

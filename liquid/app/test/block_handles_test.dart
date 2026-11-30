@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/text_block.dart';
 
@@ -120,6 +121,18 @@ void main() {
     await tap(tester, find.text('Arrange').last);
     expectOne(find.byKey(const Key('arrange bar')));
     expectOne(find.text('12 of 12'));
+  });
+
+  testWidgets('clicking the handle again closes the Block menu', (
+    tester,
+  ) async {
+    await section(tester);
+    final code = views()[2];
+    await reach(tester, code);
+    await tap(tester, handle(code));
+    expectOne(find.byType(Menu));
+    await tap(tester, handle(code));
+    expectNone(find.byType(Menu));
   });
 
   testWidgets('⌘⇧↑↓ move a selected Block past a whole Section, which then '
