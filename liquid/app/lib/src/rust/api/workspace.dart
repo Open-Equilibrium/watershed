@@ -785,11 +785,12 @@ enum BridgeTextStyle {
 class BridgeTile {
   final int column;
   final int span;
+  final int? rows;
 
-  const BridgeTile({required this.column, required this.span});
+  const BridgeTile({required this.column, required this.span, this.rows});
 
   @override
-  int get hashCode => column.hashCode ^ span.hashCode;
+  int get hashCode => column.hashCode ^ span.hashCode ^ rows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -797,7 +798,8 @@ class BridgeTile {
       other is BridgeTile &&
           runtimeType == other.runtimeType &&
           column == other.column &&
-          span == other.span;
+          span == other.span &&
+          rows == other.rows;
 }
 
 class BridgeView {

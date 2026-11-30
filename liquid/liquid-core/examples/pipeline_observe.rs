@@ -194,7 +194,11 @@ fn main() {
     let tile = Mutation::SetTile {
         page: lisbon.clone(),
         view: views[0].id.clone(),
-        tile: Some(Tile { column: 0, span: 6 }),
+        tile: Some(Tile {
+            column: 0,
+            span: 6,
+            rows: None,
+        }),
     };
     workspace
         .apply(request(tile))

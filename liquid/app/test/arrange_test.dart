@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/arrange_layout.dart';
+import 'package:liquid/src/workspace/table_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -126,6 +127,36 @@ void main() {
     expect(kit.fake.recalled.length, asked);
     await tester.pump(const Duration(seconds: 2));
     expect(kit.fake.device.keys, contains('height/${first.id}'));
+  });
+
+  testWidgets('dragging a Table’s bottom edge in Arrange sets its fixed rows', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = views().single;
+    await arrange(tester);
+    await tester.drag(
+      find.byKey(Key('height ${table.id}')),
+      const Offset(0, 4 * WsMetrics.rowTable),
+    );
+    await tester.pumpAndSettle();
+    expect(tiles().last.tile?.rows, tableShownRows + 4);
+  });
+
+  testWidgets('a Table with fixed rows shows that many before it scrolls', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = views().single;
+    await setTile(
+      tester,
+      table,
+      const BridgeTile(column: 0, span: 12, rows: 3),
+    );
+    expect(
+      tester.getSize(find.byKey(const Key('table rows'))).height,
+      3 * WsMetrics.rowTable,
+    );
   });
 
   testWidgets('the Page header keeps Arrange at its right edge', (

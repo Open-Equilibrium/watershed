@@ -442,8 +442,7 @@ extension _TableBlockGrid on _TableBlockState {
             ),
             SizedBox(
               height:
-                  math.min(lines?.lineCount ?? count, _shownRows) *
-                  WsMetrics.rowTable,
+                  _fixedOrShown(lines?.lineCount ?? count) * WsMetrics.rowTable,
               key: _rowsKey,
               child: ListView.builder(
                 key: const Key('table rows'),

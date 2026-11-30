@@ -912,7 +912,11 @@ fn a_tile_and_a_move_cross_the_bridge() {
         .unwrap()
         .view
         .unwrap();
-    let tile = BridgeTile { column: 4, span: 8 };
+    let tile = BridgeTile {
+        column: 4,
+        span: 8,
+        rows: None,
+    };
     for write in [
         BridgeMutation {
             view: Some(second.clone()),

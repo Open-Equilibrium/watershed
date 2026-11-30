@@ -339,6 +339,7 @@ pub struct BridgeHit {
 pub struct BridgeTile {
     pub column: u8,
     pub span: u8,
+    pub rows: Option<u16>,
 }
 
 impl BridgeTile {
@@ -346,6 +347,7 @@ impl BridgeTile {
         Self {
             column: tile.column,
             span: tile.span,
+            rows: tile.rows,
         }
     }
 
@@ -353,6 +355,7 @@ impl BridgeTile {
         Tile {
             column: self.column,
             span: self.span,
+            rows: self.rows,
         }
     }
 }

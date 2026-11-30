@@ -36,11 +36,14 @@ pub(crate) const ICON: &str = "icon";
 pub(crate) const TILE: &str = "tile";
 pub(crate) const TEMPLATE: &str = "template";
 pub const GRID_COLUMNS: u8 = 12;
+pub const MAX_TILE_ROWS: u16 = 500;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Tile {
     pub column: u8,
     pub span: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<u16>,
 }
 
 impl Tile {
@@ -50,6 +53,9 @@ impl Tile {
                 .column
                 .checked_add(self.span)
                 .is_some_and(|end| end <= columns)
+            && self
+                .rows
+                .is_none_or(|rows| (1..=MAX_TILE_ROWS).contains(&rows))
     }
 }
 

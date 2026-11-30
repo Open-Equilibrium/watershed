@@ -9,6 +9,8 @@ import 'table_groups.dart';
 import 'windowed_list.dart';
 import 'workspace_state.dart';
 
+const tableShownRows = 10;
+
 typedef RowsSetup = ({
   BridgeTab tab,
   List<BridgeSort> sorts,

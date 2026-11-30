@@ -70,7 +70,9 @@ pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, copy as markdown_of, images as markdown_images,
     parse as parse_markdown, paste as pasted_markdown,
 };
-pub use model::{Area, BlockKind, Code, GRID_COLUMNS, PageEntry, TableEntry, Tile, View};
+pub use model::{
+    Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
+};
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Mutation, Origin, Place, Request,
     TextStyle,

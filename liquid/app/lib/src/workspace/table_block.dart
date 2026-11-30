@@ -52,7 +52,6 @@ part 'table_block_grid.dart';
 part 'table_block_edits.dart';
 part 'table_block_title.dart';
 
-const _shownRows = 10;
 const _headerHeight = 32.0;
 const _footerHeight = 30.0;
 
@@ -427,7 +426,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
         if (down && _down.hasClients) {
           _silently(
             () => _down.jumpTo(
-              (lineCount - math.min(lineCount, _shownRows)) *
+              (lineCount - math.min(lineCount, _fixedOrShown(lineCount))) *
                   WsMetrics.rowTable,
             ),
           );

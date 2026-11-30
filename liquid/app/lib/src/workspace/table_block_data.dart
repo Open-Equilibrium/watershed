@@ -19,6 +19,10 @@ extension _TableBlockData on _TableBlockState {
     if (mounted) _update(() {});
   }
 
+  int _fixedOrShown(int lineCount) =>
+      (widget.fullPage ? null : widget.view.tile?.rows) ??
+      math.min(lineCount, tableShownRows);
+
   BridgeField? get _grouping => switch (_database) {
     final database?
         when !widget.fullPage && _tab.layout == BridgeLayout.table =>
