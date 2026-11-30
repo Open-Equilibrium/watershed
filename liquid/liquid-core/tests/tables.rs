@@ -157,7 +157,8 @@ fn a_table_is_listed_in_tables_and_read_without_its_page() {
 fn views_on_two_pages_show_and_change_the_same_rows() {
     let mut home = Home::new();
     let (budget, review) = (home.budget.clone(), home.review.clone());
-    home.show(&review, "All costs");
+    let budget_view = home.first_view(&budget).id;
+    let review_view = home.show(&review, "All costs");
     let name = home.name_field();
     let row = home.row();
     let set = home.set_cell(&row, &name, Cell::Text("Rent".into()));
@@ -171,15 +172,9 @@ fn views_on_two_pages_show_and_change_the_same_rows() {
     assert_eq!(shown, [home.table.clone(), home.table.clone()]);
     let mut where_shown = home.workspace.table_views(&home.table).unwrap();
     where_shown.sort();
-    let mut expected = vec![budget, review];
+    let mut expected = vec![(budget, budget_view), (review, review_view)];
     expected.sort();
-    assert_eq!(
-        where_shown
-            .into_iter()
-            .map(|(page, _)| page)
-            .collect::<Vec<_>>(),
-        expected
-    );
+    assert_eq!(where_shown, expected);
 }
 
 #[test]
