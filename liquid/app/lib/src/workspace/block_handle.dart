@@ -78,6 +78,14 @@ class _FlowSlotState extends State<FlowSlot> {
   }
 
   @override
+  void didUpdateWidget(FlowSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.views == widget.views) return;
+    oldWidget.views.selected.removeListener(_selectionChanged);
+    widget.views.selected.addListener(_selectionChanged);
+  }
+
+  @override
   void dispose() {
     _views.selected.removeListener(_selectionChanged);
     _focus.dispose();
