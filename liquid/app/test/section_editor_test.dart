@@ -162,6 +162,23 @@ void main() {
     expect(editor.composing?.text, 'りょく', reason: 'only the new text composes');
   });
 
+  testWidgets(
+    'a remote edit during composition keeps the composed text whole',
+    (tester) async {
+      final section = Section([paragraph('Text ')]);
+      final editor = await section.pump(tester);
+      editor.select((para: 0, offset: 5));
+      compose(editor, 'にほんご', from: 5);
+      await tester.pump();
+      section.model.load([paragraph('Remote Text ')]);
+      await tester.pump();
+      compose(editor, '日本語', from: 12);
+      commit(editor);
+      await tester.pump();
+      expect(section.texts, ['Remote Text 日本語']);
+    },
+  );
+
   testWidgets('⇧→ keeps extending one selection across Paragraphs', (
     tester,
   ) async {

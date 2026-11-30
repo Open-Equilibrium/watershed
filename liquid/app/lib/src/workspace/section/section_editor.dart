@@ -38,6 +38,25 @@ const mathShortcut = r'$$';
 typedef Selection = ({Pos base, Pos extent});
 typedef Composing = ({int para, int at, String text});
 
+int _rebased(int at, String before, String after) {
+  var prefix = 0;
+  while (prefix < before.length &&
+      prefix < after.length &&
+      before.codeUnitAt(prefix) == after.codeUnitAt(prefix)) {
+    prefix++;
+  }
+  var suffix = 0;
+  while (suffix < before.length - prefix &&
+      suffix < after.length - prefix &&
+      before.codeUnitAt(before.length - 1 - suffix) ==
+          after.codeUnitAt(after.length - 1 - suffix)) {
+    suffix++;
+  }
+  if (at <= prefix) return at;
+  if (at >= before.length - suffix) return at + after.length - before.length;
+  return prefix;
+}
+
 abstract final class SectionMarkdown {
   static String Function(List<BridgeParagraph> paragraphs) write = (
     paragraphs,
@@ -158,7 +177,27 @@ class SectionEditorState extends State<SectionEditor>
     if (base != s.base || extent != s.extent) {
       selection.value = (base: base, extent: extent);
     }
+    _rebaseComposing();
     setState(() {});
+  }
+
+  void _rebaseComposing() {
+    final composed = composing;
+    if (composed == null || composed.para >= model.paras.length) return;
+    final text = model.paras[composed.para].text;
+    final end = composed.at + composed.text.length;
+    final before = _ime.text.replaceRange(composed.at, end, '');
+    if (before == text) return;
+    final at = _rebased(composed.at, before, text);
+    composing = (para: composed.para, at: at, text: composed.text);
+    final shown = at + composed.text.length;
+    _ime = TextEditingValue(
+      text: text.replaceRange(at, at, composed.text),
+      selection: TextSelection.collapsed(offset: shown),
+      composing: TextRange(start: at, end: shown),
+    );
+    _connection?.setEditingState(_ime);
+    _placeIme();
   }
 
   void _onFocus() {
