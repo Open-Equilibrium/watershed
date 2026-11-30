@@ -634,16 +634,20 @@ fn an_upgrade_indexes_a_whiteboard_action_recorded_before_bindings() {
         },
         binding: Binding::default(),
     };
-    apply(
-        &mut workspace,
-        Mutation::EditDrawing {
-            page: page.clone(),
-            block,
-            add: vec![rectangle],
-            change: vec![],
-            remove: vec![],
-        },
-    );
+    let drawing = workspace
+        .apply(Request {
+            actor: owner(),
+            origin: Origin::Ui,
+            mutation: Mutation::EditDrawing {
+                page: page.clone(),
+                block,
+                add: vec![rectangle],
+                change: vec![],
+                remove: vec![],
+            },
+        })
+        .unwrap()
+        .action;
     drop(workspace);
 
     let connection = keyed(&scratch.db());
@@ -670,10 +674,8 @@ fn an_upgrade_indexes_a_whiteboard_action_recorded_before_bindings() {
     drop(connection);
 
     let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    assert!(
-        !store
-            .history_of(&[Document::Page(page)], None, 100)
-            .unwrap()
-            .is_empty()
-    );
+    let history = store
+        .history_of(&[Document::Page(page)], None, 100)
+        .unwrap();
+    assert!(history.iter().any(|action| action.id == drawing));
 }
