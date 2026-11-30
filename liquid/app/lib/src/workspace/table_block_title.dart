@@ -99,7 +99,7 @@ extension _TableBlockTitle on _TableBlockState {
           page: _page,
           after: widget.view.id,
           block: _block,
-          text: '${name.isEmpty ? untitled : name} (copy)',
+          text: '${name.isEmpty ? untitled : name} copy',
           tabs: widget.view.tabs,
         ),
       ),

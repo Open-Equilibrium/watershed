@@ -399,7 +399,7 @@ class PageViews extends ChangeNotifier {
           page: page,
           after: after,
           block: copied.table,
-          text: '${copied.text} (copy)',
+          text: '${copied.text} copy',
           tabs: copied.tabs,
         ),
         const [],
