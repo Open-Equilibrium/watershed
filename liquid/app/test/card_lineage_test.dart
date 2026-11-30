@@ -133,4 +133,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.calls, contains('disconnect'));
   });
+
+  testWidgets('Lineage opens a related thread on the agent host of this chat', (
+    tester,
+  ) async {
+    final session = FakeSession()
+      ..family = lineageWith([
+        rowOf(
+          'thread-2',
+          title: 'Planner',
+          relation: BridgeLineageRelation.parentThread,
+          group: BridgeLineageGroup.related,
+          statusLabel: 'Idle',
+        ),
+      ]);
+    final state = await pumpCard(tester, session: session, address: 'studio');
+    expect(state.sessionAddress, 'studio');
+
+    await tester.tap(find.text('Planner'));
+    await tester.pumpAndSettle();
+
+    expect(state.sessionAddress, 'studio');
+  });
 }
