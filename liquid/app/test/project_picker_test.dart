@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -277,6 +278,22 @@ void main() {
       'projects': ['/work/a', '/work/b'],
     });
   });
+  test(
+    'a base branch read for a project that is no longer chosen is not kept',
+    () async {
+      final state = stateWith(remembered: ['/work/two']);
+      final read = Completer<void>();
+      host.gitBackend.gates['refs'] = read;
+
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      state.chooseStartRoot(null);
+      read.complete();
+      await pumpEventQueue();
+
+      expect(state.base.value, isNull);
+    },
+  );
 }
 
 class OrderedSettingsFile extends SettingsFile {

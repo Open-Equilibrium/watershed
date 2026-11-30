@@ -69,11 +69,14 @@ extension SessionHosts on SessionState {
           model.value ??= _firstModel(listed);
         }
       }
+      final address = startAddress;
       final start = startHost;
       final root = startRoot.value;
       if (base.value == null && start != null && root != null) {
         final refs = await start.git(root).refs('', limit: 200);
-        base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
+        if (startAddress == address && startRoot.value == root) {
+          base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
+        }
       }
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not read the threads: $error');
