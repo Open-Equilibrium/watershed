@@ -165,3 +165,32 @@ fn a_workspace_held_as_a_version_finds_its_pages_once_opened() {
         trip.to_string()
     );
 }
+
+#[test]
+fn a_long_section_is_named_once_and_its_chunks_do_not_crowd_out_other_sections() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let filler = "the quiet harbour holds boats and ferries all day long ".repeat(12);
+    let (long, _) = home.text(
+        &trip,
+        &[filler.as_str(), &filler, &format!("{filler} lantern")].join("\n"),
+    );
+    let (short, _) = home.text(&trip, "A harbour walk");
+    let mut named = home.ids("harbour", Found::Text);
+    named.sort();
+    let mut both = [long.to_string(), short.to_string()];
+    both.sort();
+    assert_eq!(named, both, "each Section is named once");
+    assert_eq!(
+        home.workspace
+            .search("harbour", Found::Text, 1)
+            .unwrap()
+            .len(),
+        1,
+        "the limit counts Sections, not chunks"
+    );
+    let lantern = home.found("lantern", Found::Text);
+    assert_eq!(lantern.len(), 1);
+    assert_eq!(lantern[0].id, long.to_string());
+    assert!(lantern[0].text.contains("lantern"));
+}

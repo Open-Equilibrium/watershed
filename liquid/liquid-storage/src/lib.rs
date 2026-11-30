@@ -3,7 +3,7 @@ use std::path::Path;
 
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, PageId,
-    SourceId, Store, Write,
+    SourceId, Store, Write, is_chunk_of,
 };
 use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 
@@ -548,6 +548,27 @@ impl Store for Sqlite {
             .unwrap_or(0))
     }
 
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
+        let mut query = self
+            .connection
+            .prepare_cached(
+                "SELECT search_rows.id, search.text FROM search_rows \
+                 JOIN search ON search.rowid = search_rows.row \
+                 WHERE search_rows.found = ?1 AND search_rows.id >= ?2 AND search_rows.id < ?3",
+            )
+            .map_err(failed)?;
+        let upper = format!("{id}$");
+        let mut rows: Vec<(String, String)> = query
+            .query_map(params![found.key(), id, upper], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(failed)?
+            .collect::<Result<_, _>>()
+            .map_err(failed)?;
+        rows.retain(|(row, _)| is_chunk_of(row, id));
+        Ok(rows)
+    }
+
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
         if words.is_empty() {
             return Ok(Vec::new());
@@ -558,33 +579,50 @@ impl Store for Sqlite {
             .collect::<Vec<_>>()
             .join(" ");
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let mut statement = self
-            .connection
-            .prepare_cached(
-                "SELECT id, page, CASE found WHEN 'text' \
-                 THEN snippet(search, 3, '', '', '…', 12) ELSE text END FROM search \
-                 WHERE search MATCH ?1 AND found = ?2 ORDER BY rank LIMIT ?3",
-            )
-            .map_err(failed)?;
-        let rows = statement
-            .query_map(params![query, found.key(), limit], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, Option<String>>(1)?,
-                    row.get::<_, String>(2)?,
-                ))
-            })
-            .map_err(failed)?;
-        rows.map(|row| {
-            let (id, page, text) = row.map_err(failed)?;
-            Ok(Hit {
-                found,
-                id,
-                page: page.as_deref().and_then(PageId::parse),
-                text,
-            })
-        })
-        .collect()
+        let blocks: Vec<String> = {
+            let mut statement = self
+                .connection
+                .prepare_cached(
+                    "SELECT block FROM (SELECT CASE WHEN instr(id, '#') > 0 \
+                       THEN substr(id, 1, instr(id, '#') - 1) ELSE id END AS block, rank \
+                     FROM search WHERE search MATCH ?1 AND found = ?2) \
+                     GROUP BY block ORDER BY MIN(rank) LIMIT ?3",
+                )
+                .map_err(failed)?;
+            statement
+                .query_map(params![query, found.key(), limit], |row| row.get(0))
+                .map_err(failed)?
+                .collect::<Result<_, _>>()
+                .map_err(failed)?
+        };
+        let mut hits = Vec::new();
+        for id in blocks {
+            let upper = format!("{id}$");
+            let shown = self
+                .connection
+                .prepare_cached(
+                    "SELECT page, CASE found WHEN 'text' \
+                     THEN snippet(search, 3, '', '', '…', 12) ELSE text END FROM search \
+                     WHERE search MATCH ?1 AND found = ?2 AND rowid IN (\
+                       SELECT row FROM search_rows \
+                       WHERE found = ?2 AND id >= ?3 AND id < ?4) ORDER BY rank LIMIT 1",
+                )
+                .map_err(failed)?
+                .query_row(params![query, found.key(), id, upper], |row| {
+                    Ok((row.get::<_, Option<String>>(0)?, row.get::<_, String>(1)?))
+                })
+                .optional()
+                .map_err(failed)?;
+            if let Some((page, text)) = shown {
+                hits.push(Hit {
+                    found,
+                    id,
+                    page: page.as_deref().and_then(PageId::parse),
+                    text,
+                });
+            }
+        }
+        Ok(hits)
     }
 }
 

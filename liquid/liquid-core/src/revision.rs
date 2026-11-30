@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::workspace_index::{page_entry, removed, table_entry};
+use crate::workspace_index::{page_entry, table_entry, unindexed};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, IndexWrite, Mutation,
     Operation, Origin, PageId, Permission, Purge, RevertKind, SourceId,
@@ -659,10 +659,14 @@ impl<S: Store> Workspace<S> {
             if after.contains(&(*found, id.clone())) {
                 continue;
             }
-            index.push(removed(*found, id));
+            index.extend(unindexed(&mut self.store, *found, id)?);
             if *found == crate::Found::Page {
                 for block in self.text_blocks(&PageId::stored(id))? {
-                    index.push(removed(crate::Found::Text, block.as_str()));
+                    index.extend(unindexed(
+                        &mut self.store,
+                        crate::Found::Text,
+                        block.as_str(),
+                    )?);
                 }
             }
         }

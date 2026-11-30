@@ -5,7 +5,7 @@ use crate::connection;
 use crate::model::{self, PAGES, PARENT, SORT, TITLE, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
-use crate::workspace_index::removed;
+use crate::workspace_index::{removed, unindexed};
 use crate::{AreaId, BlockId, BlockKind, Changed, Document, Error, Found, PageId, Place, ViewId};
 
 impl<S: Store> Workspace<S> {
@@ -39,7 +39,9 @@ impl<S: Store> Workspace<S> {
             written.changed.extend(changed);
             written.index.push(removed(Found::Page, id.as_str()));
             for block in self.text_blocks(id)? {
-                written.index.push(removed(Found::Text, block.as_str()));
+                written
+                    .index
+                    .extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
             }
         }
         self.template_deleted(&templates, &mut written)?;

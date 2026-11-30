@@ -87,7 +87,9 @@ pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Target,
     Template,
 };
-pub use search::{Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, search_words};
+pub use search::{
+    Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
+};
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use source::{
     Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceEntry, SourceFile, SourceKind, SourceTable,

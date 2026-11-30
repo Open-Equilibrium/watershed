@@ -104,6 +104,7 @@ struct Flaky {
     history_failing: bool,
     unreadable: Option<Document>,
     discarded: Vec<String>,
+    written_index: Vec<crate::IndexWrite>,
 }
 
 impl Store for Flaky {
@@ -118,6 +119,7 @@ impl Store for Flaky {
         if self.failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.written_index.extend(commit.index.iter().cloned());
         self.inner.commit(commit)
     }
 
@@ -196,6 +198,10 @@ impl Store for Flaky {
 
     fn index_version(&mut self) -> Result<u32, Error> {
         self.inner.index_version()
+    }
+
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
+        self.inner.indexed(found, id)
     }
 
     fn search(
@@ -426,6 +432,57 @@ fn a_failed_index_version_write_leaves_a_created_workspace_usable() {
     assert_eq!(
         reopened.store.index_version().unwrap(),
         crate::INDEX_VERSION
+    );
+}
+
+#[test]
+fn an_edit_writes_only_the_search_chunks_it_touches() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let paragraph = "the quiet harbour holds boats and ferries all day long ".repeat(12);
+    let text = [paragraph.as_str(), &paragraph, &paragraph].join("\n");
+    let (block, _) = add_text(&mut workspace, &page, None, &text);
+    workspace.store.written_index.clear();
+    let third = 2 * paragraph.len() + 3;
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page,
+            block: block.clone(),
+            edits: vec![crate::SectionEdit::Insert {
+                at: third,
+                text: "lantern ".into(),
+                marks: Vec::new(),
+            }],
+        },
+    )
+    .unwrap();
+    let rewritten: Vec<String> = workspace
+        .store
+        .written_index
+        .iter()
+        .filter(|write| write.found == Found::Text)
+        .map(|write| write.id.clone())
+        .collect();
+    assert_eq!(rewritten, [format!("{block}#2")]);
+}
+
+#[test]
+fn a_section_is_indexed_in_chunks_split_at_paragraphs_and_words() {
+    let long = "quiet ".repeat(200);
+    let chunks = crate::search::section_chunks(&format!("first line\n{long}\nlast"));
+    assert_eq!(chunks.len(), 3);
+    assert!(chunks.iter().all(|chunk| chunk.chars().count() <= 1000));
+    assert_eq!(chunks[0], "first line");
+    assert!(chunks[1].ends_with("quiet") && chunks[1].chars().count() > 900);
+    assert!(chunks[2].ends_with("\nlast"));
+    let paragraphs = ["a".repeat(400), "b".repeat(400), "c".repeat(400)];
+    assert_eq!(
+        crate::search::section_chunks(&paragraphs.join("\n")),
+        [
+            format!("{}\n{}", paragraphs[0], paragraphs[1]),
+            paragraphs[2].clone()
+        ]
     );
 }
 

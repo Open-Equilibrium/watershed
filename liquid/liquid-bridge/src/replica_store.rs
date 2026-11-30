@@ -97,6 +97,10 @@ impl Store for Replica {
         each!(self, store => store.index_version())
     }
 
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
+        each!(self, store => store.indexed(found, id))
+    }
+
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
         each!(self, store => store.search(words, found, limit))
     }

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::{
     Action, ActionId, AttachmentId, Document, Error, Found, Hit, IndexEntry, IndexWrite, SourceId,
@@ -56,6 +56,7 @@ pub trait Store {
     fn locate(&mut self, source: &SourceId, path: Option<&str>) -> Result<(), Error>;
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error>;
     fn index_version(&mut self) -> Result<u32, Error>;
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error>;
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error>;
 }
 
@@ -280,15 +281,26 @@ impl Store for MemoryStore {
         Ok(self.version)
     }
 
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
+        Ok(self
+            .search
+            .iter()
+            .filter(|(kind, row, _)| *kind == found && crate::search::is_chunk_of(row, id))
+            .map(|(_, row, entry)| (row.clone(), entry.text.clone()))
+            .collect())
+    }
+
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
+        let mut named = HashSet::new();
         Ok(self
             .search
             .iter()
             .filter(|(kind, _, entry)| *kind == found && crate::search::matches(words, &entry.text))
+            .filter(|(_, id, _)| named.insert(crate::search::block_of(id).to_string()))
             .take(limit)
             .map(|(found, id, entry)| Hit {
                 found: *found,
-                id: id.clone(),
+                id: crate::search::block_of(id).to_string(),
                 page: entry.page.clone(),
                 text: entry.text.clone(),
             })

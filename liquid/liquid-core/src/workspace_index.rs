@@ -24,6 +24,21 @@ pub(crate) fn removed(found: Found, id: &str) -> IndexWrite {
     }
 }
 
+pub(crate) fn unindexed(
+    store: &mut impl Store,
+    found: Found,
+    id: &str,
+) -> Result<Vec<IndexWrite>, Error> {
+    if found != Found::Text {
+        return Ok(vec![removed(found, id)]);
+    }
+    Ok(store
+        .indexed(found, id)?
+        .iter()
+        .map(|(row, _)| removed(found, row))
+        .collect())
+}
+
 pub(crate) fn table_entry(table: &BlockId, name: Option<&str>) -> IndexWrite {
     IndexWrite {
         found: Found::Table,
@@ -93,13 +108,14 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_text(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
         let blocks = self.text_blocks(page)?;
-        blocks
-            .iter()
-            .map(|block| self.text_entry(page, block))
-            .collect()
+        let mut writes = Vec::new();
+        for block in &blocks {
+            writes.extend(self.text_writes(page, block)?);
+        }
+        Ok(writes)
     }
 
-    fn text_entry(&mut self, page: &PageId, block: &BlockId) -> Result<IndexWrite, Error> {
+    fn text_writes(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<IndexWrite>, Error> {
         let text = match crate::model::section_text(self.page_doc(page)?, block.as_str()) {
             Some(text) => Some(text),
             None => match self.code(page, block)? {
@@ -107,14 +123,32 @@ impl<S: Store> Workspace<S> {
                 None => self.math(page, block)?,
             },
         };
-        Ok(IndexWrite {
-            found: Found::Text,
-            id: block.to_string(),
-            entry: text.map(|text| IndexEntry {
-                page: Some(page.clone()),
-                text,
-            }),
-        })
+        let kept: Vec<(String, String)> = text
+            .map(|text| crate::search::section_chunks(&text))
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+            .map(|(number, chunk)| (format!("{block}#{number}"), chunk))
+            .collect();
+        let held = self.store.indexed(Found::Text, block.as_str())?;
+        let mut writes: Vec<IndexWrite> = kept
+            .iter()
+            .filter(|(id, chunk)| held.iter().all(|(row, text)| row != id || text != chunk))
+            .map(|(id, chunk)| IndexWrite {
+                found: Found::Text,
+                id: id.clone(),
+                entry: Some(IndexEntry {
+                    page: Some(page.clone()),
+                    text: chunk.clone(),
+                }),
+            })
+            .collect();
+        writes.extend(
+            held.iter()
+                .filter(|(row, _)| !kept.iter().any(|(id, _)| id == row))
+                .map(|(row, _)| removed(Found::Text, row)),
+        );
+        Ok(writes)
     }
 
     pub(crate) fn leaving(&mut self, mutation: &Mutation) -> Option<(PageId, BlockId)> {
@@ -195,7 +229,7 @@ impl<S: Store> Workspace<S> {
         tables.sort();
         tables.dedup();
         for (page, block) in blocks {
-            writes.push(self.text_entry(&page, &block)?);
+            writes.extend(self.text_writes(&page, &block)?);
         }
         for table in tables {
             let name = self.table_name(&table)?;

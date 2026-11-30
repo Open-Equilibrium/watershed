@@ -365,6 +365,43 @@ fn the_search_index_is_kept_in_the_encrypted_replica() {
     );
 }
 
+#[test]
+fn a_long_section_is_indexed_in_chunks_named_once_and_removed_whole() {
+    let scratch = Scratch::new("chunks");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let filler = "the quiet harbour holds boats and ferries all day long ".repeat(12);
+    let text = [filler.as_str(), &filler, &format!("{filler} lantern")].join("\n");
+    let Some(Created::Block { block, view }) = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text,
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let hits = workspace.search("harbour", Found::Text, 10).unwrap();
+    assert_eq!(hits.len(), 1, "a Section is named once");
+    assert_eq!(hits[0].id, block.to_string());
+    let lantern = workspace.search("lantern", Found::Text, 10).unwrap();
+    assert_eq!(lantern.len(), 1);
+    assert!(lantern[0].text.contains("lantern"));
+    apply(&mut workspace, Mutation::RemoveView { page, view });
+    assert!(
+        workspace
+            .search("harbour", Found::Text, 10)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        workspace
+            .search("lantern", Found::Text, 10)
+            .unwrap()
+            .is_empty()
+    );
+}
+
 fn keyed(path: &Path) -> rusqlite::Connection {
     let connection = rusqlite::Connection::open(path).unwrap();
     let hex: String = KEY.iter().map(|byte| format!("{byte:02x}")).collect();
