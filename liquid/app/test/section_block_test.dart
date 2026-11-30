@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -15,6 +16,14 @@ import 'page_kit.dart';
 
 void main() {
   final kit = PageKit(statusBar: true);
+
+  Finder outlineDashes() => find.byWidgetPredicate(
+    (widget) => '${widget.key}'.contains('outline dash'),
+  );
+
+  Finder outlineHeadings() => find.byWidgetPredicate(
+    (widget) => '${widget.key}'.contains('outline heading'),
+  );
 
   List<List<String>> sections() => kit.fake.sectionsOf(kit.page);
 
@@ -394,4 +403,28 @@ void main() {
       ['Spent 5'],
     ]);
   });
+
+  testWidgets(
+    'a Section with three headings shows an outline a click follows',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Plan\nDays\nFood\nRest')]);
+      final model = editorOf(tester, 0).model;
+      model.restyle(0, BridgeTextStyle.heading1);
+      model.restyle(1, BridgeTextStyle.heading2);
+      await tester.pump();
+      expect(outlineDashes(), findsNothing);
+      model.restyle(2, BridgeTextStyle.heading3);
+      await tester.pump();
+      expect(outlineDashes(), findsNWidgets(3));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(outlineDashes().first));
+      await tester.pumpAndSettle();
+      expect(outlineHeadings(), findsNWidgets(3));
+      await tester.tap(outlineHeadings().at(2));
+      await tester.pumpAndSettle();
+      expect(editorOf(tester, 0).caret, (para: 2, offset: 0));
+    },
+  );
 }

@@ -21,6 +21,7 @@ import 'paste.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_model.dart';
+import 'section/section_outline.dart';
 import 'slash_commands.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
@@ -748,6 +749,8 @@ class SectionBlockState extends State<SectionBlock> {
     unawaited(Links.browse(url));
   }
 
+  void _jump(int para) => editor?.place((para: para, offset: 0));
+
   void _toggleToDo() {
     final editor = this.editor;
     if (editor == null) return;
@@ -818,7 +821,16 @@ class SectionBlockState extends State<SectionBlock> {
       ),
       child: Padding(
         padding: const EdgeInsets.only(bottom: WsMetrics.space1),
-        child: editor,
+        child: Stack(
+          children: [
+            editor,
+            Positioned(
+              top: 0,
+              right: 0,
+              child: SectionOutline(model: model, onJump: _jump),
+            ),
+          ],
+        ),
       ),
     );
   }
