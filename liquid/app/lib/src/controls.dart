@@ -1182,6 +1182,7 @@ class _LiquidIconButtonState extends State<LiquidIconButton> {
     final button = Semantics(
       button: true,
       enabled: enabled,
+      selected: on,
       label: widget.semanticsLabel ?? widget.tooltip,
       child: Material(
         type: MaterialType.transparency,

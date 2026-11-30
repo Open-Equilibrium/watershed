@@ -176,4 +176,31 @@ void main() {
     expectOne(find.byTooltip('Nothing to undo'));
     expectNone(find.byTooltip('Undo'));
   });
+
+  testWidgets('an icon button exposes its on state to screen readers', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(
+      tester,
+      Center(
+        child: LiquidIconButton(
+          icon: LucideIcons.slidersHorizontal,
+          tooltip: 'Toggle details',
+          on: true,
+          onPressed: () {},
+        ),
+      ),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Toggle details')),
+      isSemantics(
+        label: 'Toggle details',
+        isButton: true,
+        isSelected: true,
+        hasTapAction: true,
+      ),
+    );
+    semantics.dispose();
+  });
 }
