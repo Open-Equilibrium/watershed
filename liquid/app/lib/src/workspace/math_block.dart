@@ -105,9 +105,24 @@ class _MathBlockState extends State<MathBlock> {
       return;
     }
     final first = _stored == null;
+    final stored = _stored;
     _stored = text;
     _edits = EditChain();
-    if (_text.text != text) {
+    if (stored != null && _composing) {
+      final composing = _text.value.composing;
+      final typed = _text.value.text.substring(composing.start, composing.end);
+      final at = rebased(composing.start, stored, text);
+      _quiet = true;
+      writeText(
+        _text,
+        TextEditingValue(
+          text: text.replaceRange(at, at, typed),
+          selection: TextSelection.collapsed(offset: at + typed.length),
+          composing: TextRange(start: at, end: at + typed.length),
+        ),
+      );
+      _quiet = false;
+    } else if (_text.text != text) {
       _quiet = true;
       writeText(
         _text,

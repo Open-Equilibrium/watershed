@@ -6,6 +6,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/inline_math.dart';
 import 'package:liquid/src/workspace/math_block.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/workspace/text_edit.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'page_kit.dart';
@@ -216,5 +217,39 @@ void main() {
     );
     await key(tester, LogicalKeyboardKey.arrowDown);
     expect(source, findsOneWidget, reason: 'the IME keeps the arrow keys');
+  });
+
+  testWidgets('a remote edit during composition keeps the composed text', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const TextPart('Roots'),
+      const TextPart('x'),
+      const TextPart('Below'),
+    ]);
+    await turnIntoMath(tester, 1);
+    await tester.tap(find.byType(MathBlock));
+    await tester.pumpAndSettle();
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'x+1',
+        selection: TextSelection.collapsed(offset: 3),
+        composing: TextRange(start: 0, end: 3),
+      ),
+    );
+    await kit.workspace.apply(
+      textEdit(kit.page, kit.fake.views[kit.page]![1].block, 'x', 'ax'),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(source).controller?.text, 'x+1ax');
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'x+1ax',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final block = kit.fake.views[kit.page]![1].block;
+    expect(kit.fake.texts[block], 'x+1ax');
   });
 }

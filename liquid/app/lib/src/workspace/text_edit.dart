@@ -24,6 +24,13 @@ import 'workspace_state.dart';
   );
 }
 
+int rebased(int at, String from, String to) {
+  final (start, delete, insert) = difference(from, to);
+  if (at <= start) return at;
+  if (at >= start + delete) return at + insert.length - delete;
+  return start;
+}
+
 BridgeMutation textEdit(String page, String block, String from, String to) {
   final (at, delete, insert) = difference(from, to);
   return mutation(

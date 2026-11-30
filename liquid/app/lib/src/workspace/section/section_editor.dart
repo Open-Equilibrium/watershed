@@ -9,6 +9,7 @@ import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import '../../menu.dart';
 import '../paste.dart' show writeClipboard;
+import '../text_edit.dart' show rebased;
 import 'section_links.dart';
 import 'section_model.dart';
 import 'section_paragraph.dart';
@@ -37,25 +38,6 @@ const mathShortcut = r'$$';
 
 typedef Selection = ({Pos base, Pos extent});
 typedef Composing = ({int para, int at, String text});
-
-int _rebased(int at, String before, String after) {
-  var prefix = 0;
-  while (prefix < before.length &&
-      prefix < after.length &&
-      before.codeUnitAt(prefix) == after.codeUnitAt(prefix)) {
-    prefix++;
-  }
-  var suffix = 0;
-  while (suffix < before.length - prefix &&
-      suffix < after.length - prefix &&
-      before.codeUnitAt(before.length - 1 - suffix) ==
-          after.codeUnitAt(after.length - 1 - suffix)) {
-    suffix++;
-  }
-  if (at <= prefix) return at;
-  if (at >= before.length - suffix) return at + after.length - before.length;
-  return prefix;
-}
 
 abstract final class SectionMarkdown {
   static String Function(List<BridgeParagraph> paragraphs) write = (
@@ -188,7 +170,7 @@ class SectionEditorState extends State<SectionEditor>
     final end = composed.at + composed.text.length;
     final before = _ime.text.replaceRange(composed.at, end, '');
     if (before == text) return;
-    final at = _rebased(composed.at, before, text);
+    final at = rebased(composed.at, before, text);
     composing = (para: composed.para, at: at, text: composed.text);
     final shown = at + composed.text.length;
     _ime = TextEditingValue(
