@@ -195,7 +195,7 @@ class _LineageRow extends StatelessWidget {
     return Tooltip(
       message: '${row.title}\nOpen ${relation.toLowerCase()} in this chat',
       child: CardRow(
-        onTap: () => unawaited(state.open(row.threadId)),
+        onTap: () => unawaited(state.openRelated(row.threadId)),
         children: [
           Icon(_relationIcon(row.relation), size: 16, color: ws.textFaint),
           Flexible(

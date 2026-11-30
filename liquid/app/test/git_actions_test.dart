@@ -138,7 +138,8 @@ Future<SessionState> pumpIn(
   FakeGit git,
   Widget Function(SessionState state) body,
 ) async {
-  final state = SessionState(FakeAgentHost(git: git))..chooseStartRoot(acmeRoot);
+  final state = SessionState(FakeAgentHost(git: git))
+    ..chooseStartRoot(acmeRoot);
   addTearDown(state.dispose);
   await pumpApp(tester, Scaffold(body: body(state)));
   return state;
