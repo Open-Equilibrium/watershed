@@ -4,9 +4,11 @@ import 'package:flutter/widgets.dart';
 
 import '../rust/api/workspace.dart';
 import '../whiteboard/board_controller.dart';
+import '../controls.dart';
+import 'arrange_layout.dart' show startsSection;
 import 'follow.dart';
 import 'media_block.dart';
-import 'page_editor.dart';
+import 'page_editor.dart' hide startsSection;
 import 'windowed_list.dart';
 import 'workspace_state.dart';
 
@@ -65,6 +67,60 @@ class PageViews extends ChangeNotifier {
   final arranging = ValueNotifier(false);
 
   final narrowPreview = ValueNotifier(false);
+
+  final selected = ValueNotifier<String?>(null);
+
+  final blockRows = <String, List<MenuEntry> Function()>{};
+
+  String? _arrangeFrom;
+
+  void arrange(String view) {
+    selected.value = null;
+    _arrangeFrom = view;
+    arranging.value = true;
+  }
+
+  static bool _sameSection(BridgeView? below, BridgeView? above) =>
+      below != null &&
+      above != null &&
+      below.kind == BridgeBlockKind.text &&
+      !startsSection(below, above);
+
+  String? takeArrangeFrom() {
+    final view = _arrangeFrom;
+    _arrangeFrom = null;
+    return view;
+  }
+
+  Future<void> moveBlock(String view, String? after) => write(
+    mutation(
+      BridgeMutationKind.moveViews,
+      page: page,
+      view: view,
+      lastView: view,
+      after: after,
+    ),
+    const [],
+  ).then((_) {}, onError: (Object _) {});
+
+  Future<void> stepBlock(String view, int by) async {
+    final index = indexOf(view);
+    if (index == null) return;
+    var edge = index + by;
+    var next = await viewAt(edge);
+    if (next == null) return;
+    while (next!.kind == BridgeBlockKind.text) {
+      final beyond = await viewAt(edge + by);
+      final above = by < 0 ? beyond : next;
+      final below = by < 0 ? next : beyond;
+      if (beyond == null || !_sameSection(below, above)) break;
+      edge += by;
+      next = beyond;
+    }
+    final after = by > 0 ? next : await viewAt(edge - 1);
+    if (by < 0 && edge > 0 && after == null) return;
+    await moveBlock(view, after?.id);
+  }
 
   String? lastFocused;
 
@@ -324,6 +380,7 @@ class PageViews extends ChangeNotifier {
     pastedCopy.dispose();
     arranging.dispose();
     narrowPreview.dispose();
+    selected.dispose();
     styles.dispose();
     uploads.dispose();
     for (final (board, _) in _boards.values) {

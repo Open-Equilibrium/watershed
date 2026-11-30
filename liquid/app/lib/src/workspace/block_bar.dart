@@ -4,6 +4,7 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/tokens.g.dart';
 import 'anchored_menu.dart';
+import 'block_handle.dart';
 
 class BlockBar extends StatefulWidget {
   const BlockBar({
@@ -34,6 +35,17 @@ class _BlockBarState extends State<BlockBar> {
   Widget build(BuildContext context) {
     final more = widget.more;
     if (!widget.hovered && !more.isShowing) return const SizedBox.shrink();
+    final scope = BlockMenuScope.maybeOf(context);
+    final rows = [
+      if (scope != null) ...[
+        arrangeRow(() {
+          setState(more.hide);
+          scope.arrange();
+        }),
+        const MenuDivider(),
+      ],
+      ...widget.rows,
+    ];
     return FloatingPanel(
       padding: const EdgeInsets.all(WsMetrics.space1),
       child: Row(
@@ -43,7 +55,7 @@ class _BlockBarState extends State<BlockBar> {
           AnchoredMenu(
             controller: more,
             onTapOutside: (_) => setState(more.hide),
-            menu: (context) => Menu(width: 170, entries: widget.rows),
+            menu: (context) => Menu(width: 170, entries: rows),
             child: LiquidIconButton(
               key: Key('${widget.name} more'),
               icon: LucideIcons.ellipsis,

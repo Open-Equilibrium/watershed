@@ -383,11 +383,15 @@ class _MediaBlockState extends State<MediaBlock> {
         block: widget.view.block,
       ),
     ).listen((_) => unawaited(_read()), onError: _report);
+    widget.views.blockRows[widget.view.id] = _rows;
   }
 
   @override
   void dispose() {
     unawaited(_followed?.cancel());
+    if (widget.views.blockRows[widget.view.id] == _rows) {
+      widget.views.blockRows.remove(widget.view.id);
+    }
     super.dispose();
   }
 
@@ -459,6 +463,22 @@ class _MediaBlockState extends State<MediaBlock> {
           .then<void>((_) {}, onError: (Object _) {}),
     );
   }
+
+  List<MenuEntry> _rows() => [
+    MenuRow(
+      icon: LucideIcons.download,
+      label: 'Save as…',
+      onTap: () => unawaited(_saveAs()),
+    ),
+    const MenuDivider(),
+    MenuRow(
+      key: const ValueKey('media Delete'),
+      icon: LucideIcons.trash,
+      label: 'Delete',
+      danger: true,
+      onTap: _delete,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -544,21 +564,7 @@ class _MediaBlockState extends State<MediaBlock> {
                     onPressed: () => unawaited(_saveAs()),
                   ),
                 ],
-                rows: [
-                  MenuRow(
-                    icon: LucideIcons.download,
-                    label: 'Save as…',
-                    onTap: () => unawaited(_saveAs()),
-                  ),
-                  const MenuDivider(),
-                  MenuRow(
-                    key: const ValueKey('media Delete'),
-                    icon: LucideIcons.trash,
-                    label: 'Delete',
-                    danger: true,
-                    onTap: _delete,
-                  ),
-                ],
+                rows: _rows(),
               ),
             ),
           ],

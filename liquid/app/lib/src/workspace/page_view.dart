@@ -18,6 +18,7 @@ import 'media_block.dart';
 import 'arrange_bar.dart';
 import 'arrange_layout.dart' show arrangedWidth;
 import 'arranged_page.dart';
+import 'block_handle.dart';
 import 'page_views.dart';
 import 'page_editor.dart';
 import 'paste.dart';
@@ -300,6 +301,7 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
     int index,
     Widget block, {
     bool wide = false,
+    bool flow = false,
     AlignmentGeometry alignment = Alignment.center,
   }) => _frame(wide: wide, alignment: alignment)(
     ValueListenableBuilder(
@@ -318,17 +320,31 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
       ),
       child: KeyedSubtree(
         key: const ValueKey('block'),
-        child: MediaDropZone(
-          views: _views,
-          view: view,
-          index: index,
-          child: block,
+        child: _slot(
+          view,
+          index,
+          MediaDropZone(views: _views, view: view, index: index, child: block),
+          flow: flow,
         ),
       ),
     ),
   );
 
-  Widget _block(BridgeView view, int index, {required bool wide}) {
+  Widget _slot(
+    BridgeView view,
+    int index,
+    Widget block, {
+    required bool flow,
+  }) => flow
+      ? FlowSlot(views: _views, view: view, index: index, child: block)
+      : block;
+
+  Widget _block(
+    BridgeView view,
+    int index, {
+    required bool wide,
+    bool flow = false,
+  }) {
     if (view.kind == BridgeBlockKind.text) {
       return KeyedSubtree(
         key: ValueKey(view.id),
@@ -341,6 +357,7 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
             view: view,
             index: index,
           ),
+          flow: flow,
           alignment: wide ? Alignment.centerLeft : Alignment.center,
         ),
       );
@@ -381,6 +398,7 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
           ],
         ),
         wide: wide,
+        flow: flow,
       ),
     );
   }
@@ -586,7 +604,12 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
                                   height: WsMetrics.lhProse,
                                 );
                               }
-                              return _block(view, index, wide: false);
+                              return _block(
+                                view,
+                                index,
+                                wide: false,
+                                flow: true,
+                              );
                             },
                           ),
                       ],

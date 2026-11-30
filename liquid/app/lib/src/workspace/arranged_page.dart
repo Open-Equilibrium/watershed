@@ -55,6 +55,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     _views.addListener(_reread);
     _views.arranging.addListener(_arranging);
     _views.narrowPreview.addListener(_changed);
+    _selected = _views.takeArrangeFrom();
     if (_views.arranging.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _keys.requestFocus();
@@ -81,7 +82,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
   void _arranging() {
     if (!mounted) return;
     setState(() {
-      _selected = null;
+      _selected = _views.takeArrangeFrom();
       _entered = null;
     });
     if (_views.arranging.value) _keys.requestFocus();
@@ -466,7 +467,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               ),
               alignment: Alignment.center,
               child: Icon(
-                LucideIcons.ellipsis,
+                LucideIcons.gripVertical,
                 size: WsMetrics.iconSm,
                 color: selected ? ws.surface : ws.textMuted,
               ),

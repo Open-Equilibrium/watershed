@@ -58,6 +58,27 @@ extension _TableBlockTitle on _TableBlockState {
     );
   }
 
+  List<MenuEntry> _viewRows() => [
+    MenuRow(icon: LucideIcons.copy, label: 'Duplicate', onTap: _duplicate),
+    MenuRow(
+      icon: LucideIcons.clipboardCopy,
+      label: 'Copy',
+      onTap: () => unawaited(_copy()),
+    ),
+    MenuRow(
+      icon: LucideIcons.arrowLeftRight,
+      label: 'Change Table…',
+      onTap: () => unawaited(_changeSource()),
+    ),
+    const MenuDivider(),
+    MenuRow(
+      icon: LucideIcons.trash,
+      label: 'Delete View…',
+      danger: true,
+      onTap: () => unawaited(_deleteView()),
+    ),
+  ];
+
   void _duplicate() {
     final name = _database?.name ?? widget.view.title;
     unawaited(
@@ -238,6 +259,10 @@ extension _TableBlockTitle on _TableBlockState {
             MoreMenu(
               key: const Key('view actions'),
               visible: _hovered || touchFirst,
+              plain: [
+                if (BlockMenuScope.maybeOf(context) case final scope?)
+                  (LucideIcons.layoutGrid, 'Arrange', scope.arrange),
+              ],
               items: [
                 (LucideIcons.copy, 'Duplicate', _duplicate),
                 (LucideIcons.clipboardCopy, 'Copy', () => unawaited(_copy())),

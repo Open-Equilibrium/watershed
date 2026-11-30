@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'anchored_menu.dart';
+import 'block_handle.dart';
 import 'block_title_field.dart';
 import 'board_layout.dart';
 import 'calendar_layout.dart';
@@ -270,6 +271,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     super.initState();
     _rows.addListener(_changed);
     widget.views.cellDrops[widget.view.id] = this;
+    widget.views.blockRows[widget.view.id] = _viewRows;
     _sideways
       ..addListener(_closePanel)
       ..addListener(_scrolled);
@@ -330,6 +332,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     _sourcesFollowed.dispose();
     if (widget.views.cellDrops[widget.view.id] == this) {
       widget.views.cellDrops.remove(widget.view.id);
+      widget.views.blockRows.remove(widget.view.id);
     }
     _pageScroll?.removeListener(_moved);
     _state.finishing.remove(_name.typed);
