@@ -1,12 +1,12 @@
 use std::collections::HashSet;
 
-use automerge::AutoCommit;
+use automerge::{AutoCommit, ReadDoc};
 
 use crate::history::Header;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Commit, Created, Document,
-    Error, Found, MemoryStore, Mutation, Origin, PageId, PersonId, Request, Store, ViewId,
-    Workspace,
+    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, BlockKind, Commit, Created,
+    Document, Error, FieldKind, Found, Layout, LineSetup, LineStyle, MemoryStore, Mutation, Origin,
+    PageId, PersonId, Place, Request, Store, ViewId, Workspace,
 };
 
 fn changes(doc: &mut AutoCommit) -> Vec<(automerge::ChangeHash, Option<Header>)> {
@@ -912,4 +912,137 @@ fn a_stored_anchor_outside_the_board_loads_as_unbound_and_its_arrow_stays_editab
         },
     );
     assert!(edited.is_ok(), "{edited:?}");
+}
+
+fn readers_on<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    chart: &BlockId,
+) -> Vec<String> {
+    let doc = workspace.doc(&Document::Page(page.clone())).unwrap();
+    let entry = crate::model::of_kind(doc, chart.as_str(), BlockKind::Chart).unwrap();
+    doc.map_range(&entry, ..)
+        .map(|item| item.key.to_string())
+        .filter(|key| key.starts_with("readers:"))
+        .collect()
+}
+
+#[test]
+fn removing_a_calculation_block_takes_its_readers_of_a_chart_and_undo_restores_them() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: chart, .. } = created(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            page: page.clone(),
+            after: None,
+        },
+    ) else {
+        panic!("a Chart")
+    };
+    let Created::Block {
+        block: calculation,
+        view,
+    } = created(
+        &mut workspace,
+        Mutation::AddCalculationBlock {
+            page: page.clone(),
+            after: None,
+        },
+    )
+    else {
+        panic!("a Calculation Block")
+    };
+    let line = workspace
+        .calculation(&page, &calculation)
+        .unwrap()
+        .unwrap()
+        .lines[0]
+        .id
+        .clone();
+    apply(
+        &mut workspace,
+        Mutation::SetLine {
+            page: page.clone(),
+            block: calculation.clone(),
+            line,
+            setup: LineSetup {
+                label: "Chart".into(),
+                formula: format!("{{{page}.{chart}}}"),
+                style: LineStyle::Plain,
+            },
+        },
+    )
+    .unwrap();
+    assert_eq!(readers_on(&mut workspace, &page, &chart).len(), 1);
+
+    apply(
+        &mut workspace,
+        Mutation::RemoveView {
+            page: page.clone(),
+            view,
+        },
+    )
+    .unwrap();
+    assert!(readers_on(&mut workspace, &page, &chart).is_empty());
+    workspace
+        .undo(&Actor::Person(PersonId::new("benni")))
+        .unwrap()
+        .unwrap();
+    assert_eq!(readers_on(&mut workspace, &page, &chart).len(), 1);
+}
+
+#[test]
+fn deleting_a_table_takes_its_formula_readers_of_a_chart_and_undo_restores_them() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: chart, .. } = created(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            page: page.clone(),
+            after: None,
+        },
+    ) else {
+        panic!("a Chart")
+    };
+    let Created::Block { block: table, .. } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page: page.clone(),
+            after: None,
+            name: "Costs".into(),
+            layout: Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(field) = created(
+        &mut workspace,
+        Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: "Share".into(),
+            kind: FieldKind::Formula,
+        },
+    ) else {
+        panic!("a field")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetFieldFormula {
+            block: table.clone(),
+            field,
+            formula: format!("{{{page}.{chart}}}"),
+        },
+    )
+    .unwrap();
+    assert_eq!(readers_on(&mut workspace, &page, &chart).len(), 1);
+
+    apply(&mut workspace, Mutation::DeleteTable { block: table }).unwrap();
+    assert!(readers_on(&mut workspace, &page, &chart).is_empty());
+    workspace
+        .undo(&Actor::Person(PersonId::new("benni")))
+        .unwrap()
+        .unwrap();
+    assert_eq!(readers_on(&mut workspace, &page, &chart).len(), 1);
 }

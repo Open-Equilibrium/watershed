@@ -77,7 +77,7 @@ fn encode(setup: &ChartSetup) -> Result<String, Error> {
     serde_json::to_string(setup).map_err(|_| Error::WrongKind)
 }
 
-fn stored(doc: &AutoCommit, block: &BlockId) -> Option<ChartSetup> {
+pub(crate) fn stored(doc: &AutoCommit, block: &BlockId) -> Option<ChartSetup> {
     let entry = model::of_kind(doc, block.as_str(), BlockKind::Chart)?;
     Some(
         model::string(doc, &entry, SETUP)
@@ -255,30 +255,64 @@ fn reads(formula: &str, page: &PageId, chart: &BlockId) -> bool {
     })
 }
 
-pub(crate) fn add_readers<S: Store>(
+fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
+    let Ok(parsed) = Formula::parse(formula) else {
+        return Vec::new();
+    };
+    parsed
+        .references()
+        .filter_map(|reference| {
+            let [page, chart] = reference.ids() else {
+                return None;
+            };
+            Some((PageId::parse(page)?, BlockId::parse(chart)?))
+        })
+        .collect()
+}
+
+fn edit_readers<S: Store>(
     workspace: &mut Workspace<S>,
     reader: &Used,
     formula: &str,
+    add: bool,
 ) -> Result<Vec<Document>, Error> {
+    let key = reader_key(reader);
     let mut touched = Vec::new();
-    let Ok(parsed) = Formula::parse(formula) else {
-        return Ok(touched);
-    };
-    for reference in parsed.references() {
-        let [page, chart] = reference.ids() else {
-            continue;
-        };
-        let (Some(page), Some(chart)) = (PageId::parse(page), BlockId::parse(chart)) else {
-            continue;
-        };
+    for (page, chart) in chart_references(formula) {
         let Ok(doc) = workspace.doc(&Document::Page(page.clone())) else {
             continue;
         };
         let Some(entry) = model::of_kind(doc, chart.as_str(), BlockKind::Chart) else {
             continue;
         };
-        doc.put(&entry, reader_key(reader).as_str(), "")?;
+        if add {
+            doc.put(&entry, key.as_str(), "")?;
+        } else if doc.get(&entry, key.as_str())?.is_some() {
+            doc.delete(&entry, key.as_str())?;
+        } else {
+            continue;
+        }
         touched.push(Document::Page(page));
+    }
+    Ok(touched)
+}
+
+pub(crate) fn add_readers<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    formula: &str,
+) -> Result<Vec<Document>, Error> {
+    edit_readers(workspace, reader, formula, true)
+}
+
+pub(crate) fn forget_readers<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    formulas: &[String],
+) -> Result<Vec<Document>, Error> {
+    let mut touched = Vec::new();
+    for formula in formulas {
+        touched.extend(edit_readers(workspace, reader, formula, false)?);
     }
     Ok(touched)
 }
@@ -299,11 +333,13 @@ pub(crate) fn users<S: Store>(
     let mut users = Vec::new();
     for reader in indexed {
         let hit = match &reader {
-            Used::Block(owner, reader_block) => {
-                crate::calculation::formulas(workspace, owner, reader_block).is_ok_and(|formulas| {
-                    formulas.iter().any(|formula| reads(formula, page, block))
-                })
-            }
+            Used::Block(owner, reader_block) => workspace
+                .doc(&Document::Page(owner.clone()))
+                .is_ok_and(|doc| {
+                    crate::calculation::formulas(doc, reader_block)
+                        .iter()
+                        .any(|formula| reads(formula, page, block))
+                }),
             Used::Table(table) => workspace.database(table).is_ok_and(|database| {
                 database.is_some_and(|database| {
                     database.fields.iter().any(|field| {

@@ -630,3 +630,40 @@ fn a_source_moves_under_a_page_and_among_its_siblings_and_back() {
     root.sort();
     assert_eq!(root, ["bank.csv", "notes.md", "trip.txt"]);
 }
+
+#[test]
+fn removing_a_chart_takes_its_source_user_and_undo_brings_it_back() {
+    let folder = Folder::new("removed-chart");
+    let path = folder.write("bank-export.csv", BANK);
+    let mut private = Private::new();
+    let source = private.add(&path);
+    let table = private.table(&source);
+    let block = private.new_chart();
+    private
+        .set_chart(
+            &block,
+            ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Source(source.clone())),
+                group: Some(table.columns[0].id.clone()),
+                value: ChartValue::Count,
+            },
+        )
+        .unwrap();
+    assert_eq!(private.workspace.source_users(&source).unwrap().len(), 1);
+
+    let page = private.page.clone();
+    let view = private
+        .workspace
+        .views(&page, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.block == block)
+        .unwrap()
+        .id;
+    private.edit(Mutation::RemoveView { page, view }).unwrap();
+    assert!(private.workspace.source_users(&source).unwrap().is_empty());
+
+    private.workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(private.workspace.source_users(&source).unwrap().len(), 1);
+}

@@ -191,17 +191,12 @@ pub(crate) fn remove_line(
     model::mark_deleted(doc, &entry)
 }
 
-pub(crate) fn formulas<S: Store>(
-    workspace: &mut Workspace<S>,
-    page: &PageId,
-    block: &BlockId,
-) -> Result<Vec<String>, Error> {
-    let doc = workspace.doc(&Document::Page(page.clone()))?;
-    Ok(stored(doc, block)
+pub(crate) fn formulas(doc: &AutoCommit, block: &BlockId) -> Vec<String> {
+    stored(doc, block)
         .unwrap_or_default()
         .into_iter()
         .map(|line| line.setup.formula)
-        .collect())
+        .collect()
 }
 
 pub(crate) fn read<S: Store>(

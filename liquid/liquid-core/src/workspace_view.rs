@@ -1,6 +1,7 @@
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ReadDoc};
 
+use crate::connection;
 use crate::model::{
     self, BLOCK, BLOCKS, GRID_COLUMNS, NAME, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
 };
@@ -204,9 +205,15 @@ impl<S: Store> Workspace<S> {
             return Ok(written);
         }
         let block = BlockId::stored(&model::string(doc, &entry, BLOCK).ok_or(Error::NotFound)?);
+        let last = !order.shows(&block, view);
+        let connections = if last {
+            connection::of_block(doc, page, &block)
+        } else {
+            Vec::new()
+        };
         model::mark_deleted(doc, &entry)?;
         let mut written = Written::views(page);
-        if !order.shows(&block, view) {
+        if last {
             if let Some(block_entry) = model::live(doc, BLOCKS, block.as_str()) {
                 model::mark_deleted(doc, &block_entry)?;
             }
@@ -216,7 +223,9 @@ impl<S: Store> Workspace<S> {
         written
             .changed
             .extend(join_at(doc, order, page, above.as_ref())?);
-        Ok(written)
+        let (touched, changed) = connection::disconnect(self, connections)?;
+        written.changed.extend(changed);
+        Ok(written.also(touched))
     }
 
     pub(crate) fn write_tile(

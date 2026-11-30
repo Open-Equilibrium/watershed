@@ -1,6 +1,7 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
+use crate::connection;
 use crate::model::{self, AREA, BLOCKS, NAME, PAGE, SORT, TABLES, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -144,6 +145,10 @@ impl<S: Store> Workspace<S> {
         written.changed.push(Changed::Table(table.clone()));
         self.table_deleted(table, &database, &mut written)?;
         self.table_left_roles(table, &mut written)?;
+        let (touched, changed) =
+            connection::disconnect(self, connection::of_table(table, &database.fields))?;
+        written.changed.extend(changed);
+        written = written.also(touched);
         for (page, view) in shown {
             let (doc, order) = match self.page(&page) {
                 Ok(loaded) => loaded,

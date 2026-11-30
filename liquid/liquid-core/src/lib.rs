@@ -2,6 +2,7 @@ mod attachment;
 mod automation;
 mod calculation;
 mod chart;
+mod connection;
 mod database;
 mod drawing;
 mod formula;
