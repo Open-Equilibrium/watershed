@@ -11,6 +11,8 @@ import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/settings_file.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -406,4 +408,17 @@ class OrderedSettingsFile extends SettingsFile {
     landed = json;
     _inFlight--;
   }
+
+  testWidgets('New thread shows its focus ring when the keyboard reaches it', (
+    tester,
+  ) async {
+    await show(tester, stateWith());
+    final newThread = find.byKey(const Key('new-thread'));
+    await tabTo(tester, newThread);
+    final ws = tester.element(newThread).ws;
+    expect(
+      boxOf(tester, newThread).border,
+      Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+    );
+  });
 }

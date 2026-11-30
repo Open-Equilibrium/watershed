@@ -349,17 +349,11 @@ class _NewThreadButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'New thread',
-    child: InkWell(
-      key: const Key('new-thread'),
-      borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-      onTap: onTap,
-      child: SizedBox.square(
-        dimension: 28,
-        child: Icon(LucideIcons.plus, size: 16, color: context.ws.textMuted),
-      ),
-    ),
+  Widget build(BuildContext context) => LiquidIconButton(
+    key: const Key('new-thread'),
+    icon: LucideIcons.plus,
+    tooltip: 'New thread',
+    onPressed: onTap,
   );
 }
 
