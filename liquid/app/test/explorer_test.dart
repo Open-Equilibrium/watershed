@@ -134,6 +134,23 @@ void main() {
     expect(find.text(refusal), findsOneWidget);
   });
 
+  testWidgets('the Explorer builds only the rows on screen', (tester) async {
+    await show(tester);
+    final area = kit.fake.areas.single.id;
+    for (var number = 1; number <= 300; number++) {
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.createPage,
+          area: area,
+          text: 'Page $number',
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(inSidebar('Page 1'), findsOneWidget);
+    expect(inSidebar('Page 300'), findsNothing);
+  });
+
   testWidgets('a ⌘Z after Liquid renames keeps the new title', (tester) async {
     await show(tester);
     await typeTitle(tester, 'Trip');

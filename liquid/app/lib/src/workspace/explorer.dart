@@ -26,9 +26,8 @@ class Explorer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.areas,
-    builder: (context, areas, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    builder: (context, areas, _) => SliverMainAxisGroup(
+      slivers: [
         for (final area in areas)
           _Area(key: ValueKey(area.id), state: state, area: area),
         _Tables(state: state),
@@ -147,32 +146,34 @@ class _TablesState extends State<_Tables> {
       builder: (context, _) {
         final folded = state.folded.value.contains(_section);
         final open = state.open.value?.table;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            MouseRegion(
-              onEnter: (_) => setState(() => _hovered = true),
-              onExit: (_) => setState(() => _hovered = false),
-              child: SidebarHeading(
-                'Tables',
-                folded: folded,
-                onToggle: () => state.toggleFold(_section),
-                trailing: Opacity(
-                  opacity: _hovered || _focused ? 1 : 0,
-                  alwaysIncludeSemantics: true,
-                  child: Tooltip(
-                    message: 'New Table',
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-                      onFocusChange: (focused) =>
-                          setState(() => _focused = focused),
-                      onTap: _newTable,
-                      child: Padding(
-                        padding: const EdgeInsets.all(WsMetrics.space1),
-                        child: Icon(
-                          LucideIcons.plus,
-                          size: 14,
-                          color: ws.textMuted,
+        final tables = state.tables.value;
+        return SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: MouseRegion(
+                onEnter: (_) => setState(() => _hovered = true),
+                onExit: (_) => setState(() => _hovered = false),
+                child: SidebarHeading(
+                  'Tables',
+                  folded: folded,
+                  onToggle: () => state.toggleFold(_section),
+                  trailing: Opacity(
+                    opacity: _hovered || _focused ? 1 : 0,
+                    alwaysIncludeSemantics: true,
+                    child: Tooltip(
+                      message: 'New Table',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                        onFocusChange: (focused) =>
+                            setState(() => _focused = focused),
+                        onTap: _newTable,
+                        child: Padding(
+                          padding: const EdgeInsets.all(WsMetrics.space1),
+                          child: Icon(
+                            LucideIcons.plus,
+                            size: 14,
+                            color: ws.textMuted,
+                          ),
                         ),
                       ),
                     ),
@@ -181,13 +182,18 @@ class _TablesState extends State<_Tables> {
               ),
             ),
             if (!folded)
-              for (final table in state.tables.value)
-                _TableRow(
-                  key: ValueKey(table.id),
-                  table: table,
-                  selected: table.id == open,
-                  onOpen: () => state.openTable(table.id),
-                ),
+              SliverList.builder(
+                itemCount: tables.length,
+                itemBuilder: (context, index) {
+                  final table = tables[index];
+                  return _TableRow(
+                    key: ValueKey(table.id),
+                    table: table,
+                    selected: table.id == open,
+                    onOpen: () => state.openTable(table.id),
+                  );
+                },
+              ),
           ],
         );
       },
@@ -211,64 +217,73 @@ class _Templates extends StatelessWidget {
     ]),
     builder: (context, _) {
       final templates = state.templates;
-      if (templates.isEmpty) return const SizedBox.shrink();
+      if (templates.isEmpty) {
+        return const SliverToBoxAdapter(child: SizedBox.shrink());
+      }
       final folded = state.folded.value.contains(_section);
       final ws = context.ws;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SidebarHeading(
-            'Templates',
-            folded: folded,
-            onToggle: () => state.toggleFold(_section),
+      return SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: SidebarHeading(
+              'Templates',
+              folded: folded,
+              onToggle: () => state.toggleFold(_section),
+            ),
           ),
           if (!folded)
-            for (final (area, template) in templates)
-              RowMenu(
-                key: ValueKey('template ${template.id}'),
-                actions: [
-                  RowAction(
-                    'New Page from template',
-                    () => unawaited(state.newPageFrom(area, template.id)),
-                  ),
-                  RowAction(
-                    'Duplicate',
-                    () => unawaited(
-                      state.duplicatePage(template.id, template: true),
+            SliverList.builder(
+              itemCount: templates.length,
+              itemBuilder: (context, index) {
+                final (area, template) = templates[index];
+                return RowMenu(
+                  key: ValueKey('template ${template.id}'),
+                  actions: [
+                    RowAction(
+                      'New Page from template',
+                      () => unawaited(state.newPageFrom(area, template.id)),
                     ),
-                  ),
-                ],
-                builder: (context, menu, _) => _RowShell(
-                  selected: state.open.value?.page == template.id,
-                  onOpen: () => state.open.value = OpenPage(area, template.id),
-                  children: [
-                    const SizedBox(width: 12 + WsMetrics.space2),
-                    SizedBox(
-                      width: 18,
-                      child: Center(
-                        child: PageIcon(
-                          template.icon,
-                          fallback: LucideIcons.filePlus,
-                        ),
+                    RowAction(
+                      'Duplicate',
+                      () => unawaited(
+                        state.duplicatePage(template.id, template: true),
                       ),
                     ),
-                    const SizedBox(width: WsMetrics.space2),
-                    Expanded(
-                      child: Text(
-                        template.title.isEmpty ? untitled : template.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ws.textMuted,
-                          fontSize: WsMetrics.fsSide,
-                          height: WsMetrics.lhSide / WsMetrics.fsSide,
-                        ),
-                      ),
-                    ),
-                    menu,
                   ],
-                ),
-              ),
+                  builder: (context, menu, _) => _RowShell(
+                    selected: state.open.value?.page == template.id,
+                    onOpen: () =>
+                        state.open.value = OpenPage(area, template.id),
+                    children: [
+                      const SizedBox(width: 12 + WsMetrics.space2),
+                      SizedBox(
+                        width: 18,
+                        child: Center(
+                          child: PageIcon(
+                            template.icon,
+                            fallback: LucideIcons.filePlus,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: WsMetrics.space2),
+                      Expanded(
+                        child: Text(
+                          template.title.isEmpty ? untitled : template.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: ws.textMuted,
+                            fontSize: WsMetrics.fsSide,
+                            height: WsMetrics.lhSide / WsMetrics.fsSide,
+                          ),
+                        ),
+                      ),
+                      menu,
+                    ],
+                  ),
+                );
+              },
+            ),
         ],
       );
     },
@@ -551,80 +566,83 @@ class _AreaState extends State<_Area> {
   );
 
   Widget _build(BuildContext context, bool folded) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MouseRegion(
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: SidebarHeading(
-            widget.area.name,
-            folded: folded,
-            onToggle: () => widget.state.toggleFold(widget.area.id),
-            trailing: Opacity(
-              opacity: _hovered || _focused ? 1 : 0,
-              alwaysIncludeSemantics: true,
-              child: Focus(
-                canRequestFocus: false,
-                onFocusChange: (focused) => setState(() => _focused = focused),
-                child: MenuButton<VoidCallback>(
-                  tooltip: 'New Page or Source',
-                  icon: LucideIcons.plus,
-                  onSelected: (run) => run(),
-                  entries: (choose) => [
-                    MenuRow(
-                      key: const Key('new page'),
-                      icon: LucideIcons.filePlus,
-                      label: 'New Page',
-                      onTap: () => choose(_newPage),
-                    ),
-                    for (final (_, template) in widget.state.templates)
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: SidebarHeading(
+              widget.area.name,
+              folded: folded,
+              onToggle: () => widget.state.toggleFold(widget.area.id),
+              trailing: Opacity(
+                opacity: _hovered || _focused ? 1 : 0,
+                alwaysIncludeSemantics: true,
+                child: Focus(
+                  canRequestFocus: false,
+                  onFocusChange: (focused) =>
+                      setState(() => _focused = focused),
+                  child: MenuButton<VoidCallback>(
+                    tooltip: 'New Page or Source',
+                    icon: LucideIcons.plus,
+                    onSelected: (run) => run(),
+                    entries: (choose) => [
                       MenuRow(
-                        key: ValueKey('new from ${template.id}'),
-                        leading: PageIcon(template.icon),
-                        label: template.title.isEmpty
-                            ? untitled
-                            : template.title,
-                        detail: 'Template',
-                        onTap: () => choose(
-                          () => unawaited(
-                            widget.state.newPageFrom(
-                              widget.area.id,
-                              template.id,
+                        key: const Key('new page'),
+                        icon: LucideIcons.filePlus,
+                        label: 'New Page',
+                        onTap: () => choose(_newPage),
+                      ),
+                      for (final (_, template) in widget.state.templates)
+                        MenuRow(
+                          key: ValueKey('new from ${template.id}'),
+                          leading: PageIcon(template.icon),
+                          label: template.title.isEmpty
+                              ? untitled
+                              : template.title,
+                          detail: 'Template',
+                          onTap: () => choose(
+                            () => unawaited(
+                              widget.state.newPageFrom(
+                                widget.area.id,
+                                template.id,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    const MenuDivider(),
-                    MenuRow(
-                      key: const Key('add source'),
-                      icon: LucideIcons.folderOpen,
-                      label: 'Add Source…',
-                      onTap: () => choose(
-                        () => unawaited(widget.state.addSource(widget.area.id)),
-                      ),
-                    ),
-                    MenuRow(
-                      key: const Key('rename area'),
-                      icon: LucideIcons.pencil,
-                      label: 'Rename area…',
-                      onTap: () => choose(
-                        () => unawaited(
-                          renameArea(context, widget.state, widget.area),
+                      const MenuDivider(),
+                      MenuRow(
+                        key: const Key('add source'),
+                        icon: LucideIcons.folderOpen,
+                        label: 'Add Source…',
+                        onTap: () => choose(
+                          () =>
+                              unawaited(widget.state.addSource(widget.area.id)),
                         ),
                       ),
-                    ),
-                    MenuRow(
-                      key: const Key('import markdown'),
-                      icon: LucideIcons.download,
-                      label: 'Import Markdown…',
-                      onTap: () => choose(
-                        () => unawaited(
-                          widget.state.importMarkdown(widget.area.id),
+                      MenuRow(
+                        key: const Key('rename area'),
+                        icon: LucideIcons.pencil,
+                        label: 'Rename area…',
+                        onTap: () => choose(
+                          () => unawaited(
+                            renameArea(context, widget.state, widget.area),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      MenuRow(
+                        key: const Key('import markdown'),
+                        icon: LucideIcons.download,
+                        label: 'Import Markdown…',
+                        onTap: () => choose(
+                          () => unawaited(
+                            widget.state.importMarkdown(widget.area.id),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -724,9 +742,9 @@ class _AreaState extends State<_Area> {
                 sourcesOf(closed, (depths[closed] ?? 0) + 1);
               }
               sourcesOf(null, 0);
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: rows,
+              return SliverList.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, index) => rows[index],
               );
             },
           ),
