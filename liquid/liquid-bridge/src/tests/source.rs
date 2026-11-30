@@ -210,15 +210,15 @@ fn a_source_file_refused_for_its_size_or_kind_still_names_its_path() {
     let (area, ..) = lisbon(&workspace);
     let files = folder.0.join("files");
     std::fs::create_dir_all(&files).unwrap();
-    let text = files.join("notes.txt");
-    std::fs::write(&text, [0xff, 0xfe, 0x00]).unwrap();
+    let folder = files.join("archive");
+    std::fs::create_dir_all(&folder).unwrap();
     let big = files.join("scan.png");
     std::fs::File::create(&big)
         .unwrap()
         .set_len(liquid_core::MAX_SOURCE_FILE + 1)
         .unwrap();
     for (path, read) in [
-        (&text, BridgeRead::Unreadable),
+        (&folder, BridgeRead::Unreadable),
         (&big, BridgeRead::TooLarge),
     ] {
         let source = workspace
