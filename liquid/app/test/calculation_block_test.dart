@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -13,6 +14,21 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+BridgeSourceFile budgetFile(String path) => BridgeSourceFile(
+  read: BridgeRead.read,
+  name: path.split('/').last,
+  path: path,
+  size: BigInt.from(64),
+  shown: BridgeFileView.table,
+  columns: const [
+    BridgeColumn(id: 'date', name: 'Date', number: false),
+    BridgeColumn(id: 'amount', name: 'Amount', number: true),
+  ],
+  rows: const [
+    ['2026-11-01', '-84.20'],
+  ],
+);
 
 void main() {
   final kit = PageKit();
@@ -121,6 +137,27 @@ void main() {
       linesOf(1)[1].formula,
       '{${kit.page}.${blockOf(1)}.$budget} − SUM($column)',
     );
+  });
+
+  testWidgets('= suggests the columns of a CSV Source, named by its file, and '
+      'a chosen column is a chip', (tester) async {
+    const path = '/Users/benni/Documents/budget.csv';
+    await kit.show(tester, [
+      CalculationPart([setup('Spent', '')]),
+    ]);
+    kit.fake.sourceFiles[(path, '')] = budgetFile(path);
+    final source = await kit.fake.addSource(
+      area: kit.workspace.open.value!.area,
+      path: path,
+    );
+    kit.fake.referenceNames['{$source.amount}'] = 'budget.csv.Amount';
+    await tap(tester, find.byKey(const ValueKey('value line 0')));
+    await type(tester, '=SUM(budget.csv.Am');
+    await tap(tester, inBlock(find.text('budget.csv.Amount')));
+    await type(tester, '${valueText(tester)})');
+    await key(tester, LogicalKeyboardKey.enter);
+
+    expect(linesOf(0).first.formula, 'SUM({$source.amount})');
   });
 
   testWidgets('a formula that cannot be read keeps its editor; the line menu '

@@ -13,6 +13,7 @@ import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
 import 'page_views.dart';
+import 'source_kind.dart';
 import 'stored_name.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
@@ -216,6 +217,29 @@ class _CalculationBlockState extends State<CalculationBlock> {
             ),
           );
         }
+      }
+      final sources = [
+        for (final area in _state.areas.value)
+          for (final source in _state.sources(area.id).value)
+            if (tabular(source)) source,
+      ].take(50);
+      for (final source in sources) {
+        try {
+          final file = await _state.workspace.sourceFile(
+            sourceId: source.id,
+            inside: '',
+          );
+          for (final column in file.columns) {
+            final name = '${source.name}.${column.name}';
+            found.add(
+              Suggestion(
+                name,
+                'Column',
+                reference: Reference('{${source.id}.${column.id}}', name),
+              ),
+            );
+          }
+        } on Object catch (_) {}
       }
       if (mounted) setState(() => _tables = found);
     } on Object catch (_) {}

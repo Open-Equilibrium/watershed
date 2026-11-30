@@ -16,6 +16,7 @@ import 'block_title_field.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'page_views.dart';
+import 'source_kind.dart';
 import 'stored_name.dart';
 import '../rust/api/source.dart';
 import 'workspace_state.dart';
@@ -210,11 +211,7 @@ class _ChartBlockState extends State<ChartBlock> {
               ),
           for (final area in _state.areas.value)
             for (final source in _state.sources(area.id).value)
-              if (source.kind == BridgeSourceKind.file &&
-                  RegExp(
-                    r'\.(csv|tsv)$',
-                    caseSensitive: false,
-                  ).hasMatch(source.name))
+              if (tabular(source))
                 ChartSourceChoice(source.name, 'Source', source: source.id),
         ],
       );
