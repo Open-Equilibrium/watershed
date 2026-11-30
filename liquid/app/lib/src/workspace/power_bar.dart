@@ -11,6 +11,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../shortcuts/keymap.dart';
 import 'explorer.dart' show untitled;
+import 'markdown_export.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'slash_commands.dart';
@@ -191,16 +192,33 @@ class _PowerBarState extends State<PowerBar> {
         keys: Keymap.of(context).label(Command.newPage),
         run: () async => widget.onNewPage(),
       ),
-      if (_sourceArea case final area?)
-        for (final folder in [false, true])
-          (
-            group: 'Workspace',
-            icon: folder ? LucideIcons.folder : LucideIcons.file,
-            label: folder ? 'Add Source: Folder…' : 'Add Source: File…',
-            detail: 'in ${_nameOf(area)}',
-            keys: null,
-            run: () => _state.addSource(area, folder: folder),
-          ),
+      if (views != null)
+        (
+          group: 'This Page',
+          icon: LucideIcons.fileText,
+          label: 'Export as Markdown…',
+          detail: null,
+          keys: null,
+          run: () => exportMarkdown(context, _state, views.page),
+        ),
+      if (_sourceArea case final area?) ...[
+        (
+          group: 'Workspace',
+          icon: LucideIcons.folderOpen,
+          label: 'Add Source…',
+          detail: 'in ${_nameOf(area)}',
+          keys: null,
+          run: () => _state.addSource(area),
+        ),
+        (
+          group: 'Workspace',
+          icon: LucideIcons.download,
+          label: 'Import Markdown…',
+          detail: 'in ${_nameOf(area)}',
+          keys: null,
+          run: () => _state.importMarkdown(area),
+        ),
+      ],
       (
         group: 'Workspace',
         icon: LucideIcons.settings,

@@ -57,10 +57,7 @@ extension _FakePages on FakeWorkspace {
         final page = views[mutation.page]!;
         final at = page.indexWhere((view) => view.id == mutation.view);
         if (at < 0) throw 'not found';
-        page[at] = _withView(
-          page[at],
-          tile: (mutation.tile,),
-        );
+        page[at] = _withView(page[at], tile: (mutation.tile,));
         _viewsChanged(mutation.page);
         return _done();
       case BridgeMutationKind.moveViews:
@@ -126,13 +123,8 @@ extension _FakePages on FakeWorkspace {
     BridgeBlockKind kind, {
     String title = '',
     List<BridgeTab> tabs = const [],
-  }) => BridgeView(
-    id: _id(),
-    block: _id(),
-    title: title,
-    kind: kind,
-    tabs: tabs,
-  );
+  }) =>
+      BridgeView(id: _id(), block: _id(), title: title, kind: kind, tabs: tabs);
   BridgeApplied _placeView(BridgeMutation mutation, BridgeView view) {
     final page = views.putIfAbsent(mutation.page!, () => []);
     page.insert(

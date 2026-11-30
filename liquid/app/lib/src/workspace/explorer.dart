@@ -431,22 +431,19 @@ class _AreaState extends State<_Area> {
                     onPressed: _newPage,
                     child: const Text('New Page'),
                   ),
-                  const Divider(height: 1),
                   MenuItemButton(
-                    key: const Key('add source file'),
-                    leadingIcon: Icon(LucideIcons.file, size: 14),
-                    onPressed: () => unawaited(
-                      widget.state.addSource(widget.area.id, folder: false),
-                    ),
-                    child: const Text('Source: File…'),
+                    key: const Key('add source'),
+                    leadingIcon: Icon(LucideIcons.folderOpen, size: 14),
+                    onPressed: () =>
+                        unawaited(widget.state.addSource(widget.area.id)),
+                    child: const Text('Add Source…'),
                   ),
                   MenuItemButton(
-                    key: const Key('add source folder'),
-                    leadingIcon: Icon(LucideIcons.folder, size: 14),
-                    onPressed: () => unawaited(
-                      widget.state.addSource(widget.area.id, folder: true),
-                    ),
-                    child: const Text('Source: Folder…'),
+                    key: const Key('import markdown'),
+                    leadingIcon: Icon(LucideIcons.download, size: 14),
+                    onPressed: () =>
+                        unawaited(widget.state.importMarkdown(widget.area.id)),
+                    child: const Text('Import Markdown…'),
                   ),
                 ],
                 builder: (context, controller, _) => Tooltip(
