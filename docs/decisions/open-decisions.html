@@ -200,19 +200,6 @@
         <p><strong>Acceptance criterion:</strong> after deleting for good, a test finds neither the Source's name nor its path in the replica or History, and the Area's other History entries can still be reverted.</p>
       </details>
 
-      <details id="d-119" class="decision">
-        <summary><h3>D-119 - Moving And Nesting Sources In The Explorer</h3></summary>
-        <p><strong>Status:</strong> Open; the mockup <a href="../design/mockups/liquid-explorer-sources.html">liquid-explorer-sources.html</a> waits for approval.</p>
-        <p><strong>Why:</strong> Sources sit at the top of their Area today, and no Page moves by drag in the Explorer. Core support for moving a Source exists; the Explorer change is a GUI change, which needs an approved mockup first (AGENTS.md).</p>
-        <p><strong>Question:</strong> Approve the mockup, and decide its open points: whether a drop on a Page nests the Source first or last, whether the Area heading takes a drop, and the menu's wording.</p>
-        <ul>
-          <li><strong>A: Approve as shown.</strong> Drag as in Notion's sidebar, and "Add a Source inside…" in the Page's ··· menu. Pro: matches the M3a leftover. Con: a drag gesture to specify, test and make keyboard-accessible.</li>
-          <li><strong>B: Approve nesting and the menu entry, but not drag.</strong> The Source's ··· menu gets "Move to…" with a list of Pages. Pro: no gesture; keyboard-friendly. Con: the leftover's "drag" wording changes.</li>
-        </ul>
-        <p><strong>Recommendation:</strong> A, with B as the fallback if the drag gesture is too costly to make accessible.</p>
-        <p><strong>Acceptance criterion:</strong> the approved choice is built with a widget test for nesting and for placing after a row, and the mockup is deleted in the PR that ships it.</p>
-      </details>
-
     </div>
   </section>
 
