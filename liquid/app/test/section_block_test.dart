@@ -41,6 +41,24 @@ void main() {
     expect(editorOf(tester, 0).caret, (para: 1, offset: 6));
   });
 
+  testWidgets('a Section made from the first line recovers from a refusal', (
+    tester,
+  ) async {
+    await kit.show(tester, const []);
+    await tester.tap(find.text('Type to write.'));
+    await tester.pump();
+    await typeIn(tester, 'Lisbon');
+    kit.fake.refuse = 'the replica is read-only';
+    await typeIn(tester, '!');
+    expect(editorOf(tester, 0).model.paras.single.text, 'Lisbon');
+    kit.fake.refuse = null;
+    await place(tester, 0, (para: 0, offset: 0));
+    await typeIn(tester, 'Go ');
+    expect(sections(), [
+      ['Go Lisbon'],
+    ]);
+  });
+
   testWidgets('⏎ splits a Paragraph and ⌫ joins it, inside one Section', (
     tester,
   ) async {

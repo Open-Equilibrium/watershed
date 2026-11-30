@@ -93,22 +93,20 @@ class SectionBlockState extends State<SectionBlock> {
 
   void _adopt(BridgeView? view) {
     if (view == null) return;
-    final known = _block == view.block;
-    _block = view.block;
     _view = view.id;
-    if (known) return;
+    if (_block != view.block) _follow(view.block);
+  }
+
+  void _follow(String block) {
+    _block = block;
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
     _followed = follow(
       _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: _page,
-        block: view.block,
-      ),
+      BridgeResource(kind: BridgeResourceKind.block, page: _page, block: block),
     ).listen((_) => unawaited(_read()), onError: _report);
     _settled = widget.views.settled
-        .where((settled) => settled == view.block)
+        .where((settled) => settled == block)
         .listen((_) => unawaited(_read()));
     unawaited(_read());
   }
@@ -206,8 +204,12 @@ class SectionBlockState extends State<SectionBlock> {
             mutation(BridgeMutationKind.addSection, page: _page, text: ''),
             const [],
           );
-          _block = added.block;
           _view = added.view;
+          if (mounted) {
+            _follow(added.block!);
+          } else {
+            _block = added.block;
+          }
           widget.onCreated?.call(added.view!);
         }
         final (block, view) = (_block!, _view!);
