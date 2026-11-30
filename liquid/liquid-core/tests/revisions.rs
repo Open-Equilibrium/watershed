@@ -267,6 +267,25 @@ fn undo_takes_back_the_last_pause_of_typing_and_redo_brings_it_again() {
 }
 
 #[test]
+fn undo_of_a_pause_that_types_and_erases_the_same_text_restores_the_text_before_it() {
+    let mut budget = Budget::new();
+    for (at, key) in ["R", "e", "n", "t"].iter().enumerate() {
+        budget.typed(at, key);
+    }
+    budget.row();
+    budget.typed(4, "x");
+    budget.edit(splice(&budget.page, &budget.text, 5, 1, ""));
+    assert_eq!(budget.text(), "Rent");
+
+    budget.undo();
+    assert_eq!(budget.text(), "Rent");
+    budget.redo();
+    assert_eq!(budget.text(), "Rent");
+    budget.undo();
+    assert_eq!(budget.text(), "Rent");
+}
+
+#[test]
 fn restore_version_returns_the_page_and_its_tables_to_an_earlier_point() {
     let mut budget = Budget::new();
     budget.typed(0, "October");

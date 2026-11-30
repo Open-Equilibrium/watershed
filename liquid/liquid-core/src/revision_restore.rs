@@ -216,7 +216,7 @@ impl<S: Store> Workspace<S> {
                 .into_iter()
                 .filter(|patch| !hidden.contains(&patch.obj))
                 .collect();
-            if let Err(error) = patch::apply(doc, patches) {
+            if let Err(error) = patch::apply(doc, &mut patch::Ids::default(), patches) {
                 self.rollback();
                 return Err(error);
             }
