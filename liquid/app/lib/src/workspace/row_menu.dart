@@ -84,8 +84,8 @@ class RowHandle extends StatelessWidget {
   }
 }
 
-class RowMenu extends StatelessWidget {
-  const RowMenu({
+class TableRowMenu extends StatelessWidget {
+  const TableRowMenu({
     super.key,
     required this.onInsert,
     required this.onDelete,
@@ -310,7 +310,7 @@ class RowHandles extends ChangeNotifier {
         child: TapRegion(
           groupId: menu,
           onTapOutside: (_) => closeMenu(),
-          child: RowMenu(
+          child: TableRowMenu(
             onInsert: (above) => unawaited(insertNext(menuRow, above: above)),
             onDelete: deleteRow,
             onClose: closeMenu,
