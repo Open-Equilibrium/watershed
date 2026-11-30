@@ -61,38 +61,6 @@ class KeyBadge extends StatelessWidget {
   }
 }
 
-class StatusBadge extends StatelessWidget {
-  const StatusBadge({
-    super.key,
-    required this.text,
-    required this.color,
-    required this.background,
-  });
-
-  final String text;
-  final Color color;
-  final Color background;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 22,
-    height: 22,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: background,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: color,
-        fontWeight: WsMetrics.fwBold,
-        fontSize: WsMetrics.fsSmall,
-      ),
-    ),
-  );
-}
-
 class _Button extends StatelessWidget {
   const _Button({
     required this.label,
