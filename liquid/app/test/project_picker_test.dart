@@ -127,6 +127,30 @@ void main() {
   );
 
   testWidgets(
+    'the project picker marks the current project, not the highlighted row',
+    (tester) async {
+      final state = stateWith(remembered: ['/work/two']);
+      await show(tester, state);
+      final semantics = tester.ensureSemantics();
+
+      await tester.tap(find.byKey(const Key('new-thread')));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getSemantics(find.byKey(const Key('project no project'))),
+        isSemantics(isButton: true, isSelected: true),
+      );
+      expect(
+        tester.getSemantics(find.byKey(Key('project $acmeRoot'))),
+        isSemantics(isButton: true, isSelected: false),
+      );
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
     'Add project… opens the folder panel, remembers the folder and starts there',
     (tester) async {
       final state = stateWith();

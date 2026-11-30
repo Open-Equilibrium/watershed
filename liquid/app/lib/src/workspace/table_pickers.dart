@@ -74,6 +74,7 @@ Future<({BridgeTable? table})?> _choose(
   String? current,
 }) => showDialog<({BridgeTable? table})>(
   context: context,
+  barrierColor: context.ws.scrim,
   builder: (_) => _ChooseTable(
     tables: state.tables.value,
     newTable: newTable,
@@ -146,7 +147,7 @@ class _ChooseTableState extends State<_ChooseTable> {
                             hintText: 'Search Tables',
                             prefixIcon: Icon(
                               LucideIcons.search,
-                              size: 14,
+                              size: WsMetrics.iconSm,
                               color: ws.textFaint,
                             ),
                             prefixIconConstraints: const BoxConstraints(
@@ -162,9 +163,8 @@ class _ChooseTableState extends State<_ChooseTable> {
                       ),
                       onChoose: (index) =>
                           Navigator.of(context).pop((table: rows[index])),
-                      itemBuilder: (context, index, chosen) => _TableRow(
+                      itemBuilder: (context, index, _) => _TableRow(
                         table: rows[index],
-                        chosen: chosen,
                         current:
                             widget.current != null &&
                             rows[index]?.id == widget.current,
@@ -193,14 +193,9 @@ class _ChooseTableState extends State<_ChooseTable> {
 }
 
 class _TableRow extends StatelessWidget {
-  const _TableRow({
-    required this.table,
-    required this.chosen,
-    required this.current,
-  });
+  const _TableRow({required this.table, required this.current});
 
   final BridgeTable? table;
-  final bool chosen;
   final bool current;
 
   @override
@@ -213,15 +208,19 @@ class _TableRow extends StatelessWidget {
         key: Key(table == null ? 'new table' : 'table ${table.id}'),
         label: label,
         button: true,
-        selected: chosen,
+        selected: current,
         child: Row(
           children: [
             table == null
-                ? Icon(LucideIcons.plus, size: 14, color: ws.textFaint)
+                ? Icon(
+                    LucideIcons.plus,
+                    size: WsMetrics.iconSm,
+                    color: ws.textFaint,
+                  )
                 : PageIcon(
                     table.icon,
                     fallback: LucideIcons.table,
-                    size: 14,
+                    size: WsMetrics.iconSm,
                     color: ws.textFaint,
                   ),
             const SizedBox(width: WsMetrics.space3),
@@ -233,7 +232,12 @@ class _TableRow extends StatelessWidget {
                 style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
               ),
             ),
-            if (current) Icon(LucideIcons.check, size: 14, color: ws.textMuted),
+            if (current)
+              Icon(
+                LucideIcons.check,
+                size: WsMetrics.iconSm,
+                color: ws.textMuted,
+              ),
           ],
         ),
       ),
@@ -282,7 +286,7 @@ class _AddView extends StatelessWidget {
                       PageIcon(
                         table.icon,
                         fallback: LucideIcons.table,
-                        size: 14,
+                        size: WsMetrics.iconSm,
                         color: ws.textFaint,
                       ),
                       const SizedBox(width: WsMetrics.space3),

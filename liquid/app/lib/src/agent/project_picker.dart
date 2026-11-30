@@ -12,6 +12,7 @@ import '../workspace/workspace_state.dart' show SourcePlatform;
 Future<bool> pickProject(BuildContext context, SessionState state) async {
   final chosen = await showDialog<({bool add, String? root})>(
     context: context,
+    barrierColor: context.ws.scrim,
     builder: (_) => _ProjectPicker(state: state),
   );
   if (chosen == null || !context.mounted) return false;
@@ -84,7 +85,7 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                             hintText: 'Search projects',
                             prefixIcon: Icon(
                               LucideIcons.search,
-                              size: 14,
+                              size: WsMetrics.iconSm,
                               color: ws.textFaint,
                             ),
                             prefixIconConstraints: const BoxConstraints(
@@ -104,14 +105,13 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                             ? null
                             : found[index - 1],
                       )),
-                      itemBuilder: (context, index, chosen) {
+                      itemBuilder: (context, index, _) {
                         if (index == 0) {
                           return _Row(
                             key: const Key('project no project'),
                             icon: LucideIcons.folderOpen,
                             label: 'No project',
                             current: current == null,
-                            chosen: chosen,
                           );
                         }
                         if (index == count - 1) {
@@ -119,7 +119,6 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                             key: const Key('project add'),
                             icon: LucideIcons.plus,
                             label: 'Add project…',
-                            chosen: chosen,
                           );
                         }
                         final root = found[index - 1];
@@ -129,7 +128,6 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                           label: projectName(root),
                           detail: root,
                           current: root == current,
-                          chosen: chosen,
                         );
                       },
                     ),
@@ -160,7 +158,6 @@ class _Row extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
-    required this.chosen,
     this.detail,
     this.current = false,
   });
@@ -168,7 +165,6 @@ class _Row extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? detail;
-  final bool chosen;
   final bool current;
 
   @override
@@ -178,13 +174,13 @@ class _Row extends StatelessWidget {
       child: Semantics(
         label: label,
         button: true,
-        selected: chosen,
+        selected: current,
         child: Container(
-          height: 28,
+          height: WsMetrics.rowMenu,
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
           child: Row(
             children: [
-              Icon(icon, size: 16, color: ws.textFaint),
+              Icon(icon, size: WsMetrics.iconMd, color: ws.textFaint),
               const SizedBox(width: WsMetrics.space3),
               Expanded(
                 child: Text(
@@ -209,7 +205,11 @@ class _Row extends StatelessWidget {
                 ),
               ],
               if (current)
-                Icon(LucideIcons.check, size: 14, color: ws.textMuted),
+                Icon(
+                  LucideIcons.check,
+                  size: WsMetrics.iconSm,
+                  color: ws.textMuted,
+                ),
             ],
           ),
         ),

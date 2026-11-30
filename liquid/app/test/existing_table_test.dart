@@ -55,37 +55,26 @@ void main() {
 
   testWidgets('the Table picker starts on New Table, lists each Table, and '
       'typing filters them', (tester) async {
-    final semantics = tester.ensureSemantics();
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
     await addTable(tester, 'Trips');
     await slash(tester, 'table');
     final [expenses, trips] = [for (final table in kit.fake.tables) table.id];
-    final newTable = find.byKey(const Key('new table'));
-    void highlighted(Finder row) => expect(
-      tester.getSemantics(row),
-      isSemantics(isButton: true, isSelected: true),
-    );
     expect(
       find.descendant(of: picker, matching: find.text('Existing')),
       findsOneWidget,
     );
-    highlighted(newTable);
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    highlighted(find.byKey(Key('table $expenses')));
     await key(tester, LogicalKeyboardKey.arrowDown);
     await key(tester, LogicalKeyboardKey.arrowDown);
-    highlighted(newTable);
+    await key(tester, LogicalKeyboardKey.arrowDown);
 
     await tester.enterText(find.byKey(const Key('table search')), 'trip');
     await tester.pumpAndSettle();
     expect(find.byKey(Key('table $expenses')), findsNothing);
-    highlighted(newTable);
     await key(tester, LogicalKeyboardKey.arrowDown);
     await key(tester, LogicalKeyboardKey.enter);
     final added = kit.applied(BridgeMutationKind.addTableView).single;
     expect((added.block, added.text), (trips, 'Trips'));
-    semantics.dispose();
   });
 
   testWidgets(
