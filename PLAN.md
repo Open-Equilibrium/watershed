@@ -72,6 +72,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - A missing replica file is reported, not opened as a new Workspace, after its mockup (ADR-0249); the core refuses writes past its size caps (ADR-0251), which must also bound a Page's document as a whole: a drawing's caps leave its text and erased ink uncounted, and several Blocks add up.
 - Left from annotating (ADR-0307): Save as… with the notes written into a copy of the PDF, text selection and search in a document and a PDF over 100 MiB (it shows as a file).
 - Left from Connections and formulas (ADR-0315): live values in Sections (`=`); a footer cell's own formula; the link-to-row field's formulas and its in-cell picker; "Used by" lists Automations once one can read a Chart.
+- Deleting a Page, with its subpages, as one Action that History restores, and moving a Page by dragging it in the Explorer, as Notion does; the Automations whose template it was turn off.
 - Left from Automations (ADR-0317): a condition on a formula field offers the tests of its result's type, as text, number, date and checkbox fields do.
 - Left from Sources (ADR-0324, ADR-0335): each Source in its own document, with a migration on open, so deleting a removed Source for good, with its path on the device, rebuilds only that document.
 - Left from the PowerBar: searching a Table's cells and a Media Block's name.
@@ -89,7 +90,6 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - The app's structure (ADR-0239, ADR-0241): rail, tabs with splits, Chats as Blocks and the Inbox; mockups for implementation and their place in this order follow. Calls and meetings come after the core works. Until the Inbox, a question from an agent while a Page is open shows only as "waiting" on its thread in the sidebar. Date cells hold days only (ADR-0242); the Inbox and tasks slice decides how a time is stored, as the wall clock or as an instant with its zone, as Notion does.
 - Liquid's own texts in the person's language (ADR-0246).
 - Sources in Automations: a notification shows a formula over a Source column (ADR-0335).
-- Deleting a Page, which also turns off the Automations whose template it was; nothing deletes a Page yet.
 - Rows as Pages, and with Views on several Pages whether a row opens as a Page, once [D-115](docs/decisions/open-decisions.html#d-115) is decided.
 
 #### M3b — Apps and agent actions
