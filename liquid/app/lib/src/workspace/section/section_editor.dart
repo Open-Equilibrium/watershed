@@ -1,13 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../rust/api/markdown.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import '../../menu.dart';
+import '../../theme/tokens.g.dart';
 import '../paste.dart' show writeClipboard;
 import '../text_edit.dart' show rebased;
 import 'section_links.dart';
@@ -111,6 +115,10 @@ class SectionEditorState extends State<SectionEditor>
   Timer? _unhover;
   (Offset, LinkRun?)? _press;
   ValueRun? _pressedValue;
+  static const _margin = 600.0;
+  ScrollPosition? _scrolled;
+  Set<int>? _window;
+  var _built = <int>{};
 
   Pos get caret => selection.value.extent;
   bool get collapsed =>
@@ -127,6 +135,18 @@ class SectionEditorState extends State<SectionEditor>
     super.initState();
     focus.addListener(_onFocus);
     model.addListener(_onModel);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _update());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position == _scrolled) return;
+    _scrolled?.removeListener(_update);
+    _scrolled = position;
+    position?.addListener(_update);
+    _window ??= {for (var index = 0; index < 40; index++) index};
   }
 
   @override
@@ -141,6 +161,7 @@ class SectionEditorState extends State<SectionEditor>
 
   @override
   void dispose() {
+    _scrolled?.removeListener(_update);
     model.removeListener(_onModel);
     focus.removeListener(_onFocus);
     _connection?.close();
@@ -167,6 +188,39 @@ class SectionEditorState extends State<SectionEditor>
     }
     _rebaseComposing();
     setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => _update());
+  }
+
+  double _estimate(Para para) {
+    final (_, line, _, top) = paragraphMetrics(para.style);
+    final lines = math.max(1, (para.text.length / 60).ceil());
+    return top + line * lines + WsMetrics.space1;
+  }
+
+  Set<int>? _visible() {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return null;
+    final viewport = RenderAbstractViewport.maybeOf(box) as RenderBox?;
+    if (viewport == null || !viewport.attached) return null;
+    final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    final from = -top - _margin;
+    final to = viewport.size.height - top + _margin;
+    final shown = <int>{};
+    var y = 0.0;
+    for (var index = 0; index < model.paras.length && y <= to; index++) {
+      final para = model.paras[index];
+      final height = para.height ?? _estimate(para);
+      if (y + height >= from) shown.add(index);
+      y += height;
+    }
+    return shown;
+  }
+
+  void _update() {
+    if (!mounted || _scrolled == null) return;
+    final shown = _visible();
+    if (shown == null || setEquals(shown, _window)) return;
+    setState(() => _window = shown);
   }
 
   void _rebaseComposing() {
@@ -227,6 +281,7 @@ class SectionEditorState extends State<SectionEditor>
     pending = null;
     inside.value = true;
     if (!keepGoal) _goalX = null;
+    if (!_built.contains(caret.para)) setState(() {});
     _syncIme();
   }
 
@@ -784,10 +839,23 @@ class SectionEditorState extends State<SectionEditor>
         if (!extend) widget.onLeave?.call(by, _goalX);
         return;
       }
-      final offset =
-          _offsetAtX(index, _goalX!, by > 0) ??
-          (by < 0 ? model.paras[index].text.length : 0);
-      target = (para: index, offset: offset);
+      final goal = _goalX!;
+      final offset = _offsetAtX(index, goal, by > 0);
+      if (offset == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final landed = _offsetAtX(index, goal, by > 0);
+          if (!mounted || landed == null || caret.para != index) return;
+          select(
+            extend ? selection.value.base : (para: index, offset: landed),
+            extend ? (para: index, offset: landed) : null,
+            true,
+          );
+        });
+      }
+      target = (
+        para: index,
+        offset: offset ?? (by < 0 ? model.paras[index].text.length : 0),
+      );
     }
     extend
         ? select(selection.value.base, target, true)
@@ -1159,6 +1227,13 @@ class SectionEditorState extends State<SectionEditor>
 
   Widget _editor() {
     final hidden = model.folded();
+    final window = _window;
+    final pinned = {selection.value.base.para, selection.value.extent.para};
+    _built = {
+      for (var index = 0; index < model.paras.length; index++)
+        if (window == null || window.contains(index) || pinned.contains(index))
+          index,
+    };
     return Focus(
       focusNode: focus,
       onKeyEvent: _onKey,
@@ -1168,12 +1243,18 @@ class SectionEditorState extends State<SectionEditor>
           for (var index = 0; index < model.paras.length; index++)
             if (hidden[index])
               SizedBox.shrink(key: ObjectKey(model.paras[index]))
-            else
+            else if (_built.contains(index))
               ParagraphView(
                 key: ObjectKey(model.paras[index]),
                 index: index,
                 para: model.paras[index],
                 editor: this,
+              )
+            else
+              SizedBox(
+                key: ObjectKey(model.paras[index]),
+                height:
+                    model.paras[index].height ?? _estimate(model.paras[index]),
               ),
         ],
       ),

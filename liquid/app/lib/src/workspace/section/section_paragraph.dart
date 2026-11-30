@@ -493,16 +493,45 @@ class ParagraphViewState extends State<ParagraphView> {
         ),
         _ => text,
       };
-      return Padding(
-        padding: EdgeInsets.only(
-          top: top,
-          bottom: WsMetrics.space1,
-          left: 24.0 * para.indent,
+      return _Height(
+        para: para,
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: top,
+            bottom: WsMetrics.space1,
+            left: 24.0 * para.indent,
+          ),
+          child: text,
         ),
-        child: text,
       );
     },
   );
+}
+
+class _Height extends SingleChildRenderObjectWidget {
+  const _Height({required this.para, required super.child});
+
+  final Para para;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderHeight(para);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHeight renderObject) {
+    renderObject.para = para;
+  }
+}
+
+class _RenderHeight extends RenderProxyBox {
+  _RenderHeight(this.para);
+
+  Para para;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    para.height = size.height;
+  }
 }
 
 class _SelectionPainter extends CustomPainter {

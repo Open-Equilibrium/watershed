@@ -38,6 +38,7 @@ class Para {
   String text;
   List<Span> marks;
   int indent = 0;
+  double? height;
   final version = ValueNotifier(0);
 
   void changed() => version.value++;
