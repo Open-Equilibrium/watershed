@@ -12,7 +12,7 @@ import '../whiteboard/board_controller.dart';
 import '../whiteboard/board_surface.dart';
 import '../whiteboard/board_tools.dart';
 import '../whiteboard/document_pages.dart';
-import 'anchored_menu.dart';
+import 'block_bar.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
@@ -206,12 +206,35 @@ class _DrawingFrameState extends State<DrawingFrame> {
                     ),
                   ),
                 ],
-                if (widget.bar && (_hovered || _more.isShowing))
+                if (widget.bar)
                   Positioned(
                     key: ValueKey('$name bar'),
-                    top: 8,
-                    right: 8,
-                    child: _bar(context),
+                    top: WsMetrics.space2,
+                    right: WsMetrics.space2,
+                    child: BlockBar(
+                      name: name,
+                      more: _more,
+                      hovered: _hovered,
+                      buttons: [
+                        LiquidIconButton(
+                          key: Key('$name full screen'),
+                          icon: LucideIcons.maximize2,
+                          tooltip: 'Full screen',
+                          onPressed: () =>
+                              widget.views.fullBoard.value = widget.view,
+                        ),
+                        ...widget.buttons,
+                      ],
+                      rows: [
+                        MenuRow(
+                          key: ValueKey('$name Delete'),
+                          icon: LucideIcons.trash,
+                          label: 'Delete',
+                          danger: true,
+                          onTap: _delete,
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -237,47 +260,6 @@ class _DrawingFrameState extends State<DrawingFrame> {
         );
       },
       child: frame,
-    );
-  }
-
-  Widget _bar(BuildContext context) {
-    final name = widget.name;
-    return FloatingPanel(
-      padding: const EdgeInsets.all(WsMetrics.space1),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          LiquidIconButton(
-            key: Key('$name full screen'),
-            icon: LucideIcons.maximize2,
-            tooltip: 'Full screen',
-            onPressed: () => widget.views.fullBoard.value = widget.view,
-          ),
-          ...widget.buttons,
-          AnchoredMenu(
-            controller: _more,
-            onTapOutside: (_) => setState(_more.hide),
-            menu: (context) => Menu(
-              width: 150,
-              entries: [
-                MenuRow(
-                  key: ValueKey('$name Delete'),
-                  icon: LucideIcons.trash,
-                  label: 'Delete',
-                  danger: true,
-                  onTap: _delete,
-                ),
-              ],
-            ),
-            child: LiquidIconButton(
-              key: Key('$name more'),
-              icon: LucideIcons.ellipsis,
-              tooltip: 'More actions',
-              onPressed: () => setState(_more.toggle),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

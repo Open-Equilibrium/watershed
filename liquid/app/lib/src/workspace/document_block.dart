@@ -109,10 +109,10 @@ class _DocumentBlockState extends State<DocumentBlock> {
           name: 'document',
           height: documentHeight,
           buttons: [
-            GhostButton(
+            LiquidIconButton(
               key: const Key('document save'),
               icon: LucideIcons.download,
-              label: 'Save as…',
+              tooltip: 'Save as…',
               onPressed: () =>
                   unawaited(saveCopy(widget.views.state, widget.media)),
             ),
