@@ -103,6 +103,32 @@ void main() {
     },
   );
 
+  testWidgets('the Table picker says No Tables yet when there are none', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('')]);
+    await slash(tester, 'table');
+    expect(
+      find.descendant(of: picker, matching: find.text('No Tables yet')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'the Table picker says No results when a search matches no Table',
+    (tester) async {
+      await kit.show(tester, [const TextPart('')]);
+      await addTable(tester, 'Trips');
+      await slash(tester, 'table');
+      await tester.enterText(find.byKey(const Key('table search')), 'zzz');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: picker, matching: find.text('No results')),
+        findsOneWidget,
+      );
+    },
+  );
+
   for (final (command, layout) in [
     ('table', BridgeLayout.table),
     ('board', BridgeLayout.board),

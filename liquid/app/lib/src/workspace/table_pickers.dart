@@ -172,6 +172,17 @@ class _ChooseTableState extends State<_ChooseTable> {
                     ),
                   ),
                 ),
+                if (found.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(WsMetrics.space2),
+                    child: Text(
+                      widget.tables.isEmpty ? 'No Tables yet' : 'No results',
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsSmall,
+                        color: ws.textFaint,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
