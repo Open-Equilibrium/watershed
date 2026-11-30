@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
     show ExternalLibrary;
 
+import 'src/whiteboard/board_controller.dart';
 import 'src/workspace/workspaces.dart';
 import 'src/agent_hosts/agent_hosts.dart';
 import 'src/app.dart';
@@ -57,6 +58,10 @@ Future<void> main() async {
     (dir) => openWorkspace(dir, show: false),
     file: SettingsFile(File('$settings/workspaces.json')),
   );
+  final inks = SettingsFile(File('$settings/whiteboard.json'));
+  boardTools
+    ..restore(await inks.load() ?? const {})
+    ..saveTo = inks.save;
   final surface = ValueNotifier(launch);
   runApp(
     LiquidApp(

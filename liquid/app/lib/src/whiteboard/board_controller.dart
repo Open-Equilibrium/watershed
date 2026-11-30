@@ -13,7 +13,7 @@ import 'board.dart';
 import 'board_binding.dart';
 import 'document_pages.dart';
 
-enum BoardTool { lasso, pen, highlighter, eraser, shape, text }
+enum BoardTool { lasso, pen, highlighter, eraser, shape, text, hand }
 
 enum ShapeKind { snap, rectangle, ellipse, line, arrow }
 
@@ -43,8 +43,37 @@ class BoardTools extends ChangeNotifier {
     BoardTool.eraser: 1,
   };
 
+  final customInks = <BoardTool, String>{};
+
+  Future<void> Function(Map<String, Object?> json)? saveTo;
+
   String colorOf(BoardTool tool) => colors[tool] ?? InkName.text;
   int widthOf(BoardTool tool) => widths[tool] ?? 1;
+
+  void keepInk(BoardTool tool, String color) {
+    customInks[tool] = color;
+    update(() => colors[tool] = color);
+    unawaited(saveTo?.call(toJson()));
+  }
+
+  Map<String, Object?> toJson() => {
+    'custom': {
+      for (final entry in customInks.entries) entry.key.name: entry.value,
+    },
+  };
+
+  void restore(Map<String, Object?> json) {
+    customInks.clear();
+    final custom = json['custom'];
+    if (custom is Map<String, Object?>) {
+      for (final tool in BoardTool.values) {
+        if (custom[tool.name] case final String color when isHexInk(color)) {
+          customInks[tool] = color;
+        }
+      }
+    }
+    notifyListeners();
+  }
 
   void update(VoidCallback change) => _set(change);
 

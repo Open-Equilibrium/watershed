@@ -179,7 +179,7 @@ class BoardPainter extends CustomPainter {
   }
 
   static TextStyle textStyle(int size, Color color, bool hand) => TextStyle(
-    fontSize: textSizes[size.clamp(0, 2)],
+    fontSize: textSizes[size.clamp(0, 3)],
     height: 1.25,
     color: color,
     fontFamily: hand ? handFont : WsMetrics.fontUi.first,

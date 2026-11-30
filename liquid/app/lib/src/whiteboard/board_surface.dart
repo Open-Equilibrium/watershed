@@ -132,8 +132,10 @@ class BoardSurfaceState extends State<BoardSurface> {
       return;
     }
     final at = board.toBoard(event.localPosition);
-    final drawing =
-        tools.tool != BoardTool.lasso && tools.tool != BoardTool.eraser;
+    final drawing = switch (tools.tool) {
+      BoardTool.lasso || BoardTool.eraser || BoardTool.hand => false,
+      _ => true,
+    };
     if (board.paged && drawing && board.pageAt(at) == null) {
       _pointer = null;
       return;
@@ -153,6 +155,8 @@ class BoardSurfaceState extends State<BoardSurface> {
       case BoardTool.text:
         _pointer = null;
         _startText(at);
+      case BoardTool.hand:
+        _drag = _Drag.pan;
     }
     if (_drag != _Drag.none && _drag != _Drag.pan) {
       _held = true;
@@ -411,23 +415,25 @@ class BoardSurfaceState extends State<BoardSurface> {
         board.fit(_size);
       case _ when meta || keys.isControlPressed || keys.isAltPressed:
         return KeyEventResult.ignored;
-      case LogicalKeyboardKey.keyL:
+      case LogicalKeyboardKey.keyV:
         tools.tool = BoardTool.lasso;
       case LogicalKeyboardKey.keyP:
         tools.tool = BoardTool.pen;
-      case LogicalKeyboardKey.keyH:
+      case LogicalKeyboardKey.keyM:
         tools.tool = BoardTool.highlighter;
       case LogicalKeyboardKey.keyE:
         tools.tool = BoardTool.eraser;
+      case LogicalKeyboardKey.keyS:
+        tools.tool = BoardTool.shape;
       case LogicalKeyboardKey.keyT:
         tools.tool = BoardTool.text;
-      case LogicalKeyboardKey.keyS:
-        _shape(ShapeKind.snap);
+      case LogicalKeyboardKey.keyH:
+        tools.tool = BoardTool.hand;
       case LogicalKeyboardKey.keyR:
         _shape(ShapeKind.rectangle);
       case LogicalKeyboardKey.keyO:
         _shape(ShapeKind.ellipse);
-      case LogicalKeyboardKey.keyI:
+      case LogicalKeyboardKey.keyL:
         _shape(ShapeKind.line);
       case LogicalKeyboardKey.keyA:
         _shape(ShapeKind.arrow);
@@ -474,9 +480,11 @@ class BoardSurfaceState extends State<BoardSurface> {
                   onPointerCancel: _up,
                   onPointerSignal: _signal,
                   child: MouseRegion(
-                    cursor: widget.focused && tools.tool != BoardTool.lasso
-                        ? SystemMouseCursors.precise
-                        : MouseCursor.defer,
+                    cursor: !widget.focused || tools.tool == BoardTool.lasso
+                        ? MouseCursor.defer
+                        : tools.tool == BoardTool.hand
+                        ? SystemMouseCursors.grab
+                        : SystemMouseCursors.precise,
                     child: CustomPaint(
                       key: const Key('whiteboard canvas'),
                       size: Size.infinite,

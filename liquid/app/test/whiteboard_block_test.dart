@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/board_painter.dart';
@@ -38,11 +42,26 @@ BridgeElement stroke(
 BridgeElement box(Rect frame, String color) =>
     newElement(BridgeElementKind.shape, frame: frame, color: color, width: 1);
 
+Finder textSize(String label) => find.descendant(
+  of: find.byKey(const Key('whiteboard text sizes')),
+  matching: find.text(label),
+);
+
+IconData iconOf(WidgetTester tester, String key) => tester
+    .widget<Icon>(
+      find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(Icon),
+      ),
+    )
+    .icon!;
+
 void main() {
   final kit = PageKit();
 
   setUp(() {
     boardTools
+      ..customInks.clear()
       ..tool = BoardTool.pen
       ..pen = BridgePen.fountain
       ..shape = ShapeKind.snap
@@ -169,7 +188,7 @@ void main() {
     tester,
   ) async {
     await showFocused(tester);
-    await key(tester, LogicalKeyboardKey.keyH);
+    await key(tester, LogicalKeyboardKey.keyM);
     await draw(tester, [
       for (var x = 100.0; x <= 300; x += 10) Offset(x, 150 + (x % 20) / 10),
     ]);
@@ -334,7 +353,7 @@ void main() {
         box(const Rect.fromLTWH(100, 100, 80, 50), InkName.data1),
         box(const Rect.fromLTWH(400, 100, 80, 50), InkName.data2),
       ]);
-      await key(tester, LogicalKeyboardKey.keyL);
+      await key(tester, LogicalKeyboardKey.keyV);
       await draw(tester, [
         const Offset(80, 80),
         const Offset(220, 80),
@@ -425,7 +444,7 @@ void main() {
     await showFocused(tester, [
       box(const Rect.fromLTWH(100, 100, 80, 50), InkName.data1),
     ]);
-    await key(tester, LogicalKeyboardKey.keyL);
+    await key(tester, LogicalKeyboardKey.keyV);
     await draw(tester, [
       const Offset(80, 80),
       const Offset(220, 80),
@@ -458,7 +477,7 @@ void main() {
         shape: BridgeShape.line,
       ),
     ]);
-    await key(tester, LogicalKeyboardKey.keyL);
+    await key(tester, LogicalKeyboardKey.keyV);
     await draw(tester, [
       const Offset(80, 80),
       const Offset(320, 80),
@@ -519,7 +538,7 @@ void main() {
         ),
       ),
     ]);
-    await key(tester, LogicalKeyboardKey.keyL);
+    await key(tester, LogicalKeyboardKey.keyV);
     await clickAt(tester, const Offset(175, 225));
     await draw(tester, [const Offset(175, 225), const Offset(195, 225)]);
     final arrow = lastEdit().change.singleWhere(
@@ -581,7 +600,7 @@ void main() {
         ),
       ),
     ]);
-    await key(tester, LogicalKeyboardKey.keyL);
+    await key(tester, LogicalKeyboardKey.keyV);
     await clickAt(tester, const Offset(200, 120));
     await draw(tester, [const Offset(200, 120), const Offset(200, 170)]);
     final moved = {for (final change in lastEdit().change) change.id: change};
@@ -613,7 +632,7 @@ void main() {
       expect(frameOf(text).center.dx, closeTo(200, 0.01));
       expect(frameOf(text).center.dy, closeTo(150, 0.01));
 
-      await key(tester, LogicalKeyboardKey.keyL);
+      await key(tester, LogicalKeyboardKey.keyV);
       await clickAt(tester, const Offset(150, 110));
       await draw(tester, [const Offset(150, 110), const Offset(150, 160)]);
       final moved = {for (final change in lastEdit().change) change.id: change};
@@ -633,7 +652,7 @@ void main() {
           text: 'Lisbon',
         ),
       ]);
-      await key(tester, LogicalKeyboardKey.keyL);
+      await key(tester, LogicalKeyboardKey.keyV);
       await clickAt(tester, const Offset(150, 110));
       expect(kit.boardOf(tester).selected, hasLength(1));
       await draw(tester, [const Offset(150, 110), const Offset(170, 130)]);
@@ -665,7 +684,7 @@ void main() {
         text: 'Lisbon',
       ),
     ]);
-    await key(tester, LogicalKeyboardKey.keyL);
+    await key(tester, LogicalKeyboardKey.keyV);
     await draw(tester, [
       const Offset(80, 80),
       const Offset(400, 80),
@@ -673,7 +692,7 @@ void main() {
       const Offset(80, 160),
       const Offset(80, 85),
     ]);
-    await tap(tester, find.byKey(const ValueKey('width 2')));
+    await tap(tester, textSize('L'));
     expect(stored().single.h, greaterThanOrEqualTo(28 * 1.25));
   });
 
@@ -711,6 +730,172 @@ void main() {
       for (final element in shown.elements) element.id,
     ], contains('added'));
   });
+
+  testWidgets('single letters pick the tools, and R, O, L and A pick a shape', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    for (final (letter, tool) in [
+      (LogicalKeyboardKey.keyV, BoardTool.lasso),
+      (LogicalKeyboardKey.keyP, BoardTool.pen),
+      (LogicalKeyboardKey.keyM, BoardTool.highlighter),
+      (LogicalKeyboardKey.keyE, BoardTool.eraser),
+      (LogicalKeyboardKey.keyS, BoardTool.shape),
+      (LogicalKeyboardKey.keyT, BoardTool.text),
+      (LogicalKeyboardKey.keyH, BoardTool.hand),
+    ]) {
+      await key(tester, letter);
+      expect(boardTools.tool, tool, reason: letter.keyLabel);
+    }
+    for (final (letter, kind) in [
+      (LogicalKeyboardKey.keyR, ShapeKind.rectangle),
+      (LogicalKeyboardKey.keyO, ShapeKind.ellipse),
+      (LogicalKeyboardKey.keyL, ShapeKind.line),
+      (LogicalKeyboardKey.keyA, ShapeKind.arrow),
+    ]) {
+      await key(tester, letter);
+      expect((boardTools.tool, boardTools.shape), (BoardTool.shape, kind));
+    }
+  });
+
+  testWidgets('a letter typed into a text box picks no tool', (tester) async {
+    await showFocused(tester);
+    await key(tester, LogicalKeyboardKey.keyT);
+    await clickAt(tester, const Offset(120, 120));
+    await key(tester, LogicalKeyboardKey.keyV);
+    expect(boardTools.tool, BoardTool.text);
+  });
+
+  testWidgets('the hand drags the board, and Space-drag pans with any tool', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    final board = kit.boardOf(tester);
+    final before = board.origin;
+    await key(tester, LogicalKeyboardKey.keyH);
+    await draw(tester, [const Offset(200, 200), const Offset(260, 240)]);
+    expect(board.origin, before - const Offset(60, 40));
+    await key(tester, LogicalKeyboardKey.keyP);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await draw(tester, [const Offset(200, 200), const Offset(180, 210)]);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    expect(board.origin, before - const Offset(40, 50));
+    expect(kit.applied(BridgeMutationKind.editDrawing), isEmpty);
+  });
+
+  testWidgets(
+    'clicking the pen again opens its variants; a choice closes them and shows in the icon',
+    (tester) async {
+      await showFocused(tester);
+      expect(find.text('Ball'), findsNothing);
+      expect(iconOf(tester, 'tool pen'), LucideIcons.pen);
+      await tap(tester, find.byKey(const ValueKey('tool pen')));
+      expect(find.byKey(const Key('pen variants')), findsOneWidget);
+      expect(
+        find.text('Hold at the end of a stroke to snap a shape'),
+        findsOneWidget,
+      );
+      await tap(tester, find.byKey(const ValueKey('variant brush')));
+      expect(boardTools.pen, BridgePen.brush);
+      expect(find.byKey(const Key('pen variants')), findsNothing);
+      expect(iconOf(tester, 'tool pen'), LucideIcons.brush);
+    },
+  );
+
+  testWidgets('the eraser offers Partial and Whole; another tool closes them', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await key(tester, LogicalKeyboardKey.keyE);
+    await tap(tester, find.byKey(const ValueKey('tool eraser')));
+    expect(find.byKey(const Key('eraser variants')), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey('variant whole')));
+    expect(boardTools.wholeEraser, isTrue);
+    expect(iconOf(tester, 'tool eraser'), LucideIcons.trash);
+    await tap(tester, find.byKey(const ValueKey('tool eraser')));
+    await tap(tester, find.byKey(const ValueKey('tool lasso')));
+    expect(boardTools.tool, BoardTool.lasso);
+    expect(find.byKey(const Key('eraser variants')), findsNothing);
+  });
+
+  testWidgets(
+    'with a mouse, tools show their key letter; on touch they show none',
+    (tester) async {
+      await showFocused(tester);
+      expect(find.text('V'), findsNothing);
+      await hover(tester);
+      expect(find.text('V'), findsOneWidget);
+      expect(find.byTooltip('Lasso (V)'), findsOneWidget);
+      expect(find.byTooltip('Hand (H)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a custom colour from the hex field inks strokes and stays as the fifth swatch',
+    (tester) async {
+      await showFocused(tester);
+      final handle = tester.ensureSemantics();
+      expect(
+        tester
+            .getSemantics(find.byKey(const ValueKey('color data-3')))
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+      handle.dispose();
+      await tap(tester, find.byKey(const ValueKey('custom colour')));
+      expect(find.byKey(const Key('custom colours')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('custom hex')), '#123456');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('custom colours')), findsNothing);
+      expect(boardTools.customInks[BoardTool.pen], '#123456');
+      expect(find.byKey(const ValueKey('custom ink')), findsOneWidget);
+      await draw(tester, across(120));
+      expect([for (final element in stored()) element.color], ['#123456']);
+
+      await tap(tester, find.byKey(const ValueKey('custom colour')));
+      await tap(tester, find.byKey(const ValueKey('grid #e03131')));
+      expect(boardTools.customInks[BoardTool.pen], '#e03131');
+      expect(find.byKey(const ValueKey('custom ink')), findsOneWidget);
+    },
+  );
+
+  testWidgets('a typed letter in the hex field picks no tool', (tester) async {
+    await showFocused(tester);
+    await tap(tester, find.byKey(const ValueKey('custom colour')));
+    await tester.enterText(find.byKey(const Key('custom hex')), '');
+    await key(tester, LogicalKeyboardKey.keyA);
+    expect(boardTools.tool, BoardTool.pen);
+  });
+
+  testWidgets(
+    'S, M, L and XL set the size of new text and of the selected text',
+    (tester) async {
+      await showFocused(tester);
+      await key(tester, LogicalKeyboardKey.keyT);
+      await tap(tester, textSize('XL'));
+      expect(boardTools.widthOf(BoardTool.text), 3);
+      await clickAt(tester, const Offset(120, 120));
+      await tester.enterText(
+        find.byKey(const Key('whiteboard text')),
+        'Lisbon',
+      );
+      await clickAt(tester, const Offset(500, 300));
+      expect(lastEdit().add.single.width, 3);
+
+      await key(tester, LogicalKeyboardKey.keyV);
+      await draw(tester, const [
+        Offset(100, 90),
+        Offset(380, 90),
+        Offset(380, 160),
+        Offset(100, 160),
+        Offset(100, 95),
+      ]);
+      await tap(tester, textSize('S'));
+      expect(lastEdit().change.single.width, 0);
+    },
+  );
 
   testWidgets('⋯ › Delete removes the Whiteboard', (tester) async {
     await kit.show(tester, [

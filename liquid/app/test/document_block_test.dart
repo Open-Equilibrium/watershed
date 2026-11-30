@@ -242,7 +242,7 @@ void main() {
     final first = board(tester).sheets.first;
     final box = first.topLeft + const Offset(140, 725);
     await scrollBoard(tester, first.bottom - 220);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
     await tester.pumpAndSettle();
     await draw(tester, [box, box + const Offset(1, 1)]);
     await draw(tester, [box, box + const Offset(0, 150)]);

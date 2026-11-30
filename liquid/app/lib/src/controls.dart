@@ -1151,6 +1151,7 @@ class LiquidIconButton extends StatefulWidget {
     required this.tooltip,
     required this.onPressed,
     this.semanticsLabel,
+    this.caption,
     this.on = false,
   });
 
@@ -1158,6 +1159,7 @@ class LiquidIconButton extends StatefulWidget {
   final String tooltip;
   final VoidCallback? onPressed;
   final String? semanticsLabel;
+  final String? caption;
   final bool on;
 
   @override
@@ -1193,10 +1195,27 @@ class _LiquidIconButtonState extends State<LiquidIconButton> {
                   ? Border.all(color: ws.focus, width: WsMetrics.focusWidth)
                   : null,
             ),
-            child: Icon(
-              widget.icon,
-              size: WsMetrics.iconMd,
-              color: on ? ws.accent : ws.textMuted,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  widget.icon,
+                  size: WsMetrics.iconMd,
+                  color: on ? ws.accent : ws.textMuted,
+                ),
+                if (widget.caption case final caption?)
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Text(
+                      caption,
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsCaption,
+                        color: ws.textFaint,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),

@@ -13,7 +13,7 @@ const penSizes = [2.5, 4.0, 7.0];
 
 const shapeWidths = [1.0, 2.0, 4.0];
 
-const textSizes = [16.0, 20.0, 28.0];
+const textSizes = [16.0, 20.0, 28.0, 40.0];
 
 const textWidth = 240.0;
 
@@ -50,6 +50,8 @@ const highlightColors = [
   InkName.blue,
   InkName.pink,
 ];
+
+bool isHexInk(String text) => RegExp(r'^#[0-9a-f]{6}$').hasMatch(text);
 
 bool isHighlight(BridgeElement element) =>
     element.kind == BridgeElementKind.stroke &&
