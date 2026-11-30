@@ -13,8 +13,18 @@ import 'board_controller.dart';
 import 'board_painter.dart';
 
 const _customGrid = [
-  '#1e1e1e', '#e03131', '#2f9e44', '#1971c2', '#f08c00', '#9c36b5', //
-  '#868e96', '#c2255c', '#0ca678', '#1098ad', '#fab005', '#5f3dc4',
+  '#1e1e1e',
+  '#e03131',
+  '#2f9e44',
+  '#1971c2',
+  '#f08c00',
+  '#9c36b5',
+  '#868e96',
+  '#c2255c',
+  '#0ca678',
+  '#1098ad',
+  '#fab005',
+  '#5f3dc4',
 ];
 
 const _keys = {
