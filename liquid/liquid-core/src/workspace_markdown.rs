@@ -364,6 +364,7 @@ impl<S: Store> Workspace<S> {
                         }
                         None => Line {
                             style: crate::TextStyle::Paragraph,
+                            indent: 0,
                             runs: vec![(format!("![{alt}]({image})"), Vec::new())],
                         },
                     }
@@ -639,6 +640,7 @@ impl<S: Store> Workspace<S> {
                 for paragraph in self.section(page, &view.block)?.unwrap_or_default() {
                     items.push(Item::Line(Line {
                         style: paragraph.style,
+                        indent: paragraph.indent,
                         runs: paragraph
                             .runs
                             .into_iter()

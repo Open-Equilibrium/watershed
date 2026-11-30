@@ -53,6 +53,7 @@ pub struct BridgePasted {
 fn line(paragraph: &BridgeParagraph) -> Result<MarkdownLine, String> {
     Ok(MarkdownLine {
         style: paragraph.style.to_core(),
+        indent: paragraph.indent,
         runs: paragraph
             .runs
             .iter()
@@ -90,7 +91,7 @@ pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
                 paragraph: BridgeParagraph {
                     id: String::new(),
                     style: BridgeTextStyle::of(line.style),
-                    indent: 0,
+                    indent: line.indent,
                     runs: line
                         .runs
                         .iter()

@@ -599,11 +599,11 @@ class SectionEditorState extends State<SectionEditor>
       final (a, b) = ordered;
       select(model.delete(a, b));
     }
-    final lines = <(BridgeTextStyle, List<BridgeRun>)>[
+    final lines = <(BridgeTextStyle, int, List<BridgeRun>)>[
       for (final item in items)
         ...switch (item.kind) {
           BridgePastedKind.paragraph => [
-            (item.paragraph.style, item.paragraph.runs),
+            (item.paragraph.style, item.paragraph.indent, item.paragraph.runs),
           ],
           BridgePastedKind.code => [
             for (final line in [
@@ -611,17 +611,28 @@ class SectionEditorState extends State<SectionEditor>
               ...item.text.split('\n'),
               '```',
             ])
-              (BridgeTextStyle.paragraph, [BridgeRun(text: line, marks: [])]),
+              (
+                BridgeTextStyle.paragraph,
+                0,
+                [BridgeRun(text: line, marks: [])],
+              ),
           ],
           BridgePastedKind.math => [
             for (final line in [r'$$', ...item.text.split('\n'), r'$$'])
-              (BridgeTextStyle.paragraph, [BridgeRun(text: line, marks: [])]),
+              (
+                BridgeTextStyle.paragraph,
+                0,
+                [BridgeRun(text: line, marks: [])],
+              ),
           ],
         },
     ];
-    for (final (index, (style, runs)) in lines.indexed) {
+    for (final (index, (style, indent, runs)) in lines.indexed) {
       if (index > 0) select(model.split(caret));
-      if (index > 0 || caret.offset == 0) model.restyle(caret.para, style);
+      if (index > 0 || caret.offset == 0) {
+        model.restyle(caret.para, style);
+        if (indent > 0) model.indentTo(caret.para, indent);
+      }
       for (final run in runs) {
         if (run.text.isEmpty) continue;
         final at = caret;

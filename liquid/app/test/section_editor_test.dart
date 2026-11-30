@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -287,6 +288,30 @@ void main() {
 
   BridgeMark? linkAt(Section section, int offset) =>
       section.model.paras[0].marksAt(offset)[BridgeMarkKind.link];
+
+  testWidgets('pasted list items keep their indent', (tester) async {
+    final section = Section([paragraph('')]);
+    final editor = await section.pump(tester);
+    final read = SectionMarkdown.read;
+    addTearDown(() => SectionMarkdown.read = read);
+    SectionMarkdown.read = (text, ours) => [
+      BridgePasted(
+        kind: BridgePastedKind.paragraph,
+        paragraph: paragraph('Pack', style: BridgeTextStyle.bullet),
+        language: '',
+        text: '',
+      ),
+      BridgePasted(
+        kind: BridgePastedKind.paragraph,
+        paragraph: paragraph('Socks', style: BridgeTextStyle.bullet, indent: 2),
+        language: '',
+        text: '',
+      ),
+    ];
+    editor.paste('- Pack\n  - Socks');
+    expect(section.texts, ['Pack', 'Socks']);
+    expect([for (final para in section.model.paras) para.indent], [0, 2]);
+  });
 
   testWidgets('a pasted link becomes its title, or its host, as a link', (
     tester,

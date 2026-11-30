@@ -429,7 +429,7 @@ pub(crate) fn write_lines(
 ) -> Result<(), Error> {
     let mut marked: Vec<(usize, usize, &TextMark)> = Vec::new();
     for (index, line) in lines.iter().enumerate() {
-        if index == 0 {
+        let at = if index == 0 {
             edit(
                 doc,
                 text,
@@ -438,9 +438,21 @@ pub(crate) fn write_lines(
                     style: line.style,
                 },
             )?;
+            0
         } else {
             let end = doc.length(text);
             start(doc, text, end, line.style)?;
+            end
+        };
+        if line.indent > 0 {
+            edit(
+                doc,
+                text,
+                &SectionEdit::Indent {
+                    at,
+                    level: line.indent,
+                },
+            )?;
         }
         let content: String = line.runs.iter().map(|(run, _)| run.as_str()).collect();
         let mut at = doc.length(text);
