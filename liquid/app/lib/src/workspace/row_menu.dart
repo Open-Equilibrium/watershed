@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -83,7 +84,7 @@ class RowHandle extends StatelessWidget {
   }
 }
 
-class RowMenu extends StatefulWidget {
+class RowMenu extends StatelessWidget {
   const RowMenu({
     super.key,
     required this.onInsert,
@@ -96,104 +97,32 @@ class RowMenu extends StatefulWidget {
   final VoidCallback onClose;
 
   @override
-  State<RowMenu> createState() => _RowMenuState();
-}
-
-class _RowMenuState extends State<RowMenu> {
-  late final _focus = FocusNode(debugLabel: 'Row menu', onKeyEvent: _key);
-
-  int? _chosen;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _take(int item) => switch (item) {
-    0 => widget.onInsert(true),
-    1 => widget.onInsert(false),
-    _ => widget.onDelete(),
-  };
-
-  KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        setState(() => _chosen = ((_chosen ?? (by > 0 ? -1 : 3)) + by) % 3);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (event is! KeyRepeatEvent && _chosen != null) _take(_chosen!);
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
-      default:
-        return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    Widget item(int index, IconData icon, String label, {Color? color}) =>
-        MouseRegion(
-          onEnter: (_) => setState(() => _chosen = index),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _take(index),
-            child: Container(
-              height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              decoration: BoxDecoration(
-                color: index == _chosen ? ws.hover : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              ),
-              child: Row(
-                children: [
-                  Icon(icon, size: 14, color: color ?? ws.textFaint),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: color),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-    return Focus(
-      focusNode: _focus,
-      child: FloatingPanel(
-        key: const Key('row menu'),
-        width: 200,
-        padding: const EdgeInsets.all(WsMetrics.space2),
-        child: DefaultTextStyle.merge(
-          style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              item(0, LucideIcons.arrowUp, 'Insert above'),
-              item(1, LucideIcons.arrowDown, 'Insert below'),
-              Divider(height: 9, thickness: 1, color: ws.border),
-              item(2, LucideIcons.trash, 'Delete row', color: ws.danger),
-            ],
-          ),
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {const Keys(LogicalKeyboardKey.escape).activator: onClose},
+    child: Menu(
+      key: const Key('row menu'),
+      width: 200,
+      entries: [
+        MenuRow(
+          icon: LucideIcons.arrowUp,
+          label: 'Insert above',
+          onTap: () => onInsert(true),
         ),
-      ),
-    );
-  }
+        MenuRow(
+          icon: LucideIcons.arrowDown,
+          label: 'Insert below',
+          onTap: () => onInsert(false),
+        ),
+        const MenuDivider(),
+        MenuRow(
+          icon: LucideIcons.trash,
+          label: 'Delete row',
+          danger: true,
+          onTap: onDelete,
+        ),
+      ],
+    ),
+  );
 }
 
 class HoverRegion extends StatefulWidget {

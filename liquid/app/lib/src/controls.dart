@@ -565,19 +565,23 @@ sealed class MenuEntry {
 
 final class MenuRow extends MenuEntry {
   const MenuRow({
+    this.key,
     required this.label,
     this.onTap,
     this.icon,
     this.leading,
+    this.detail,
     this.trailing,
     this.checked = false,
     this.danger = false,
   });
 
+  final Key? key;
   final String label;
   final VoidCallback? onTap;
   final IconData? icon;
   final Widget? leading;
+  final String? detail;
   final Widget? trailing;
   final bool checked;
   final bool danger;
@@ -593,17 +597,41 @@ final class MenuDivider extends MenuEntry {
   const MenuDivider();
 }
 
+final class MenuWidget extends MenuEntry {
+  const MenuWidget(this.child);
+
+  final Widget child;
+}
+
 class Menu extends StatefulWidget {
   const Menu({
     super.key,
     required this.entries,
     this.width,
+    this.framed = true,
     this.highlight,
     this.onHighlight,
   });
 
+  static const _headingHeight = 26.0;
+  static const _dividerHeight = 2 * WsMetrics.space1 + 1;
+
+  static double heightOf(List<MenuEntry> entries) {
+    var height = 2 * WsMetrics.space1;
+    for (final entry in entries) {
+      height += switch (entry) {
+        MenuRow() => WsMetrics.rowMenu,
+        MenuHeading() => _headingHeight,
+        MenuDivider() => _dividerHeight,
+        MenuWidget() => 0,
+      };
+    }
+    return height;
+  }
+
   final List<MenuEntry> entries;
   final double? width;
+  final bool framed;
 
   final int? highlight;
   final ValueChanged<int>? onHighlight;
@@ -627,6 +655,14 @@ class _MenuState extends State<Menu> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
       });
+    }
+  }
+
+  @override
+  void didUpdateWidget(Menu old) {
+    super.didUpdateWidget(old);
+    if (widget.highlight case final index? when index != old.highlight) {
+      _reveal(index);
     }
   }
 
@@ -660,25 +696,34 @@ class _MenuState extends State<Menu> {
     return null;
   }
 
-  void _highlightAt(int? index) {
-    if (index == null || index == _at) return;
+  void _highlightAt(int index) {
+    if (index == _at) return;
     if (_owned) setState(() => _highlight = index);
     widget.onHighlight?.call(index);
+  }
+
+  void _reveal(int index) => WidgetsBinding.instance.addPostFrameCallback((_) {
     final context = _rows[index]?.currentContext;
-    if (context != null) Scrollable.ensureVisible(context);
+    if (mounted && context != null) Scrollable.ensureVisible(context);
+  });
+
+  void _move(int? index) {
+    if (index == null) return;
+    _highlightAt(index);
+    _reveal(index);
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (!_owned || event is KeyUpEvent) return KeyEventResult.ignored;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
-        _highlightAt(_step(1));
+        _move(_step(1));
       case LogicalKeyboardKey.arrowUp:
-        _highlightAt(_step(-1));
+        _move(_step(-1));
       case LogicalKeyboardKey.home:
-        _highlightAt(_edge(last: false));
+        _move(_edge(last: false));
       case LogicalKeyboardKey.end:
-        _highlightAt(_edge(last: true));
+        _move(_edge(last: true));
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         final at = _at;
         if (event is! KeyRepeatEvent && at != null) {
@@ -704,6 +749,7 @@ class _MenuState extends State<Menu> {
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Container(
+            key: row.key,
             height: WsMetrics.rowMenu,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
             decoration: BoxDecoration(
@@ -722,14 +768,33 @@ class _MenuState extends State<Menu> {
                     color: tint ?? ws.textMuted,
                   ),
                 Expanded(
-                  child: Text(
-                    row.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsUi,
-                      color: tint ?? ws.text,
-                    ),
+                  child: Row(
+                    spacing: WsMetrics.space2,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          row.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: WsMetrics.fsUi,
+                            color: tint ?? ws.text,
+                          ),
+                        ),
+                      ),
+                      if (row.detail case final detail?)
+                        Flexible(
+                          child: Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: WsMetrics.fsSmall,
+                              color: ws.textFaint,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 ?row.trailing,
@@ -750,48 +815,51 @@ class _MenuState extends State<Menu> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Focus(
-      focusNode: _focus,
-      child: FloatingPanel(
-        width: widget.width,
-        padding: const EdgeInsets.all(WsMetrics.space1),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, entry) in widget.entries.indexed)
-                KeyedSubtree(
-                  key: _rows.putIfAbsent(index, GlobalKey.new),
-                  child: switch (entry) {
-                    MenuRow() => _row(context, index, entry),
-                    MenuHeading(:final text) => Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        WsMetrics.space3,
-                        WsMetrics.space2,
-                        WsMetrics.space3,
-                        WsMetrics.space1,
-                      ),
-                      child: Text(
-                        text,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          color: ws.textFaint,
-                        ),
+    final list = Padding(
+      padding: const EdgeInsets.all(WsMetrics.space1),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, entry) in widget.entries.indexed)
+              KeyedSubtree(
+                key: _rows.putIfAbsent(index, GlobalKey.new),
+                child: switch (entry) {
+                  MenuRow() => _row(context, index, entry),
+                  MenuHeading(:final text) => Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      WsMetrics.space3,
+                      WsMetrics.space2,
+                      WsMetrics.space3,
+                      WsMetrics.space1,
+                    ),
+                    child: Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsSmall,
+                        color: ws.textFaint,
                       ),
                     ),
-                    MenuDivider() => Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: WsMetrics.space1,
-                      ),
-                      child: Divider(height: 1, thickness: 1, color: ws.border),
+                  ),
+                  MenuWidget(:final child) => child,
+                  MenuDivider() => Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: WsMetrics.space1,
                     ),
-                  },
-                ),
-            ],
-          ),
+                    child: Divider(height: 1, thickness: 1, color: ws.border),
+                  ),
+                },
+              ),
+          ],
         ),
       ),
+    );
+    return Focus(
+      focusNode: _focus,
+      child: widget.framed
+          ? FloatingPanel(width: widget.width, child: list)
+          : list,
     );
   }
 }

@@ -161,7 +161,7 @@ class _FormulaFieldState extends State<FormulaField> {
     final ws = context.ws;
     return AnchoredMenu(
       controller: _menu,
-      height: 28.0 * _suggestions.length + 8,
+      height: WsMetrics.rowMenu * _suggestions.length + 2 * WsMetrics.space1,
       menu: (_) => _list(ws),
       child: Container(
         height: 26,
@@ -189,55 +189,23 @@ class _FormulaFieldState extends State<FormulaField> {
     );
   }
 
-  Widget _list(WsPalette ws) => FloatingPanel(
+  Widget _list(WsPalette ws) => Menu(
     width: 280,
-    padding: const EdgeInsets.all(WsMetrics.space1),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (at, suggestion) in _suggestions.indexed)
-          GestureDetector(
-            onTap: () => _take(suggestion),
-            child: Container(
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              decoration: BoxDecoration(
-                color: at == _chosen ? ws.selected : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    suggestion.reference == null
-                        ? LucideIcons.functionSquare
-                        : LucideIcons.hash,
-                    size: 14,
-                    color: ws.textFaint,
-                  ),
-                  const SizedBox(width: WsMetrics.space3),
-                  Expanded(
-                    child: Text(
-                      suggestion.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.text,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    suggestion.detail,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textFaint,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    highlight: _chosen,
+    onHighlight: (at) => setState(() => _chosen = at),
+    entries: [
+      for (final suggestion in _suggestions)
+        MenuRow(
+          icon: suggestion.reference == null
+              ? LucideIcons.functionSquare
+              : LucideIcons.hash,
+          label: suggestion.name,
+          trailing: Text(
+            suggestion.detail,
+            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
           ),
-      ],
-    ),
+          onTap: () => _take(suggestion),
+        ),
+    ],
   );
 }

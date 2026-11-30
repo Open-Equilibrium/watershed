@@ -134,7 +134,7 @@ List<SlashCommand> slashCommandsFor(String query) => [
     if (choice.label.toLowerCase().contains(query.toLowerCase())) choice,
 ];
 
-class SlashCommands extends StatefulWidget {
+class SlashCommands extends StatelessWidget {
   const SlashCommands({
     super.key,
     required this.choices,
@@ -149,196 +149,59 @@ class SlashCommands extends StatefulWidget {
   final ValueChanged<SlashCommand> onChoose;
   final ValueChanged<int> onHover;
 
-  static const _labelHeight = 26.0;
-  static const _footerHeight = 26.0;
-
-  static double _itemHeight(SlashCommand choice) =>
-      choice.description == null ? 36 : 40;
-
-  static double heightFor(List<SlashCommand> choices) =>
-      2 * WsMetrics.space2 +
-      {for (final choice in choices) choice.style == null}.length *
-          _labelHeight +
-      choices.fold(0.0, (height, choice) => height + _itemHeight(choice)) +
-      WsMetrics.space3 +
-      _footerHeight;
-
-  @override
-  State<SlashCommands> createState() => _SlashCommandsState();
-}
-
-class _SlashCommandsState extends State<SlashCommands> {
-  final _list = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    _reveal();
-  }
-
-  @override
-  void didUpdateWidget(SlashCommands old) {
-    super.didUpdateWidget(old);
-    if (widget.chosen != old.chosen || widget.choices != old.choices) _reveal();
-  }
-
-  @override
-  void dispose() {
-    _list.dispose();
-    super.dispose();
-  }
-
-  void _reveal() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_list.hasClients) return;
-      final choices = widget.choices;
-      final index = widget.chosen;
-      if (index >= choices.length) return;
-      final choice = choices[index];
-      final block = choice.style == null;
-      final labels = block && choices.first.style != null ? 2 : 1;
-      final item =
-          labels * SlashCommands._labelHeight +
-          choices
-              .take(index)
-              .fold(
-                0.0,
-                (top, above) => top + SlashCommands._itemHeight(above),
-              );
-      final first = index == 0 || (choices[index - 1].style == null) != block;
-      final position = _list.position;
-      final top = first ? item - SlashCommands._labelHeight : item;
-      final bottom =
-          item + SlashCommands._itemHeight(choice) - position.viewportDimension;
-      if (top < position.pixels) position.jumpTo(top);
-      if (bottom > position.pixels) position.jumpTo(bottom);
-    });
+  static double heightFor(List<SlashCommand> choices) {
+    final headings = {for (final choice in choices) choice.style == null}
+        .length;
+    return Menu.heightOf([
+      for (var group = 0; group < headings; group++) const MenuHeading(''),
+      for (final choice in choices) MenuRow(label: choice.label),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final SlashCommands(:choices, :chosen, :onChoose, :onHover) = widget;
-    Widget label(String text) => Container(
-      height: SlashCommands._labelHeight,
-      alignment: Alignment.bottomLeft,
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space3,
-        WsMetrics.space2,
-        WsMetrics.space3,
-        2,
-      ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-      ),
-    );
-    final texts = choices.where((choice) => choice.style != null);
-    final blocks = choices.where((choice) => choice.style == null);
-    Widget item(SlashCommand choice) {
-      final index = choices.indexOf(choice);
-      return MouseRegion(
-        key: ValueKey('choice ${choice.label}'),
-        onEnter: (_) => onHover(index),
-        child: GestureDetector(
-          onTap: () => onChoose(choice),
-          child: Container(
-            height: SlashCommands._itemHeight(choice),
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            decoration: BoxDecoration(
-              color: index == chosen ? ws.hover : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: ws.border),
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                  ),
-                  child: Icon(choice.icon, size: 14, color: ws.textMuted),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(choice.label, style: TextStyle(color: ws.text)),
-                      if (choice.description case final description?)
-                        Text(
-                          description,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: ws.textFaint,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (choice.shortcut case final shortcut?)
-                  Text(
-                    shortcut,
+    final entries = <MenuEntry>[];
+    final entryOf = <SlashCommand, int>{};
+    void group(String title, Iterable<SlashCommand> items) {
+      if (items.isEmpty) return;
+      entries.add(MenuHeading(title));
+      for (final choice in items) {
+        entryOf[choice] = entries.length;
+        entries.add(
+          MenuRow(
+            key: ValueKey('choice ${choice.label}'),
+            icon: choice.icon,
+            label: choice.label,
+            detail: choice.description,
+            trailing: choice.shortcut == null
+                ? null
+                : Text(
+                    choice.shortcut!,
                     style: TextStyle(
                       fontSize: WsMetrics.fsSmall,
                       color: ws.textFaint,
                     ),
                   ),
-              ],
-            ),
+            onTap: () => onChoose(choice),
           ),
-        ),
-      );
+        );
+      }
     }
 
-    return FloatingPanel(
+    group('Text', choices.where((choice) => choice.style != null));
+    group('Blocks', choices.where((choice) => choice.style == null));
+    final choiceAt = {
+      for (final MapEntry(:key, :value) in entryOf.entries) value: key,
+    };
+    return Menu(
       key: const Key('slash commands'),
       width: 300,
-      padding: const EdgeInsets.all(WsMetrics.space2),
-      child: DefaultTextStyle.merge(
-        style: const TextStyle(fontSize: WsMetrics.fsUi),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Flexible(
-              child: SingleChildScrollView(
-                controller: _list,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (texts.isNotEmpty) ...[
-                      label('Text'),
-                      ...texts.map(item),
-                    ],
-                    if (blocks.isNotEmpty) ...[
-                      label('Blocks'),
-                      ...blocks.map(item),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            Divider(height: WsMetrics.space3, color: ws.border),
-            Container(
-              height: SlashCommands._footerHeight,
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              child: Text(
-                'Type to filter · ↑↓ · ⏎',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textFaint,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      entries: entries,
+      highlight: chosen < choices.length ? entryOf[choices[chosen]] ?? 0 : 0,
+      onHighlight: (at) {
+        if (choiceAt[at] case final choice?) onHover(choices.indexOf(choice));
+      },
     );
   }
 }

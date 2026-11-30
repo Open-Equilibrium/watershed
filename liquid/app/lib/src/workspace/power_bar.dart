@@ -195,7 +195,7 @@ class _PowerBarState extends State<PowerBar> {
           (
             group: 'Workspace',
             icon: folder ? LucideIcons.folder : LucideIcons.file,
-            label: folder ? 'Add Source: Folder…' : 'Add Source: File…',
+            label: folder ? 'Source: Folder…' : 'Source: File…',
             detail: 'in ${_nameOf(area)}',
             keys: null,
             run: () => _state.addSource(area, folder: folder),
@@ -436,104 +436,54 @@ class _PowerBarState extends State<PowerBar> {
     final footer = typed.startsWith('>')
         ? 'Only actions your Role allows'
         : typed.startsWith('/')
-        ? '⏎ adds it to the Page'
+        ? null
         : '/ Blocks    > Actions';
-    final rows = <Widget>[];
+    final entries = <MenuEntry>[];
+    final entryOf = <int, int>{};
     String? group;
     for (final (index, item) in items.indexed) {
       if (item.group != group) {
         group = item.group;
-        rows.add(
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              WsMetrics.space3,
-              WsMetrics.space2,
-              WsMetrics.space3,
-              WsMetrics.space1,
+        entries.add(MenuHeading(item.group));
+      }
+      entryOf[index] = entries.length;
+      entries.add(
+        MenuRow(
+          leading: switch (item.icon) {
+            final IconData icon => Icon(
+              icon,
+              size: WsMetrics.iconMd,
+              color: ws.textMuted,
             ),
-            child: Text(
-              item.group,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
+            final icon => SizedBox(
+              width: WsMetrics.iconMd,
+              child: Center(
+                child: PageIcon(
+                  '$icon',
+                  size: WsMetrics.iconMd,
+                  color: ws.textMuted,
+                ),
               ),
             ),
-          ),
-        );
-      }
-      final on = index == _chosen;
-      rows.add(
-        InkWell(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          onTap: () => unawaited(_run(item)),
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            decoration: BoxDecoration(
-              color: on ? ws.hover : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            ),
-            child: Row(
-              children: [
-                switch (item.icon) {
-                  final IconData icon => Icon(
-                    icon,
-                    size: 15,
-                    color: ws.textMuted,
-                  ),
-                  final icon => SizedBox(
-                    width: 15,
-                    child: Center(
-                      child: PageIcon('$icon', size: 15, color: ws.textMuted),
-                    ),
-                  ),
-                },
-                const SizedBox(width: WsMetrics.space3),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsUi,
-                            color: ws.text,
-                          ),
-                        ),
-                      ),
-                      if (item.detail case final detail?) ...[
-                        const SizedBox(width: WsMetrics.space2),
-                        Flexible(
-                          child: Text(
-                            detail,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsCompact,
-                              color: ws.textFaint,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+          },
+          label: item.label,
+          detail: item.detail,
+          trailing: item.keys == null
+              ? null
+              : Text(
+                  item.keys!,
+                  style: TextStyle(
+                    fontSize: WsMetrics.fsCompact,
+                    color: ws.textFaint,
                   ),
                 ),
-                if (item.keys case final keys?)
-                  Text(
-                    keys,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsCompact,
-                      color: ws.textFaint,
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          onTap: () => unawaited(_run(item)),
         ),
       );
     }
+    final itemAt = {
+      for (final MapEntry(:key, :value) in entryOf.entries) value: key,
+    };
     return Stack(
       children: [
         Positioned.fill(
@@ -570,7 +520,7 @@ class _PowerBarState extends State<PowerBar> {
                           children: [
                             Icon(
                               LucideIcons.search,
-                              size: 16,
+                              size: WsMetrics.iconMd,
                               color: ws.textFaint,
                             ),
                             const SizedBox(width: WsMetrics.space3),
@@ -592,28 +542,34 @@ class _PowerBarState extends State<PowerBar> {
                         ),
                       ),
                       Flexible(
-                        child: ListView(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.all(WsMetrics.space1),
-                          children: rows,
+                        child: Menu(
+                          framed: false,
+                          entries: entries,
+                          highlight: entryOf[_chosen] ?? 0,
+                          onHighlight: (at) {
+                            if (itemAt[at] case final item?) {
+                              setState(() => _chosen = item);
+                            }
+                          },
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space3,
-                          vertical: WsMetrics.space2,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border(top: BorderSide(color: ws.border)),
-                        ),
-                        child: Text(
-                          footer,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: ws.textFaint,
+                      if (footer case final footer?)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: WsMetrics.space3,
+                            vertical: WsMetrics.space2,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border(top: BorderSide(color: ws.border)),
+                          ),
+                          child: Text(
+                            footer,
+                            style: TextStyle(
+                              fontSize: WsMetrics.fsSmall,
+                              color: ws.textFaint,
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),

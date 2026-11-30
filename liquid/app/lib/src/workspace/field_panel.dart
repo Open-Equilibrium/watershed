@@ -35,17 +35,14 @@ IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
 class FieldPanel extends StatefulWidget {
   const FieldPanel({super.key, required this.onAdd, required this.onClose});
 
-  static const _rowHeight = 30.0;
+  static const _rowHeight = WsMetrics.rowMenu;
   static const _labelHeight = 22.0;
 
   static double get height =>
-      2 * WsMetrics.space2 +
-      2 +
+      2 * WsMetrics.space1 +
       _rowHeight +
-      WsMetrics.space1 +
-      WsMetrics.space2 +
+      2 * WsMetrics.space1 +
       _labelHeight +
-      2 +
       BridgeFieldKind.values.length * _rowHeight;
 
   final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
@@ -118,86 +115,44 @@ class _FieldPanelState extends State<FieldPanel> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return FloatingPanel(
+    const kinds = BridgeFieldKind.values;
+    return Menu(
       key: const Key('field panel'),
       width: 250,
-      padding: const EdgeInsets.all(WsMetrics.space2),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            Container(
-              height: 30,
-              margin: const EdgeInsets.fromLTRB(2, 2, 2, WsMetrics.space1),
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: ws.canvas,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                border: Border.all(color: ws.accent, width: 1.5),
-              ),
-              child: TextField(
-                controller: _name,
-                focusNode: _focus,
-                selectAllOnFocus: false,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                decoration: InputDecoration.collapsed(
-                  hintText: 'Field name',
-                  hintStyle: TextStyle(color: ws.textFaint),
-                ),
+      highlight: kinds.indexOf(_kind) + 2,
+      onHighlight: (index) => setState(() => _kind = kinds[index - 2]),
+      entries: [
+        MenuWidget(
+          Container(
+            height: FieldPanel._rowHeight,
+            margin: const EdgeInsets.all(WsMetrics.space1),
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: ws.canvas,
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+            ),
+            child: TextField(
+              controller: _name,
+              focusNode: _focus,
+              selectAllOnFocus: false,
+              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              decoration: InputDecoration.collapsed(
+                hintText: 'Field name',
+                hintStyle: TextStyle(color: ws.textFaint),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                WsMetrics.space3,
-                WsMetrics.space2,
-                WsMetrics.space3,
-                2,
-              ),
-              child: Text(
-                'Kind',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textFaint,
-                ),
-              ),
-            ),
-            for (final kind in BridgeFieldKind.values)
-              MouseRegion(
-                onEnter: (_) => setState(() => _kind = kind),
-                child: Semantics(
-                  button: true,
-                  selected: kind == _kind,
-                  child: GestureDetector(
-                    onTap: () => unawaited(_add(kind)),
-                    child: Container(
-                      height: 30,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: WsMetrics.space3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: kind == _kind ? ws.hover : null,
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            fieldKindIcon(kind),
-                            size: 14,
-                            color: ws.textFaint,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(fieldKindName(kind)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+          ),
         ),
-      ),
+        const MenuHeading('Kind'),
+        for (final kind in kinds)
+          MenuRow(
+            icon: fieldKindIcon(kind),
+            label: fieldKindName(kind),
+            onTap: () => unawaited(_add(kind)),
+          ),
+      ],
     );
   }
 }
