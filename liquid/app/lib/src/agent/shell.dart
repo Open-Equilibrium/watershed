@@ -58,6 +58,7 @@ class AgentShell extends StatefulWidget {
     this.shortcuts,
     this.diffSettings,
     this.cardSettings,
+    this.whiteboardInks,
     this.appearance,
     this.agentHosts,
     this.settings,
@@ -80,6 +81,8 @@ class AgentShell extends StatefulWidget {
   final DiffSettingsController? diffSettings;
 
   final SessionCardSettingsController? cardSettings;
+
+  final SavedSettings<Map<String, Object?>>? whiteboardInks;
 
   final AgentHostsController? agentHosts;
 
@@ -113,6 +116,7 @@ class _AgentShellState extends State<AgentShell> {
     _diffSettings,
     _cardSettings,
     widget.appearance,
+    widget.whiteboardInks,
   ];
 
   final _saveFailure = ValueNotifier<SaveFailure?>(null);

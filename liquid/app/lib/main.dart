@@ -58,10 +58,15 @@ Future<void> main() async {
     (dir) => openWorkspace(dir, show: false),
     file: SettingsFile(File('$settings/workspaces.json')),
   );
-  final inks = SettingsFile(File('$settings/whiteboard.json'));
+  final inkFile = SettingsFile(File('$settings/whiteboard.json'));
+  final inks = SavedSettings<Map<String, Object?>>(
+    await inkFile.load() ?? const {},
+    inkFile.save,
+    'the Whiteboard colours',
+  );
   boardTools
-    ..restore(await inks.load() ?? const {})
-    ..saveTo = inks.save;
+    ..restore(inks.value)
+    ..saveTo = inks.change;
   final surface = ValueNotifier(launch);
   runApp(
     LiquidApp(
@@ -80,6 +85,7 @@ Future<void> main() async {
       appearance: await AppearanceController.load(
         SettingsFile(File('$settings/appearance.json')),
       ),
+      whiteboardInks: inks,
       agentHosts: AgentHostsController(
         settings: agentHosts,
         bridge: RustAgentHostBridge(

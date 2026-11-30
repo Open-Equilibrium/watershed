@@ -11,6 +11,7 @@ import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
@@ -50,6 +51,7 @@ void main() {
     AppearanceController? appearance,
     DiffSettingsController? diff,
     SessionCardSettingsController? cards,
+    SavedSettings<Map<String, Object?>>? whiteboardInks,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     await tester.pumpWidget(
@@ -58,6 +60,7 @@ void main() {
         appearance: appearance ?? AppearanceController(),
         diffSettings: diff,
         cardSettings: cards,
+        whiteboardInks: whiteboardInks,
       ),
     );
     await tester.pumpAndSettle();
@@ -116,16 +119,35 @@ void main() {
       'saved', (tester) async {
     final appearance = failingAppearance();
     final diff = DiffSettingsController(const DiffSettings(), _Disk());
+    final inks = SavedSettings<Map<String, Object?>>(
+      {},
+      _Disk().save,
+      'the Whiteboard colours',
+    );
+    boardTools.saveTo = inks.change;
+    addTearDown(
+      () => boardTools
+        ..saveTo = null
+        ..customInks.clear(),
+    );
     final state = SessionState(FakeAgentHost());
-    await pumpApp(tester, state: state, appearance: appearance, diff: diff);
+    await pumpApp(
+      tester,
+      state: state,
+      appearance: appearance,
+      diff: diff,
+      whiteboardInks: inks,
+    );
     await appearance.change(const Appearance(theme: ThemeChoice.dark));
     await diff.change(const DiffSettings(layout: DiffLayout.split));
+    boardTools.keepInk(BoardTool.pen, '#123456');
     await tester.pumpAndSettle();
     expect(
       [for (final notice in state.notices.value) notice.text],
       containsAll([
         'Could not save the appearance: disk full',
         'Could not save the Diff settings: disk full',
+        'Could not save the Whiteboard colours: disk full',
       ]),
     );
     expect(appearance.value.theme, ThemeChoice.dark, reason: 'still applies');
