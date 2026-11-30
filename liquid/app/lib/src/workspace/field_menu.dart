@@ -426,7 +426,10 @@ class _FieldMenuState extends State<FieldMenu> {
   }
 }
 
-Future<bool> confirmRemoveOption(BuildContext context, BridgeOption option) async =>
+Future<bool> confirmRemoveOption(
+  BuildContext context,
+  BridgeOption option,
+) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => DangerDialog(

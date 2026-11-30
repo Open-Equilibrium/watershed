@@ -306,7 +306,9 @@ extension _SentenceEditing on _AutomationEditorState {
         const Text('set to'),
         Token(
           name: 'cell source $index $at',
-          label: cell.from == null ? 'a value' : from?.name ?? 'a removed field',
+          label: cell.from == null
+              ? 'a value'
+              : from?.name ?? 'a removed field',
           reference: cell.from != null,
           danger: cell.from != null && from == null,
           choices: [
@@ -560,15 +562,19 @@ extension _SentenceEditing on _AutomationEditorState {
               label: parent?.title ?? 'no Page',
               reference: true,
               choices: [
-                ('no Page', step.parent == null, () => _setStep(
-                  index,
-                  page(
-                    template: step.template,
-                    area: step.area,
-                    parent: null,
-                    title: step.field,
+                (
+                  'no Page',
+                  step.parent == null,
+                  () => _setStep(
+                    index,
+                    page(
+                      template: step.template,
+                      area: step.area,
+                      parent: null,
+                      title: step.field,
+                    ),
                   ),
-                )),
+                ),
                 for (final known in _pagesIn(step.area))
                   if (!known.template)
                     (
