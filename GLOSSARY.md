@@ -152,6 +152,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Page** — Liquid's authored surface: an ordered composition of Block Views with responsive layout metadata. A Page starts as an empty flow and may later be arranged on a grid.
 - **Block** — A canonical, typed and addressable unit of content or functionality, such as text, database, code, calculation, media, whiteboard, App or Chat. A text toggle is formatting inside a Section, not a Block Type.
 - **Block Type** — The versioned behavior, state contract, supported Views, ports/actions, permissions and responsive capabilities shared by Blocks of one kind.
+- **Block handle** — The ⋮⋮ grip in a Block's left margin: dragging it moves the Block, and a click selects it and opens its menu ([ADR-0333](docs/adr/ADR-LOG.md)).
 - **View** — One placement or representation of a Block. Several Views may expose the same Block on different Pages and stay synchronized because they share canonical Block state. Duplicating creates a new Block; adding a View does not. A View of a Table has its own title and View tabs.
 - **View tab** — One tab of a View of a Table, as Notion's database views: its own name, layout (Table, Board or Calendar), group, sort and filter over the View's Table. The UI says tab; the app's tabs (ADR-0241) are another thing.
 - **Connection** — An explicit typed and permissioned data/action relation among Blocks and Sources. It addresses stable objects and ports independently of active View or layout; visual proximity never grants access.
