@@ -368,6 +368,25 @@ void main() {
       'projects': ['/work/a', '/work/b'],
     });
   });
+  testWidgets(
+    'a session in a No project folder says No project in its header',
+    (tester) async {
+      final scratch = '${folders.path}/2026-11-30 0905';
+      host.threadList = [threadOf('scratch', title: 'Scratch')];
+      host.threadRoots = {'scratch': scratch};
+      final state = stateWith();
+      await state.loadStart();
+      await state.open('scratch', root: scratch);
+      await show(tester, state);
+
+      expectOne(
+        find.descendant(
+          of: find.byKey(const Key('session-header')),
+          matching: find.text('No project'),
+        ),
+      );
+    },
+  );
 }
 
 const studioAddress = 'ws://studio.local:3774';

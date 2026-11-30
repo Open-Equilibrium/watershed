@@ -804,7 +804,9 @@ class _Header extends StatelessWidget {
     final root = state.session == null
         ? state.startRoot.value
         : state.sessionRoot;
-    return root == null ? 'No project' : projectName(root);
+    return root == null || state.isNoProjectRoot(root)
+        ? 'No project'
+        : projectName(root);
   }
 
   @override
