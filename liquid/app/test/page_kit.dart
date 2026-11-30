@@ -9,6 +9,8 @@ import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -196,6 +198,11 @@ class PageKit {
     if (!pdfRenderer) {
       PdfPages.opener = (_) async => throw const PdfUnreadable();
     }
+    SectionMarkdown.read = (text, _) => fakeMarkdown(text);
+    SectionMarkdown.write = (paragraphs) => [
+      for (final paragraph in paragraphs)
+        paragraph.runs.map((run) => run.text).join(),
+    ].join('\n');
     fake = FakeWorkspace();
     before?.call();
     workspace = WorkspaceState(fake);
@@ -393,3 +400,25 @@ Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
   await tester.pumpAndSettle();
 }
+
+List<BridgePasted> fakeMarkdown(String text) => [
+  for (final line in text.split('\n'))
+    if (line.isNotEmpty)
+      BridgePasted(
+        kind: BridgePastedKind.paragraph,
+        paragraph: BridgeParagraph(
+          id: '',
+          style: line.startsWith('# ')
+              ? BridgeTextStyle.heading1
+              : BridgeTextStyle.paragraph,
+          runs: [
+            BridgeRun(
+              text: line.startsWith('# ') ? line.substring(2) : line,
+              marks: const [],
+            ),
+          ],
+        ),
+        language: '',
+        text: '',
+      ),
+];

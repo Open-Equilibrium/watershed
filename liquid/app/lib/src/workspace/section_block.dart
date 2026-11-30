@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
@@ -562,7 +563,19 @@ class SectionBlockState extends State<SectionBlock> {
       if (!mounted) return;
       _state.copiedView = null;
     }
-    if (text != null && text.isNotEmpty && mounted) editor.paste(text);
+    if (text == null || text.isEmpty || !mounted) return;
+    final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
+    if (items case [final only] when only.kind != BridgePastedKind.paragraph) {
+      return _turnInto(
+        _emptyAt(editor.caret.para),
+        only.kind == BridgePastedKind.code
+            ? BridgeBlockKind.code
+            : BridgeBlockKind.math,
+        code: only.text,
+        language: only.language,
+      );
+    }
+    editor.paste(text);
   }
 
   void _toggleToDo() {

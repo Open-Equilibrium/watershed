@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../rust/api/markdown.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import 'section_model.dart';
+import '../paste.dart' show writeClipboard;
 import 'section_paragraph.dart';
 
 const delimiters = {
@@ -30,6 +32,21 @@ const mathShortcut = r'$$';
 
 typedef Selection = ({Pos base, Pos extent});
 typedef Composing = ({int para, int at, String text});
+
+abstract final class SectionMarkdown {
+  static String Function(List<BridgeParagraph> paragraphs) write = (
+    paragraphs,
+  ) => markdownOf(paragraphs: paragraphs);
+
+  static List<BridgePasted> Function(String text, bool ours) read = (
+    text,
+    ours,
+  ) => pastedMarkdown(text: text, ours: ours);
+
+  static String? copied;
+
+  static List<BridgePasted> pasted(String text) => read(text, text == copied);
+}
 
 class SectionEditor extends StatefulWidget {
   const SectionEditor({
@@ -356,28 +373,72 @@ class SectionEditorState extends State<SectionEditor>
     model.clear(a, b);
   }
 
-  String get selectedText {
+  List<BridgeParagraph> get selectedParagraphs {
     final (a, b) = ordered;
     return [
       for (var i = a.para; i <= b.para; i++)
-        model.paras[i].text.substring(
+        model.paras[i].slice(
           i == a.para ? a.offset : 0,
           i == b.para ? b.offset : model.paras[i].text.length,
         ),
-    ].join('\n');
+    ];
   }
 
   void paste(String text) {
-    final lines = text.replaceAll('\r\n', '\n').split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      if (i > 0) select(model.split(caret));
-      if (lines[i].isNotEmpty) typeText(lines[i]);
+    final plain = text.replaceAll('\r\n', '\n');
+    final style = model.paras[caret.para].style;
+    pasteParagraphs(SectionMarkdown.pasted(plain));
+    if (plain.endsWith('\n')) {
+      select(model.split(caret));
+      model.restyle(caret.para, style);
+    }
+  }
+
+  void pasteParagraphs(List<BridgePasted> items) {
+    if (!collapsed) {
+      final (a, b) = ordered;
+      select(model.delete(a, b));
+    }
+    final lines = <(BridgeTextStyle, List<BridgeRun>)>[
+      for (final item in items)
+        ...switch (item.kind) {
+          BridgePastedKind.paragraph => [
+            (item.paragraph.style, item.paragraph.runs),
+          ],
+          BridgePastedKind.code => [
+            for (final line in [
+              '```${item.language}',
+              ...item.text.split('\n'),
+              '```',
+            ])
+              (BridgeTextStyle.paragraph, [BridgeRun(text: line, marks: [])]),
+          ],
+          BridgePastedKind.math => [
+            for (final line in [r'$$', ...item.text.split('\n'), r'$$'])
+              (BridgeTextStyle.paragraph, [BridgeRun(text: line, marks: [])]),
+          ],
+        },
+    ];
+    for (final (index, (style, runs)) in lines.indexed) {
+      if (index > 0) select(model.split(caret));
+      if (index > 0 || caret.offset == 0) model.restyle(caret.para, style);
+      for (final run in runs) {
+        if (run.text.isEmpty) continue;
+        final at = caret;
+        model.insert(at, run.text, {
+          for (final mark in run.marks) mark.kind: mark,
+        });
+        select((para: at.para, offset: at.offset + run.text.length));
+      }
     }
   }
 
   Future<void> _copy({bool cut = false}) async {
     if (collapsed) return;
-    await Clipboard.setData(ClipboardData(text: selectedText));
+    final markdown = SectionMarkdown.copied = SectionMarkdown.write(
+      selectedParagraphs,
+    );
+    await writeClipboard(markdown);
     if (cut && mounted) backspace();
   }
 

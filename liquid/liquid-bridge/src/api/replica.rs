@@ -3,8 +3,8 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 use liquid_core::{
-    Actor, Applied, AreaId, AutomationId, BlockId, BlockKind, Created, Document, Error, FieldId,
-    Found, Origin, PageId, PersonId, Ran, Request, RowId, RowQuery, Workspace,
+    Actor, Applied, AreaId, AutomationId, BlockId, Created, Document, Error, FieldId, Found,
+    Mutation, Origin, PageId, PersonId, Ran, Request, RowId, RowQuery, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -186,10 +186,14 @@ impl LiquidWorkspace {
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
+        self.apply_core(mutation.to_core()?)
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn apply_core(&self, mutation: Mutation) -> Result<BridgeApplied, String> {
         if self.read_only {
             return Err("a version is read-only".into());
         }
-        let mutation = mutation.to_core()?;
         let mut inner = self.state()?;
         let actor = Actor::Person(inner.workspace.owner().clone());
         let result = inner.workspace.apply(Request {
@@ -380,17 +384,7 @@ impl LiquidWorkspace {
                         id: view.id.to_string(),
                         block: view.block.to_string(),
                         title: view.title,
-                        kind: match view.kind {
-                            BlockKind::Section => BridgeBlockKind::Section,
-                            BlockKind::Database => BridgeBlockKind::Database,
-                            BlockKind::Code => BridgeBlockKind::Code,
-                            BlockKind::Media => BridgeBlockKind::Media,
-                            BlockKind::Whiteboard => BridgeBlockKind::Whiteboard,
-                            BlockKind::Calculation => BridgeBlockKind::Calculation,
-                            BlockKind::Chart => BridgeBlockKind::Chart,
-                            BlockKind::Math => BridgeBlockKind::Math,
-                            BlockKind::Unknown => BridgeBlockKind::Unknown,
-                        },
+                        kind: BridgeBlockKind::of(view.kind),
                         tabs: view.tabs.iter().map(BridgeTab::of).collect(),
                         tile: view.tile.map(BridgeTile::of),
                     })

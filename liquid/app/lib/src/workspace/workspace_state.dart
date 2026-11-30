@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../rust/api/automation.dart';
 import '../rust/api/calculation.dart';
@@ -182,6 +183,17 @@ class OpenPage {
 abstract final class SourcePlatform {
   static Future<String?> Function() pickFile = () async =>
       (await openFile())?.path;
+
+  static Future<List<String>> Function({bool multiple}) pick =
+      ({bool multiple = false}) async {
+        if (Platform.isMacOS) {
+          return await const MethodChannel('liquid/open')
+                  .invokeListMethod<String>('pick', {'multiple': multiple}) ??
+              const [];
+        }
+        if (multiple) return [for (final file in await openFiles()) file.path];
+        return [if (await openFile() case final file?) file.path];
+      };
 
   static Future<String?> Function() pickFolder = getDirectoryPath;
 
@@ -423,10 +435,8 @@ class WorkspaceState {
     if (path != null) yield* SourcePlatform.watch(path);
   }
 
-  Future<void> addSource(String area, {required bool folder}) async {
-    final path = await (folder
-        ? SourcePlatform.pickFolder()
-        : SourcePlatform.pickFile());
+  Future<void> addSource(String area) async {
+    final path = (await SourcePlatform.pick()).firstOrNull;
     if (path == null) return;
     try {
       final source = await track(workspace.addSource(area: area, path: path));
@@ -434,6 +444,24 @@ class WorkspaceState {
       open.value = OpenPage.source(area, source);
     } on Object catch (error) {
       report('Liquid did not add this Source: $error');
+    }
+  }
+
+  Future<void> importMarkdown(String area) async {
+    final paths = await SourcePlatform.pick(multiple: true);
+    if (paths.isEmpty) return;
+    try {
+      final page = await track(
+        workspace.importMarkdown(area: area, paths: paths),
+      );
+      if (_disposed) return;
+      open.value = OpenPage(area, page);
+      final name = paths.length == 1
+          ? '“${paths.single.split(Platform.pathSeparator).last}”'
+          : '${paths.length} items';
+      _notice('Imported $name.');
+    } on Object catch (error) {
+      report('Liquid did not import this Markdown: $error');
     }
   }
 
@@ -634,6 +662,17 @@ class WorkspaceState {
 
   Future<void> setPageIcon(String page, String icon) =>
       apply(mutation(BridgeMutationKind.setPageIcon, page: page, text: icon));
+
+  String titleOf(String page) {
+    for (final tree in _trees.values) {
+      for (final known in tree.value) {
+        if (known.id == page) return known.title;
+      }
+    }
+    return '';
+  }
+
+  void inform(String text) => _notice(text);
 
   String iconOf(String page) {
     for (final tree in _trees.values) {

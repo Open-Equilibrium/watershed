@@ -7,6 +7,7 @@ mod drawing;
 mod formula;
 mod history;
 mod id;
+mod markdown;
 mod model;
 mod mutation;
 mod order;
@@ -26,6 +27,7 @@ mod total;
 mod workspace;
 mod workspace_commit;
 mod workspace_index;
+mod workspace_markdown;
 mod workspace_page;
 mod workspace_read;
 mod workspace_section;
@@ -62,6 +64,10 @@ pub use id::{
     ActionId, AreaId, AutomationId, BlockId, ElementId, FieldId, LineId, OptionId, PageId,
     ParagraphId, PersonId, RoleId, RowId, SourceId, TabId, ViewId,
 };
+pub use markdown::{
+    Item as MarkdownItem, Line as MarkdownLine, copy as markdown_of, images as markdown_images,
+    parse as parse_markdown, paste as pasted_markdown,
+};
 pub use model::{Area, BlockKind, Code, GRID_COLUMNS, PageEntry, TableEntry, Tile, View};
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Mutation, Origin, Place, Request,
@@ -82,6 +88,9 @@ pub use store::{Commit, MemoryStore, Store, Write};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
+pub use workspace_markdown::{
+    Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, resolve as resolve_markdown_path,
+};
 
 #[cfg(test)]
 mod tests;

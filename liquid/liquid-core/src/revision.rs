@@ -291,6 +291,10 @@ impl<S: Store> Workspace<S> {
                     "Renamed the Workspace".into()
                 }
                 Mutation::CreatePage { title, .. } => format!("Created the Page {}", quoted(title)),
+                Mutation::ImportMarkdown { files, .. } => match files.as_slice() {
+                    [file] => format!("Imported {}", quoted(&file.path)),
+                    files => format!("Imported {} Markdown files", files.len()),
+                },
                 Mutation::RenamePage { title, .. } => {
                     format!("Renamed a Page to {}", quoted(title))
                 }
@@ -489,9 +493,38 @@ impl<S: Store> Workspace<S> {
         })
     }
 
+    pub(crate) fn indexed(
+        &mut self,
+        documents: &[Document],
+    ) -> Result<Vec<(crate::Found, String)>, Error> {
+        let mut ids = Vec::new();
+        for document in documents {
+            match document {
+                Document::Page(page) => {
+                    for view in self.views(page, 0, usize::MAX)? {
+                        if matches!(
+                            view.kind,
+                            BlockKind::Section | BlockKind::Code | BlockKind::Math
+                        ) {
+                            ids.push((crate::Found::Text, view.block.to_string()));
+                        }
+                    }
+                }
+                Document::Area(area) => {
+                    for page in self.pages(area)? {
+                        ids.push((crate::Found::Page, page.id.to_string()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(ids)
+    }
+
     pub(crate) fn reindex(
         &mut self,
         documents: &[Document],
+        before: Vec<(crate::Found, String)>,
     ) -> Result<(Vec<Changed>, Vec<IndexWrite>), Error> {
         let mut changed = Vec::new();
         let mut index = Vec::new();
@@ -501,6 +534,16 @@ impl<S: Store> Workspace<S> {
                 loaded.databases.clear();
             }
             self.changes_of(document, &mut changed, &mut index)?;
+        }
+        let after = self.indexed(documents)?;
+        for (found, id) in before {
+            if !after.contains(&(found, id.clone())) {
+                index.push(IndexWrite {
+                    found,
+                    id,
+                    entry: None,
+                });
+            }
         }
         changed.dedup();
         Ok((changed, index))

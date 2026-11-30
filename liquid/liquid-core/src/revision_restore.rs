@@ -195,6 +195,11 @@ impl<S: Store> Workspace<S> {
             }
         }
         let deleted = self.deleted_tables()?;
+        let shown: Vec<Document> = targets
+            .iter()
+            .map(|(document, _)| document.clone())
+            .collect();
+        let before = self.indexed(&shown)?;
         let mut touched = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
@@ -234,7 +239,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
         };
-        let (changed, index) = self.reindex(&touched)?;
+        let (changed, index) = self.reindex(&touched, before)?;
         self.record(action, &touched, Vec::new(), index)?;
         Ok(Applied {
             action: id,

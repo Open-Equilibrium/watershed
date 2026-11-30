@@ -1,8 +1,8 @@
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    BlockId, BlockKind, Changed, Created, Error, Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite,
-    Mutation, PageId, database, search_words,
+    BlockId, BlockKind, Changed, Created, Document, Error, Found, Hit, INDEX_VERSION, IndexEntry,
+    IndexWrite, Mutation, PageId, database, search_words,
 };
 
 pub(crate) fn page_entry(page: &PageId, title: &str) -> IndexWrite {
@@ -128,6 +128,13 @@ impl<S: Store> Workspace<S> {
                 writes.push(page_entry(page, title));
             }
             (Mutation::RenamePage { page, title }, _) => writes.push(page_entry(page, title)),
+            (Mutation::ImportMarkdown { area, .. }, _) => {
+                for entry in self.pages(area)? {
+                    if written.touched.contains(&Document::Page(entry.id.clone())) {
+                        writes.push(page_entry(&entry.id, &entry.title));
+                    }
+                }
+            }
             (Mutation::AddSource { name, .. }, Some(Created::Source(source)))
             | (Mutation::RenameSource { source, name }, _) => {
                 writes.push(crate::source::source_entry(source, Some(name)));

@@ -12,6 +12,7 @@ import '../theme/tokens.g.dart';
 import 'calculation_block.dart';
 import 'chart_block.dart';
 import 'code_block.dart';
+import 'markdown_export.dart';
 import 'math_block.dart';
 import 'explorer.dart';
 import 'media_block.dart';
@@ -545,6 +546,29 @@ class _Breadcrumb extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              MenuAnchor(
+                menuChildren: [
+                  MenuItemButton(
+                    key: const Key('export markdown'),
+                    leadingIcon: Icon(LucideIcons.fileText, size: 14),
+                    onPressed: () => exportMarkdown(context, state, open.page),
+                    child: const Text('Export as Markdown…'),
+                  ),
+                ],
+                builder: (context, controller, _) => IconButton(
+                  key: const Key('page menu'),
+                  tooltip: 'More',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    LucideIcons.ellipsis,
+                    size: 14,
+                    color: ws.textMuted,
+                  ),
+                  onPressed: () => controller.isOpen
+                      ? controller.close()
+                      : controller.open(),
+                ),
+              ),
               IconButton(
                 tooltip: 'Page history',
                 visualDensity: VisualDensity.compact,

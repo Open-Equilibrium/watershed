@@ -11,6 +11,8 @@ import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
@@ -452,6 +454,57 @@ class FakeWorkspace implements LiquidWorkspace {
   @override
   Future<String?> sourcePath({required String sourceId}) async =>
       sourcePaths[sourceId];
+
+  final imported = <List<String>>[];
+
+  @override
+  Future<String> importMarkdown({
+    required String area,
+    String? parent,
+    required List<String> paths,
+  }) async {
+    imported.add(paths);
+    String? first;
+    for (final path in paths) {
+      final title = path.split('/').last.replaceAll('.md', '');
+      final applied = await apply(
+        mutation: mutation(
+          BridgeMutationKind.createPage,
+          area: area,
+          parent: parent,
+          text: title,
+        ),
+      );
+      first ??= applied.page;
+      addSection(applied.page!, 'From $title');
+    }
+    return first!;
+  }
+
+  @override
+  Future<BridgeExport> exportMarkdown({
+    required String page,
+    required bool subpages,
+  }) async {
+    final title = [for (final tree in pages.values) ...tree]
+        .firstWhere((shown) => shown.id == page)
+        .title;
+    return BridgeExport(
+      files: [
+        BridgeMarkdownFile(
+          path: '$title.md',
+          text: '# $title\n\n${textsOf(page).join('\n\n')}\n',
+        ),
+        if (subpages)
+          BridgeMarkdownFile(path: '$title/Child.md', text: '# Child\n'),
+      ],
+      leftOut: [
+        for (final view in views[page] ?? const <BridgeView>[])
+          if (view.kind == BridgeBlockKind.whiteboard)
+            BridgeLeftOut(kind: view.kind, name: view.title),
+      ],
+    );
+  }
 
   @override
   Future<String> addSource({

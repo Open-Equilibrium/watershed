@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
@@ -123,7 +124,11 @@ void main() {
   testWidgets('↑ into an empty Paragraph lands at its start and types there', (
     tester,
   ) async {
-    final section = Section([paragraph('Plan'), paragraph(''), paragraph('Day')]);
+    final section = Section([
+      paragraph('Plan'),
+      paragraph(''),
+      paragraph('Day'),
+    ]);
     final editor = await section.pump(tester);
     editor.select((para: 2, offset: 3));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
@@ -167,7 +172,9 @@ void main() {
       editor.updateEditingValueWithDeltas([
         TextEditingDeltaNonTextUpdate(
           oldText: value.text,
-          selection: TextSelection.collapsed(offset: value.selection.extentOffset),
+          selection: TextSelection.collapsed(
+            offset: value.selection.extentOffset,
+          ),
           composing: TextRange.empty,
         ),
       ]);
@@ -207,6 +214,37 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
     expect(section.model.paras[0].marksAt(0), isEmpty);
     expect(section.sent.last.kind, BridgeSectionEditKind.clear);
+  });
+
+  testWidgets('⌘C writes the selection as Markdown with its marks', (
+    tester,
+  ) async {
+    final section = Section([paragraph('bold text')]);
+    final editor = await section.pump(tester);
+    final copied = <List<BridgeParagraph>>[];
+    SectionMarkdown.write = (paragraphs) {
+      copied.add(paragraphs);
+      return 'markdown';
+    };
+    final written = <String>[];
+    writeClipboard = (text) async => written.add(text);
+    editor.select((para: 0, offset: 0), (para: 0, offset: 4));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pump();
+    expect(written, ['markdown']);
+    final run = copied.single.single.runs.single;
+    expect((run.text, run.marks.single.kind), ('bold', BridgeMarkKind.bold));
+    final read = <(String, bool)>[];
+    SectionMarkdown.read = (text, ours) {
+      read.add((text, ours));
+      return const [];
+    };
+    SectionMarkdown.pasted('markdown');
+    SectionMarkdown.pasted(r'C:\Users');
+    expect(read, [('markdown', true), (r'C:\Users', false)]);
   });
 
   testWidgets('⏎ on --- asks to break the Section, and arrows leave it', (

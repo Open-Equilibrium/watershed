@@ -64,7 +64,7 @@ impl<S: Store> Workspace<S> {
             actor: request.actor,
             origin: request.origin,
             permission,
-            operation: Operation::Mutation(request.mutation),
+            operation: Operation::Mutation(request.mutation.recorded()),
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,

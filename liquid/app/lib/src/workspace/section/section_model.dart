@@ -37,6 +37,23 @@ class Para {
       if (span.start <= offset && offset < span.end) span.mark.kind: span.mark,
   };
 
+  BridgeParagraph slice(int from, int to) {
+    final runs = <BridgeRun>[];
+    var at = from;
+    while (at < to) {
+      final marks = marksAt(at);
+      var end = at + 1;
+      while (end < to && mapEquals(marksAt(end), marks)) {
+        end++;
+      }
+      runs.add(
+        BridgeRun(text: text.substring(at, end), marks: marks.values.toList()),
+      );
+      at = end;
+    }
+    return BridgeParagraph(id: id, style: style, runs: runs);
+  }
+
   void cut(BridgeMarkKind kind, int from, int to) {
     marks = [
       for (final span in marks)

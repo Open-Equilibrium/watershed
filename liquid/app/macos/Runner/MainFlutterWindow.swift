@@ -22,6 +22,9 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/pdf", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(pdfPages)
+    FlutterMethodChannel(
+      name: "liquid/open", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler(openFilesOrFolders)
     logKeysIfAsked()
 
     super.awakeFromNib()
@@ -292,5 +295,18 @@ func runHelper(
   drained.wait()
   if run.terminationStatus != 0 {
     throw helperRefusal(status: run.terminationStatus, said: diagnostic)
+  }
+}
+
+private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+  guard call.method == "pick" else { return result(FlutterMethodNotImplemented) }
+  let arguments = call.arguments as? [String: Any]
+  let panel = NSOpenPanel()
+  panel.canChooseFiles = true
+  panel.canChooseDirectories = true
+  panel.allowsMultipleSelection = arguments?["multiple"] as? Bool ?? false
+  if let title = arguments?["title"] as? String { panel.message = title }
+  panel.begin { response in
+    result(response == .OK ? panel.urls.map { $0.path } : nil)
   }
 }
