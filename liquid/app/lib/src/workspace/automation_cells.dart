@@ -100,9 +100,18 @@ bool _needsValue(BridgeMatch match) => switch (match) {
   _ => true,
 };
 
-bool _conditionable(BridgeField field) =>
-    field.kind != BridgeFieldKind.formula &&
-    field.kind != BridgeFieldKind.button;
+bool _conditionable(BridgeField field) => field.kind != BridgeFieldKind.button;
+
+BridgeField? _comparable(BridgeField? field) =>
+    field == null || field.kind != BridgeFieldKind.formula
+    ? field
+    : BridgeField(
+        id: field.id,
+        name: field.name,
+        kind: BridgeFieldKind.number,
+        options: const [],
+        formula: field.formula,
+      );
 
 final _braced = RegExp(r'\{([^{}]+)\}');
 

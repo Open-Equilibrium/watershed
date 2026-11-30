@@ -333,7 +333,9 @@ impl<S: Store> Workspace<S> {
             if matches!(condition.matches, Match::Between(..)) {
                 return Err(Error::WrongKind);
             }
-            database::check_filter(self.table_doc(table)?, table, condition)?;
+            if kind(self, table, &condition.field)? != FieldKind::Formula {
+                database::check_filter(self.table_doc(table)?, table, condition)?;
+            }
         }
         for step in &setup.steps {
             match step {
@@ -634,12 +636,45 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         };
         let (_, index) = self.database_index(trigger.table())?;
-        let Some(cells) = index.cells(row) else {
+        let Some(cells) = index.cells(row).cloned() else {
             return Ok(false);
         };
+        if setup.conditions.is_empty() {
+            return Ok(true);
+        }
+        let shown = self.shown(trigger.table(), row, &cells)?;
         Ok(setup.conditions.iter().all(|condition| {
-            database::matches(cells.get(condition.field.as_str()), &condition.matches)
+            match shown
+                .computed
+                .iter()
+                .find(|(field, _)| *field == condition.field)
+            {
+                Some((_, Value::Error(_))) => false,
+                Some((_, value)) => {
+                    database::matches(computed_cell(value).as_ref(), &condition.matches)
+                }
+                None => database::matches(cells.get(condition.field.as_str()), &condition.matches),
+            }
         }))
+    }
+
+    fn shown(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+        cells: &HashMap<String, Cell>,
+    ) -> Result<crate::Row, Error> {
+        let mut shown = vec![crate::Row {
+            id: row.clone(),
+            cells: cells
+                .iter()
+                .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
+                .collect(),
+            computed: Vec::new(),
+            links: Vec::new(),
+        }];
+        crate::calculation::fill(self, table, &mut shown)?;
+        Ok(shown.remove(0))
     }
 
     pub fn press(
@@ -771,22 +806,13 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let (_, index) = self.database_index(table)?;
         let cells = index.cells(row).ok_or(Error::NotFound)?.clone();
-        let mut shown = vec![crate::Row {
-            id: row.clone(),
-            cells: cells
-                .iter()
-                .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
-                .collect(),
-            computed: Vec::new(),
-            links: Vec::new(),
-        }];
-        crate::calculation::fill(self, table, &mut shown)?;
+        let shown = self.shown(table, row, &cells)?;
         let values: HashMap<&str, String> = database
             .fields
             .iter()
             .map(|field| {
                 let text = match field.kind {
-                    FieldKind::Formula => shown[0]
+                    FieldKind::Formula => shown
                         .computed
                         .iter()
                         .find(|(id, _)| *id == field.id)
@@ -817,6 +843,15 @@ impl<S: Store> Workspace<S> {
         }
         text.push_str(rest);
         Ok(text)
+    }
+}
+
+fn computed_cell(value: &Value) -> Option<Cell> {
+    match value {
+        Value::Number(number) => Some(Cell::Number(*number)),
+        Value::Text(text) if !text.is_empty() => Some(Cell::Text(text.clone())),
+        Value::Bool(checked) => Some(Cell::Checkbox(*checked)),
+        Value::Blank | Value::Text(_) | Value::Error(_) => None,
     }
 }
 

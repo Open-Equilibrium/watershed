@@ -145,7 +145,8 @@ extension _SentenceEditing on _AutomationEditorState {
 
   Widget _condition(int index, BridgeFilter condition) {
     final field = _fieldOf(condition.field);
-    final tests = _tests(field?.kind ?? BridgeFieldKind.file);
+    final comparable = _comparable(field);
+    final tests = _tests(comparable?.kind ?? BridgeFieldKind.file);
     final shown =
         tests
             .where(
@@ -191,14 +192,14 @@ extension _SentenceEditing on _AutomationEditorState {
                 () {
                   final value = checked != null
                       ? _cell(BridgeCellKind.checkbox, checked: checked)
-                      : !_needsValue(match) || field == null
+                      : !_needsValue(match) || comparable == null
                       ? null
                       : condition.value != null &&
                             _needsValue(condition.matches)
                       ? condition.value
                       : match == BridgeMatch.contains
                       ? _cell(BridgeCellKind.text, text: '')
-                      : _firstValue(field);
+                      : _firstValue(comparable);
                   if (_needsValue(match) && value == null) return;
                   _setCondition(
                     index,
@@ -213,7 +214,7 @@ extension _SentenceEditing on _AutomationEditorState {
           ],
         ),
         if (_needsValue(condition.matches) &&
-            field?.kind != BridgeFieldKind.checkbox)
+            comparable?.kind != BridgeFieldKind.checkbox)
           _value(
             'value $index',
             condition.matches == BridgeMatch.contains
@@ -224,7 +225,7 @@ extension _SentenceEditing on _AutomationEditorState {
                     options: const [],
                     formula: '',
                   )
-                : field,
+                : comparable,
             condition.value,
             (value) => _setCondition(
               index,

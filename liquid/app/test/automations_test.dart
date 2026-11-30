@@ -289,6 +289,42 @@ void main() {
     },
   );
 
+  testWidgets('a formula field is a condition, tested as a number', (
+    tester,
+  ) async {
+    final kit = PageKit(statusBar: true);
+    await kit.show(tester, [
+      TablePart(
+        const [],
+        fields: [
+          ...buttonFields,
+          const BridgeField(
+            id: 'double',
+            name: 'Double',
+            kind: BridgeFieldKind.formula,
+            options: [],
+            formula: '{amount} * 2',
+          ),
+        ],
+      ),
+    ]);
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    await choose(tester, 'when', 'a field changes');
+    await choose(tester, 'table', 'Expenses');
+    await choose(tester, 'field', 'Amount');
+    await choose(tester, 'add condition', 'Double');
+    await choose(tester, 'test 0', 'is more than');
+    await tester.enterText(find.byKey(const Key('value 0')), '100');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final condition = lastSetup(kit).conditions.single;
+    expect(
+      (condition.field, condition.matches, condition.value?.number),
+      ('double', BridgeMatch.above, 100),
+    );
+  });
+
   testWidgets('a large number condition is shown without clamping to the '
       'integer range', (tester) async {
     final kit = PageKit();

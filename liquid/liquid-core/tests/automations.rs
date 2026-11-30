@@ -746,3 +746,47 @@ fn only_a_select_field_removes_an_option_and_the_option_must_exist() {
     };
     assert_eq!(budget.edit(missing).unwrap_err(), Error::NotFound);
 }
+
+#[test]
+fn a_condition_compares_a_formula_field_by_the_value_it_shows() {
+    let mut budget = Budget::new();
+    let expenses = budget.expenses.clone();
+    let (item, amount) = (budget.item.clone(), budget.amount.clone());
+    let double = field(
+        &mut budget.workspace,
+        &expenses,
+        "Double",
+        FieldKind::Formula,
+    );
+    budget
+        .edit(Mutation::SetFieldFormula {
+            block: expenses.clone(),
+            field: double.clone(),
+            formula: format!("{{{amount}}} * 2"),
+        })
+        .unwrap();
+    let big = AutomationSetup {
+        conditions: vec![Filter {
+            field: double.clone(),
+            matches: Match::Above(Cell::Number(100.0)),
+        }],
+        ..setup(
+            "Doubled over a hundred",
+            Trigger::FieldChanged(expenses.clone(), amount.clone()),
+            vec![notify(&format!("{{{item}}} doubles to {{{double}}}"))],
+        )
+    };
+    budget.create(big).unwrap();
+    let rent = budget.expense();
+    budget.set(&rent, &item, Cell::Text("Rent".into()));
+
+    assert!(
+        budget
+            .set(&rent, &amount, Cell::Number(40.0))
+            .ran
+            .is_empty()
+    );
+    let ran = budget.set(&rent, &amount, Cell::Number(60.0)).ran;
+    assert_eq!(ran.len(), 1);
+    assert_eq!(ran[0].notices, ["Rent doubles to 120"]);
+}
