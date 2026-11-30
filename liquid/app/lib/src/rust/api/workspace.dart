@@ -296,7 +296,9 @@ class BridgeMutation {
   final String? field;
   final String? row;
   final BridgeFieldKind? fieldKind;
+  final BridgeNumberFormat? format;
   final PlatformInt64 color;
+  final String? option;
   final BridgeCell? cell;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
@@ -337,7 +339,9 @@ class BridgeMutation {
     this.field,
     this.row,
     this.fieldKind,
+    this.format,
     required this.color,
+    this.option,
     this.cell,
     required this.sorts,
     required this.filters,
@@ -380,7 +384,9 @@ class BridgeMutation {
       field.hashCode ^
       row.hashCode ^
       fieldKind.hashCode ^
+      format.hashCode ^
       color.hashCode ^
+      option.hashCode ^
       cell.hashCode ^
       sorts.hashCode ^
       filters.hashCode ^
@@ -425,7 +431,9 @@ class BridgeMutation {
           field == other.field &&
           row == other.row &&
           fieldKind == other.fieldKind &&
+          format == other.format &&
           color == other.color &&
+          option == other.option &&
           cell == other.cell &&
           sorts == other.sorts &&
           filters == other.filters &&
@@ -504,8 +512,11 @@ enum BridgeMutationKind {
   addField,
   renameField,
   setFieldFormula,
+  setFieldKind,
+  setFieldFormat,
   removeField,
   addOption,
+  setOption,
   addRow,
   removeRow,
   moveRow,

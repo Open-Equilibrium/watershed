@@ -294,6 +294,7 @@ class _RowPopoverState extends State<RowPopover> {
                   ),
               kind: field.kind,
               options: const {},
+              format: field.format,
               numbers: _data.numbers,
               days: days,
             ),
@@ -315,6 +316,7 @@ class _RowPopoverState extends State<RowPopover> {
                 options: _data.options,
                 numbers: _data.numbers,
                 days: days,
+                format: field.format,
               );
         return AnchoredMenu(
           controller: _picks.putIfAbsent(field.id, OverlayPortalController.new),
@@ -398,6 +400,7 @@ class _RowPopoverState extends State<RowPopover> {
             options: const {},
             numbers: _data.numbers,
             days: days,
+            format: field.format,
           ),
         );
       case BridgeFieldKind.file:

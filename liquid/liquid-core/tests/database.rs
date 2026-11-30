@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use liquid_core::{
     Applied, BlockId, Cell, Changed, Created, Database, Error, FieldId, FieldKind, Filter,
-    MAX_FIELDS, MAX_FILTER_TEXT, MAX_OPTIONS, Match, Mutation, PageId, Place, RowId, RowQuery,
-    Rows, Sort, TabId, ViewId,
+    MAX_FIELDS, MAX_FILTER_TEXT, MAX_OPTIONS, Match, Mutation, NumberFormat, NumberStyle, OptionId,
+    PageId, Place, RowId, RowQuery, Rows, Sort, TabId, ViewId,
 };
 
 struct Sheet {
@@ -746,6 +746,246 @@ fn an_unticked_filter_finds_boxes_never_ticked() {
     };
     let rows = sheet.workspace.rows(&sheet.block, &query).unwrap().rows;
     assert_eq!(rows.iter().map(|row| &row.id).collect::<Vec<_>>(), [&never]);
+}
+
+#[test]
+fn a_select_option_takes_a_new_name_and_color_and_its_cells_keep_it() {
+    let mut sheet = Sheet::new();
+    let status = sheet.field("Status", FieldKind::Select);
+    let done = option(&mut sheet.workspace, &sheet.block, &status, "Done");
+    let row = sheet.row(None);
+    sheet
+        .set(&row, &status, Cell::Select(done.clone()))
+        .unwrap();
+    let block = sheet.block.clone();
+    let edit = |field: &FieldId, option: &OptionId, name: &str, color: u8| Mutation::SetOption {
+        block: block.clone(),
+        field: field.clone(),
+        option: option.clone(),
+        name: name.into(),
+        color,
+    };
+    let title = sheet.name_field();
+    assert_eq!(
+        sheet.edit(edit(&title, &done, "Finished", 4)).unwrap_err(),
+        Error::WrongKind
+    );
+    let unknown = OptionId::parse(&"0".repeat(32)).unwrap();
+    assert_eq!(
+        sheet
+            .edit(edit(&status, &unknown, "Finished", 4))
+            .unwrap_err(),
+        Error::NotFound
+    );
+    sheet.edit(edit(&status, &done, "Finished", 4)).unwrap();
+    let options = sheet
+        .database()
+        .fields
+        .into_iter()
+        .find(|field| field.id == status)
+        .unwrap()
+        .options;
+    assert_eq!(
+        (
+            options.len(),
+            options[0].id.clone(),
+            options[0].name.clone(),
+            options[0].color
+        ),
+        (1, done.clone(), "Finished".to_string(), 4)
+    );
+    assert_eq!(sheet.cells(&all(), &status), [Cell::Select(done)]);
+}
+
+#[test]
+fn a_number_field_keeps_its_format_and_refuses_a_bad_one() {
+    let mut sheet = Sheet::new();
+    let amount = sheet.field("Amount", FieldKind::Number);
+    let text = sheet.name_field();
+    let format = NumberFormat {
+        style: NumberStyle::Currency("EUR".into()),
+        decimals: Some(2),
+        thousands: true,
+    };
+    let block = sheet.block.clone();
+    let set = |field: &FieldId, format: NumberFormat| Mutation::SetFieldFormat {
+        block: block.clone(),
+        field: field.clone(),
+        format,
+    };
+    sheet.edit(set(&amount, format.clone())).unwrap();
+    let stored = |sheet: &mut Sheet| {
+        sheet
+            .database()
+            .fields
+            .into_iter()
+            .find(|field| field.id == amount)
+            .unwrap()
+            .format
+    };
+    assert_eq!(stored(&mut sheet), format);
+    assert_eq!(
+        sheet.edit(set(&text, format.clone())).unwrap_err(),
+        Error::WrongKind
+    );
+    let too_precise = NumberFormat {
+        decimals: Some(9),
+        ..format.clone()
+    };
+    assert_eq!(
+        sheet.edit(set(&amount, too_precise)).unwrap_err(),
+        Error::WrongKind
+    );
+    let lower_case = NumberFormat {
+        style: NumberStyle::Currency("eur".into()),
+        ..format.clone()
+    };
+    assert_eq!(
+        sheet.edit(set(&amount, lower_case)).unwrap_err(),
+        Error::WrongKind
+    );
+    assert_eq!(stored(&mut sheet), format);
+}
+
+#[test]
+fn changing_a_field_s_kind_converts_its_values_and_keeps_the_rest_as_text() {
+    let mut sheet = Sheet::new();
+    let amount = sheet.field("Amount", FieldKind::Text);
+    let mut last = None;
+    for value in ["84.2", "1,200", "about 5", "2026-11-01"] {
+        let added = sheet.row(last.as_ref());
+        sheet
+            .set(&added, &amount, Cell::Text(value.into()))
+            .unwrap();
+        last = Some(added);
+    }
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: amount.clone(),
+            kind: FieldKind::Number,
+        })
+        .unwrap();
+    assert_eq!(
+        sheet.cells(&all(), &amount),
+        [
+            Cell::Number(84.2),
+            Cell::Number(1200.0),
+            Cell::Text("about 5".into()),
+            Cell::Text("2026-11-01".into()),
+        ]
+    );
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: amount.clone(),
+            kind: FieldKind::Date,
+        })
+        .unwrap();
+    assert_eq!(
+        sheet.cells(&all(), &amount),
+        [
+            Cell::Text("84.2".into()),
+            Cell::Text("1200".into()),
+            Cell::Text("about 5".into()),
+            Cell::Date("2026-11-01".into()),
+        ]
+    );
+    for kind in [FieldKind::File, FieldKind::Formula, FieldKind::Button] {
+        let refused = sheet.edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: amount.clone(),
+            kind,
+        });
+        assert_eq!(refused.unwrap_err(), Error::WrongKind);
+    }
+}
+
+#[test]
+fn changing_to_select_makes_an_option_per_value_and_back_to_text_keeps_names() {
+    let mut sheet = Sheet::new();
+    let label = sheet.field("Label", FieldKind::Text);
+    let first = sheet.row(None);
+    sheet
+        .set(&first, &label, Cell::Text("Home".into()))
+        .unwrap();
+    let second = sheet.row(None);
+    sheet
+        .set(&second, &label, Cell::Text("Food".into()))
+        .unwrap();
+    let third = sheet.row(None);
+    sheet
+        .set(&third, &label, Cell::Text("Home".into()))
+        .unwrap();
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: label.clone(),
+            kind: FieldKind::Select,
+        })
+        .unwrap();
+    let options = sheet
+        .database()
+        .fields
+        .into_iter()
+        .find(|field| field.id == label)
+        .unwrap()
+        .options;
+    let names: Vec<_> = options.iter().map(|option| option.name.clone()).collect();
+    assert_eq!(names, ["Home", "Food"]);
+    let values = sheet.cells(&all(), &label);
+    assert_eq!(
+        values,
+        [
+            Cell::Select(options[0].id.clone()),
+            Cell::Select(options[1].id.clone()),
+            Cell::Select(options[0].id.clone()),
+        ]
+    );
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: label.clone(),
+            kind: FieldKind::Text,
+        })
+        .unwrap();
+    assert_eq!(
+        sheet.cells(&all(), &label),
+        [
+            Cell::Text("Home".into()),
+            Cell::Text("Food".into()),
+            Cell::Text("Home".into()),
+        ]
+    );
+}
+
+#[test]
+fn a_sort_or_filter_its_field_can_no_longer_answer_hides_nothing() {
+    let mut sheet = Sheet::new();
+    let amount = sheet.field("Amount", FieldKind::Text);
+    for value in ["a", "b"] {
+        let row = sheet.row(None);
+        sheet.set(&row, &amount, Cell::Text(value.into())).unwrap();
+    }
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: amount.clone(),
+            kind: FieldKind::Number,
+        })
+        .unwrap();
+    let query = RowQuery {
+        sorts: vec![Sort {
+            field: amount.clone(),
+            descending: false,
+        }],
+        filters: vec![Filter {
+            field: amount.clone(),
+            matches: Match::Contains("x".into()),
+        }],
+        ..all()
+    };
+    assert_eq!(sheet.rows(&query).count, 2);
 }
 
 #[test]

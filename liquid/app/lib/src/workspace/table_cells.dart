@@ -37,6 +37,42 @@ String numberText(NumberFormat format, double number) {
       : text;
 }
 
+String fieldNumberText(
+  BridgeNumberFormat? format,
+  NumberFormat numbers,
+  double number,
+) {
+  if (!number.isFinite) return numberText(numbers, number);
+  final style = format?.style ?? BridgeNumberStyle.plain;
+  final decimals =
+      format?.decimals ?? (style == BridgeNumberStyle.currency ? 2 : null);
+  final scaled = style == BridgeNumberStyle.percent ? number * 100 : number;
+  final rounded = decimals == null
+      ? scaled
+      : double.parse(scaled.toStringAsFixed(decimals));
+  final magnitude = style == BridgeNumberStyle.currency
+      ? rounded.abs()
+      : rounded;
+  var text = numberText(numbers, magnitude);
+  if (decimals != null) {
+    final point = numbers.symbols.DECIMAL_SEP;
+    final have = text.contains(point) ? text.split(point).last.length : 0;
+    if (have < decimals) {
+      text = '$text${have == 0 ? point : ''}${'0' * (decimals - have)}';
+    }
+  }
+  if (format?.thousands == false) {
+    text = text.replaceAll(numbers.symbols.GROUP_SEP, '');
+  }
+  return switch (style) {
+    BridgeNumberStyle.plain => text,
+    BridgeNumberStyle.percent => '$text%',
+    BridgeNumberStyle.currency =>
+      '${rounded < 0 ? '-' : ''}'
+          '${NumberFormat.simpleCurrency(locale: numbers.locale, name: format!.currency).currencySymbol}$text',
+  };
+}
+
 String intlLocale(Locale locale, bool Function(String) exists) {
   final Locale(:languageCode, :scriptCode, :countryCode) = locale;
   return [
@@ -100,6 +136,7 @@ class CellView extends StatelessWidget {
     required this.numbers,
     required this.days,
     this.uploading = const [],
+    this.format,
   });
 
   final BridgeCell? cell;
@@ -110,6 +147,7 @@ class CellView extends StatelessWidget {
   final NumberFormat numbers;
   final DateFormat days;
   final List<PendingUpload> uploading;
+  final BridgeNumberFormat? format;
 
   @override
   Widget build(BuildContext context) {
@@ -124,7 +162,7 @@ class CellView extends StatelessWidget {
       null || BridgeCellKind.empty => const SizedBox.shrink(),
       BridgeCellKind.text => cellText(cell!.text ?? ''),
       BridgeCellKind.number => cellText(
-        numberText(numbers, cell!.number),
+        fieldNumberText(format, numbers, cell!.number),
         style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
       ),
       BridgeCellKind.select => switch (options[cell!.text]) {

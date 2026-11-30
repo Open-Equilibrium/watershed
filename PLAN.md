@@ -77,12 +77,12 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Left from the PowerBar: searching a Table's cells and a Media Block's name.
 - Left from Arrange mode (ADR-0312): changing a Table's fixed height.
 - Left from the tabs, Board and Calendar (ADR-0311): dragging rows in a Table, also between its groups; grouping by text, number or date; a week in the Calendar; choosing the fields a card shows; Duplicate and Copy for the other Blocks, with Block handles; the deletion dialog listing a Table's Connections and Automations before it goes (Blocks mockup, section 3).
-- Left from the Table View so far: keys to insert and delete rows on a selected cell follow with their own mockup (Keyboard first); changing an option's name or color, once the core can; several sorts and filter conditions.
+- Left from the Table View so far: keys to insert and delete rows on a selected cell follow with their own mockup (Keyboard first).
 - Left from Block handles (ADR-0333): handles on an arranged Page outside Arrange mode.
 - Left from Sections as rich text (ADR-0322, ADR-0329): typing on a real Mac again in the app, checking the spike's failures — ⏎ after a Space-converted candidate, ⇧ with arrows extending one selection, ↑ into an empty Paragraph, the caret's full height — and its passes; a selection across Blocks; a Section building only its visible Paragraphs, which needs the Page to lay out its Blocks as slivers (the spike built 1,000 at once in about 134 ms); the search entry rereads a Section's whole text in each commit, about 55 µs per keystroke at 10,000 characters and growing with the Section ([evidence](liquid/benchmarks/WORKSPACE_CORE_EVIDENCE.md)), so it should follow the edit instead.
 - Left from the Explorer and Pages slice for later ones: toggles and indentation in Sections, the Section outline on hover, the other Blocks and Existing Block… in slash commands and the device-local cache of View heights (client architecture rule 5).
 - A Page title keystroke rereads the area's whole Page tree; fixing it needs the bridge's change events to tell a rename apart (ADR-0216 rule 3), so it is decided together with a virtualized Explorer.
-- Tables (ADR-0244), after the Table View: field formats for decimals, thousands, percent and currency; finding a new field's kind from its first value, with a core mutation that changes a field's kind.
+- Tables (ADR-0244), after the Table View: finding a new field's kind from its first value.
 
 **M3a DoD:** offline, a user can create and navigate Pages/Sources, act immediately on a blank Page, edit and connect Blocks, reuse a Block through synchronized Views, arrange the Page responsively, assign a Role, run a simple Automation and recover the tested deletion cascade through History.
 

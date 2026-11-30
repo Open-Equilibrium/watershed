@@ -442,6 +442,23 @@ pub enum Mutation {
         name: String,
         color: u8,
     },
+    SetOption {
+        block: BlockId,
+        field: FieldId,
+        option: OptionId,
+        name: String,
+        color: u8,
+    },
+    SetFieldKind {
+        block: BlockId,
+        field: FieldId,
+        kind: FieldKind,
+    },
+    SetFieldFormat {
+        block: BlockId,
+        field: FieldId,
+        format: crate::NumberFormat,
+    },
     AddRow {
         block: BlockId,
         #[serde(alias = "after", deserialize_with = "stored_place")]

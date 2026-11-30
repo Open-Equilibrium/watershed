@@ -357,6 +357,41 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
         ),
       ),
     ),
+    kind: (field, kind) => unawaited(
+      _writeField(
+        mutation(
+          BridgeMutationKind.setFieldKind,
+          page: _page,
+          block: _block,
+          field: field,
+          fieldKind: kind,
+        ),
+      ),
+    ),
+    format: (field, format) => unawaited(
+      _writeField(
+        mutation(
+          BridgeMutationKind.setFieldFormat,
+          page: _page,
+          block: _block,
+          field: field,
+          format: format,
+        ),
+      ),
+    ),
+    option: (field, option, name, color) => unawaited(
+      _writeField(
+        mutation(
+          BridgeMutationKind.setOption,
+          page: _page,
+          block: _block,
+          field: field,
+          option: option,
+          text: name,
+          color: color,
+        ),
+      ),
+    ),
     remove: (field) => _writeField(
       mutation(
         BridgeMutationKind.removeField,

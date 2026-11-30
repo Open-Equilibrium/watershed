@@ -257,6 +257,30 @@ impl<S: Store> Workspace<S> {
                 let option = database::add_option(doc, block, field, name, *color)?;
                 Ok(table_changed(block, Some(Created::Option(option))))
             }
+            Mutation::SetOption {
+                block,
+                field,
+                option,
+                name,
+                color,
+            } => {
+                let doc = self.table_doc(block)?;
+                database::set_option(doc, block, field, option, name, *color)?;
+                Ok(table_changed(block, None))
+            }
+            Mutation::SetFieldKind { block, field, kind } => {
+                let (doc, index) = self.table_index(block)?;
+                database::set_kind(doc, index, block, field, *kind)?;
+                Ok(table_changed(block, None))
+            }
+            Mutation::SetFieldFormat {
+                block,
+                field,
+                format,
+            } => {
+                database::set_format(self.table_doc(block)?, block, field, format)?;
+                Ok(table_changed(block, None))
+            }
             Mutation::AddRow { block, place } => {
                 let (doc, index) = self.table_index(block)?;
                 let row = database::add_row(doc, index, block, place.as_ref())?;

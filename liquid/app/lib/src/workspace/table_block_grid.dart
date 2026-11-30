@@ -131,7 +131,11 @@ extension _TableBlockGrid on _TableBlockState {
                         text: switch (value) {
                           null => '',
                           BridgeComputed(kind: BridgeValueKind.number) =>
-                            numberText(numbers, value.number),
+                            fieldNumberText(
+                              field.format,
+                              numbers,
+                              value.number,
+                            ),
                           _ => value.value,
                         },
                         style: TextStyle(
@@ -250,6 +254,7 @@ extension _TableBlockGrid on _TableBlockState {
       numbers: numbers,
       days: days,
       uploading: uploading,
+      format: field.format,
     );
 
     Widget line({

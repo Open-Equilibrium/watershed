@@ -164,7 +164,8 @@ fn stored_list<T: serde::de::DeserializeOwned>(json: Option<&str>) -> Vec<T> {
 }
 
 pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSetup {
-    let gone = |checked: Result<(), Error>| checked == Err(Error::NotFound);
+    let gone =
+        |checked: Result<(), Error>| matches!(checked, Err(Error::NotFound | Error::WrongKind));
     let field = |field: &FieldId| crate::database::field_kind(doc, table, field).map(|_| ());
     let group = setup.group.clone().filter(|group| !gone(field(group)));
     TabSetup {

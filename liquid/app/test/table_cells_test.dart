@@ -2,13 +2,52 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/table_cells.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
+  test('a number field shows its format', () {
+    final numbers = NumberFormat.decimalPattern('en_US');
+    BridgeNumberFormat format({
+      BridgeNumberStyle style = BridgeNumberStyle.plain,
+      String currency = '',
+      int? decimals,
+      bool thousands = true,
+    }) => BridgeNumberFormat(
+      style: style,
+      currency: currency,
+      decimals: decimals,
+      thousands: thousands,
+    );
+    expect(fieldNumberText(null, numbers, 1234.5), '1,234.5');
+    expect(fieldNumberText(format(decimals: 2), numbers, 1234.5), '1,234.50');
+    expect(
+      fieldNumberText(format(decimals: 0, thousands: false), numbers, 1234.5),
+      '1235',
+    );
+    expect(
+      fieldNumberText(
+        format(style: BridgeNumberStyle.percent, decimals: 0),
+        numbers,
+        0.256,
+      ),
+      '26%',
+    );
+    expect(
+      fieldNumberText(
+        format(style: BridgeNumberStyle.currency, currency: 'EUR'),
+        numbers,
+        -1234.5,
+      ),
+      '-€1,234.50',
+    );
+  });
+
   final kit = PageKit(statusBar: true);
 
   Finder cellOf(String row, String field) =>

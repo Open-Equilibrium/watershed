@@ -1,6 +1,6 @@
 use liquid_core::{
-    Cell, Database, FieldId, FieldKind, FieldTotal, Filter, Layout, Match, OptionId, Row, Sort,
-    Tab, TabSetup, Total,
+    Cell, Database, FieldId, FieldKind, FieldTotal, Filter, Layout, Match, NumberFormat,
+    NumberStyle, OptionId, Row, Sort, Tab, TabSetup, Total,
 };
 
 use super::calculation::BridgeValueKind;
@@ -356,6 +356,50 @@ pub struct BridgeField {
     pub kind: BridgeFieldKind,
     pub options: Vec<BridgeOption>,
     pub formula: String,
+    pub format: Option<BridgeNumberFormat>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeNumberStyle {
+    Plain,
+    Percent,
+    Currency,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeNumberFormat {
+    pub style: BridgeNumberStyle,
+    pub currency: String,
+    pub decimals: Option<u8>,
+    pub thousands: bool,
+}
+
+impl BridgeNumberFormat {
+    pub(crate) fn of(format: &NumberFormat) -> Self {
+        let (style, currency) = match &format.style {
+            NumberStyle::Plain => (BridgeNumberStyle::Plain, String::new()),
+            NumberStyle::Percent => (BridgeNumberStyle::Percent, String::new()),
+            NumberStyle::Currency(code) => (BridgeNumberStyle::Currency, code.clone()),
+        };
+        Self {
+            style,
+            currency,
+            decimals: format.decimals,
+            thousands: format.thousands,
+        }
+    }
+
+    pub(crate) fn to_core(&self) -> Result<NumberFormat, String> {
+        Ok(NumberFormat {
+            style: match self.style {
+                BridgeNumberStyle::Plain => NumberStyle::Plain,
+                BridgeNumberStyle::Percent => NumberStyle::Percent,
+                BridgeNumberStyle::Currency => NumberStyle::Currency(self.currency.clone()),
+            },
+            decimals: self.decimals,
+            thousands: self.thousands,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -407,6 +451,7 @@ impl BridgeDatabase {
                         })
                         .collect(),
                     formula: field.formula,
+                    format: Some(BridgeNumberFormat::of(&field.format)),
                 })
                 .collect(),
         }

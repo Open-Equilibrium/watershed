@@ -15,9 +15,11 @@ const CELLS: &str = "cells";
 const OPTIONS: &str = "options";
 const COLOR: &str = "color";
 const FORMULA: &str = "formula";
+const FORMAT: &str = "format";
 
 pub const MAX_FIELDS: usize = 500;
 pub const MAX_OPTIONS: usize = 500;
+pub const MAX_DECIMALS: u8 = 8;
 
 pub const MAX_FILES: usize = 100;
 
@@ -34,6 +36,33 @@ pub struct Field {
     pub kind: FieldKind,
     pub options: Vec<SelectOption>,
     pub formula: String,
+    pub format: NumberFormat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NumberFormat {
+    pub style: NumberStyle,
+    pub decimals: Option<u8>,
+    pub thousands: bool,
+}
+
+impl Default for NumberFormat {
+    fn default() -> Self {
+        Self {
+            style: NumberStyle::Plain,
+            decimals: None,
+            thousands: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NumberStyle {
+    #[default]
+    Plain,
+    Percent,
+    Currency(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -340,6 +369,196 @@ pub(crate) fn set_formula(
     Ok(doc.put(&entry, FORMULA, formula)?)
 }
 
+pub(crate) fn set_format(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    field_id: &FieldId,
+    format: &NumberFormat,
+) -> Result<(), Error> {
+    let (entry, kind) = field(doc, block, field_id)?;
+    if !matches!(kind, FieldKind::Number | FieldKind::Formula) {
+        return Err(Error::WrongKind);
+    }
+    let currency = match &format.style {
+        NumberStyle::Currency(code) => {
+            code.len() == 3 && code.bytes().all(|byte| byte.is_ascii_uppercase())
+        }
+        _ => true,
+    };
+    if !currency
+        || format
+            .decimals
+            .is_some_and(|decimals| decimals > MAX_DECIMALS)
+    {
+        return Err(Error::WrongKind);
+    }
+    Ok(doc.put(
+        &entry,
+        FORMAT,
+        serde_json::to_string(format).map_err(|_| Error::WrongKind)?,
+    )?)
+}
+
+fn convertible(kind: FieldKind) -> bool {
+    matches!(
+        kind,
+        FieldKind::Text
+            | FieldKind::Number
+            | FieldKind::Select
+            | FieldKind::Date
+            | FieldKind::Checkbox
+    )
+}
+
+pub(crate) fn set_kind(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    field_id: &FieldId,
+    to: FieldKind,
+) -> Result<(), Error> {
+    let (field_entry, from) = field(doc, block, field_id)?;
+    if !convertible(from) || !convertible(to) {
+        return Err(Error::WrongKind);
+    }
+    if from == to {
+        return Err(Error::NoChange);
+    }
+    let block_entry = entry(doc, block)?;
+    let rows = map(doc, &block_entry, ROWS)?;
+    let (names, ids) = option_names(doc, &field_entry);
+    let old_kinds = HashMap::from([(field_id.as_str().to_string(), from)]);
+    let mut held = Vec::new();
+    for row in model::sorted_in(doc, &rows) {
+        if let Some(cell) = cells(doc, &rows, &row.id, &old_kinds).remove(field_id.as_str()) {
+            held.push((row.id, cell));
+        }
+    }
+    let texts: Vec<String> = held.iter().map(|(_, cell)| display(cell, &names)).collect();
+    let mut by_name = ids.clone();
+    if to == FieldKind::Select {
+        let fresh: std::collections::BTreeSet<&str> = texts
+            .iter()
+            .map(|text| text.as_str())
+            .filter(|text| !text.is_empty() && !by_name.contains_key(*text))
+            .collect();
+        if options_len(doc, &field_entry) + fresh.len() > MAX_OPTIONS {
+            return Err(Error::TooMany);
+        }
+    }
+    doc.put(&field_entry, KIND, kind_name(to))?;
+    if to == FieldKind::Select {
+        for text in texts.iter().filter(|text| !text.is_empty()) {
+            if !by_name.contains_key(text) {
+                let option = add_option(doc, block, field_id, text, (by_name.len() % 10) as u8)?;
+                by_name.insert(text.clone(), option.as_str().to_string());
+            }
+        }
+    }
+    for ((row, cell), text) in held.into_iter().zip(texts) {
+        let value = converted(&cell, &text, to, &by_name);
+        let cells_map = map(
+            doc,
+            &model::child(doc, &rows, &row).ok_or(Error::NotFound)?,
+            CELLS,
+        )?;
+        put_cell(doc, &cells_map, field_id.as_str(), &value)?;
+        index.set(&RowId::stored(&row), field_id, &value);
+    }
+    Ok(())
+}
+
+fn option_names(
+    doc: &AutoCommit,
+    entry: &ObjId,
+) -> (HashMap<String, String>, HashMap<String, String>) {
+    let Some(options) = model::child(doc, entry, OPTIONS) else {
+        return (HashMap::new(), HashMap::new());
+    };
+    let listed = model::sorted_in(doc, &options);
+    let names = listed
+        .iter()
+        .map(|option| {
+            (
+                option.id.clone(),
+                option.get(NAME).unwrap_or_default().to_string(),
+            )
+        })
+        .collect();
+    let ids = listed
+        .iter()
+        .map(|option| {
+            (
+                option.get(NAME).unwrap_or_default().to_string(),
+                option.id.clone(),
+            )
+        })
+        .collect();
+    (names, ids)
+}
+
+fn options_len(doc: &AutoCommit, entry: &ObjId) -> usize {
+    model::child(doc, entry, OPTIONS).map_or(0, |options| model::sorted_in(doc, &options).len())
+}
+
+fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
+    match cell {
+        Cell::Empty => String::new(),
+        Cell::Text(text) | Cell::Date(text) => text.clone(),
+        Cell::Number(number) => number.to_string(),
+        Cell::Select(option) => names.get(option.as_str()).cloned().unwrap_or_default(),
+        Cell::Checkbox(true) => "true".into(),
+        Cell::Checkbox(false) => String::new(),
+        Cell::Files(_) => String::new(),
+    }
+}
+
+fn converted(cell: &Cell, text: &str, to: FieldKind, options: &HashMap<String, String>) -> Cell {
+    let kept = || {
+        if text.is_empty() {
+            Cell::Empty
+        } else {
+            Cell::Text(text.to_string())
+        }
+    };
+    let trimmed = text.trim();
+    match (to, cell) {
+        (FieldKind::Text, _) => kept(),
+        (FieldKind::Number, Cell::Number(number)) => Cell::Number(*number),
+        (FieldKind::Number, Cell::Checkbox(ticked)) => {
+            if *ticked {
+                Cell::Number(1.0)
+            } else {
+                Cell::Empty
+            }
+        }
+        (FieldKind::Number, _) => {
+            let plain: String = trimmed.chars().filter(|c| *c != ',').collect();
+            match plain.parse::<f64>() {
+                _ if trimmed.is_empty() => Cell::Empty,
+                Ok(number) if number.is_finite() => Cell::Number(number),
+                _ => kept(),
+            }
+        }
+        (FieldKind::Date, Cell::Date(date)) => Cell::Date(date.clone()),
+        (FieldKind::Date, _) if valid_date(trimmed) => Cell::Date(trimmed.to_string()),
+        (FieldKind::Date, _) => kept(),
+        (FieldKind::Checkbox, Cell::Checkbox(ticked)) => Cell::Checkbox(*ticked),
+        (FieldKind::Checkbox, Cell::Number(number)) => Cell::Checkbox(*number != 0.0),
+        (FieldKind::Checkbox, _) => match trimmed.to_lowercase().as_str() {
+            "" => Cell::Empty,
+            "true" | "yes" | "x" | "✓" => Cell::Checkbox(true),
+            "false" | "no" => Cell::Checkbox(false),
+            _ => kept(),
+        },
+        (FieldKind::Select, _) => match options.get(text) {
+            Some(option) if !text.is_empty() => Cell::Select(OptionId::stored(option)),
+            _ => Cell::Empty,
+        },
+        _ => kept(),
+    }
+}
+
 pub(crate) fn remove_field(
     doc: &mut AutoCommit,
     block: &BlockId,
@@ -375,6 +594,24 @@ pub(crate) fn add_option(
         &[(NAME, name), (COLOR, &color.to_string()), (SORT, &sort)],
     )?;
     Ok(option)
+}
+
+pub(crate) fn set_option(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    field_id: &FieldId,
+    option: &OptionId,
+    name: &str,
+    color: u8,
+) -> Result<(), Error> {
+    let (entry, kind) = field(doc, block, field_id)?;
+    if kind != FieldKind::Select {
+        return Err(Error::WrongKind);
+    }
+    let options = map(doc, &entry, OPTIONS)?;
+    let option_entry = model::live_in(doc, &options, option.as_str()).ok_or(Error::NotFound)?;
+    doc.put(&option_entry, NAME, name)?;
+    Ok(doc.put(&option_entry, COLOR, color.to_string())?)
 }
 
 pub(crate) fn add_row(
@@ -521,6 +758,7 @@ pub(crate) fn copy(
                 (KIND, text(KIND)),
                 (SORT, text(SORT)),
                 (FORMULA, &formula),
+                (FORMAT, text(FORMAT)),
             ],
         )?;
         let options = to.put_object(&entry, OPTIONS, ObjType::Map)?;
@@ -609,6 +847,10 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
                 kind,
                 options,
                 formula: field.get(FORMULA).unwrap_or_default().to_string(),
+                format: field
+                    .get(FORMAT)
+                    .and_then(|json| serde_json::from_str(json).ok())
+                    .unwrap_or_default(),
             })
         })
         .collect();
@@ -628,6 +870,7 @@ pub(crate) fn rows(
     block: &BlockId,
     query: &RowQuery,
 ) -> Result<Rows, Error> {
+    let query = &usable(doc, block, query);
     let database = read(doc, block)?.ok_or(Error::NotFound)?;
     let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
     let plain = query.filters.is_empty()
@@ -664,6 +907,7 @@ pub(crate) fn groups(
     query: &RowQuery,
     field: &FieldId,
 ) -> Result<Vec<Group>, Error> {
+    let query = &usable(doc, block, query);
     let database = read(doc, block)?.ok_or(Error::NotFound)?;
     let grouped = database
         .fields
@@ -711,6 +955,25 @@ pub(crate) fn groups(
             totals: Vec::new(),
         })
         .collect())
+}
+
+fn usable(doc: &AutoCommit, block: &BlockId, query: &RowQuery) -> RowQuery {
+    let kept = |check: Result<(), Error>| check != Err(Error::WrongKind);
+    RowQuery {
+        sorts: query
+            .sorts
+            .iter()
+            .filter(|sort| kept(check_sort(doc, block, sort)))
+            .cloned()
+            .collect(),
+        filters: query
+            .filters
+            .iter()
+            .filter(|filter| kept(check_filter(doc, block, filter)))
+            .cloned()
+            .collect(),
+        ..query.clone()
+    }
 }
 
 fn matching<'a>(
@@ -891,9 +1154,14 @@ fn cells(
         let cell = match (kind, value.as_ref()) {
             (FieldKind::Text, ScalarValue::Str(text)) => Cell::Text(text.to_string()),
             (FieldKind::Number, ScalarValue::F64(number)) => Cell::Number(*number),
-            (FieldKind::Date, ScalarValue::Str(date)) => Cell::Date(date.to_string()),
+            (FieldKind::Date, ScalarValue::Str(date)) if valid_date(date) => {
+                Cell::Date(date.to_string())
+            }
             (FieldKind::Checkbox, ScalarValue::Boolean(ticked)) => Cell::Checkbox(*ticked),
             (FieldKind::Select, ScalarValue::Str(option)) => Cell::Select(OptionId::stored(option)),
+            (FieldKind::Number | FieldKind::Date | FieldKind::Checkbox, ScalarValue::Str(text)) => {
+                Cell::Text(text.to_string())
+            }
             _ => continue,
         };
         read.insert(field.clone(), cell);

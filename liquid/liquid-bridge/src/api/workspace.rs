@@ -1,6 +1,6 @@
 use liquid_core::{
     AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Error, FieldId, LineId,
-    Mutation, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
+    Mutation, OptionId, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -8,7 +8,8 @@ use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartSetup};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
-    BridgeGroup, BridgeLayout, BridgeRow, BridgeSort, BridgeTab, BridgeTotal, filters, sorts,
+    BridgeGroup, BridgeLayout, BridgeNumberFormat, BridgeRow, BridgeSort, BridgeTab, BridgeTotal,
+    filters, sorts,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::media::BridgeMedia;
@@ -71,8 +72,11 @@ pub enum BridgeMutationKind {
     AddField,
     RenameField,
     SetFieldFormula,
+    SetFieldKind,
+    SetFieldFormat,
     RemoveField,
     AddOption,
+    SetOption,
     AddRow,
     RemoveRow,
     MoveRow,
@@ -153,7 +157,9 @@ pub struct BridgeMutation {
     pub field: Option<String>,
     pub row: Option<String>,
     pub field_kind: Option<BridgeFieldKind>,
+    pub format: Option<BridgeNumberFormat>,
     pub color: i64,
+    pub option: Option<String>,
     pub cell: Option<BridgeCell>,
     pub sorts: Vec<BridgeSort>,
     pub filters: Vec<BridgeFilter>,
@@ -510,6 +516,7 @@ impl BridgeMutation {
         let page = || id(&self.page, PageId::parse, "page");
         let block = || id(&self.block, BlockId::parse, "block");
         let field = || id(&self.field, FieldId::parse, "field");
+        let option = || id(&self.option, OptionId::parse, "option");
         let row = || id(&self.row, RowId::parse, "row");
         let view = || id(&self.view, ViewId::parse, "view");
         let tab = || id(&self.tab, TabId::parse, "tab");
@@ -803,6 +810,20 @@ impl BridgeMutation {
                 name: text()?,
                 kind: self.field_kind.ok_or("field kind is missing")?.to_core(),
             },
+            BridgeMutationKind::SetFieldKind => Mutation::SetFieldKind {
+                block: block()?,
+                field: field()?,
+                kind: self.field_kind.ok_or("field kind is missing")?.to_core(),
+            },
+            BridgeMutationKind::SetFieldFormat => Mutation::SetFieldFormat {
+                block: block()?,
+                field: field()?,
+                format: self
+                    .format
+                    .as_ref()
+                    .ok_or("the number format is missing")?
+                    .to_core()?,
+            },
             BridgeMutationKind::SetFieldFormula => Mutation::SetFieldFormula {
                 block: block()?,
                 field: field()?,
@@ -820,6 +841,13 @@ impl BridgeMutation {
             BridgeMutationKind::AddOption => Mutation::AddOption {
                 block: block()?,
                 field: field()?,
+                name: text()?,
+                color: u8::try_from(self.color).map_err(|_| "color is out of range")?,
+            },
+            BridgeMutationKind::SetOption => Mutation::SetOption {
+                block: block()?,
+                field: field()?,
+                option: option()?,
                 name: text()?,
                 color: u8::try_from(self.color).map_err(|_| "color is out of range")?,
             },

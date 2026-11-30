@@ -50,7 +50,7 @@ pub use chart::{
 };
 pub use database::{
     Database, Field, Filter, Group, MAX_FIELDS, MAX_FILES, MAX_FILTER_TEXT, MAX_OPTIONS, Match,
-    Row, RowQuery, Rows, SelectOption, Sort,
+    NumberFormat, NumberStyle, Row, RowQuery, Rows, SelectOption, Sort,
 };
 pub use drawing::{
     Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,

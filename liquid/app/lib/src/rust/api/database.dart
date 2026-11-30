@@ -9,8 +9,8 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `filters`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `sorts`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `filters`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `sorts`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCell {
   final BridgeCellKind kind;
@@ -101,6 +101,7 @@ class BridgeField {
   final BridgeFieldKind kind;
   final List<BridgeOption> options;
   final String formula;
+  final BridgeNumberFormat? format;
 
   const BridgeField({
     required this.id,
@@ -108,6 +109,7 @@ class BridgeField {
     required this.kind,
     required this.options,
     required this.formula,
+    this.format,
   });
 
   @override
@@ -116,7 +118,8 @@ class BridgeField {
       name.hashCode ^
       kind.hashCode ^
       options.hashCode ^
-      formula.hashCode;
+      formula.hashCode ^
+      format.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -127,7 +130,8 @@ class BridgeField {
           name == other.name &&
           kind == other.kind &&
           options == other.options &&
-          formula == other.formula;
+          formula == other.formula &&
+          format == other.format;
 }
 
 class BridgeFieldCell {
@@ -245,6 +249,39 @@ enum BridgeMatch {
   above,
   below,
 }
+
+class BridgeNumberFormat {
+  final BridgeNumberStyle style;
+  final String currency;
+  final int? decimals;
+  final bool thousands;
+
+  const BridgeNumberFormat({
+    required this.style,
+    required this.currency,
+    this.decimals,
+    required this.thousands,
+  });
+
+  @override
+  int get hashCode =>
+      style.hashCode ^
+      currency.hashCode ^
+      decimals.hashCode ^
+      thousands.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeNumberFormat &&
+          runtimeType == other.runtimeType &&
+          style == other.style &&
+          currency == other.currency &&
+          decimals == other.decimals &&
+          thousands == other.thousands;
+}
+
+enum BridgeNumberStyle { plain, percent, currency }
 
 class BridgeOption {
   final String id;

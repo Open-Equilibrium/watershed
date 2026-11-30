@@ -112,9 +112,8 @@ fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
         "SetCell" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
-        "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption" => {
-            "Changed fields"
-        }
+        "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
+        | "SetOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
         _ => "Changed a Block",
     }
 }
@@ -468,7 +467,10 @@ impl<S: Store> Workspace<S> {
                 | Mutation::RenameField { block, .. }
                 | Mutation::SetFieldFormula { block, .. }
                 | Mutation::RemoveField { block, .. }
-                | Mutation::AddOption { block, .. } => {
+                | Mutation::AddOption { block, .. }
+                | Mutation::SetOption { block, .. }
+                | Mutation::SetFieldKind { block, .. }
+                | Mutation::SetFieldFormat { block, .. } => {
                     format!("Changed the fields of {}", table(self, block))
                 }
                 Mutation::AddRow { block, .. } => format!("Added a row to {}", table(self, block)),

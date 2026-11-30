@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -51,6 +52,58 @@ void main() {
     );
     expect(inMenu(find.text('Select')), findsOneWidget);
     expect(inMenu(find.text('Delete field…')), findsOneWidget);
+  });
+
+  testWidgets('an option is renamed and recoloured from the column menu', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Category');
+    await tap(tester, inMenu(find.text('Options')));
+    await tap(tester, inMenu(find.text('Home')));
+    await tester.enterText(
+      inMenu(find.byKey(const Key('option name'))),
+      'House',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tap(tester, inMenu(find.byKey(const Key('option color 3'))));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('option home')),
+        matching: find.text('House'),
+      ),
+      findsOneWidget,
+    );
+    final written = kit.applied(BridgeMutationKind.setOption).last;
+    expect(
+      (written.field, written.option, written.text, written.color),
+      ('category', 'home', 'House', 3),
+    );
+  });
+
+  testWidgets('a column changes its type from the column menu', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Name');
+    await tap(tester, inMenu(find.byKey(const Key('field kind'))));
+    await tap(tester, inMenu(find.byKey(const Key('kind number'))));
+    final change = kit.applied(BridgeMutationKind.setFieldKind).last;
+    expect((change.field, change.fieldKind), ('name', BridgeFieldKind.number));
+  });
+
+  testWidgets('a number column takes a format from its menu', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Amount');
+    await tap(tester, inMenu(find.byKey(const Key('field format'))));
+    await tap(tester, inMenu(find.byKey(const Key('format percent'))));
+    await tap(tester, inMenu(find.byKey(const Key('format decimals'))));
+    await tap(tester, inMenu(find.byKey(const Key('format decimals'))));
+    await tap(tester, inMenu(find.byKey(const Key('format thousands'))));
+    final format = kit.applied(BridgeMutationKind.setFieldFormat).last.format!;
+    expect(
+      (format.style, format.decimals, format.thousands),
+      (BridgeNumberStyle.percent, 1, false),
+    );
   });
 
   testWidgets('hovering a header shows every chevron at the right edge, with '

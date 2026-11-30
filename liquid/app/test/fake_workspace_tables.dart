@@ -179,6 +179,28 @@ extension _FakeTables on FakeWorkspace {
         );
         _changed(_tableResource(mutation.block));
         return _done();
+      case BridgeMutationKind.setOption:
+        final database = databases[mutation.block]!;
+        _setFields(mutation.block, [
+          for (final field in database.fields)
+            field.id == mutation.field
+                ? changedField(
+                    field,
+                    options: [
+                      for (final option in field.options)
+                        option.id == mutation.option
+                            ? BridgeOption(
+                                id: option.id,
+                                name: mutation.text!,
+                                color: mutation.color,
+                              )
+                            : option,
+                    ],
+                  )
+                : field,
+        ]);
+        _changed(_tableResource(mutation.block));
+        return _done();
       case BridgeMutationKind.addOption:
         final database = databases[mutation.block]!;
         final option = BridgeOption(
@@ -194,6 +216,24 @@ extension _FakeTables on FakeWorkspace {
         ]);
         _changed(_tableResource(mutation.block));
         return _done(option: option.id);
+      case BridgeMutationKind.setFieldKind:
+        _setFields(mutation.block, [
+          for (final known in databases[mutation.block]!.fields)
+            known.id == mutation.field
+                ? changedField(known, kind: mutation.fieldKind)
+                : known,
+        ]);
+        _changed(_tableResource(mutation.block));
+        return _done();
+      case BridgeMutationKind.setFieldFormat:
+        _setFields(mutation.block, [
+          for (final known in databases[mutation.block]!.fields)
+            known.id == mutation.field
+                ? changedField(known, format: mutation.format)
+                : known,
+        ]);
+        _changed(_tableResource(mutation.block));
+        return _done();
       case BridgeMutationKind.setFieldFormula:
         final database = databases[mutation.block]!;
         final at = database.fields.indexWhere(
@@ -453,14 +493,17 @@ BridgeTab withTabId(BridgeTab tab, String id) => changedTab(tab, id: id);
 BridgeField changedField(
   BridgeField field, {
   String? name,
+  BridgeFieldKind? kind,
   List<BridgeOption>? options,
   String? formula,
+  BridgeNumberFormat? format,
 }) => BridgeField(
   id: field.id,
   name: name ?? field.name,
-  kind: field.kind,
+  kind: kind ?? field.kind,
   options: options ?? field.options,
   formula: formula ?? field.formula,
+  format: format ?? field.format,
 );
 
 void _insertAfter<T>(

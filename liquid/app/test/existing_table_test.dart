@@ -194,9 +194,7 @@ void main() {
     expect(added.block, expenses);
     expect(
       [for (final tab in added.tabs) (tab.name, tab.sorts.single)],
-      [
-        ('By amount', sort),
-      ],
+      [('By amount', sort)],
     );
   });
 

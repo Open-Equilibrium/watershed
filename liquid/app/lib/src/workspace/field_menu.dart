@@ -6,12 +6,25 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
+
+enum _Open { kind, format, options }
+
+const _typeChoices = [
+  BridgeFieldKind.text,
+  BridgeFieldKind.number,
+  BridgeFieldKind.select,
+  BridgeFieldKind.date,
+  BridgeFieldKind.checkbox,
+];
+
+const _currencies = ['USD', 'EUR', 'GBP'];
 
 class FieldMenu extends StatefulWidget {
   const FieldMenu({
@@ -20,6 +33,9 @@ class FieldMenu extends StatefulWidget {
     required this.name,
     required this.onClose,
     required this.onDelete,
+    required this.onOption,
+    required this.onKind,
+    required this.onFormat,
     this.formula,
   });
 
@@ -31,6 +47,9 @@ class FieldMenu extends StatefulWidget {
 
   final void Function({bool drop}) onClose;
   final VoidCallback onDelete;
+  final void Function(BridgeOption option, String name, int color) onOption;
+  final ValueChanged<BridgeFieldKind> onKind;
+  final ValueChanged<BridgeNumberFormat> onFormat;
 
   @override
   State<FieldMenu> createState() => _FieldMenuState();
@@ -40,6 +59,9 @@ class _FieldMenuState extends State<FieldMenu> {
   late final _focus = FocusNode(debugLabel: 'Field menu', onKeyEvent: _key);
 
   var _deleting = false;
+  _Open? _open;
+  String? _editing;
+  final _optionName = TextEditingController();
 
   @override
   void initState() {
@@ -57,8 +79,196 @@ class _FieldMenuState extends State<FieldMenu> {
   @override
   void dispose() {
     widget.name.removeListener(_typed);
+    _optionName.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _toggle(_Open section) =>
+      setState(() => _open = _open == section ? null : section);
+
+  void _edit(BridgeOption option) => setState(() {
+    final editing = _editing == option.id ? null : option.id;
+    _editing = editing;
+    writeText(_optionName, TextEditingValue(text: option.name));
+  });
+
+  MenuRow _optionRow(BuildContext context, BridgeOption option) {
+    final ws = context.ws;
+    return MenuRow(
+      key: Key('option ${option.id}'),
+      label: option.name,
+      checked: _editing == option.id,
+      leading: Container(
+        width: WsMetrics.iconMd,
+        height: WsMetrics.iconMd,
+        decoration: BoxDecoration(
+          color: _tones(ws)[option.color % 10],
+          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        ),
+      ),
+      onTap: () => _edit(option),
+    );
+  }
+
+  static List<Color> _tones(WsPalette ws) => [
+    ws.tag0,
+    ws.tag1,
+    ws.tag2,
+    ws.tag3,
+    ws.tag4,
+    ws.tag5,
+    ws.tag6,
+    ws.tag7,
+    ws.tag8,
+    ws.tag9,
+  ];
+
+  List<MenuEntry> _formatRows(BuildContext context) {
+    final format =
+        widget.field.format ??
+        const BridgeNumberFormat(
+          style: BridgeNumberStyle.plain,
+          currency: '',
+          decimals: null,
+          thousands: true,
+        );
+    final style = format.style;
+    BridgeNumberFormat with_({
+      BridgeNumberStyle? style,
+      String? currency,
+      int? decimals,
+      bool clearDecimals = false,
+      bool? thousands,
+    }) => BridgeNumberFormat(
+      style: style ?? format.style,
+      currency: currency ?? format.currency,
+      decimals: clearDecimals ? null : decimals ?? format.decimals,
+      thousands: thousands ?? format.thousands,
+    );
+    String styleLabel() => switch (style) {
+      BridgeNumberStyle.plain => 'Number',
+      BridgeNumberStyle.percent => 'Percent',
+      BridgeNumberStyle.currency => format.currency,
+    };
+    final decimals = format.decimals;
+    return [
+      MenuRow(
+        key: const Key('field format'),
+        icon: LucideIcons.hash,
+        label: 'Format',
+        detail: styleLabel(),
+        checked: _open == _Open.format,
+        onTap: () => _toggle(_Open.format),
+      ),
+      if (_open == _Open.format) ...[
+        MenuRow(
+          key: const Key('format number'),
+          label: 'Number',
+          checked: style == BridgeNumberStyle.plain,
+          onTap: () => widget.onFormat(with_(style: BridgeNumberStyle.plain)),
+        ),
+        MenuRow(
+          key: const Key('format percent'),
+          label: 'Percent',
+          checked: style == BridgeNumberStyle.percent,
+          onTap: () => widget.onFormat(with_(style: BridgeNumberStyle.percent)),
+        ),
+        for (final code in _currencies)
+          MenuRow(
+            key: Key('format $code'),
+            label: code,
+            checked:
+                style == BridgeNumberStyle.currency && format.currency == code,
+            onTap: () => widget.onFormat(
+              with_(style: BridgeNumberStyle.currency, currency: code),
+            ),
+          ),
+        MenuRow(
+          key: const Key('format decimals'),
+          label: 'Decimals',
+          detail: decimals == null ? 'Auto' : '$decimals',
+          onTap: () => widget.onFormat(switch (decimals) {
+            null => with_(decimals: 0),
+            >= 8 => with_(clearDecimals: true),
+            final decimals => with_(decimals: decimals + 1),
+          }),
+        ),
+        MenuRow(
+          key: const Key('format thousands'),
+          label: 'Thousands separator',
+          checked: format.thousands,
+          onTap: () => widget.onFormat(with_(thousands: !format.thousands)),
+        ),
+      ],
+    ];
+  }
+
+  Widget _optionEditor(BuildContext context, BridgeOption option) {
+    final ws = context.ws;
+    return Padding(
+      padding: const EdgeInsets.all(WsMetrics.space1),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: WsMetrics.rowMenu,
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: ws.canvas,
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+            ),
+            child: TextField(
+              key: const Key('option name'),
+              controller: _optionName,
+              selectAllOnFocus: false,
+              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              decoration: const InputDecoration.collapsed(hintText: null),
+              onSubmitted: (name) => widget.onOption(
+                option,
+                name.trim().isEmpty ? option.name : name.trim(),
+                option.color,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+            child: Wrap(
+              spacing: WsMetrics.space2,
+              runSpacing: WsMetrics.space2,
+              children: [
+                for (final (at, tone) in _tones(ws).indexed)
+                  GestureDetector(
+                    key: Key('option color $at'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => widget.onOption(
+                      option,
+                      _optionName.text.trim().isEmpty
+                          ? option.name
+                          : _optionName.text.trim(),
+                      at,
+                    ),
+                    child: Container(
+                      width: WsMetrics.iconMd,
+                      height: WsMetrics.iconMd,
+                      decoration: BoxDecoration(
+                        color: tone,
+                        shape: BoxShape.circle,
+                        border: at == option.color
+                            ? Border.all(color: ws.text, width: 2)
+                            : null,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
@@ -104,7 +314,26 @@ class _FieldMenuState extends State<FieldMenu> {
           ),
         ),
       ),
-      MenuWidget(_kindRow(context, kind)),
+      MenuWidget(
+        GestureDetector(
+          key: const Key('field kind'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _typeChoices.contains(kind) ? () => _toggle(_Open.kind) : null,
+          child: _kindRow(context, kind),
+        ),
+      ),
+      if (_open == _Open.kind)
+        for (final choice in _typeChoices)
+          MenuRow(
+            key: Key('kind ${choice.name}'),
+            icon: fieldKindIcon(choice),
+            label: fieldKindName(choice),
+            checked: choice == kind,
+            onTap: () {
+              setState(() => _open = null);
+              widget.onKind(choice);
+            },
+          ),
       if (widget.formula case final formula?
           when kind == BridgeFieldKind.formula)
         MenuWidget(
@@ -122,6 +351,25 @@ class _FieldMenuState extends State<FieldMenu> {
             ),
           ),
         ),
+      if (kind == BridgeFieldKind.number) ..._formatRows(context),
+      if (kind == BridgeFieldKind.select) ...[
+        MenuRow(
+          key: const Key('field options'),
+          icon: LucideIcons.list,
+          label: 'Options',
+          detail: '${widget.field.options.length}',
+          checked: _open == _Open.options,
+          onTap: () => setState(
+            () => _open = _open == _Open.options ? null : _Open.options,
+          ),
+        ),
+        if (_open == _Open.options)
+          for (final option in widget.field.options) ...[
+            _optionRow(context, option),
+            if (_editing == option.id)
+              MenuWidget(_optionEditor(context, option)),
+          ],
+      ],
       const MenuDivider(),
       MenuRow(
         icon: LucideIcons.trash,
@@ -209,6 +457,9 @@ class FieldMenus extends ChangeNotifier {
     required this.table,
     required this.formula,
     required this.rename,
+    required this.option,
+    required this.kind,
+    required this.format,
     required this.remove,
     required this.confirm,
   });
@@ -222,6 +473,13 @@ class FieldMenus extends ChangeNotifier {
   final Future<void> Function(String field, String formula) formula;
 
   final void Function(String field, String name) rename;
+
+  final void Function(String field, String option, String name, int color)
+  option;
+
+  final void Function(String field, BridgeFieldKind kind) kind;
+
+  final void Function(String field, BridgeNumberFormat format) format;
 
   final Future<void> Function(String field) remove;
 
@@ -298,6 +556,10 @@ class FieldMenus extends ChangeNotifier {
       name: name,
       onClose: close,
       onDelete: () => unawaited(delete()),
+      onOption: (option, name, color) =>
+          this.option(field.id, option.id, name, color),
+      onKind: (kind) => this.kind(field.id, kind),
+      onFormat: (format) => this.format(field.id, format),
       formula: FieldFormula(
         names: tokenNames(field.formula, (ids) {
           final (id, name) = table();
