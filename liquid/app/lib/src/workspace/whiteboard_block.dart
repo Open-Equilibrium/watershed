@@ -373,7 +373,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
   }
 
   KeyEventResult _key(KeyEvent event) {
-    if (_board.paged && event is! KeyUpEvent) {
+    if (_board.paged && event is! KeyUpEvent && !editingText()) {
       switch (event.logicalKey) {
         case LogicalKeyboardKey.arrowDown:
           _show(_page() + 1);

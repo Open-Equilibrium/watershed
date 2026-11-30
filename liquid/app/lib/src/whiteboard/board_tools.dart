@@ -646,7 +646,7 @@ class _InkPickerState extends State<_InkPicker> {
     canRequestFocus: false,
     onKeyEvent: (_, event) {
       if (event.logicalKey != LogicalKeyboardKey.escape) {
-        return KeyEventResult.skipRemainingHandlers;
+        return KeyEventResult.ignored;
       }
       if (event is KeyDownEvent) widget.onClose();
       return KeyEventResult.handled;

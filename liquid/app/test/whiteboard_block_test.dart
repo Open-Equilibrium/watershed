@@ -909,6 +909,15 @@ void main() {
     expect(boardTools.tool, BoardTool.pen);
   });
 
+  testWidgets('⌫ in the hex field deletes a digit', (tester) async {
+    await showFocused(tester);
+    await tap(tester, find.byKey(const ValueKey('custom color')));
+    final hex = find.byKey(const Key('custom hex'));
+    await tester.enterText(hex, '#12345');
+    await key(tester, LogicalKeyboardKey.backspace);
+    expect(tester.widget<TextField>(hex).controller!.text, '#1234');
+  });
+
   testWidgets('the pen width is picked from S, M and L', (tester) async {
     await showFocused(tester);
     await tap(tester, find.text('L'));

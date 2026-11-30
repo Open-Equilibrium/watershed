@@ -394,6 +394,7 @@ class BoardSurfaceState extends State<BoardSurface> {
       }
       return KeyEventResult.ignored;
     }
+    if (editingText()) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.space) {
       return KeyEventResult.handled;
     }
@@ -561,3 +562,8 @@ class BoardSurfaceState extends State<BoardSurface> {
     );
   }
 }
+
+bool editingText() =>
+    FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>() !=
+    null;
