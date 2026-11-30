@@ -414,9 +414,8 @@ class _AreaState extends State<_Area> {
 
   Future<void> _rereadOpen(String source) async {
     final prefix = _key(source, '');
-    for (final key in _expanded
-        .where((key) => key.startsWith(prefix))
-        .toList()) {
+    for (final key
+        in _expanded.where((key) => key.startsWith(prefix)).toList()) {
       await _read(source, key.substring(prefix.length));
     }
     if (mounted) setState(() {});
@@ -449,6 +448,11 @@ class _AreaState extends State<_Area> {
           inside: inside,
         ),
         onToggle: () => unawaited(_unfold(source.id, inside)),
+        drag: inside.isEmpty ? _SourceDrag(source.id, source.name) : null,
+        onDropped: inside.isEmpty
+            ? (dragged) =>
+                  _move(dragged, parent: source.parent, after: source.id)
+            : null,
       ),
     );
     if (!folder || !_expanded.contains(key)) return;
@@ -512,6 +516,18 @@ class _AreaState extends State<_Area> {
       if (_expanded.add(at)) added.add(at);
     }
     if (added.isNotEmpty) setState(() {});
+  }
+
+  void _move(_SourceDrag dragged, {String? parent, String? after}) {
+    if (parent != null) setState(() => _expanded.add(parent));
+    unawaited(
+      widget.state.moveSource(dragged.id, parent: parent, after: after),
+    );
+  }
+
+  void _addSource(String parent) {
+    setState(() => _expanded.add(parent));
+    unawaited(widget.state.addSource(widget.area.id, parent: parent));
   }
 
   void _newPage({String? parent}) {
@@ -683,6 +699,8 @@ class _AreaState extends State<_Area> {
                     onDuplicate: ({bool template = false}) => unawaited(
                       widget.state.duplicatePage(page.id, template: template),
                     ),
+                    onAddSourceInside: () => _addSource(page.id),
+                    onDropped: (dragged) => _move(dragged, parent: page.id),
                   ),
                 );
               }
@@ -714,6 +732,8 @@ class _PageRow extends StatelessWidget {
     required this.onToggle,
     required this.onAddInside,
     required this.onDuplicate,
+    required this.onAddSourceInside,
+    required this.onDropped,
   });
 
   final BridgePage page;
@@ -725,6 +745,8 @@ class _PageRow extends StatelessWidget {
   final VoidCallback onToggle;
   final VoidCallback onAddInside;
   final void Function({bool template}) onDuplicate;
+  final VoidCallback onAddSourceInside;
+  final ValueChanged<_SourceDrag> onDropped;
 
   @override
   Widget build(BuildContext context) {
@@ -732,55 +754,63 @@ class _PageRow extends StatelessWidget {
     return RowMenu(
       actions: [
         RowAction('Add a Page inside', onAddInside),
+        RowAction('Add a Source inside…', onAddSourceInside),
         RowAction('Duplicate', onDuplicate),
         RowAction('Save as template', () => onDuplicate(template: true)),
       ],
-      builder: (context, menu, shown) => Shortcuts(
-        shortcuts: activateKeys,
-        child: _RowShell(
-          selected: selected,
-          onOpen: onOpen,
-          depth: depth,
-          children: [
-            SizedBox(
-              width: 12,
-              child: nests
-                  ? Semantics(
-                      label: expanded ? 'Collapse' : 'Expand',
-                      button: true,
-                      child: InkWell(
-                        key: const Key('disclosure'),
-                        onTap: onToggle,
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-                        child: Icon(
-                          expanded
-                              ? LucideIcons.chevronDown
-                              : LucideIcons.chevronRight,
-                          size: 11,
-                          color: ws.textFaint,
+      builder: (context, menu, shown) => _DropTarget(
+        inside: true,
+        accepts: (_) => true,
+        onDropped: onDropped,
+        child: Shortcuts(
+          shortcuts: activateKeys,
+          child: _RowShell(
+            selected: selected,
+            onOpen: onOpen,
+            depth: depth,
+            children: [
+              SizedBox(
+                width: 12,
+                child: nests
+                    ? Semantics(
+                        label: expanded ? 'Collapse' : 'Expand',
+                        button: true,
+                        child: InkWell(
+                          key: const Key('disclosure'),
+                          onTap: onToggle,
+                          borderRadius: BorderRadius.circular(
+                            WsMetrics.radiusSm,
+                          ),
+                          child: Icon(
+                            expanded
+                                ? LucideIcons.chevronDown
+                                : LucideIcons.chevronRight,
+                            size: 11,
+                            color: ws.textFaint,
+                          ),
                         ),
-                      ),
-                    )
-                  : null,
-            ),
-            const SizedBox(width: WsMetrics.space2),
-            SizedBox(width: 18, child: Center(child: PageIcon(page.icon))),
-            const SizedBox(width: WsMetrics.space2),
-            Expanded(
-              child: Text(
-                page.title.isEmpty ? untitled : page.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: selected ? ws.text : ws.textMuted,
-                  fontSize: WsMetrics.fsSide,
-                  height: WsMetrics.lhSide / WsMetrics.fsSide,
+                      )
+                    : null,
+              ),
+              const SizedBox(width: WsMetrics.space2),
+              SizedBox(width: 18, child: Center(child: PageIcon(page.icon))),
+              const SizedBox(width: WsMetrics.space2),
+              Expanded(
+                child: Text(
+                  page.title.isEmpty ? untitled : page.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? ws.text : ws.textMuted,
+                    fontSize: WsMetrics.fsSide,
+                    height: WsMetrics.lhSide / WsMetrics.fsSide,
+                  ),
                 ),
               ),
-            ),
-            _AddInside(shown: shown, onAdd: onAddInside),
-            menu,
-          ],
+              _AddInside(shown: shown, onAdd: onAddInside),
+              menu,
+            ],
+          ),
         ),
       ),
     );
@@ -830,6 +860,8 @@ class _SourceRow extends StatelessWidget {
     required this.selected,
     required this.onOpen,
     required this.onToggle,
+    this.drag,
+    this.onDropped,
   });
 
   final String name;
@@ -840,11 +872,13 @@ class _SourceRow extends StatelessWidget {
   final bool selected;
   final VoidCallback onOpen;
   final VoidCallback onToggle;
+  final _SourceDrag? drag;
+  final ValueChanged<_SourceDrag>? onDropped;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return _RowShell(
+    final row = _RowShell(
       selected: selected,
       onOpen: onOpen,
       depth: depth,
@@ -886,6 +920,108 @@ class _SourceRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+    final drag = this.drag;
+    final onDropped = this.onDropped;
+    if (drag == null || onDropped == null) return row;
+    return _DropTarget(
+      inside: false,
+      accepts: (dragged) => dragged.id != drag.id,
+      onDropped: onDropped,
+      child: Draggable<_SourceDrag>(
+        data: drag,
+        feedback: _DragFeedback(name: name),
+        childWhenDragging: Opacity(opacity: 0.4, child: row),
+        child: row,
+      ),
+    );
+  }
+}
+
+class _SourceDrag {
+  const _SourceDrag(this.id, this.name);
+
+  final String id;
+  final String name;
+}
+
+class _DropTarget extends StatelessWidget {
+  const _DropTarget({
+    required this.inside,
+    required this.accepts,
+    required this.onDropped,
+    required this.child,
+  });
+
+  final bool inside;
+  final bool Function(_SourceDrag) accepts;
+  final ValueChanged<_SourceDrag> onDropped;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return DragTarget<_SourceDrag>(
+      onWillAcceptWithDetails: (details) => accepts(details.data),
+      onAcceptWithDetails: (details) => onDropped(details.data),
+      builder: (context, candidates, _) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          child,
+          if (candidates.isNotEmpty && inside)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: ws.accent),
+                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                ),
+              ),
+            ),
+          if (candidates.isNotEmpty && !inside)
+            Positioned(
+              left: WsMetrics.space3,
+              right: WsMetrics.space2,
+              bottom: -1,
+              child: Container(height: 2, color: ws.accent),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DragFeedback extends StatelessWidget {
+  const _DragFeedback({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Material(
+      type: MaterialType.transparency,
+      child: Opacity(
+        opacity: 0.8,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: WsMetrics.space3,
+            vertical: WsMetrics.space1,
+          ),
+          decoration: BoxDecoration(
+            color: ws.accentSubtle,
+            border: Border.all(color: ws.accent),
+            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          ),
+          child: Text(
+            name,
+            style: TextStyle(
+              color: ws.text,
+              fontSize: WsMetrics.fsSide,
+              height: WsMetrics.lhSide / WsMetrics.fsSide,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

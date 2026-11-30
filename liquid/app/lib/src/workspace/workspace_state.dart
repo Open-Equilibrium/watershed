@@ -405,11 +405,13 @@ class WorkspaceState {
     if (path != null) yield* SourcePlatform.watch(path);
   }
 
-  Future<void> addSource(String area) async {
+  Future<void> addSource(String area, {String? parent}) async {
     final path = (await SourcePlatform.pick()).firstOrNull;
     if (path == null) return;
     try {
-      final source = await track(workspace.addSource(area: area, path: path));
+      final source = await track(
+        workspace.addSource(area: area, parent: parent, path: path),
+      );
       if (_disposed) return;
       open.value = OpenPage.source(area, source);
     } on Object catch (error) {
@@ -471,6 +473,20 @@ class WorkspaceState {
       if (open.value?.source == source) open.value = null;
     } on Object catch (error) {
       report('Liquid did not remove this Source: $error');
+    }
+  }
+
+  Future<void> moveSource(
+    String source, {
+    String? parent,
+    String? after,
+  }) async {
+    try {
+      await track(
+        workspace.moveSource(sourceId: source, parent: parent, after: after),
+      );
+    } on Object catch (error) {
+      report('Liquid did not move this Source: $error');
     }
   }
 

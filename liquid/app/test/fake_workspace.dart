@@ -569,6 +569,34 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   @override
+  Future<void> moveSource({
+    required String sourceId,
+    String? parent,
+    String? after,
+  }) async {
+    final area = _areaOfSource(sourceId)!;
+    final listed = [...sourceList[area]!];
+    final moved = listed.firstWhere((known) => known.id == sourceId);
+    listed.remove(moved);
+    final placed = BridgeSource(
+      id: moved.id,
+      parent: parent,
+      name: moved.name,
+      kind: moved.kind,
+    );
+    if (after == null) {
+      listed.add(placed);
+    } else {
+      listed.insert(
+        listed.indexWhere((known) => known.id == after) + 1,
+        placed,
+      );
+    }
+    sourceList[area] = listed;
+    _sourcesChanged(area);
+  }
+
+  @override
   Future<void> locateSource({
     required String sourceId,
     required String path,

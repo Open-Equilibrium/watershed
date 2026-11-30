@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_view.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
@@ -78,6 +79,23 @@ void main() {
     await tester.tap(find.text('Add a Page inside'));
     await tester.pumpAndSettle();
   }
+
+  Future<void> dragRow(WidgetTester tester, Finder from, Finder onto) async {
+    final drag = await tester.startGesture(
+      tester.getCenter(from),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(0, -20));
+    await tester.pump();
+    await drag.moveTo(tester.getCenter(onto));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+  }
+
+  Map<String, String?> parentsOf(String area) => {
+    for (final source in kit.fake.sourceList[area]!) source.name: source.parent,
+  };
 
   Future<void> composeNihon(WidgetTester tester) async {
     await tester.tap(title());
@@ -208,6 +226,58 @@ void main() {
     expect(opacity(), 0);
     await tabTo(tester, add);
     expect(opacity(), 1);
+  });
+
+  testWidgets('a Source dropped on a Page row nests inside it', (tester) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final area = kit.fake.areas.single.id;
+    final trip = kit.fake.pages[area]!.single.id;
+    await kit.fake.addSource(area: area, path: '/Users/benni/bank.csv');
+    await kit.fake.addSource(area: area, path: '/Users/benni/notes.md');
+    await tester.pumpAndSettle();
+
+    await dragRow(tester, inSidebar('notes.md'), inSidebar('Trip'));
+    expect(parentsOf(area), {'bank.csv': null, 'notes.md': trip});
+    expect(inSidebar('notes.md'), findsOneWidget);
+  });
+
+  testWidgets('a Source dropped on another Source row goes after it', (
+    tester,
+  ) async {
+    await show(tester);
+    final area = kit.fake.areas.single.id;
+    await kit.fake.addSource(area: area, path: '/Users/benni/bank.csv');
+    await kit.fake.addSource(area: area, path: '/Users/benni/notes.md');
+    await tester.pumpAndSettle();
+
+    await dragRow(tester, inSidebar('bank.csv'), inSidebar('notes.md'));
+    expect(parentsOf(area), {'bank.csv': null, 'notes.md': null});
+    expect(
+      tester.getCenter(inSidebar('notes.md')).dy,
+      lessThan(tester.getCenter(inSidebar('bank.csv')).dy),
+    );
+  });
+
+  testWidgets('Add a Source inside… under a Page row adds the file as its '
+      'child and shows it', (tester) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final area = kit.fake.areas.single.id;
+    final trip = kit.fake.pages[area]!.single.id;
+    SourcePlatform.pick = ({bool multiple = false}) async => [
+      '/Users/benni/receipt.md',
+    ];
+    await tester.tapAt(
+      tester.getCenter(inSidebar('Trip')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add a Source inside…'));
+    await tester.pumpAndSettle();
+
+    expect(parentsOf(area), {'receipt.md': trip});
+    expect(inSidebar('receipt.md'), findsOneWidget);
   });
 
   testWidgets('a Page and the agent session take turns', (tester) async {
