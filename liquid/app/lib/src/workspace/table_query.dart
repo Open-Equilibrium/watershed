@@ -14,7 +14,6 @@ import 'table_cells.dart';
 
 const _menuWidth = 280.0;
 const _menuHeight = 360.0;
-const _itemHeight = 30.0;
 
 class QueryAnchor extends StatefulWidget {
   const QueryAnchor({super.key, required this.anchor, required this.menu});
@@ -41,42 +40,6 @@ class _QueryAnchorState extends State<QueryAnchor> {
     menu: (_) => widget.menu(_close),
     child: widget.anchor(() => setState(_menu.toggle), _menu.isShowing),
   );
-}
-
-class QueryButton extends StatelessWidget {
-  const QueryButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.on,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Tooltip(
-      message: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: on ? ws.hover : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          ),
-          child: Icon(icon, size: 14, color: on ? ws.text : ws.textMuted),
-        ),
-      ),
-    );
-  }
 }
 
 class QueryChip extends StatelessWidget {
@@ -241,84 +204,6 @@ class _PanelState extends State<_Panel> {
   }
 }
 
-class _Item extends StatefulWidget {
-  const _Item({
-    this.icon,
-    this.label,
-    this.leading,
-    this.checked = false,
-    this.muted = false,
-    required this.onTap,
-  });
-
-  final IconData? icon;
-  final String? label;
-  final Widget? leading;
-  final bool checked;
-  final bool muted;
-  final VoidCallback onTap;
-
-  @override
-  State<_Item> createState() => _ItemState();
-}
-
-class _ItemState extends State<_Item> {
-  var _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final color = widget.muted ? ws.textMuted : null;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          height: _itemHeight,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-          decoration: BoxDecoration(
-            color: _hovered ? ws.hover : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          ),
-          child: Row(
-            children: [
-              if (widget.icon case final icon?) ...[
-                Icon(icon, size: 14, color: color ?? ws.textFaint),
-                const SizedBox(width: 10),
-              ],
-              ?widget.leading,
-              if (widget.label case final label?)
-                Expanded(
-                  child: Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: color),
-                  ),
-                )
-              else
-                const Spacer(),
-              if (widget.checked)
-                Icon(LucideIcons.check, size: 14, color: ws.accent),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-Widget _list(int count, IndexedWidgetBuilder item) => Flexible(
-  child: ListView.builder(
-    shrinkWrap: true,
-    padding: EdgeInsets.zero,
-    itemCount: count,
-    itemExtent: _itemHeight,
-    itemBuilder: item,
-  ),
-);
-
 typedef Choice = ({
   IconData icon,
   String label,
@@ -343,54 +228,30 @@ class ChoiceMenu extends StatelessWidget {
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    Widget faint(String text) => Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WsMetrics.space3,
-        vertical: WsMetrics.space1,
-      ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-      ),
-    );
-    final divider = Divider(height: 9, thickness: 1, color: ws.border);
-    return _Panel(
-      onEscape: onClose,
-      child: Flexible(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ?switch (title) {
-                final title? => faint(title),
-                null => null,
-              },
-              for (final (index, section) in sections.indexed) ...[
-                if (section.label case final label?)
-                  faint(label)
-                else if (index > 0)
-                  divider,
-                for (final choice in section.choices)
-                  _Item(
-                    icon: choice.icon,
-                    label: choice.label,
-                    checked: choice.checked,
-                    onTap: () {
-                      onClose();
-                      choice.onTap();
-                    },
-                  ),
-              ],
-              if (hint case final hint?) ...[divider, faint(hint)],
-            ],
+  Widget build(BuildContext context) => Menu(
+    key: const Key('table query menu'),
+    width: _menuWidth,
+    entries: [
+      if (title case final title?) MenuHeading(title),
+      for (final (index, section) in sections.indexed) ...[
+        if (section.label case final label?)
+          MenuHeading(label)
+        else if (index > 0)
+          const MenuDivider(),
+        for (final choice in section.choices)
+          MenuRow(
+            icon: choice.icon,
+            label: choice.label,
+            checked: choice.checked,
+            onTap: () {
+              onClose();
+              choice.onTap();
+            },
           ),
-        ),
-      ),
-    );
-  }
+      ],
+      if (hint case final hint?) ...[const MenuDivider(), MenuHeading(hint)],
+    ],
+  );
 }
 
 class SortMenu extends StatelessWidget {
@@ -409,7 +270,6 @@ class SortMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final sortable = [
       for (final field in fields)
         if (field.kind != BridgeFieldKind.file &&
@@ -418,55 +278,46 @@ class SortMenu extends StatelessWidget {
           field,
     ];
     final sort = this.sort;
-    return _Panel(
-      onEscape: onClose,
-      child: Flexible(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _list(sortable.length, (context, index) {
-              final field = sortable[index];
-              return _Item(
-                icon: fieldKindIcon(field.kind),
-                label: field.name,
-                checked: field.id == sort?.field,
-                onTap: () => onSet(
-                  BridgeSort(
-                    field: field.id,
-                    descending: sort?.descending ?? false,
-                  ),
-                ),
-              );
-            }),
-            if (sort != null) ...[
-              Divider(height: 9, thickness: 1, color: ws.border),
-              for (final (descending, icon, label) in const [
-                (false, LucideIcons.arrowUp, 'Ascending'),
-                (true, LucideIcons.arrowDown, 'Descending'),
-              ])
-                _Item(
-                  icon: icon,
-                  label: label,
-                  checked: sort.descending == descending,
-                  onTap: () => onSet(
-                    BridgeSort(field: sort.field, descending: descending),
-                  ),
-                ),
-              Divider(height: 9, thickness: 1, color: ws.border),
-              _Item(
-                icon: LucideIcons.trash,
-                label: 'Delete the sort',
-                muted: true,
-                onTap: () {
-                  onSet(null);
-                  onClose();
-                },
+    return Menu(
+      key: const Key('table query menu'),
+      width: _menuWidth,
+      entries: [
+        for (final field in sortable)
+          MenuRow(
+            icon: fieldKindIcon(field.kind),
+            label: field.name,
+            checked: field.id == sort?.field,
+            onTap: () => onSet(
+              BridgeSort(
+                field: field.id,
+                descending: sort?.descending ?? false,
               ),
-            ],
-          ],
-        ),
-      ),
+            ),
+          ),
+        if (sort != null) ...[
+          const MenuDivider(),
+          for (final (descending, icon, label) in const [
+            (false, LucideIcons.arrowUp, 'Ascending'),
+            (true, LucideIcons.arrowDown, 'Descending'),
+          ])
+            MenuRow(
+              icon: icon,
+              label: label,
+              checked: sort.descending == descending,
+              onTap: () =>
+                  onSet(BridgeSort(field: sort.field, descending: descending)),
+            ),
+          const MenuDivider(),
+          MenuRow(
+            icon: LucideIcons.trash,
+            label: 'Delete the sort',
+            onTap: () {
+              onSet(null);
+              onClose();
+            },
+          ),
+        ],
+      ],
     );
   }
 }
@@ -779,15 +630,14 @@ class _FilterMenuState extends State<FilterMenu> {
     }
 
     if (_field.kind == BridgeFieldKind.checkbox) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      return Menu(
+        framed: false,
+        entries: [
           for (final (checked, label) in const [
             (true, 'Ticked'),
             (false, 'Not ticked'),
           ])
-            _Item(
+            MenuRow(
               label: label,
               checked: _value?.checked == checked && _value != null,
               onTap: () =>
@@ -796,20 +646,24 @@ class _FilterMenuState extends State<FilterMenu> {
         ],
       );
     }
-    final options = _field.options;
-    return _list(options.length, (context, index) {
-      final option = options[index];
-      return _Item(
-        leading: OptionTag(option),
-        checked: _value?.text == option.id,
-        onTap: () => choose(_cell(BridgeCellKind.select, text: option.id)),
-      );
-    });
+    return Flexible(
+      child: Menu(
+        framed: false,
+        entries: [
+          for (final option in _field.options)
+            MenuRow.custom(
+              child: OptionTag(option),
+              checked: _value?.text == option.id,
+              onTap: () =>
+                  choose(_cell(BridgeCellKind.select, text: option.id)),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     if (_replaced) {
       _replaced = false;
       _typed = adoptController(_typed);
@@ -849,52 +703,66 @@ class _FilterMenuState extends State<FilterMenu> {
               ),
             ),
             switch (_choosing) {
-              _Choosing.field => _list(widget.fields.length, (context, index) {
-                final field = widget.fields[index];
-                return _Item(
-                  icon: fieldKindIcon(field.kind),
-                  label: field.name,
-                  checked: field.id == _field.id,
-                  onTap: () {
-                    setState(() {
-                      if (field.id != _field.id) _pick(field);
-                      _choosing = _Choosing.value;
-                    });
-                    _focusValue();
-                    _commit();
-                  },
-                );
-              }),
-              _Choosing.match => _list(matches.length, (context, index) {
-                final match = matches[index];
-                return _Item(
-                  label: _matchLabel(match),
-                  checked: match == _match,
-                  onTap: () {
-                    setState(() {
-                      _match = match;
-                      _choosing = _Choosing.value;
-                    });
-                    _focusValue();
-                    _commit();
-                  },
-                );
-              }),
+              _Choosing.field => Flexible(
+                child: Menu(
+                  framed: false,
+                  entries: [
+                    for (final field in widget.fields)
+                      MenuRow(
+                        icon: fieldKindIcon(field.kind),
+                        label: field.name,
+                        checked: field.id == _field.id,
+                        onTap: () {
+                          setState(() {
+                            if (field.id != _field.id) _pick(field);
+                            _choosing = _Choosing.value;
+                          });
+                          _focusValue();
+                          _commit();
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              _Choosing.match => Flexible(
+                child: Menu(
+                  framed: false,
+                  entries: [
+                    for (final match in matches)
+                      MenuRow(
+                        label: _matchLabel(match),
+                        checked: match == _match,
+                        onTap: () {
+                          setState(() {
+                            _match = match;
+                            _choosing = _Choosing.value;
+                          });
+                          _focusValue();
+                          _commit();
+                        },
+                      ),
+                  ],
+                ),
+              ),
               _Choosing.value => _values(),
             },
-            if (widget.filter != null) ...[
-              Divider(height: 9, thickness: 1, color: ws.border),
-              _Item(
-                icon: LucideIcons.trash,
-                label: 'Delete the filter',
-                muted: true,
-                onTap: () {
-                  _dropTyped = true;
-                  widget.onSet(null);
-                  widget.onClose();
-                },
+            if (widget.filter != null)
+              Menu(
+                framed: false,
+                keys: false,
+                entries: [
+                  const MenuDivider(),
+                  MenuRow(
+                    icon: LucideIcons.trash,
+                    label: 'Delete the filter',
+                    onTap: () {
+                      _dropTyped = true;
+                      widget.onSet(null);
+                      widget.onClose();
+                    },
+                  ),
+                ],
               ),
-            ],
           ],
         ),
       ),

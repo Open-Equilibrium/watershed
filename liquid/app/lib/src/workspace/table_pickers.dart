@@ -172,14 +172,6 @@ class _ChooseTableState extends State<_ChooseTable> {
                     ),
                   ),
                 ),
-                Divider(height: WsMetrics.space3, color: ws.border),
-                Text(
-                  '↑↓ · ⏎ · esc',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textFaint,
-                  ),
-                ),
               ],
             ),
           ),
@@ -211,32 +203,27 @@ class _TableRow extends StatelessWidget {
         label: label,
         button: true,
         selected: chosen,
-        child: Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-          child: Row(
-            children: [
-              table == null
-                  ? Icon(LucideIcons.plus, size: 14, color: ws.textFaint)
-                  : PageIcon(
-                      table.icon,
-                      fallback: LucideIcons.table,
-                      size: 14,
-                      color: ws.textFaint,
-                    ),
-              const SizedBox(width: WsMetrics.space3),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                ),
+        child: Row(
+          children: [
+            table == null
+                ? Icon(LucideIcons.plus, size: 14, color: ws.textFaint)
+                : PageIcon(
+                    table.icon,
+                    fallback: LucideIcons.table,
+                    size: 14,
+                    color: ws.textFaint,
+                  ),
+            const SizedBox(width: WsMetrics.space3),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
               ),
-              if (current)
-                Icon(LucideIcons.check, size: 14, color: ws.textMuted),
-            ],
-          ),
+            ),
+            if (current) Icon(LucideIcons.check, size: 14, color: ws.textMuted),
+          ],
         ),
       ),
     );
@@ -267,8 +254,7 @@ class ChoiceList extends StatefulWidget {
 }
 
 class _ChoiceListState extends State<ChoiceList> {
-  final _focus = FocusNode(debugLabel: 'Choices');
-  final _rows = <GlobalKey>[];
+  late final _focus = FocusNode(debugLabel: 'Choices', onKeyEvent: _key);
   var _chosen = 0;
 
   @override
@@ -294,10 +280,6 @@ class _ChoiceListState extends State<ChoiceList> {
   void _move(int by) {
     if (widget.count == 0) return;
     setState(() => _chosen = (_chosen + by) % widget.count);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final row = _rows[_chosen].currentContext;
-      if (mounted && row != null) unawaited(Scrollable.ensureVisible(row));
-    });
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
@@ -319,50 +301,37 @@ class _ChoiceListState extends State<ChoiceList> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
-    while (_rows.length < widget.count) {
-      _rows.add(GlobalKey());
+    final entries = <MenuEntry>[];
+    final entryOf = <int, int>{};
+    for (var index = 0; index < widget.count; index++) {
+      if (widget.headings[index] case final heading?) {
+        entries.add(MenuHeading(heading));
+      }
+      entryOf[index] = entries.length;
+      entries.add(
+        MenuRow.custom(
+          child: widget.itemBuilder(context, index, index == _chosen),
+          onTap: () => widget.onChoose(index),
+        ),
+      );
     }
+    final rowAt = {
+      for (final MapEntry(:key, :value) in entryOf.entries) value: key,
+    };
     return Focus(
       focusNode: _focus,
-      onKeyEvent: _key,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?widget.header,
-          for (var index = 0; index < widget.count; index++) ...[
-            if (widget.headings[index] case final heading?)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  WsMetrics.space2,
-                  WsMetrics.space2,
-                  WsMetrics.space2,
-                  WsMetrics.space1,
-                ),
-                child: Text(
-                  heading,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textFaint,
-                  ),
-                ),
-              ),
-            MouseRegion(
-              key: _rows[index],
-              onEnter: (_) => setState(() => _chosen = index),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => widget.onChoose(index),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: index == _chosen ? ws.hover : null,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                  ),
-                  child: widget.itemBuilder(context, index, index == _chosen),
-                ),
-              ),
-            ),
-          ],
+          Menu(
+            framed: false,
+            highlight: entryOf[_chosen] ?? 0,
+            onHighlight: (entry) {
+              if (rowAt[entry] case final row?) setState(() => _chosen = row);
+            },
+            entries: entries,
+          ),
         ],
       ),
     );
@@ -403,12 +372,6 @@ class _AddView extends StatelessWidget {
           onChoose: (index) => Navigator.of(context)
               .pop(index == 0 ? [tabOfLayout(layout)] : views[index - 1].tabs),
           itemBuilder: (context, index, chosen) => Container(
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-            decoration: BoxDecoration(
-              color: chosen ? ws.hover : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            ),
             child: index == 0
                 ? text('Start with one ${layoutName(layout)} tab')
                 : Row(

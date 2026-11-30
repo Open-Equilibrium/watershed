@@ -42,13 +42,12 @@ class SelectPicker extends StatefulWidget {
 
   static const _filterHeight = 34.0;
   static const _labelHeight = 22.0;
-  static const _itemHeight = 30.0;
 
   static double heightFor(int options) =>
       _filterHeight +
       2 * WsMetrics.space2 +
       _labelHeight +
-      options * _itemHeight;
+      options * WsMetrics.rowMenu;
 
   @override
   State<SelectPicker> createState() => _SelectPickerState();
@@ -57,7 +56,6 @@ class SelectPicker extends StatefulWidget {
 class _SelectPickerState extends State<SelectPicker> {
   TextEditingController get _text => widget.text;
   late final _focus = FocusNode(debugLabel: 'Select picker', onKeyEvent: _key);
-  final _list = ScrollController();
   var _chosen = 0;
 
   @override
@@ -72,25 +70,13 @@ class _SelectPickerState extends State<SelectPicker> {
 
   void _filtered() => _choose(0);
 
-  void _choose(int index) {
-    setState(() => _chosen = index);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_list.hasClients) return;
-      final position = _list.position;
-      final top = _chosen * SelectPicker._itemHeight;
-      final bottom =
-          top + SelectPicker._itemHeight - position.viewportDimension;
-      if (top < position.pixels) position.jumpTo(top);
-      if (bottom > position.pixels) position.jumpTo(bottom);
-    });
-  }
+  void _choose(int index) => setState(() => _chosen = index);
 
   @override
   void dispose() {
     _text.removeListener(_filtered);
     widget.onKeys?.call(null);
     _focus.dispose();
-    _list.dispose();
     super.dispose();
   }
 
@@ -140,113 +126,68 @@ class _SelectPickerState extends State<SelectPicker> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final options = _options;
-    Widget item(int index, Widget child) => MouseRegion(
-      onEnter: (_) => setState(() => _chosen = index),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _take(index),
-        child: Container(
-          height: SelectPicker._itemHeight,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-          alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: index == _chosen ? ws.hover : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          ),
-          child: child,
-        ),
-      ),
-    );
     return FloatingPanel(
       key: const Key('select picker'),
       width: 240,
       clipBehavior: Clip.antiAlias,
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              height: SelectPicker._filterHeight,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: ws.subtle,
-                border: Border(bottom: BorderSide(color: ws.border)),
-              ),
-              child: TextField(
-                controller: _text,
-                focusNode: _focus,
-                selectAllOnFocus: false,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                decoration: const InputDecoration.collapsed(hintText: null),
-              ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: SelectPicker._filterHeight,
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: ws.subtle,
+              border: Border(bottom: BorderSide(color: ws.border)),
             ),
-            Flexible(
-              child: Padding(
-                padding: const EdgeInsets.all(WsMetrics.space2),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      height: SelectPicker._labelHeight,
-                      padding: const EdgeInsets.fromLTRB(
-                        WsMetrics.space3,
-                        WsMetrics.space1,
-                        WsMetrics.space3,
-                        2,
-                      ),
+            child: TextField(
+              controller: _text,
+              focusNode: _focus,
+              selectAllOnFocus: false,
+              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              decoration: const InputDecoration.collapsed(hintText: null),
+            ),
+          ),
+          Flexible(
+            child: Menu(
+              framed: false,
+              highlight: _chosen + 1,
+              onHighlight: (entry) => _choose(entry - 1),
+              entries: [
+                const MenuHeading('Choose an option or create one'),
+                for (final (index, option) in options.indexed)
+                  MenuRow.custom(
+                    child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Choose an option or create one',
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          color: ws.textFaint,
+                      child: OptionTag(option),
+                    ),
+                    onTap: () => _take(index),
+                  ),
+                if (_creates)
+                  MenuRow.custom(
+                    child: Row(
+                      spacing: WsMetrics.space2,
+                      children: [
+                        const Text('Create'),
+                        Flexible(
+                          child: OptionTag(
+                            BridgeOption(
+                              id: '',
+                              name: _typed,
+                              color: nextColor(widget.field),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                    Flexible(
-                      child: ListView.builder(
-                        controller: _list,
-                        shrinkWrap: true,
-                        itemExtent: SelectPicker._itemHeight,
-                        itemCount: _count,
-                        itemBuilder: (context, index) => index < options.length
-                            ? item(
-                                index,
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: OptionTag(options[index]),
-                                ),
-                              )
-                            : item(
-                                index,
-                                Row(
-                                  children: [
-                                    const Text('Create'),
-                                    const SizedBox(width: WsMetrics.space2),
-                                    Flexible(
-                                      child: OptionTag(
-                                        BridgeOption(
-                                          id: '',
-                                          name: _typed,
-                                          color: nextColor(widget.field),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                    onTap: () => _take(options.length),
+                  ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

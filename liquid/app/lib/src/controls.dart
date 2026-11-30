@@ -566,7 +566,7 @@ sealed class MenuEntry {
 final class MenuRow extends MenuEntry {
   const MenuRow({
     this.key,
-    required this.label,
+    required String this.label,
     this.onTap,
     this.icon,
     this.leading,
@@ -574,10 +574,23 @@ final class MenuRow extends MenuEntry {
     this.trailing,
     this.checked = false,
     this.danger = false,
-  });
+  }) : child = null;
+
+  const MenuRow.custom({
+    this.key,
+    required Widget this.child,
+    this.onTap,
+    this.leading,
+    this.trailing,
+    this.checked = false,
+  }) : label = null,
+       icon = null,
+       detail = null,
+       danger = false;
 
   final Key? key;
-  final String label;
+  final String? label;
+  final Widget? child;
   final VoidCallback? onTap;
   final IconData? icon;
   final Widget? leading;
@@ -609,6 +622,7 @@ class Menu extends StatefulWidget {
     required this.entries,
     this.width,
     this.framed = true,
+    this.keys,
     this.highlight,
     this.onHighlight,
   });
@@ -632,6 +646,7 @@ class Menu extends StatefulWidget {
   final List<MenuEntry> entries;
   final double? width;
   final bool framed;
+  final bool? keys;
 
   final int? highlight;
   final ValueChanged<int>? onHighlight;
@@ -646,12 +661,13 @@ class _MenuState extends State<Menu> {
   int? _highlight;
 
   bool get _owned => widget.highlight == null;
+  bool get _keyed => widget.keys ?? _owned;
   int? get _at => widget.highlight ?? _highlight;
 
   @override
   void initState() {
     super.initState();
-    if (_owned) {
+    if (_keyed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
       });
@@ -714,7 +730,7 @@ class _MenuState extends State<Menu> {
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (!_owned || event is KeyUpEvent) return KeyEventResult.ignored;
+    if (!_keyed || event is KeyUpEvent) return KeyEventResult.ignored;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
         _move(_step(1));
@@ -768,34 +784,36 @@ class _MenuState extends State<Menu> {
                     color: tint ?? ws.textMuted,
                   ),
                 Expanded(
-                  child: Row(
-                    spacing: WsMetrics.space2,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          row.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsUi,
-                            color: tint ?? ws.text,
-                          ),
-                        ),
-                      ),
-                      if (row.detail case final detail?)
-                        Flexible(
-                          child: Text(
-                            detail,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsSmall,
-                              color: ws.textFaint,
+                  child:
+                      row.child ??
+                      Row(
+                        spacing: WsMetrics.space2,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              row.label!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: WsMetrics.fsUi,
+                                color: tint ?? ws.text,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                          if (row.detail case final detail?)
+                            Flexible(
+                              child: Text(
+                                detail,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: WsMetrics.fsSmall,
+                                  color: ws.textFaint,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                 ),
                 ?row.trailing,
                 if (row.checked)
@@ -817,42 +835,47 @@ class _MenuState extends State<Menu> {
     final ws = context.ws;
     final list = Padding(
       padding: const EdgeInsets.all(WsMetrics.space1),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, entry) in widget.entries.indexed)
-              KeyedSubtree(
-                key: _rows.putIfAbsent(index, GlobalKey.new),
-                child: switch (entry) {
-                  MenuRow() => _row(context, index, entry),
-                  MenuHeading(:final text) => Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      WsMetrics.space3,
-                      WsMetrics.space2,
-                      WsMetrics.space3,
-                      WsMetrics.space1,
-                    ),
-                    child: Text(
-                      text,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final column = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, entry) in widget.entries.indexed)
+                KeyedSubtree(
+                  key: _rows.putIfAbsent(index, GlobalKey.new),
+                  child: switch (entry) {
+                    MenuRow() => _row(context, index, entry),
+                    MenuHeading(:final text) => Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        WsMetrics.space3,
+                        WsMetrics.space2,
+                        WsMetrics.space3,
+                        WsMetrics.space1,
+                      ),
+                      child: Text(
+                        text,
+                        style: TextStyle(
+                          fontSize: WsMetrics.fsSmall,
+                          color: ws.textFaint,
+                        ),
                       ),
                     ),
-                  ),
-                  MenuWidget(:final child) => child,
-                  MenuDivider() => Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: WsMetrics.space1,
+                    MenuWidget(:final child) => child,
+                    MenuDivider() => Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: WsMetrics.space1,
+                      ),
+                      child: Divider(height: 1, thickness: 1, color: ws.border),
                     ),
-                    child: Divider(height: 1, thickness: 1, color: ws.border),
-                  ),
-                },
-              ),
-          ],
-        ),
+                  },
+                ),
+            ],
+          );
+          return constraints.hasBoundedHeight
+              ? SingleChildScrollView(child: column)
+              : column;
+        },
       ),
     );
     return Focus(

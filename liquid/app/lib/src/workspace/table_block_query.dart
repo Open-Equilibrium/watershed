@@ -201,12 +201,11 @@ extension _TableBlockQuery on _TableBlockState {
             else if (_searching)
               SizedBox(width: 200, child: _searchField(boxed: true))
             else
-              QueryButton(
+              LiquidIconButton(
                 key: const Key('table search'),
                 icon: LucideIcons.search,
-                label: 'Search',
-                on: false,
-                onTap: () {
+                tooltip: 'Search',
+                onPressed: () {
                   _update(() => _searching = true);
                   _searchFocus.requestFocus();
                 },

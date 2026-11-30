@@ -105,7 +105,6 @@ class WorkspaceSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return ListenableBuilder(
       listenable: Listenable.merge([state?.named, workspaces]),
       builder: (context, _) {
@@ -178,20 +177,14 @@ class WorkspaceSwitcher extends StatelessWidget {
                   if (hidden.isNotEmpty)
                     _More(hidden: hidden, workspaces: workspaces!)
                   else if (workspaces != null)
-                    Tooltip(
-                      message: 'New Workspace',
-                      child: InkWell(
-                        key: const Key('new workspace'),
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                        onTap: () => unawaited(workspaces.create()),
-                        child: SizedBox(
-                          width: _cell,
-                          height: 28,
-                          child: Icon(
-                            LucideIcons.plus,
-                            size: 14,
-                            color: ws.textMuted,
-                          ),
+                    SizedBox(
+                      width: _cell,
+                      child: Center(
+                        child: LiquidIconButton(
+                          key: const Key('new workspace'),
+                          icon: LucideIcons.plus,
+                          tooltip: 'New Workspace',
+                          onPressed: () => unawaited(workspaces.create()),
                         ),
                       ),
                     ),
@@ -314,7 +307,10 @@ class _CurrentState extends State<_Current> {
               decoration: BoxDecoration(
                 color: ws.canvas,
                 borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                border: Border.all(color: ws.accent, width: 1.5),
+                border: Border.all(
+                  color: ws.focus,
+                  width: WsMetrics.focusWidth,
+                ),
               ),
               child: TextField(
                 key: const Key('workspace name'),
@@ -347,7 +343,7 @@ class _CurrentState extends State<_Current> {
                     child: Container(
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: icon == named.icon ? ws.hover : null,
+                        color: icon == named.icon ? ws.selected : null,
                         borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
                       ),
                       child: Text(
@@ -449,65 +445,36 @@ class _MoreState extends State<_More> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Widget item(Widget leading, String label, VoidCallback onTap, Key key) =>
-        InkWell(
-          key: key,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          onTap: () {
-            _close();
-            onTap();
-          },
-          child: Container(
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-            child: Row(
-              spacing: WsMetrics.space3,
-              children: [
-                leading,
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                  ),
-                ),
-              ],
-            ),
+    void run(VoidCallback action) {
+      _close();
+      action();
+    }
+
+    final entries = <MenuEntry>[
+      for (final (index, entry) in widget.hidden)
+        MenuRow(
+          key: Key('workspace $index'),
+          leading: WorkspaceIcon(
+            dir: entry.dir,
+            name: entry.name,
+            icon: entry.icon,
           ),
-        );
+          label: _shown(entry.name),
+          onTap: () => run(() => unawaited(widget.workspaces.switchTo(index))),
+        ),
+      MenuRow(
+        key: const Key('new workspace'),
+        icon: LucideIcons.plus,
+        label: 'New Workspace',
+        onTap: () => run(() => unawaited(widget.workspaces.create())),
+      ),
+    ];
     return AnchoredMenu(
       controller: _menu,
       end: true,
-      height: 32.0 * (widget.hidden.length + 1) + 8,
+      height: Menu.heightOf(entries),
       onTapOutside: (_) => _close(),
-      menu: (_) => FloatingPanel(
-        width: 200,
-        padding: const EdgeInsets.all(WsMetrics.space1),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, entry) in widget.hidden)
-              item(
-                WorkspaceIcon(
-                  dir: entry.dir,
-                  name: entry.name,
-                  icon: entry.icon,
-                ),
-                _shown(entry.name),
-                () => unawaited(widget.workspaces.switchTo(index)),
-                Key('workspace $index'),
-              ),
-            item(
-              Icon(LucideIcons.plus, size: 14, color: ws.textMuted),
-              'New Workspace',
-              () => unawaited(widget.workspaces.create()),
-              const Key('new workspace'),
-            ),
-          ],
-        ),
-      ),
+      menu: (_) => Menu(width: 200, entries: entries),
       child: InkWell(
         key: const Key('more workspaces'),
         borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
