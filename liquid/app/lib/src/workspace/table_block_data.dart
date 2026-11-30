@@ -1,29 +1,18 @@
 part of 'table_block.dart';
 
 extension _TableBlockData on _TableBlockState {
-  Future<void> _readTotals(BridgeFilter? filter, String? search) async {
-    final totals = _tab.totals;
-    final answer = totals.isEmpty
-        ? null
-        : await _state.read(
-            query(
-              BridgeQueryKind.rows,
-              block: _block,
-              limit: 0,
-              filter: filter,
-              search: search,
-              totals: totals,
-            ),
-          );
-    _totals = {
-      for (final total in answer?.totals ?? const []) total.field: total,
-    };
-  }
+  RowsSetup get _rowsSetup => (
+    tab: _tab,
+    sort: widget.fullPage ? _pageSort : _tab.sort,
+    filter: widget.fullPage ? null : _tab.filter,
+    search: _search.isEmpty ? null : _search,
+    grouped: _grouping,
+  );
 
   Future<void> _totalsChanged() async {
-    final filter = widget.fullPage ? null : _tab.filter;
+    final setup = _rowsSetup;
     try {
-      await _readTotals(filter, _search.isEmpty ? null : _search);
+      await _rows.readTotals(setup.filter, setup.search);
     } on Object catch (error) {
       _report(error);
     }
@@ -37,59 +26,8 @@ extension _TableBlockData on _TableBlockState {
     _ => null,
   };
 
-  Future<(int, void, List<BridgeRow>)> _groupedRows(
-    BridgeField grouped,
-    int start,
-    int limit,
-    BridgeSort? sort,
-    BridgeFilter? filter,
-    String? search,
-  ) async {
-    var lines = _lines;
-    if (start == 0 || lines == null) {
-      final groups = (await _state.read(
-        query(
-          BridgeQueryKind.groups,
-          block: _block,
-          limit: 0,
-          field: grouped.id,
-          filter: filter,
-          search: search,
-        ),
-      )).groups;
-      final tab = _tab;
-      await _readTotals(filter, search);
-      lines = _lines = GroupLines(groups, (value) => folds(tab, value));
-      _allRows = filter == null && search == null
-          ? lines.total
-          : (await _state.read(
-              query(BridgeQueryKind.rows, block: _block, limit: 0),
-            )).count;
-    }
-    final rows = <BridgeRow>[];
-    final follows = <BridgeResource>[];
-    for (final part in lines.within(start, limit)) {
-      final answer = await _state.read(
-        query(
-          BridgeQueryKind.rows,
-          block: _block,
-          start: part.start,
-          limit: part.count,
-          sort: sort,
-          filter: filter,
-          within: groupFilter(grouped, part.group.value),
-          search: search,
-        ),
-      );
-      rows.addAll(answer.rows);
-      follows.addAll(answer.follows);
-    }
-    if (start == 0) _sourcesFollowed.sync(follows);
-    return (lines.rowCount, null, rows);
-  }
-
   String _rowCount(NumberFormat format, int count, BridgeFilter? filter) {
-    final all = _allRows ?? count;
+    final all = _rows.allRows ?? count;
     return filter == null && _search.isEmpty
         ? '${format.format(count)} ${count == 1 ? 'row' : 'rows'}'
         : '${format.format(count)} of ${format.format(all)} '

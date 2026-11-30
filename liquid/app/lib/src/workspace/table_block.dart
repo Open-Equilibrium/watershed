@@ -32,6 +32,7 @@ import 'table_query.dart';
 import 'table_groups.dart';
 import 'table_pickers.dart';
 import 'table_selection.dart';
+import 'table_rows.dart';
 import 'table_tabs.dart';
 import 'roles.dart' show ProtectedMark;
 import 'table_view_parts.dart';
@@ -39,7 +40,6 @@ import 'total_menu.dart';
 import 'follow.dart';
 import 'page_views.dart';
 import 'paste.dart';
-import 'windowed_list.dart';
 import 'workspace_state.dart';
 
 part 'table_block_data.dart';
@@ -77,49 +77,11 @@ class TableBlock extends StatefulWidget {
 
 class _TableBlockState extends State<TableBlock> implements CellDrop {
   BridgeDatabase? _database;
-  late final _rows = WindowedList<BridgeRow, void>(
-    (start, limit) async {
-      final sort = widget.fullPage ? _pageSort : _tab.sort;
-      final filter = widget.fullPage ? null : _tab.filter;
-      final search = _search.isEmpty ? null : _search;
-      final grouped = _grouping;
-      if (grouped == null) {
-        _lines = null;
-      } else {
-        return _groupedRows(grouped, start, limit, sort, filter, search);
-      }
-      final answer = await _state.read(
-        query(
-          BridgeQueryKind.rows,
-          block: _block,
-          start: start,
-          limit: limit,
-          sort: sort,
-          filter: filter,
-          search: search,
-        ),
-      );
-      if (start == 0) {
-        _sourcesFollowed.sync(answer.follows);
-        await _readTotals(filter, search);
-        _allRows = filter == null && search == null
-            ? answer.count
-            : (await _state.read(
-                query(BridgeQueryKind.rows, block: _block, limit: 0),
-              )).count;
-      }
-      return (answer.count, null, answer.rows);
-    },
-    _report,
-    kept: 5,
-  );
-  GroupLines? _lines;
-
-  Map<String, BridgeComputed> _totals = const {};
-  late final FollowedSources _sourcesFollowed = FollowedSources(
-    _state.workspace,
-    changed: () => unawaited(_rows.reread()),
-    failed: _report,
+  late final _rows = TableRows(
+    state: _state,
+    block: _block,
+    setup: () => _rowsSetup,
+    report: _report,
   );
   final _totalMenus = <String, OverlayPortalController>{};
   var _footerHovered = false;
@@ -130,8 +92,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
 
   final _sideways = ScrollController();
   final _down = ScrollController();
-
-  int? _allRows;
 
   final _panel = OverlayPortalController();
   final _plus = LayerLink();
@@ -327,7 +287,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
 
   @override
   void dispose() {
-    _sourcesFollowed.dispose();
     if (widget.views.cellDrops[widget.view.id] == this) {
       widget.views.cellDrops.remove(widget.view.id);
       widget.views.blockRows.remove(widget.view.id);
@@ -405,7 +364,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
         field: field,
       ),
     ),
-    confirm: (field) => confirmDeleteField(context, field, _allRows),
+    confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
   )..addListener(_menusChanged);
 
   @override
@@ -420,7 +379,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     final days = intlLocale(locale, DateFormat.localeExists);
     _cells.days = days;
     final count = _rows.count ?? 0;
-    final lineCount = _lines?.lineCount ?? count;
+    final lineCount = _rows.lines?.lineCount ?? count;
     final sort = _liveSort;
     final filter = _liveFilter;
     if (_toLastRow || _toLastField) {
@@ -543,7 +502,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                                   footer: count > 0 || filter != null,
                                   counted: _rowCount(
                                     numberFormat,
-                                    _lines?.total ?? count,
+                                    _rows.lines?.total ?? count,
                                     filter,
                                   ),
                                 ),
@@ -562,7 +521,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                                 child: Text(
                                   _rowCount(
                                     numberFormat,
-                                    _lines?.total ?? count,
+                                    _rows.lines?.total ?? count,
                                     filter,
                                   ),
                                   style: TextStyle(

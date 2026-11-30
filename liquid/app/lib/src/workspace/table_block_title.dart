@@ -45,7 +45,7 @@ extension _TableBlockTitle on _TableBlockState {
       context: context,
       builder: (_) => LastViewDialog(
         name: _database?.name ?? '',
-        rows: _allRows ?? _rows.count ?? 0,
+        rows: _rows.allRows ?? _rows.count ?? 0,
       ),
     );
     if (!mounted || chosen == null) return;

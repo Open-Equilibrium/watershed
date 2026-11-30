@@ -267,8 +267,8 @@ class _AgentShellState extends State<AgentShell> {
     state.mention.value = null;
   }
 
-  void _hideWhitespace() =>
-      widget.state?.hideWhitespace.value = _diffSettings.value.hideWhitespace;
+  void _hideWhitespace() => widget.state?.diff.hideWhitespace.value =
+      _diffSettings.value.hideWhitespace;
 
   @override
   void dispose() {

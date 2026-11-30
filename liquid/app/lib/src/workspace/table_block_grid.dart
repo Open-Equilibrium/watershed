@@ -90,7 +90,7 @@ extension _TableBlockGrid on _TableBlockState {
     final set = _tab.totals
         .where((total) => total.field == field.id)
         .firstOrNull;
-    final value = _totals[field.id];
+    final value = _rows.totals[field.id];
     final menu = _totalMenus.putIfAbsent(field.id, OverlayPortalController.new);
     final numeric =
         field.kind == BridgeFieldKind.number ||
@@ -157,7 +157,7 @@ extension _TableBlockGrid on _TableBlockState {
     final local = box.globalToLocal(global);
     if (!(Offset.zero & box.size).contains(local)) return null;
     final line = ((local.dy + _down.offset) / WsMetrics.rowTable).floor();
-    final row = _lines == null ? line : _lines!.at(line).row;
+    final row = _rows.lines == null ? line : _rows.lines!.at(line).row;
     if (row == null || row < 0 || row >= (_rows.count ?? 0)) return null;
     final offset = _sideways.hasClients ? _sideways.offset : 0.0;
     var field = 0;
@@ -190,7 +190,7 @@ extension _TableBlockGrid on _TableBlockState {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (_down.hasClients) {
-          final top = (_lines?.lineOf(row) ?? row) * WsMetrics.rowTable;
+          final top = (_rows.lines?.lineOf(row) ?? row) * WsMetrics.rowTable;
           final view = _down.position.viewportDimension;
           if (top < _down.offset) {
             _silently(() => _down.jumpTo(top));
@@ -232,7 +232,7 @@ extension _TableBlockGrid on _TableBlockState {
     _starts = starts;
     _first = first;
     final count = _rows.count ?? 0;
-    final lines = _lines;
+    final lines = _rows.lines;
     final grouped = _grouping;
     final options = {
       for (final field in fields)
