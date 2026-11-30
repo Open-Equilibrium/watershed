@@ -115,6 +115,24 @@ fn edits_renames_and_removals_keep_the_index_current() {
     home.edit(splice(&trip, &block, 14, 0, " in Alfama"))
         .unwrap();
     assert_eq!(home.ids("alfama", Found::Text), [block.to_string()]);
+    home.edit(Mutation::EditSection {
+        page: trip.clone(),
+        block: block.clone(),
+        edits: vec![
+            liquid_core::SectionEdit::Split {
+                at: 5,
+                style: liquid_core::TextStyle::Paragraph,
+            },
+            liquid_core::SectionEdit::Mark {
+                start: 6,
+                end: 10,
+                mark: liquid_core::TextMark::Bold,
+            },
+        ],
+    })
+    .unwrap();
+    let hits = home.found("alfama", Found::Text);
+    assert_eq!(hits[0].text, "Book\n the flat in Alfama");
     home.edit(Mutation::RenamePage {
         page: trip.clone(),
         title: "Trip to Porto".into(),

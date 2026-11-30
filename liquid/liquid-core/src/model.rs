@@ -316,6 +316,11 @@ pub(crate) fn section(doc: &AutoCommit, block: &str) -> Option<Vec<crate::Paragr
     crate::section::paragraphs(doc, &child(doc, &entry, TEXT)?).ok()
 }
 
+pub(crate) fn section_text(doc: &AutoCommit, block: &str) -> Option<String> {
+    let entry = of_kind(doc, block, BlockKind::Section)?;
+    crate::section::plain(doc, &child(doc, &entry, TEXT)?).ok()
+}
+
 pub(crate) fn code(doc: &AutoCommit, block: &str) -> Option<Code> {
     let entry = of_kind(doc, block, BlockKind::Code)?;
     Some(Code {

@@ -88,12 +88,8 @@ impl<S: Store> Workspace<S> {
     }
 
     fn text_entry(&mut self, page: &PageId, block: &BlockId) -> Result<IndexWrite, Error> {
-        let lines = |paragraphs: Vec<crate::Paragraph>| {
-            let lines: Vec<String> = paragraphs.iter().map(crate::Paragraph::text).collect();
-            lines.join("\n")
-        };
-        let text = match self.section(page, block)? {
-            Some(paragraphs) => Some(lines(paragraphs)),
+        let text = match crate::model::section_text(self.page_doc(page)?, block.as_str()) {
+            Some(text) => Some(text),
             None => match self.code(page, block)? {
                 Some(code) => Some(code.text),
                 None => self.math(page, block)?,

@@ -304,6 +304,13 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
     Ok(())
 }
 
+pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
+    let whole = doc.text(text)?;
+    let mut lines = whole.split('\u{fffc}');
+    lines.next();
+    Ok(lines.collect::<Vec<_>>().join("\n"))
+}
+
 pub(crate) fn paragraph_end(doc: &AutoCommit, text: &ObjId, at: usize) -> usize {
     let length = doc.length(text);
     (at + 1..length)
