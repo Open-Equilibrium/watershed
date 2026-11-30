@@ -465,6 +465,7 @@ fn note(text: &str) -> Element {
         doc_page: 0,
         content: Content::Note { text: text.into() },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
@@ -489,6 +490,7 @@ fn picture(attachment: &AttachmentId) -> Element {
             },
         },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
