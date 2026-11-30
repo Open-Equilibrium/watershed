@@ -163,6 +163,19 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn write_set_first_cell(
+        &mut self,
+        block: &BlockId,
+        row: &RowId,
+        field: &FieldId,
+        kind: FieldKind,
+        value: &Cell,
+    ) -> Result<Written, Error> {
+        let (doc, index) = self.table_index(block)?;
+        database::set_first_cell(doc, index, block, row, field, kind, value)?;
+        Ok(table_changed(block, None))
+    }
+
     pub(crate) fn write_set_cell(
         &mut self,
         block: &BlockId,

@@ -481,7 +481,7 @@ impl<S: Store> Workspace<S> {
                     format!("Deleted a row of {}", table(self, block))
                 }
                 Mutation::MoveRow { block, .. } => format!("Moved a row of {}", table(self, block)),
-                Mutation::SetCell { block, .. } => {
+                Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(self, block))
                 }
                 Mutation::CreateAutomation { setup } => {

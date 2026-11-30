@@ -764,6 +764,33 @@ pub(crate) fn set_cell(
     Ok(())
 }
 
+pub(crate) fn set_first_cell(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+    kind: FieldKind,
+    value: &Cell,
+) -> Result<(), Error> {
+    let (_, from) = field(doc, block, field_id)?;
+    if from != FieldKind::Text || kind == FieldKind::Text || !holds_no_value(doc, block, field_id)?
+    {
+        return Err(Error::WrongKind);
+    }
+    set_kind(doc, index, block, field_id, kind)?;
+    set_cell(doc, index, block, row_id, field_id, value)
+}
+
+fn holds_no_value(doc: &AutoCommit, block: &BlockId, field_id: &FieldId) -> Result<bool, Error> {
+    let block_entry = entry(doc, block)?;
+    let rows = map(doc, &block_entry, ROWS)?;
+    let kinds = HashMap::from([(field_id.as_str().to_string(), FieldKind::Text)]);
+    Ok(model::sorted_in(doc, &rows)
+        .iter()
+        .all(|row| !cells(doc, &rows, &row.id, &kinds).contains_key(field_id.as_str())))
+}
+
 fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> Result<(), Error> {
     let scalar = match value {
         Cell::Empty => {

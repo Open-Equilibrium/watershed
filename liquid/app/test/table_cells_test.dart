@@ -363,6 +363,41 @@ void main() {
     },
   );
 
+  testWidgets('the first value typed into an empty Text field sets its kind, '
+      'in one write', (tester) async {
+    const note = BridgeField(
+      id: 'note',
+      name: 'Note',
+      kind: BridgeFieldKind.text,
+      options: [],
+      formula: '',
+    );
+    const other = BridgeField(
+      id: 'other',
+      name: 'Other',
+      kind: BridgeFieldKind.text,
+      options: [],
+      formula: '',
+    );
+    await kit.show(tester, [
+      TablePart(expenses, fields: [expenseFields.first, note, other]),
+    ]);
+    await startEdit(tester, 'r1', 'note');
+    await tester.enterText(editor(), '12');
+    await key(tester, LogicalKeyboardKey.enter);
+    final set = kit.applied(BridgeMutationKind.setFirstCell).single;
+    expect(
+      (set.row, set.field, set.fieldKind),
+      ('r1', 'note', BridgeFieldKind.number),
+    );
+    expect(set.cell?.number, 12);
+    await startEdit(tester, 'r2', 'other');
+    await tester.enterText(editor(), 'Tuesday');
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(kit.applied(BridgeMutationKind.setFirstCell), hasLength(1));
+    expect(written(), [('r2', 'other', text('Tuesday'))]);
+  });
+
   testWidgets('a number that is none says so on leaving', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await startEdit(tester, 'r1', 'amount');

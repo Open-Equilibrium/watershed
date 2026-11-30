@@ -146,6 +146,32 @@ void main() {
     expect(added.last, isTrue);
   });
 
+  testWidgets('the first value typed into an empty Text field of a card’s '
+      'row sets its kind', (tester) async {
+    const note = BridgeField(
+      id: 'note',
+      name: 'Note',
+      kind: BridgeFieldKind.text,
+      options: [],
+      formula: '',
+    );
+    await board(tester, rows, fields: [...expenseFields, note]);
+    await tap(tester, card('Groceries'));
+    final popover = find.byKey(const Key('row popover'));
+    await tester.enterText(
+      find.descendant(of: popover, matching: find.byType(TextField)).last,
+      '12',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    final set = kit.applied(BridgeMutationKind.setFirstCell).single;
+    expect(
+      (set.row, set.field, set.fieldKind),
+      ('r1', 'note', BridgeFieldKind.number),
+    );
+    expect(set.cell?.number, 12);
+  });
+
   testWidgets('a card opens its row beside it, and esc closes it keeping a '
       'typed edit', (tester) async {
     await board(tester, rows);

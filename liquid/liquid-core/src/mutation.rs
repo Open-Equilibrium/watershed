@@ -497,6 +497,13 @@ pub enum Mutation {
         field: FieldId,
         value: Cell,
     },
+    SetFirstCell {
+        block: BlockId,
+        row: RowId,
+        field: FieldId,
+        kind: FieldKind,
+        value: Cell,
+    },
     CreateAutomation {
         setup: Box<AutomationSetup>,
     },

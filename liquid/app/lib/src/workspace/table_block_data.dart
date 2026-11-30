@@ -58,18 +58,19 @@ extension _TableBlockData on _TableBlockState {
         const [],
       );
 
-  Future<void> _setCell(BridgeRow row, BridgeField field, BridgeCell cell) =>
-      widget.views.write(
-        mutation(
-          BridgeMutationKind.setCell,
-          page: _page,
-          block: _block,
-          row: row.id,
-          field: field.id,
-          cell: cell,
-        ),
-        const [],
-      );
+  Future<void> _setCell(
+    BridgeRow row,
+    BridgeField field,
+    BridgeCell cell,
+  ) async {
+    final database = _database;
+    if (database == null) return;
+    await _data(
+      database,
+      _cells.numbers,
+      _cells.days,
+    ).typeCell(row.id, field, cell);
+  }
 
   void _report(Object error) {
     if (mounted) _state.readFailed(error);

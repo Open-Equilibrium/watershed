@@ -20,6 +20,9 @@ fn trigger(mutation: &Mutation, created: Option<&Created>) -> Option<(crate::Tri
         (
             Mutation::SetCell {
                 block, row, field, ..
+            }
+            | Mutation::SetFirstCell {
+                block, row, field, ..
             },
             _,
         ) => Some((

@@ -84,6 +84,7 @@ pub enum BridgeMutationKind {
     RemoveRow,
     MoveRow,
     SetCell,
+    SetFirstCell,
     CreateAutomation,
     SetAutomation,
     SetAutomationOn,
@@ -898,6 +899,13 @@ impl BridgeMutation {
                 block: block()?,
                 row: row()?,
                 field: field()?,
+                value: self.cell.as_ref().ok_or("cell is missing")?.to_core()?,
+            },
+            BridgeMutationKind::SetFirstCell => Mutation::SetFirstCell {
+                block: block()?,
+                row: row()?,
+                field: field()?,
+                kind: self.field_kind.ok_or("field kind is missing")?.to_core(),
                 value: self.cell.as_ref().ok_or("cell is missing")?.to_core()?,
             },
             BridgeMutationKind::CreateAutomation => Mutation::CreateAutomation {

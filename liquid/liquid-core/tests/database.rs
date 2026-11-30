@@ -902,6 +902,41 @@ fn changing_a_field_s_kind_converts_its_values_and_keeps_the_rest_as_text() {
 }
 
 #[test]
+fn a_text_field_with_no_values_takes_the_kind_of_its_first_value_in_one_write() {
+    let mut sheet = Sheet::new();
+    let note = sheet.field("Note", FieldKind::Text);
+    let first = sheet.row(None);
+    let second = sheet.row(Some(&first));
+    sheet
+        .edit(Mutation::SetFirstCell {
+            block: sheet.block.clone(),
+            row: first.clone(),
+            field: note.clone(),
+            kind: FieldKind::Number,
+            value: Cell::Number(12.0),
+        })
+        .unwrap();
+    assert_eq!(
+        sheet.database().fields.last().map(|field| field.kind),
+        Some(FieldKind::Number)
+    );
+    assert_eq!(sheet.cells(&all(), &note)[0], Cell::Number(12.0));
+    sheet.set(&second, &note, Cell::Number(3.0)).unwrap();
+    let refused = sheet.edit(Mutation::SetFirstCell {
+        block: sheet.block.clone(),
+        row: first.clone(),
+        field: note.clone(),
+        kind: FieldKind::Date,
+        value: Cell::Date("2026-11-01".into()),
+    });
+    assert_eq!(refused.unwrap_err(), Error::WrongKind);
+    assert_eq!(
+        sheet.database().fields.last().map(|field| field.kind),
+        Some(FieldKind::Number)
+    );
+}
+
+#[test]
 fn changing_to_select_makes_an_option_per_value_and_back_to_text_keeps_names() {
     let mut sheet = Sheet::new();
     let label = sheet.field("Label", FieldKind::Text);

@@ -73,6 +73,49 @@ class TableData {
     change(BridgeMutationKind.setCell, row: row, field: field, cell: cell),
   );
 
+  Future<BridgeApplied> typeCell(
+    String row,
+    BridgeField field,
+    BridgeCell cell,
+  ) async {
+    final typed =
+        field.kind == BridgeFieldKind.text &&
+            cell.kind == BridgeCellKind.text &&
+            (cell.text ?? '').isNotEmpty
+        ? firstValueKind(cell.text!, numbers, days)
+        : null;
+    final filled = typed == null
+        ? null
+        : await read(
+            query(
+              BridgeQueryKind.rows,
+              block: block,
+              limit: 0,
+              filters: [
+                BridgeFilter(field: field.id, matches: BridgeMatch.notEmpty),
+              ],
+            ),
+          );
+    return filled != null && filled.count == 0
+        ? write(
+            change(
+              BridgeMutationKind.setFirstCell,
+              row: row,
+              field: field.id,
+              fieldKind: typed!.kind,
+              cell: typed.cell,
+            ),
+          )
+        : write(
+            change(
+              BridgeMutationKind.setCell,
+              row: row,
+              field: field.id,
+              cell: cell,
+            ),
+          );
+  }
+
   Future<String?> addRow(Map<String, BridgeCell> cells) async {
     final added = await write(change(BridgeMutationKind.addRow, last: true));
     for (final MapEntry(key: field, value: cell) in cells.entries) {
@@ -182,7 +225,7 @@ class _RowPopoverState extends State<RowPopover> {
 
   void _write(BridgeField field, BridgeCell cell) => unawaited(
     _data
-        .setCell(widget.row.id, field.id, cell)
+        .typeCell(widget.row.id, field, cell)
         .then((_) {}, onError: (Object _) {}),
   );
 
