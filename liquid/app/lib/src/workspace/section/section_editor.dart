@@ -66,6 +66,8 @@ class SectionEditor extends StatefulWidget {
     this.onTurnInto,
     this.onKey,
     this.onLink,
+    this.onFormula,
+    this.onValue,
     this.placeholder,
   });
 
@@ -78,6 +80,8 @@ class SectionEditor extends StatefulWidget {
   final void Function(int para, BridgeBlockKind kind)? onTurnInto;
   final KeyEventResult Function(KeyEvent event)? onKey;
   final void Function(String url)? onLink;
+  final void Function(Pos at, Rect rect)? onFormula;
+  final void Function(ValueRun run, Rect rect)? onValue;
   final String? placeholder;
 
   @override
@@ -105,6 +109,7 @@ class SectionEditorState extends State<SectionEditor>
   final _card = OverlayPortalController();
   Timer? _unhover;
   (Offset, LinkRun?)? _press;
+  ValueRun? _pressedValue;
 
   Pos get caret => selection.value.extent;
   bool get collapsed =>
@@ -257,20 +262,25 @@ class SectionEditorState extends State<SectionEditor>
     final after = para.marksAt(offset);
     return {
       for (final entry in before.entries)
-        if (growing.contains(entry.key)
-            ? (inside.value || after.containsKey(entry.key))
-            : after[entry.key] == entry.value)
+        if (entry.key != BridgeMarkKind.value &&
+            (growing.contains(entry.key)
+                ? (inside.value || after.containsKey(entry.key))
+                : after[entry.key] == entry.value))
           entry.key: entry.value,
     };
   }
 
   void typeText(String text) {
+    if (text == '=' && collapsed && widget.onFormula != null) {
+      return widget.onFormula!(_outside(caret), _caretRect(caret));
+    }
     var at = caret;
     final marks = typingMarks();
     if (!collapsed) {
       final (a, b) = ordered;
       at = model.delete(a, b);
     }
+    at = _outside(at);
     model.insert(at, text, marks);
     select((para: at.para, offset: at.offset + text.length));
     _shortcut();
@@ -360,6 +370,15 @@ class SectionEditorState extends State<SectionEditor>
     final c = caret;
     final para = model.paras[c.para];
     if (c.offset > 0) {
+      final value = model.valueAt((para: c.para, offset: c.offset - 1));
+      if (value != null) {
+        return select(
+          model.delete(
+            (para: value.para, offset: value.start),
+            (para: value.para, offset: value.end),
+          ),
+        );
+      }
       final from = _previous(para.text, c.offset);
       return select(model.delete((para: c.para, offset: from), c));
     }
@@ -377,6 +396,15 @@ class SectionEditorState extends State<SectionEditor>
     final c = caret;
     final para = model.paras[c.para];
     if (c.offset < para.text.length) {
+      final value = model.valueAt(c);
+      if (value != null) {
+        return select(
+          model.delete(
+            (para: value.para, offset: value.start),
+            (para: value.para, offset: value.end),
+          ),
+        );
+      }
       select(
         model.delete(c, (para: c.para, offset: _next(para.text, c.offset))),
       );
@@ -641,6 +669,18 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   void move(int by, {bool extend = false}) {
+    if (!extend && collapsed) {
+      final value = by > 0
+          ? model.valueAt(caret)
+          : caret.offset > 0
+          ? model.valueAt((para: caret.para, offset: caret.offset - 1))
+          : null;
+      if (value != null) {
+        return select(
+          (para: value.para, offset: by > 0 ? value.end : value.start),
+        );
+      }
+    }
     if (!extend && collapsed && _atEndEdge) {
       if (by > 0 && inside.value) {
         inside.value = false;
@@ -798,6 +838,7 @@ class SectionEditorState extends State<SectionEditor>
     _press = (event.position, link);
     focus.requestFocus();
     final at = hit(event.position);
+    _pressedValue = at == null ? null : model.valueAt(at.$1);
     if (at == null) return;
     HardwareKeyboard.instance.isShiftPressed
         ? select(selection.value.base, at.$1)
@@ -808,10 +849,60 @@ class SectionEditorState extends State<SectionEditor>
   void up(PointerUpEvent event) {
     final press = _press;
     _press = null;
-    final link = press?.$2;
-    if (link == null || (event.position - press!.$1).distance > 4) return;
-    if (collapsed) widget.onLink?.call(link.url);
+    final value = _pressedValue;
+    _pressedValue = null;
+    if (press == null || (event.position - press.$1).distance > 4) return;
+    final link = press.$2;
+    if (link != null) {
+      if (collapsed) widget.onLink?.call(link.url);
+      return;
+    }
+    if (value != null) _editValue(value);
   }
+
+  void _editValue(ValueRun run) {
+    final rect = _runRect(run.para, run.start, run.end);
+    if (rect != null) widget.onValue?.call(run, rect);
+  }
+
+  Pos _outside(Pos at) {
+    final value = model.valueAt(at);
+    return value != null && value.start < at.offset
+        ? (para: at.para, offset: value.end)
+        : at;
+  }
+
+  Rect _caretRect(Pos at) {
+    final view = views[at.para];
+    final paragraph = view?.renderParagraph;
+    if (view == null || paragraph == null) return Rect.zero;
+    final local = view.caretRect(view.toRendered(at.offset, false));
+    return Rect.fromPoints(
+      paragraph.localToGlobal(local.topLeft),
+      paragraph.localToGlobal(local.bottomRight),
+    );
+  }
+
+  Rect? _runRect(int para, int start, int end) {
+    final view = views[para];
+    final paragraph = view?.renderParagraph;
+    if (view == null || paragraph == null) return null;
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(
+        baseOffset: view.toRendered(start, true),
+        extentOffset: view.toRendered(end, true),
+      ),
+    );
+    if (boxes.isEmpty) return null;
+    final rect = boxes
+        .map((box) => box.toRect())
+        .reduce((a, b) => a.expandToInclude(b));
+    return Rect.fromPoints(
+      paragraph.localToGlobal(rect.topLeft),
+      paragraph.localToGlobal(rect.bottomRight),
+    );
+  }
+
 
   void drag(PointerMoveEvent event) {
     final at = hit(event.position);

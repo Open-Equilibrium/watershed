@@ -12,6 +12,9 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'formula_field.dart';
+import 'formula_references.dart';
+import 'formula_text.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
@@ -67,6 +70,10 @@ class SectionBlockState extends State<SectionBlock> {
   StreamSubscription<String>? _settled;
 
   final _menu = OverlayPortalController();
+  final _formulaCard = OverlayPortalController();
+  final _formulaShown = ValueNotifier<_FormulaEdit?>(null);
+  FormulaReferences? _formulaRefs;
+  Pos? _valueAt;
   var _choices = const <SlashCommand>[];
   var _chosen = 0;
   int? _slash;
@@ -167,6 +174,12 @@ class SectionBlockState extends State<SectionBlock> {
     if (answer.section.isEmpty) return;
     _chain = EditChain();
     if (!model.same(answer.section)) model.load(answer.section);
+    if (_valueAt case final at?) {
+      _valueAt = null;
+      if (model.valueAt(at) case final value?) {
+        editor?.select((para: value.para, offset: value.end));
+      }
+    }
     if (_wanted case final wanted? when wanted <= _length) {
       _wanted = null;
       editor?.select(model.at(wanted));
@@ -655,6 +668,67 @@ class SectionBlockState extends State<SectionBlock> {
     });
   }
 
+  void _formulaAt(Pos at, Rect rect) =>
+      unawaited(_openFormula(_FormulaEdit(at: at, rect: rect)));
+
+  void _editFormula(ValueRun run, Rect rect) => unawaited(
+    _openFormula(
+      _FormulaEdit(
+        at: (para: run.para, offset: run.start),
+        rect: rect,
+        run: run,
+      ),
+    ),
+  );
+
+  Future<void> _openFormula(_FormulaEdit shown) async {
+    _formulaRefs ??= await loadFormulaReferences(_state);
+    if (!mounted) return;
+    _formulaShown.value = shown;
+    _formulaCard.show();
+  }
+
+  void _closeFormula() {
+    _formulaCard.hide();
+    _formulaShown.value = null;
+    _focus.requestFocus();
+  }
+
+  void _commitFormula(String formula) {
+    final shown = _formulaShown.value;
+    if (shown == null) return;
+    final run = shown.run;
+    final at = run == null
+        ? shown.at
+        : (para: run.para, offset: run.start);
+    if (formula.isEmpty) {
+      if (run != null) {
+        model.send([
+          edit(
+            BridgeSectionEditKind.splice,
+            at: model.flat((para: run.para, offset: run.start)),
+            end: model.flat((para: run.para, offset: run.end)),
+          ),
+        ]);
+      }
+      return;
+    }
+    model.send([
+      if (run != null)
+        edit(
+          BridgeSectionEditKind.splice,
+          at: model.flat((para: run.para, offset: run.start)),
+          end: model.flat((para: run.para, offset: run.end)),
+        ),
+      edit(
+        BridgeSectionEditKind.value,
+        at: model.flat(at),
+        text: formula,
+      ),
+    ]);
+    _valueAt = at;
+  }
+
   void _openLink(String url) {
     if (url.startsWith(pageLink)) {
       if (!_state.openPageById(url.substring(pageLink.length))) {
@@ -695,6 +769,28 @@ class SectionBlockState extends State<SectionBlock> {
       onTurnInto: (para, kind) => _turnInto(para, kind),
       onKey: _key,
       onLink: _openLink,
+      onFormula: _formulaAt,
+      onValue: _editFormula,
+    );
+    editor = OverlayPortal(
+      controller: _formulaCard,
+      overlayChildBuilder: (context) => ValueListenableBuilder<_FormulaEdit?>(
+        valueListenable: _formulaShown,
+        builder: (context, edit, _) {
+          if (edit == null) return const SizedBox.shrink();
+          return Positioned(
+            left: edit.rect.left,
+            top: edit.rect.bottom + 4,
+            child: _FormulaCard(
+              edit: edit,
+              references: _formulaRefs,
+              onCommit: _commitFormula,
+              onDone: _closeFormula,
+            ),
+          );
+        },
+      ),
+      child: editor,
     );
     editor = CallbackShortcuts(
       bindings: Keymap.of(context).bind({Command.toggleToDo: _toggleToDo}),
@@ -713,6 +809,63 @@ class SectionBlockState extends State<SectionBlock> {
       child: Padding(
         padding: const EdgeInsets.only(bottom: WsMetrics.space1),
         child: editor,
+      ),
+    );
+  }
+}
+
+class _FormulaEdit {
+  const _FormulaEdit({required this.at, required this.rect, this.run});
+
+  final Pos at;
+  final Rect rect;
+  final ValueRun? run;
+}
+
+class _FormulaCard extends StatelessWidget {
+  const _FormulaCard({
+    required this.edit,
+    required this.references,
+    required this.onCommit,
+    required this.onDone,
+  });
+
+  final _FormulaEdit edit;
+  final FormulaReferences? references;
+  final void Function(String formula) onCommit;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final known = references;
+    final formula = edit.run?.formula ?? '';
+    return Container(
+      width: 320,
+      padding: const EdgeInsets.all(WsMetrics.space2),
+      decoration: BoxDecoration(
+        color: ws.canvas,
+        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        border: Border.all(color: ws.border),
+      ),
+      child: FormulaField(
+        key: ValueKey('section formula ${edit.at.para} ${edit.at.offset}'),
+        formula: formula,
+        names: tokenNames(
+          formula,
+          (ids, _) => (known?.names ?? const <Suggestion>[])
+              .where((shown) => shown.reference?.token == '{${ids.join('.')}}')
+              .firstOrNull
+              ?.name,
+        ),
+        known: () => [
+          ...?known?.names,
+          for (final name in formulaFunctions) Suggestion(name, 'Function'),
+        ],
+        linked: (token) => known?.links[token],
+        onCommit: (text) async => onCommit(text),
+        onDone: onDone,
+        always: true,
       ),
     );
   }

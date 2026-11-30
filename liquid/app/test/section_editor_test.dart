@@ -402,4 +402,100 @@ void main() {
     await tester.pumpAndSettle();
     expect(section.model.paras[0].marksAt(0), isEmpty);
   });
+
+  group('a formula value in a Section', () {
+    BridgeParagraph withValue({String after = ''}) => BridgeParagraph(
+      id: 'budget',
+      style: BridgeTextStyle.paragraph,
+      runs: [
+        const BridgeRun(text: 'Spent: ', marks: []),
+        const BridgeRun(
+          text: '1284.5',
+          marks: [BridgeMark(kind: BridgeMarkKind.value, formula: 'SUM(x)')],
+        ),
+        if (after.isNotEmpty) BridgeRun(text: after, marks: const []),
+      ],
+    );
+
+    testWidgets('= opens the formula editor where the caret is and types no =', (
+      tester,
+    ) async {
+      final section = Section([paragraph('Spent ')]);
+      final at = <Pos>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: Scaffold(
+            body: SectionEditor(
+              model: section.model,
+              onFormula: (caret, _) => at.add(caret),
+            ),
+          ),
+        ),
+      );
+      final focused = tester.state<SectionEditorState>(
+        find.byType(SectionEditor),
+      );
+      focused.select((para: 0, offset: 6));
+      focused.focus.requestFocus();
+      await tester.pump();
+      type(focused, '=');
+      expect(at, [(para: 0, offset: 6)]);
+      expect(section.texts, ['Spent ']);
+      expect(section.sent, isEmpty);
+    });
+
+    testWidgets('arrows step over a value, and ⌫ or ⌦ delete it whole', (
+      tester,
+    ) async {
+      final section = Section([withValue(after: ' now')]);
+      final editor = await section.pump(tester);
+      editor.select((para: 0, offset: 7));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      expect(editor.caret, (para: 0, offset: 13), reason: 'over the value');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      expect(editor.caret, (para: 0, offset: 7), reason: 'back over it');
+
+      editor.select((para: 0, offset: 13));
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      expect(section.texts, ['Spent:  now']);
+      expect(section.sent.single.kind, BridgeSectionEditKind.splice);
+      expect(
+        (section.sent.single.at, section.sent.single.end),
+        (8, 14),
+        reason: 'flat offsets count the paragraph marker',
+      );
+    });
+
+    testWidgets('a click on a value asks for its formula and places no caret', (
+      tester,
+    ) async {
+      final section = Section([withValue()]);
+      final opened = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: Scaffold(
+            body: SectionEditor(
+              model: section.model,
+              onValue: (run, _) => opened.add(run.formula),
+            ),
+          ),
+        ),
+      );
+      final paragraph = tester
+          .state<ParagraphViewState>(find.byType(ParagraphView))
+          .renderParagraph!;
+      final point = paragraph.localToGlobal(
+        paragraph.getOffsetForCaret(
+          const TextPosition(offset: 9),
+          const Rect.fromLTWH(0, 0, 1, 20),
+        ),
+      );
+      final gesture = await tester.startGesture(point);
+      await gesture.up();
+      await tester.pump();
+      expect(opened, ['SUM(x)']);
+    });
+  });
 }

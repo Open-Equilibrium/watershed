@@ -5,6 +5,7 @@ import '../../rust/api/workspace.dart';
 
 typedef Pos = ({int para, int offset});
 typedef Span = ({BridgeMark mark, int start, int end});
+typedef ValueRun = ({int para, int start, int end, String formula});
 
 const growing = {
   BridgeMarkKind.bold,
@@ -91,6 +92,24 @@ class SectionModel extends ChangeNotifier {
 
   final void Function(List<BridgeSectionEdit> edits) send;
   List<Para> paras = [];
+
+  ValueRun? valueAt(Pos at) {
+    final para = paras[at.para];
+    if (at.offset < 0 || at.offset >= para.text.length) return null;
+    final formula = para.marksAt(at.offset)[BridgeMarkKind.value]?.formula;
+    if (formula == null) return null;
+    bool same(int offset) =>
+        para.marksAt(offset)[BridgeMarkKind.value]?.formula == formula;
+    var start = at.offset;
+    while (start > 0 && same(start - 1)) {
+      start--;
+    }
+    var end = at.offset + 1;
+    while (end < para.text.length && same(end)) {
+      end++;
+    }
+    return (para: at.para, start: start, end: end, formula: formula);
+  }
 
   void load(List<BridgeParagraph> paragraphs) {
     paras = [

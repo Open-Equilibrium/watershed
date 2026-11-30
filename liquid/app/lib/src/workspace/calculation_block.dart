@@ -4,19 +4,16 @@ import 'package:flutter/material.dart';
 
 import '../text.dart';
 import '../rust/api/calculation.dart';
-import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
-import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'formula_field.dart';
+import 'formula_references.dart';
 import 'formula_text.dart';
-import 'link_cells.dart';
 import 'page_views.dart';
-import 'source_kind.dart';
 import 'stored_name.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
@@ -205,89 +202,11 @@ class _CalculationBlockState extends State<CalculationBlock> {
 
   Future<void> _loadReferences() async {
     try {
-      final tables = (await _state.read(query(BridgeQueryKind.tables))).tables;
-      final found = <Suggestion>[];
-      final linkTargets = <String, List<Suggestion>>{};
-      for (final table in tables.take(50)) {
-        final database = (await _state.read(
-          query(BridgeQueryKind.database, block: table.id),
-        )).database;
-        for (final field in database?.fields ?? const []) {
-          final name = '${table.name}.${field.name}';
-          found.add(
-            Suggestion(
-              name,
-              'Field',
-              reference: Reference('{${table.id}.${field.id}}', name),
-            ),
-          );
-          final target = field.link;
-          if (field.kind != BridgeFieldKind.link || target == null) continue;
-          final shown = (await _state.read(
-            query(BridgeQueryKind.database, block: target),
-          )).database;
-          if (shown != null) {
-            linkTargets['{${table.id}.${field.id}}'] = linkedSuggestions(shown);
-          }
-        }
-      }
-      final sources = [
-        for (final area in _state.areas.value)
-          for (final source in _state.sources(area.id).value)
-            if (tabular(source)) source,
-      ].take(50);
-      for (final source in sources) {
-        try {
-          final file = await _state.workspace.sourceFile(
-            sourceId: source.id,
-            inside: '',
-          );
-          for (final column in file.columns) {
-            final name = '${source.name}.${column.name}';
-            found.add(
-              Suggestion(
-                name,
-                'Column',
-                reference: Reference('{${source.id}.${column.id}}', name),
-              ),
-            );
-          }
-        } on Object catch (_) {}
-      }
-      for (final (page, view) in await _state.viewsOfPages()) {
-        final title = view.title.isEmpty ? untitled : view.title;
-        if (view.kind == BridgeBlockKind.chart) {
-          found.add(
-            Suggestion(
-              title,
-              'Chart',
-              reference: Reference('{$page.${view.block}}', title),
-            ),
-          );
-        } else if (view.kind == BridgeBlockKind.calculation &&
-            view.block != _block) {
-          final lines = (await _state.read(
-            query(BridgeQueryKind.calculation, page: page, block: view.block),
-          )).lines;
-          for (final line in lines) {
-            if (line.label.isEmpty || line.style == BridgeLineStyle.heading) {
-              continue;
-            }
-            final name = '$title.${line.label}';
-            found.add(
-              Suggestion(
-                name,
-                'Line',
-                reference: Reference('{$page.${view.block}.${line.id}}', name),
-              ),
-            );
-          }
-        }
-      }
+      final loaded = await loadFormulaReferences(_state, except: _block);
       if (mounted) {
         setState(() {
-          _references = found;
-          _linkTargets = linkTargets;
+          _references = loaded.names;
+          _linkTargets = loaded.links;
         });
       }
     } on Object catch (_) {}

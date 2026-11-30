@@ -48,11 +48,18 @@ TextStyle markedStyle(
     if (base.decoration != null) base.decoration!,
     if (marks.containsKey(BridgeMarkKind.strike)) TextDecoration.lineThrough,
   ]),
-  color: marks.containsKey(BridgeMarkKind.link) ? ws.accent : null,
+  color: marks.containsKey(BridgeMarkKind.link) ||
+          marks.containsKey(BridgeMarkKind.value)
+      ? ws.accent
+      : null,
   fontFamilyFallback: marks.containsKey(BridgeMarkKind.code)
       ? WsMetrics.fontMono
       : null,
-  backgroundColor: marks.containsKey(BridgeMarkKind.code) ? ws.subtle : null,
+  backgroundColor: marks.containsKey(BridgeMarkKind.code)
+      ? ws.subtle
+      : marks.containsKey(BridgeMarkKind.value)
+      ? ws.accentSubtle
+      : null,
 );
 
 class ParagraphView extends StatefulWidget {

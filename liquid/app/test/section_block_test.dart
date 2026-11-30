@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/code_block.dart';
+import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 import 'package:liquid/src/workspace/section/section_paragraph.dart';
@@ -301,5 +302,33 @@ void main() {
       BridgeBlockKind.section,
     ]);
     expect(editorOf(tester, 1).focus.hasFocus, isTrue);
+  });
+
+  testWidgets('= in a Section opens a formula whose value stays in the Section', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Spent ')]);
+    kit.fake.computed['1+2'] = '3';
+    await place(tester, 0, (para: 0, offset: 6));
+    await typeIn(tester, '=');
+    expect(find.byType(FormulaField), findsOneWidget);
+    expect(sections(), [
+      ['Spent '],
+    ], reason: 'the = itself is not typed');
+
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: '1+2', selection: TextSelection.collapsed(offset: 3)),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(sections(), [
+      ['Spent 3'],
+    ]);
+    expect(find.byType(FormulaField), findsNothing);
+    expect(sections(), [
+      ['Spent 3'],
+    ]);
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 7), reason: 'after the value');
   });
 }
