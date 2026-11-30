@@ -731,9 +731,9 @@ final class Picker {
     if (count == 0) return KeyEventResult.ignored;
     final at = _at;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown:
+      case LogicalKeyboardKey.arrowDown when !_chorded:
         onChoose((at + 1) % count);
-      case LogicalKeyboardKey.arrowUp:
+      case LogicalKeyboardKey.arrowUp when !_chorded:
         onChoose((at - 1 + count) % count);
       case LogicalKeyboardKey.home when !_chorded:
         onChoose(0);

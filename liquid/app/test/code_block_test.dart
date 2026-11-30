@@ -130,6 +130,29 @@ void main() {
   });
 
   testWidgets(
+    '⇧↑ in the language search selects to its start, not the previous choice',
+    (tester) async {
+      await kit.show(tester, [const CodePart('let x = 1;')]);
+      await tester.tap(find.text('Plain text'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('language search')), 'type');
+      await tester.pumpAndSettle();
+      final search = tester
+          .widget<TextField>(find.byKey(const Key('language search')))
+          .controller!;
+      search.selection = const TextSelection.collapsed(offset: 4);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(
+        search.selection,
+        const TextSelection(baseOffset: 4, extentOffset: 0),
+      );
+    },
+  );
+
+  testWidgets(
     '⇧End in the language search selects to its end, not the last choice',
     (tester) async {
       await kit.show(tester, [const CodePart('let x = 1;')]);
