@@ -151,6 +151,40 @@ fn deleting_a_page_removes_its_table_views_and_keeps_the_table() {
 }
 
 #[test]
+fn a_deleted_page_offers_deleting_for_good_until_it_is_purged() {
+    let mut home = Home::new();
+    let trip = home.page("Trip");
+    let deleted = home
+        .edit(Mutation::DeletePage { page: trip.clone() })
+        .unwrap()
+        .action;
+    let entry = |home: &mut Home| {
+        home.workspace
+            .entries(&EntryQuery {
+                page: None,
+                actor: None,
+                origin: None,
+                before: None,
+                block: None,
+                limit: 100,
+            })
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|entry| entry.actions.contains(&deleted))
+            .unwrap()
+    };
+    assert_eq!(entry(&mut home).deleted_page, Some(trip.clone()));
+
+    home.workspace
+        .purge(&owner(), &Purge::Page(trip.clone()))
+        .unwrap();
+    let purged = entry(&mut home);
+    assert!(purged.purged);
+    assert_eq!(purged.deleted_page, None);
+}
+
+#[test]
 fn a_page_moves_between_and_into_pages_as_one_action_that_revert_restores() {
     let mut home = Home::new();
     let trip = home.page("Trip");

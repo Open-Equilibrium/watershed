@@ -42,6 +42,7 @@ class BridgeEntry {
   final bool revertable;
   final bool purged;
   final String? deletedTable;
+  final String? deletedPage;
 
   const BridgeEntry({
     required this.actions,
@@ -55,6 +56,7 @@ class BridgeEntry {
     required this.revertable,
     required this.purged,
     this.deletedTable,
+    this.deletedPage,
   });
 
   @override
@@ -69,7 +71,8 @@ class BridgeEntry {
       undone.hashCode ^
       revertable.hashCode ^
       purged.hashCode ^
-      deletedTable.hashCode;
+      deletedTable.hashCode ^
+      deletedPage.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -86,7 +89,8 @@ class BridgeEntry {
           undone == other.undone &&
           revertable == other.revertable &&
           purged == other.purged &&
-          deletedTable == other.deletedTable;
+          deletedTable == other.deletedTable &&
+          deletedPage == other.deletedPage;
 }
 
 class BridgeEntryQuery {

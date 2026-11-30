@@ -63,6 +63,7 @@ pub struct BridgeEntry {
     pub revertable: bool,
     pub purged: bool,
     pub deleted_table: Option<String>,
+    pub deleted_page: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,6 +180,7 @@ impl LiquidWorkspace {
                 revertable: entry.revertable,
                 purged: entry.purged,
                 deleted_table: entry.deleted_table.map(|table| table.to_string()),
+                deleted_page: entry.deleted_page.map(|page| page.to_string()),
             })
             .collect();
         Ok(BridgeHistory {

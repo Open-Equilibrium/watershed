@@ -20,6 +20,7 @@ BridgeEntry entry(
   bool undone = false,
   bool purged = false,
   String? deletedTable,
+  String? deletedPage,
 }) => BridgeEntry(
   actions: [id],
   at: DateTime.now().millisecondsSinceEpoch,
@@ -32,6 +33,7 @@ BridgeEntry entry(
   revertable: revertable,
   purged: purged,
   deletedTable: deletedTable,
+  deletedPage: deletedPage,
 );
 
 Finder inHistory(Finder finder) =>
@@ -350,6 +352,21 @@ void main() {
     await tap(tester, find.text('Delete earlier versions…'));
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.fake.purged.last, (null, table));
+  });
+
+  testWidgets('a deleted Page\'s entry deletes it for good after asking', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries.add(
+      entry('d2', 'Deleted the Page “Trip”', deletedPage: kit.page),
+    );
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, inHistory(find.text('Deleted the Page “Trip”')).first);
+    await tap(tester, find.text('Delete for good…'));
+    await tap(tester, find.text('Delete for good'));
+    expect(kit.fake.purged.single, (kit.page, null));
   });
 
   testWidgets('the Page filter lists each Page with its icon', (tester) async {

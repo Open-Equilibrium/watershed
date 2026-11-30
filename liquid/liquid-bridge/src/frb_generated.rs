@@ -9163,6 +9163,7 @@ impl SseDecode for crate::api::history::BridgeEntry {
         let mut var_revertable = <bool>::sse_decode(deserializer);
         let mut var_purged = <bool>::sse_decode(deserializer);
         let mut var_deletedTable = <Option<String>>::sse_decode(deserializer);
+        let mut var_deletedPage = <Option<String>>::sse_decode(deserializer);
         return crate::api::history::BridgeEntry {
             actions: var_actions,
             at: var_at,
@@ -9175,6 +9176,7 @@ impl SseDecode for crate::api::history::BridgeEntry {
             revertable: var_revertable,
             purged: var_purged,
             deleted_table: var_deletedTable,
+            deleted_page: var_deletedPage,
         };
     }
 }
@@ -15283,6 +15285,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeEntry {
             self.revertable.into_into_dart().into_dart(),
             self.purged.into_into_dart().into_dart(),
             self.deleted_table.into_into_dart().into_dart(),
+            self.deleted_page.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19580,6 +19583,7 @@ impl SseEncode for crate::api::history::BridgeEntry {
         <bool>::sse_encode(self.revertable, serializer);
         <bool>::sse_encode(self.purged, serializer);
         <Option<String>>::sse_encode(self.deleted_table, serializer);
+        <Option<String>>::sse_encode(self.deleted_page, serializer);
     }
 }
 

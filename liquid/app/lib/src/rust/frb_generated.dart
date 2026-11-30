@@ -8024,8 +8024,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeEntry dco_decode_bridge_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return BridgeEntry(
       actions: dco_decode_list_String(arr[0]),
       at: dco_decode_i_64(arr[1]),
@@ -8038,6 +8038,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       revertable: dco_decode_bool(arr[8]),
       purged: dco_decode_bool(arr[9]),
       deletedTable: dco_decode_opt_String(arr[10]),
+      deletedPage: dco_decode_opt_String(arr[11]),
     );
   }
 
@@ -11993,6 +11994,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_revertable = sse_decode_bool(deserializer);
     var var_purged = sse_decode_bool(deserializer);
     var var_deletedTable = sse_decode_opt_String(deserializer);
+    var var_deletedPage = sse_decode_opt_String(deserializer);
     return BridgeEntry(
       actions: var_actions,
       at: var_at,
@@ -12005,6 +12007,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       revertable: var_revertable,
       purged: var_purged,
       deletedTable: var_deletedTable,
+      deletedPage: var_deletedPage,
     );
   }
 
@@ -16964,6 +16967,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.revertable, serializer);
     sse_encode_bool(self.purged, serializer);
     sse_encode_opt_String(self.deletedTable, serializer);
+    sse_encode_opt_String(self.deletedPage, serializer);
   }
 
   @protected

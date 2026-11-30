@@ -252,9 +252,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
     }
   }
 
-  Future<void> _purgeTable(BridgeEntry entry) async {
+  Future<void> _purgeDeleted(BridgeEntry entry) async {
     final table = entry.deletedTable;
-    if (table == null) return;
+    final page = entry.deletedPage;
+    if (table == null && page == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => DangerDialog(
@@ -262,9 +263,15 @@ class _HistoryDialogState extends State<HistoryDialog> {
         action: 'Delete for good',
         children: [
           Text(
-            'The deleted Table’s rows and every earlier version of it leave '
-            'this device for good. Its deletion can no longer be reverted, '
-            'and History keeps its entries as “a deleted Table”.',
+            table != null
+                ? 'The deleted Table’s rows and every earlier version of it '
+                      'leave this device for good. Its deletion can no longer '
+                      'be reverted, and History keeps its entries as “a deleted '
+                      'Table”.'
+                : 'The deleted Page’s versions and everything only they still '
+                      'hold leave this device for good. Its deletion can no '
+                      'longer be reverted, and History keeps its entries as “a '
+                      'deleted Page”.',
             style: DangerDialog.text(context),
           ),
         ],
@@ -272,7 +279,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      await _state.workspace.purge(table: table);
+      await _state.workspace.purge(page: page, table: table);
     } on Object catch (error) {
       _state.report('Liquid did not delete it for good: $error');
     }
@@ -531,10 +538,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
                 ),
               ),
             ),
-            if (entry.deletedTable != null)
+            if (entry.deletedTable != null || entry.deletedPage != null)
               DangerButton(
                 label: 'Delete for good…',
-                onPressed: () => unawaited(_purgeTable(entry)),
+                onPressed: () => unawaited(_purgeDeleted(entry)),
               ),
             SecondaryButton(
               label: 'Revert…',

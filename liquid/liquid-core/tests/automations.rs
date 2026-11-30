@@ -1109,6 +1109,38 @@ fn deleting_a_template_page_turns_off_the_automations_that_create_pages_from_it(
 }
 
 #[test]
+fn reverting_a_deleted_template_restores_the_automations_as_they_were() {
+    let mut budget = Budget::new();
+    let expenses = budget.expenses.clone();
+    let area = budget.workspace.areas().unwrap().remove(0).id;
+    let template = page(&mut budget.workspace, &area, "Monthly template");
+    budget
+        .create(setup(
+            "New month page",
+            Trigger::RowAdded(expenses.clone()),
+            vec![Step::CreatePage {
+                template: template.clone(),
+                area: area.clone(),
+                parent: None,
+                title: None,
+            }],
+        ))
+        .unwrap();
+    let before = budget.workspace.automations().unwrap();
+
+    let deleted = budget
+        .edit(Mutation::DeletePage { page: template })
+        .unwrap();
+    assert!(!budget.workspace.automations().unwrap()[0].on);
+
+    budget
+        .workspace
+        .revert(&owner(), std::slice::from_ref(&deleted.action))
+        .unwrap();
+    assert_eq!(budget.workspace.automations().unwrap(), before);
+}
+
+#[test]
 fn a_formula_field_reports_the_last_value_it_produced_that_is_not_blank() {
     let mut budget = Budget::new();
     let expenses = budget.expenses.clone();

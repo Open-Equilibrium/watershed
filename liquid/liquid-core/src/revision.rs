@@ -37,6 +37,7 @@ pub struct Entry {
     pub revertable: bool,
     pub purged: bool,
     pub deleted_table: Option<BlockId>,
+    pub deleted_page: Option<PageId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,6 +205,17 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
+            let deleted_page = match &action.operation {
+                Operation::Mutation(Mutation::DeletePage { page })
+                    if !titles.contains_key(page)
+                        && self
+                            .any_page(page)
+                            .is_some_and(|(_, title)| !title.is_empty()) =>
+                {
+                    Some(page.clone())
+                }
+                _ => None,
+            };
             entries.push(Entry {
                 actions: vec![action.id.clone()],
                 at: action.at,
@@ -219,6 +231,7 @@ impl<S: Store> Workspace<S> {
                     && self.kept(&action),
                 purged,
                 deleted_table,
+                deleted_page,
             });
             last = Some(action);
         }
