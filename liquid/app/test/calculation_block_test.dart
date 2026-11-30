@@ -150,7 +150,7 @@ void main() {
 
     final actions = find.descendant(
       of: find.byKey(const ValueKey('line 3')),
-      matching: find.byKey(const Key('Line actions')),
+      matching: find.byKey(const Key('line actions')),
     );
     await tap(tester, actions);
     await tap(tester, find.text('Subtotal'));
@@ -231,7 +231,7 @@ void main() {
       tester,
       find.descendant(
         of: line,
-        matching: find.byKey(const Key('Line actions')),
+        matching: find.byKey(const Key('line actions')),
       ),
     );
     await tap(tester, find.text('Total'));

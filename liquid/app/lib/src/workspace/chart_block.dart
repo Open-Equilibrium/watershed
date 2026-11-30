@@ -459,49 +459,16 @@ class ChoiceList extends StatelessWidget {
   final List<(String, bool, VoidCallback)> choices;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return FloatingPanel(
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 320),
+    child: Menu(
       width: 220,
-      constraints: const BoxConstraints(maxHeight: 320),
-      padding: const EdgeInsets.all(WsMetrics.space1),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (label, chosen, onTap) in choices)
-              InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: onTap,
-                child: Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          label,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsUi,
-                            color: ws.text,
-                          ),
-                        ),
-                      ),
-                      if (chosen)
-                        Icon(LucideIcons.check, size: 14, color: ws.accent),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+      entries: [
+        for (final (label, chosen, onTap) in choices)
+          MenuRow(label: label, checked: chosen, onTap: onTap),
+      ],
+    ),
+  );
 }
 
 const chartPanelWidth = 320.0;
@@ -599,9 +566,10 @@ class ChartPanel extends StatelessWidget {
                       ),
                     ),
                   ),
-                  GestureDetector(
-                    onTap: onClose,
-                    child: Icon(LucideIcons.x, size: 16, color: ws.textFaint),
+                  LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Close',
+                    onPressed: onClose,
                   ),
                 ],
               ),

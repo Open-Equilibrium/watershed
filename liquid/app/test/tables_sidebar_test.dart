@@ -107,7 +107,7 @@ void main() {
   testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Expenses')));
-    await tap(tester, find.byKey(const Key('Table actions')));
+    await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
     expect(find.text('Delete the Table “Expenses”?'), findsOneWidget);
     expect(

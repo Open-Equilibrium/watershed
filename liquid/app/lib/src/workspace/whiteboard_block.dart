@@ -241,107 +241,42 @@ class _DrawingFrameState extends State<DrawingFrame> {
   }
 
   Widget _bar(BuildContext context) {
-    final ws = context.ws;
     final name = widget.name;
     return FloatingPanel(
-      padding: const EdgeInsets.all(2),
+      padding: const EdgeInsets.all(WsMetrics.space1),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          BarButton(
-            icon: LucideIcons.maximize2,
+          LiquidIconButton(
             key: Key('$name full screen'),
-            label: 'Full screen',
-            onTap: () => widget.views.fullBoard.value = widget.view,
+            icon: LucideIcons.maximize2,
+            tooltip: 'Full screen',
+            onPressed: () => widget.views.fullBoard.value = widget.view,
           ),
           ...widget.buttons,
           AnchoredMenu(
             controller: _more,
             onTapOutside: (_) => setState(_more.hide),
-            menu: (context) => FloatingPanel(
+            menu: (context) => Menu(
               width: 150,
-              padding: const EdgeInsets.all(WsMetrics.space1 + 2),
-              child: GestureDetector(
-                key: ValueKey('$name Delete'),
-                onTap: _delete,
-                child: Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space2,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.trash, size: 14, color: ws.danger),
-                      const SizedBox(width: WsMetrics.space2),
-                      Text(
-                        'Delete',
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsUi,
-                          color: ws.danger,
-                        ),
-                      ),
-                    ],
-                  ),
+              entries: [
+                MenuRow(
+                  key: ValueKey('$name Delete'),
+                  icon: LucideIcons.trash,
+                  label: 'Delete',
+                  danger: true,
+                  onTap: _delete,
                 ),
-              ),
+              ],
             ),
-            child: BarButton(
-              icon: LucideIcons.ellipsis,
+            child: LiquidIconButton(
               key: Key('$name more'),
-              label: 'More',
-              onTap: () => setState(_more.toggle),
+              icon: LucideIcons.ellipsis,
+              tooltip: 'More actions',
+              onPressed: () => setState(_more.toggle),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class BarButton extends StatelessWidget {
-  const BarButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.showLabel = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool showLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Tooltip(
-      message: label,
-      waitDuration: const Duration(milliseconds: 600),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 14, color: ws.textMuted),
-                if (showLabel) ...[
-                  const SizedBox(width: WsMetrics.space1),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsCompact,
-                      color: ws.textMuted,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

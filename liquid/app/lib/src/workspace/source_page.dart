@@ -362,7 +362,7 @@ class _SourcePageState extends State<SourcePage> {
               onPressed: () => unawaited(_reveal(path)),
             ),
           MoreMenu(
-            label: 'Source actions',
+            key: const Key('source actions'),
             items: [
               (
                 LucideIcons.file,

@@ -172,7 +172,7 @@ void main() {
     await tap(tester, find.text('Restore version'));
     expect(kit.fake.restored.single, (kit.page, 'v1'));
 
-    await tap(tester, find.byTooltip('Page history actions'));
+    await tap(tester, find.byKey(const Key('page history actions')));
     await tap(tester, find.text('Delete earlier versions…'));
     expect(
       find.text('Delete the earlier versions of “Untitled”?'),
@@ -262,7 +262,7 @@ void main() {
     await tap(tester, find.byTooltip('Close'));
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
-    await tap(tester, find.byTooltip('Table actions'));
+    await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete earlier versions…'));
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.fake.purged.last, (null, table));

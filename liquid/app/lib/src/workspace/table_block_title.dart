@@ -237,7 +237,7 @@ extension _TableBlockTitle on _TableBlockState {
               ),
             ],
             MoreMenu(
-              label: 'View actions',
+              key: const Key('view actions'),
               visible: _hovered || touchFirst,
               items: [
                 (LucideIcons.copy, 'Duplicate', _duplicate),

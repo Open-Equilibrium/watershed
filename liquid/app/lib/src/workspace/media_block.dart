@@ -498,90 +498,57 @@ class _MediaBlockState extends State<MediaBlock> {
     );
   }
 
-  Widget _menuItem(
-    BuildContext context,
-    IconData icon,
-    String label,
-    VoidCallback onTap, {
-    bool danger = false,
-  }) {
-    final ws = context.ws;
-    final color = danger ? ws.danger : ws.text;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        key: ValueKey('media $label'),
-        onTap: onTap,
-        child: Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-          child: Row(
-            children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: WsMetrics.space2),
-              Text(
-                label,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: color),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _bar(BuildContext context, {required bool file}) {
-    final ws = context.ws;
-    return FloatingPanel(
-      padding: const EdgeInsets.all(2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+  Widget _bar(BuildContext context, {required bool file}) => FloatingPanel(
+    padding: const EdgeInsets.all(WsMetrics.space1),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (file)
           _button(
             context,
             LucideIcons.download,
-            label: file ? 'Save as…' : null,
+            label: 'Save as…',
             onTap: () => unawaited(_saveAs()),
             key: const Key('media save'),
+          )
+        else
+          LiquidIconButton(
+            key: const Key('media save'),
+            icon: LucideIcons.download,
+            tooltip: 'Save as…',
+            onPressed: () => unawaited(_saveAs()),
           ),
-          AnchoredMenu(
-            controller: _more,
-            onTapOutside: (_) => setState(_more.hide),
-            menu: (context) => FloatingPanel(
-              width: 170,
-              padding: const EdgeInsets.all(WsMetrics.space1 + 2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _menuItem(
-                    context,
-                    LucideIcons.download,
-                    'Save as…',
-                    () => unawaited(_saveAs()),
-                  ),
-                  Divider(height: WsMetrics.space2, color: ws.border),
-                  _menuItem(
-                    context,
-                    LucideIcons.trash,
-                    'Delete',
-                    _delete,
-                    danger: true,
-                  ),
-                ],
+        AnchoredMenu(
+          controller: _more,
+          onTapOutside: (_) => setState(_more.hide),
+          menu: (context) => Menu(
+            width: 170,
+            entries: [
+              MenuRow(
+                icon: LucideIcons.download,
+                label: 'Save as…',
+                onTap: () => unawaited(_saveAs()),
               ),
-            ),
-            child: _button(
-              context,
-              LucideIcons.ellipsis,
-              onTap: () => setState(_more.show),
-              key: const Key('media more'),
-            ),
+              const MenuDivider(),
+              MenuRow(
+                key: const ValueKey('media Delete'),
+                icon: LucideIcons.trash,
+                label: 'Delete',
+                danger: true,
+                onTap: _delete,
+              ),
+            ],
           ),
-        ],
-      ),
-    );
-  }
+          child: LiquidIconButton(
+            key: const Key('media more'),
+            icon: LucideIcons.ellipsis,
+            tooltip: 'More actions',
+            onPressed: () => setState(_more.show),
+          ),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {

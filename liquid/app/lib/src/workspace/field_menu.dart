@@ -176,7 +176,7 @@ Future<bool> confirmDeleteField(
       context: context,
       builder: (context) => DangerDialog(
         title: 'Delete the field “${field.name}”?',
-        action: 'Delete field…',
+        action: 'Delete field',
         children: [
           Text(switch (rows) {
             null => 'Its values in all rows go with it.',

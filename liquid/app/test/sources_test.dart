@@ -236,7 +236,7 @@ void main() {
     await settle(tester);
     expect(opened.last, [moved]);
 
-    await tester.tap(find.byTooltip('Source actions'));
+    await tester.tap(find.byKey(const Key('source actions')));
     await settle(tester);
     await tester.tap(find.text('Remove Source…'));
     await settle(tester);

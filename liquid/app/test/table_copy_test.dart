@@ -28,7 +28,7 @@ void main() {
   ];
 
   Future<void> viewAction(WidgetTester tester, String action) async {
-    await tap(tester, find.byKey(const Key('View actions')));
+    await tap(tester, find.byKey(const Key('view actions')));
     await tap(tester, find.text(action));
   }
 

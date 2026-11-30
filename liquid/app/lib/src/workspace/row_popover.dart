@@ -461,7 +461,6 @@ class _RowPopoverState extends State<RowPopover> {
                   ),
                   MoreMenu(
                     key: const Key('row popover actions'),
-                    label: 'Row actions',
                     items: [
                       (
                         LucideIcons.trash,

@@ -137,13 +137,11 @@ class SetupControl extends StatelessWidget {
 class MoreMenu extends StatefulWidget {
   const MoreMenu({
     super.key,
-    required this.label,
     required this.items,
     this.plain = const [],
     this.visible = true,
   });
 
-  final String label;
   final List<(IconData, String, VoidCallback)> plain;
   final List<(IconData, String, VoidCallback)> items;
   final bool visible;
@@ -161,79 +159,37 @@ class _MoreMenuState extends State<MoreMenu> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
+    void run(VoidCallback onTap) {
+      _close();
+      onTap();
+    }
+
+    final entries = <MenuEntry>[
+      for (final (icon, label, onTap) in widget.plain)
+        MenuRow(icon: icon, label: label, onTap: () => run(onTap)),
+      if (widget.plain.isNotEmpty && widget.items.isNotEmpty)
+        const MenuDivider(),
+      for (final (icon, label, onTap) in widget.items)
+        MenuRow(
+          icon: icon,
+          label: label,
+          danger: true,
+          onTap: () => run(onTap),
+        ),
+    ];
     return AnchoredMenu(
       controller: _menu,
       end: true,
-      height: 40.0 * (widget.plain.length + widget.items.length) + 8,
+      height: Menu.heightOf(entries),
       onTapOutside: (_) => _close(),
-      menu: (_) => FloatingPanel(
-        width: 220,
-        padding: const EdgeInsets.all(WsMetrics.space1),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (at, (icon, label, onTap)) in [
-              ...widget.plain,
-              ...widget.items,
-            ].indexed)
-              InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: () {
-                  _close();
-                  onTap();
-                },
-                child: Container(
-                  height: 32,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        icon,
-                        size: 14,
-                        color: at < widget.plain.length
-                            ? ws.textMuted
-                            : ws.danger,
-                      ),
-                      const SizedBox(width: WsMetrics.space3),
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsUi,
-                            color: at < widget.plain.length
-                                ? ws.text
-                                : ws.danger,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+      menu: (_) => Menu(width: 220, entries: entries),
       child: Opacity(
         opacity: widget.visible || _menu.isShowing ? 1 : 0,
         alwaysIncludeSemantics: true,
-        child: Tooltip(
-          message: widget.label,
-          child: InkWell(
-            key: Key(widget.label),
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            onTap: () => setState(_menu.toggle),
-            child: SizedBox(
-              width: 28,
-              height: 28,
-              child: Icon(LucideIcons.ellipsis, size: 16, color: ws.textMuted),
-            ),
-          ),
+        child: LiquidIconButton(
+          icon: LucideIcons.ellipsis,
+          tooltip: 'More actions',
+          onPressed: () => setState(_menu.toggle),
         ),
       ),
     );

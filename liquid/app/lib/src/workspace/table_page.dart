@@ -308,7 +308,7 @@ class _TablePageState extends State<TablePage> {
                               child: ProtectedMark(),
                             ),
                           MoreMenu(
-                            label: 'Table actions',
+                            key: const Key('table actions'),
                             plain: [
                               if (table.protected)
                                 (

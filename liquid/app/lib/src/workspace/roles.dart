@@ -294,7 +294,7 @@ class _RolesPaneState extends State<RolesPane> {
             ),
             if (role.template == null)
               MoreMenu(
-                label: 'Role actions',
+                key: const Key('role actions'),
                 items: [
                   (
                     LucideIcons.trash,

@@ -167,7 +167,7 @@ void main() {
     final table = kit.fake.tables.single.id;
     await addTable(tester, 'Trips');
     final trips = kit.fake.tables.last.id;
-    await tap(tester, find.byKey(const Key('View actions')));
+    await tap(tester, find.byKey(const Key('view actions')));
     await tap(tester, find.text('Change Table…'));
     expect(picker, findsOneWidget);
     expect(find.byKey(const Key('new table')), findsNothing);
@@ -194,7 +194,7 @@ void main() {
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
     final table = kit.fake.tables.single.id;
-    await tap(tester, find.byKey(const Key('View actions')));
+    await tap(tester, find.byKey(const Key('view actions')));
     await tap(tester, find.text('Change Table…'));
     await tap(tester, find.byKey(Key('table $table')));
     expect(picker, findsNothing);

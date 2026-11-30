@@ -199,7 +199,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                         ),
                         actions: [
                           MoreMenu(
-                            label: 'Page history actions',
+                            key: const Key('page history actions'),
                             items: [
                               (
                                 LucideIcons.trash,

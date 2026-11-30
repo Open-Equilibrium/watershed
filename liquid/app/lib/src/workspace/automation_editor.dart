@@ -268,7 +268,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
               ),
             ),
             MoreMenu(
-              label: 'More',
+              key: const Key('automation actions'),
               items: [
                 (
                   LucideIcons.trash,

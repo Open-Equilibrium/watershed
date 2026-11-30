@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
@@ -108,12 +109,11 @@ class _DocumentBlockState extends State<DocumentBlock> {
           name: 'document',
           height: documentHeight,
           buttons: [
-            BarButton(
+            GhostButton(
               key: const Key('document save'),
               icon: LucideIcons.download,
               label: 'Save as…',
-              showLabel: true,
-              onTap: () =>
+              onPressed: () =>
                   unawaited(saveCopy(widget.views.state, widget.media)),
             ),
           ],

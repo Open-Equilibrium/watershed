@@ -399,7 +399,7 @@ class _LineState extends State<_Line> {
       color: heading ? ws.textFaint : ws.text,
     );
     final menu = MoreMenu(
-      label: 'Line actions',
+      key: const Key('line actions'),
       visible: _hovered || touchFirst,
       plain: [
         (LucideIcons.text, 'Plain line', () => _restyle(BridgeLineStyle.plain)),

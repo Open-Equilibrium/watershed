@@ -459,93 +459,52 @@ class _CodeBlockState extends State<CodeBlock> {
     return FloatingPanel(
       key: const Key('language picker'),
       width: 240,
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const EdgeInsets.all(WsMetrics.space1),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            key: const Key('language search'),
-            controller: _search,
-            focusNode: _searchFocus,
-            autofocus: true,
-            onChanged: (_) => setState(() => _chosen = 0),
-            style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: 'Search',
-              hintStyle: TextStyle(color: ws.textFaint),
-              prefixIcon: Icon(
-                LucideIcons.search,
-                size: 14,
-                color: ws.textFaint,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: WsMetrics.space3,
-                vertical: WsMetrics.space2,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              ),
-            ),
-          ),
-          const SizedBox(height: WsMetrics.space1),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (index, language) in choices.indexed)
-                    MouseRegion(
-                      onEnter: (_) => setState(() => _chosen = index),
-                      child: GestureDetector(
-                        onTap: () => _choose(language),
-                        child: Container(
-                          height: 30,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: WsMetrics.space3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: index == _chosen ? ws.hover : null,
-                            borderRadius: BorderRadius.circular(
-                              WsMetrics.radiusMd,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  language.$2,
-                                  style: TextStyle(
-                                    fontSize: WsMetrics.fsUi,
-                                    color: ws.text,
-                                  ),
-                                ),
-                              ),
-                              if (language.$1 == _language)
-                                Icon(
-                                  LucideIcons.check,
-                                  size: 14,
-                                  color: ws.textMuted,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          Divider(height: WsMetrics.space3, color: ws.border),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            child: Text(
-              '↑↓ · ⏎ · esc',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
+            padding: const EdgeInsets.all(WsMetrics.space1),
+            child: TextField(
+              key: const Key('language search'),
+              controller: _search,
+              focusNode: _searchFocus,
+              autofocus: true,
+              onChanged: (_) => setState(() => _chosen = 0),
+              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Search',
+                hintStyle: TextStyle(color: ws.textFaint),
+                prefixIcon: Icon(
+                  LucideIcons.search,
+                  size: WsMetrics.iconSm,
+                  color: ws.textFaint,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space3,
+                  vertical: WsMetrics.space2,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                ),
               ),
+            ),
+          ),
+          Flexible(
+            child: Menu(
+              framed: false,
+              highlight: choices.isEmpty ? 0 : _chosen % choices.length,
+              onHighlight: (index) => setState(() => _chosen = index),
+              entries: [
+                for (final language in choices)
+                  MenuRow(
+                    label: language.$2,
+                    checked: language.$1 == _language,
+                    onTap: () => _choose(language),
+                  ),
+              ],
             ),
           ),
         ],
