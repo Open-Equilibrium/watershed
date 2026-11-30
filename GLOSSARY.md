@@ -216,6 +216,8 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Math Block** — A Block that shows one LaTeX formula typeset and never computes it; `$…$` in a Paragraph typesets one inside a sentence (ADR-0316).
 - **Chart Block** — A Block that draws a Table's groups or a Calculation Block's lines as bars, a line or a pie, through a Connection (ADR-0315).
 - **Formula field** — A Table field whose formula computes each row's value from the row's other fields or a Table's columns; it takes no typing (ADR-0244).
+- **Link field** — A Table field whose cell holds rows of the one Table it names, shown as chips named by their first field; its popover picks them (ADR-0244).
+- **Used by** — The list in a Chart's panel of the Tables and Calculation Blocks whose formulas read the Chart's points.
 - **Button field** — A Table field that shows a button in each row and holds no value; clicking it runs the Automations it starts (ADR-0317).
 - **Total row** — A Table tab's footer: its row count and, per field, a total over the rows the tab shows (ADR-0244).
 - **Calculation Block** — A Block of lines that each pair a label with a value or formula, laid out as labels left and values right, for reports in Excel's layout (ADR-0244).
