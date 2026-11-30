@@ -509,18 +509,18 @@ class WorkspaceIconPicker extends StatelessWidget {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: [
-            for (final icon in workspaceIcons)
+            for (final choice in workspaceIcons)
               InkWell(
                 borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: () => onPick(icon),
+                onTap: () => onPick(choice),
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: icon == icon ? ws.hover : null,
+                    color: choice == icon ? ws.hover : null,
                     borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
                   ),
                   child: Text(
-                    icon,
+                    choice,
                     style: const TextStyle(fontSize: WsMetrics.fsProse),
                   ),
                 ),

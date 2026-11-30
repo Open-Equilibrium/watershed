@@ -143,6 +143,14 @@ class _AgentShellState extends State<AgentShell> {
     super.initState();
     widget.workspaces?.shellMounted();
     HardwareKeyboard.instance.addHandler(_liquidTap);
+    for (final other in [
+      _powerBar,
+      _history,
+      _automations,
+      ?widget.workspace?.pageHistory,
+    ]) {
+      other.addListener(_overlaid);
+    }
     _lifecycle;
     _diffSettings.addListener(_hideWhitespace);
     _hideWhitespace();
@@ -181,6 +189,16 @@ class _AgentShellState extends State<AgentShell> {
     } else if (_saveFailure.value?.settings == settings) {
       _saveFailure.value = null;
     }
+  }
+
+  void _overlaid() {
+    final shown = [
+      _powerBar.value,
+      _history.value,
+      _automations.value,
+      widget.workspace?.pageHistory.value != null,
+    ];
+    if (shown.contains(true)) _settings.value = null;
   }
 
   void _toggleSettings() {
@@ -252,6 +270,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     _liquidAlone?.cancel();
+    widget.workspace?.pageHistory.removeListener(_overlaid);
     _powerBar.dispose();
     _automations.dispose();
     _history.dispose();
@@ -592,7 +611,7 @@ class _AgentShellState extends State<AgentShell> {
         listenable: _settings,
         builder: (context, _) => Stack(
           children: [
-            child,
+            ExcludeFocus(excluding: _settings.value != null, child: child),
             if (_settings.value case final section?)
               Positioned.fill(
                 child: SettingsDialog(
