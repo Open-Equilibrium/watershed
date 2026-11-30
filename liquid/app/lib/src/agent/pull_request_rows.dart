@@ -387,43 +387,34 @@ class _ChecksBadge extends StatelessWidget {
         ? '$failed failed'
         : null;
     final (icon, tone) = _rollupIcon(detail.checksState, ws);
-    return Semantics(
-      button: true,
-      label: 'Open checks: ${detail.checksSummary}',
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-        onTap: () => unawaited(_showChecks(context)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 4,
-          children: [
-            Icon(icon, size: 14, color: tone),
-            if (count case final count?)
-              Text(
-                count,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textMuted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+    return MenuButton<void>(
+      width: 360 + 2 * WsMetrics.space1,
+      entries: (_) => [MenuWidget(_ChecksBody(state: state, detail: detail))],
+      trigger: (open) => Semantics(
+        button: true,
+        label: 'Open checks: ${detail.checksSummary}',
+        excludeSemantics: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+          onTap: open,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              Icon(icon, size: 14, color: tone),
+              if (count case final count?)
+                Text(
+                  count,
+                  style: TextStyle(
+                    fontSize: WsMetrics.fsSmall,
+                    color: ws.textMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
-    );
-  }
-
-  Future<void> _showChecks(BuildContext context) async {
-    final badge = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final at = badge.localToGlobal(Offset.zero, ancestor: overlay);
-    await showMenuAt<void>(
-      context,
-      at.translate(0, badge.size.height),
-      (_) => [MenuWidget(_ChecksBody(state: state, detail: detail))],
-      width: 360 + 2 * WsMetrics.space1,
     );
   }
 }
