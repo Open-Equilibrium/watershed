@@ -13,7 +13,7 @@ pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
 pub const TUNNEL_HEADER: &str = "meta-harness-tunnel";
 
-pub const API_VERSION: u32 = 1;
+pub const API_VERSION: u32 = 2;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 

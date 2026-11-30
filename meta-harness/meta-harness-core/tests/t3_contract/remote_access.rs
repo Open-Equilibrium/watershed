@@ -5,7 +5,7 @@ async fn connects(url: &str, token: &str, name: &str) -> bool {
 }
 
 async fn may_tunnel(url: &str, token: &str) -> bool {
-    let headers = [("meta-harness-api", "1"), ("meta-harness-tunnel", "t3")];
+    let headers = [("meta-harness-api", "2"), ("meta-harness-tunnel", "t3")];
     tokio_tungstenite::connect_async(upgrade(url, token, &headers))
         .await
         .is_ok()
