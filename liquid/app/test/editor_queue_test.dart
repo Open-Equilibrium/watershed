@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'page_kit.dart';
 
@@ -49,16 +50,13 @@ void main() {
       final fake = kit.fake;
       fake.delay = () => Duration(milliseconds: random.nextInt(20));
 
-      EditableTextState focused() => tester.state<EditableTextState>(
-        find.byWidgetPredicate(
-          (widget) => widget is EditableText && widget.focusNode.hasFocus,
-          skipOffstage: false,
-        ),
-      );
+      SectionEditorState focused() => tester
+          .stateList<SectionEditorState>(find.byType(SectionEditor))
+          .singleWhere((editor) => editor.focus.hasFocus);
       void input(TextEditingValue value) =>
           tester.testTextInput.updateEditingValue(value);
       TextEditingValue inserted(String text, {TextRange? composing}) {
-        final value = focused().textEditingValue;
+        final value = focused().currentTextEditingValue!;
         final at = value.selection.baseOffset;
         return TextEditingValue(
           text: value.text.replaceRange(at, at, text),
@@ -68,7 +66,7 @@ void main() {
       }
 
       final typed = _Typed();
-      await tester.tap(find.byKey(const Key('first-line')));
+      await tester.tap(section(0));
       await tester.pump();
       input(inserted('a'));
       typed.insert('a');
@@ -82,7 +80,7 @@ void main() {
             await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
             typed.backspace();
           case 5:
-            final before = focused().textEditingValue;
+            final before = focused().currentTextEditingValue!;
             final at = before.selection.baseOffset;
             input(
               inserted(
@@ -125,8 +123,11 @@ void main() {
       expect(fake.textsOf(kit.page), typed.lines);
       if (end == _End.stay) {
         final field = focused();
-        expect(field.textEditingValue.text, typed.lines[typed.line]);
-        expect(field.textEditingValue.selection.baseOffset, typed.column);
+        expect(field.currentTextEditingValue!.text, typed.lines[typed.line]);
+        expect(
+          field.currentTextEditingValue!.selection.baseOffset,
+          typed.column,
+        );
       }
     });
   }

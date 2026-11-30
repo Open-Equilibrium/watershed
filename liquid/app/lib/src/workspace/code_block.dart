@@ -15,7 +15,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'anchored_menu.dart';
 import 'follow.dart';
-import 'page_editor.dart';
+import 'text_edit.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
@@ -348,10 +348,11 @@ class _CodeBlockState extends State<CodeBlock> {
       case LogicalKeyboardKey.escape:
         _leave();
       case LogicalKeyboardKey.backspace when text.isEmpty:
-        _write(
-          mutation(BridgeMutationKind.turnIntoText, page: _page, block: _block),
+        unawaited(
+          widget.views
+              .turnIntoSection(widget.view, widget.index)
+              .then<void>((_) {}, onError: (Object _) {}),
         );
-        widget.views.moveCaret(Caret(widget.view.id, 0));
       case LogicalKeyboardKey.arrowUp
           when collapsed && !text.substring(0, at).contains('\n'):
       case LogicalKeyboardKey.arrowLeft when collapsed && at == 0:
@@ -367,7 +368,6 @@ class _CodeBlockState extends State<CodeBlock> {
   }
 
   bool _move(int by) {
-    if (widget.views.editor.busy) return false;
     final neighbour = widget.views.caretFrom(widget.index + by, by);
     if (neighbour == null) return false;
     widget.views.caret.value = Caret(

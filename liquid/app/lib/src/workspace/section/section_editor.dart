@@ -25,6 +25,8 @@ const shortcuts = {
 };
 
 const sectionBreak = '---';
+const codeShortcut = '```';
+const mathShortcut = r'$$';
 
 typedef Selection = ({Pos base, Pos extent});
 typedef Composing = ({int para, int at, String text});
@@ -38,15 +40,19 @@ class SectionEditor extends StatefulWidget {
     this.onJoinAbove,
     this.onBreak,
     this.onSlash,
+    this.onTurnInto,
+    this.onKey,
     this.placeholder,
   });
 
   final SectionModel model;
   final FocusNode? focusNode;
   final void Function(int by, double? x)? onLeave;
-  final VoidCallback? onJoinAbove;
+  final bool Function()? onJoinAbove;
   final void Function(int para)? onBreak;
   final void Function(int para)? onSlash;
+  final void Function(int para, BridgeBlockKind kind)? onTurnInto;
+  final KeyEventResult Function(KeyEvent event)? onKey;
   final String? placeholder;
 
   @override
@@ -236,6 +242,19 @@ class SectionEditorState extends State<SectionEditor>
       widget.onSlash!(c.para);
       return;
     }
+    final turn = widget.onTurnInto;
+    if (turn != null && para.style == BridgeTextStyle.paragraph) {
+      final kind = before == codeShortcut
+          ? BridgeBlockKind.code
+          : before == mathShortcut && para.text == mathShortcut
+          ? BridgeBlockKind.math
+          : null;
+      if (kind != null) {
+        model.delete((para: c.para, offset: 0), c);
+        select((para: c.para, offset: 0));
+        return turn(c.para, kind);
+      }
+    }
     for (final MapEntry(key: kind, value: mark) in delimiters.entries) {
       if (!before.endsWith(mark)) continue;
       final open = before.lastIndexOf(mark, before.length - mark.length - 1);
@@ -293,11 +312,12 @@ class SectionEditorState extends State<SectionEditor>
       final from = _previous(para.text, c.offset);
       return select(model.delete((para: c.para, offset: from), c));
     }
+    if (c.para == 0 && (widget.onJoinAbove?.call() ?? false)) return;
     if (para.style != BridgeTextStyle.paragraph) {
       model.restyle(c.para, BridgeTextStyle.paragraph);
       return select(c);
     }
-    if (c.para == 0) return widget.onJoinAbove?.call();
+    if (c.para == 0) return;
     select(model.delete(model.end(c.para - 1), c));
   }
 
@@ -336,22 +356,45 @@ class SectionEditorState extends State<SectionEditor>
     model.clear(a, b);
   }
 
+  String get selectedText {
+    final (a, b) = ordered;
+    return [
+      for (var i = a.para; i <= b.para; i++)
+        model.paras[i].text.substring(
+          i == a.para ? a.offset : 0,
+          i == b.para ? b.offset : model.paras[i].text.length,
+        ),
+    ].join('\n');
+  }
+
+  void paste(String text) {
+    final lines = text.replaceAll('\r\n', '\n').split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      if (i > 0) select(model.split(caret));
+      if (lines[i].isNotEmpty) typeText(lines[i]);
+    }
+  }
+
+  Future<void> _copy({bool cut = false}) async {
+    if (collapsed) return;
+    await Clipboard.setData(ClipboardData(text: selectedText));
+    if (cut && mounted) backspace();
+  }
+
+  Future<void> _pastePlain() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (text != null && text.isNotEmpty && mounted) paste(text);
+  }
+
   void selectAll() {
     select((para: 0, offset: 0), model.end(model.paras.length - 1));
   }
 
   static int _previous(String text, int offset) =>
-      offset >= 2 &&
-          _isLow(text.codeUnitAt(offset - 1)) &&
-          _isHigh(text.codeUnitAt(offset - 2))
-      ? offset - 2
-      : offset - 1;
+      offset - text.substring(0, offset).characters.last.length;
   static int _next(String text, int offset) =>
-      offset + 1 < text.length &&
-          _isHigh(text.codeUnitAt(offset)) &&
-          _isLow(text.codeUnitAt(offset + 1))
-      ? offset + 2
-      : offset + 1;
+      offset + text.substring(offset).characters.first.length;
   static bool _isHigh(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
   static bool _isLow(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
 
@@ -438,6 +481,9 @@ class SectionEditorState extends State<SectionEditor>
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || composing != null) return KeyEventResult.ignored;
+    if (widget.onKey?.call(event) == KeyEventResult.handled) {
+      return KeyEventResult.handled;
+    }
     final keys = HardwareKeyboard.instance;
     final meta = keys.isMetaPressed || keys.isControlPressed;
     final shift = keys.isShiftPressed;
@@ -454,6 +500,12 @@ class SectionEditorState extends State<SectionEditor>
           toggle(BridgeMarkKind.code);
         case LogicalKeyboardKey.backslash:
           clearMarks();
+        case LogicalKeyboardKey.keyC:
+          _copy();
+        case LogicalKeyboardKey.keyX:
+          _copy(cut: true);
+        case LogicalKeyboardKey.keyV:
+          _pastePlain();
         default:
           return KeyEventResult.ignored;
       }
@@ -518,7 +570,21 @@ class SectionEditorState extends State<SectionEditor>
     if (at != null) select(selection.value.base, at.$1);
   }
 
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final view = views[caret.para];
+      final paragraph = view?.renderParagraph;
+      if (!mounted || !focus.hasFocus || view == null || paragraph == null) {
+        return;
+      }
+      paragraph.showOnScreen(
+        rect: view.caretRect(view.toRendered(caret.offset, inside.value)),
+      );
+    });
+  }
+
   void _syncIme() {
+    _reveal();
     final c = caret;
     final text = model.paras[c.para].text;
     final s = selection.value;
@@ -578,7 +644,7 @@ class SectionEditorState extends State<SectionEditor>
   AutofillScope? get currentAutofillScope => null;
 
   @override
-  void updateEditingValue(TextEditingValue value) {}
+  void updateEditingValue(TextEditingValue value) => _take(value);
 
   @override
   void updateEditingValueWithDeltas(List<TextEditingDelta> deltas) {

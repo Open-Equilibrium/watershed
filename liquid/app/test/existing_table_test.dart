@@ -33,17 +33,10 @@ void main() {
   }
 
   Future<void> choose(WidgetTester tester) async {
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pump();
-    for (final typed in ['/', '/exist']) {
-      tester.testTextInput.updateEditingValue(
-        TextEditingValue(
-          text: typed,
-          selection: TextSelection.collapsed(offset: typed.length),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
+    await typeIn(tester, '/');
+    await typeIn(tester, 'exist');
     await key(tester, LogicalKeyboardKey.enter);
   }
 

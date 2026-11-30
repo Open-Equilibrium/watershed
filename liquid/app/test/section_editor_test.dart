@@ -38,7 +38,10 @@ class Section {
           body: SectionEditor(
             model: model,
             onBreak: broken.add,
-            onJoinAbove: () => joined++,
+            onJoinAbove: () {
+              joined++;
+              return true;
+            },
             onLeave: (by, _) => left.add(by),
           ),
         ),

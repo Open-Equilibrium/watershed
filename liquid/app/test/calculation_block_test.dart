@@ -50,17 +50,17 @@ void main() {
   testWidgets('/calc adds a Calculation Block whose line takes a label and a '
       'value', (tester) async {
     await kit.show(tester, [const TextPart('Trip'), const TextPart('')]);
-    await tester.tap(block(1));
+    await tester.tap(section(1));
     await tester.pump();
-    await type(tester, '/');
-    await type(tester, '/calc');
+    await typeIn(tester, '/');
+    await typeIn(tester, 'calc');
     expectOne(find.byKey(const ValueKey('choice Calculation')));
     await key(tester, LogicalKeyboardKey.enter);
 
     expect(kit.fake.views[kit.page]!.map((view) => view.kind), [
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
       BridgeBlockKind.calculation,
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
     ]);
     await tester.tap(field('Label'));
     await tester.pump();

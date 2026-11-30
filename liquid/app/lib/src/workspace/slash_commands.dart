@@ -6,7 +6,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'page_editor.dart' show codeShortcut, markdownShortcuts;
+import 'section/section_editor.dart' show codeShortcut, shortcuts;
 
 @immutable
 class SlashCommand {
@@ -34,7 +34,7 @@ class SlashCommand {
 
   String? get shortcut => block == BridgeBlockKind.code
       ? codeShortcut
-      : markdownShortcuts.entries
+      : shortcuts.entries
             .where((shortcut) => style != null && shortcut.value == style)
             .firstOrNull
             ?.key

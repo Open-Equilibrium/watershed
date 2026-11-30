@@ -20,12 +20,9 @@ void main() {
   ];
 
   Future<void> paste(WidgetTester tester, int index, int offset) async {
-    await tester.tap(block(index));
+    await tester.tap(section(index));
     await tester.pump();
-    field(tester, index).controller!.selection = TextSelection.collapsed(
-      offset: offset,
-    );
-    await tester.pump();
+    await place(tester, index, (para: 0, offset: offset));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await key(tester, LogicalKeyboardKey.keyV);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
@@ -105,9 +102,9 @@ void main() {
     clipboard = Pasted(image: Uint8List.fromList([1, 2, 3]));
     await paste(tester, 0, 11);
     expect(kinds(), [
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
       BridgeBlockKind.media,
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
     ]);
     expect(kit.fake.textsOf(kit.page), ['The castle:', 'After']);
     final media = kit.fake.views[kit.page]![1].block;
@@ -120,7 +117,7 @@ void main() {
     await kit.show(tester, [const TextPart('Intro'), const TextPart('')]);
     clipboard = const Pasted(code: 'fn main() {}', language: 'rust');
     await paste(tester, 1, 0);
-    expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.code]);
+    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
     final code = kit.fake.views[kit.page]![1].block;
     expect(kit.fake.texts[code], 'fn main() {}');
     expect(kit.fake.languages[code], 'rust');
@@ -139,7 +136,7 @@ void main() {
     await kit.show(tester, [const TextPart('Shares round:')]);
     clipboard = const Pasted(code: 'share()');
     await paste(tester, 0, 13);
-    expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.code]);
+    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
     expect(kit.fake.textsOf(kit.page), ['Shares round:']);
     expect(kit.fake.texts[kit.fake.views[kit.page]![1].block], 'share()');
   });
@@ -149,7 +146,7 @@ void main() {
     clipboard = const Pasted(text: 'days in ');
     await paste(tester, 0, 5);
     expect(kit.fake.textsOf(kit.page), ['Five days in Lisbon']);
-    expect(field(tester, 0).controller!.selection.baseOffset, 13);
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 13));
   });
 
   testWidgets('⌘V pastes where the caret is once the clipboard answers', (
@@ -158,12 +155,9 @@ void main() {
     await kit.show(tester, [const TextPart('Five days in Lisbon')]);
     final answer = Completer<Pasted>();
     readClipboard = () => answer.future;
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pump();
-    field(tester, 0).controller!.selection = const TextSelection.collapsed(
-      offset: 19,
-    );
-    await tester.pump();
+    await place(tester, 0, (para: 0, offset: 19));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await key(tester, LogicalKeyboardKey.keyV);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);

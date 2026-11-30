@@ -33,7 +33,7 @@ void main() {
   }
 
   Future<void> pasteHere(WidgetTester tester) async {
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await key(tester, LogicalKeyboardKey.keyV);
@@ -90,7 +90,7 @@ void main() {
     );
     kit.workspace.open.value = OpenPage(area, trip.page!);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('first-line')));
+    await tester.tap(section(0));
     await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await key(tester, LogicalKeyboardKey.keyV);
@@ -109,7 +109,7 @@ void main() {
     expect(pasted.block, tables().single.block);
     expect(pasted.after, isNull);
     expect(find.text('Pasted as a copy'), findsOneWidget);
-    expect(kit.applied(BridgeMutationKind.addTextBlock), isEmpty);
+    expect(kit.applied(BridgeMutationKind.addSection), isEmpty);
   });
 
   testWidgets('⌘V in an empty Page pastes other text as text', (tester) async {
@@ -131,7 +131,7 @@ void main() {
     change++;
     await pasteHere(tester);
     expect(kit.applied(BridgeMutationKind.duplicateTable), isEmpty);
-    expect(field(tester, 0).controller!.text, 'Expenses');
+    expect(editorOf(tester, 0).model.paras.single.text, 'Expenses');
   });
 
   testWidgets('a copy of a Table deleted since pastes as text', (tester) async {
@@ -139,6 +139,6 @@ void main() {
     await viewAction(tester, 'Copy');
     kit.fake.dropTable(tables().single.block);
     await pasteHere(tester);
-    expect(field(tester, 0).controller!.text, 'Expenses');
+    expect(editorOf(tester, 0).model.paras.single.text, 'Expenses');
   });
 }

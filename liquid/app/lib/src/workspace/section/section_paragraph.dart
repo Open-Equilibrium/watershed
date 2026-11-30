@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
+import '../inline_math.dart';
 import 'section_editor.dart';
 import 'section_model.dart';
 
@@ -112,6 +114,14 @@ class ParagraphViewState extends State<ParagraphView> {
     final insert = <int, List<(String, TextStyle)>>{};
     final shown = <(int, int, bool)>[];
     final composing = editor.composing;
+    final math = {
+      if (composing == null || composing.para != widget.index)
+        for (final match in inlineMath.allMatches(para.text))
+          if (!(mine &&
+              match.start <= caret.offset &&
+              caret.offset <= match.end))
+            match.start: match,
+    };
     if (composing != null && composing.para == widget.index) {
       insert.putIfAbsent(composing.at, () => []).add((
         composing.text,
@@ -144,10 +154,38 @@ class ParagraphViewState extends State<ParagraphView> {
     var offset = 0;
     while (offset < para.text.length) {
       put(offset);
+      if (math[offset] case final match?) {
+        children
+          ..add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Math.tex(
+                match[1]!,
+                mathStyle: MathStyle.text,
+                textStyle: base,
+                onErrorFallback: (_) => Text(match[0]!, style: base),
+              ),
+            ),
+          )
+          ..add(
+            TextSpan(
+              text: para.text.substring(match.start + 1, match.end),
+              style: base.copyWith(
+                fontSize: hiddenSize,
+                color: const Color(0x00000000),
+                letterSpacing: 0,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          );
+        offset = match.end;
+        continue;
+      }
       final marks = para.marksAt(offset);
       var end = offset + 1;
       while (end < para.text.length &&
           !insert.containsKey(end) &&
+          !math.containsKey(end) &&
           _same(para.marksAt(end), marks)) {
         end++;
       }

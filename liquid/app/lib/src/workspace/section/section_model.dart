@@ -131,6 +131,15 @@ class SectionModel extends ChangeNotifier {
 
   int marker(int para) => flat((para: para, offset: 0)) - 1;
 
+  Pos at(int offset) {
+    var left = offset;
+    for (var i = 0; i < paras.length; i++) {
+      if (left <= paras[i].text.length) return (para: i, offset: left);
+      left -= paras[i].text.length + 1;
+    }
+    return end(paras.length - 1);
+  }
+
   Pos end(int para) => (para: para, offset: paras[para].text.length);
 
   void insert(Pos at, String text, Map<BridgeMarkKind, BridgeMark> wanted) {
@@ -241,6 +250,17 @@ class SectionModel extends ChangeNotifier {
     para.changed();
     notifyListeners();
     return (para: at.para + 1, offset: 0);
+  }
+
+  void cut(int para) {
+    if (para > 0) {
+      paras.removeRange(para, paras.length);
+    } else if (paras.length > 1) {
+      paras.removeAt(0);
+    } else {
+      paras = [Para('', BridgeTextStyle.paragraph, '', [])];
+    }
+    notifyListeners();
   }
 
   void restyle(int index, BridgeTextStyle style) {

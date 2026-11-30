@@ -38,11 +38,8 @@ void main() {
       'lib/src/workspace/table_selection.dart: edit.value = TextEditingValue(': 'Cell editor text, set when the editor opens (its field is built only while open) and by typing relays.',
       'lib/src/workspace/cell_pickers.dart: _text.value = TextEditingValue(':
           'Date arrow keys: a person\'s own change, which stays undoable.',
-      'lib/src/workspace/stored_name.dart: _controller.value = TextEditingValue(': 'handOver: the name taken from the line that became the Table, in its first frame; no earlier text is on its undo history.',
       'lib/src/workspace/field_menu.dart: name.value = TextEditingValue(': 'The name shown when the menu opens; the menu\'s field is built on each open, so its history starts there.',
-      'lib/src/workspace/page_view.dart: _first.clear();': 'The first line once its Text Block takes over; the line is no longer built, so ⌘Z cannot reach it.',
       'lib/src/workspace/code_block.dart: _text.value = value;': 'Code Block ⏎, ⇥ and ⇧⇥: a person\'s own change, which stays undoable.',
-      'lib/src/workspace/text_block.dart: _text.value = value.copyWith(': 'Text Block ⌘V: pasted text, a person\'s own change, which stays undoable.',
       'lib/src/whiteboard/board_surface.dart: _typed.text = element.text;': 'A Whiteboard text box\'s editor, filled as it opens; it is built only while open.',
       'lib/src/workspace/code_block.dart: _search.clear();': 'The language search, emptied as its picker opens; the field is built only while open.',
       'lib/src/workspace/row_popover.dart: _pickText.text = typed;': 'A row popover\'s picker text, emptied as the picker opens; the picker is built only while open.',

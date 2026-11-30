@@ -48,7 +48,6 @@ class _ArrangedPageState extends State<ArrangedPage> {
   final _remembered = <String, double>{};
   final _asked = <String>{};
   String? _selected;
-  String? _entered;
   _Drag? _drag;
   bool _narrow = false;
   Offset? _dragFrom;
@@ -89,10 +88,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
 
   void _arranging() {
     if (!mounted) return;
-    setState(() {
-      _selected = null;
-      _entered = null;
-    });
+    setState(() => _selected = null);
     if (_views.arranging.value) _keys.requestFocus();
   }
 
@@ -155,7 +151,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     for (final MapEntry(key: measured, :value) in _heights.entries) {
       if (!measured.startsWith('|')) continue;
       final key = measured.substring(1);
-      if (key.startsWith('inner ') || _remembered[key] == value) continue;
+      if (_remembered[key] == value) continue;
       _remembered[key] = value;
       unawaited(
         _views.state.workspace
@@ -165,8 +161,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     }
   }
 
-  double _estimate(TileSpec tile) =>
-      tile.section ? 32.0 * tile.views.length + 8 : 320;
+  double _estimate(TileSpec tile) => tile.section ? 120 : 320;
 
   void _write(BridgeMutation change) => unawaited(
     _views.write(change, const []).then((_) {}, onError: (Object _) {}),
@@ -177,34 +172,19 @@ class _ArrangedPageState extends State<ArrangedPage> {
       ? null
       : BridgeTile(column: column, span: span);
 
-  int _spanOf(TileSpec tile, {required bool inner}) =>
-      math.min(tile.span, inner ? _enteredSpan : gridColumns);
-
-  void _setTile(TileSpec tile, int column, int span, {bool inner = false}) {
-    final columns = inner ? _enteredSpan : gridColumns;
-    span = span.clamp(1, columns);
-    column = column.clamp(0, columns - span);
-    if (column == tile.column && span == _spanOf(tile, inner: inner)) return;
+  void _setTile(TileSpec tile, int column, int span) {
+    span = span.clamp(1, gridColumns);
+    column = column.clamp(0, gridColumns - span);
+    if (column == tile.column && span == tile.span) return;
     _write(
       mutation(
-        inner ? BridgeMutationKind.setInnerTile : BridgeMutationKind.setTile,
+        BridgeMutationKind.setTile,
         page: _views.page,
         view: tile.lead.id,
-        tile: inner && span == columns && column == 0
-            ? null
-            : inner
-            ? BridgeTile(column: column, span: span)
-            : _tileOf(column, span),
+        tile: _tileOf(column, span),
       ),
     );
   }
-
-  int get _enteredSpan =>
-      tilesOf(_all)
-          .where((tile) => tile.lead.id == _entered)
-          .firstOrNull
-          ?.span ??
-      gridColumns;
 
   void _move(List<TileSpec> tiles, int from, int? afterTile) {
     final tile = tiles[from];
@@ -220,32 +200,13 @@ class _ArrangedPageState extends State<ArrangedPage> {
     ];
     final at = after == null ? 0 : rest.indexOf(after) + 1;
     final before = at == 0 ? null : rest[at - 1];
-    final next = at < rest.length ? rest[at] : null;
-    final oldBefore = from == 0 ? null : tiles[from - 1];
-    final oldNext = from + 1 < tiles.length ? tiles[from + 1] : null;
-    void boundary(TileSpec? tile, TileSpec? above) {
-      if (tile == null || !tile.section || tile.lead.boundary) return;
-      if (above == null || !above.section) return;
-      _write(
-        mutation(
-          BridgeMutationKind.setSectionBoundary,
-          page: _views.page,
-          view: tile.lead.id,
-          boundary: true,
-        ),
-      );
-    }
-
-    boundary(oldNext, oldBefore);
-    boundary(tile, before);
-    boundary(next, tile);
     _write(
       mutation(
         BridgeMutationKind.moveViews,
         page: _views.page,
         view: tile.lead.id,
-        lastView: tile.views.last.id,
-        after: before?.views.last.id,
+        lastView: tile.lead.id,
+        after: before?.lead.id,
       ),
     );
   }
@@ -256,40 +217,26 @@ class _ArrangedPageState extends State<ArrangedPage> {
     }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
-      if (_entered != null) {
-        setState(() {
-          _selected = _entered;
-          _entered = null;
-        });
-      } else {
-        _views.arranging.value = false;
-      }
+      _views.arranging.value = false;
       return KeyEventResult.handled;
     }
-    final tiles = _entered == null ? tilesOf(_all) : _innerTiles();
+    final tiles = tilesOf(_all);
     final at = tiles.indexWhere((tile) => tile.lead.id == _selected);
     if (at < 0) return KeyEventResult.ignored;
     final tile = tiles[at];
-    final inner = _entered != null;
     final resize = HardwareKeyboard.instance.isAltPressed;
     switch (key) {
-      case LogicalKeyboardKey.enter when tile.section && !inner:
-        setState(() {
-          _entered = tile.lead.id;
-          _selected = null;
-        });
       case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight
           when !_narrow:
         final by = key == LogicalKeyboardKey.arrowLeft ? -1 : 1;
-        final span = _spanOf(tile, inner: inner);
         if (resize) {
-          _setTile(tile, tile.column, span + by, inner: inner);
+          _setTile(tile, tile.column, tile.span + by);
         } else {
-          _setTile(tile, tile.column + by, span, inner: inner);
+          _setTile(tile, tile.column + by, tile.span);
         }
-      case LogicalKeyboardKey.arrowUp when !inner && at > 0:
+      case LogicalKeyboardKey.arrowUp when at > 0:
         _move(tiles, at, at - 2 < 0 ? null : at - 2);
-      case LogicalKeyboardKey.arrowDown when !inner && at + 1 < tiles.length:
+      case LogicalKeyboardKey.arrowDown when at + 1 < tiles.length:
         _move(tiles, at, at + 1);
       default:
         return KeyEventResult.ignored;
@@ -297,40 +244,27 @@ class _ArrangedPageState extends State<ArrangedPage> {
     return KeyEventResult.handled;
   }
 
-  List<TileSpec> _innerTiles() {
-    final section = tilesOf(_all)
-        .where((tile) => tile.lead.id == _entered)
-        .firstOrNull;
-    if (section == null) return const [];
-    return [
-      for (final (index, view) in section.views.indexed)
-        TileSpec([view], section.first + index, inner: true),
-    ];
-  }
-
   void _dropped(
     List<TileSpec> tiles,
     List<Rect> rects,
     int index,
     _Drag drag,
-    double step, {
-    bool inner = false,
-  }) {
+    double step,
+  ) {
     final tile = tiles[index];
     final rect = rects[index];
-    final columns = inner ? _enteredSpan : gridColumns;
     if (_narrow) {
-      if (!drag.resize && !inner) _reorder(tiles, rects, index, drag);
+      if (!drag.resize) _reorder(tiles, rects, index, drag);
       return;
     }
     if (drag.resize) {
       final span = ((rect.width + drag.by.dx + tileGap) / step).round();
-      _setTile(tile, tile.column, span.clamp(1, columns), inner: inner);
+      _setTile(tile, tile.column, span);
       return;
     }
     final column = ((rect.left + drag.by.dx) / step).round();
-    _setTile(tile, column, _spanOf(tile, inner: inner), inner: inner);
-    if (!inner) _reorder(tiles, rects, index, drag);
+    _setTile(tile, column, tile.span);
+    _reorder(tiles, rects, index, drag);
   }
 
   void _reorder(List<TileSpec> tiles, List<Rect> rects, int index, _Drag drag) {
@@ -351,15 +285,13 @@ class _ArrangedPageState extends State<ArrangedPage> {
     required List<Rect> rects,
     required int index,
     required Widget child,
-    bool inner = false,
   }) {
     final ws = context.ws;
     final arranging = _views.arranging.value;
-    final key = inner ? 'inner ${tile.lead.id}' : tile.lead.id;
-    final framedSection = !inner && _entered == tile.lead.id;
+    final key = tile.lead.id;
     final measured = _Measure(
       onHeight: (height) => _measured(key, height),
-      child: arranging && !framedSection
+      child: arranging
           ? Padding(
               padding: const EdgeInsets.all(WsMetrics.space2),
               child: child,
@@ -367,15 +299,6 @@ class _ArrangedPageState extends State<ArrangedPage> {
           : child,
     );
     if (!arranging) return measured;
-    if (framedSection) {
-      return Container(
-        foregroundDecoration: BoxDecoration(
-          border: Border.all(color: ws.accent, width: 2),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-        ),
-        child: measured,
-      );
-    }
     final selected = _selected == tile.lead.id;
     final drag = _drag?.lead == key ? _drag : null;
     final width = drag != null && drag.resize
@@ -383,8 +306,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
         : rect.width;
     final span = drag != null && drag.resize
         ? ((width + tileGap) / step).round()
-        : _spanOf(tile, inner: inner);
-    final dimmed = !inner && _entered != null && _entered != tile.lead.id;
+        : tile.span;
     void dragged(bool resize, Offset by) =>
         setState(() => _drag = (lead: key, resize: resize, by: by));
     void end() {
@@ -392,7 +314,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
       _dragFrom = null;
       setState(() => _drag = null);
       if (done != null && done.lead == key) {
-        _dropped(tiles, rects, index, done, step, inner: inner);
+        _dropped(tiles, rects, index, done, step);
       }
     }
 
@@ -448,15 +370,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               setState(() => _selected = tile.lead.id);
               _keys.requestFocus();
             },
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onDoubleTap: tile.section && !inner
-                  ? () => setState(() {
-                      _entered = tile.lead.id;
-                      _selected = null;
-                    })
-                  : null,
-            ),
+            child: const SizedBox.expand(),
           ),
         ),
         Positioned(
@@ -519,7 +433,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
               ),
               child: Text(
-                '$span of ${inner ? _enteredSpan : gridColumns}',
+                '$span of $gridColumns',
                 style: TextStyle(
                   fontSize: WsMetrics.fsSmall,
                   color: ws.surface,
@@ -529,70 +443,9 @@ class _ArrangedPageState extends State<ArrangedPage> {
           ),
       ],
     );
-    final moved = drag != null && !drag.resize
+    return drag != null && !drag.resize
         ? Transform.translate(offset: drag.by, child: framed)
         : framed;
-    return dimmed
-        ? IgnorePointer(child: Opacity(opacity: 0.35, child: moved))
-        : moved;
-  }
-
-  Widget _section(TileSpec tile, double width) {
-    final entered = _entered == tile.lead.id;
-    final columns = tile.span;
-    final innerTiles = [
-      for (final (index, view) in tile.views.indexed)
-        TileSpec([view], tile.first + index, inner: true),
-    ];
-    final columnsUsed = innerTiles.any(
-      (inner) => inner.span < columns || inner.column > 0,
-    );
-    if (!entered && !columnsUsed) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final inner in innerTiles)
-            widget.block(inner.lead, inner.first, wide: false),
-        ],
-      );
-    }
-    final rects = place(
-      innerTiles,
-      width: width,
-      columns: columns,
-      heightOf: (inner) => _heightOf('inner ${inner.lead.id}') ?? 32,
-    );
-    final step = (width + tileGap) / columns;
-    final height = rects.fold(0.0, (most, rect) => math.max(most, rect.bottom));
-    return SizedBox(
-      height: height,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          for (final (index, inner) in innerTiles.indexed)
-            Positioned(
-              left: rects[index].left,
-              top: rects[index].top,
-              width: rects[index].width,
-              child: entered
-                  ? _tile(
-                      tile: inner,
-                      rect: rects[index],
-                      step: step,
-                      tiles: innerTiles,
-                      rects: rects,
-                      index: index,
-                      inner: true,
-                      child: widget.block(inner.lead, inner.first, wide: false),
-                    )
-                  : _Measure(
-                      onHeight: (h) => _measured('inner ${inner.lead.id}', h),
-                      child: widget.block(inner.lead, inner.first, wide: false),
-                    ),
-            ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -674,13 +527,11 @@ class _ArrangedPageState extends State<ArrangedPage> {
                               tiles: tiles,
                               rects: rects,
                               index: index,
-                              child: tile.section
-                                  ? _section(tile, rects[index].width)
-                                  : widget.block(
-                                      tile.lead,
-                                      tile.first,
-                                      wide: true,
-                                    ),
+                              child: widget.block(
+                                tile.lead,
+                                tile.first,
+                                wide: !tile.section,
+                              ),
                             ),
                           ),
                     ],
