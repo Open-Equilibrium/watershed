@@ -756,6 +756,10 @@ class _MenuState extends State<Menu> {
     if (widget.highlight case final index? when index != old.highlight) {
       _reveal(index);
     }
+    final last = widget.entries.length - 1;
+    if (_highlight case final at? when at > last) {
+      _highlight = last < 0 ? null : last;
+    }
   }
 
   @override

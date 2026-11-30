@@ -9,6 +9,41 @@ import 'package:liquid/src/workspace/anchored_menu.dart';
 import 'focus_kit.dart';
 
 void main() {
+  testWidgets('the highlight stays on a row when the rows shrink under it', (
+    tester,
+  ) async {
+    final rows = ValueNotifier(3);
+    final taken = <String>[];
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: Center(
+          child: ListenableBuilder(
+            listenable: rows,
+            builder: (context, _) => Menu(
+              width: 200,
+              entries: [
+                for (var index = 0; index < rows.value; index++)
+                  MenuRow(
+                    label: 'Row $index',
+                    onTap: () => taken.add('Row $index'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    rows.value = 1;
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(taken, ['Row 0']);
+  });
+
   testWidgets(
     'arrows skip disabled rows and wrap, Home and End jump, ⏎ takes the highlighted row, esc is left to the menu owner',
     (tester) async {
