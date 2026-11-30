@@ -267,12 +267,13 @@ class _WorkspacePageState extends State<WorkspacePage> {
     int index, {
     required bool wide,
     bool flow = false,
+    bool keyed = true,
   }) {
     if (view.kind == BridgeBlockKind.section) {
       final divided =
           index > 0 && _views.peek(index - 1)?.kind == BridgeBlockKind.section;
       return KeyedSubtree(
-        key: flow ? null : ValueKey(view.id),
+        key: keyed ? ValueKey(view.id) : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -297,7 +298,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       );
     }
     return KeyedSubtree(
-      key: flow ? null : ValueKey(view.id),
+      key: keyed ? ValueKey(view.id) : null,
       child: _marked(
         view,
         _withUploads(
@@ -578,6 +579,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                                     index,
                                     wide: false,
                                     flow: true,
+                                    keyed: false,
                                   ),
                                 ),
                               );
