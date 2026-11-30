@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -260,6 +261,7 @@ impl LiquidWorkspace {
         let mut left = MAX_TEXT;
         let mut files = Vec::new();
         let mut wanted: Vec<(String, PathBuf, &Path)> = Vec::new();
+        let mut seen = HashSet::new();
         for file in &found {
             let failed = |error: std::io::Error| format!("{}: {error}", file.disk.display());
             let size = std::fs::metadata(&file.disk).map_err(failed)?.len();
@@ -274,7 +276,7 @@ impl LiquidWorkspace {
             let text = String::from_utf8_lossy(&bytes).into_owned();
             for target in markdown_images(&text) {
                 if let Some(path) = resolve_markdown_path(&file.path, &target)
-                    && !wanted.iter().any(|(known, _, _)| *known == path)
+                    && seen.insert(path.clone())
                 {
                     let disk = file.base.join(&path);
                     wanted.push((path, disk, &file.root));
