@@ -311,6 +311,7 @@ fn a_table_made_in_tables_belongs_to_its_area_and_a_new_view_may_copy_a_setup() 
 fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields() {
     let mut home = Home::new();
     let (budget, review) = (home.budget.clone(), home.review.clone());
+    let budget_view = home.first_view(&budget).id;
     let amount = home.field("Amount", FieldKind::Number);
     let category = home.field("Category", FieldKind::Select);
     let home_option = option(&mut home.workspace, &home.table, &category, "Home");
@@ -342,13 +343,17 @@ fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields(
     }) else {
         panic!("a View")
     };
-    let Created::Block { block: copy, .. } = home.create(Mutation::DuplicateTable {
+    let Created::Block {
+        block: copy,
+        view: copy_view,
+    } = home.create(Mutation::DuplicateTable {
         page: review.clone(),
         after: None,
         table: home.table.clone(),
         name: "Expenses (copy)".into(),
         tabs: Vec::new(),
-    }) else {
+    })
+    else {
         panic!("a Table")
     };
     let Some(Created::Table(trips)) = home
@@ -404,17 +409,13 @@ fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields(
         ],
         "Trips lacks the fields, so the tabs keep their names and layouts only"
     );
-    let pages = |home: &mut Home, table: &BlockId| -> Vec<PageId> {
-        home.workspace
-            .table_views(table)
-            .unwrap()
-            .into_iter()
-            .map(|(page, _)| page)
-            .collect()
+    let listed = |home: &mut Home, table: &BlockId| -> Vec<(PageId, ViewId)> {
+        home.workspace.table_views(table).unwrap()
     };
     let expenses = home.table.clone();
-    assert_eq!(pages(&mut home, &expenses), [budget]);
-    assert_eq!(pages(&mut home, &trips), vec![review.clone()]);
+    assert_eq!(listed(&mut home, &expenses), [(budget, budget_view)]);
+    assert_eq!(listed(&mut home, &trips), [(review.clone(), view.clone())]);
+    assert_eq!(listed(&mut home, &copy), [(review.clone(), copy_view)]);
     assert_eq!(
         retarget(&mut home, &trips).unwrap_err(),
         Error::NoChange,
