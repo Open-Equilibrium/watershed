@@ -22,6 +22,12 @@ extension _TableBlockData on _TableBlockState {
       (widget.fullPage ? null : widget.view.tile?.rows) ??
       math.min(lineCount, tableShownRows);
 
+  double? get _fixedHeight =>
+      switch (widget.fullPage ? null : widget.view.tile?.rows) {
+        final rows? => rows * WsMetrics.rowTable,
+        null => null,
+      };
+
   BridgeField? get _grouping => switch (_database) {
     final database?
         when !widget.fullPage && _tab.layout == BridgeLayout.table =>

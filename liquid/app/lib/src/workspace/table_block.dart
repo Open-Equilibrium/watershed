@@ -512,6 +512,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                     search: _search.isEmpty ? null : _search,
                     revision: _revision,
                     onAddGroup: () => unawaited(_addGroupField()),
+                    height: _fixedHeight,
                   )
                 else if (database != null &&
                     !widget.fullPage &&
@@ -523,6 +524,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                     month: _month,
                     revision: _revision,
                     onAddDate: () => unawaited(_addDateField()),
+                    height: _fixedHeight,
                   )
                 else if (database != null)
                   Focus(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/arrange_layout.dart';
@@ -76,6 +77,62 @@ void main() {
     await arrange(tester);
     await press(tester, LogicalKeyboardKey.escape);
     expectNone(find.byKey(const Key('arrange bar')));
+  });
+
+  testWidgets('a Board or a Calendar on a tile of fixed rows keeps that height '
+      'and scrolls inside it', (tester) async {
+    await kit.show(tester, [
+      TablePart([
+        for (var n = 0; n < 8; n++)
+          expenseRow('r$n', 'Item $n', '2026-11-0${n + 1}', 'food', 1, false),
+      ]),
+    ]);
+    final table = views().firstWhere(
+      (view) => view.kind == BridgeBlockKind.database,
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTile,
+        page: kit.page,
+        view: table.id,
+        tile: const BridgeTile(column: 0, span: 12, rows: 2),
+      ),
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTabLayout,
+        page: kit.page,
+        view: table.id,
+        tab: table.tabs.first.id,
+        layout: BridgeLayout.board,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const Key('board columns'))).height,
+      2 * WsMetrics.rowTable,
+    );
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('board column')).first,
+        matching: find.byType(SingleChildScrollView),
+      ),
+    );
+
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTabLayout,
+        page: kit.page,
+        view: table.id,
+        tab: table.tabs.first.id,
+        layout: BridgeLayout.calendar,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const Key('calendar grid'))).height,
+      2 * WsMetrics.rowTable,
+    );
   });
 
   testWidgets('arrow keys move the selected tile, ⌥ and arrows resize '

@@ -29,6 +29,7 @@ class BoardLayout extends StatefulWidget {
     required this.search,
     required this.revision,
     required this.onAddGroup,
+    this.height,
   });
 
   final TableData data;
@@ -37,12 +38,16 @@ class BoardLayout extends StatefulWidget {
   final String? search;
   final int revision;
   final VoidCallback onAddGroup;
+  final double? height;
 
   @override
   State<BoardLayout> createState() => _BoardLayoutState();
 }
 
 typedef _Column = ({BridgeGroup group, List<BridgeRow> rows});
+
+Widget _scrolled(double? height, Widget child) =>
+    height == null ? child : SingleChildScrollView(child: child);
 
 class _BoardLayoutState extends State<BoardLayout> {
   List<_Column>? _columns;
@@ -281,7 +286,7 @@ class _BoardLayoutState extends State<BoardLayout> {
     );
   }
 
-  Widget _column(_Column column) {
+  Widget _column(_Column column, double? height) {
     final ws = context.ws;
     final group = widget.group!;
     final data = widget.data;
@@ -291,63 +296,36 @@ class _BoardLayoutState extends State<BoardLayout> {
       builder: (context, offered, _) => Container(
         key: const Key('board column'),
         width: _columnWidth,
+        height: height,
         margin: const EdgeInsets.only(right: WsMetrics.space2),
         padding: const EdgeInsets.all(WsMetrics.space2),
         decoration: BoxDecoration(
           color: offered.isNotEmpty ? ws.accentSubtle : ws.subtle,
           borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              key: const Key('column header'),
-              height: 28,
-              child: Row(
-                children: [
-                  Flexible(
-                    child: GroupLabel(
-                      field: group,
-                      value: column.group.value,
-                      days: shownDays(data.days),
-                      numbers: data.numbers,
-                      unit: groupUnitOf(widget.tab),
-                    ),
-                  ),
-                  const SizedBox(width: WsMetrics.space2),
-                  Text(
-                    data.numbers.format(column.group.count),
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsCompact,
-                      color: ws.textFaint,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: WsMetrics.space1),
-            for (final row in column.rows) _card(row, column),
-            if (more > 0)
-              TextButton(
-                onPressed: () {
-                  final key = _key(column.group.value);
-                  _limits[key] = (_limits[key] ?? _cardsShown) + _cardsShown;
-                  unawaited(_load());
-                },
-                child: Text('${data.numbers.format(more)} more'),
-              ),
-            InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              onTap: () => unawaited(_add(column)),
-              child: SizedBox(
+        child: _scrolled(
+          height,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                key: const Key('column header'),
                 height: 28,
                 child: Row(
                   children: [
-                    Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
+                    Flexible(
+                      child: GroupLabel(
+                        field: group,
+                        value: column.group.value,
+                        days: shownDays(data.days),
+                        numbers: data.numbers,
+                        unit: groupUnitOf(widget.tab),
+                      ),
+                    ),
                     const SizedBox(width: WsMetrics.space2),
                     Text(
-                      'New',
+                      data.numbers.format(column.group.count),
                       style: TextStyle(
                         fontSize: WsMetrics.fsCompact,
                         color: ws.textFaint,
@@ -356,8 +334,39 @@ class _BoardLayoutState extends State<BoardLayout> {
                   ],
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: WsMetrics.space1),
+              for (final row in column.rows) _card(row, column),
+              if (more > 0)
+                TextButton(
+                  onPressed: () {
+                    final key = _key(column.group.value);
+                    _limits[key] = (_limits[key] ?? _cardsShown) + _cardsShown;
+                    unawaited(_load());
+                  },
+                  child: Text('${data.numbers.format(more)} more'),
+                ),
+              InkWell(
+                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                onTap: () => unawaited(_add(column)),
+                child: SizedBox(
+                  height: 28,
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
+                      const SizedBox(width: WsMetrics.space2),
+                      Text(
+                        'New',
+                        style: TextStyle(
+                          fontSize: WsMetrics.fsCompact,
+                          color: ws.textFaint,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -399,7 +408,9 @@ class _BoardLayoutState extends State<BoardLayout> {
       scrollDirection: Axis.horizontal,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [for (final column in columns) _column(column)],
+        children: [
+          for (final column in columns) _column(column, widget.height),
+        ],
       ),
     );
   }
