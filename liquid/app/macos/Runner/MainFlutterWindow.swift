@@ -3,6 +3,7 @@ import Cocoa
 import FlutterMacOS
 import PDFKit
 import ServiceManagement
+import Vision
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -25,6 +26,9 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/open", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(openFilesOrFolders)
+    FlutterMethodChannel(
+      name: "liquid/ink", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler(recognizeInk)
     logKeysIfAsked()
 
     super.awakeFromNib()
@@ -188,6 +192,29 @@ private func pdfPixels(of page: PDFPage, width asked: Int) -> (width: Int, heigh
   return withExtendedLifetime(context) { () -> (width: Int, height: Int, pixels: Data)? in
     guard let pixels = context.data else { return nil }
     return (width, height, Data(bytes: pixels, count: width * height * 4))
+  }
+}
+
+private func recognizeInk(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+  guard call.method == "recognize" else { return result(FlutterMethodNotImplemented) }
+  guard
+    let picture = (call.arguments as? [String: Any])?["image"] as? FlutterStandardTypedData
+  else {
+    return result(FlutterError(code: "image", message: "the ink has no picture", details: nil))
+  }
+  DispatchQueue.global(qos: .userInitiated).async {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = true
+    do {
+      try VNImageRequestHandler(data: picture.data).perform([request])
+      let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+      DispatchQueue.main.async { result(lines.joined(separator: "\n")) }
+    } catch {
+      DispatchQueue.main.async {
+        result(FlutterError(code: "recognize", message: error.localizedDescription, details: nil))
+      }
+    }
   }
 }
 

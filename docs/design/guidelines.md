@@ -52,3 +52,4 @@ References: Notion, AppFlowy, Microsoft Loop and T3 Code.
 - A Whiteboard's sticky note is a square with a pastel color, yellow by default, chosen from the toolbar's swatches (pink, blue, green or purple) like an ink; its tool key is N, and its text shrinks from 16 to 10 px as it overflows.
 - An image pasted or dropped on a Whiteboard goes onto the board at the pointer or drop point, keeps its aspect ratio when a corner is dragged, and any other file dropped there becomes a Media Block after it.
 - With the pen, a closed loop waits one second: a tap inside it selects what it encloses, as a lasso does, and removes the loop; otherwise the loop stays a stroke.
+- Selected pen ink offers Convert to text in the Whiteboard's selection bar: it replaces the ink with one text box at the ink's bounds, recognized by macOS Vision and undone in one step; elsewhere the entry is dimmed and says it needs macOS.

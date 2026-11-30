@@ -12,6 +12,7 @@ import '../theme/tokens.g.dart';
 import 'board.dart';
 import 'board_controller.dart';
 import 'board_painter.dart';
+import 'ink_text.dart';
 
 const _customGrid = [
   '#1e1e1e',
@@ -427,6 +428,12 @@ class _BoardToolBarsState extends State<BoardToolBars> {
                 element.shape == BridgeShape.line)
               element,
         ];
+        final strokes = [
+          for (final element in selection)
+            if (element.kind == BridgeElementKind.stroke &&
+                element.pen != BridgePen.highlighter)
+              element,
+        ];
         void pickSelected(String color) => _edit(selection, color: color);
         return (
           [
@@ -460,6 +467,20 @@ class _BoardToolBarsState extends State<BoardToolBars> {
                 options: const [(false, 'No arrowhead'), (true, 'Arrowhead')],
                 selected: lines.first.arrowhead,
                 onSelect: (on) => _edit(lines, arrowhead: on),
+              ),
+            ],
+            if (strokes.isNotEmpty) ...[
+              const _Separator(),
+              LiquidIconButton(
+                key: const Key('whiteboard convert to text'),
+                icon: LucideIcons.scanText,
+                tooltip: 'Convert to text',
+                disabledReason: InkPlatform.macOS
+                    ? null
+                    : 'Converting ink to text needs macOS for now',
+                onPressed: InkPlatform.macOS
+                    ? () => unawaited(convertInkToText(board, strokes))
+                    : null,
               ),
             ],
             const _Separator(),

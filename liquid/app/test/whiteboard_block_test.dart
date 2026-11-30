@@ -18,6 +18,8 @@ import 'package:liquid/src/whiteboard/board_painter.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/paste.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/whiteboard/ink_text.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -1212,8 +1214,7 @@ void main() {
 
   List<Offset> loopAround(Offset centre, double radius) => [
     for (var step = 0; step <= 40; step++)
-      centre +
-          Offset.fromDirection(math.pi * 2 * step / 40, radius),
+      centre + Offset.fromDirection(math.pi * 2 * step / 40, radius),
   ];
 
   testWidgets(
@@ -1226,7 +1227,11 @@ void main() {
       await draw(tester, loopAround(const Offset(200, 150), 120));
       await clickAt(tester, const Offset(200, 150));
       expect(kit.boardOf(tester).selected, {'element 0'});
-      expect(kit.applied(BridgeMutationKind.editDrawing), isEmpty, reason: 'the loop is gone');
+      expect(
+        kit.applied(BridgeMutationKind.editDrawing),
+        isEmpty,
+        reason: 'the loop is gone',
+      );
     },
   );
 
@@ -1241,7 +1246,9 @@ void main() {
     expect(added.pen, BridgePen.fountain);
   });
 
-  testWidgets('a tap outside a loop keeps the loop as a stroke', (tester) async {
+  testWidgets('a tap outside a loop keeps the loop as a stroke', (
+    tester,
+  ) async {
     await showFocused(tester, [
       box(const Rect.fromLTWH(160, 120, 80, 60), InkName.data1),
     ]);
@@ -1249,6 +1256,65 @@ void main() {
     await clickAt(tester, const Offset(440, 80));
     expect(lastEdit().add.single.kind, BridgeElementKind.stroke);
     expect(kit.boardOf(tester).selected, isEmpty);
+  });
+
+  testWidgets('selected ink converts to one text box, in one step, on macOS', (
+    tester,
+  ) async {
+    final recognized = <Uint8List>[];
+    final recognize = InkPlatform.recognize;
+    InkPlatform.recognize = (png) async {
+      recognized.add(png);
+      return 'Lisbon';
+    };
+    addTearDown(() => InkPlatform.recognize = recognize);
+    await showFocused(tester, [
+      stroke(across(100)),
+      stroke(across(160)),
+      box(const Rect.fromLTWH(400, 200, 60, 60), InkName.data1),
+    ]);
+    await key(tester, LogicalKeyboardKey.keyV);
+    await draw(tester, [
+      const Offset(60, 60),
+      const Offset(340, 60),
+      const Offset(340, 200),
+      const Offset(60, 200),
+      const Offset(60, 64),
+    ]);
+    await tap(tester, find.byKey(const Key('whiteboard convert to text')));
+    await decoded(tester);
+
+    expect(recognized, hasLength(1));
+    expect(recognized.single.take(4), [137, 80, 78, 71], reason: 'a PNG');
+    final edit = lastEdit();
+    expect(edit.remove, ['element 0', 'element 1']);
+    final [text] = edit.add;
+    expect(text.kind, BridgeElementKind.text);
+    expect(text.text, 'Lisbon');
+    expect(frameOf(text).left, 100.0);
+    expect(frameOf(text).right, frameOf(stroke(across(160))).right);
+    expect(kit.applied(BridgeMutationKind.editDrawing), hasLength(1));
+  });
+
+  testWidgets('Convert to text needs macOS, and says so where it is dimmed', (
+    tester,
+  ) async {
+    InkPlatform.macOS = false;
+    addTearDown(() => InkPlatform.macOS = true);
+    await showFocused(tester, [stroke(across(100))]);
+    await key(tester, LogicalKeyboardKey.keyV);
+    await draw(tester, [
+      const Offset(60, 60),
+      const Offset(340, 60),
+      const Offset(340, 200),
+      const Offset(60, 200),
+      const Offset(60, 64),
+    ]);
+    final button = tester.widget<LiquidIconButton>(
+      find.byKey(const Key('whiteboard convert to text')),
+    );
+    expect(button.onPressed, isNull);
+    expect(button.disabledReason, 'Converting ink to text needs macOS for now');
   });
 
   testWidgets('⋯ › Delete removes the Whiteboard', (tester) async {
