@@ -257,9 +257,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     final caret = widget.views.caret.value;
     if (caret == null || caret.view != widget.view.id) return;
     widget.views.caret.value = null;
-    final (text, written) =
-        widget.views.naming.remove(widget.view.id)?.call() ?? ('', false);
-    if (text.isNotEmpty) _name.handOver(text, written: written);
     _nameFocus.requestFocus();
   }
 

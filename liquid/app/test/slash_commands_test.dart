@@ -12,9 +12,9 @@ import 'page_kit.dart';
 void main() {
   final kit = PageKit();
   const textTableText = [
-    BridgeBlockKind.text,
+    BridgeBlockKind.section,
     BridgeBlockKind.database,
-    BridgeBlockKind.text,
+    BridgeBlockKind.section,
   ];
 
   Future<void> show(WidgetTester tester, List<String> texts) =>
@@ -38,11 +38,9 @@ void main() {
   }
 
   Future<void> type(WidgetTester tester, int index, String typed) async {
-    if (!field(tester, index).focusNode!.hasFocus) {
-      await tester.tap(block(index));
-      await tester.pump();
-    }
-    await setText(tester, field(tester, index).controller!.text + typed);
+    final model = editorOf(tester, index).model;
+    await place(tester, index, model.end(model.paras.length - 1));
+    await typeIn(tester, typed);
   }
 
   Future<void> addTable(WidgetTester tester, int index) async {
@@ -53,21 +51,13 @@ void main() {
 
   Future<Completer<void>> startTableAdd(
     WidgetTester tester,
-    List<String> texts, {
-    Set<BridgeQueryKind>? deferReads,
-    Set<BridgeMutationKind>? gated = const {
-      BridgeMutationKind.addDatabaseBlock,
-    },
-  }) async {
+    List<String> texts,
+  ) async {
     await show(tester, texts);
     await type(tester, 1, '/');
     await type(tester, 1, 'table');
     final gate = kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = gated;
-    if (deferReads != null) {
-      kit.fake.deferred = [];
-      kit.fake.deferredKinds = deferReads;
-    }
+    kit.fake.gatedKinds = {BridgeMutationKind.addDatabaseBlock};
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     return gate;
@@ -76,14 +66,6 @@ void main() {
   void release(Completer<void> gate) {
     kit.fake.gate = null;
     gate.complete();
-  }
-
-  void releaseReads() {
-    final reads = kit.fake.deferred!;
-    kit.fake.deferred = null;
-    for (final read in reads) {
-      read.complete();
-    }
   }
 
   final menu = find.byKey(const Key('slash commands'));
@@ -103,7 +85,8 @@ void main() {
 
   BridgeView viewAt(int index) => kit.fake.views[kit.page]![index];
 
-  BridgeTextStyle? styleOf(int index) => kit.fake.styles[viewAt(index).block];
+  BridgeTextStyle? styleOf(int index) =>
+      kit.fake.paraStyles[viewAt(index).block]?.single;
 
   String databaseName(int index) =>
       kit.fake.databases[viewAt(index).block]!.name;
@@ -125,7 +108,7 @@ void main() {
   }
 
   testWidgets(
-    '/ in an empty Text Block opens the slash command menu, typing filters it',
+    '/ in an empty Section opens the slash command menu, typing filters it',
     (tester) async {
       await show(tester, ['Intro', '']);
       await type(tester, 1, '/');
@@ -189,11 +172,11 @@ void main() {
     await key(tester, LogicalKeyboardKey.escape);
     expect(menu, findsNothing);
     expect(kit.fake.textsOf(kit.page), ['/x']);
-    expect(field(tester, 0).focusNode!.hasFocus, isTrue);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 
   testWidgets(
-    'the slash command menu opens only in an empty Text Block and closes '
+    'the slash command menu opens only in an empty Section and closes '
     'when nothing matches',
     (tester) async {
       await show(tester, ['Lisbon', '']);
@@ -217,33 +200,12 @@ void main() {
     await show(tester, ['']);
     await addTable(tester, 0);
     await rename(tester, 'Trips');
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pumpAndSettle();
     expect(inTable(find.text('Trips')), findsOneWidget);
     await rename(tester, 'Hotels');
     expect(inTable(find.text('Hotels')), findsOneWidget);
   });
-
-  for (final last in [false, true]) {
-    testWidgets(
-      'a Table chosen in a line that starts a Section starts it instead'
-      '${last ? ', also in the last line' : ''}',
-      (tester) async {
-        await show(tester, ['Intro', '', if (!last) 'After']);
-        await type(tester, 1, '---');
-        expect(viewAt(1).boundary, isTrue);
-        await type(tester, 1, '/');
-        await type(tester, 1, 'table');
-        await key(tester, LogicalKeyboardKey.enter);
-        expect(viewAt(1).kind, BridgeBlockKind.database);
-        expect(viewAt(1).boundary, isTrue);
-        expect(
-          kit.fake.views[kit.page]!.where((view) => view.boundary),
-          hasLength(1),
-        );
-      },
-    );
-  }
 
   testWidgets('a Table\'s name is written once a composition ends', (
     tester,
@@ -268,34 +230,13 @@ void main() {
       if (quits) {
         await kit.workspace.drain();
       } else {
-        await tester.tap(block(0));
+        await tester.tap(section(0));
       }
       await tester.pumpAndSettle();
       expect(databaseName(0), 'ni');
       expect(inTable(find.text('ni')), findsOneWidget);
     });
   }
-
-  testWidgets('what is typed while a Table is added becomes its name', (
-    tester,
-  ) async {
-    final gate = await startTableAdd(tester, [
-      'Intro',
-      '',
-      'After',
-    ], gated: null);
-    await type(tester, 1, 'Ex');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    release(gate);
-    await tester.pumpAndSettle();
-    expect(kinds(), textTableText);
-    expect(kit.fake.textsOf(kit.page), ['Intro', 'After']);
-    expect(databaseName(1), 'Ex');
-    final name = tester.widget<TextField>(tableName());
-    expect(name.focusNode!.hasFocus, isTrue);
-    expect(name.controller!.text, 'Ex');
-  });
 
   testWidgets('a Table\'s name shows no read that crossed its renames', (
     tester,
@@ -313,7 +254,7 @@ void main() {
       );
       await tester.pump();
     }
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pump();
     final name = tester.widget<TextField>(tableName());
     expect(name.controller!.text, 'AB');
@@ -327,108 +268,15 @@ void main() {
     expect(name.controller!.text, 'AB');
   });
 
-  testWidgets('a Table added in a line that stays takes the caret anyway', (
-    tester,
-  ) async {
-    await show(tester, ['Intro', '', 'After']);
-    await type(tester, 1, '/');
-    await type(tester, 1, 'table');
-    kit.fake.refuseKinds = {BridgeMutationKind.removeView};
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(viewAt(2).kind, BridgeBlockKind.database);
-    expect(kit.fake.textsOf(kit.page), ['Intro', '', 'After']);
-    expect(tester.widget<TextField>(tableName()).focusNode!.hasFocus, isTrue);
-    expect(kit.workspace.problem.value, isNotNull);
-  });
-
-  testWidgets('what is typed while a Table is added in the last line becomes '
-      'its name', (tester) async {
-    final gate = await startTableAdd(
-      tester,
-      ['Intro', ''],
-      deferReads: {BridgeQueryKind.text},
-    );
-    await type(tester, 1, 'Ex');
-    releaseReads();
-    await tester.pumpAndSettle();
-    release(gate);
-    await tester.pumpAndSettle();
-    expect(databaseName(1), 'Ex');
-    expect(kit.fake.textsOf(kit.page), ['Intro', '']);
-  });
-
   testWidgets('a person who moved on while a Table is added keeps the caret', (
     tester,
   ) async {
     final gate = await startTableAdd(tester, ['Intro', '', 'After']);
-    await type(tester, 1, 'Ex');
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pump();
     release(gate);
     await tester.pumpAndSettle();
-    expect(field(tester, 0).focusNode!.hasFocus, isTrue);
-    expect(databaseName(1), 'Ex');
-  });
-
-  testWidgets('the last line takes no keys until its Table took the caret', (
-    tester,
-  ) async {
-    final gate = await startTableAdd(tester, ['Intro', '']);
-    await type(tester, 1, 'E');
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.views};
-    release(gate);
-    await tester.pump();
-    await type(tester, 1, 'x');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    releaseReads();
-    await tester.pumpAndSettle();
-    expect(databaseName(1), 'Ex');
-    expect(kit.fake.textsOf(kit.page), ['Intro', '']);
-  });
-
-  for (final held in [true, false]) {
-    testWidgets(
-      'a name typed while a Table is added is written when Liquid quits'
-      '${held ? ' during the add' : ' before the Table takes the caret'}',
-      (tester) async {
-        final gate = await startTableAdd(
-          tester,
-          ['Intro', '', 'After'],
-          deferReads: {BridgeQueryKind.views},
-        );
-        await type(tester, 1, 'Ex');
-        if (!held) {
-          release(gate);
-          await tester.pump();
-        }
-        final draining = kit.workspace.drain();
-        if (held) release(gate);
-        await tester.pump();
-        await draining;
-        expect(databaseName(1), 'Ex');
-        releaseReads();
-        await tester.pumpAndSettle();
-      },
-    );
-  }
-
-  testWidgets('a name handed from a line that went is written once', (
-    tester,
-  ) async {
-    final gate = await startTableAdd(
-      tester,
-      ['Intro', '', 'After'],
-      deferReads: {BridgeQueryKind.views},
-    );
-    await type(tester, 1, 'Ex');
-    release(gate);
-    await tester.pump();
-    releaseReads();
-    await tester.pumpAndSettle();
-    expect(renames(), 1);
-    expect(databaseName(1), 'Ex');
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 
   testWidgets('a quickly typed /ta on a blank Page opens the menu filtered', (
@@ -437,12 +285,11 @@ void main() {
     await show(tester, []);
     kit.fake
       ..gate = Completer()
-      ..gatedKinds = {BridgeMutationKind.addTextBlock};
-    final first = find.byKey(const Key('first-line'));
-    await tester.enterText(first, '/');
+      ..gatedKinds = {BridgeMutationKind.addSection};
+    await tester.tap(section(0));
     await tester.pump();
-    await tester.enterText(first, '/ta');
-    await tester.pump();
+    await typeIn(tester, '/');
+    await typeIn(tester, 'ta');
     kit.fake.gate!.complete();
     await tester.pumpAndSettle();
     expect(item('Table'), findsOneWidget);
@@ -453,7 +300,9 @@ void main() {
 
   testWidgets('text pasted on a blank Page opens no menu', (tester) async {
     await show(tester, []);
-    await tester.enterText(find.byKey(const Key('first-line')), '/quote');
+    await tester.tap(section(0));
+    await tester.pump();
+    editorOf(tester, 0).paste('/quote');
     await tester.pumpAndSettle();
     expect(menu, findsNothing);
     expect(kit.fake.textsOf(kit.page), ['/quote']);
@@ -461,10 +310,10 @@ void main() {
 
   testWidgets('a line left alone by a join opens no menu', (tester) async {
     await show(tester, ['/text', '']);
-    await tester.tap(block(1));
+    await tester.tap(section(1));
     await tester.pump();
     await key(tester, LogicalKeyboardKey.backspace);
-    expect(kit.fake.textsOf(kit.page), ['/text']);
+    expect(kit.fake.textsOf(kit.page), ['/text', '']);
     expect(menu, findsNothing);
   });
 
@@ -494,9 +343,10 @@ void main() {
       await show(tester, []);
       kit.fake
         ..gate = Completer()
-        ..gatedKinds = {BridgeMutationKind.addTextBlock};
-      await tester.enterText(find.byKey(const Key('first-line')), typed);
+        ..gatedKinds = {BridgeMutationKind.addSection};
+      await tester.tap(section(0));
       await tester.pump();
+      await typeIn(tester, typed);
       kit.fake.gate!.complete();
       await tester.pumpAndSettle();
       expect(kinds(), [kind]);

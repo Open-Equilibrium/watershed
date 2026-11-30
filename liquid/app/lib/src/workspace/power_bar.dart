@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -270,7 +271,7 @@ class _PowerBarState extends State<PowerBar> {
         case SlashCommand(block: final kind?)
             when kind == BridgeBlockKind.code || kind == BridgeBlockKind.math:
           final added = await views.write(
-            change(BridgeMutationKind.addTextBlock),
+            change(BridgeMutationKind.addSection),
             const [],
           );
           await views.write(
@@ -279,22 +280,31 @@ class _PowerBarState extends State<PowerBar> {
                   ? BridgeMutationKind.turnIntoCode
                   : BridgeMutationKind.turnIntoMath,
               page: views.page,
-              block: added.block,
+              view: added.view,
             ),
             const [],
           );
         case SlashCommand(:final style):
           final added = await views.write(
-            change(BridgeMutationKind.addTextBlock),
+            change(BridgeMutationKind.addSection),
             const [],
           );
           if (style != null && style != BridgeTextStyle.paragraph) {
             await views.write(
               mutation(
-                BridgeMutationKind.setTextStyle,
+                BridgeMutationKind.editSection,
                 page: views.page,
                 block: added.block,
-                style: style,
+                edits: [
+                  BridgeSectionEdit(
+                    kind: BridgeSectionEditKind.style,
+                    at: 0,
+                    end: 0,
+                    text: '',
+                    style: style,
+                    marks: const [],
+                  ),
+                ],
               ),
               const [],
             );

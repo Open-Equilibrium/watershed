@@ -19,7 +19,7 @@ flowchart TD
   BR -->|"per-Block streams"| UI
 ```
 
-- Rust owns Workspace state, the mutation pipeline, History, queries, storage and sync. Dart holds only rendering state, the in-progress edit of the focused Block and, while a Page's structure changes, that Page's input queue or a line's typing that becomes the name of the Block chosen in its place (ADR-0240), and a Table's cell writes not yet read back (ADR-0248).
+- Rust owns Workspace state, the mutation pipeline, History, queries, storage and sync. Dart holds only rendering state, the in-progress edit of the focused Block, a shown Section's Paragraphs with its edits not yet written (ADR-0329), and a Table's cell writes not yet read back (ADR-0248).
 - Widgets read typed view models and emit intents. No widget writes storage or bypasses the mutation pipeline.
 
 ## Rules
@@ -35,7 +35,7 @@ flowchart TD
 
 5. Pages build only Views that intersect the viewport plus a bounded cache extent; an arranged Page reads all its Views' places, 500 at a time, and builds only the tiles near the viewport, placed from measured tile heights (ADR-0312). Those heights persist in the replica's [device table](../../GLOSSARY.md#liquid-primitives), the oldest of its values dropped first, so an arranged Page places its tiles before they are built. A flow Page's View heights are not cached yet.
 6. Each Block View subscribes only to its own Block's stream and is its own repaint boundary. Editing Block A never rebuilds the Page or the Explorer and never repaints another Block; the Page subscribes only to View order and layout.
-7. Text input, selection and IME composition live in the focused Block's controller and render in the next frame without awaiting the bridge; the resulting mutation crosses the pipeline asynchronously. Input that arrives while ⏎, ⌫ or the first character on an empty Page changes the Page's structure goes into one ordered queue per Page and replays into the Text Block holding the caret once the core answered, so no key is lost; quitting waits for that queue. While a Block chosen with a slash command takes a line's place, the line keeps what is typed as that Block's name and ignores ⏎, the arrows and ⌫ at its start until the Block takes the caret (ADR-0240). A Table's written cell values show once read back, within milliseconds (ADR-0248). Edit controls are enabled only where the effective permission already allows the write, and a later pipeline rejection reverts the local edit visibly.
+7. Text input, selection and IME composition live in the focused Block's controller and render in the next frame without awaiting the bridge; the resulting mutation crosses the pipeline asynchronously. A Section applies ⏎, ⌫ and typing to its own Paragraphs at once and writes them as the core's edits, in order; a split, join or Block inserted in its text goes into the same order, and quitting waits for it (ADR-0329). A Table's written cell values show once read back, within milliseconds (ADR-0248). Edit controls are enabled only where the effective permission already allows the write, and a later pipeline rejection reverts the local edit visibly.
 8. Whiteboard, wide Table and complex App Views use their own viewport slicing; a Whiteboard draws only the elements in view and outlines each stroke once, and an annotated document draws only its pages in view, each at the size shown, and reads the ink of those and the two pages below them, from the first in view, at most a board's points per read (ADR-0306, ADR-0307).
 
 ### Durability and sync

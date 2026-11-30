@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use liquid_core::{
     Actor, Cell, Created, FieldKind, Filter, Match, MemoryStore, Mutation, Origin, PageId,
-    PersonId, Place, Request, RowQuery, Sort, Tile, Workspace,
+    PersonId, Place, Request, RowQuery, SectionEdit, Sort, Tile, Workspace,
 };
 
 const KEYSTROKES: usize = 10_000;
@@ -57,7 +57,7 @@ fn main() {
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
         .expect("a new in-memory Workspace opens");
     let lisbon = page(&mut workspace);
-    let add = Mutation::AddTextBlock {
+    let add = Mutation::AddSection {
         page: lisbon.clone(),
         after: None,
         text: String::new(),
@@ -71,12 +71,14 @@ fn main() {
     };
     let mut times = Vec::with_capacity(KEYSTROKES);
     for i in 0..KEYSTROKES {
-        let edit = Mutation::EditText {
+        let edit = Mutation::EditSection {
             page: lisbon.clone(),
             block: block.clone(),
-            at: i,
-            delete: 0,
-            insert: if i % 7 == 6 { " " } else { "x" }.into(),
+            edits: vec![SectionEdit::Splice {
+                at: i + 1,
+                delete: 0,
+                insert: if i % 7 == 6 { " " } else { "x" }.into(),
+            }],
         };
         let start = Instant::now();
         workspace
@@ -85,7 +87,7 @@ fn main() {
         times.push(start.elapsed());
     }
     summary(
-        &format!("typing, {KEYSTROKES} keystrokes into one Text Block, per keystroke"),
+        &format!("typing, {KEYSTROKES} keystrokes into one Section, per keystroke"),
         times,
     );
 
@@ -95,7 +97,7 @@ fn main() {
     let mut after = None;
     let mut times = Vec::with_capacity(BLOCKS);
     for _ in 0..BLOCKS {
-        let add = Mutation::AddTextBlock {
+        let add = Mutation::AddSection {
             page: lisbon.clone(),
             after: after.clone(),
             text: "Five days in Lisbon, one in Porto.".into(),
@@ -111,7 +113,7 @@ fn main() {
         }
     }
     summary(
-        &format!("Page of {BLOCKS} Text Blocks, per Block added at the end"),
+        &format!("Page of {BLOCKS} Sections, per Section added at the end"),
         times,
     );
     let start = Instant::now();
@@ -133,7 +135,7 @@ fn main() {
         .expect("the fixture arranges the Page");
     let mut times = Vec::with_capacity(BLOCKS);
     for _ in 0..BLOCKS {
-        let add = Mutation::AddTextBlock {
+        let add = Mutation::AddSection {
             page: lisbon.clone(),
             after: after.clone(),
             text: "Five days in Lisbon, one in Porto.".into(),

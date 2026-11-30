@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Action, Actor, Applied, AreaId, BlockId, BlockKind, Changed, Code, Created, Error, Mutation,
-    Operation, Origin, PageId, Permission, PersonId, Request, TextStyle, ViewId,
+    Action, Actor, Applied, AreaId, BlockId, Changed, Created, Error, Mutation, Operation, Origin,
+    PageId, Permission, PersonId, Request, ViewId,
 };
 
 fn history(workspace: &mut Workspace) -> Vec<Action> {
@@ -48,7 +48,7 @@ fn text_block(
     after: Option<&ViewId>,
     text: &str,
 ) -> (BlockId, ViewId) {
-    let mutation = Mutation::AddTextBlock {
+    let mutation = Mutation::AddSection {
         page: page.clone(),
         after: after.cloned(),
         text: text.into(),
@@ -82,22 +82,19 @@ fn texts(workspace: &mut Workspace, page: &PageId) -> Vec<String> {
     let views = workspace.views(page, 0, usize::MAX).unwrap();
     views
         .iter()
-        .map(|view| match workspace.text(page, &view.block).unwrap() {
-            Some(text) => text,
-            None => {
-                workspace
-                    .code(page, &view.block)
-                    .unwrap()
-                    .expect("a live Block")
-                    .text
-            }
-        })
+        .map(
+            |view| match common::paragraphs(workspace, page, &view.block) {
+                Some(text) => text.join("\n"),
+                None => {
+                    workspace
+                        .code(page, &view.block)
+                        .unwrap()
+                        .expect("a live Block")
+                        .text
+                }
+            },
+        )
         .collect()
-}
-
-fn kinds(workspace: &mut Workspace, page: &PageId) -> Vec<BlockKind> {
-    let views = workspace.views(page, 0, usize::MAX).unwrap();
-    views.iter().map(|view| view.kind).collect()
 }
 
 #[test]
@@ -148,10 +145,10 @@ fn the_explorer_lists_areas_and_nested_pages_in_creation_order() {
 }
 
 #[test]
-fn text_blocks_keep_their_order_and_edit_in_utf16_units() {
+fn sections_keep_their_order() {
     let mut workspace = workspace();
     let lisbon = lisbon_page(&mut workspace);
-    let (plan, plan_view) = text_block(&mut workspace, &lisbon, None, "Five days");
+    let (_, plan_view) = text_block(&mut workspace, &lisbon, None, "Five days");
     let (_, notes_view) = text_block(&mut workspace, &lisbon, Some(&plan_view), "Tram 28");
     text_block(&mut workspace, &lisbon, Some(&plan_view), "Sintra 🌄");
     text_block(&mut workspace, &lisbon, Some(&notes_view), "Pastéis");
@@ -159,53 +156,6 @@ fn text_blocks_keep_their_order_and_edit_in_utf16_units() {
         texts(&mut workspace, &lisbon),
         ["Five days", "Sintra 🌄", "Tram 28", "Pastéis"]
     );
-
-    let sintra = workspace.views(&lisbon, 0, usize::MAX).unwrap()[1]
-        .block
-        .clone();
-    apply(
-        &mut workspace,
-        Mutation::EditText {
-            page: lisbon.clone(),
-            block: sintra.clone(),
-            at: 9,
-            delete: 0,
-            insert: "!".into(),
-        },
-    );
-    apply(
-        &mut workspace,
-        Mutation::EditText {
-            page: lisbon.clone(),
-            block: plan,
-            at: 0,
-            delete: 4,
-            insert: "Six".into(),
-        },
-    );
-    assert_eq!(
-        texts(&mut workspace, &lisbon)[..2],
-        ["Six days", "Sintra 🌄!"]
-    );
-
-    for (at, delete) in [(8, 0), (7, 1), (10, 1)] {
-        let refused = common::apply(
-            &mut workspace,
-            Mutation::EditText {
-                page: lisbon.clone(),
-                block: sintra.clone(),
-                at,
-                delete,
-                insert: "x".into(),
-            },
-        );
-        assert_eq!(
-            refused.unwrap_err(),
-            Error::OutOfRange,
-            "at {at}, delete {delete}"
-        );
-    }
-    assert_eq!(texts(&mut workspace, &lisbon)[1], "Sintra 🌄!");
 }
 
 #[test]
@@ -224,25 +174,19 @@ fn removing_the_last_view_removes_its_block() {
     );
     assert_eq!(applied.created, None);
     assert_eq!(texts(&mut workspace, &lisbon), ["Tram 28"]);
-    assert_eq!(workspace.text(&lisbon, &plan).unwrap(), None);
+    assert_eq!(common::paragraphs(&mut workspace, &lisbon, &plan), None);
 
     for mutation in [
         Mutation::RemoveView {
             page: lisbon.clone(),
             view: plan_view.clone(),
         },
-        Mutation::AddTextBlock {
+        Mutation::AddSection {
             page: lisbon.clone(),
             after: Some(plan_view.clone()),
             text: "After a removed View".into(),
         },
-        Mutation::EditText {
-            page: lisbon.clone(),
-            block: plan,
-            at: 0,
-            delete: 0,
-            insert: "Our ".into(),
-        },
+        common::splice(&lisbon, &plan, 1, 0, "Our "),
     ] {
         assert_eq!(
             common::apply(&mut workspace, mutation).unwrap_err(),
@@ -292,7 +236,7 @@ fn every_action_names_its_actor_origin_and_permission() {
         .apply(Request {
             actor: owner(),
             origin: Origin::Api,
-            mutation: Mutation::AddTextBlock {
+            mutation: Mutation::AddSection {
                 page: lisbon.clone(),
                 after: None,
                 text: "Five days".into(),
@@ -343,7 +287,7 @@ fn a_page_reads_its_views_in_windows() {
         .views(&lisbon, 8, 3)
         .unwrap()
         .iter()
-        .map(|view| workspace.text(&lisbon, &view.block).unwrap().unwrap())
+        .map(|view| common::paragraphs(&mut workspace, &lisbon, &view.block).unwrap()[0].clone())
         .collect();
     assert_eq!(window, ["Day 9", "Day 11", "Day 12"]);
     assert!(workspace.views(&lisbon, 29, 10).unwrap().is_empty());
@@ -362,372 +306,6 @@ fn identities_read_back_from_text_and_reject_anything_else() {
     ] {
         assert_eq!(AreaId::parse(text), None, "{text}");
     }
-}
-
-#[test]
-fn enter_splits_a_text_block_and_backspace_joins_it_again() {
-    let mut workspace = workspace();
-    let lisbon = lisbon_page(&mut workspace);
-    let (plan, plan_view) = text_block(&mut workspace, &lisbon, None, "Five days in Lisbon 🌄");
-    text_block(&mut workspace, &lisbon, Some(&plan_view), "Tram 28");
-
-    let split = Mutation::SplitTextBlock {
-        page: lisbon.clone(),
-        block: plan.clone(),
-        view: plan_view.clone(),
-        at: 9,
-        style: TextStyle::Bullet,
-    };
-    let Some(Created::Block {
-        block: rest,
-        view: rest_view,
-    }) = apply(&mut workspace, split).created
-    else {
-        panic!("a Block")
-    };
-    assert_eq!(
-        texts(&mut workspace, &lisbon),
-        ["Five days", " in Lisbon 🌄", "Tram 28"]
-    );
-    assert_eq!(
-        workspace.style(&lisbon, &rest).unwrap(),
-        Some(TextStyle::Bullet)
-    );
-    assert_eq!(
-        workspace.style(&lisbon, &plan).unwrap(),
-        Some(TextStyle::Paragraph)
-    );
-
-    let inside = common::apply(
-        &mut workspace,
-        Mutation::SplitTextBlock {
-            page: lisbon.clone(),
-            block: rest.clone(),
-            view: rest_view.clone(),
-            at: 12,
-            style: TextStyle::Paragraph,
-        },
-    );
-    assert_eq!(inside.unwrap_err(), Error::OutOfRange, "inside the emoji");
-
-    apply(
-        &mut workspace,
-        Mutation::JoinTextBlock {
-            page: lisbon.clone(),
-            view: rest_view,
-        },
-    );
-    assert_eq!(
-        texts(&mut workspace, &lisbon),
-        ["Five days in Lisbon 🌄", "Tram 28"]
-    );
-    assert_eq!(workspace.text(&lisbon, &rest).unwrap(), None);
-    let first = common::apply(
-        &mut workspace,
-        Mutation::JoinTextBlock {
-            page: lisbon.clone(),
-            view: plan_view,
-        },
-    );
-    assert_eq!(
-        first.unwrap_err(),
-        Error::NotFound,
-        "nothing above the first Text Block"
-    );
-}
-
-#[test]
-fn styles_and_section_boundaries_are_set_and_read_back() {
-    let mut workspace = workspace();
-    let lisbon = lisbon_page(&mut workspace);
-    let (plan, plan_view) = text_block(&mut workspace, &lisbon, None, "Plan");
-    let (_, day_view) = text_block(&mut workspace, &lisbon, Some(&plan_view), "Day one");
-
-    for style in [
-        TextStyle::Heading(1),
-        TextStyle::Todo { done: true },
-        TextStyle::Quote,
-    ] {
-        apply(
-            &mut workspace,
-            Mutation::SetTextStyle {
-                page: lisbon.clone(),
-                block: plan.clone(),
-                style,
-            },
-        );
-        assert_eq!(workspace.style(&lisbon, &plan).unwrap(), Some(style));
-    }
-    let deep = common::apply(
-        &mut workspace,
-        Mutation::SetTextStyle {
-            page: lisbon.clone(),
-            block: plan.clone(),
-            style: TextStyle::Heading(4),
-        },
-    );
-    assert_eq!(
-        deep.unwrap_err(),
-        Error::OutOfRange,
-        "headings go to level 3"
-    );
-
-    let boundary = |boundary| Mutation::SetSectionBoundary {
-        page: lisbon.clone(),
-        view: day_view.clone(),
-        boundary,
-    };
-    apply(&mut workspace, boundary(true));
-    let views = workspace.views(&lisbon, 0, usize::MAX).unwrap();
-    assert_eq!(
-        views.iter().map(|view| view.boundary).collect::<Vec<_>>(),
-        [false, true]
-    );
-    apply(&mut workspace, boundary(false));
-    assert!(!workspace.views(&lisbon, 1, 1).unwrap()[0].boundary);
-}
-
-#[test]
-fn enter_at_a_text_block_s_start_adds_an_empty_one_above() {
-    let mut workspace = workspace();
-    let lisbon = lisbon_page(&mut workspace);
-    let (plan, plan_view) = text_block(&mut workspace, &lisbon, None, "Plan");
-    apply(
-        &mut workspace,
-        Mutation::SetTextStyle {
-            page: lisbon.clone(),
-            block: plan.clone(),
-            style: TextStyle::Heading(1),
-        },
-    );
-    let Some(Created::Block { block: empty, .. }) = apply(
-        &mut workspace,
-        Mutation::SplitTextBlock {
-            page: lisbon.clone(),
-            block: plan.clone(),
-            view: plan_view,
-            at: 0,
-            style: TextStyle::Paragraph,
-        },
-    )
-    .created
-    else {
-        panic!("a Block")
-    };
-    assert_eq!(texts(&mut workspace, &lisbon), ["", "Plan"]);
-    assert_eq!(
-        workspace.views(&lisbon, 1, 1).unwrap()[0].block,
-        plan,
-        "the text keeps its Block"
-    );
-    assert_eq!(
-        workspace.style(&lisbon, &plan).unwrap(),
-        Some(TextStyle::Heading(1))
-    );
-    assert_eq!(
-        workspace.style(&lisbon, &empty).unwrap(),
-        Some(TextStyle::Paragraph)
-    );
-}
-
-#[test]
-fn enter_at_a_section_s_start_keeps_the_new_text_block_in_that_section() {
-    let mut workspace = workspace();
-    let lisbon = lisbon_page(&mut workspace);
-    let (_, plan_view) = text_block(&mut workspace, &lisbon, None, "Plan");
-    let (day, day_view) = text_block(&mut workspace, &lisbon, Some(&plan_view), "Day one");
-    apply(
-        &mut workspace,
-        Mutation::SetSectionBoundary {
-            page: lisbon.clone(),
-            view: day_view.clone(),
-            boundary: true,
-        },
-    );
-    apply(
-        &mut workspace,
-        Mutation::SplitTextBlock {
-            page: lisbon.clone(),
-            block: day,
-            view: day_view,
-            at: 0,
-            style: TextStyle::Paragraph,
-        },
-    );
-    let boundaries: Vec<bool> = workspace
-        .views(&lisbon, 0, usize::MAX)
-        .unwrap()
-        .iter()
-        .map(|view| view.boundary)
-        .collect();
-    assert_eq!(texts(&mut workspace, &lisbon), ["Plan", "", "Day one"]);
-    assert_eq!(boundaries, [false, true, false]);
-}
-
-#[test]
-fn backspace_never_joins_across_a_section_boundary() {
-    let mut workspace = workspace();
-    let lisbon = lisbon_page(&mut workspace);
-    let (_, plan_view) = text_block(&mut workspace, &lisbon, None, "Plan");
-    let (_, day_view) = text_block(&mut workspace, &lisbon, Some(&plan_view), "Day one");
-    apply(
-        &mut workspace,
-        Mutation::SetSectionBoundary {
-            page: lisbon.clone(),
-            view: day_view.clone(),
-            boundary: true,
-        },
-    );
-    let join = Mutation::JoinTextBlock {
-        page: lisbon.clone(),
-        view: day_view,
-    };
-    assert_eq!(
-        common::apply(&mut workspace, join).unwrap_err(),
-        Error::SectionBoundary
-    );
-    assert_eq!(texts(&mut workspace, &lisbon), ["Plan", "Day one"]);
-}
-
-#[test]
-fn a_text_block_turns_into_code_and_back_keeping_its_view_and_text() {
-    let mut workspace = workspace();
-    let acme = area(&mut workspace, "Acme API");
-    let api = page(&mut workspace, &acme, None, "API design");
-    let (intro, intro_view) = text_block(&mut workspace, &api, None, "Shares round:");
-    let (share, _) = text_block(&mut workspace, &api, Some(&intro_view), "share()");
-    let turn = |block: &BlockId| Mutation::TurnIntoCode {
-        page: api.clone(),
-        block: block.clone(),
-    };
-
-    apply(&mut workspace, turn(&share));
-    assert_eq!(
-        kinds(&mut workspace, &api),
-        [BlockKind::Text, BlockKind::Code]
-    );
-    assert_eq!(
-        workspace.text(&api, &share).unwrap(),
-        None,
-        "no Text Block now"
-    );
-    let insert = |at, text: &str| Mutation::EditText {
-        page: api.clone(),
-        block: share.clone(),
-        at,
-        delete: 0,
-        insert: text.into(),
-    };
-    apply(&mut workspace, insert(7, " {\n  return 0;\n}"));
-    let language = |language: &str| Mutation::SetCodeLanguage {
-        page: api.clone(),
-        block: share.clone(),
-        language: language.into(),
-    };
-    apply(&mut workspace, language("typescript"));
-    workspace.close_page(&api);
-    assert_eq!(
-        workspace.code(&api, &share).unwrap(),
-        Some(Code {
-            text: "share() {\n  return 0;\n}".into(),
-            language: "typescript".into(),
-        }),
-        "stored, so read again after the Page closed"
-    );
-    apply(&mut workspace, language(""));
-    assert_eq!(
-        workspace.code(&api, &share).unwrap().unwrap().language,
-        "",
-        "Plain text"
-    );
-
-    apply(
-        &mut workspace,
-        Mutation::TurnIntoText {
-            page: api.clone(),
-            block: share.clone(),
-        },
-    );
-    assert_eq!(
-        kinds(&mut workspace, &api),
-        [BlockKind::Text, BlockKind::Text]
-    );
-    assert_eq!(workspace.code(&api, &share).unwrap(), None);
-    assert_eq!(
-        workspace.text(&api, &share).unwrap().as_deref(),
-        Some("share() {\n  return 0;\n}")
-    );
-    assert_eq!(
-        workspace.style(&api, &share).unwrap(),
-        Some(TextStyle::Paragraph)
-    );
-    assert_eq!(workspace.code(&api, &intro).unwrap(), None, "a Text Block");
-}
-
-#[test]
-fn a_code_block_neither_splits_joins_nor_takes_text_block_writes() {
-    let mut workspace = workspace();
-    let acme = area(&mut workspace, "Acme API");
-    let api = page(&mut workspace, &acme, None, "API design");
-    let (above, above_view) = text_block(&mut workspace, &api, None, "Shares round:");
-    let (code, code_view) = text_block(&mut workspace, &api, Some(&above_view), "share()");
-    let (_, below_view) = text_block(&mut workspace, &api, Some(&code_view), "Reports");
-    apply(
-        &mut workspace,
-        Mutation::TurnIntoCode {
-            page: api.clone(),
-            block: code.clone(),
-        },
-    );
-
-    let refused = [
-        Mutation::SplitTextBlock {
-            page: api.clone(),
-            block: code.clone(),
-            view: code_view.clone(),
-            at: 2,
-            style: TextStyle::Paragraph,
-        },
-        Mutation::JoinTextBlock {
-            page: api.clone(),
-            view: below_view,
-        },
-        Mutation::JoinTextBlock {
-            page: api.clone(),
-            view: code_view,
-        },
-        Mutation::SetTextStyle {
-            page: api.clone(),
-            block: code.clone(),
-            style: TextStyle::Quote,
-        },
-        Mutation::TurnIntoCode {
-            page: api.clone(),
-            block: code,
-        },
-        Mutation::SetCodeLanguage {
-            page: api.clone(),
-            block: above.clone(),
-            language: "rust".into(),
-        },
-        Mutation::TurnIntoText {
-            page: api.clone(),
-            block: above,
-        },
-    ];
-    let before = history(&mut workspace).len();
-    for mutation in refused {
-        assert_eq!(
-            common::apply(&mut workspace, mutation.clone()).map(|_| ()),
-            Err(Error::NotFound),
-            "{mutation:?}"
-        );
-    }
-    assert_eq!(history(&mut workspace).len(), before);
-    assert_eq!(
-        texts(&mut workspace, &api),
-        ["Shares round:", "share()", "Reports"]
-    );
 }
 
 #[test]
@@ -792,49 +370,4 @@ fn a_page_s_icon_is_set_listed_reverted_and_bounded() {
     );
     workspace.revert(&owner(), &[set.action]).unwrap();
     assert_eq!(icon(&mut workspace), "");
-}
-#[test]
-fn a_text_block_turns_into_math_and_back_keeping_its_text() {
-    let mut workspace = workspace();
-    let notes = area(&mut workspace, "Notes");
-    let physics = page(&mut workspace, &notes, None, "Physics notes");
-    let (roots, _) = text_block(&mut workspace, &physics, None, "x = ");
-    apply(
-        &mut workspace,
-        Mutation::TurnIntoMath {
-            page: physics.clone(),
-            block: roots.clone(),
-        },
-    );
-    assert_eq!(kinds(&mut workspace, &physics), [BlockKind::Math]);
-    apply(
-        &mut workspace,
-        Mutation::EditText {
-            page: physics.clone(),
-            block: roots.clone(),
-            at: 4,
-            delete: 0,
-            insert: r"\frac{-b}{2a}".into(),
-        },
-    );
-    workspace.close_page(&physics);
-    assert_eq!(
-        workspace.math(&physics, &roots).unwrap().as_deref(),
-        Some(r"x = \frac{-b}{2a}")
-    );
-    assert_eq!(workspace.text(&physics, &roots).unwrap(), None);
-    assert_eq!(workspace.code(&physics, &roots).unwrap(), None);
-    apply(
-        &mut workspace,
-        Mutation::TurnIntoText {
-            page: physics.clone(),
-            block: roots.clone(),
-        },
-    );
-    assert_eq!(kinds(&mut workspace, &physics), [BlockKind::Text]);
-    assert_eq!(
-        workspace.text(&physics, &roots).unwrap().as_deref(),
-        Some(r"x = \frac{-b}{2a}")
-    );
-    assert_eq!(workspace.math(&physics, &roots).unwrap(), None);
 }

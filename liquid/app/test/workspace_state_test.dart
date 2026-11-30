@@ -14,12 +14,7 @@ Future<BridgeApplied> addBlock(
   String? after,
   String text = 'new',
 }) => state.apply(
-  mutation(
-    BridgeMutationKind.addTextBlock,
-    page: page,
-    after: after,
-    text: text,
-  ),
+  mutation(BridgeMutationKind.addSection, page: page, after: after, text: text),
 );
 
 Future<void> addBlocks(WorkspaceState state, String page, int count) async {
@@ -286,22 +281,6 @@ void main() {
       await pumpEventQueue();
       expectNoRepeats(shown);
       expect(views.indexOf(fake.views[page]![120].id), 120);
-    });
-
-    test('a numbering read never undoes a newer style', () async {
-      final block = fake.views[page]![1].block;
-      fake.deferredKinds = {BridgeQueryKind.text};
-      fake.deferred = [];
-      fake.styles[block] = BridgeTextStyle.numbered;
-      final run = views.readRun(2);
-      await pumpEventQueue();
-      views.setStyle(block, BridgeTextStyle.paragraph);
-      for (final release in fake.deferred!) {
-        release.complete();
-      }
-      fake.deferred = null;
-      await run;
-      expect(views.styles.value[block], BridgeTextStyle.paragraph);
     });
 
     test('never show windows read across a change of order', () async {

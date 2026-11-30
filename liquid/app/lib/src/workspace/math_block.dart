@@ -11,7 +11,7 @@ import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'follow.dart';
-import 'page_editor.dart';
+import 'text_edit.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
@@ -174,7 +174,7 @@ class _MathBlockState extends State<MathBlock> {
 
   bool _move(int by) {
     final index = widget.views.indexOf(widget.view.id);
-    if (index == null || widget.views.editor.busy) return false;
+    if (index == null) return false;
     final neighbour = widget.views.caretFrom(index + by, by);
     if (neighbour == null) return false;
     _focus.unfocus();
@@ -214,17 +214,12 @@ class _MathBlockState extends State<MathBlock> {
       case LogicalKeyboardKey.backspace when _text.text.isEmpty:
         unawaited(
           widget.views
-              .write(
-                mutation(
-                  BridgeMutationKind.turnIntoText,
-                  page: _page,
-                  block: _block,
-                ),
-                [_block],
+              .turnIntoSection(
+                widget.view,
+                widget.views.indexOf(widget.view.id) ?? 0,
               )
               .then<void>((_) {}, onError: (Object _) {}),
         );
-        widget.views.moveCaret(Caret(widget.view.id, 0));
       default:
         return KeyEventResult.ignored;
     }

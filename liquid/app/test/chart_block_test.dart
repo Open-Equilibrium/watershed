@@ -21,25 +21,15 @@ void main() {
     value: BridgeChartValue.count,
   );
 
-  Future<void> type(WidgetTester tester, String text) async {
-    tester.testTextInput.updateEditingValue(
-      TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
-
   BridgeChartSetup lastSet() =>
       kit.applied(BridgeMutationKind.setChart).last.chart!;
 
   testWidgets('/chart adds a Chart; its panel picks the data', (tester) async {
     await kit.show(tester, [TablePart(expenses), const TextPart('')]);
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pump();
-    await type(tester, '/');
-    await type(tester, '/chart');
+    await typeIn(tester, '/');
+    await typeIn(tester, 'chart');
     await key(tester, LogicalKeyboardKey.enter);
     expect(
       kit.fake.views[kit.page]!.map((view) => view.kind),

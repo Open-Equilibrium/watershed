@@ -1,15 +1,14 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
-use crate::model::{self, ICON, NAME};
-use crate::order::Sections;
+use crate::model::{ICON, NAME};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, BlockKind, Changed, Created, Document, Error, Mutation, PageId, calculation, chart,
-    database, drawing, tab,
+    BlockKind, Changed, Created, Document, Error, Mutation, calculation, chart, database, drawing,
+    tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -24,80 +23,7 @@ fn checked_icon(icon: &str) -> Result<&str, Error> {
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn write(&mut self, mutation: &Mutation) -> Result<Written, Error> {
-        let page = match mutation {
-            Mutation::AddTextBlock { page, .. }
-            | Mutation::SplitTextBlock { page, .. }
-            | Mutation::JoinTextBlock { page, .. }
-            | Mutation::SetSectionBoundary { page, .. }
-            | Mutation::TurnIntoCode { page, .. }
-            | Mutation::TurnIntoText { page, .. }
-            | Mutation::TurnIntoMath { page, .. }
-            | Mutation::AddMediaBlock { page, .. }
-            | Mutation::AddWhiteboardBlock { page, .. }
-            | Mutation::AddCalculationBlock { page, .. }
-            | Mutation::AddChartBlock { page, .. }
-            | Mutation::AddDatabaseBlock { page, .. }
-            | Mutation::AddTableView { page, .. }
-            | Mutation::DuplicateTable { page, .. }
-            | Mutation::RemoveView { page, .. }
-            | Mutation::MoveViews { page, .. } => page,
-            Mutation::DeleteTable { block } => return self.write_across_pages(mutation, block),
-            _ => return self.write_mutation(mutation),
-        };
-        let order = self.page(page)?.1;
-        if !order.arranged() {
-            return self.write_mutation(mutation);
-        }
-        let before = order.sections();
-        let mut written = self.write_mutation(mutation)?;
-        self.carry(page, &before, &mut written)?;
-        Ok(written)
-    }
-
-    fn write_across_pages(
-        &mut self,
-        mutation: &Mutation,
-        table: &BlockId,
-    ) -> Result<Written, Error> {
-        let mut pages: Vec<PageId> = self
-            .table_views(table)?
-            .into_iter()
-            .map(|(page, _)| page)
-            .collect();
-        pages.sort();
-        pages.dedup();
-        let mut before = Vec::new();
-        for page in pages {
-            let order = match self.page(&page) {
-                Ok((_, order)) => order,
-                Err(Error::NotFound) => continue,
-                Err(error) => return Err(error),
-            };
-            if order.arranged() {
-                before.push((page, order.sections()));
-            }
-        }
-        let mut written = self.write_mutation(mutation)?;
-        for (page, sections) in &before {
-            self.carry(page, sections, &mut written)?;
-        }
-        Ok(written)
-    }
-
-    fn carry(
-        &mut self,
-        page: &PageId,
-        before: &Sections,
-        written: &mut Written,
-    ) -> Result<(), Error> {
-        if self.carry_tiles(page, before)? {
-            let document = Document::Page(page.clone());
-            if !written.touched.contains(&document) {
-                written.touched.push(document);
-            }
-            written.changed.push(Changed::Views(page.clone()));
-        }
-        Ok(())
+        self.write_mutation(mutation)
     }
 
     fn write_mutation(&mut self, mutation: &Mutation) -> Result<Written, Error> {
@@ -122,25 +48,14 @@ impl<S: Store> Workspace<S> {
             } => self.write_add_source(area, parent.as_ref(), name, *kind),
             Mutation::RenameSource { source, name } => self.write_source(source, Some(name)),
             Mutation::RemoveSource { source } => self.write_source(source, None),
-            Mutation::AddTextBlock { page, after, text } => {
-                self.write_add_text_block(page, after.as_ref(), text)
+            Mutation::AddSection { page, after, text } => {
+                self.write_add_section(page, after.as_ref(), text)
             }
-            Mutation::SplitTextBlock {
-                page,
-                block,
-                view,
-                at,
-                style,
-            } => self.write_split_text_block(page, block, view, *at, *style),
-            Mutation::JoinTextBlock { page, view } => self.write_join_text_block(page, view),
-            Mutation::SetTextStyle { page, block, style } => {
-                self.write_set_text_style(page, block, *style)
+            Mutation::EditSection { page, block, edits } => {
+                self.write_edit_section(page, block, edits)
             }
-            Mutation::SetSectionBoundary {
-                page,
-                view,
-                boundary,
-            } => self.write_set_section_boundary(page, view, *boundary),
+            Mutation::BreakSection { page, view, at } => self.write_break_section(page, view, *at),
+            Mutation::JoinSection { page, view } => self.write_join_section(page, view),
             Mutation::EditText {
                 page,
                 block,
@@ -148,20 +63,12 @@ impl<S: Store> Workspace<S> {
                 delete,
                 insert,
             } => self.write_edit_text(page, block, *at, *delete, insert),
-            Mutation::TurnIntoCode { page, block } => {
-                self.write_turn_into(page, block, BlockKind::Text, (BlockKind::Code, "code"))
+            Mutation::TurnIntoCode { page, view, at } => {
+                self.write_turn_paragraph_into(page, view, *at, (BlockKind::Code, "code"))
             }
-            Mutation::TurnIntoText { page, block } => {
-                let doc = self.page_doc(page)?;
-                let from = if model::math(doc, block.as_str()).is_some() {
-                    BlockKind::Math
-                } else {
-                    BlockKind::Code
-                };
-                self.write_turn_into(page, block, from, (BlockKind::Text, "text"))
-            }
-            Mutation::TurnIntoMath { page, block } => {
-                self.write_turn_into(page, block, BlockKind::Text, (BlockKind::Math, "math"))
+            Mutation::TurnIntoText { page, block } => self.write_turn_into_section(page, block),
+            Mutation::TurnIntoMath { page, view, at } => {
+                self.write_turn_paragraph_into(page, view, *at, (BlockKind::Math, "math"))
             }
             Mutation::SetCodeLanguage {
                 page,
@@ -326,8 +233,7 @@ impl<S: Store> Workspace<S> {
                 value,
             } => self.write_set_cell(block, row, field, value),
             Mutation::RemoveView { page, view } => self.write_remove_view(page, view),
-            Mutation::SetTile { page, view, tile } => self.write_tile(page, view, *tile, false),
-            Mutation::SetInnerTile { page, view, tile } => self.write_tile(page, view, *tile, true),
+            Mutation::SetTile { page, view, tile } => self.write_tile(page, view, *tile),
             Mutation::MoveViews {
                 page,
                 first,

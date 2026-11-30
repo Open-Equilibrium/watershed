@@ -443,28 +443,31 @@ fn field_row_and_code_changes_map_to_their_core_mutations() {
             .is_empty()
     );
 
-    let paragraph = expenses.views()[0].block.clone();
-    let on_paragraph = |kind| BridgeMutation {
-        page: Some(expenses.page.clone()),
-        block: Some(paragraph.clone()),
-        ..mutation(kind)
-    };
-    expenses
+    let paragraph = expenses.views()[0].id.clone();
+    let code = expenses
         .workspace
-        .apply(on_paragraph(BridgeMutationKind::TurnIntoCode))
+        .apply(BridgeMutation {
+            page: Some(expenses.page.clone()),
+            view: Some(paragraph),
+            ..mutation(BridgeMutationKind::TurnIntoCode)
+        })
+        .unwrap()
+        .block
         .unwrap();
     expenses
         .workspace
         .apply(BridgeMutation {
+            page: Some(expenses.page.clone()),
+            block: Some(code.clone()),
             text: Some("rust".into()),
-            ..on_paragraph(BridgeMutationKind::SetCodeLanguage)
+            ..mutation(BridgeMutationKind::SetCodeLanguage)
         })
         .unwrap();
     let code = expenses
         .workspace
         .query(BridgeQuery {
             page: Some(expenses.page.clone()),
-            block: Some(paragraph),
+            block: Some(code),
             ..query(BridgeQueryKind::Code)
         })
         .unwrap();

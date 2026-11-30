@@ -6,7 +6,6 @@ import '../rust/api/workspace.dart';
 import '../whiteboard/board_controller.dart';
 import 'follow.dart';
 import 'media_block.dart';
-import 'page_editor.dart';
 import 'windowed_list.dart';
 import 'workspace_state.dart';
 
@@ -14,26 +13,13 @@ const caretEnd = 1 << 30;
 
 @immutable
 class Caret {
-  const Caret(
-    this.view,
-    this.offset, {
-    this.kind = BridgeBlockKind.text,
-    this.text,
-    this.style,
-    this.slash = false,
-  });
+  const Caret(this.view, this.offset, {this.kind = BridgeBlockKind.section});
 
   final String view;
 
   final BridgeBlockKind kind;
 
   final int offset;
-
-  final String? text;
-
-  final BridgeTextStyle? style;
-
-  final bool slash;
 }
 
 const keptViewWindows = 10;
@@ -71,8 +57,6 @@ class PageViews extends ChangeNotifier {
   final caret = ValueNotifier<Caret?>(null);
 
   final pastedCopy = ValueNotifier<({String view, CopiedView copied})?>(null);
-
-  final naming = <String, (String, bool) Function()>{};
 
   final _boards = <String, (BoardController, int)>{};
 
@@ -115,8 +99,6 @@ class PageViews extends ChangeNotifier {
     }
   }
 
-  final styles = ValueNotifier<Map<String, BridgeTextStyle>>(const {});
-
   StreamSubscription<BridgeChange>? _followed;
   bool _disposed = false;
 
@@ -148,7 +130,7 @@ class PageViews extends ChangeNotifier {
   BridgeView? textFrom(int index, int by) {
     for (var at = index; ; at += by) {
       final view = _views.at(at);
-      if (view == null || view.kind == BridgeBlockKind.text) return view;
+      if (view == null || view.kind == BridgeBlockKind.section) return view;
     }
   }
 
@@ -156,15 +138,13 @@ class PageViews extends ChangeNotifier {
     for (var at = index; ; at += by) {
       final view = _views.at(at);
       if (view == null ||
-          view.kind == BridgeBlockKind.text ||
+          view.kind == BridgeBlockKind.section ||
           view.kind == BridgeBlockKind.code ||
           view.kind == BridgeBlockKind.math) {
         return view;
       }
     }
   }
-
-  late final editor = PageEditor(this);
 
   final _pending = <String, int>{};
   final _sent = <String, int>{};
@@ -223,39 +203,41 @@ class PageViews extends ChangeNotifier {
   GlobalKey keyFor(String view) =>
       _keys.putIfAbsent(view, () => GlobalKey(debugLabel: view));
 
+  void adoptKey(String view, GlobalKey key) => _keys[view] = key;
+
+  Future<int> sectionLength(String block) async {
+    final answer = await state.read(
+      query(BridgeQueryKind.section, page: page, block: block),
+    );
+    var length = -1;
+    for (final paragraph in answer.section) {
+      length += 1;
+      for (final run in paragraph.runs) {
+        length += run.text.length;
+      }
+    }
+    return length;
+  }
+
+  Future<void> turnIntoSection(BridgeView view, int index) async {
+    final above = index > 0 ? peek(index - 1) : null;
+    final offset = above != null && above.kind == BridgeBlockKind.section
+        ? await sectionLength(above.block) + 1
+        : 0;
+    final applied = await write(
+      mutation(BridgeMutationKind.turnIntoText, page: page, block: view.block),
+      [view.block],
+    );
+    moveCaret(Caret(applied.view ?? view.id, offset));
+  }
+
   bool get closed => _disposed;
 
   void moveCaret(Caret caret) {
     if (!_disposed) this.caret.value = caret;
   }
 
-  void setStyle(String block, BridgeTextStyle style) {
-    if (_disposed || styles.value[block] == style) return;
-    styles.value = {...styles.value, block: style};
-  }
-
   Future<BridgeView?> viewAt(int index) => _views.load(index);
-
-  Future<void> readRun(int index) async {
-    final first = (index ~/ windowItems - (keptViewWindows - 3)) * windowItems;
-    for (var at = index - 1; at >= first && at >= 0 && !_disposed; at--) {
-      final view = await viewAt(at);
-      if (view == null || view.kind != BridgeBlockKind.text) return;
-      var style = styles.value[view.block];
-      if (style == null) {
-        final answer = await state.read(
-          query(BridgeQueryKind.text, page: page, block: view.block),
-        );
-        style = answer.style ?? BridgeTextStyle.paragraph;
-        if (styles.value.containsKey(view.block)) {
-          style = styles.value[view.block];
-        } else {
-          setStyle(view.block, style);
-        }
-      }
-      if (style != BridgeTextStyle.numbered || view.boundary) return;
-    }
-  }
 
   void _report(Object error) {
     if (!_disposed) state.readFailed(error);
@@ -270,14 +252,12 @@ class PageViews extends ChangeNotifier {
     pastedCopy.dispose();
     arranging.dispose();
     narrowPreview.dispose();
-    styles.dispose();
     uploads.dispose();
     for (final (board, _) in _boards.values) {
       board.dispose();
     }
     fullBoard.dispose();
     focusBoard.dispose();
-    editor.lingering.dispose();
     ready.dispose();
     unawaited(_settled.close());
     super.dispose();

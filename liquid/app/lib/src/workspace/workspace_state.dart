@@ -10,6 +10,7 @@ import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/role.dart';
+import '../rust/api/section.dart';
 import '../rust/api/source.dart';
 import '../settings_file.dart';
 import '../rust/api/drawing.dart';
@@ -31,8 +32,7 @@ BridgeMutation mutation(
   String? text,
   int at = 0,
   int delete = 0,
-  BridgeTextStyle style = BridgeTextStyle.paragraph,
-  bool boundary = false,
+  List<BridgeSectionEdit> edits = const [],
   String? field,
   String? row,
   BridgeFieldKind? fieldKind,
@@ -71,8 +71,7 @@ BridgeMutation mutation(
   text: text,
   at: at,
   delete: delete,
-  style: style,
-  boundary: boundary,
+  edits: edits,
   field: field,
   row: row,
   fieldKind: fieldKind,

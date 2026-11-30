@@ -11,7 +11,7 @@ use liquid_core::{
 
 fn page() -> (Workspace, PageId, ViewId) {
     let (mut workspace, _, page) = private_page("Trip to Lisbon");
-    let (_, view) = text_block(&mut workspace, &page, "What we planned to spend:");
+    let (_, view) = section(&mut workspace, &page, None, "What we planned to spend:");
     (workspace, page, view)
 }
 
@@ -83,7 +83,7 @@ fn a_file_is_kept_in_parts_and_a_media_block_shows_it() {
         .into_iter()
         .map(|view| view.kind)
         .collect();
-    assert_eq!(kinds, [BlockKind::Text, BlockKind::Media]);
+    assert_eq!(kinds, [BlockKind::Section, BlockKind::Media]);
     workspace.close_page(&page);
     assert_eq!(
         workspace.media(&page, &block).unwrap(),
@@ -96,9 +96,9 @@ fn a_file_is_kept_in_parts_and_a_media_block_shows_it() {
         "stored, so read again after the Page closed"
     );
     assert_eq!(
-        workspace.text(&page, &block).unwrap(),
+        paragraphs(&mut workspace, &page, &block),
         None,
-        "no Text Block"
+        "no Section"
     );
     assert!(matches!(
         &workspace.history(None, 1).unwrap()[0].operation,
@@ -209,8 +209,8 @@ fn a_media_block_needs_a_finished_attachment_and_takes_no_text_writes() {
         insert: "x".into(),
     };
     assert_eq!(apply(&mut workspace, edit).unwrap_err(), Error::NotFound);
-    let code = Mutation::TurnIntoCode { page, block };
-    assert_eq!(apply(&mut workspace, code).unwrap_err(), Error::NotFound);
+    let section = splice(&page, &block, 1, 0, "x");
+    assert_eq!(apply(&mut workspace, section).unwrap_err(), Error::NotFound);
 }
 
 #[test]

@@ -1,6 +1,5 @@
-use super::workspace::{lisbon, on_block, open};
+use super::workspace::{lisbon, open, typed as splice};
 use crate::api::history::{BridgeActorKind, BridgeEntryQuery};
-use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
 
 fn all() -> BridgeEntryQuery {
     BridgeEntryQuery {
@@ -17,10 +16,7 @@ fn history_revert_undo_restore_and_purge_cross_the_bridge() {
     let (_folder, workspace) = open("history");
     let (_, page, block, _) = lisbon(&workspace);
     let typed = workspace
-        .apply(BridgeMutation {
-            text: Some("Ours: ".into()),
-            ..on_block(&page, &block, BridgeMutationKind::EditText)
-        })
+        .apply(splice(&page, &block, 1, "Ours: "))
         .unwrap()
         .action;
 
@@ -39,14 +35,7 @@ fn history_revert_undo_restore_and_purge_cross_the_bridge() {
     let preview = workspace
         .preview(page.clone(), versions[0].after.clone())
         .unwrap();
-    assert!(
-        preview
-            .apply(BridgeMutation {
-                text: Some("x".into()),
-                ..on_block(&page, &block, BridgeMutationKind::EditText)
-            })
-            .is_err()
-    );
+    assert!(preview.apply(splice(&page, &block, 1, "x")).is_err());
     workspace.restore(page.clone(), typed.clone()).unwrap();
 
     workspace.purge(Some(page.clone()), None).unwrap();

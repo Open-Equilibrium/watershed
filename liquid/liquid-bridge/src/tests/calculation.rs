@@ -1,4 +1,4 @@
-use super::workspace::{lisbon, mutation, on_block, open, query, query_on, views};
+use super::workspace::{lisbon, mutation, on_block, open, query, query_on, text, views};
 use crate::api::calculation::{BridgeLineSetup, BridgeLineStyle, BridgeValueKind};
 use crate::api::workspace::{
     BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
@@ -229,21 +229,23 @@ fn a_chart_s_setup_crosses_and_its_points_come_back() {
 #[test]
 fn a_math_block_crosses_as_its_latex() {
     let (_folder, workspace) = open("math");
-    let (_, page, block, _) = lisbon(&workspace);
-    workspace
+    let (_, page, block, view) = lisbon(&workspace);
+    let math = workspace
         .apply(BridgeMutation {
-            ..on_block(&page, &block, BridgeMutationKind::TurnIntoMath)
+            page: Some(page.clone()),
+            view: Some(view),
+            ..mutation(BridgeMutationKind::TurnIntoMath)
         })
+        .unwrap()
+        .block
         .unwrap();
-    let read = |kind| {
-        workspace
-            .query(BridgeQuery {
-                ..query_on(&page, &block, kind)
-            })
-            .unwrap()
-            .text
-    };
-    assert_eq!(read(BridgeQueryKind::Math).as_deref(), Some("Five days"));
-    assert_eq!(read(BridgeQueryKind::Text), None);
+    let latex = workspace
+        .query(BridgeQuery {
+            ..query_on(&page, &math, BridgeQueryKind::Math)
+        })
+        .unwrap()
+        .text;
+    assert_eq!(latex.as_deref(), Some("Five days"));
+    assert_eq!(text(&workspace, &page, &block), None);
     assert_eq!(views(&workspace, &page)[0].kind, BridgeBlockKind::Math);
 }

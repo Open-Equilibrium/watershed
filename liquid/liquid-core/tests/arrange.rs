@@ -3,9 +3,7 @@
 mod common;
 
 use common::*;
-use liquid_core::{
-    Applied, Created, Error, Layout, Mutation, PageId, TextStyle, Tile, View, ViewId,
-};
+use liquid_core::{Applied, Created, Error, Layout, Mutation, PageId, Tile, View, ViewId};
 
 struct Page {
     workspace: Workspace,
@@ -48,7 +46,7 @@ impl Page {
     }
 
     fn text(&mut self, after: Option<&ViewId>, text: &str) -> ViewId {
-        self.block(Mutation::AddTextBlock {
+        self.block(Mutation::AddSection {
             page: self.page.clone(),
             after: after.cloned(),
             text: text.into(),
@@ -70,14 +68,6 @@ impl Page {
         })
     }
 
-    fn inner(&mut self, view: &ViewId, tile: Option<Tile>) -> Result<Applied, Error> {
-        self.edit(Mutation::SetInnerTile {
-            page: self.page.clone(),
-            view: view.clone(),
-            tile,
-        })
-    }
-
     fn move_views(
         &mut self,
         first: &ViewId,
@@ -92,12 +82,8 @@ impl Page {
         })
     }
 
-    fn boundary(&mut self, view: &ViewId, boundary: bool) -> Result<Applied, Error> {
-        self.edit(Mutation::SetSectionBoundary {
-            page: self.page.clone(),
-            view: view.clone(),
-            boundary,
-        })
+    fn section_block(&mut self, index: usize) -> liquid_core::BlockId {
+        self.reopened()[index].block.clone()
     }
 
     fn reopened(&mut self) -> Vec<View> {
@@ -125,15 +111,12 @@ fn tile(column: u8, span: u8) -> Option<Tile> {
 #[test]
 fn a_block_and_a_section_keep_their_column_and_span() {
     let mut page = Page::new();
-    let plan = page.text(None, "Plan");
-    let flight = page.text(Some(&plan), "We fly on 12 November.");
+    let plan = page.text(None, "Plan\nWe fly on 12 November.");
+    let flight = page.text(Some(&plan), "Hotel");
     let route = page.board(Some(&flight));
     page.tile(&plan, tile(0, 5)).unwrap();
     page.tile(&route, tile(5, 7)).unwrap();
     assert_eq!(page.tiles(), [tile(0, 5), None, tile(5, 7)]);
-
-    let refused = page.tile(&flight, tile(0, 6));
-    assert_eq!(refused, Err(Error::NotAllowed), "first Text Block only");
     for wrong in [tile(0, 0), tile(0, 13), tile(8, 5)] {
         assert_eq!(page.tile(&route, wrong), Err(Error::OutOfRange));
     }
@@ -142,21 +125,6 @@ fn a_block_and_a_section_keep_their_column_and_span() {
     page.tile(&route, None).unwrap();
     assert_eq!(page.tiles(), [None, None, None]);
     assert!(!page.arranged());
-}
-
-#[test]
-fn a_section_s_text_blocks_place_themselves_in_its_columns_and_arrange_the_page() {
-    let mut page = Page::new();
-    let plan = page.text(None, "Plan");
-    let flight = page.text(Some(&plan), "We fly on 12 November.");
-    let route = page.board(Some(&flight));
-    page.inner(&plan, tile(0, 3)).unwrap();
-    page.inner(&flight, tile(3, 3)).unwrap();
-    let refused = page.inner(&route, tile(0, 3));
-    assert_eq!(refused, Err(Error::WrongKind));
-    let inner: Vec<_> = page.reopened().iter().map(|view| view.inner).collect();
-    assert_eq!(inner, [tile(0, 3), tile(3, 3), None]);
-    assert!(page.arranged());
 }
 
 #[test]
@@ -183,58 +151,48 @@ fn a_run_of_views_moves_after_another_or_to_the_start() {
 }
 
 #[test]
-fn a_split_section_keeps_the_width_and_a_join_keeps_the_upper_place() {
+fn a_broken_section_keeps_the_width_and_a_join_keeps_the_upper_place() {
     let mut page = Page::new();
-    let plan = page.text(None, "Plan");
-    let flight = page.text(Some(&plan), "We fly on 12 November.");
-    let hotel = page.text(Some(&flight), "The flat is in Alfama.");
+    let plan = page.text(None, "Plan\n---\nThe flat is in Alfama.");
     page.tile(&plan, tile(0, 5)).unwrap();
-    page.boundary(&flight, true).unwrap();
-    assert_eq!(page.tiles(), [tile(0, 5), tile(0, 5), None]);
-    page.tile(&flight, tile(6, 6)).unwrap();
-    page.boundary(&flight, false).unwrap();
-    assert_eq!(page.tiles(), [tile(0, 5), None, None]);
-    page.board(Some(&flight));
-    assert_eq!(page.tiles(), [tile(0, 5), None, None, tile(0, 5)]);
-    assert_eq!(page.reopened()[3].id, hotel);
+    let broken = Mutation::BreakSection {
+        page: page.page.clone(),
+        view: plan.clone(),
+        at: 5,
+    };
+    let Created::Block { view: hotel, .. } = created(&mut page.workspace, broken) else {
+        panic!("a Section")
+    };
+    assert_eq!(page.tiles(), [tile(0, 5), tile(0, 5)]);
+    page.tile(&hotel, tile(6, 6)).unwrap();
+    let join = Mutation::JoinSection {
+        page: page.page.clone(),
+        view: hotel,
+    };
+    page.edit(join).unwrap();
+    assert_eq!(page.tiles(), [tile(0, 5)]);
+    assert_eq!(page.order(), [plan]);
 }
 
 #[test]
-fn a_section_keeps_its_tile_when_its_first_line_changes() {
+fn the_rest_of_a_section_keeps_its_tile_when_its_first_paragraph_turns_into_code() {
     let mut page = Page::new();
     let board = page.board(None);
-    let ideas = page.text(Some(&board), "Ideas");
-    let sintra = page.text(Some(&ideas), "Day trip to Sintra.");
+    let ideas = page.text(Some(&board), "Ideas\nDay trip to Sintra.");
     page.tile(&board, tile(0, 6)).unwrap();
     page.tile(&ideas, tile(6, 6)).unwrap();
-    let block = page.reopened()[1].block.clone();
-    let split = Mutation::SplitTextBlock {
-        page: page.page.clone(),
-        block,
-        view: ideas.clone(),
-        at: 0,
-        style: TextStyle::Paragraph,
-    };
-    page.edit(split).unwrap();
-    assert_eq!(page.tiles(), [tile(0, 6), tile(6, 6), None, None]);
-
-    let lead = page.reopened()[1].id.clone();
-    let remove = Mutation::RemoveView {
-        page: page.page.clone(),
-        view: lead,
-    };
-    page.edit(remove).unwrap();
-    assert_eq!(page.tiles(), [tile(0, 6), tile(6, 6), None]);
-
-    let block = page.reopened()[1].block.clone();
     let code = Mutation::TurnIntoCode {
         page: page.page.clone(),
-        block,
+        view: ideas,
+        at: 0,
     };
     page.edit(code).unwrap();
-    let views = page.reopened();
-    assert_eq!(views[2].id, sintra);
-    assert_eq!(views[2].tile, tile(6, 6));
+    assert_eq!(page.tiles(), [tile(0, 6), None, tile(6, 6)]);
+    let rest = page.section_block(2);
+    assert_eq!(
+        paragraphs(&mut page.workspace, &page.page, &rest).unwrap(),
+        ["Day trip to Sintra."]
+    );
 }
 
 #[test]
@@ -253,6 +211,11 @@ fn deleting_a_table_joins_the_sections_around_its_view() {
     let below = page.text(Some(&view), "Ideas");
     page.tile(&below, tile(6, 6)).unwrap();
     page.edit(Mutation::DeleteTable { block: table }).unwrap();
-    assert_eq!(page.tiles(), [None, None]);
+    assert_eq!(page.tiles(), [None]);
     assert!(!page.arranged());
+    let joined = page.section_block(0);
+    assert_eq!(
+        paragraphs(&mut page.workspace, &page.page, &joined).unwrap(),
+        ["Plan", "Ideas"]
+    );
 }

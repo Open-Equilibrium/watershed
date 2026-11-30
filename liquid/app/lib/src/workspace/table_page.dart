@@ -330,7 +330,6 @@ class _TablePageState extends State<TablePage> {
                           id: 'table ${widget.table}',
                           block: widget.table,
                           title: table.name,
-                          boundary: false,
                           kind: BridgeBlockKind.database,
                           tabs: [tabOfLayout(BridgeLayout.table)],
                         ),

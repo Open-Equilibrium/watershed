@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/page_icon.dart';
 
 import 'fake_workspace.dart';
@@ -48,7 +49,11 @@ FakeWorkspace copyOf(PageKit kit, String text, [void Function()? onDispose]) =>
       ..areas.addAll(kit.fake.areas)
       ..pages.addAll(kit.fake.pages)
       ..views.addAll(kit.fake.views)
-      ..texts.addAll({for (final block in kit.fake.texts.keys) block: text});
+      ..paraStyles.addAll(kit.fake.paraStyles)
+      ..texts.addAll({
+        for (final view in kit.fake.views[kit.page]!)
+          if (view.kind == BridgeBlockKind.section) view.block: marker + text,
+      });
 
 class _Watch extends FakeWorkspace {
   _Watch(this.onDispose);
@@ -115,7 +120,7 @@ void main() {
       'typing', (tester) async {
     final kit = PageKit();
     await kit.show(tester, const [TextPart('October')]);
-    await tap(tester, block(0));
+    await tap(tester, section(0));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -152,7 +157,7 @@ void main() {
     kit.fake.versionAt['v1'] = copyOf(kit, 'May');
     Finder shown(String text) => find.descendant(
       of: find.byKey(const Key('page history')),
-      matching: find.text(text),
+      matching: sectionText(text),
     );
     await tap(tester, find.byTooltip('Page history'));
     await tester.pump(const Duration(milliseconds: 300));
@@ -204,7 +209,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('page history')),
-        matching: find.text('May'),
+        matching: sectionText('May'),
       ),
       findsOneWidget,
     );
@@ -221,7 +226,7 @@ void main() {
     withVersions(kit);
     final juneText = find.descendant(
       of: find.byKey(const Key('page history')),
-      matching: find.text('June'),
+      matching: sectionText('June'),
     );
     bool? juneShown;
     kit.fake.versionAt['v2'] = copyOf(

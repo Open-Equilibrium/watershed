@@ -285,6 +285,8 @@ fn elements_are_checked_before_they_are_written() {
     };
     let refused = apply(&mut board.workspace, text_block);
     assert_eq!(refused, Err(Error::NotFound));
+    let section = splice(&board.page, &board.block, 1, 0, "x");
+    assert_eq!(apply(&mut board.workspace, section), Err(Error::NotFound));
     assert!(board.elements().is_empty(), "nothing written");
 }
 

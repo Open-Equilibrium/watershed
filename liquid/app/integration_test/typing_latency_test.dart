@@ -13,7 +13,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_view.dart';
-import 'package:liquid/src/workspace/text_block.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 const blocks = 1000;
@@ -42,7 +42,7 @@ void main() {
     for (var index = 0; index < blocks; index++) {
       final added = await state.apply(
         mutation(
-          BridgeMutationKind.addTextBlock,
+          BridgeMutationKind.addSection,
           page: open.page,
           after: after,
           text: 'Paragraph $index of a long Page, written to fill it.',
@@ -59,13 +59,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final field = find.descendant(
-      of: find.byType(TextBlock).first,
-      matching: find.byType(EditableText),
-    );
+    final field = find.byType(SectionEditor).first;
     await tester.tap(field);
     await tester.pumpAndSettle();
-    var typed = tester.widget<EditableText>(field).controller.text;
+    final editor = tester.state<SectionEditorState>(field);
+    var typed = editor.model.paras.single.text;
     expect(typed, startsWith('Paragraph 0 '));
 
     final timings = <FrameTiming>[];
@@ -74,13 +72,18 @@ void main() {
     for (var index = 0; index < keystrokes; index++) {
       final watch = Stopwatch()..start();
       typed = '${typed}a';
-      await tester.enterText(field, typed);
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: typed,
+          selection: TextSelection.collapsed(offset: typed.length),
+        ),
+      );
       await SchedulerBinding.instance.endOfFrame;
       toBuilt.add(watch.elapsedMicroseconds / 1000);
       await Future<void>.delayed(const Duration(milliseconds: 30));
     }
     await Future<void>.delayed(const Duration(seconds: 2));
-    expect(tester.widget<EditableText>(field).controller.text, typed);
+    expect(editor.model.paras.single.text, typed);
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('page-title')))

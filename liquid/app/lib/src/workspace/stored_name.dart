@@ -59,14 +59,6 @@ class StoredName {
     replaced();
   }
 
-  void handOver(String text, {required bool written}) {
-    if (written) _named = text;
-    _controller.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-  }
-
   TextEditingController take() {
     if (_replaced) {
       _replaced = false;

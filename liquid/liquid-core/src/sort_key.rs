@@ -45,28 +45,6 @@ pub(crate) fn at<T, I: PartialEq + ?Sized>(
     between(index.checked_sub(1).and_then(key_at), key_at(index))
 }
 
-pub(crate) fn before<T, I: PartialEq + ?Sized>(
-    sorted: &[T],
-    before: &I,
-    id: impl Fn(&T) -> &I,
-    key: impl Fn(&T) -> Option<&str>,
-) -> Result<String, Error> {
-    let at = sorted
-        .iter()
-        .position(|item| id(item) == before)
-        .ok_or(Error::NotFound)?;
-    let tied = key(&sorted[at]);
-    if usable(tied).is_none() {
-        return Err(Error::TooLong);
-    }
-    let below = sorted[..at]
-        .iter()
-        .rev()
-        .map(&key)
-        .find(|other| *other != tied);
-    between(below.flatten(), tied)
-}
-
 fn between(before: Option<&str>, after: Option<&str>) -> Result<String, Error> {
     let before = usable(before).map(str::as_bytes);
     let after = usable(after)
@@ -216,7 +194,7 @@ fn midpoint(mut before: &[u8], mut after: Option<&[u8]>) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_KEY, at, before, between, midpoint};
+    use super::{MAX_KEY, at, between, midpoint};
     use crate::{Error, Place};
 
     fn place(sorted: &[(&str, &str)], spot: Place<&str>) -> Result<String, Error> {
@@ -291,10 +269,6 @@ mod tests {
         for unusable in ["", "!", over.as_str()] {
             let sorted = [("x", unusable), ("y", "a1")];
             assert!(matches!(place(&sorted, Place::First), Err(Error::TooLong)));
-            assert!(matches!(
-                before(&sorted, "x", |item| item.0, |item| Some(item.1)),
-                Err(Error::TooLong)
-            ));
             let after = place(&sorted, Place::After("x")).unwrap();
             assert!(after.as_str() < "a1", "{after}");
         }

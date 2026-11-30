@@ -1,9 +1,7 @@
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ReadDoc};
 
-use crate::model::{
-    self, BLOCK, BLOCKS, BOUNDARY, GRID_COLUMNS, INNER, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
-};
+use crate::model::{self, BLOCK, BLOCKS, GRID_COLUMNS, PAGE, SORT, TABLE, TILE, TITLE, VIEWS};
 use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -18,20 +16,6 @@ fn table_of(order: &Order, view: &ViewId) -> Result<BlockId, Error> {
         return Err(Error::WrongKind);
     }
     Ok(shown.block.clone())
-}
-
-pub(crate) fn move_boundary(
-    doc: &mut AutoCommit,
-    order: &mut Order,
-    from: &ViewId,
-    to: &ViewId,
-) -> Result<(), Error> {
-    for (view, boundary) in [(from, false), (to, true)] {
-        let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
-        doc.put(&entry, BOUNDARY, boundary)?;
-        order.set_boundary(view, boundary);
-    }
-    Ok(())
 }
 
 impl<S: Store> Workspace<S> {
@@ -81,7 +65,6 @@ impl<S: Store> Workspace<S> {
             view.as_str(),
             &[(TABLE, table.as_str()), (TITLE, title), (SORT, &key)],
         )?;
-        doc.put(&entry, BOUNDARY, false)?;
         let first = tabs
             .first()
             .cloned()
@@ -97,11 +80,9 @@ impl<S: Store> Workspace<S> {
                 id: view.clone(),
                 block: table.clone(),
                 title: title.to_string(),
-                boundary: false,
                 kind: BlockKind::Database,
                 tabs: tab::read(doc, &entry, view.as_str()),
                 tile: None,
-                inner: None,
             },
         );
         let mut written = Written::views(page);
@@ -141,10 +122,21 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let (doc, order) = self.page(page)?;
         let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
+        let above = order
+            .above(view)
+            .filter(|_| {
+                order
+                    .view(view)
+                    .is_some_and(|shown| shown.kind != BlockKind::Section)
+            })
+            .map(|above| above.id.clone());
         if let Some(table) = model::string(doc, &entry, TABLE) {
             model::mark_deleted(doc, &entry)?;
             order.remove(view);
             let mut written = Written::views(page);
+            written
+                .changed
+                .extend(join_at(doc, order, page, above.as_ref())?);
             let table = BlockId::stored(&table);
             let table_doc = match self.table_doc(&table) {
                 Ok(doc) => Some(doc),
@@ -170,6 +162,9 @@ impl<S: Store> Workspace<S> {
             written.changed.push(Changed::Block(page.clone(), block));
         }
         order.remove(view);
+        written
+            .changed
+            .extend(join_at(doc, order, page, above.as_ref())?);
         Ok(written)
     }
 
@@ -178,40 +173,22 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         view: &ViewId,
         tile: Option<Tile>,
-        inner: bool,
     ) -> Result<Written, Error> {
         if tile.is_some_and(|tile| !tile.fits(GRID_COLUMNS)) {
             return Err(Error::OutOfRange);
         }
         let (doc, order) = self.page(page)?;
-        let shown = order.view(view).ok_or(Error::NotFound)?;
-        let text = shown.kind == BlockKind::Text;
-        let starts_section = shown.boundary
-            || order
-                .above(view)
-                .is_none_or(|above| above.kind != BlockKind::Text);
-        match (inner, text) {
-            (true, false) => return Err(Error::WrongKind),
-            (false, true) if !starts_section => return Err(Error::NotAllowed),
-            _ => {}
-        }
-        let (mut placed, mut within) = (shown.tile, shown.inner);
-        if inner {
-            within = tile;
-        } else {
-            placed = tile;
-        }
+        order.view(view).ok_or(Error::NotFound)?;
         let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
-        let key = if inner { INNER } else { TILE };
         match tile {
             Some(tile) => {
                 let json = serde_json::to_string(&tile).map_err(|_| Error::WrongKind)?;
-                doc.put(&entry, key, json)?;
+                doc.put(&entry, TILE, json)?;
             }
-            None if doc.get(&entry, key)?.is_some() => doc.delete(&entry, key)?,
+            None if doc.get(&entry, TILE)?.is_some() => doc.delete(&entry, TILE)?,
             None => {}
         }
-        order.set_tiles(view, placed, within);
+        order.set_tile(view, tile);
         Ok(Written::views(page))
     }
 
@@ -244,19 +221,6 @@ impl<S: Store> Workspace<S> {
             previous = Some(view.id.clone());
             order.insert(key, view);
         }
-        Ok(Written::views(page))
-    }
-
-    pub(crate) fn write_set_section_boundary(
-        &mut self,
-        page: &PageId,
-        view: &ViewId,
-        boundary: bool,
-    ) -> Result<Written, Error> {
-        let (doc, order) = self.page(page)?;
-        let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
-        doc.put(&entry, BOUNDARY, boundary)?;
-        order.set_boundary(view, boundary);
         Ok(Written::views(page))
     }
 
@@ -316,45 +280,22 @@ impl<S: Store> Workspace<S> {
         written.created = created.map(Created::Tab);
         Ok(written)
     }
+}
 
-    pub(crate) fn carry_tiles(
-        &mut self,
-        page: &PageId,
-        before: &crate::order::Sections,
-    ) -> Result<bool, Error> {
-        let (doc, order) = self.page(page)?;
-        let mut carried = Vec::new();
-        let mut lead: Option<(&View, bool)> = None;
-        for (view, starts) in order.placed_views().zip(order.leads()) {
-            if view.kind != BlockKind::Text {
-                lead = None;
-                continue;
-            }
-            if starts {
-                lead = Some((view, false));
-            } else if view.tile.is_some() {
-                carried.push((view.id.clone(), None, view.inner));
-            }
-            if let Some((shown, false)) = lead
-                && let Some(tile) = before.tile_of(&view.id)
-            {
-                lead = Some((shown, true));
-                if shown.tile != tile {
-                    carried.push((shown.id.clone(), tile, shown.inner));
-                }
-            }
-        }
-        for (view, tile, inner) in &carried {
-            let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
-            match tile {
-                Some(tile) => {
-                    let json = serde_json::to_string(tile).map_err(|_| Error::WrongKind)?;
-                    doc.put(&entry, TILE, json)?;
-                }
-                None => doc.delete(&entry, TILE)?,
-            }
-            order.set_tiles(view, *tile, *inner);
-        }
-        Ok(!carried.is_empty())
-    }
+pub(crate) fn join_at(
+    doc: &mut AutoCommit,
+    order: &mut Order,
+    page: &PageId,
+    above: Option<&ViewId>,
+) -> Result<Vec<Changed>, Error> {
+    let Some((upper, lower)) =
+        above.and_then(|above| crate::workspace_section::joinable(order, above))
+    else {
+        return Ok(Vec::new());
+    };
+    crate::workspace_section::join(doc, order, &upper, &lower)?;
+    Ok(vec![
+        Changed::Block(page.clone(), upper.block),
+        Changed::Block(page.clone(), lower.block),
+    ])
 }

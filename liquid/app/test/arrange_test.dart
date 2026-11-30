@@ -79,6 +79,7 @@ void main() {
       'it', (tester) async {
     await trip(tester);
     await arrange(tester);
+    final plan = views().first;
     final board = views()[2];
     await tap(tester, find.byKey(Key('tile ${board.id}')));
     expectOne(find.text('7 of 12'));
@@ -90,9 +91,9 @@ void main() {
     final moved = kit.applied(BridgeMutationKind.moveViews).single;
     expect(
       (moved.view, moved.lastView, moved.after),
-      (board.id, board.id, null),
+      (board.id, board.id, plan.id),
     );
-    expect(views().first.id, board.id);
+    expect(views()[1].id, board.id);
   });
 
   testWidgets('dragging the right edge resizes in whole '
@@ -108,22 +109,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(placed(tiles().last), (5, 5));
-  });
-
-  testWidgets('⏎ enters a Section, whose Text Blocks take its '
-      'columns', (tester) async {
-    await trip(tester);
-    await arrange(tester);
-    final [plan, days, ..._] = views();
-    await tap(tester, find.byKey(Key('tile ${plan.id}')));
-    await press(tester, LogicalKeyboardKey.enter);
-    await tap(tester, find.byKey(Key('select inner ${days.id}')));
-    expectOne(find.text('5 of 5'));
-    await press(tester, LogicalKeyboardKey.arrowLeft, alt: true);
-    final inner = kit.applied(BridgeMutationKind.setInnerTile).single;
-    expect((inner.view, placed(inner)), (days.id, (0, 4)));
-    await press(tester, LogicalKeyboardKey.escape);
-    expectOne(find.byKey(const Key('arrange bar')));
   });
 
   testWidgets('a tile’s measured height stays on the device and is asked for '
