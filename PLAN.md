@@ -71,8 +71,6 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 - Left from annotating (ADR-0307): a Select text tool in a document's toolbar (an I-beam; dragging with it selects text, ⌘C copies it), and a PDF over 100 MiB read page by page through a random-access PDF data provider over the decrypted attachment parts, with no plaintext copy on disk.
 - Left from Connections and formulas (ADR-0315): `=` opens a Section value only at a word's start, and a space right after it keeps a plain `=`; an empty result keeps its chip as “–”; at most 200 values per Section; TEXTJOIN among the functions.
-- Deleting a Page, with its subpages, as one Action that History restores, and moving a Page by dragging it in the Explorer, as Notion does; the Automations whose template it was turn off.
-- Left from Automations (ADR-0317): a condition on a formula field offers the tests of its result's type, as text, number, date and checkbox fields do.
 - Left from Sources (ADR-0324, ADR-0335): each Source in its own document, with a migration on open, so deleting a removed Source for good, with its path on the device, rebuilds only that document.
 - Left from the PowerBar: searching a Table's cells and a Media Block's name.
 - Left from the tabs, Board and Calendar (ADR-0311): Duplicate and Copy for the other Blocks, with Block handles; the deletion dialog listing a Table's Connections and Automations before it goes (Blocks mockup, section 3).
