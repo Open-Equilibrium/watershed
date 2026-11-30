@@ -7,6 +7,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../menu.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
@@ -249,22 +250,21 @@ class _AreaRow extends StatelessWidget {
                 fontSize: WsMetrics.fsCompact,
               ),
             ),
-            MenuAnchor(
-              menuChildren: [
-                MenuItemButton(
+            MenuButton<VoidCallback>(
+              key: Key('area menu ${area.id}'),
+              tooltip: 'More actions',
+              icon: LucideIcons.ellipsis,
+              end: true,
+              onSelected: (run) => run(),
+              entries: (choose) => [
+                MenuRow(
                   key: Key('rename ${area.id}'),
-                  onPressed: () => unawaited(renameArea(context, state, area)),
-                  child: const Text('Rename…'),
+                  icon: LucideIcons.pencil,
+                  label: 'Rename…',
+                  onTap: () =>
+                      choose(() => unawaited(renameArea(context, state, area))),
                 ),
               ],
-              builder: (context, controller, _) => IconButton(
-                key: Key('area menu ${area.id}'),
-                tooltip: 'More',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(LucideIcons.ellipsis, size: 14, color: ws.textMuted),
-                onPressed: () =>
-                    controller.isOpen ? controller.close() : controller.open(),
-              ),
             ),
           ],
         ),
