@@ -21,6 +21,7 @@ BridgeEntry entry(
   bool purged = false,
   String? deletedTable,
   String? deletedPage,
+  String? deletedSource,
 }) => BridgeEntry(
   actions: [id],
   at: DateTime.now().millisecondsSinceEpoch,
@@ -34,6 +35,7 @@ BridgeEntry entry(
   purged: purged,
   deletedTable: deletedTable,
   deletedPage: deletedPage,
+  deletedSource: deletedSource,
 );
 
 Finder inHistory(Finder finder) =>
@@ -242,7 +244,7 @@ void main() {
       findsOneWidget,
     );
     await tap(tester, find.text('Delete earlier versions'));
-    expect(kit.fake.purged.single, (kit.page, null));
+    expect(kit.fake.purged.single, (kit.page, null, null));
   });
 
   testWidgets('a version shows its Media Blocks without reading their files', (
@@ -343,7 +345,7 @@ void main() {
     await tap(tester, inHistory(find.text('Deleted the Table “Bills”')).first);
     await tap(tester, find.text('Delete for good…'));
     await tap(tester, find.text('Delete for good'));
-    expect(kit.fake.purged.single, (null, 'bills'));
+    expect(kit.fake.purged.single, (null, 'bills', null));
 
     await tap(tester, find.byTooltip('Close'));
     kit.workspace.openTable(table);
@@ -351,7 +353,7 @@ void main() {
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete earlier versions…'));
     await tap(tester, find.text('Delete earlier versions'));
-    expect(kit.fake.purged.last, (null, table));
+    expect(kit.fake.purged.last, (null, table, null));
   });
 
   testWidgets('a deleted Page\'s entry deletes it for good after asking', (
@@ -366,7 +368,7 @@ void main() {
     await tap(tester, inHistory(find.text('Deleted the Page “Trip”')).first);
     await tap(tester, find.text('Delete for good…'));
     await tap(tester, find.text('Delete for good'));
-    expect(kit.fake.purged.single, (kit.page, null));
+    expect(kit.fake.purged.single, (kit.page, null, null));
   });
 
   testWidgets('the Page filter lists each Page with its icon', (tester) async {

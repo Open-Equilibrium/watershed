@@ -1,5 +1,6 @@
 use super::workspace::{lisbon, mutation, open, query};
 use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
+use crate::api::history::BridgeEntryQuery;
 use crate::api::source::{BridgeFileView, BridgeRead, BridgeSourceKind};
 use crate::api::workspace::{
     BridgeFound, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
@@ -279,4 +280,42 @@ fn a_source_moves_under_a_page_and_after_a_sibling_across_the_bridge() {
             .move_source("not an id".into(), None, None)
             .is_err()
     );
+}
+
+#[test]
+fn a_removed_source_deleted_for_good_crosses_the_bridge_without_its_name() {
+    let (folder, workspace) = open("source-for-good");
+    let (area, ..) = lisbon(&workspace);
+    let path = folder.0.join("bank-export.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
+    let source = workspace
+        .add_source(area.clone(), None, path.to_str().unwrap().into())
+        .unwrap();
+    workspace.remove_source(source.clone()).unwrap();
+    let query = || BridgeEntryQuery {
+        page: None,
+        automation: None,
+        origin: None,
+        before: None,
+        block: None,
+        limit: 50,
+    };
+    let removed = workspace.history(query()).unwrap();
+    assert!(
+        removed
+            .entries
+            .iter()
+            .any(|entry| entry.deleted_source.as_deref() == Some(source.as_str()))
+    );
+
+    workspace.purge(None, None, Some(source.clone())).unwrap();
+
+    let history = format!("{:?}", workspace.history(query()).unwrap());
+    assert!(!history.contains("bank-export.csv"));
+    assert!(!history.contains(folder.0.to_str().unwrap()));
+    assert_eq!(
+        workspace.history(query()).unwrap().entries[0].title,
+        "Deleted a Source for good"
+    );
+    assert!(workspace.sources(area).unwrap().is_empty());
 }

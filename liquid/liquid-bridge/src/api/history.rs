@@ -1,6 +1,6 @@
 use liquid_core::{
     ActionId, Actor, AutomationId, BlockId, Entry, EntryQuery, Error, Origin, PageId, Permission,
-    Purge, Version,
+    Purge, SourceId, Version,
 };
 
 use super::replica::LiquidWorkspace;
@@ -64,6 +64,7 @@ pub struct BridgeEntry {
     pub purged: bool,
     pub deleted_table: Option<String>,
     pub deleted_page: Option<String>,
+    pub deleted_source: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,6 +182,7 @@ impl LiquidWorkspace {
                 purged: entry.purged,
                 deleted_table: entry.deleted_table.map(|table| table.to_string()),
                 deleted_page: entry.deleted_page.map(|page| page.to_string()),
+                deleted_source: entry.deleted_source.map(|source| source.to_string()),
             })
             .collect();
         Ok(BridgeHistory {
@@ -279,11 +281,17 @@ impl LiquidWorkspace {
             .map_err(message)
     }
 
-    pub fn purge(&self, page: Option<String>, table: Option<String>) -> Result<(), String> {
-        let target = match (&page, &table) {
-            (Some(_), None) => Purge::Page(id(&page, PageId::parse, "page")?),
-            (None, Some(_)) => Purge::Table(id(&table, BlockId::parse, "table")?),
-            _ => return Err("purge one Page or one Table".into()),
+    pub fn purge(
+        &self,
+        page: Option<String>,
+        table: Option<String>,
+        source: Option<String>,
+    ) -> Result<(), String> {
+        let target = match (&page, &table, &source) {
+            (Some(_), None, None) => Purge::Page(id(&page, PageId::parse, "page")?),
+            (None, Some(_), None) => Purge::Table(id(&table, BlockId::parse, "table")?),
+            (None, None, Some(_)) => Purge::Source(id(&source, SourceId::parse, "source")?),
+            _ => return Err("purge one Page, Table or Source".into()),
         };
         self.change(|workspace, actor| workspace.purge(actor, &target))
             .map(|_| ())

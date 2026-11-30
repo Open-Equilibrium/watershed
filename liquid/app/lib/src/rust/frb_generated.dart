@@ -739,6 +739,7 @@ abstract class RustLibApi extends BaseApi {
     required LiquidWorkspace that,
     String? page,
     String? table,
+    String? source,
   });
 
   Future<BridgeAnswer> crateApiReplicaLiquidWorkspaceQuery({
@@ -5783,6 +5784,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required LiquidWorkspace that,
     String? page,
     String? table,
+    String? source,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -5794,6 +5796,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_opt_String(page, serializer);
           sse_encode_opt_String(table, serializer);
+          sse_encode_opt_String(source, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -5806,7 +5809,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspacePurgeConstMeta,
-        argValues: [that, page, table],
+        argValues: [that, page, table, source],
         apiImpl: this,
       ),
     );
@@ -5815,7 +5818,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspacePurgeConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_purge",
-        argNames: ["that", "page", "table"],
+        argNames: ["that", "page", "table", "source"],
       );
 
   @override
@@ -8092,8 +8095,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeEntry dco_decode_bridge_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return BridgeEntry(
       actions: dco_decode_list_String(arr[0]),
       at: dco_decode_i_64(arr[1]),
@@ -8107,6 +8110,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       purged: dco_decode_bool(arr[9]),
       deletedTable: dco_decode_opt_String(arr[10]),
       deletedPage: dco_decode_opt_String(arr[11]),
+      deletedSource: dco_decode_opt_String(arr[12]),
     );
   }
 
@@ -12089,6 +12093,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_purged = sse_decode_bool(deserializer);
     var var_deletedTable = sse_decode_opt_String(deserializer);
     var var_deletedPage = sse_decode_opt_String(deserializer);
+    var var_deletedSource = sse_decode_opt_String(deserializer);
     return BridgeEntry(
       actions: var_actions,
       at: var_at,
@@ -12102,6 +12107,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       purged: var_purged,
       deletedTable: var_deletedTable,
       deletedPage: var_deletedPage,
+      deletedSource: var_deletedSource,
     );
   }
 
@@ -17098,6 +17104,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.purged, serializer);
     sse_encode_opt_String(self.deletedTable, serializer);
     sse_encode_opt_String(self.deletedPage, serializer);
+    sse_encode_opt_String(self.deletedSource, serializer);
   }
 
   @protected
@@ -21013,11 +21020,12 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
         to: to,
       );
 
-  Future<void> purge({String? page, String? table}) =>
+  Future<void> purge({String? page, String? table, String? source}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspacePurge(
         that: this,
         page: page,
         table: table,
+        source: source,
       );
 
   Future<BridgeAnswer> query({required BridgeQuery query}) => RustLib
