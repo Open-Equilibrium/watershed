@@ -40,23 +40,21 @@ class _RowMenuState extends State<RowMenu> {
   bool _hovered = false;
   bool _focused = false;
 
+  List<MenuEntry> _entries(ValueChanged<RowAction> choose) => [
+    for (final action in widget.actions)
+      if (action == null)
+        const MenuDivider()
+      else
+        MenuRow(
+          label: action.label,
+          danger: action.danger,
+          disabledReason: action.disabledReason,
+          onTap: action.enabled ? () => choose(action) : null,
+        ),
+  ];
+
   Future<void> _open(Offset at) async {
-    final chosen = await showContextMenu<RowAction>(
-      context,
-      at,
-      (choose) => [
-        for (final action in widget.actions)
-          if (action == null)
-            const MenuDivider()
-          else
-            MenuRow(
-              label: action.label,
-              danger: action.danger,
-              disabledReason: action.disabledReason,
-              onTap: action.enabled ? () => choose(action) : null,
-            ),
-      ],
-    );
+    final chosen = await showContextMenu<RowAction>(context, at, _entries);
     chosen?.onSelected();
   }
 
@@ -79,15 +77,11 @@ class _RowMenuState extends State<RowMenu> {
     child: Focus(
       canRequestFocus: false,
       onFocusChange: (focused) => setState(() => _focused = focused),
-      child: Builder(
-        builder: (context) => LiquidIconButton(
-          icon: LucideIcons.ellipsis,
-          tooltip: 'More actions',
-          onPressed: () {
-            final box = context.findRenderObject()! as RenderBox;
-            _open(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
-          },
-        ),
+      child: MenuButton<RowAction>(
+        icon: LucideIcons.ellipsis,
+        tooltip: 'More actions',
+        entries: _entries,
+        onSelected: (action) => action.onSelected(),
       ),
     ),
   );

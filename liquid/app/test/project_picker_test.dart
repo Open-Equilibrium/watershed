@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
@@ -321,7 +322,12 @@ void main() {
       await show(tester, state);
 
       await openMenuOf(tester, '$studioAddress /work/studio-app');
-      await tester.tap(find.text('New thread').last);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Menu),
+          matching: find.text('New thread'),
+        ),
+      );
       await tester.pumpAndSettle();
       await state.send('Ship it');
 
@@ -521,6 +527,35 @@ void main() {
           of: find.byKey(const Key('session-header')),
           matching: find.text('No project'),
         ),
+      );
+    },
+  );
+
+  testWidgets(
+    'the ··· of a sidebar row opens below it, and esc returns focus to it',
+    (tester) async {
+      final state = stateWith(remembered: ['/work/two']);
+      await state.loadStart();
+      await show(tester, state);
+      final more = find.descendant(
+        of: find.byKey(const Key('sidebar project /work/two')),
+        matching: find.byTooltip('More actions'),
+      );
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final menu = find.byType(Menu);
+      expect(menu, findsOneWidget);
+      expect(
+        tester.getTopLeft(menu).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(more).dy),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
+      final focus = FocusManager.instance.primaryFocus?.context;
+      expect(
+        find.descendant(of: more, matching: find.byType(Focus)).evaluate(),
+        contains(focus),
       );
     },
   );

@@ -461,12 +461,21 @@ class MenuButton<T> extends StatefulWidget {
 
 class MenuButtonState<T> extends State<MenuButton<T>> {
   final _own = OverlayPortalController();
+  final _trigger = FocusNode(debugLabel: 'Menu button');
   FocusNode? _returnTo;
 
   OverlayPortalController get _menu => widget.controller ?? _own;
 
+  @override
+  void dispose() {
+    _trigger.dispose();
+    super.dispose();
+  }
+
   void show() {
-    _returnTo = FocusManager.instance.primaryFocus;
+    _returnTo = widget.icon == null
+        ? FocusManager.instance.primaryFocus
+        : _trigger;
     _menu.show();
   }
 
@@ -494,6 +503,7 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
         icon: icon,
         tooltip: widget.tooltip ?? '',
         onPressed: onTap,
+        focusNode: _trigger,
       );
     } else {
       final tap = GestureDetector(
