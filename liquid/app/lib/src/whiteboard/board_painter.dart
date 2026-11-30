@@ -170,13 +170,30 @@ class BoardPainter extends CustomPainter {
         );
         painter.dispose();
       case BridgeElementKind.image:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
+        final picture = element.media == null
+            ? null
+            : board.pictureOf(element.media!);
+        if (picture == null) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              frameOf(element),
+              const Radius.circular(WsMetrics.radiusSm),
+            ),
+            Paint()..color = ws.subtle,
+          );
+        } else {
+          canvas.drawImageRect(
+            picture,
+            Rect.fromLTWH(
+              0,
+              0,
+              picture.width.toDouble(),
+              picture.height.toDouble(),
+            ),
             frameOf(element),
-            const Radius.circular(WsMetrics.radiusSm),
-          ),
-          Paint()..color = ws.subtle,
-        );
+            Paint()..filterQuality = FilterQuality.medium,
+          );
+        }
     }
     canvas.restore();
   }

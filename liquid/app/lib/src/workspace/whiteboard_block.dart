@@ -14,6 +14,7 @@ import '../whiteboard/board_surface.dart';
 import '../whiteboard/board_tools.dart';
 import '../whiteboard/document_pages.dart';
 import 'block_bar.dart';
+import 'media_block.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
@@ -69,7 +70,7 @@ class DrawingFrame extends StatefulWidget {
   State<DrawingFrame> createState() => _DrawingFrameState();
 }
 
-class _DrawingFrameState extends State<DrawingFrame> {
+class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
   late final BoardController _board = widget.views.boardFor(widget.view);
   final _focus = FocusNode(debugLabel: 'Drawing');
   final _surface = GlobalKey<BoardSurfaceState>();
@@ -84,6 +85,7 @@ class _DrawingFrameState extends State<DrawingFrame> {
   void initState() {
     super.initState();
     unawaited(_board.read());
+    if (_board.pictures) widget.views.cellDrops[widget.view.id] = this;
     _focus.addListener(_changed);
     _board.addListener(_followPages);
     widget.views.focusBoard.addListener(_takeFocus);
@@ -110,8 +112,35 @@ class _DrawingFrameState extends State<DrawingFrame> {
     followPages(_board, _size());
   }
 
+  RenderBox? get _canvasBox {
+    final box = _surface.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box : null;
+  }
+
+  @override
+  bool hover(Offset global) {
+    final box = _canvasBox;
+    return box != null &&
+        (box.localToGlobal(Offset.zero) & box.size).contains(global);
+  }
+
+  @override
+  void leave() {}
+
+  @override
+  Future<void> drop(List<MediaSource> sources, Offset global) {
+    final box = _canvasBox!;
+    return _board.placeFiles(
+      sources,
+      _board.toBoard(box.globalToLocal(global)),
+    );
+  }
+
   @override
   void dispose() {
+    if (widget.views.cellDrops[widget.view.id] == this) {
+      widget.views.cellDrops.remove(widget.view.id);
+    }
     _board.removeListener(_followPages);
     widget.views.focusBoard.removeListener(_takeFocus);
     widget.views.releaseBoard(widget.view);

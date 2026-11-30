@@ -5,9 +5,12 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/drawing.dart';
+import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../workspace/follow.dart';
+import '../workspace/media_block.dart';
 import '../workspace/page_views.dart';
+import '../workspace/paste.dart';
 import '../workspace/workspace_state.dart';
 import 'board.dart';
 import 'board_binding.dart';
@@ -136,6 +139,101 @@ class BoardController extends ChangeNotifier {
   int _reads = 0;
   var _disposed = false;
 
+  final _pictures = <String, Image>{};
+  final _asked = <String>{};
+
+  bool get pictures => view.kind == BridgeBlockKind.whiteboard;
+
+  Image? pictureOf(BridgeMedia media) => _pictures[media.attachment];
+
+  Future<Image?> loadPicture(BridgeMedia media) async {
+    final held = _pictures[media.attachment];
+    if (held != null ||
+        media.size > maxShown ||
+        !_asked.add(media.attachment)) {
+      return held;
+    }
+    try {
+      final bytes = await _state.workspace.readAttachment(
+        attachment: media.attachment,
+      );
+      final codec = await instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      if (_disposed) {
+        frame.image.dispose();
+        return null;
+      }
+      _pictures[media.attachment] = frame.image;
+      notifyListeners();
+      return frame.image;
+    } on Object catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> placeFiles(List<MediaSource> sources, Offset at) async {
+    bool picture(MediaSource source) =>
+        mediaTypeOf(source.name).startsWith('image/');
+    final others = [
+      for (final source in sources)
+        if (!picture(source)) source,
+    ];
+    if (others.isNotEmpty) {
+      unawaited(addMedia(views, others, after: view.id));
+    }
+    final files = await attachAll(_state, [
+      for (final source in sources)
+        if (picture(source)) source,
+    ]);
+    final added = <BridgeElement>[];
+    for (final (index, file) in files.indexed) {
+      final natural = await loadPicture(file);
+      final size = natural == null
+          ? const Size(320, 240)
+          : _fitted(Size(natural.width.toDouble(), natural.height.toDouble()));
+      final shift = 24.0 * index;
+      added.add(
+        newElement(
+          BridgeElementKind.image,
+          frame: Rect.fromLTWH(
+            at.dx + shift,
+            at.dy + shift,
+            size.width,
+            size.height,
+          ),
+          color: InkName.text,
+          width: 1,
+          media: file,
+        ),
+      );
+    }
+    if (added.isNotEmpty) await edit(add: added);
+  }
+
+  Future<void> pasteFiles(Offset at) async {
+    final Pasted pasted;
+    try {
+      pasted = await readClipboard();
+    } on Object catch (error) {
+      _state.report('Liquid could not read the clipboard: $error');
+      return;
+    }
+    final sources = switch (pasted.image) {
+      final image? => [MediaSource.bytes('Pasted image.png', image)],
+      _ => await sourcesOfPaths(pasted.files, _state.report),
+    };
+    if (sources.isNotEmpty) await placeFiles(sources, at);
+  }
+
+  static Size _fitted(Size natural) {
+    final scale = math.min(
+      1.0,
+      pictureSide / math.max(natural.width, natural.height),
+    );
+    return Size(natural.width * scale, natural.height * scale);
+  }
+
   bool get handDrawn => style == BridgeDrawingStyle.handDrawn;
 
   void _report(Object error) => _state.report('$error');
@@ -167,6 +265,9 @@ class BoardController extends ChangeNotifier {
       elements = settled([
         for (final element in board.elements) ?_onBoard(element),
       ]);
+      for (final element in elements) {
+        if (element.media case final media?) unawaited(loadPicture(media));
+      }
       style = board.style;
       loaded = true;
       selected = {
@@ -452,6 +553,9 @@ class BoardController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final picture in _pictures.values) {
+      picture.dispose();
+    }
     _pages?.close();
     unawaited(_followed?.cancel());
     super.dispose();

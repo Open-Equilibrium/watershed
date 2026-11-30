@@ -15,6 +15,7 @@ import 'board_controller.dart';
 import 'board_painter.dart';
 import 'ink_geometry.dart';
 import 'shape_snap.dart';
+import '../workspace/paste.dart';
 
 part 'board_ink.dart';
 part 'board_erase.dart';
@@ -67,6 +68,7 @@ class BoardSurfaceState extends State<BoardSurface> {
   final _pieces = <String, List<BridgeElement>>{};
 
   BridgeElement? _text;
+  Offset? _hover;
   String? _tapped;
   var _tappedAt = DateTime(0);
   static const _twice = Duration(milliseconds: 400);
@@ -440,6 +442,10 @@ class BoardSurfaceState extends State<BoardSurface> {
       return KeyEventResult.handled;
     }
     if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (isPaste(event) && board.pictures) {
+      unawaited(board.pasteFiles(_pointAt()));
+      return KeyEventResult.handled;
+    }
     final keys = HardwareKeyboard.instance;
     final meta = keys.isMetaPressed;
     switch (event.logicalKey) {
@@ -494,6 +500,8 @@ class BoardSurfaceState extends State<BoardSurface> {
     return KeyEventResult.handled;
   }
 
+  Offset _pointAt() => board.toBoard(_hover ?? _size.center(Offset.zero));
+
   void _shape(ShapeKind kind) => tools.update(() {
     tools.shape = kind;
     tools.tool = BoardTool.shape;
@@ -531,6 +539,8 @@ class BoardSurfaceState extends State<BoardSurface> {
                   onPointerCancel: _up,
                   onPointerSignal: _signal,
                   child: MouseRegion(
+                    onHover: (event) => _hover = event.localPosition,
+                    onExit: (_) => _hover = null,
                     cursor: !widget.focused || tools.tool == BoardTool.lasso
                         ? MouseCursor.defer
                         : tools.tool == BoardTool.hand
@@ -589,7 +599,12 @@ class BoardSurfaceState extends State<BoardSurface> {
           builder: (context, value, _) {
             final style = note
                 ? boardTextStyle(
-                    noteFontSize(value.text, element.w, element.h, board.handDrawn),
+                    noteFontSize(
+                      value.text,
+                      element.w,
+                      element.h,
+                      board.handDrawn,
+                    ),
                     ws.text,
                     board.handDrawn,
                   )

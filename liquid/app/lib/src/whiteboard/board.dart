@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 
 import '../rust/api/drawing.dart';
+import '../rust/api/media.dart';
 import '../theme/tokens.g.dart';
 import 'ink_geometry.dart';
 import 'rough.dart';
@@ -18,6 +19,8 @@ const textSizes = [16.0, 20.0, 28.0, 40.0];
 const textWidth = 240.0;
 
 const noteSide = 160.0;
+
+const pictureSide = 480.0;
 
 const handFont = 'Excalifont';
 
@@ -442,6 +445,7 @@ BridgeElement newElement(
   double rotation = 0,
   int docPage = 0,
   BridgeBinding binding = const BridgeBinding(),
+  BridgeMedia? media,
 }) => BridgeElement(
   kind: kind,
   x: frame.left,
@@ -459,6 +463,7 @@ BridgeElement newElement(
   arrowhead: arrowhead,
   corners: Float64List.fromList(corners),
   text: text,
+  media: media,
   binding: binding,
 );
 
@@ -495,6 +500,7 @@ BridgeElement copyElement(
   arrowhead: arrowhead ?? e.arrowhead,
   corners: e.corners,
   text: text ?? e.text,
+  media: e.media,
   binding: binding ?? e.binding,
   replaces: replaces ?? e.replaces,
 );

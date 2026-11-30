@@ -8,15 +8,102 @@ import 'dart:ui' show Tristate;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
+import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/board_painter.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
+import 'package:liquid/src/workspace/media_block.dart';
+import 'package:liquid/src/workspace/paste.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
+
+final picturePng = Uint8List.fromList(const <int>[
+  137,
+  80,
+  78,
+  71,
+  13,
+  10,
+  26,
+  10,
+  0,
+  0,
+  0,
+  13,
+  73,
+  72,
+  68,
+  82,
+  0,
+  0,
+  0,
+  4,
+  0,
+  0,
+  0,
+  2,
+  8,
+  2,
+  0,
+  0,
+  0,
+  240,
+  202,
+  234,
+  52,
+  0,
+  0,
+  0,
+  24,
+  73,
+  68,
+  65,
+  84,
+  120,
+  156,
+  99,
+  56,
+  193,
+  16,
+  117,
+  66,
+  46,
+  234,
+  132,
+  77,
+  212,
+  137,
+  168,
+  40,
+  6,
+  100,
+  14,
+  0,
+  136,
+  30,
+  10,
+  121,
+  234,
+  81,
+  139,
+  243,
+  0,
+  0,
+  0,
+  0,
+  73,
+  69,
+  78,
+  68,
+  174,
+  66,
+  96,
+  130,
+]);
 
 List<Offset> across(double y, {double step = 5}) => [
   for (var x = 100.0; x <= 300; x += step) Offset(x, y),
@@ -99,6 +186,11 @@ void main() {
   ]) async {
     await kit.show(tester, [WhiteboardPart(elements)]);
     await focus(tester);
+  }
+
+  Future<void> decoded(WidgetTester tester) async {
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
   }
 
   Future<void> hover(WidgetTester tester) async {
@@ -1025,6 +1117,96 @@ void main() {
     ]);
     await tap(tester, find.byKey(const ValueKey('color purple')));
     expect(lastEdit().change.single.color, InkName.purple);
+  });
+
+  testWidgets('a picture pasted while the Whiteboard is focused goes onto it', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    readClipboard = () async => Pasted(image: picturePng);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(screen(tester, const Offset(120, 120)));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await key(tester, LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await decoded(tester);
+
+    final [picture] = lastEdit().add;
+    expect(picture.kind, BridgeElementKind.image);
+    expect((picture.x, picture.y), (120.0, 120.0), reason: 'at the pointer');
+    expect(picture.media?.name, 'Pasted image.png');
+    expect((picture.w, picture.h), (4.0, 2.0), reason: 'its own size');
+    expect(kinds(), [BridgeBlockKind.whiteboard]);
+    readClipboard = () async => const Pasted();
+  });
+
+  testWidgets(
+    'a picture dropped on the Whiteboard lands there, and other files go after it',
+    (tester) async {
+      MediaPlatform.fileSize = (path) async => kit.fake.files[path]!.length;
+      await kit.show(tester, [
+        const TextPart('The trip:'),
+        const WhiteboardPart(),
+        const TextPart('After'),
+      ]);
+      kit.fake.files['/Users/me/Dusk.png'] = picturePng;
+      kit.fake.files['/Users/me/budget.pdf'] = Uint8List.fromList([1, 2, 3]);
+      Future<void> native(String method, Object arguments) async {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'desktop_drop',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(method, arguments),
+          ),
+          (_) {},
+        );
+        await tester.pump();
+      }
+
+      final at = screen(tester, const Offset(200, 100));
+      final paths = ['/Users/me/Dusk.png', '/Users/me/budget.pdf'];
+      await native('entered', [at.dx, at.dy]);
+      await native('performOperation', paths);
+      await decoded(tester);
+
+      final [picture] = lastEdit().add;
+      expect(picture.kind, BridgeElementKind.image);
+      expect(picture.media?.name, 'Dusk.png');
+      expect((picture.x, picture.y), (200.0, 100.0));
+      expect(kinds(), [
+        BridgeBlockKind.section,
+        BridgeBlockKind.whiteboard,
+        BridgeBlockKind.media,
+        BridgeBlockKind.section,
+      ]);
+    },
+  );
+
+  testWidgets('a picture keeps its aspect ratio when a corner is dragged', (
+    tester,
+  ) async {
+    await showFocused(tester, [
+      newElement(
+        BridgeElementKind.image,
+        frame: const Rect.fromLTWH(100, 100, 200, 100),
+        color: InkName.text,
+        width: 1,
+        media: BridgeMedia(
+          name: 'Dusk.png',
+          mediaType: 'image/png',
+          attachment: 'a',
+          size: 81,
+        ),
+      ),
+    ]);
+    await key(tester, LogicalKeyboardKey.keyV);
+    await clickAt(tester, const Offset(150, 150));
+    await draw(tester, [const Offset(300, 200), const Offset(450, 260)]);
+    await decoded(tester);
+    final changed = lastEdit().change.single;
+    expect((changed.w, changed.h), (350.0, 175.0));
   });
 
   testWidgets('⋯ › Delete removes the Whiteboard', (tester) async {

@@ -56,10 +56,11 @@ extension _BoardSelect on BoardSurfaceState {
     if (_before.length == 1) {
       final element = _before.values.single;
       final center = Offset.lerp(corners[0], corners[2], 0.5)!;
-      final next = Rect.fromPoints(
-        _rotateAround(fixed, center, -rotation),
-        _rotateAround(to, center, -rotation),
-      );
+      final anchor = _rotateAround(fixed, center, -rotation);
+      final drag = _rotateAround(to, center, -rotation) - anchor;
+      final next = element.kind == BridgeElementKind.image
+          ? _ratioRect(anchor, drag, element.w.abs(), element.h.abs())
+          : Rect.fromPoints(anchor, anchor + drag);
       final middle = _rotateAround(next.center, center, rotation);
       final w = next.width * (element.w < 0 ? -1 : 1);
       final h = next.height * (element.h < 0 ? -1 : 1);
@@ -77,17 +78,30 @@ extension _BoardSelect on BoardSurfaceState {
         from == anchor ? 1 : math.max(0.05, (to - anchor) / (from - anchor));
     final sx = scale(to.dx, dragged.dx, fixed.dx);
     final sy = scale(to.dy, dragged.dy, fixed.dy);
-    _transform(
-      (element) => _with(
+    _transform((element) {
+      final picture = element.kind == BridgeElementKind.image;
+      return _with(
         element,
         Rect.fromLTWH(
           fixed.dx + (element.x - fixed.dx) * sx,
           fixed.dy + (element.y - fixed.dy) * sy,
-          element.w * sx,
-          element.h * sy,
+          element.w * (picture ? math.max(sx, sy) : sx),
+          element.h * (picture ? math.max(sx, sy) : sy),
         ),
         element.rotation,
-      ),
+      );
+    });
+  }
+
+  static Rect _ratioRect(Offset anchor, Offset drag, double w, double h) {
+    final scale = math.max(drag.dx.abs() / w, drag.dy.abs() / h);
+    return Rect.fromPoints(
+      anchor,
+      anchor +
+          Offset(
+            drag.dx.isNegative ? -w * scale : w * scale,
+            drag.dy.isNegative ? -h * scale : h * scale,
+          ),
     );
   }
 
