@@ -70,13 +70,12 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 #### M3a — Local Workspace foundation
 
 - Left from annotating (ADR-0307): a Select text tool in a document's toolbar (an I-beam; dragging with it selects text, ⌘C copies it), and a PDF over 100 MiB read page by page through a random-access PDF data provider over the decrypted attachment parts, with no plaintext copy on disk.
-- Left from Connections and formulas (ADR-0315): `=` opens a Section value only at a word's start, and a space right after it keeps a plain `=`; an empty result keeps its chip as “–”; at most 200 values per Section; TEXTJOIN among the functions.
 - Left from Sources (ADR-0324, ADR-0335): each Source in its own document, with a migration on open, so deleting a removed Source for good, with its path on the device, rebuilds only that document.
 - Left from the PowerBar: searching a Table's cells and a Media Block's name.
 - Left from the tabs, Board and Calendar (ADR-0311): Duplicate and Copy for the other Blocks, with Block handles; the deletion dialog listing a Table's Connections and Automations before it goes (Blocks mockup, section 3).
 - Left from Block handles (ADR-0333): handles on an arranged Page outside Arrange mode.
-- Left from Sections as rich text (ADR-0322, ADR-0329): typing on a real Mac again in the app, checking the spike's failures — ⏎ after a Space-converted candidate, ⇧ with arrows extending one selection, ↑ into an empty Paragraph, the caret's full height — and its passes; a selection across Blocks; a Section building only its visible Paragraphs, which needs the Page to lay out its Blocks as slivers (the spike built 1,000 at once in about 134 ms); the search entry rereads a Section's whole text in each commit, about 55 µs per keystroke at 10,000 characters and growing with the Section ([evidence](liquid/benchmarks/WORKSPACE_CORE_EVIDENCE.md)), so it should follow the edit instead.
-- Left from the Explorer and Pages slice for later ones: the other Blocks and Existing Block… in slash commands and the device-local cache of View heights (client architecture rule 5).
+- Left from Sections as rich text (ADR-0322, ADR-0329): typing on a real Mac again in the app, checking the spike's failures — ⏎ after a Space-converted candidate, ⇧ with arrows extending one selection, ↑ into an empty Paragraph, the caret's full height — and its passes; a selection across Blocks; a Section building only its visible Paragraphs, which needs the Page to lay out its Blocks as slivers (the spike built 1,000 at once in about 134 ms); the search index takes a Section in chunks of about 1,000 characters and an edit rewrites only the chunks it touches ([evidence](liquid/benchmarks/WORKSPACE_CORE_EVIDENCE.md)); Markdown export and import keep indentation and toggles.
+- Left from the Explorer and Pages slice for later ones: the Section outline: a strip of short dashes at a Section's right edge, one per heading, when it has three or more headings, that widens on hover into its H1–H3 list and jumps on a click; the device-local cache of View heights (client architecture rule 5).
 - A Page title keystroke rereads the area's whole Page tree; fixing it needs the bridge's change events to tell a rename apart (ADR-0216 rule 3), so it is decided together with a virtualized Explorer.
 
 **M3a DoD:** offline, a user can create and navigate Pages/Sources, act immediately on a blank Page, edit and connect Blocks, reuse a Block through synchronized Views, arrange the Page responsively, assign a Role, run a simple Automation and recover the tested deletion cascade through History.
@@ -87,6 +86,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - The app's structure (ADR-0239, ADR-0241): rail, tabs with splits, Chats as Blocks and the Inbox; mockups for implementation and their place in this order follow. Calls and meetings come after the core works. Until the Inbox, a question from an agent while a Page is open shows only as "waiting" on its thread in the sidebar. Date cells hold days only (ADR-0242); the Inbox and tasks slice decides how a time is stored, as the wall clock or as an instant with its zone, as Notion does.
 - Liquid's own texts in the person's language (ADR-0246).
 - Sources in Automations: a notification shows a formula over a Source column (ADR-0335).
+- Charts and Calculation Blocks shown on other Pages through synchronized Views, as Tables are; it needs their data outside their Page's document, which needs a decision.
 - Rows as Pages, and with Views on several Pages whether a row opens as a Page, once [D-115](docs/decisions/open-decisions.html#d-115) is decided.
 
 #### M3b — Apps and agent actions
