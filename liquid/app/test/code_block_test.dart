@@ -129,6 +129,29 @@ void main() {
     expect(find.text('TypeScript'), findsOneWidget, reason: 'in the header');
   });
 
+  testWidgets(
+    '⇧End in the language search selects to its end, not the last choice',
+    (tester) async {
+      await kit.show(tester, [const CodePart('let x = 1;')]);
+      await tester.tap(find.text('Plain text'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('language search')), 'type');
+      await tester.pumpAndSettle();
+      final search = tester
+          .widget<TextField>(find.byKey(const Key('language search')))
+          .controller!;
+      search.selection = const TextSelection.collapsed(offset: 0);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await key(tester, LogicalKeyboardKey.end);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(
+        search.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 4),
+      );
+    },
+  );
+
   testWidgets('the language picked colours the code', (tester) async {
     await kit.show(tester, [const CodePart('# Title')]);
     await tester.tap(find.text('Plain text'));

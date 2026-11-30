@@ -704,6 +704,12 @@ final class Picker {
 
   int get _at => chosen.clamp(0, count == 0 ? 0 : count - 1);
 
+  bool get _chorded =>
+      HardwareKeyboard.instance.isShiftPressed ||
+      HardwareKeyboard.instance.isControlPressed ||
+      HardwareKeyboard.instance.isAltPressed ||
+      HardwareKeyboard.instance.isMetaPressed;
+
   KeyEventResult key(KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     if (field case final text? when !text.value.composing.isCollapsed) {
@@ -723,9 +729,9 @@ final class Picker {
         onChoose((at + 1) % count);
       case LogicalKeyboardKey.arrowUp:
         onChoose((at - 1 + count) % count);
-      case LogicalKeyboardKey.home:
+      case LogicalKeyboardKey.home when !_chorded:
         onChoose(0);
-      case LogicalKeyboardKey.end:
+      case LogicalKeyboardKey.end when !_chorded:
         onChoose(count - 1);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         if (event is! KeyRepeatEvent) onTake(at);
