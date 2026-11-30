@@ -202,58 +202,44 @@ class _HistoryDialogState extends State<HistoryDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
-      },
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: widget.onClose,
-              child: ColoredBox(color: Colors.black.withValues(alpha: 0.18)),
-            ),
+    return LargeDialog(
+      onClose: widget.onClose,
+      child: Focus(
+        autofocus: true,
+        child: Container(
+          key: const Key('history'),
+          width: historyWidth,
+          height: 640,
+          decoration: BoxDecoration(
+            color: ws.surface,
+            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            boxShadow: ws.shadow,
           ),
-          Center(
-            child: Focus(
-              autofocus: true,
-              child: Container(
-                key: const Key('history'),
-                width: historyWidth,
-                height: 640,
-                decoration: BoxDecoration(
-                  color: ws.surface,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
-                  boxShadow: ws.shadow,
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DialogHeader(
+                  title: const Text('History'),
+                  actions: const [],
+                  onClose: widget.onClose,
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Column(
+                Expanded(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      DialogHeader(
-                        title: const Text('History'),
-                        actions: const [],
-                        onClose: widget.onClose,
-                      ),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(width: 430, child: _list(context)),
-                            VerticalDivider(width: 1, color: ws.border),
-                            Expanded(child: _detail(context)),
-                          ],
-                        ),
-                      ),
+                      SizedBox(width: 430, child: _list(context)),
+                      VerticalDivider(width: 1, color: ws.border),
+                      Expanded(child: _detail(context)),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

@@ -335,90 +335,90 @@ class _BranchPickerState extends State<_BranchPicker> {
           top: 76,
           right: WsMetrics.space7,
           width: 360,
-          child: Material(
-            color: ws.surface,
-            elevation: 8,
-            shadowColor: Colors.black54,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-            child: CallbackShortcuts(
-              bindings: {
-                const Keys(LogicalKeyboardKey.enter).activator: _submit,
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(WsMetrics.space2),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 420),
-                  child: ValueListenableBuilder<RunStatus>(
-                    valueListenable: widget.state.status,
-                    builder: (context, status, _) {
-                      final running = status != RunStatus.idle;
-                      return ListView(
-                        shrinkWrap: true,
-                        children: [
-                          TextField(
-                            key: const Key('branch-search'),
-                            controller: _query,
-                            autofocus: true,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsCompact,
-                              color: ws.text,
-                            ),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              hintText: 'Search refs…',
-                              prefixIcon: Icon(
-                                LucideIcons.search,
-                                size: 14,
-                                color: ws.textFaint,
+          child: FloatingPanel(
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              type: MaterialType.transparency,
+              child: CallbackShortcuts(
+                bindings: {
+                  const Keys(LogicalKeyboardKey.enter).activator: _submit,
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(WsMetrics.space2),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 420),
+                    child: ValueListenableBuilder<RunStatus>(
+                      valueListenable: widget.state.status,
+                      builder: (context, status, _) {
+                        final running = status != RunStatus.idle;
+                        return ListView(
+                          shrinkWrap: true,
+                          children: [
+                            TextField(
+                              key: const Key('branch-search'),
+                              controller: _query,
+                              autofocus: true,
+                              style: TextStyle(
+                                fontSize: WsMetrics.fsCompact,
+                                color: ws.text,
+                              ),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                hintText: 'Search refs…',
+                                prefixIcon: Icon(
+                                  LucideIcons.search,
+                                  size: 14,
+                                  color: ws.textFaint,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: WsMetrics.space1),
-                          if (running) const WarningNotice(stopFirstNotice),
-                          if (checkout case final reference?)
-                            _MenuRow(
-                              leading: Icon(
-                                LucideIcons.gitPullRequest,
-                                size: 14,
-                                color: ws.textMuted,
+                            const SizedBox(height: WsMetrics.space1),
+                            if (running) const WarningNotice(stopFirstNotice),
+                            if (checkout case final reference?)
+                              _MenuRow(
+                                leading: Icon(
+                                  LucideIcons.gitPullRequest,
+                                  size: 14,
+                                  color: ws.textMuted,
+                                ),
+                                name: Text('Checkout ${terms.singular}'),
+                                detail: reference,
+                                onTap: running
+                                    ? null
+                                    : () =>
+                                          Navigator.of(context)
+                                              .pop(_Checkout(reference)),
                               ),
-                              name: Text('Checkout ${terms.singular}'),
-                              detail: reference,
-                              onTap: running
-                                  ? null
-                                  : () =>
-                                        Navigator.of(context)
-                                            .pop(_Checkout(reference)),
-                            ),
-                          if (refs != null)
-                            for (final ref in refs.refs) _ref(ref, running),
-                          if (create case final name?)
-                            _MenuRow(
-                              leading: Icon(
-                                LucideIcons.gitBranch,
-                                size: 14,
-                                color: ws.textMuted,
+                            if (refs != null)
+                              for (final ref in refs.refs) _ref(ref, running),
+                            if (create case final name?)
+                              _MenuRow(
+                                leading: Icon(
+                                  LucideIcons.gitBranch,
+                                  size: 14,
+                                  color: ws.textMuted,
+                                ),
+                                name: Text('Create new ref “$name”'),
+                                onTap: running
+                                    ? null
+                                    : () =>
+                                          Navigator.of(context)
+                                              .pop(_Create(name)),
                               ),
-                              name: Text('Create new ref “$name”'),
-                              onTap: running
-                                  ? null
-                                  : () =>
-                                        Navigator.of(context)
-                                            .pop(_Create(name)),
-                            ),
-                          if (refs == null)
-                            const LoadingRow()
-                          else if (refs.refs.isEmpty &&
-                              checkout == null &&
-                              create == null)
-                            const _Foot('No results')
-                          else if (refs.next != null)
-                            _Foot(
-                              'Showing ${refs.refs.length} of ${refs.total} refs',
-                            ),
-                        ],
-                      );
-                    },
+                            if (refs == null)
+                              const LoadingRow()
+                            else if (refs.refs.isEmpty &&
+                                checkout == null &&
+                                create == null)
+                              const _Foot('No results')
+                            else if (refs.next != null)
+                              _Foot(
+                                'Showing ${refs.refs.length} of ${refs.total} refs',
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),

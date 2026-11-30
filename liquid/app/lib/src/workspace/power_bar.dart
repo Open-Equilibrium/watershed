@@ -488,100 +488,91 @@ class _PowerBarState extends State<PowerBar> {
     final itemAt = {
       for (final MapEntry(:key, :value) in entryOf.entries) value: key,
     };
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: widget.onClose,
-            child: ColoredBox(color: Colors.black.withValues(alpha: 0.18)),
-          ),
-        ),
-        Align(
-          alignment: Alignment.topCenter,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 96),
-            child: Focus(
-              onKeyEvent: (node, event) => _key(node, event, items),
-              child: FloatingPanel(
-                key: const Key('power bar'),
-                width: _width,
-                constraints: const BoxConstraints(maxHeight: 520),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        height: 48,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space3,
+    return LargeDialog(
+      onClose: widget.onClose,
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 96),
+        child: Focus(
+          onKeyEvent: (node, event) => _key(node, event, items),
+          child: FloatingPanel(
+            key: const Key('power bar'),
+            width: _width,
+            constraints: const BoxConstraints(maxHeight: 520),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space3,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: ws.border)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          LucideIcons.search,
+                          size: WsMetrics.iconMd,
+                          color: ws.textFaint,
                         ),
-                        decoration: BoxDecoration(
-                          border: Border(bottom: BorderSide(color: ws.border)),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              LucideIcons.search,
-                              size: WsMetrics.iconMd,
-                              color: ws.textFaint,
-                            ),
-                            const SizedBox(width: WsMetrics.space3),
-                            Expanded(
-                              child: TextField(
-                                controller: _text,
-                                focusNode: _focus,
-                                style: TextStyle(
-                                  fontSize: WsMetrics.fsProse,
-                                  color: ws.text,
-                                ),
-                                decoration: InputDecoration.collapsed(
-                                  hintText: 'Search or run a command',
-                                  hintStyle: TextStyle(color: ws.textFaint),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Flexible(
-                        child: Menu(
-                          framed: false,
-                          entries: entries,
-                          highlight: entryOf[_chosen] ?? 0,
-                          onHighlight: (at) {
-                            if (itemAt[at] case final item?) {
-                              setState(() => _chosen = item);
-                            }
-                          },
-                        ),
-                      ),
-                      if (footer case final footer?)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: WsMetrics.space3,
-                            vertical: WsMetrics.space2,
-                          ),
-                          decoration: BoxDecoration(
-                            border: Border(top: BorderSide(color: ws.border)),
-                          ),
-                          child: Text(
-                            footer,
+                        const SizedBox(width: WsMetrics.space3),
+                        Expanded(
+                          child: TextField(
+                            controller: _text,
+                            focusNode: _focus,
                             style: TextStyle(
-                              fontSize: WsMetrics.fsSmall,
-                              color: ws.textFaint,
+                              fontSize: WsMetrics.fsProse,
+                              color: ws.text,
+                            ),
+                            decoration: InputDecoration.collapsed(
+                              hintText: 'Search or run a command',
+                              hintStyle: TextStyle(color: ws.textFaint),
                             ),
                           ),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                  Flexible(
+                    child: Menu(
+                      framed: false,
+                      entries: entries,
+                      highlight: entryOf[_chosen] ?? 0,
+                      onHighlight: (at) {
+                        if (itemAt[at] case final item?) {
+                          setState(() => _chosen = item);
+                        }
+                      },
+                    ),
+                  ),
+                  if (footer case final footer?)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: WsMetrics.space3,
+                        vertical: WsMetrics.space2,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(top: BorderSide(color: ws.border)),
+                      ),
+                      child: Text(
+                        footer,
+                        style: TextStyle(
+                          fontSize: WsMetrics.fsSmall,
+                          color: ws.textFaint,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

@@ -277,9 +277,9 @@ extension _TableBlockGrid on _TableBlockState {
                   ? Border(left: BorderSide(color: ws.border))
                   : null,
               boxShadow: index == 0 && offset > 0
-                  ? const [
+                  ? [
                       BoxShadow(
-                        color: Color(0x40000000),
+                        color: ws.scrim,
                         blurRadius: 6,
                         offset: Offset(4, 0),
                         spreadRadius: -4,

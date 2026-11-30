@@ -412,6 +412,37 @@ class ActionDialog extends StatelessWidget {
   );
 }
 
+class LargeDialog extends StatelessWidget {
+  const LargeDialog({
+    super.key,
+    required this.onClose,
+    this.alignment = Alignment.center,
+    required this.child,
+  });
+
+  final VoidCallback onClose;
+
+  final AlignmentGeometry alignment;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            onTap: onClose,
+            child: ColoredBox(color: context.ws.scrim),
+          ),
+        ),
+        Align(alignment: alignment, child: child),
+      ],
+    ),
+  );
+}
+
 class LoadingRow extends StatefulWidget {
   const LoadingRow({super.key});
 
