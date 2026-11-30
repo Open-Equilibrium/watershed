@@ -5,7 +5,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 ## Environment
 
 - Apple M6, 24 GB, macOS 27.0 (26A428), internal SSD; Rust 1.99.0, release build; `automerge` 0.12.0, `rusqlite` 0.41.1 with SQLCipher 4.19.0.
-- Observed on 2026-11-02 at commit `e095071`, three rounds; Durable typing again on 2026-11-22 at `f3ecaad6`, three rounds, once each commit also wrote the search index (ADR-0237), and its memory and replica size at `38936997`, where the index grew the replica from 2.1 to 2.4 MiB; a later rerun that day measured a per-keystroke median of 4.0 ms for `main` and the branch alike, so those rows compare only within one session; the Typing and Long Page workloads again on 2026-11-22 at `9f2b3e01`, three rounds, after the Long Page workload added an arranged Page (ADR-0312). The Database workload was observed on 2026-11-03 at `6aa3f03`, three rounds, after its workload change on 2026-11-06 at `e4193e5`, three rounds, with rows added last (ADR-0247), then on 2026-11-22 at `6de4f29d`, three rounds, with a Board's grouped read added (ADR-0311), and its window and grouped reads again on 2026-11-22 at `f3e288d3`, three rounds, once each read also computes formula fields and their dependencies (ADR-0315); `main` measured 1.27–1.70 ms and 2.39–5.38 ms in the same session, so those rows compare only within one session. The attachment workload was observed on 2026-11-17 at `1557b2a3`, three rounds, with `rusqlite` 0.42.0, and the Whiteboard workload on 2026-11-17 at `aa72dab6`, three rounds. The Typing, Long Page, Durable typing and Reopening workloads moved to Sections (ADR-0322) and were observed on 2026-11-30 at `f5395bb4`, three rounds, and Markdown import that day at `386343bf`, three rounds under a load average of about 5, while another session built on the same machine (load average 5–8), so those rows are noisier than the ones before them.
+- Observed on 2026-11-02 at commit `e095071`, three rounds; Durable typing again on 2026-11-22 at `f3ecaad6`, three rounds, once each commit also wrote the search index (ADR-0237), and its memory and replica size at `38936997`, where the index grew the replica from 2.1 to 2.4 MiB; a later rerun that day measured a per-keystroke median of 4.0 ms for `main` and the branch alike, so those rows compare only within one session; the Typing and Long Page workloads again on 2026-11-22 at `9f2b3e01`, three rounds, after the Long Page workload added an arranged Page (ADR-0312). The Database workload was observed on 2026-11-03 at `6aa3f03`, three rounds, after its workload change on 2026-11-06 at `e4193e5`, three rounds, with rows added last (ADR-0247), then on 2026-11-22 at `6de4f29d`, three rounds, with a Board's grouped read added (ADR-0311), and its window and grouped reads again on 2026-11-22 at `f3e288d3`, three rounds, once each read also computes formula fields and their dependencies (ADR-0315); `main` measured 1.27–1.70 ms and 2.39–5.38 ms in the same session, so those rows compare only within one session. The attachment workload was observed on 2026-11-17 at `1557b2a3`, three rounds, with `rusqlite` 0.42.0, and the Whiteboard workload on 2026-11-17 at `aa72dab6`, three rounds. The Typing, Long Page, Durable typing and Reopening workloads moved to Sections (ADR-0322) and were observed on 2026-11-30 at `f5395bb4`, three rounds, and Markdown import that day at `386343bf`, three rounds under a load average of about 5, while another session built on the same machine (load average 5–8), so those rows are noisier than the ones before them. The chunked search index was observed on 2026-11-30 at `3d8ee53c`, three rounds (Typing, Sections and Markdown import), beside the single-row index and a skipped Section value refresh, both measured in the same session without being committed. That machine was about 2.4 times slower than on 2026-11-30 at `f5395bb4` (the single-row Typing median was 140 µs, against 58 µs then), so these rows compare only with each other.
 
 ## Workloads
 
@@ -29,10 +29,14 @@ Typing in the app, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profi
 | --- | --- | --- | --- |
 | Typing, per keystroke, into a Text Block before the search index (2026-11-02, `e095071`) | median 11.2 µs, p99 18.6 µs, max 3.8 ms | median 11.0 µs, p99 13.0 µs, max 3.8 ms | median 11.1 µs, p99 13.2 µs, max 3.8 ms |
 | … into one Section, with the search index (2026-11-30, `f5395bb4`) | median 58.0 µs, p99 207 µs, max 8.6 ms | median 56.1 µs, p99 108 µs, max 4.7 ms | median 70.0 µs, p99 203 µs, max 5.8 ms |
+| … into one Section, with the chunked search index (2026-11-30, `3d8ee53c`) | median 147.3 µs, p99 275.8 µs, max 4.13 ms | median 144.2 µs, p99 264.3 µs, max 4.04 ms | median 146.3 µs, p99 268.1 µs, max 4.15 ms |
+| … into one Section, with one row for the Section, in the same session (not committed) | median 139.6 µs, p99 257.7 µs, max 4.12 ms | median 142.9 µs, p99 272.9 µs, max 4.40 ms | median 141.2 µs, p99 262.0 µs, max 4.11 ms |
 | Adding a Text Block at the end of the long Page, before Sections (2026-11-22, `9f2b3e01`) | median 140 µs, p99 172 µs | median 141 µs, p99 176 µs | median 139 µs, p99 174 µs |
 | … once the Page is arranged, up to 2,000 Text Blocks | median 195 µs, p99 250 µs | median 195 µs, p99 251 µs | median 195 µs, p99 247 µs |
 | Adding a Section at the end of the long Page (2026-11-30, `f5395bb4`) | median 208 µs, p99 1.6 ms | median 163 µs, p99 216 µs | median 192 µs, p99 414 µs |
 | … once the Page is arranged, up to 2,000 Sections | median 206 µs, p99 761 µs | median 173 µs, p99 249 µs | median 208 µs, p99 354 µs |
+| Page of 1,000 Sections, per Section added at the end, with the chunked index (2026-11-30, `3d8ee53c`) | median 8.94 ms, p99 28.5 ms, max 47.0 ms | median 8.97 ms, p99 18.1 ms, max 20.3 ms | median 8.93 ms, p99 18.0 ms, max 21.5 ms |
+| … with Section values' refresh skipped, in the same session (not committed) | median 157 µs, p99 190 µs, max 2.18 ms | not repeated | not repeated |
 | Reading the long Page's 1,000 Views in order, with Sections (2026-11-30, `f5395bb4`) | 0.07 ms | 0.02 ms | 0.03 ms |
 | Peak memory footprint of the pipeline process, before the Database (2026-11-02, `e095071`) | 19.4 MB | 17.8 MB | 17.8 MB |
 | Adding a Database row at the end, before the workload change (2026-11-03, `6aa3f03`) | median 55.7 µs, p99 90.2 µs, max 13.0 ms | median 53.7 µs, p99 82.5 µs, max 12.7 ms | median 52.7 µs, p99 85.6 µs, max 12.6 ms |
@@ -42,8 +46,11 @@ Typing in the app, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profi
 | Both groups with their first 50 rows each, sorted | 2.90 ms | 2.19 ms | 3.35 ms |
 | Peak memory footprint of the pipeline process, with the Database and Sections (2026-11-30, `f5395bb4`) | 115.0 MB | 110.9 MB | 113.2 MB |
 | Importing the 200 Markdown files as one Action (2026-11-30, `386343bf`) | 0.92 s | 0.89 s | 0.89 s |
+| Importing the 200 Markdown files as one Action (2026-11-30, `3d8ee53c`) | 1.56 s | 1.89 s | 1.75 s |
 | Exporting them again as 201 files | 56.4 ms | 56.1 ms | 56.5 ms |
+| Exporting them again as 201 files, at `3d8ee53c` | 117 ms | 129 ms | 124 ms |
 | Peak memory footprint of the import process | 148.4 MB | 146.3 MB | 146.3 MB |
+| Peak memory footprint of the import process, at `3d8ee53c` | 146.3 MB | 146.3 MB | 147.0 MB |
 | Durable typing, per keystroke, into a Text Block with the search index written in each commit (2026-11-22, `f3ecaad6`) | median 3.09 ms, p99 7.07 ms, max 12.0 ms | median 3.12 ms, p99 7.91 ms, max 17.3 ms | median 3.04 ms, p99 7.99 ms, max 12.0 ms |
 | … into one Section (2026-11-30, `f5395bb4`) | median 3.03 ms, p99 8.92 ms, max 16.6 ms | median 3.98 ms, p99 15.9 ms, max 65.4 ms | median 3.94 ms, p99 26.0 ms, max 53.2 ms |
 | Peak memory footprint of the writing process, with Sections (2026-11-30, `f5395bb4`) | 11.8 MB | 11.7 MB | 11.9 MB |
@@ -63,7 +70,7 @@ Each loaded Database Block keeps its rows with their cells as an index beside th
 
 Each loaded Page keeps its View order as an index, so adding a Section at the end reads no View's content, and readers take a window of the order rather than all of it. A Section also writes its first Paragraph's marker; with no tiles left to carry between Sections, an arranged Page adds about as fast as one that is not.
 
-A keystroke through the pipeline with the in-memory store costs about 14 µs: a probe at `f5395bb4` that left out the search entry measured 13.8 µs. The search entry reads the edited Section's whole text in each commit, which brings a keystroke to about 55 µs at 10,000 characters and grows with the Section; Text Blocks paid the same per Paragraph. The maximum is the snapshot the pipeline writes after every 1,000 chunks of a document. The pipeline checks a text position against the elements beside it rather than reading the whole text.
+A keystroke through the pipeline with the in-memory store costs about 14 µs: a probe at `f5395bb4` that left out the search entry measured 13.8 µs. The search entry is kept in chunks of about 1,000 characters: a commit reads the Section's stored chunks, compares them with its text and writes only the chunks that changed, so a keystroke at the end of a 10,000-character Section rewrites one chunk. In the same session the chunked entry cost what the single-row entry did (the Typing rows below). The Sections row's cost is not the index: `refresh_section_values` runs over every Section of the touched Page on each mutation (ADR-0315, added after `f5395bb4`), and skipping it in the same session brought a Section added to a Page of 1,000 back to about 157 µs. The maximum is the snapshot the pipeline writes after every 1,000 chunks of a document. The pipeline checks a text position against the elements beside it rather than reading the whole text.
 
 Each durable commit also rewrites the edited Section's search entry, which leaves the median as it was and lengthens the tail. A durable commit is almost entirely the flush to the storage medium: F_FULLFSYNC, which macOS needs for a commit to survive a power loss (ADR-0237). The editor may group consecutive keystrokes into one commit (client architecture rule 9; the approved History mockup shows one entry per pause), and typing is designed not to wait for a commit (rule 7).
 
@@ -185,4 +192,26 @@ drawing 2000 strokes of 150 points, per stroke: median 6944.9 µs, p99 10063.8 �
 loading the Page and reading its 2000 strokes: 22.2 ms
 loading the Page and reading a board at its cap, 100 strokes of 10000 points: 34.0 ms
            131662376  peak memory footprint
+```
+
+Pipeline at `3d8ee53c`, per round (Typing, Sections and Markdown import, as in the rows above):
+
+```text
+typing, 10000 keystrokes into one Section, per keystroke: median 147.3 µs, p99 275.8 µs, max 4131.8 µs
+Page of 1000 Sections, per Section added at the end: median 8938.8 µs, p99 28529.3 µs, max 47020.8 µs
+importing 200 Markdown files (527 KiB) as one Action: 1560.3 ms
+exporting them again as 201 files: 116.7 ms
+           146326104  peak memory footprint
+
+typing, 10000 keystrokes into one Section, per keystroke: median 144.2 µs, p99 264.3 µs, max 4041.0 µs
+Page of 1000 Sections, per Section added at the end: median 8965.8 µs, p99 18056.2 µs, max 20272.8 µs
+importing 200 Markdown files (527 KiB) as one Action: 1891.5 ms
+exporting them again as 201 files: 128.6 ms
+           146309720  peak memory footprint
+
+typing, 10000 keystrokes into one Section, per keystroke: median 146.3 µs, p99 268.1 µs, max 4149.5 µs
+Page of 1000 Sections, per Section added at the end: median 8930.2 µs, p99 18045.5 µs, max 21455.5 µs
+importing 200 Markdown files (527 KiB) as one Action: 1746.6 ms
+exporting them again as 201 files: 124.4 ms
+           147030616  peak memory footprint
 ```
