@@ -36,12 +36,7 @@ class _BranchRowState extends State<BranchRow> {
         if (git.problem.value case final problem?) {
           return Tooltip(
             message: problem,
-            child: CardRow(
-              children: [
-                Icon(LucideIcons.triangleAlert, size: 16, color: ws.danger),
-                Text('Git unavailable', style: TextStyle(color: ws.danger)),
-              ],
-            ),
+            child: const WarningNotice('Git unavailable', danger: true),
           );
         }
         final status = git.status.value;

@@ -228,46 +228,24 @@ class _SaveNotice extends StatelessWidget {
   final VoidCallback onDismiss;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space6,
-        WsMetrics.space5,
-        WsMetrics.space6,
-        0,
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: WsMetrics.space3,
-          vertical: WsMetrics.space2,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      WsMetrics.space6,
+      WsMetrics.space5,
+      WsMetrics.space6,
+      0,
+    ),
+    child: Row(
+      children: [
+        Expanded(child: WarningNotice(text, danger: true)),
+        LiquidIconButton(
+          icon: LucideIcons.x,
+          tooltip: 'Close',
+          onPressed: onDismiss,
         ),
-        decoration: BoxDecoration(
-          color: ws.dangerSubtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(
-                  color: ws.danger,
-                  fontSize: WsMetrics.fsSmall,
-                  height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-                ),
-              ),
-            ),
-            LiquidIconButton(
-              icon: LucideIcons.x,
-              tooltip: 'Close',
-              onPressed: onDismiss,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+      ],
+    ),
+  );
 }
 
 class WriterModelPane extends StatefulWidget {

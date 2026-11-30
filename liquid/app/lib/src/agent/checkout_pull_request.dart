@@ -235,11 +235,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
               ),
             ],
           ),
-        if (error != null)
-          Text(
-            error,
-            style: TextStyle(color: ws.danger, fontSize: WsMetrics.fsCompact),
-          ),
+        if (error != null) WarningNotice(error, danger: true),
       ],
     );
   }

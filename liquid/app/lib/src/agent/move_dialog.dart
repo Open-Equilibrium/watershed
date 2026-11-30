@@ -610,14 +610,7 @@ class _ProjectRow extends StatelessWidget {
                 fontSize: WsMetrics.fsSmall,
               ),
             ),
-            if (reason case final reason?)
-              Text(
-                reason,
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsSmall,
-                ),
-              ),
+            if (reason case final reason?) WarningNotice(reason),
           ],
         ),
       ),
@@ -665,7 +658,6 @@ class _AddFolderState extends State<_AddFolder> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: WsMetrics.space2,
@@ -692,11 +684,7 @@ class _AddFolderState extends State<_AddFolder> {
             ),
           ],
         ),
-        if (_problem case final problem?)
-          Text(
-            problem,
-            style: TextStyle(color: ws.warning, fontSize: WsMetrics.fsSmall),
-          ),
+        if (_problem case final problem?) WarningNotice(problem, danger: true),
       ],
     );
   }

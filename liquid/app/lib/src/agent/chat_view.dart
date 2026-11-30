@@ -483,32 +483,8 @@ class _ErrorRow extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WsMetrics.space4,
-        vertical: WsMetrics.space3,
-      ),
-      decoration: BoxDecoration(
-        color: ws.dangerSubtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(LucideIcons.circleX, size: 14, color: ws.danger),
-          const SizedBox(width: WsMetrics.space3),
-          Expanded(
-            child: SelectableText(
-              _errorMessage(text),
-              style: TextStyle(color: ws.danger, fontSize: WsMetrics.fsCompact),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      WarningNotice(_errorMessage(text), danger: true);
 
   static String _errorMessage(String text) {
     try {

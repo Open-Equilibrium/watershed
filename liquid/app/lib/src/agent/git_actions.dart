@@ -229,13 +229,7 @@ class _SplitRow extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                         horizontal: WsMetrics.space3,
                       ),
-                      child: Text(
-                        notice,
-                        style: TextStyle(
-                          color: ws.warning,
-                          fontSize: WsMetrics.fsSmall,
-                        ),
-                      ),
+                      child: WarningNotice(notice),
                     ),
                   ),
             ],

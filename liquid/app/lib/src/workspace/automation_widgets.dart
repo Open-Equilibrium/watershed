@@ -28,7 +28,6 @@ class _Attention extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final reason = switch (attention) {
       BridgeAttention(kind: BridgeAttentionKind.tableDeleted, :final table) =>
         'Turned off: its Table “$table” was deleted. Choose another Table, '
@@ -38,26 +37,7 @@ class _Attention extends StatelessWidget {
             'conditions and actions that used it. Choose another field where '
             'one is missing, then turn it on.',
     };
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WsMetrics.space4,
-        vertical: WsMetrics.space3,
-      ),
-      decoration: BoxDecoration(
-        color: ws.warningSubtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: WsMetrics.space3,
-        children: [
-          Icon(LucideIcons.triangleAlert, size: 16, color: ws.warning),
-          Expanded(
-            child: Text(reason, style: TextStyle(color: ws.warning)),
-          ),
-        ],
-      ),
-    );
+    return WarningNotice(reason);
   }
 }
 
