@@ -371,6 +371,20 @@ void main() {
     expect(kit.fake.purged.single, (kit.page, null, null));
   });
 
+  testWidgets('a removed Source\'s entry deletes its name and path for good '
+      'after asking', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries.add(
+      entry('d3', 'Removed the Source “Bank”', deletedSource: 'bank'),
+    );
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, inHistory(find.text('Removed the Source “Bank”')).first);
+    await tap(tester, find.text('Delete for good…'));
+    await tap(tester, find.text('Delete for good'));
+    expect(kit.fake.purged.single, (null, null, 'bank'));
+  });
+
   testWidgets('the Page filter lists each Page with its icon', (tester) async {
     final kit = PageKit();
     await kit.show(tester, const [TextPart('October')]);
