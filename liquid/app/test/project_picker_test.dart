@@ -382,6 +382,50 @@ void main() {
     expect(state.startHost, same(host));
   });
 
+  test(
+    'switching the start host after a project starts No project supervised',
+    () async {
+      final state = stateWith();
+      await state.loadStart();
+      await state.addHost(studioAddress, FakeAgentHost());
+      state.chooseStartRoot(acmeRoot);
+      await state.startOn(studioAddress);
+
+      expect(await state.send('Plan the trip'), isTrue);
+      expect(
+        host.calls
+            .where((call) => call.startsWith('start Plan the trip'))
+            .single,
+        endsWith('supervised'),
+      );
+    },
+  );
+
+  test('a project picked while the No project folder is made keeps the start supervised', () async {
+    final state = stateWith();
+    await state.loadStart();
+    final sent = state.send('Plan the trip');
+    state.chooseStartRoot(acmeRoot);
+    expect(await sent, isTrue);
+
+    expect(
+      host.calls.where((call) => call.startsWith('start Plan the trip')).single,
+      endsWith('supervised'),
+    );
+  });
+
+  test('a New thread on another host\'s project row does not carry this Mac\'s model', () async {
+    final studio = FakeAgentHost()..hostName = 'Studio mini';
+    final state = stateWith();
+    await state.loadStart();
+    await state.addHost(studioAddress, studio);
+    state.model.value = choiceOf('mine');
+    state.chooseStartRoot('/work/studio-app', address: studioAddress);
+    await pumpEventQueue();
+
+    expect(state.model.value?.model, isNot('mine'));
+  });
+
   test('a start that fails leaves no empty No project folder behind', () async {
     final state = SessionState(
       host,

@@ -148,7 +148,9 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> startOn(String? address) async {
-    if (address != _startAddress) startRoot.value = null;
+    if (address != _startAddress && startRoot.value != null) {
+      chooseStartRoot(null);
+    }
     _startAddress = address;
     worktree.value = null;
     base.value = null;
