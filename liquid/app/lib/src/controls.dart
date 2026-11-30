@@ -544,7 +544,7 @@ class WarningNotice extends StatelessWidget {
             : ws.warningSubtle,
         borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
       ),
-      child: Text(
+      child: SelectableText(
         text,
         style: TextStyle(
           color: info
