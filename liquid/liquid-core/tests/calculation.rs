@@ -1051,3 +1051,90 @@ fn a_calculation_uses_the_table_named_in_an_inactive_branch() {
     );
     assert_eq!(home.calc(&page, &report).uses, [Used::Table(table)]);
 }
+
+#[test]
+fn a_formula_reads_a_chart_s_series_and_the_chart_lists_its_readers_as_used_by() {
+    let mut home = Home::new();
+    let (page, other) = (home.page.clone(), home.other.clone());
+    let (table, amount) = (home.table.clone(), home.amount.clone());
+    let chart = home.chart(&page);
+    home.set_chart(
+        &page,
+        &chart,
+        ChartSetup {
+            source: Some(ChartSource::Table(table.clone())),
+            value: ChartValue::Sum(amount),
+            ..ChartSetup::default()
+        },
+    )
+    .unwrap();
+    let reader = home.calculation(&other);
+    let reading = home.first_line(&other, &reader);
+    home.set_line(
+        &other,
+        &reader,
+        &reading,
+        line(
+            "Spent",
+            &format!("SUM({{{page}.{chart}}}) * 2"),
+            LineStyle::Plain,
+        ),
+    );
+    assert_eq!(home.lines(&other, &reader), shown(&[("Spent", "2569")]));
+    assert_eq!(
+        home.calc(&other, &reader).uses,
+        [Used::Block(page.clone(), chart.clone())]
+    );
+
+    let doubled = home.field("Doubled", FieldKind::Formula);
+    home.set_formula(&doubled, format!("{{{page}.{chart}}}"))
+        .unwrap();
+    let mut expected = vec![Used::Table(table), Used::Block(other, reader)];
+    expected.sort();
+    assert_eq!(
+        home.workspace
+            .chart(&page, &chart)
+            .unwrap()
+            .unwrap()
+            .used_by,
+        expected
+    );
+}
+
+#[test]
+fn a_chart_stops_listing_a_reader_whose_formula_no_longer_reads_it() {
+    let mut home = Home::new();
+    let (page, other) = (home.page.clone(), home.other.clone());
+    let chart = home.chart(&page);
+    let reader = home.calculation(&other);
+    let reading = home.first_line(&other, &reader);
+    home.set_line(
+        &other,
+        &reader,
+        &reading,
+        line(
+            "Count",
+            &format!("COUNT({{{page}.{chart}}})"),
+            LineStyle::Plain,
+        ),
+    );
+    let used_by = |home: &mut Home| {
+        home.workspace
+            .chart(&page, &chart)
+            .unwrap()
+            .unwrap()
+            .used_by
+    };
+    assert_eq!(
+        used_by(&mut home),
+        [Used::Block(other.clone(), reader.clone())]
+    );
+
+    home.set_line(
+        &other,
+        &reader,
+        &reading,
+        line("Count", "1", LineStyle::Plain),
+    );
+    assert_eq!(used_by(&mut home), []);
+}

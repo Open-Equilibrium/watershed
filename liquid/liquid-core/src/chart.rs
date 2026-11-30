@@ -1,4 +1,5 @@
 use automerge::AutoCommit;
+use automerge::ReadDoc;
 use automerge::transaction::Transactable;
 use serde::{Deserialize, Serialize};
 
@@ -6,8 +7,8 @@ use crate::MAX_OPTIONS;
 use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::{
-    AreaId, BlockId, BlockKind, Cell, Document, Error, FieldId, FieldKind, LineStyle, PageId,
-    RowQuery, SourceId, SourceTable, Used, Value, Workspace,
+    AreaId, BlockId, BlockKind, Cell, Document, Error, FieldId, FieldKind, Formula, LineStyle,
+    PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
 };
 
 const SETUP: &str = "chart";
@@ -57,6 +58,7 @@ pub struct Chart {
     pub source_name: Option<String>,
     pub points: Vec<ChartPoint>,
     pub uses: Vec<Used>,
+    pub used_by: Vec<Used>,
     pub columns: Vec<crate::Column>,
 }
 
@@ -222,8 +224,100 @@ pub(crate) fn read<S: Store>(
         source_name,
         points,
         uses,
+        used_by: Vec::new(),
         columns,
     }))
+}
+
+const READERS: &str = "readers:";
+
+fn reader_key(reader: &Used) -> String {
+    match reader {
+        Used::Table(table) => format!("{READERS}table:{table}"),
+        Used::Block(page, block) => format!("{READERS}block:{page}:{block}"),
+    }
+}
+
+fn reader_of(key: &str) -> Option<Used> {
+    let rest = key.strip_prefix(READERS)?;
+    if let Some(table) = rest.strip_prefix("table:") {
+        return Some(Used::Table(BlockId::parse(table)?));
+    }
+    let (page, block) = rest.strip_prefix("block:")?.split_once(':')?;
+    Some(Used::Block(PageId::parse(page)?, BlockId::parse(block)?))
+}
+
+fn reads(formula: &str, page: &PageId, chart: &BlockId) -> bool {
+    Formula::parse(formula).is_ok_and(|parsed| {
+        parsed
+            .references()
+            .any(|reference| reference.ids() == [page.as_str(), chart.as_str()])
+    })
+}
+
+pub(crate) fn add_readers<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    formula: &str,
+) -> Result<Vec<Document>, Error> {
+    let mut touched = Vec::new();
+    let Ok(parsed) = Formula::parse(formula) else {
+        return Ok(touched);
+    };
+    for reference in parsed.references() {
+        let [page, chart] = reference.ids() else {
+            continue;
+        };
+        let (Some(page), Some(chart)) = (PageId::parse(page), BlockId::parse(chart)) else {
+            continue;
+        };
+        let Ok(doc) = workspace.doc(&Document::Page(page.clone())) else {
+            continue;
+        };
+        let Some(entry) = model::of_kind(doc, chart.as_str(), BlockKind::Chart) else {
+            continue;
+        };
+        doc.put(&entry, reader_key(reader).as_str(), "")?;
+        touched.push(Document::Page(page));
+    }
+    Ok(touched)
+}
+
+pub(crate) fn users<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    block: &BlockId,
+) -> Result<Vec<Used>, Error> {
+    let doc = workspace.doc(&Document::Page(page.clone()))?;
+    let Some(entry) = model::of_kind(doc, block.as_str(), BlockKind::Chart) else {
+        return Ok(Vec::new());
+    };
+    let indexed: Vec<Used> = doc
+        .map_range(&entry, ..)
+        .filter_map(|item| reader_of(&item.key))
+        .collect();
+    let mut users = Vec::new();
+    for reader in indexed {
+        let hit = match &reader {
+            Used::Block(owner, reader_block) => {
+                crate::calculation::formulas(workspace, owner, reader_block).is_ok_and(|formulas| {
+                    formulas.iter().any(|formula| reads(formula, page, block))
+                })
+            }
+            Used::Table(table) => workspace.database(table).is_ok_and(|database| {
+                database.is_some_and(|database| {
+                    database.fields.iter().any(|field| {
+                        field.kind == FieldKind::Formula && reads(&field.formula, page, block)
+                    })
+                })
+            }),
+        };
+        if hit {
+            users.push(reader);
+        }
+    }
+    users.sort();
+    Ok(users)
 }
 
 fn table_points<S: Store>(

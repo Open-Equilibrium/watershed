@@ -8756,11 +8756,13 @@ impl SseDecode for crate::api::chart::BridgeChart {
         let mut var_source = <Option<String>>::sse_decode(deserializer);
         let mut var_points = <Vec<crate::api::chart::BridgeChartPoint>>::sse_decode(deserializer);
         let mut var_columns = <Vec<crate::api::source::BridgeColumn>>::sse_decode(deserializer);
+        let mut var_usedBy = <Vec<crate::api::workspace::BridgeResource>>::sse_decode(deserializer);
         return crate::api::chart::BridgeChart {
             setup: var_setup,
             source: var_source,
             points: var_points,
             columns: var_columns,
+            used_by: var_usedBy,
         };
     }
 }
@@ -14640,6 +14642,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::chart::BridgeChart {
             self.source.into_into_dart().into_dart(),
             self.points.into_into_dart().into_dart(),
             self.columns.into_into_dart().into_dart(),
+            self.used_by.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19062,6 +19065,7 @@ impl SseEncode for crate::api::chart::BridgeChart {
         <Option<String>>::sse_encode(self.source, serializer);
         <Vec<crate::api::chart::BridgeChartPoint>>::sse_encode(self.points, serializer);
         <Vec<crate::api::source::BridgeColumn>>::sse_encode(self.columns, serializer);
+        <Vec<crate::api::workspace::BridgeResource>>::sse_encode(self.used_by, serializer);
     }
 }
 

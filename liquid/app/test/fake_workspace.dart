@@ -95,6 +95,7 @@ class FakeWorkspace implements LiquidWorkspace {
   final calculations = <String, List<BridgeLine>>{};
   final charts = <String, BridgeChartSetup>{};
   final chartPoints = <String, List<BridgeChartPoint>>{};
+  final chartReaders = <String, List<BridgeResource>>{};
   final computed = <String, String>{};
   final referenceNames = <String, String>{};
 

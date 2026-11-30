@@ -191,6 +191,19 @@ pub(crate) fn remove_line(
     model::mark_deleted(doc, &entry)
 }
 
+pub(crate) fn formulas<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    block: &BlockId,
+) -> Result<Vec<String>, Error> {
+    let doc = workspace.doc(&Document::Page(page.clone()))?;
+    Ok(stored(doc, block)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|line| line.setup.formula)
+        .collect())
+}
+
 pub(crate) fn read<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,
@@ -241,6 +254,7 @@ struct Values<'w, S: Store> {
     read_columns: HashMap<(BlockId, FieldId), Rc<[Value]>>,
     tables: HashMap<BlockId, Option<Rc<Snapshot>>>,
     sources: HashMap<SourceId, Option<Rc<(String, SourceTable)>>>,
+    series: HashMap<(PageId, BlockId), Option<Rc<[Value]>>>,
     known: HashMap<RowId, Vec<(FieldId, Cell)>>,
     depth: usize,
     cuts: usize,
@@ -279,6 +293,7 @@ impl<'w, S: Store> Values<'w, S> {
             read_columns: HashMap::new(),
             tables: HashMap::new(),
             sources: HashMap::new(),
+            series: HashMap::new(),
             known: HashMap::new(),
             depth: 0,
             cuts: 0,
@@ -316,6 +331,33 @@ impl<'w, S: Store> Values<'w, S> {
             self.sources.insert(source.clone(), read);
         }
         self.sources[&source].clone()
+    }
+
+    fn series(&mut self, page: &PageId, chart: &BlockId) -> Option<Rc<[Value]>> {
+        let key = (page.clone(), chart.clone());
+        if let Some(read) = self.series.get(&key) {
+            self.uses.insert(Used::Block(page.clone(), chart.clone()));
+            return read.clone();
+        }
+        if self.workspace.reading_charts.contains(&key) {
+            self.cuts += 1;
+            return None;
+        }
+        self.workspace.reading_charts.push(key.clone());
+        let drawn = crate::chart::read(self.workspace, page, chart);
+        self.workspace.reading_charts.pop();
+        let read: Option<Rc<[Value]>> = drawn.ok().flatten().map(|drawn| {
+            drawn
+                .points
+                .iter()
+                .map(|point| Value::Number(point.value))
+                .collect()
+        });
+        if read.is_some() {
+            self.uses.insert(Used::Block(page.clone(), chart.clone()));
+        }
+        self.series.insert(key, read.clone());
+        read
     }
 
     fn deeper(&mut self, formula: &Formula, context: Context) -> Value {
@@ -422,30 +464,55 @@ impl<'w, S: Store> Values<'w, S> {
         };
         formula
             .references()
-            .map(|reference| match reference.ids() {
-                [table, field] => {
-                    if let Some(read) = self.source(table) {
-                        let column = read
-                            .1
-                            .columns
-                            .iter()
-                            .find(|known| known.id.as_str() == field)?;
-                        return Some(format!("{}.{}", read.0, column.name));
+            .map(|reference| {
+                if let [page, chart] = reference.ids()
+                    && let (Some(page), Some(chart)) = (PageId::parse(page), BlockId::parse(chart))
+                    && let Some(name) = self.chart_name(&page, &chart)
+                {
+                    return Some(name);
+                }
+                match reference.ids() {
+                    [table, field] => {
+                        if let Some(read) = self.source(table) {
+                            let column = read
+                                .1
+                                .columns
+                                .iter()
+                                .find(|known| known.id.as_str() == field)?;
+                            return Some(format!("{}.{}", read.0, column.name));
+                        }
+                        let table = BlockId::parse(table)?;
+                        self.uses.insert(Used::Table(table.clone()));
+                        let database = self.workspace.database(&table).ok()??;
+                        let field = database.fields.iter().find(|f| f.id.as_str() == field)?;
+                        Some(format!("{}.{}", database.name, field.name))
                     }
-                    let table = BlockId::parse(table)?;
-                    self.uses.insert(Used::Table(table.clone()));
-                    let database = self.workspace.database(&table).ok()??;
-                    let field = database.fields.iter().find(|f| f.id.as_str() == field)?;
-                    Some(format!("{}.{}", database.name, field.name))
+                    [page, block, line] => {
+                        let lines = self.lines(&PageId::parse(page)?, &BlockId::parse(block)?)?;
+                        let found = lines.iter().find(|stored| stored.id == *line)?;
+                        Some(found.setup.label.clone())
+                    }
+                    _ => None,
                 }
-                [page, block, line] => {
-                    let lines = self.lines(&PageId::parse(page)?, &BlockId::parse(block)?)?;
-                    let found = lines.iter().find(|stored| stored.id == *line)?;
-                    Some(found.setup.label.clone())
-                }
-                _ => None,
             })
             .collect()
+    }
+
+    fn chart_name(&mut self, page: &PageId, chart: &BlockId) -> Option<String> {
+        let view = self
+            .workspace
+            .views(page, 0, usize::MAX)
+            .ok()?
+            .into_iter()
+            .find(|view| view.block == *chart)?;
+        if view.kind != BlockKind::Chart {
+            return None;
+        }
+        Some(if view.title.is_empty() {
+            "Chart".into()
+        } else {
+            view.title
+        })
     }
 
     fn field(&mut self, table: &BlockId, field: &str) -> Option<Field> {
@@ -490,6 +557,14 @@ impl<'w, S: Store> Values<'w, S> {
     fn column(&mut self, table: &str, field: &str) -> Operand {
         if let Some(read) = self.source(table) {
             return source_column(&read.1, field);
+        }
+        if let (Some(page), Some(chart)) = (PageId::parse(table), BlockId::parse(field))
+            && self.chart_name(&page, &chart).is_some()
+        {
+            return match self.series(&page, &chart) {
+                Some(points) => Operand::Range(points),
+                None => Operand::Value(MISSING),
+            };
         }
         let Some(table) = BlockId::parse(table) else {
             return Operand::Value(MISSING);

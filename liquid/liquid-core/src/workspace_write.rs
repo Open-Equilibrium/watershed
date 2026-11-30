@@ -7,8 +7,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockKind, Changed, Content, Created, Document, Error, Mutation, calculation, chart, database,
-    drawing, tab,
+    BlockKind, Changed, Content, Created, Document, Error, Mutation, Used, calculation, chart,
+    database, drawing, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -142,7 +142,12 @@ impl<S: Store> Workspace<S> {
             } => {
                 let doc = self.page_doc(page)?;
                 let id = calculation::add_line(doc, block, after.as_ref(), line)?;
-                Ok(block_changed(page, block, Some(Created::Line(id))))
+                let touched = chart::add_readers(
+                    self,
+                    &Used::Block(page.clone(), block.clone()),
+                    &line.formula,
+                )?;
+                Ok(block_changed(page, block, Some(Created::Line(id))).also(touched))
             }
             Mutation::SetLine {
                 page,
@@ -152,7 +157,12 @@ impl<S: Store> Workspace<S> {
             } => {
                 let doc = self.page_doc(page)?;
                 calculation::set_line(doc, block, line, setup)?;
-                Ok(block_changed(page, block, None))
+                let touched = chart::add_readers(
+                    self,
+                    &Used::Block(page.clone(), block.clone()),
+                    &setup.formula,
+                )?;
+                Ok(block_changed(page, block, None).also(touched))
             }
             Mutation::RemoveLine { page, block, line } => {
                 let doc = self.page_doc(page)?;
@@ -235,7 +245,8 @@ impl<S: Store> Workspace<S> {
                 formula,
             } => {
                 database::set_formula(self.table_doc(block)?, block, field, formula)?;
-                Ok(table_changed(block, None))
+                let touched = chart::add_readers(self, &Used::Table(block.clone()), formula)?;
+                Ok(table_changed(block, None).also(touched))
             }
             Mutation::RenameField { block, field, name } => {
                 database::rename_field(self.table_doc(block)?, block, field, name)?;

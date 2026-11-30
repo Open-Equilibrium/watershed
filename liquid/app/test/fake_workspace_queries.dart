@@ -149,6 +149,7 @@ extension _FakeQueries on FakeWorkspace {
             points: chartSource(setup) == null
                 ? const []
                 : chartPoints[query.block] ?? const [],
+            usedBy: chartReaders[query.block] ?? const [],
           ),
           null => null,
         },

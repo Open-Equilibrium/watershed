@@ -48,6 +48,14 @@ class ChartSourceChoice {
   final String? source;
 }
 
+class ChartUser {
+  const ChartUser(this.name, this.detail, {this.table = false});
+
+  final String name;
+  final String detail;
+  final bool table;
+}
+
 class ChartBlock extends StatefulWidget {
   const ChartBlock({super.key, required this.views, required this.view});
 
@@ -66,6 +74,7 @@ class _ChartBlockState extends State<ChartBlock> {
   StreamSubscription<void>? _watch;
   Timer? _settle;
   List<ChartSourceChoice> _sources = const [];
+  List<ChartUser> _users = const [];
   int _reads = 0;
   StreamSubscription<BridgeChange>? _followed;
   StreamSubscription<String>? _located;
@@ -163,6 +172,7 @@ class _ChartBlockState extends State<ChartBlock> {
                 .database;
       final source = chart?.setup.source;
       final columns = chart?.columns ?? const <BridgeColumn>[];
+      final users = await _usersOf(chart?.usedBy ?? const []);
       if (!mounted || read != _reads) return;
       _sourcesFollowed.sync(answer.follows);
       _follow(source);
@@ -170,10 +180,41 @@ class _ChartBlockState extends State<ChartBlock> {
         _chart = chart;
         _database = database;
         _columns = columns;
+        _users = users;
       });
     } on Object catch (error) {
       _report(error);
     }
+  }
+
+  Future<List<ChartUser>> _usersOf(List<BridgeResource> readers) async {
+    if (readers.isEmpty) return const [];
+    final tables = (await _state.read(query(BridgeQueryKind.tables))).tables;
+    final users = <ChartUser>[];
+    for (final reader in readers) {
+      if (reader.kind == BridgeResourceKind.table) {
+        final table = tables.where((known) => known.id == reader.block);
+        users.add(
+          ChartUser(
+            table.isEmpty ? untitled : table.first.name,
+            'Table',
+            table: true,
+          ),
+        );
+        continue;
+      }
+      final views = (await _state.read(
+        query(BridgeQueryKind.views, page: reader.page),
+      )).views;
+      final view = views.where((known) => known.block == reader.block);
+      users.add(
+        ChartUser(
+          view.isEmpty || view.first.title.isEmpty ? untitled : view.first.title,
+          'Calculation · ${_state.titleOf(reader.page!)}',
+        ),
+      );
+    }
+    return users;
   }
 
   void _follow(String? source, {bool again = false}) {
@@ -299,6 +340,7 @@ class _ChartBlockState extends State<ChartBlock> {
         database: _database,
         columns: _columns,
         sources: _sources,
+        usedBy: _users,
         onClose: _togglePanel,
         onSource: (source) => _set(
           _with(
@@ -459,6 +501,7 @@ class ChartPanel extends StatelessWidget {
     required this.database,
     this.columns = const [],
     required this.sources,
+    this.usedBy = const [],
     required this.onClose,
     required this.onSource,
     required this.onGroup,
@@ -472,6 +515,7 @@ class ChartPanel extends StatelessWidget {
   final BridgeDatabase? database;
   final List<BridgeColumn> columns;
   final List<ChartSourceChoice> sources;
+  final List<ChartUser> usedBy;
   final VoidCallback onClose;
   final ValueChanged<ChartSourceChoice?> onSource;
   final ValueChanged<String?> onGroup;
@@ -671,10 +715,29 @@ class ChartPanel extends StatelessWidget {
                 null => Text('No uses yet', style: caption),
               },
               Text('Used by', style: heading),
-              Text(
-                'No uses yet. A formula or Automation that reads this Chart appears here.',
-                style: caption,
-              ),
+              if (usedBy.isEmpty)
+                Text(
+                  'No uses yet. A formula that reads this Chart appears here.',
+                  style: caption,
+                ),
+              for (final user in usedBy)
+                SizedBox(
+                  height: 32,
+                  child: Row(
+                    children: [
+                      Icon(
+                        user.table ? LucideIcons.table : LucideIcons.calculator,
+                        size: 14,
+                        color: ws.textFaint,
+                      ),
+                      const SizedBox(width: WsMetrics.space3),
+                      Expanded(
+                        child: Text(user.name, overflow: TextOverflow.ellipsis),
+                      ),
+                      Text(user.detail, style: caption),
+                    ],
+                  ),
+                ),
               Text(
                 'The data list offers Tables, Calculation Blocks and CSV Sources you may read. '
                 'Removing a Connection leaves both Blocks in place.',

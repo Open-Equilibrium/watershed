@@ -24,6 +24,7 @@ pub struct Workspace<S: Store> {
     pub(crate) device: ActorId,
     owner: PersonId,
     pub(crate) docs: HashMap<Document, Loaded>,
+    pub(crate) reading_charts: Vec<(PageId, BlockId)>,
 }
 
 pub(crate) struct Loaded {
@@ -71,6 +72,13 @@ impl Written {
             Changed::Block(page.clone(), block.clone()),
         )
     }
+
+    pub(crate) fn also(mut self, documents: Vec<Document>) -> Self {
+        self.touched.extend(documents);
+        self.touched.sort_by_key(Document::key);
+        self.touched.dedup();
+        self
+    }
 }
 
 #[derive(Default)]
@@ -99,6 +107,7 @@ impl<S: Store> Workspace<S> {
             device,
             owner: owner.clone(),
             docs: HashMap::new(),
+            reading_charts: Vec::new(),
         };
         let action = Action {
             id: ActionId::new()?,
@@ -126,6 +135,7 @@ impl<S: Store> Workspace<S> {
             device: ActorId::from(&random_bytes()?[..]),
             owner: PersonId::new(""),
             docs: HashMap::new(),
+            reading_charts: Vec::new(),
         };
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;

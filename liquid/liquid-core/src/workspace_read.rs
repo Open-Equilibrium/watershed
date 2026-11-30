@@ -67,7 +67,11 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn chart(&mut self, page: &PageId, block: &BlockId) -> Result<Option<chart::Chart>, Error> {
-        chart::read(self, page, block)
+        let Some(mut chart) = chart::read(self, page, block)? else {
+            return Ok(None);
+        };
+        chart.used_by = chart::users(self, page, block)?;
+        Ok(Some(chart))
     }
 
     pub fn name_and_icon(&mut self) -> Result<(String, String), Error> {
