@@ -20,6 +20,11 @@ const whiteboardHeight = 360.0;
 
 const documentHeight = 560.0;
 
+Size _sizeOf(GlobalKey key) => switch (key.currentContext?.findRenderObject()) {
+  final RenderBox box when box.hasSize => box.size,
+  _ => Size.zero,
+};
+
 class WhiteboardBlock extends StatelessWidget {
   const WhiteboardBlock({super.key, required this.views, required this.view});
 
@@ -69,12 +74,10 @@ class _DrawingFrameState extends State<DrawingFrame> {
   final _surface = GlobalKey<BoardSurfaceState>();
   final _more = OverlayPortalController();
   final _frame = GlobalKey(debugLabel: 'Drawing frame');
+  final _below = OverlayPortalController();
   var _hovered = false;
 
-  Size _size() => switch (_frame.currentContext?.findRenderObject()) {
-    final RenderBox box when box.hasSize => box.size,
-    _ => Size.zero,
-  };
+  Size _size() => _sizeOf(_frame);
 
   @override
   void initState() {
@@ -85,8 +88,6 @@ class _DrawingFrameState extends State<DrawingFrame> {
     widget.views.focusBoard.addListener(_takeFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
   }
-
-  final _below = OverlayPortalController();
 
   void _changed() {
     if (!mounted) return;
@@ -200,10 +201,7 @@ class _DrawingFrameState extends State<DrawingFrame> {
                   Positioned(
                     right: 10,
                     bottom: 12,
-                    child: ZoomBar(
-                      board: _board,
-                      size: () => context.size ?? Size.zero,
-                    ),
+                    child: ZoomBar(board: _board, size: _size),
                   ),
                 ],
                 if (widget.bar)
@@ -351,10 +349,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
 
   void _done() => widget.views.fullBoard.value = null;
 
-  Size _size() => switch (_canvas.currentContext?.findRenderObject()) {
-    final RenderBox box when box.hasSize => box.size,
-    _ => Size.zero,
-  };
+  Size _size() => _sizeOf(_canvas);
 
   int _page() =>
       _board.pages?.pageNear(_board.toBoard(_size().center(Offset.zero))) ?? 0;
@@ -404,8 +399,11 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              height: 44,
-              padding: const EdgeInsets.only(left: 20, right: 12),
+              height: WsMetrics.rowHeader,
+              padding: const EdgeInsets.only(
+                left: WsMetrics.space6,
+                right: WsMetrics.space4,
+              ),
               decoration: BoxDecoration(
                 color: ws.canvas,
                 border: Border(bottom: BorderSide(color: ws.border)),
@@ -414,7 +412,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                 children: [
                   Icon(
                     paged ? LucideIcons.file : LucideIcons.presentation,
-                    size: 14,
+                    size: WsMetrics.iconSm,
                     color: ws.textMuted,
                   ),
                   const SizedBox(width: WsMetrics.space2),
@@ -426,7 +424,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                       style: TextStyle(
                         fontSize: WsMetrics.fsCompact,
                         color: ws.text,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: WsMetrics.fwMedium,
                       ),
                     ),
                   ),
@@ -435,18 +433,18 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                     PageCounter(board: _board, size: _size),
                     const SizedBox(width: WsMetrics.space2),
                   ],
-                  TextButton(
+                  GhostButton(
                     key: const Key('whiteboard fit'),
+                    label: paged ? 'Fit width' : 'Fit',
                     onPressed: () =>
                         paged ? _show(_page()) : _board.fit(_size()),
-                    child: Text(paged ? 'Fit width' : 'Fit'),
                   ),
                   const SizedBox(width: WsMetrics.space1),
-                  TextButton.icon(
+                  SecondaryButton(
                     key: const Key('whiteboard done'),
+                    label: 'Done',
+                    icon: LucideIcons.minimize2,
                     onPressed: _done,
-                    icon: const Icon(LucideIcons.minimize2, size: 14),
-                    label: const Text('Done'),
                   ),
                 ],
               ),
