@@ -19,9 +19,16 @@ void main() {
       expect(storedFormula(text, held), stored, reason: stored);
     }
     expect(namedFormula('"{1a}" & $line', ['Flights']), '"{1a}" & Flights');
-    expect(tokenNames('"{1a}" & $line', (ids) => ids.join('/')), [
+    expect(tokenNames('"{1a}" & $line', (ids, _) => ids.join('/')), [
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccc',
     ]);
+    expect(
+      tokenNames(
+        '{1a}.{2b} + {3c}',
+        (ids, link) => '${link?.join('/')}|${ids.join('/')}',
+      ),
+      ['null|1a', '1a|2b', 'null|3c'],
+    );
     expect(storedFormula('to "pay"', const []), '"to ""pay"""');
   });
 

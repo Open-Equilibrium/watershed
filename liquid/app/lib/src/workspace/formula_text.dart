@@ -136,13 +136,25 @@ String storedFormula(
 
 List<String?> tokenNames(
   String formula,
-  String? Function(List<String> ids) name,
+  String? Function(List<String> ids, List<String>? link) name,
 ) {
   final names = <String?>[];
-  _tokens(formula, (token, _) {
-    names.add(name(token.substring(1, token.length - 1).split('.')));
-    return token;
-  });
+  List<String>? previous;
+  var end = -1;
+  for (final match in _token.allMatches(formula)) {
+    final token = match[0]!;
+    if (token.startsWith('"')) {
+      previous = null;
+      continue;
+    }
+    final ids = token.substring(1, token.length - 1).split('.');
+    final link = previous != null && match.start == end + 1 && formula[end] == '.'
+        ? previous
+        : null;
+    names.add(name(ids, link));
+    previous = ids;
+    end = match.end;
+  }
   return names;
 }
 
@@ -223,6 +235,14 @@ class FormulaText extends TextEditingController {
     return word;
   }
 
+  Reference? get linked {
+    final word = this.word;
+    if (word == null || !word.startsWith('.')) return null;
+    final dot = selection.baseOffset - word.length;
+    final before = chipMark.allMatches(text.substring(0, dot)).length;
+    return before > 0 && before <= chips.length ? chips[before - 1] : null;
+  }
+
   void take(Suggestion suggestion) {
     final word = this.word;
     if (word == null) return;
@@ -234,10 +254,11 @@ class FormulaText extends TextEditingController {
         : suggestion.name == 'ABOVE'
         ? 'ABOVE'
         : '${suggestion.name}(';
+    final from = word.startsWith('.') ? start + 1 : start;
     _inserting = [?reference];
     value = TextEditingValue(
-      text: text.replaceRange(start, caret, inserted),
-      selection: TextSelection.collapsed(offset: start + inserted.length),
+      text: text.replaceRange(from, caret, inserted),
+      selection: TextSelection.collapsed(offset: from + inserted.length),
     );
     _inserting = const [];
   }

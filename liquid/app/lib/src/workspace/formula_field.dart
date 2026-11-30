@@ -19,6 +19,7 @@ class FormulaField extends StatefulWidget {
     required this.known,
     required this.onCommit,
     required this.onDone,
+    this.linked,
     this.always = false,
     this.autofocus = true,
   });
@@ -26,6 +27,7 @@ class FormulaField extends StatefulWidget {
   final String formula;
   final List<String?> names;
   final List<Suggestion> Function() known;
+  final List<Suggestion>? Function(String token)? linked;
   final Future<void> Function(String formula) onCommit;
   final VoidCallback onDone;
   final bool always;
@@ -84,6 +86,8 @@ class _FormulaFieldState extends State<FormulaField> {
     final word = _text.word;
     final next = word == null
         ? const <Suggestion>[]
+        : word.startsWith('.')
+        ? _linked(word)
         : suggestionsFor(word, widget.known());
     final same =
         next.length == _suggestions.length &&
@@ -96,6 +100,12 @@ class _FormulaFieldState extends State<FormulaField> {
       _chosen = 0;
     });
     next.isEmpty ? _menu.hide() : _menu.show();
+  }
+
+  List<Suggestion> _linked(String word) {
+    final token = _text.linked?.token;
+    final known = token == null ? null : widget.linked?.call(token);
+    return known == null ? const [] : suggestionsFor(word.substring(1), known);
   }
 
   Future<void> _commit() =>

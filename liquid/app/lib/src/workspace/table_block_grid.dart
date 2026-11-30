@@ -102,7 +102,7 @@ extension _TableBlockGrid on _TableBlockState {
     final fields = _database?.fields ?? const <BridgeField>[];
     return tokenNames(
       formula,
-      (ids) => ids.length == 1
+      (ids, _) => ids.length == 1
           ? fields.where((other) => other.id == ids.single).firstOrNull?.name
           : null,
     );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../text.dart';
 import '../rust/api/calculation.dart';
+import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -13,6 +14,7 @@ import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
+import 'link_cells.dart';
 import 'page_views.dart';
 import 'source_kind.dart';
 import 'stored_name.dart';
@@ -40,6 +42,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
   String? _editing;
   String? _labelled;
   List<Suggestion> _references = const [];
+  Map<String, List<Suggestion>> _linkTargets = const {};
   late final FollowedSources _sourcesFollowed = FollowedSources(
     _state.workspace,
     changed: () => unawaited(_read()),
@@ -204,6 +207,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
     try {
       final tables = (await _state.read(query(BridgeQueryKind.tables))).tables;
       final found = <Suggestion>[];
+      final linkTargets = <String, List<Suggestion>>{};
       for (final table in tables.take(50)) {
         final database = (await _state.read(
           query(BridgeQueryKind.database, block: table.id),
@@ -217,6 +221,14 @@ class _CalculationBlockState extends State<CalculationBlock> {
               reference: Reference('{${table.id}.${field.id}}', name),
             ),
           );
+          final target = field.link;
+          if (field.kind != BridgeFieldKind.link || target == null) continue;
+          final shown = (await _state.read(
+            query(BridgeQueryKind.database, block: target),
+          )).database;
+          if (shown != null) {
+            linkTargets['{${table.id}.${field.id}}'] = linkedSuggestions(shown);
+          }
         }
       }
       final sources = [
@@ -272,7 +284,12 @@ class _CalculationBlockState extends State<CalculationBlock> {
           }
         }
       }
-      if (mounted) setState(() => _references = found);
+      if (mounted) {
+        setState(() {
+          _references = found;
+          _linkTargets = linkTargets;
+        });
+      }
     } on Object catch (_) {}
   }
 
@@ -322,6 +339,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
               editing: _editing == line.id,
               focusLabel: _labelled == line.id,
               known: () => _known(line),
+              linked: (token) => _linkTargets[token],
               onEdit: () {
                 if (_references.isEmpty) unawaited(_loadReferences());
                 setState(() => _editing = line.id);
@@ -355,6 +373,7 @@ class _Line extends StatefulWidget {
     required this.editing,
     required this.focusLabel,
     required this.known,
+    required this.linked,
     required this.onEdit,
     required this.onDone,
     required this.onLabelled,
@@ -367,6 +386,7 @@ class _Line extends StatefulWidget {
   final bool editing;
   final bool focusLabel;
   final List<Suggestion> Function() known;
+  final List<Suggestion>? Function(String token) linked;
   final VoidCallback onEdit;
   final VoidCallback onDone;
   final VoidCallback onLabelled;
@@ -509,6 +529,7 @@ class _LineState extends State<_Line> {
                     formula: _line.formula,
                     names: _line.references,
                     known: widget.known,
+                    linked: widget.linked,
                     onCommit: (formula) => widget.set(formula: formula),
                     onDone: widget.onDone,
                   ),

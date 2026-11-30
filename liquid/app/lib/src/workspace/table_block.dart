@@ -26,6 +26,7 @@ import 'field_menu.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
+import 'link_cells.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
 import 'row_menu.dart';
@@ -110,7 +111,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
 
   int _readsAtFieldAdd = 0;
 
-  late final _cells = CellSelection(
+  late final CellSelection _cells = CellSelection(
     rowAt: _rows.at,
     rowCount: () => _rows.count ?? 0,
     fields: () => _database?.fields ?? const [],
@@ -128,6 +129,14 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
         ),
     insertBelow: (row) => unawaited(_insertRow(row)),
     removeRow: (row) => unawaited(_removeRow(row)),
+    linkMenu: (field, row, held, done) => LinkMenu(
+      key: ValueKey('link menu ${field.id}'),
+      data: _data(_database!, _cells.numbers, _cells.days),
+      field: field,
+      row: row,
+      held: held,
+      done: done,
+    ),
   )..addListener(_changed);
 
   final _rowsKey = GlobalKey(debugLabel: 'Table rows');
@@ -335,7 +344,10 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     remove: _removeRow,
   )..addListener(_menusChanged);
 
+  final _linkedFields = <String, List<Suggestion>>{};
+
   late final _fieldMenus = FieldMenus(
+    linked: (field) => _linkedFields[field] ?? const [],
     fieldOf: (id) =>
         _database?.fields.where((field) => field.id == id).firstOrNull,
     fields: () => _database?.fields ?? const [],

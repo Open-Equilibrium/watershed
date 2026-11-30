@@ -442,7 +442,7 @@ class _RowPopoverState extends State<RowPopover> {
           group: widget.group,
           height: 320,
           onTapOutside: (_) => _closePick(),
-          menu: (_) => _LinkMenu(
+          menu: (_) => LinkMenu(
             key: ValueKey('link menu ${field.id}'),
             data: _data,
             field: field,
@@ -633,8 +633,8 @@ class _RowPopoverState extends State<RowPopover> {
   }
 }
 
-class _LinkMenu extends StatefulWidget {
-  const _LinkMenu({
+class LinkMenu extends StatefulWidget {
+  const LinkMenu({
     super.key,
     required this.data,
     required this.field,
@@ -650,10 +650,10 @@ class _LinkMenu extends StatefulWidget {
   final VoidCallback done;
 
   @override
-  State<_LinkMenu> createState() => _LinkMenuState();
+  State<LinkMenu> createState() => _LinkMenuState();
 }
 
-class _LinkMenuState extends State<_LinkMenu> {
+class _LinkMenuState extends State<LinkMenu> {
   late String? _table = widget.field.link;
   late final _chosen = {for (final link in widget.held) link.id};
   late final _names = {for (final link in widget.held) link.id: link.name};

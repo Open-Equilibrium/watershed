@@ -346,6 +346,8 @@ class _FieldMenuState extends State<FieldMenu> {
               formula: widget.field.formula,
               names: formula.names,
               known: formula.known,
+              linked: (token) =>
+                  formula.linked(token.substring(1, token.length - 1)),
               onCommit: formula.write,
               onDone: () {},
               always: true,
@@ -471,11 +473,13 @@ class FieldFormula {
   const FieldFormula({
     required this.names,
     required this.known,
+    required this.linked,
     required this.write,
   });
 
   final List<String?> names;
   final List<Suggestion> Function() known;
+  final List<Suggestion> Function(String field) linked;
   final Future<void> Function(String formula) write;
 }
 
@@ -485,6 +489,7 @@ class FieldMenus extends ChangeNotifier {
     required this.fields,
     required this.table,
     required this.formula,
+    required this.linked,
     required this.rename,
     required this.option,
     required this.removeOption,
@@ -501,6 +506,8 @@ class FieldMenus extends ChangeNotifier {
   final (String, String) Function() table;
 
   final Future<void> Function(String field, String formula) formula;
+
+  final List<Suggestion> Function(String field) linked;
 
   final void Function(String field, String name) rename;
 
@@ -594,8 +601,14 @@ class FieldMenus extends ChangeNotifier {
       onKind: (kind) => this.kind(field.id, kind),
       onFormat: (format) => this.format(field.id, format),
       formula: FieldFormula(
-        names: tokenNames(field.formula, (ids) {
+        names: tokenNames(field.formula, (ids, link) {
           final (id, name) = table();
+          if (link case [final source]) {
+            return linked(source)
+                .where((known) => known.reference?.token == '{${ids.single}}')
+                .firstOrNull
+                ?.name;
+          }
           return switch (ids) {
             [final field] => fieldOf(field)?.name,
             [final other, final field] when other == id => switch (fieldOf(
@@ -607,6 +620,7 @@ class FieldMenus extends ChangeNotifier {
             _ => 'Reference',
           };
         }),
+        linked: linked,
         known: () => [
           for (final other in fields())
             if (other.id != field.id)

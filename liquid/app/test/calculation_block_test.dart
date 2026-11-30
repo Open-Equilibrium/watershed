@@ -384,4 +384,77 @@ void main() {
     await type(tester, '=Spe');
     expectOne(inBlock(find.text('Spend')));
   });
+  testWidgets('a link field\'s fields follow its chip after a dot, and the dot '
+      'stays between the chips', (tester) async {
+    const host = 'dddddddddddddddddddddddddddddddd';
+    const age = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+    await kit.show(tester, [
+      const TablePart(
+        [],
+        fields: [
+          BridgeField(
+            id: age,
+            name: 'Age',
+            kind: BridgeFieldKind.number,
+            options: [],
+            formula: '',
+          ),
+        ],
+      ),
+      const TablePart(
+        [],
+        fields: [
+          BridgeField(
+            id: host,
+            name: 'Host',
+            kind: BridgeFieldKind.link,
+            options: [],
+            formula: '',
+          ),
+        ],
+      ),
+      CalculationPart([setup('Years', '')]),
+    ]);
+    final people = blockOf(0);
+    final trips = blockOf(1);
+    kit.fake.databases[people] = const BridgeDatabase(
+      name: 'People',
+      fields: [
+        BridgeField(
+          id: age,
+          name: 'Age',
+          kind: BridgeFieldKind.number,
+          options: [],
+          formula: '',
+        ),
+      ],
+    );
+    kit.fake.databases[trips] = BridgeDatabase(
+      name: 'Trips',
+      fields: [
+        BridgeField(
+          id: host,
+          name: 'Host',
+          kind: BridgeFieldKind.link,
+          options: const [],
+          formula: '',
+          link: people,
+        ),
+      ],
+    );
+    final years = blockOf(2);
+    await tap(tester, find.byKey(const ValueKey('value line 0')));
+    await type(tester, '=SUM(Expenses.Ho');
+    await key(tester, LogicalKeyboardKey.tab);
+    await type(tester, '${valueText(tester)}.Ag');
+    expect(inBlock(find.text('People.Age')), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.tab);
+    await type(tester, '${valueText(tester)})');
+    await key(tester, LogicalKeyboardKey.enter);
+
+    expect(
+      kit.fake.calculations[years]!.first.formula,
+      'SUM({$trips.$host}.{$age})',
+    );
+  });
 }

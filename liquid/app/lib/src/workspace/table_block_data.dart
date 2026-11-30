@@ -75,6 +75,18 @@ extension _TableBlockData on _TableBlockState {
     if (mounted) _state.readFailed(error);
   }
 
+  Future<void> _readLinks(BridgeDatabase? database) async {
+    for (final field in database?.fields ?? const <BridgeField>[]) {
+      final target = field.link;
+      if (field.kind != BridgeFieldKind.link || target == null) continue;
+      final shown = (await _state.read(
+        query(BridgeQueryKind.database, block: target),
+      )).database;
+      if (shown == null) continue;
+      _linkedFields[field.id] = linkedSuggestions(shown);
+    }
+  }
+
   Future<void> _read() async {
     final read = ++_reads;
     try {
@@ -97,6 +109,7 @@ extension _TableBlockData on _TableBlockState {
         _revision++;
       });
       _fieldMenus.read();
+      unawaited(_readLinks(answer.database));
       _cells.relocate((id) => _rows.indexWhere((row) => row.id == id));
     } on Object catch (error) {
       if (read > _readsAtRowAdd) _rowAdded = false;

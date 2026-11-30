@@ -32,11 +32,20 @@ class CellSelection extends ChangeNotifier {
     required this.pressed,
     required this.insertBelow,
     required this.removeRow,
+    required this.linkMenu,
   }) {
     editFocus.addListener(() {
       if (!editFocus.hasFocus && editing) commit(stay: false);
     });
   }
+
+  final Widget Function(
+    BridgeField field,
+    String row,
+    List<BridgeLinkedRow> held,
+    VoidCallback done,
+  )
+  linkMenu;
 
   final BridgeRow? Function(int index) rowAt;
   final int Function() rowCount;
@@ -148,7 +157,12 @@ class CellSelection extends ChangeNotifier {
   static bool _picks(BridgeFieldKind kind) =>
       kind == BridgeFieldKind.select ||
       kind == BridgeFieldKind.date ||
-      kind == BridgeFieldKind.file;
+      kind == BridgeFieldKind.file ||
+      kind == BridgeFieldKind.link;
+
+  BridgeRow? get pickedRow => _target?.$1;
+
+  List<BridgeLinkedRow> get pickedLinks => _target?.$3?.links ?? const [];
 
   List<BridgeMedia> get pickedFiles => switch (_target) {
     (final row, final field, final cell?)
@@ -824,6 +838,18 @@ class _PickedCellState extends State<PickedCell> {
           onKeys: (keys) => cells.pickKeys = keys,
         ),
         child: widget.child,
+      );
+    }
+    if (field.kind == BridgeFieldKind.link) {
+      return AnchoredMenu(
+        onTapOutside: (_) => cells.leavePick(),
+        menu: (context) => cells.linkMenu(
+          field,
+          cells.pickedRow!.id,
+          cells.pickedLinks,
+          () => cells.closePick(),
+        ),
+        child: TextFieldTapRegion(child: widget.child),
       );
     }
     return AnchoredMenu(

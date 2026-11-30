@@ -5,6 +5,16 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'formula_text.dart';
+
+List<Suggestion> linkedSuggestions(BridgeDatabase database) => [
+  for (final field in database.fields)
+    Suggestion(
+      '${database.name}.${field.name}',
+      'Field',
+      reference: Reference('{${field.id}}', '${database.name}.${field.name}'),
+    ),
+];
 
 class LinkChips extends StatelessWidget {
   const LinkChips({super.key, required this.links});
