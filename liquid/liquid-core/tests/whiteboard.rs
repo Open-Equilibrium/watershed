@@ -382,3 +382,27 @@ fn a_board_holds_a_bounded_number_of_elements_and_points() {
     let refused = board.edit(vec![stroke(&[1.0])], vec![], vec![]);
     assert_eq!(refused, Err(Error::TooMany));
 }
+
+#[test]
+fn an_element_stored_before_bindings_existed_reads_as_unbound() {
+    let element = rectangle();
+    let mut old = serde_json::to_value(&element).unwrap();
+    old.as_object_mut().unwrap().remove("binding");
+    assert_eq!(serde_json::from_value::<Element>(old).unwrap(), element);
+
+    let change = ElementChange {
+        id: ElementId::parse(&"0".repeat(32)).unwrap(),
+        frame: element.frame,
+        color: element.color,
+        width: element.width,
+        text: None,
+        arrowhead: None,
+        binding: Binding::default(),
+    };
+    let mut old = serde_json::to_value(&change).unwrap();
+    old.as_object_mut().unwrap().remove("binding");
+    assert_eq!(
+        serde_json::from_value::<ElementChange>(old).unwrap(),
+        change
+    );
+}

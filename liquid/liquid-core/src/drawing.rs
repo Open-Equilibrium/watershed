@@ -180,6 +180,7 @@ pub struct Element {
     #[serde(default)]
     pub doc_page: u32,
     pub content: Content,
+    #[serde(default)]
     pub binding: Binding,
 }
 
@@ -191,6 +192,7 @@ pub struct ElementChange {
     pub width: u8,
     pub text: Option<String>,
     pub arrowhead: Option<bool>,
+    #[serde(default)]
     pub binding: Binding,
 }
 
