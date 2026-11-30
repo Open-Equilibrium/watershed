@@ -115,29 +115,7 @@ impl Host {
     }
 
     pub async fn threads(&self) -> Result<Vec<HostThread>, String> {
-        let snapshot = shell_snapshot(&self.client).await?;
-        let roots: HashMap<&str, &str> = snapshot["snapshot"]["projects"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|p| p["deletedAt"].is_null())
-            .filter_map(|p| Some((p["id"].as_str()?, p["workspaceRoot"].as_str()?)))
-            .collect();
-        let mut threads: Vec<HostThread> = snapshot["snapshot"]["threads"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|t| t["deletedAt"].is_null())
-            .filter_map(|t| {
-                let root = roots.get(t["projectId"].as_str()?)?;
-                Some(HostThread {
-                    root: (*root).to_owned(),
-                    thread: thread_summary(t),
-                })
-            })
-            .collect();
-        threads.sort_by_key(|listed| std::cmp::Reverse(listed.thread.updated_ms));
-        Ok(threads)
+        listed_threads(&self.client).await
     }
 
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {
@@ -337,6 +315,32 @@ fn thread_summary(t: &Value) -> ThreadSummary {
     }
 }
 
+async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
+    let snapshot = shell_snapshot(client).await?;
+    let roots: HashMap<&str, &str> = snapshot["snapshot"]["projects"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| p["deletedAt"].is_null())
+        .filter_map(|p| Some((p["id"].as_str()?, p["workspaceRoot"].as_str()?)))
+        .collect();
+    let mut threads: Vec<HostThread> = snapshot["snapshot"]["threads"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|t| t["deletedAt"].is_null())
+        .filter_map(|t| {
+            let root = roots.get(t["projectId"].as_str()?)?;
+            Some(HostThread {
+                root: (*root).to_owned(),
+                thread: thread_summary(t),
+            })
+        })
+        .collect();
+    threads.sort_by_key(|listed| std::cmp::Reverse(listed.thread.updated_ms));
+    Ok(threads)
+}
+
 async fn shell_snapshot(client: &Client) -> Result<Value, String> {
     client
         .first("orchestration.subscribeShell")
@@ -462,16 +466,12 @@ impl Project {
     }
 
     pub async fn threads(&self) -> Result<Vec<ThreadSummary>, String> {
-        let snapshot = shell_snapshot(&self.client).await?;
-        let mut threads: Vec<ThreadSummary> = snapshot["snapshot"]["threads"]
-            .as_array()
+        let listed = listed_threads(&self.client).await?;
+        Ok(listed
             .into_iter()
-            .flatten()
-            .filter(|t| t["projectId"] == self.id.as_str() && t["deletedAt"].is_null())
-            .map(thread_summary)
-            .collect();
-        threads.sort_by_key(|t| std::cmp::Reverse(t.updated_ms));
-        Ok(threads)
+            .filter(|listed| listed.root == self.root)
+            .map(|listed| listed.thread)
+            .collect())
     }
 
     pub async fn only_thread_in_worktree(&self, thread: &ThreadSummary) -> Result<bool, String> {
