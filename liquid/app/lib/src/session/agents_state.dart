@@ -101,13 +101,20 @@ class AgentsState {
     }
     final navigations = _state.navigations;
     final mode = _state.permissions.value;
+    final project = _state.startRoot.value != null;
     try {
       final target = await _state.newTarget();
-      final host = _state.hostOf(target.address);
-      if (host == null) {
-        throw StateError('Liquid is not connected to the agent host.');
+      final BridgeAgent agent;
+      try {
+        final host = _state.hostOf(target.address);
+        if (host == null) {
+          throw StateError('Liquid is not connected to the agent host.');
+        }
+        agent = await host.agentStart(target.root, model, mode, request);
+      } on Object {
+        if (!project) await _state.discardFolder(target.root);
+        rethrow;
       }
-      final agent = await host.agentStart(target.root, model, mode, request);
       composing.value = false;
       await load();
       if (navigations != _state.navigations) return true;

@@ -448,6 +448,22 @@ void main() {
     expect(state.model.value?.model, isNot('mine'));
   });
 
+  test(
+    'an agent start that fails leaves no empty No project folder behind',
+    () async {
+      final state = SessionState(
+        host,
+        projects: ProjectList(),
+        folders: ThreadFolders(folders.path),
+      );
+      await state.loadStart();
+      host.failures['agentStart'] = 'the host is busy';
+
+      expect(await state.agents.start('Watch the feeds'), isFalse);
+      expect(folders.listSync(), isEmpty);
+    },
+  );
+
   test('a start that fails leaves no empty No project folder behind', () async {
     final state = SessionState(
       host,

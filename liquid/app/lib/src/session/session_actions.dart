@@ -32,11 +32,7 @@ extension SessionActions on SessionState {
           permissions: mode,
         );
       } on Object {
-        if (!project) {
-          try {
-            await folders?.discardIfEmpty(target.root);
-          } on Object catch (_) {}
-        }
+        if (!project) await discardFolder(target.root);
         rethrow;
       }
       _attach(next, switchRequest, target.address, target.root);
@@ -77,6 +73,12 @@ extension SessionActions on SessionState {
         : BridgePermissions.fullAccess;
     if (_session == null) _showStartCheckout();
     unawaited(loadStart());
+  }
+
+  Future<void> discardFolder(String root) async {
+    try {
+      await folders?.discardIfEmpty(root);
+    } on Object catch (_) {}
   }
 
   Future<({String? address, String root})> newTarget() async {
