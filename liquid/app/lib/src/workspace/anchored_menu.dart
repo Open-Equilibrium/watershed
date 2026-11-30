@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../shortcuts/keymap.dart';
 import '../theme/tokens.g.dart';
 
 class AnchoredMenu extends StatefulWidget {
@@ -62,7 +64,12 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
         final above = anchor.top - gap - WsMetrics.space1;
         final wanted = height;
         final up = wanted != null && wanted > below && above > below;
-        Widget shown = TextFieldTapRegion(child: menu(context));
+        Widget shown = CallbackShortcuts(
+          bindings: {
+            const Keys(LogicalKeyboardKey.escape).activator: _menu.hide,
+          },
+          child: TextFieldTapRegion(child: menu(context)),
+        );
         if (tapped != null) {
           shown = TapRegion(
             groupId: widget.group ?? _menu,

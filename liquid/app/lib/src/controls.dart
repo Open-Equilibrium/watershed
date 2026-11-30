@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
+import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
@@ -555,6 +556,304 @@ class FloatingPanel extends StatelessWidget {
       ),
       child: child,
     );
+  }
+}
+
+sealed class MenuEntry {
+  const MenuEntry();
+}
+
+final class MenuRow extends MenuEntry {
+  const MenuRow({
+    required this.label,
+    this.onTap,
+    this.icon,
+    this.leading,
+    this.trailing,
+    this.checked = false,
+    this.danger = false,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final Widget? leading;
+  final Widget? trailing;
+  final bool checked;
+  final bool danger;
+}
+
+final class MenuHeading extends MenuEntry {
+  const MenuHeading(this.text);
+
+  final String text;
+}
+
+final class MenuDivider extends MenuEntry {
+  const MenuDivider();
+}
+
+class Menu extends StatefulWidget {
+  const Menu({
+    super.key,
+    required this.entries,
+    this.width,
+    this.highlight,
+    this.onHighlight,
+  });
+
+  final List<MenuEntry> entries;
+  final double? width;
+
+  final int? highlight;
+  final ValueChanged<int>? onHighlight;
+
+  @override
+  State<Menu> createState() => _MenuState();
+}
+
+class _MenuState extends State<Menu> {
+  late final _focus = FocusNode(debugLabel: 'Menu', onKeyEvent: _key);
+  final _rows = <int, GlobalKey>{};
+  int? _highlight;
+
+  bool get _owned => widget.highlight == null;
+  int? get _at => widget.highlight ?? _highlight;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_owned) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  bool _actionable(int index) {
+    final entry = widget.entries[index];
+    return entry is MenuRow && entry.onTap != null;
+  }
+
+  int? _step(int by) {
+    final count = widget.entries.length;
+    var at = _at ?? (by > 0 ? -1 : count);
+    for (var tries = 0; tries < count; tries++) {
+      at = (at + by) % count;
+      if (_actionable(at)) return at;
+    }
+    return _at;
+  }
+
+  int? _edge({required bool last}) {
+    final count = widget.entries.length;
+    for (var tries = 0; tries < count; tries++) {
+      final index = last ? count - 1 - tries : tries;
+      if (_actionable(index)) return index;
+    }
+    return null;
+  }
+
+  void _highlightAt(int? index) {
+    if (index == null || index == _at) return;
+    if (_owned) setState(() => _highlight = index);
+    widget.onHighlight?.call(index);
+    final context = _rows[index]?.currentContext;
+    if (context != null) Scrollable.ensureVisible(context);
+  }
+
+  KeyEventResult _key(FocusNode _, KeyEvent event) {
+    if (!_owned || event is KeyUpEvent) return KeyEventResult.ignored;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+        _highlightAt(_step(1));
+      case LogicalKeyboardKey.arrowUp:
+        _highlightAt(_step(-1));
+      case LogicalKeyboardKey.home:
+        _highlightAt(_edge(last: false));
+      case LogicalKeyboardKey.end:
+        _highlightAt(_edge(last: true));
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+        final at = _at;
+        if (event is! KeyRepeatEvent && at != null) {
+          if (widget.entries[at] case MenuRow(onTap: final tap?)) tap();
+        }
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  Widget _row(BuildContext context, int index, MenuRow row) {
+    final ws = context.ws;
+    final enabled = row.onTap != null;
+    final tint = row.danger ? ws.danger : null;
+    return MouseRegion(
+      onEnter: (_) {
+        if (_actionable(index)) _highlightAt(index);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: row.onTap,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.45,
+          child: Container(
+            height: WsMetrics.rowMenu,
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            decoration: BoxDecoration(
+              color: enabled && index == _at ? ws.hover : null,
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            ),
+            child: Row(
+              spacing: WsMetrics.space3,
+              children: [
+                if (row.leading case final leading?)
+                  leading
+                else if (row.icon case final icon?)
+                  Icon(
+                    icon,
+                    size: WsMetrics.iconMd,
+                    color: tint ?? ws.textMuted,
+                  ),
+                Expanded(
+                  child: Text(
+                    row.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsUi,
+                      color: tint ?? ws.text,
+                    ),
+                  ),
+                ),
+                ?row.trailing,
+                if (row.checked)
+                  Icon(
+                    LucideIcons.check,
+                    size: WsMetrics.iconMd,
+                    color: ws.accent,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Focus(
+      focusNode: _focus,
+      child: FloatingPanel(
+        width: widget.width,
+        padding: const EdgeInsets.all(WsMetrics.space1),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, entry) in widget.entries.indexed)
+                KeyedSubtree(
+                  key: _rows.putIfAbsent(index, GlobalKey.new),
+                  child: switch (entry) {
+                    MenuRow() => _row(context, index, entry),
+                    MenuHeading(:final text) => Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        WsMetrics.space3,
+                        WsMetrics.space2,
+                        WsMetrics.space3,
+                        WsMetrics.space1,
+                      ),
+                      child: Text(
+                        text,
+                        style: TextStyle(
+                          fontSize: WsMetrics.fsSmall,
+                          color: ws.textFaint,
+                        ),
+                      ),
+                    ),
+                    MenuDivider() => Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: WsMetrics.space1,
+                      ),
+                      child: Divider(height: 1, thickness: 1, color: ws.border),
+                    ),
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class LiquidIconButton extends StatefulWidget {
+  const LiquidIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.on = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final bool on;
+
+  @override
+  State<LiquidIconButton> createState() => _LiquidIconButtonState();
+}
+
+class _LiquidIconButtonState extends State<LiquidIconButton> {
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final enabled = widget.onPressed != null;
+    final on = widget.on;
+    final button = Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.tooltip,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: widget.onPressed,
+          onFocusChange: (focused) => setState(() => _focused = focused),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          child: Container(
+            width: WsMetrics.rowMenu,
+            height: WsMetrics.rowMenu,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on ? ws.accentSubtle : null,
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              border: _focused
+                  ? Border.all(color: ws.focus, width: WsMetrics.focusWidth)
+                  : null,
+            ),
+            child: Icon(
+              widget.icon,
+              size: WsMetrics.iconMd,
+              color: on ? ws.accent : ws.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+    final tip = Tooltip(message: widget.tooltip, child: button);
+    return enabled ? tip : Opacity(opacity: 0.45, child: tip);
   }
 }
 
