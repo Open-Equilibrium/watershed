@@ -59,7 +59,6 @@ class FlowSlot extends StatefulWidget {
 
 class _FlowSlotState extends State<FlowSlot> {
   final _handle = OverlayPortalController();
-  final _menuPortal = OverlayPortalController();
   final _focus = FocusNode(debugLabel: 'Block');
   var _hovered = false;
   var _onHandle = false;
@@ -153,39 +152,20 @@ class _FlowSlotState extends State<FlowSlot> {
       .onTap
       ?.call();
 
-  void _toggleMenu() {
-    if (_menuPortal.isShowing) {
-      _dismiss();
-    } else {
-      _openMenu();
-    }
-  }
-
-  void _openMenu() {
-    _views.selected.value = _view.id;
+  void _opened() {
     _set(() => _menu = true);
-    _menuPortal.show();
+    _views.selected.value = _view.id;
   }
 
-  void _dismiss() {
-    _closeMenu();
+  void _closed() {
+    _set(() => _menu = false);
     if (_selected) _focus.requestFocus();
   }
 
-  void _closeMenu() {
-    _menuPortal.hide();
-    _set(() => _menu = false);
-  }
-
-  void _choose(VoidCallback action) {
-    _closeMenu();
-    action();
-  }
-
-  List<MenuEntry> _menuEntries() => [
-    arrangeRow(() => _choose(() => _views.arrange(_view.id))),
+  List<MenuEntry> _menuEntries(ValueChanged<VoidCallback> choose) => [
+    arrangeRow(() => choose(() => _views.arrange(_view.id))),
     const MenuDivider(),
-    for (final entry in _own()) _choosing(entry, _choose),
+    for (final entry in _own()) _choosing(entry, choose),
   ];
 
   static MenuEntry _choosing(
@@ -284,23 +264,18 @@ class _FlowSlotState extends State<FlowSlot> {
             ),
           ),
         ),
-        child: AnchoredMenu(
-          controller: _menuPortal,
+        child: MenuButton<VoidCallback>(
           width: 220,
-          height: Menu.heightOf(_menuEntries()),
-          onTapOutside: (_) => _dismiss(),
-          menu: (_) => CallbackShortcuts(
-            bindings: {
-              const Keys(LogicalKeyboardKey.escape).activator: _dismiss,
-            },
-            child: Menu(width: 220, entries: _menuEntries()),
-          ),
-          child: LiquidIconButton(
+          entries: _menuEntries,
+          onSelected: (action) => action(),
+          onOpen: _opened,
+          onClose: _closed,
+          trigger: (open) => LiquidIconButton(
             key: Key('handle ${_view.id}'),
             icon: LucideIcons.gripVertical,
             tooltip: 'Drag to move, click to open the menu',
             on: _selected,
-            onPressed: _toggleMenu,
+            onPressed: open,
           ),
         ),
       ),
