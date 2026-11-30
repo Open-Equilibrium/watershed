@@ -97,6 +97,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<Uint8List> readAttachment({required String attachment});
 
+  Future<Uint8List> readAttachmentRange({
+    required String attachment,
+    required PlatformInt64 start,
+    required PlatformInt64 length,
+  });
+
   Future<bool> redo();
 
   Future<void> remember({required String key, String? value});

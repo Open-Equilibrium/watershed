@@ -148,6 +148,45 @@ impl LiquidWorkspace {
         Ok(bytes)
     }
 
+    pub fn read_attachment_range(
+        &self,
+        attachment: String,
+        start: i64,
+        length: i64,
+    ) -> Result<Vec<u8>, String> {
+        let id = self::attachment(&attachment)?;
+        let size = self.size(&id)?;
+        let start = u64::try_from(start).map_err(|_| "the range starts before the file")?;
+        let length = u64::try_from(length).map_err(|_| "the range has a negative length")?;
+        if length > PART as u64 {
+            return Err("the range is longer than a part".into());
+        }
+        let end = start
+            .checked_add(length)
+            .filter(|end| *end <= size)
+            .ok_or("the range is past the end of the file")?;
+        let part = PART as u64;
+        let mut bytes = Vec::with_capacity(length as usize);
+        if length == 0 {
+            return Ok(bytes);
+        }
+        for index in start / part..=(end - 1) / part {
+            let from = start.max(index * part);
+            let to = end.min((index + 1) * part);
+            let stored = self
+                .state()?
+                .workspace
+                .attachment_part(&id, index)
+                .map_err(message)?
+                .ok_or("the file changed while it was read")?;
+            let within = stored
+                .get((from - index * part) as usize..(to - index * part) as usize)
+                .ok_or("the file changed while it was read")?;
+            bytes.extend_from_slice(within);
+        }
+        Ok(bytes)
+    }
+
     pub fn save_attachment(&self, attachment: String, path: String) -> Result<(), String> {
         let id = self::attachment(&attachment)?;
         self.size(&id)?;
