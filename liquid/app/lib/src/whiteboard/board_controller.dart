@@ -13,7 +13,7 @@ import 'board.dart';
 import 'board_binding.dart';
 import 'document_pages.dart';
 
-enum BoardTool { lasso, pen, highlighter, eraser, shape, text, hand }
+enum BoardTool { lasso, pen, highlighter, eraser, shape, text, note, hand }
 
 enum ShapeKind { snap, rectangle, ellipse, line, arrow }
 
@@ -34,6 +34,7 @@ class BoardTools extends ChangeNotifier {
     BoardTool.highlighter: InkName.yellow,
     BoardTool.shape: InkName.data2,
     BoardTool.text: InkName.text,
+    BoardTool.note: InkName.yellow,
   };
   final widths = <BoardTool, int>{
     BoardTool.pen: 1,

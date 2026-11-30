@@ -67,6 +67,9 @@ class BoardSurfaceState extends State<BoardSurface> {
   final _pieces = <String, List<BridgeElement>>{};
 
   BridgeElement? _text;
+  String? _tapped;
+  var _tappedAt = DateTime(0);
+  static const _twice = Duration(milliseconds: 400);
   final _typed = TextEditingController();
   final _typing = FocusNode(debugLabel: 'Whiteboard text');
 
@@ -159,6 +162,9 @@ class BoardSurfaceState extends State<BoardSurface> {
       case BoardTool.text:
         _pointer = null;
         _startText(at);
+      case BoardTool.note:
+        _pointer = null;
+        _startNote(at);
       case BoardTool.hand:
         _drag = _Drag.pan;
     }
@@ -299,31 +305,58 @@ class BoardSurfaceState extends State<BoardSurface> {
   int _localIds = 0;
 
   void _startLasso(Offset view, Offset at) {
+    final note = _hitOf(BridgeElementKind.note, at);
+    if (note != null) {
+      final now = DateTime.now();
+      final double = _tapped == note.id && now.difference(_tappedAt) < _twice;
+      _tapped = double ? null : note.id;
+      _tappedAt = now;
+      if (double) return _typeIn(note);
+    }
     if (_grab(view, at)) return;
     _drag = _Drag.loop;
     setState(() => _draft = Draft(loop: [at]));
   }
 
+  BridgeElement? _hitOf(BridgeElementKind kind, Offset at) => board
+      .elements
+      .reversed
+      .where(
+        (element) =>
+            isStored(element) &&
+            element.kind == kind &&
+            touches(element, board.cache, at, 2 / board.zoom),
+      )
+      .firstOrNull;
+
   void _startText(Offset at) {
-    final hit = board.elements.reversed
-        .where(
-          (element) =>
-              isStored(element) &&
-              element.kind == BridgeElementKind.text &&
-              touches(element, board.cache, at, 2 / board.zoom),
-        )
-        .firstOrNull;
-    final element =
-        hit ??
-        newElement(
-          BridgeElementKind.text,
-          frame: Rect.fromLTWH(at.dx, at.dy - 12, textWidth, 30),
-          color: tools.colorOf(BoardTool.text),
-          width: tools.widthOf(BoardTool.text),
-          binding: BridgeBinding(
-            centredIn: centreShapeAt(board.elements, at)?.id,
+    _typeIn(
+      _hitOf(BridgeElementKind.text, at) ??
+          newElement(
+            BridgeElementKind.text,
+            frame: Rect.fromLTWH(at.dx, at.dy - 12, textWidth, 30),
+            color: tools.colorOf(BoardTool.text),
+            width: tools.widthOf(BoardTool.text),
+            binding: BridgeBinding(
+              centredIn: centreShapeAt(board.elements, at)?.id,
+            ),
           ),
-        );
+    );
+  }
+
+  void _startNote(Offset at) {
+    _typeIn(
+      _hitOf(BridgeElementKind.note, at) ??
+          newElement(
+            BridgeElementKind.note,
+            frame: Rect.fromLTWH(at.dx, at.dy, noteSide, noteSide),
+            color: tools.colorOf(BoardTool.note),
+            width: 1,
+          ),
+    );
+  }
+
+  void _typeIn(BridgeElement element) {
     setState(() {
       _text = element;
       _typed.text = element.text;
@@ -342,6 +375,14 @@ class BoardSurfaceState extends State<BoardSurface> {
 
   void _commitText(BridgeElement element) {
     final text = _typed.text.trimRight();
+    if (element.kind == BridgeElementKind.note) {
+      if (element.id == null) {
+        unawaited(board.edit(add: [copyElement(element, text: text)]));
+      } else if (text != element.text) {
+        unawaited(board.edit(change: [changeOf(element, text: text)]));
+      }
+      return;
+    }
     final height = BoardPainter.textHeight(
       text,
       element.w,
@@ -435,6 +476,8 @@ class BoardSurfaceState extends State<BoardSurface> {
         tools.tool = BoardTool.shape;
       case LogicalKeyboardKey.keyT:
         tools.tool = BoardTool.text;
+      case LogicalKeyboardKey.keyN:
+        tools.tool = BoardTool.note;
       case LogicalKeyboardKey.keyH:
         tools.tool = BoardTool.hand;
       case LogicalKeyboardKey.keyR:
@@ -532,31 +575,52 @@ class BoardSurfaceState extends State<BoardSurface> {
   }
 
   Widget _textEditor(BuildContext context, BridgeElement element) {
+    final ws = context.ws;
     final at = board.toView(Offset(element.x, element.y));
-    final style = BoardPainter.textStyle(
-      element.width,
-      inkColor(context.ws, element.color),
-      board.handDrawn,
-    );
+    final note = element.kind == BridgeElementKind.note;
     return Positioned(
       left: at.dx,
       top: at.dy,
       child: Transform.scale(
         scale: board.zoom,
         alignment: Alignment.topLeft,
-        child: SizedBox(
-          width: element.w,
-          child: TextField(
-            key: const Key('whiteboard text'),
-            controller: _typed,
-            focusNode: _typing,
-            maxLines: null,
-            style: style,
-            cursorColor: style.color,
-            decoration: const InputDecoration.collapsed(hintText: null),
-            onTapOutside: (_) => _typing.unfocus(),
-            onEditingComplete: _typing.unfocus,
-          ),
+        child: ValueListenableBuilder(
+          valueListenable: _typed,
+          builder: (context, value, _) {
+            final style = note
+                ? boardTextStyle(
+                    noteFontSize(value.text, element.w, element.h, board.handDrawn),
+                    ws.text,
+                    board.handDrawn,
+                  )
+                : BoardPainter.textStyle(
+                    element.width,
+                    inkColor(ws, element.color),
+                    board.handDrawn,
+                  );
+            final field = TextField(
+              key: const Key('whiteboard text'),
+              controller: _typed,
+              focusNode: _typing,
+              maxLines: null,
+              style: style,
+              cursorColor: style.color,
+              decoration: const InputDecoration.collapsed(hintText: null),
+              onTapOutside: (_) => _typing.unfocus(),
+              onEditingComplete: _typing.unfocus,
+            );
+            if (!note) return SizedBox(width: element.w, child: field);
+            return Container(
+              width: element.w,
+              height: element.h,
+              padding: const EdgeInsets.all(notePadding),
+              decoration: BoxDecoration(
+                color: noteColor(ws, element.color),
+                borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+              ),
+              child: field,
+            );
+          },
         ),
       ),
     );

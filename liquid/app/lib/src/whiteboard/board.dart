@@ -17,6 +17,8 @@ const textSizes = [16.0, 20.0, 28.0, 40.0];
 
 const textWidth = 240.0;
 
+const noteSide = 160.0;
+
 const handFont = 'Excalifont';
 
 abstract final class InkName {

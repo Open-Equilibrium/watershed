@@ -758,6 +758,7 @@ void main() {
       (LogicalKeyboardKey.keyE, BoardTool.eraser),
       (LogicalKeyboardKey.keyS, BoardTool.shape),
       (LogicalKeyboardKey.keyT, BoardTool.text),
+      (LogicalKeyboardKey.keyN, BoardTool.note),
       (LogicalKeyboardKey.keyH, BoardTool.hand),
     ]) {
       await key(tester, letter);
@@ -964,6 +965,67 @@ void main() {
       expect(lastEdit().change.single.width, 0);
     },
   );
+
+  testWidgets('the sticky note tool places a note where it is clicked', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await key(tester, LogicalKeyboardKey.keyN);
+    await tap(tester, find.byKey(const ValueKey('color pink')));
+    await clickAt(tester, const Offset(120, 120));
+    await tester.enterText(find.byKey(const Key('whiteboard text')), 'Lisbon');
+    await clickAt(tester, const Offset(500, 300));
+    final [note] = lastEdit().add;
+    expect(note.kind, BridgeElementKind.note);
+    expect((note.x, note.y, note.w, note.h), (120.0, 120.0, 160.0, 160.0));
+    expect(note.color, InkName.pink);
+    expect(note.text, 'Lisbon');
+  });
+
+  testWidgets('a double click on a sticky note edits its text', (tester) async {
+    await showFocused(tester, [
+      newElement(
+        BridgeElementKind.note,
+        frame: const Rect.fromLTWH(100, 100, 160, 160),
+        color: InkName.blue,
+        width: 1,
+        text: 'Lisbon',
+      ),
+    ]);
+    await key(tester, LogicalKeyboardKey.keyV);
+    await clickAt(tester, const Offset(150, 150));
+    expect(find.byKey(const Key('whiteboard text')), findsNothing);
+    await clickAt(tester, const Offset(150, 150));
+    await tester.enterText(find.byKey(const Key('whiteboard text')), 'Porto');
+    await clickAt(tester, const Offset(500, 300));
+    final changed = lastEdit().change.single;
+    expect(changed.text, 'Porto');
+    expect(changed.color, InkName.blue, reason: 'its colour stays');
+    expect((changed.x, changed.w), (100.0, 160.0));
+  });
+
+  testWidgets('a selected sticky note takes another of the five colours', (
+    tester,
+  ) async {
+    await showFocused(tester, [
+      newElement(
+        BridgeElementKind.note,
+        frame: const Rect.fromLTWH(100, 100, 160, 160),
+        color: InkName.yellow,
+        width: 1,
+      ),
+    ]);
+    await key(tester, LogicalKeyboardKey.keyV);
+    await draw(tester, [
+      const Offset(60, 60),
+      const Offset(300, 60),
+      const Offset(300, 300),
+      const Offset(60, 300),
+      const Offset(60, 64),
+    ]);
+    await tap(tester, find.byKey(const ValueKey('color purple')));
+    expect(lastEdit().change.single.color, InkName.purple);
+  });
 
   testWidgets('⋯ › Delete removes the Whiteboard', (tester) async {
     await kit.show(tester, [

@@ -35,6 +35,7 @@ const _keys = {
   BoardTool.eraser: 'E',
   BoardTool.shape: 'S',
   BoardTool.text: 'T',
+  BoardTool.note: 'N',
   BoardTool.hand: 'H',
 };
 
@@ -209,6 +210,12 @@ class _BoardToolBarsState extends State<BoardToolBars> {
                       pointer,
                     ),
                     _tool(BoardTool.text, LucideIcons.type, 'Text', pointer),
+                    _tool(
+                      BoardTool.note,
+                      LucideIcons.stickyNote,
+                      'Sticky note',
+                      pointer,
+                    ),
                     _tool(BoardTool.hand, LucideIcons.hand, 'Hand', pointer),
                     const _Separator(),
                     Segments<bool>(
@@ -388,12 +395,28 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           ],
           (color) => tools.keepInk(tool, color),
         );
+      case BoardTool.note:
+        return (
+          _swatches(
+            context,
+            noteColors,
+            tools.colorOf(tool),
+            (color) => tools.update(() => tools.colors[tool] = color),
+            noteColor,
+          ),
+          null,
+        );
       case BoardTool.lasso when selection.isNotEmpty:
         final first = selection.first;
         final shapes = [
           for (final element in selection)
-            if (element.kind != BridgeElementKind.text) element,
+            if (element.kind == BridgeElementKind.shape ||
+                element.kind == BridgeElementKind.stroke)
+              element,
         ];
+        final notes = selection.every(
+          (element) => element.kind == BridgeElementKind.note,
+        );
         final texts = [
           for (final element in selection)
             if (element.kind == BridgeElementKind.text) element,
@@ -407,7 +430,16 @@ class _BoardToolBarsState extends State<BoardToolBars> {
         void pickSelected(String color) => _edit(selection, color: color);
         return (
           [
-            ..._inks(context, inkColors, first.color, pickSelected, null),
+            if (notes)
+              ..._swatches(
+                context,
+                noteColors,
+                first.color,
+                pickSelected,
+                noteColor,
+              )
+            else
+              ..._inks(context, inkColors, first.color, pickSelected, null),
             if (shapes.isNotEmpty) ...[
               const _Separator(),
               _widths(
@@ -446,6 +478,23 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     }
   }
 
+  List<Widget> _swatches(
+    BuildContext context,
+    List<String> palette,
+    String on,
+    ValueChanged<String> pick,
+    Color Function(WsPalette, String) paint,
+  ) => [
+    for (final color in palette)
+      _Swatch(
+        key: ValueKey('color $color'),
+        label: 'Color',
+        color: paint(context.ws, color),
+        on: color == on,
+        onTap: () => pick(color),
+      ),
+  ];
+
   List<Widget> _inks(
     BuildContext context,
     List<String> palette,
@@ -456,14 +505,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     final ws = context.ws;
     final kept = keep == null ? null : boardTools.customInks[keep];
     return [
-      for (final color in palette)
-        _Swatch(
-          key: ValueKey('color $color'),
-          label: 'Color',
-          color: inkColor(ws, color),
-          on: color == on,
-          onTap: () => pick(color),
-        ),
+      ..._swatches(context, palette, on, pick, inkColor),
       if (kept != null)
         _Swatch(
           key: const ValueKey('custom ink'),
