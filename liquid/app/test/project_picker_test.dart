@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -264,4 +265,33 @@ void main() {
     expect(await state.send('Plan the trip'), isFalse);
     expect(folders.listSync(), isEmpty);
   });
+
+  test('projects.json saves are written one at a time, in the order they were made', () async {
+    final file = OrderedSettingsFile(File('${folders.path}/projects.json'));
+    final projects = ProjectList(first: acmeRoot, file: file);
+
+    await Future.wait([projects.add('/work/a'), projects.add('/work/b')]);
+
+    expect(file.maxInFlight, 1);
+    expect(file.landed, {
+      'projects': ['/work/a', '/work/b'],
+    });
+  });
+}
+
+class OrderedSettingsFile extends SettingsFile {
+  OrderedSettingsFile(super.file);
+
+  int _inFlight = 0;
+  int maxInFlight = 0;
+  Map<String, Object?>? landed;
+
+  @override
+  Future<void> save(Map<String, Object?> json) async {
+    _inFlight++;
+    maxInFlight = max(maxInFlight, _inFlight);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    landed = json;
+    _inFlight--;
+  }
 }
