@@ -146,7 +146,7 @@
 
       <details id="d-116" class="decision wide">
         <summary><h3>D-116 - Shape Of The App SDK, Learning From Lakebed</h3></summary>
-        <p><strong>Status:</strong> Open; decide at the M3a DoD, before M3a's remaining "Left from" items.</p>
+        <p><strong>Status:</strong> Open; decide questions 1–6 when M3b starts. Question 7 is decided: keep the order (ADR-0334).</p>
         <p><strong>Why:</strong> <a href="https://lakebed.dev/agents.md">Lakebed</a>, which T3 Code's maker presents in <a href="https://youtu.be/WBT-z_-OPhw">"It's time to go bigger"</a>, keeps the <a href="../concept/V-Spec_Liquid.html#apps">App SDK</a>'s promise for the web: an agent writes a small app with data, sign-in and live updates, and it runs without keys, builds or deploy steps. Its author's thesis: a broad product wins once users can build the depth it lacks themselves, and an agent builds reliably inside tight, fully stated limits. Lakebed hosts public web apps in its cloud; a Liquid App lives in the Workspace, synced, bound by Roles and undoable in History.</p>
         <p><strong>Before deciding:</strong> reread <a href="https://docs.lakebed.dev/llms.txt">Lakebed's docs</a> and update this snapshot, noting changes to npm imports, scheduling, the runtime engine, self-hosting and its license.</p>
         <table>
@@ -166,11 +166,10 @@
           <li><strong>4. How App code is built.</strong> App code lives in Workspace data, not in files, so it is built in memory; its author built a bundler that needs no file system for the same reason. A: a Rust TypeScript compiler (oxc or swc) inside Liquid. B: plain JavaScript, nothing to build. C: esbuild compiled to WASM. <em>Recommendation:</em> A, after the <a href="../../SECURITY.md#supply-chain">dependency check</a>.</li>
           <li><strong>5. What runs App logic.</strong> A: an engine embedded in Rust, such as QuickJS. Pro: small, with memory and time limits, and runs where no window is open: Automations, agents, a headless replica. Con: slower, and its updates are Liquid's. B: V8. Pro: fast and standard. Con: large and a heavy build. C: the WebView's engine (only with 1B). Con: nothing runs without a window. <em>Recommendation:</em> A.</li>
           <li><strong>6. Sharing outside the Workspace</strong>, as Lakebed's public link with guests and Google sign-in. A: Workspace only (current target). B: publishing an App to a link. Con: needs a host that runs Apps; the Sync Server runs none by design. <em>Recommendation:</em> A for M3b; revisit after M3c.</li>
-          <li><strong>7. Order of work.</strong> M3a keeps adding built-in depth, its "Left from" items in PLAN.md. A: keep the order. B: after the M3a DoD, build the App Runtime next and keep behind it the leftovers an App could cover. <em>Recommendation:</em> B, following the thesis above.</li>
         </ul>
         <p><strong>Proposed defaults with the decision</strong>, taken from Lakebed: an App's files in one layout an agent recognises; a compact reference for agents, as <code>llms.txt</code>; every App limit published in one table, and an error that names the limit and the command that shows or fixes it; JSON output from the CLI/API.</p>
         <p><strong>What the code offers, 2026-11-30:</strong> a Block's kind is stored by name, and Automerge keeps data a replica does not know; every write passes one pipeline that records actor and permission; undo works on any change. Each list is closed: Block kinds, mutations, the actor (a person or an Automation), Role capabilities and targets, Automation triggers and steps, field kinds and the app's Block switch. Every extension point needs one open variant, such as an App actor, an App capability and an Automation step that runs an App action; no redesign. The Workspace CLI/API does not exist yet (D-027).</p>
-        <p><strong>Acceptance criterion:</strong> an ADR records the choice for each question, made against a snapshot reread within a month of the decision.</p>
+        <p><strong>Acceptance criterion:</strong> an ADR records the choice for each of questions 1–6, made against a snapshot reread within a month of the decision.</p>
       </details>
 
     </div>
