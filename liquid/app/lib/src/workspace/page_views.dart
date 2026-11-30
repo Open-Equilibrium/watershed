@@ -39,11 +39,56 @@ class PageViews extends ChangeNotifier {
       final answer = await state.read(
         query(BridgeQueryKind.views, page: page, start: start, limit: limit),
       );
+      if (!answer.arranged) await _readFloors(answer.views);
       return (answer.count, answer.arranged, answer.views);
     },
     _report,
     kept: keptViewWindows,
   );
+
+  final _floors = <String, double>{};
+  final _floorsKept = <String, double>{};
+  Timer? _keepFloors;
+
+  double? floorOf(String view) => _floors[view];
+
+  Future<void> _readFloors(List<BridgeView> views) async {
+    for (final view in views) {
+      if (_floors.containsKey(view.id)) continue;
+      try {
+        final kept = double.tryParse(
+          await state.workspace.remembered(key: 'flow height/${view.id}') ?? '',
+        );
+        if (kept == null) continue;
+        _floors.putIfAbsent(view.id, () => kept);
+        _floorsKept.putIfAbsent(view.id, () => kept);
+      } on Object {
+        return;
+      }
+    }
+  }
+
+  void measured(String view, double height) {
+    if ((_floors[view] ?? -1) - height case final diff when diff.abs() < 1) {
+      return;
+    }
+    _floors[view] = height;
+    _keepFloors?.cancel();
+    _keepFloors = Timer(const Duration(seconds: 1), _keep);
+  }
+
+  void _keep() {
+    if (_disposed) return;
+    for (final MapEntry(key: view, :value) in _floors.entries) {
+      if (_floorsKept[view] == value) continue;
+      _floorsKept[view] = value;
+      unawaited(
+        state.workspace
+            .remember(key: 'flow height/$view', value: value.round().toString())
+            .then((_) {}, onError: (Object _) {}),
+      );
+    }
+  }
 
   int? get count => _views.count;
 
@@ -385,6 +430,8 @@ class PageViews extends ChangeNotifier {
 
   @override
   void dispose() {
+    _keepFloors?.cancel();
+    _keep();
     _disposed = true;
     unawaited(_followed?.cancel());
     _views.dispose();

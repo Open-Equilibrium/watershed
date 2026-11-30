@@ -196,6 +196,7 @@ class PageKit {
     ShortcutController? shortcuts,
     void Function()? before,
     bool pdfRenderer = false,
+    Map<String, String> device = const {},
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     if (!pdfRenderer) {
@@ -206,7 +207,7 @@ class PageKit {
       for (final paragraph in paragraphs)
         paragraph.runs.map((run) => run.text).join(),
     ].join('\n');
-    fake = FakeWorkspace();
+    fake = FakeWorkspace()..device.addAll(device);
     before?.call();
     workspace = WorkspaceState(fake);
     await workspace.start(show: session == null);

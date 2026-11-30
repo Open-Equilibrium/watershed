@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
@@ -266,7 +268,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       final divided =
           index > 0 && _views.peek(index - 1)?.kind == BridgeBlockKind.section;
       return KeyedSubtree(
-        key: ValueKey(view.id),
+        key: flow ? null : ValueKey(view.id),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -291,7 +293,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       );
     }
     return KeyedSubtree(
-      key: ValueKey(view.id),
+      key: flow ? null : ValueKey(view.id),
       child: _marked(
         view,
         _withUploads(
@@ -551,11 +553,17 @@ class _WorkspacePageState extends State<WorkspacePage> {
                                   height: WsMetrics.lhProse,
                                 );
                               }
-                              return _block(
-                                view,
-                                index,
-                                wide: false,
-                                flow: true,
+                              return _Floor(
+                                key: ValueKey(view.id),
+                                floor: _views.floorOf(view.id) ?? 0,
+                                onHeight: (height) =>
+                                    _views.measured(view.id, height),
+                                child: _block(
+                                  view,
+                                  index,
+                                  wide: false,
+                                  flow: true,
+                                ),
                               );
                             },
                           ),
@@ -578,6 +586,60 @@ class _WorkspacePageState extends State<WorkspacePage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _Floor extends SingleChildRenderObjectWidget {
+  const _Floor({
+    super.key,
+    required this.floor,
+    required this.onHeight,
+    required super.child,
+  });
+
+  final double floor;
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFloor(floor, onHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFloor renderObject) {
+    renderObject
+      ..floor = floor
+      ..onHeight = onHeight;
+  }
+}
+
+class _RenderFloor extends RenderProxyBox {
+  _RenderFloor(this._floor, this.onHeight);
+
+  double _floor;
+  ValueChanged<double> onHeight;
+
+  set floor(double value) {
+    if (value == _floor) return;
+    _floor = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    child!.layout(
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: constraints.maxHeight,
+      ),
+      parentUsesSize: true,
+    );
+    final natural = child!.size.height;
+    onHeight(natural);
+    size = constraints.constrain(
+      Size(width, math.max(natural, math.min(_floor, constraints.maxHeight))),
     );
   }
 }
