@@ -146,6 +146,12 @@ pub enum Mutation {
     RemoveSource {
         source: crate::SourceId,
     },
+    ImportMarkdown {
+        area: AreaId,
+        parent: Option<PageId>,
+        files: Vec<crate::MarkdownFile>,
+        images: Vec<crate::MarkdownImage>,
+    },
     AddSection {
         page: PageId,
         after: Option<ViewId>,

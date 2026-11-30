@@ -108,6 +108,24 @@ fn changed(page: &PageId, blocks: &[&BlockId]) -> Written {
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn text_block(
+        &mut self,
+        page: &PageId,
+        after: Option<&ViewId>,
+        kind: BlockKind,
+        content: &str,
+    ) -> Result<(BlockId, ViewId), Error> {
+        let name = match kind {
+            BlockKind::Code => "code",
+            BlockKind::Math => "math",
+            _ => return Err(Error::WrongKind),
+        };
+        let (doc, order) = self.page(page)?;
+        let (block, view, text) = new_block(doc, order, after, (kind, name))?;
+        doc.splice_text(&text, 0, 0, content)?;
+        Ok((block, view))
+    }
+
     pub(crate) fn write_add_section(
         &mut self,
         page: &PageId,

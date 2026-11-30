@@ -311,6 +311,33 @@ pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
     Ok(lines.collect::<Vec<_>>().join("\n"))
 }
 
+pub(crate) fn append(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    line: &crate::markdown::Line,
+    first: bool,
+) -> Result<(), Error> {
+    if first {
+        edit(
+            doc,
+            text,
+            &SectionEdit::Style {
+                at: 0,
+                style: line.style,
+            },
+        )?;
+    } else {
+        let end = doc.length(text);
+        start(doc, text, end, line.style)?;
+    }
+    for (run, marks) in &line.runs {
+        let at = doc.length(text);
+        doc.splice_text(text, at, 0, run)?;
+        exact(doc, text, (at, at + run.encode_utf16().count()), marks)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn drop_first(doc: &mut AutoCommit, text: &ObjId) -> Result<(), Error> {
     let end = paragraph_end(doc, text, 0);
     let length = doc.length(text);
