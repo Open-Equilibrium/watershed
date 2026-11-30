@@ -242,6 +242,73 @@ void main() {
     expect(inSidebar('notes.md'), findsOneWidget);
   });
 
+  Future<void> dragPageTo(WidgetTester tester, Finder from, Offset to) async {
+    final drag = await tester.startGesture(
+      tester.getCenter(from),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(0, -20));
+    await tester.pump();
+    await drag.moveTo(to);
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+  }
+
+  Future<String> twoPages(WidgetTester tester) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final area = kit.fake.areas.single.id;
+    await kit.workspace.newPage(area, show: false);
+    await tester.pumpAndSettle();
+    await kit.workspace.rename(kit.fake.pages[area]!.last.id, 'Budget');
+    await tester.pumpAndSettle();
+    return area;
+  }
+
+  testWidgets('a Page dropped on a Page row nests inside it', (tester) async {
+    final area = await twoPages(tester);
+    final trip = kit.fake.pages[area]!.first.id;
+    await dragRow(tester, inSidebar('Budget'), inSidebar('Trip'));
+    expect(kit.fake.pages[area]!.last.parent, trip);
+  });
+
+  testWidgets('a Page dropped on the lower edge of a row goes after it', (
+    tester,
+  ) async {
+    final area = await twoPages(tester);
+    final budget = kit.fake.pages[area]!.last.id;
+    final edge = tester.getRect(find.byKey(ValueKey(budget)));
+    await dragPageTo(
+      tester,
+      inSidebar('Trip'),
+      Offset(edge.center.dx, edge.bottom - 2),
+    );
+    expect(
+      [for (final page in kit.fake.pages[area]!) page.title],
+      ['Budget', 'Trip'],
+    );
+    expect(kit.fake.pages[area]!.last.parent, isNull);
+  });
+
+  testWidgets('a Page dropped on its own subpage stays where it is', (
+    tester,
+  ) async {
+    final area = await twoPages(tester);
+    final trip = kit.fake.pages[area]!.first.id;
+    await dragRow(tester, inSidebar('Budget'), inSidebar('Trip'));
+    kit.fake.applied.clear();
+    await dragRow(tester, inSidebar('Trip'), inSidebar('Budget'));
+    expect(kit.fake.pages[area]!.first.id, trip);
+    expect(kit.fake.pages[area]!.first.parent, isNull);
+    expect(
+      kit.fake.applied.where(
+        (mutation) => mutation.kind == BridgeMutationKind.movePage,
+      ),
+      isEmpty,
+    );
+  });
+
   testWidgets('a Source dropped on another Source row goes after it', (
     tester,
   ) async {

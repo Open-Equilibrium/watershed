@@ -39,11 +39,12 @@ enum NoticeLevel { info, warning, error }
 
 @immutable
 class Notice {
-  const Notice(this.level, this.text, this.at);
+  const Notice(this.level, this.text, this.at, {this.undo});
 
   final NoticeLevel level;
   final String text;
   final DateTime at;
+  final VoidCallback? undo;
 }
 
 const noticeLimit = 50;
@@ -225,8 +226,8 @@ class SessionState {
 
   final diff = DiffState();
 
-  void notify(NoticeLevel level, String text) {
-    final next = Notice(level, text, DateTime.now());
+  void notify(NoticeLevel level, String text, {VoidCallback? undo}) {
+    final next = Notice(level, text, DateTime.now(), undo: undo);
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;

@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../rust/api/source.dart';
+import 'page_delete.dart';
 import 'page_icon.dart';
 import 'source_kind.dart' show sourceIcon;
 import 'workspace_general.dart';
@@ -521,7 +522,9 @@ class _AreaState extends State<_Area> {
   void _move(_RowDrag dragged, {String? parent, String? after}) {
     if (parent != null) setState(() => _expanded.add(parent));
     unawaited(
-      widget.state.moveSource(dragged.id, parent: parent, after: after),
+      dragged.page
+          ? widget.state.movePage(dragged.id, parent: parent, after: after)
+          : widget.state.moveSource(dragged.id, parent: parent, after: after),
     );
   }
 
@@ -700,6 +703,18 @@ class _AreaState extends State<_Area> {
                       widget.state.duplicatePage(page.id, template: template),
                     ),
                     onAddSourceInside: () => _addSource(page.id),
+                    accepts: (dragged) =>
+                        !dragged.page || !_within(dragged.id, page.id, parents),
+                    onAfter: (dragged) =>
+                        _move(dragged, parent: page.parent, after: page.id),
+                    onDelete: () => unawaited(
+                      deletePageAsked(
+                        context,
+                        widget.state,
+                        widget.area.id,
+                        page.id,
+                      ),
+                    ),
                     onDropped: (dragged) => _move(dragged, parent: page.id),
                   ),
                 );
@@ -733,6 +748,9 @@ class _PageRow extends StatelessWidget {
     required this.onAddInside,
     required this.onDuplicate,
     required this.onAddSourceInside,
+    required this.onDelete,
+    required this.accepts,
+    required this.onAfter,
     required this.onDropped,
   });
 
@@ -746,72 +764,105 @@ class _PageRow extends StatelessWidget {
   final VoidCallback onAddInside;
   final void Function({bool template}) onDuplicate;
   final VoidCallback onAddSourceInside;
+  final VoidCallback onDelete;
+  final bool Function(_RowDrag) accepts;
+  final ValueChanged<_RowDrag> onAfter;
   final ValueChanged<_RowDrag> onDropped;
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return RowMenu(
       actions: [
         RowAction('Add a Page inside', onAddInside),
         RowAction('Add a Source inside…', onAddSourceInside),
         RowAction('Duplicate', onDuplicate),
         RowAction('Save as template', () => onDuplicate(template: true)),
+        null,
+        RowAction('Delete', onDelete, danger: true),
       ],
       builder: (context, menu, shown) => _DropTarget(
         inside: true,
-        accepts: (_) => true,
+        accepts: accepts,
         onDropped: onDropped,
-        child: Shortcuts(
-          shortcuts: activateKeys,
-          child: _RowShell(
-            selected: selected,
-            onOpen: onOpen,
-            depth: depth,
+        child: Draggable<_RowDrag>(
+          data: _RowDrag(page.id, page.title, page: true),
+          feedback: _DragFeedback(
+            name: page.title.isEmpty ? untitled : page.title,
+          ),
+          childWhenDragging: Opacity(
+            opacity: 0.4,
+            child: _row(context, menu, shown),
+          ),
+          child: Stack(
             children: [
-              SizedBox(
-                width: 12,
-                child: nests
-                    ? Semantics(
-                        label: expanded ? 'Collapse' : 'Expand',
-                        button: true,
-                        child: InkWell(
-                          key: const Key('disclosure'),
-                          onTap: onToggle,
-                          borderRadius: BorderRadius.circular(
-                            WsMetrics.radiusSm,
-                          ),
-                          child: Icon(
-                            expanded
-                                ? LucideIcons.chevronDown
-                                : LucideIcons.chevronRight,
-                            size: 11,
-                            color: ws.textFaint,
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: WsMetrics.space2),
-              SizedBox(width: 18, child: Center(child: PageIcon(page.icon))),
-              const SizedBox(width: WsMetrics.space2),
-              Expanded(
-                child: Text(
-                  page.title.isEmpty ? untitled : page.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: selected ? ws.text : ws.textMuted,
-                    fontSize: WsMetrics.fsSide,
-                    height: WsMetrics.lhSide / WsMetrics.fsSide,
-                  ),
+              _row(context, menu, shown),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: WsMetrics.space2,
+                child: _DropTarget(
+                  inside: false,
+                  accepts: (dragged) => dragged.page && accepts(dragged),
+                  onDropped: onAfter,
+                  child: const SizedBox.expand(),
                 ),
               ),
-              _AddInside(shown: shown, onAdd: onAddInside),
-              menu,
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, Widget menu, bool shown) {
+    final ws = context.ws;
+    return Shortcuts(
+      shortcuts: activateKeys,
+      child: _RowShell(
+        selected: selected,
+        onOpen: onOpen,
+        depth: depth,
+        children: [
+          SizedBox(
+            width: 12,
+            child: nests
+                ? Semantics(
+                    label: expanded ? 'Collapse' : 'Expand',
+                    button: true,
+                    child: InkWell(
+                      key: const Key('disclosure'),
+                      onTap: onToggle,
+                      borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                      child: Icon(
+                        expanded
+                            ? LucideIcons.chevronDown
+                            : LucideIcons.chevronRight,
+                        size: 11,
+                        color: ws.textFaint,
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+          const SizedBox(width: WsMetrics.space2),
+          SizedBox(width: 18, child: Center(child: PageIcon(page.icon))),
+          const SizedBox(width: WsMetrics.space2),
+          Expanded(
+            child: Text(
+              page.title.isEmpty ? untitled : page.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: selected ? ws.text : ws.textMuted,
+                fontSize: WsMetrics.fsSide,
+                height: WsMetrics.lhSide / WsMetrics.fsSide,
+              ),
+            ),
+          ),
+          _AddInside(shown: shown, onAdd: onAddInside),
+          menu,
+        ],
       ),
     );
   }
@@ -926,7 +977,7 @@ class _SourceRow extends StatelessWidget {
     if (drag == null || onDropped == null) return row;
     return _DropTarget(
       inside: false,
-      accepts: (dragged) => dragged.id != drag.id,
+      accepts: (dragged) => !dragged.page && dragged.id != drag.id,
       onDropped: onDropped,
       child: Draggable<_RowDrag>(
         data: drag,
@@ -939,10 +990,18 @@ class _SourceRow extends StatelessWidget {
 }
 
 class _RowDrag {
-  const _RowDrag(this.id, this.name);
+  const _RowDrag(this.id, this.name, {this.page = false});
 
   final String id;
   final String name;
+  final bool page;
+}
+
+bool _within(String page, String target, Map<String, String?> parents) {
+  for (String? at = target; at != null; at = parents[at]) {
+    if (at == page) return true;
+  }
+  return false;
 }
 
 class _DropTarget extends StatelessWidget {

@@ -17,6 +17,7 @@ import 'code_block.dart';
 import 'markdown_export.dart';
 import 'math_block.dart';
 import 'explorer.dart';
+import 'page_delete.dart';
 import 'media_block.dart';
 import 'arrange_bar.dart';
 import 'arrange_layout.dart' show arrangedWidth;
@@ -740,6 +741,18 @@ class _Breadcrumb extends StatelessWidget {
                     label: 'Export as Markdown…',
                     onTap: () =>
                         choose(() => exportMarkdown(context, state, open.page)),
+                  ),
+                  const MenuDivider(),
+                  MenuRow(
+                    key: const Key('delete page'),
+                    icon: LucideIcons.trash,
+                    label: 'Delete',
+                    danger: true,
+                    onTap: () => choose(
+                      () => unawaited(
+                        deletePageAsked(context, state, open.area, open.page),
+                      ),
+                    ),
                   ),
                 ],
               ),

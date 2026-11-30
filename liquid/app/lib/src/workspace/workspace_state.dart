@@ -397,7 +397,7 @@ class WorkspaceState {
     );
   }
 
-  void Function(NoticeLevel level, String text)? notify;
+  void Function(NoticeLevel level, String text, {VoidCallback? undo})? notify;
 
   final problem = ValueNotifier<String?>(null);
 
@@ -505,9 +505,69 @@ class WorkspaceState {
     }
   }
 
-  void _notify(NoticeLevel level, String text) {
+  List<BridgePage> _visiblePages(String area) => [
+    for (final page in pages(area).value)
+      if (!page.template) page,
+  ];
+
+  Set<String> branchOf(String area, String page) {
+    final tree = pages(area).value;
+    final at = tree.indexWhere((known) => known.id == page);
+    final branch = {if (at >= 0) page};
+    for (final known in tree.skip(at + 1)) {
+      if (branch.contains(known.parent)) branch.add(known.id);
+    }
+    return branch;
+  }
+
+  Future<void> deletePage(String area, String page) async {
+    final tree = pages(area).value;
+    final at = tree.indexWhere((known) => known.id == page);
+    if (at < 0) return;
+    final visible = _visiblePages(area);
+    final above = visible.indexWhere((known) => known.id == page);
+    final branch = branchOf(area, page);
+    final next = above > 0
+        ? visible[above - 1]
+        : visible.where((known) => !branch.contains(known.id)).firstOrNull;
+    final opened = open.value;
+    try {
+      await apply(mutation(BridgeMutationKind.deletePage, page: page));
+    } on Object catch (error) {
+      report('Liquid did not delete this Page: $error');
+      return;
+    }
+    if (opened != null && opened.area == area && branch.contains(opened.page)) {
+      open.value = next == null ? null : OpenPage(area, next.id);
+    }
+    final title = tree[at].title;
+    _notify(
+      NoticeLevel.info,
+      'Deleted the Page “${title.isEmpty ? 'Untitled' : title}”',
+      undo: () => unawaited(undo()),
+    );
+  }
+
+  Future<void> movePage(String page, {String? parent, String? after}) async {
+    try {
+      await track(
+        apply(
+          mutation(
+            BridgeMutationKind.movePage,
+            page: page,
+            parent: parent,
+            after: after,
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      report('Liquid did not move this Page: $error');
+    }
+  }
+
+  void _notify(NoticeLevel level, String text, {VoidCallback? undo}) {
     if (_disposed) return;
-    notify?.call(level, text);
+    notify?.call(level, text, undo: undo);
   }
 
   void report(String problem) => _notify(NoticeLevel.error, problem);
