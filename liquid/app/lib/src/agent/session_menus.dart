@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 
 class RowAction {
   const RowAction(
@@ -14,7 +12,6 @@ class RowAction {
     this.onSelected, {
     this.danger = false,
     this.enabled = true,
-    this.shortcut,
     this.disabledReason,
   });
 
@@ -23,7 +20,6 @@ class RowAction {
   final bool danger;
 
   final bool enabled;
-  final String? shortcut;
 
   final String? disabledReason;
 }
@@ -57,7 +53,6 @@ class _RowMenuState extends State<RowMenu> {
               danger: action.danger,
               disabledReason: action.disabledReason,
               onTap: action.enabled ? () => choose(action) : null,
-              trailing: _shortcut(context, action.shortcut),
             ),
       ],
     );
@@ -208,14 +203,3 @@ Future<void> _openWithSystem(SessionState state, String target) async {
     state.notify(NoticeLevel.error, 'Could not open $target: ${error.message}');
   }
 }
-
-Widget? _shortcut(BuildContext context, String? keys) =>
-    keys == null || keys.isEmpty
-    ? null
-    : Text(
-        keys,
-        style: TextStyle(
-          color: context.ws.textFaint,
-          fontSize: WsMetrics.fsSmall,
-        ),
-      );
