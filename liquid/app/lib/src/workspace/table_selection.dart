@@ -50,7 +50,11 @@ class CellSelection extends ChangeNotifier {
   final Future<String> Function(BridgeField field, String name, int color)
   addOption;
 
-  final Future<List<BridgeMedia>> Function(List<MediaSource> sources) attach;
+  final Future<List<BridgeMedia>> Function(
+    List<MediaSource> sources,
+    void Function(int at, int written) progress,
+  )
+  attach;
 
   final Future<void> Function(BridgeMedia file) save;
 
@@ -160,6 +164,11 @@ class CellSelection extends ChangeNotifier {
 
   final _written = <(String, String), List<BridgeMedia>>{};
 
+  final _uploads = <(String, String), List<PendingUpload>>{};
+
+  List<PendingUpload> uploadsOf(String row, String field) =>
+      _uploads[(row, field)] ?? const [];
+
   BridgeRow? _rowById(String id) {
     for (var at = 0; at < rowCount(); at++) {
       if (rowAt(at) case final found? when found.id == id) return found;
@@ -200,7 +209,22 @@ class CellSelection extends ChangeNotifier {
       report(full());
       return;
     }
-    final added = await attach(sources);
+    final pending = [
+      for (final source in sources)
+        PendingUpload(source.name, source.size, null),
+    ];
+    _uploads[key] = pending;
+    _changed();
+    final List<BridgeMedia> added;
+    try {
+      added = await attach(
+        sources,
+        (at, written) => pending[at].written.value = written,
+      );
+    } finally {
+      _uploads.remove(key);
+      _changed();
+    }
     if (added.isEmpty || _disposed) return;
     final now = _rowById(read.id);
     if (now == null) {

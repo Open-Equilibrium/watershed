@@ -167,17 +167,22 @@ Future<String> attach(
 
 Future<List<BridgeMedia>> attachAll(
   WorkspaceState state,
-  List<MediaSource> sources,
-) async {
+  List<MediaSource> sources, [
+  void Function(int at, int written)? progress,
+]) async {
   final files = <BridgeMedia>[];
-  for (final source in sources) {
+  for (final (at, source) in sources.indexed) {
     if (!await _fits(state, source)) continue;
     try {
       files.add(
         BridgeMedia(
           name: source.name,
           mediaType: mediaTypeOf(source.name),
-          attachment: await attach(state, source),
+          attachment: await attach(
+            state,
+            source,
+            (written) => progress?.call(at, written),
+          ),
           size: source.size,
         ),
       );
@@ -261,6 +266,31 @@ Future<String?> addMedia(
   return first;
 }
 
+class UploadBar extends StatelessWidget {
+  const UploadBar(this.upload, {super.key, required this.width});
+
+  final PendingUpload upload;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return ValueListenableBuilder(
+      valueListenable: upload.written,
+      builder: (context, written, _) => SizedBox(
+        width: width,
+        child: LinearProgressIndicator(
+          value: upload.size == 0 ? 1 : written / upload.size,
+          minHeight: 4,
+          color: ws.accent,
+          backgroundColor: ws.border,
+          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        ),
+      ),
+    );
+  }
+}
+
 class UploadRow extends StatelessWidget {
   const UploadRow(this.upload, {super.key});
 
@@ -269,33 +299,24 @@ class UploadRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return ValueListenableBuilder(
-      valueListenable: upload.written,
-      builder: (context, written, _) => _FileLine(
-        name: upload.name,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
+    return _FileLine(
+      name: upload.name,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ValueListenableBuilder(
+            valueListenable: upload.written,
+            builder: (context, written, _) => Text(
               '${sizeLabel(written)} of ${sizeLabel(upload.size)}',
               style: TextStyle(
                 fontSize: WsMetrics.fsSmall,
                 color: ws.textFaint,
               ),
             ),
-            const SizedBox(width: WsMetrics.space2),
-            SizedBox(
-              width: 120,
-              child: LinearProgressIndicator(
-                value: upload.size == 0 ? 1 : written / upload.size,
-                minHeight: 4,
-                color: ws.accent,
-                backgroundColor: ws.border,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-              ),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: WsMetrics.space2),
+          UploadBar(upload, width: 120),
+        ],
       ),
     );
   }

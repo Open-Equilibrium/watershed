@@ -6,6 +6,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'file_cells.dart';
+import 'media_block.dart';
 
 String numberText(NumberFormat format, double number) {
   if (!number.isFinite) return format.format(number);
@@ -98,6 +99,7 @@ class CellView extends StatelessWidget {
     required this.options,
     required this.numbers,
     required this.days,
+    this.uploading = const [],
   });
 
   final BridgeCell? cell;
@@ -107,6 +109,7 @@ class CellView extends StatelessWidget {
   final Map<String, BridgeOption> options;
   final NumberFormat numbers;
   final DateFormat days;
+  final List<PendingUpload> uploading;
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +117,10 @@ class CellView extends StatelessWidget {
     return switch (cell?.kind) {
       null || BridgeCellKind.empty when kind == BridgeFieldKind.checkbox =>
         const CellCheckbox(checked: false),
+      null || BridgeCellKind.empty when uploading.isNotEmpty => FileChips(
+        const [],
+        uploading: uploading,
+      ),
       null || BridgeCellKind.empty => const SizedBox.shrink(),
       BridgeCellKind.text => cellText(cell!.text ?? ''),
       BridgeCellKind.number => cellText(
@@ -131,7 +138,7 @@ class CellView extends StatelessWidget {
         null => cell.text ?? '',
       }),
       BridgeCellKind.checkbox => CellCheckbox(checked: cell!.checked),
-      BridgeCellKind.files => FileChips(cell!.files),
+      BridgeCellKind.files => FileChips(cell!.files, uploading: uploading),
     };
   }
 }

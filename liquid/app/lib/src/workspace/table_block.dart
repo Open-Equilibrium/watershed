@@ -155,7 +155,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     leave: _leave,
     report: (problem) => scheduleMicrotask(() => _state.report(problem)),
     addOption: _addOption,
-    attach: (sources) => attachAll(_state, sources),
+    attach: (sources, progress) => attachAll(_state, sources, progress),
     save: (file) => saveCopy(_state, file),
   )..addListener(_changed);
 

@@ -239,12 +239,17 @@ extension _TableBlockGrid on _TableBlockState {
         if (field.kind == BridgeFieldKind.select)
           for (final option in field.options) option.id: option,
     };
-    Widget content(BridgeField field, BridgeCell? cell) => CellView(
+    Widget content(
+      BridgeField field,
+      BridgeCell? cell,
+      List<PendingUpload> uploading,
+    ) => CellView(
       cell: cell,
       kind: field.kind,
       options: options,
       numbers: numbers,
       days: days,
+      uploading: uploading,
     );
 
     Widget line({
@@ -531,7 +536,13 @@ extension _TableBlockGrid on _TableBlockState {
                             BridgeFieldKind.checkbox => Alignment.center,
                             _ => Alignment.centerLeft,
                           },
-                          child: content(field, cells[field.id]),
+                          child: content(
+                            field,
+                            cells[field.id],
+                            row == null
+                                ? const []
+                                : _cells.uploadsOf(row.id, field.id),
+                          ),
                         );
                       },
                     ),
