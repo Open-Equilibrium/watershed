@@ -52,7 +52,6 @@ Bound? _boundAt(BridgeElement target, Offset at, double reach) {
 
 Bound? _bindAt(List<BridgeElement> elements, Offset at, double reach) {
   for (final target in elements.reversed) {
-    if (!bindable(target)) continue;
     final bound = _boundAt(target, at, reach);
     if (bound != null) return bound;
   }
