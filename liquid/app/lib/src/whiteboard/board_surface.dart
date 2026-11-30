@@ -42,7 +42,7 @@ class BoardSurface extends StatefulWidget {
   State<BoardSurface> createState() => BoardSurfaceState();
 }
 
-enum _Drag { none, pan, ink, shape, erase, loop, move, resize, rotate }
+enum _Drag { none, pan, ink, shape, erase, loop, move, resize, rotate, text }
 
 class BoardSurfaceState extends State<BoardSurface> {
   BoardController get board => widget.board;
@@ -92,6 +92,7 @@ class BoardSurfaceState extends State<BoardSurface> {
 
   void _toolsChanged() {
     _settleLoop();
+    if (tools.tool != BoardTool.selectText) board.pages?.clearSelection();
     if (tools.tool != BoardTool.lasso && board.selected.isNotEmpty) {
       if (_drag == _Drag.move ||
           _drag == _Drag.resize ||
@@ -184,6 +185,9 @@ class BoardSurfaceState extends State<BoardSurface> {
         _startNote(at);
       case BoardTool.hand:
         _drag = _Drag.pan;
+      case BoardTool.selectText:
+        board.pages?.clearSelection();
+        _drag = _Drag.text;
     }
     if (_drag != _Drag.none && _drag != _Drag.pan) {
       _held = true;
@@ -225,6 +229,8 @@ class BoardSurfaceState extends State<BoardSurface> {
         _resize(at);
       case _Drag.rotate:
         _rotate(board.toBoard(_start), at);
+      case _Drag.text:
+        unawaited(board.pages?.select(board.toBoard(_start), at));
       case _Drag.none:
         break;
     }
@@ -248,7 +254,7 @@ class BoardSurfaceState extends State<BoardSurface> {
         _endLasso();
       case _Drag.move || _Drag.resize || _Drag.rotate:
         _endTransform();
-      case _Drag.pan || _Drag.none:
+      case _Drag.pan || _Drag.none || _Drag.text:
         break;
     }
     if (_held) {
@@ -499,6 +505,11 @@ class BoardSurfaceState extends State<BoardSurface> {
       case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete
           when board.selected.isNotEmpty:
         unawaited(board.edit(remove: [...board.selected]));
+      case LogicalKeyboardKey.keyC when meta && tools.tool == BoardTool.selectText:
+        final text = board.pages?.selectedText ?? '';
+        if (text.isNotEmpty) {
+          unawaited(Clipboard.setData(ClipboardData(text: text)));
+        }
       case LogicalKeyboardKey.keyA when meta:
         tools.tool = BoardTool.lasso;
         board.select({
@@ -586,6 +597,8 @@ class BoardSurfaceState extends State<BoardSurface> {
                         ? MouseCursor.defer
                         : tools.tool == BoardTool.hand
                         ? SystemMouseCursors.grab
+                        : tools.tool == BoardTool.selectText
+                        ? SystemMouseCursors.text
                         : SystemMouseCursors.precise,
                     child: CustomPaint(
                       key: const Key('whiteboard canvas'),

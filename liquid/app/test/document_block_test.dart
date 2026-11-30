@@ -15,6 +15,7 @@ import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 
+import 'card_harness.dart';
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -44,6 +45,7 @@ void main() {
     List<BridgeElement> ink = const [],
     void Function(String path, List<Map<String, Object?>> notes)? saved,
     Future<List<PdfMatch>> Function(String query)? found,
+    Future<PdfText> Function(int index, Offset from, Offset to)? selected,
     List<int> bytes = const [37, 80, 68, 70],
   }) async {
     page = (await tester.runAsync(() {
@@ -68,6 +70,7 @@ void main() {
           ? null
           : (path, notes) async => saved(path, notes),
       find: found,
+      select: selected,
       pageByPage: byRange,
     );
     PdfPages.opener = (_) async => document();
@@ -425,5 +428,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(asked, isEmpty, reason: 'no location is asked for');
     expect(find.textContaining('cannot add notes'), findsOneWidget);
+  });
+
+  testWidgets('the select text tool selects the text dragged over and copies it', (
+    tester,
+  ) async {
+    final copied = recordClipboard(tester);
+    final drags = <(Offset, Offset)>[];
+    await showPdf(
+      tester,
+      selected: (index, from, to) async {
+        drags.add((from, to));
+        return const PdfText([Rect.fromLTWH(100, 100, 200, 20)], 'Lease');
+      },
+    );
+    await focusPdf(tester);
+    await tap(tester, find.byKey(const ValueKey('tool selectText')));
+    final first = board(tester).sheets.first;
+    await draw(tester, [
+      first.topLeft + const Offset(100, 100),
+      first.topLeft + const Offset(300, 120),
+    ]);
+    expect(drags.first.$1.dx, closeTo(100, 1));
+    expect(drags.first.$1.dy, closeTo(742, 1), reason: 'in page points');
+    expect(drags.last.$2.dx, closeTo(300, 1));
+    expect(board(tester).pages!.selectedText, 'Lease');
+    expect(board(tester).pages!.selected, hasLength(1));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(copied(), 'Lease');
+
+    await tap(tester, find.byKey(const ValueKey('tool pen')));
+    expect(board(tester).pages!.selected, isEmpty);
+    expect(board(tester).pages!.selectedText, isEmpty);
   });
 }

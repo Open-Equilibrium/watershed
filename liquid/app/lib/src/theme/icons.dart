@@ -101,6 +101,7 @@ abstract final class LucideIcons {
   static const eraser = IconData(0xe28f, fontFamily: _family);
   static const shapes = IconData(0xe4b3, fontFamily: _family);
   static const type = IconData(0xe198, fontFamily: _family);
+  static const textCursor = IconData(0xe264, fontFamily: _family);
   static const maximize2 = IconData(0xe113, fontFamily: _family);
   static const minimize2 = IconData(0xe11b, fontFamily: _family);
   static const minus = IconData(0xe11c, fontFamily: _family);

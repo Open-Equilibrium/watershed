@@ -228,6 +228,29 @@ private func pdfPages(_ call: FlutterMethodCall, result: @escaping FlutterResult
         result(nil)
       }
     }
+  case "select":
+    guard let id = arguments?["id"] as? Int, let (document, queue) = pdfDocuments[id],
+      let index = arguments?["page"] as? Int, index >= 0, index < document.pageCount,
+      let from = point(arguments?["from"]), let to = point(arguments?["to"])
+    else {
+      return result(FlutterError(code: "notFound", message: "no such PDF", details: nil))
+    }
+    queue.async {
+      let page = document.page(at: index)
+      let selection = page?.selection(from: from, to: to)
+      var rects: [[Double]] = []
+      for line in selection?.selectionsByLine() ?? [] {
+        guard let page else { break }
+        let box = line.bounds(for: page)
+        if !box.isEmpty {
+          rects.append([
+            Double(box.minX), Double(box.minY), Double(box.maxX), Double(box.maxY),
+          ])
+        }
+      }
+      let text = selection?.string ?? ""
+      DispatchQueue.main.async { result(["rects": rects, "text": text]) }
+    }
   case "close":
     if let id = arguments?["id"] as? Int {
       pdfDocuments[id] = nil
@@ -291,6 +314,11 @@ private extension PDFPage {
   var displaySize: CGSize {
     pageDisplaySize(of: bounds(for: .cropBox), rotation: rotation)
   }
+}
+
+private func point(_ value: Any?) -> CGPoint? {
+  guard let values = value as? [Double], values.count == 2 else { return nil }
+  return CGPoint(x: values[0], y: values[1])
 }
 
 private func answerPixels(_ drawn: (width: Int, height: Int, pixels: Data)?, _ result: FlutterResult) {

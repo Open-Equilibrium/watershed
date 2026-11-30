@@ -182,6 +182,13 @@ class _BoardToolBarsState extends State<BoardToolBars> {
                   key: const Key('whiteboard tools'),
                   children: [
                     _tool(BoardTool.lasso, LucideIcons.lasso, 'Lasso', pointer),
+                    if (board.pages?.hasText ?? false)
+                      _tool(
+                        BoardTool.selectText,
+                        LucideIcons.textCursor,
+                        'Select text',
+                        pointer,
+                      ),
                     _tool(
                       BoardTool.pen,
                       penIcon(boardTools.pen),
@@ -294,11 +301,11 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     bool pointer, {
     VoidCallback? onPressed,
   }) {
-    final key = _keys[tool]!;
+    final key = _keys[tool];
     return LiquidIconButton(
       key: ValueKey('tool ${tool.name}'),
       icon: icon,
-      tooltip: '$name ($key)',
+      tooltip: key == null ? name : '$name ($key)',
       caption: pointer ? key : null,
       on: boardTools.tool == tool,
       onPressed:
@@ -494,7 +501,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           ],
           pickSelected,
         );
-      case BoardTool.lasso || BoardTool.hand:
+      case BoardTool.lasso || BoardTool.hand || BoardTool.selectText:
         return (const [], null);
     }
   }

@@ -16,7 +16,7 @@ import 'board.dart';
 import 'board_binding.dart';
 import 'document_pages.dart';
 
-enum BoardTool { lasso, pen, highlighter, eraser, shape, text, note, hand }
+enum BoardTool { lasso, pen, highlighter, eraser, shape, text, note, hand, selectText }
 
 enum ShapeKind { snap, rectangle, ellipse, line, arrow }
 

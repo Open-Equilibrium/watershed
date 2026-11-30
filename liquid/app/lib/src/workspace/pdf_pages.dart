@@ -14,6 +14,14 @@ class PdfMatch {
   final ui.Rect rect;
 }
 
+class PdfText {
+  const PdfText(this.rects, this.text);
+
+  final List<ui.Rect> rects;
+
+  final String text;
+}
+
 class PdfPages {
   PdfPages(
     this.sizes,
@@ -23,10 +31,12 @@ class PdfPages {
     Future<void> Function(String path, List<Map<String, Object?>> notes)?
     saveCopy,
     Future<List<PdfMatch>> Function(String query)? find,
+    Future<PdfText> Function(int index, ui.Offset from, ui.Offset to)? select,
     this.pageByPage = false,
   }) : boxes = boxes ?? _unrotated(sizes),
        _saveCopy = saveCopy ?? _noCopy,
-       _find = find ?? _noMatches;
+       _find = find ?? _noMatches,
+       _select = select ?? _noText;
 
   static Future<PdfPages> open(Uint8List bytes) => opener(bytes);
 
@@ -50,8 +60,13 @@ class PdfPages {
   final Future<void> Function(String path, List<Map<String, Object?>> notes)
   _saveCopy;
   final Future<List<PdfMatch>> Function(String query) _find;
+  final Future<PdfText> Function(int index, ui.Offset from, ui.Offset to)
+  _select;
 
   Future<List<PdfMatch>> search(String query) => _find(query);
+
+  Future<PdfText> select(int index, ui.Offset from, ui.Offset to) =>
+      _select(index, from, to);
 
   Future<ui.Image> render(int index, int width) => _renderPage(index, width);
 
@@ -75,6 +90,12 @@ class PdfPages {
       throw StateError('this PDF has no channel to save through');
 
   static Future<List<PdfMatch>> _noMatches(String query) async => const [];
+
+  static Future<PdfText> _noText(
+    int index,
+    ui.Offset from,
+    ui.Offset to,
+  ) async => const PdfText([], '');
 }
 
 class PdfUnreadable implements Exception {
@@ -135,6 +156,18 @@ Future<PdfPages> _openThroughChannel(Uint8List bytes) async {
         for (final match in answer ?? const <Map<Object?, Object?>>[])
           PdfMatch(match['index']! as int, _rect(match['rect']! as List)),
       ];
+    },
+    select: (index, from, to) async {
+      final answer = await _ask('select', {
+        'id': id,
+        'page': index,
+        'from': [from.dx, from.dy],
+        'to': [to.dx, to.dy],
+      });
+      return PdfText(
+        [for (final rect in answer['rects'] as List? ?? const []) _rect(rect as List)],
+        answer['text'] as String? ?? '',
+      );
     },
   );
 }
