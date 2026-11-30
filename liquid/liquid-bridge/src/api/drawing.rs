@@ -128,7 +128,7 @@ impl BridgeDrawing {
 }
 
 fn ink(color: &str) -> Result<InkColor, String> {
-    InkColor::parse(color).ok_or_else(|| "a colour is a palette name or #rrggbb".to_string())
+    InkColor::parse(color).ok_or_else(|| "a color is a palette name or #rrggbb".to_string())
 }
 
 fn width(width: i64) -> Result<u8, String> {
