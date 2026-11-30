@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/page_icon.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';

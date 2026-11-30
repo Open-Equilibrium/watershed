@@ -2,15 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
-
-const info = SessionInfo(project: 'acme-api');
 
 BridgeStatistics sessionStatistics({int? toolMs = 261000}) => BridgeStatistics(
   models: [
@@ -76,18 +73,17 @@ void main() {
     SessionCardSettings settings = const SessionCardSettings(),
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
-    state = SessionState(FakeProject(session: session));
+    state = SessionState(FakeAgentHost(session: session));
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(Brightness.light),
         home: AgentShell(
           state: state,
-          info: info,
           cardSettings: SessionCardSettingsController(settings),
         ),
       ),
     );
-    await state.open('thread-1');
+    await state.open('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
   }
 

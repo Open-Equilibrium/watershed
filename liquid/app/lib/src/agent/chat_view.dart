@@ -15,25 +15,16 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
-import 'sidebar.dart';
 import 'new_agent_page.dart';
 import 'start_page.dart';
 import 'task_list_row.dart';
 
 class ChatView extends StatefulWidget {
-  const ChatView({
-    super.key,
-    required this.state,
-    required this.info,
-    this.input,
-    this.onOpenDiff,
-  });
+  const ChatView({super.key, required this.state, this.input, this.onOpenDiff});
 
   final SessionState state;
 
   final ValueChanged<int>? onOpenDiff;
-
-  final SessionInfo info;
 
   final Widget? input;
 
@@ -120,7 +111,7 @@ class _ChatViewState extends State<ChatView> {
         builder: (context, _) {
           final items = state.items.value;
           if (state.agents.composing.value) return NewAgentPage(state: state);
-          if (items.isEmpty) return StartPage(state: state, info: widget.info);
+          if (items.isEmpty) return StartPage(state: state);
           final extras = agentExtras(state, items);
           final request = state.request.value;
           final approval = request?.approval;

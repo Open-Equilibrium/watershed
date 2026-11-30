@@ -4,7 +4,6 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -15,8 +14,6 @@ import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-const info = SessionInfo(project: 'acme-api');
 
 BridgeAgentChange changeOf(
   int id,
@@ -58,7 +55,7 @@ Future<void> typeInComposer(WidgetTester tester, String text) async {
 }
 
 void main() {
-  late FakeProject project;
+  late FakeAgentHost project;
 
   Future<void> show(
     WidgetTester tester, {
@@ -72,7 +69,7 @@ void main() {
     String? open = 'thread-1',
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
-    project = FakeProject()
+    project = FakeAgentHost()
       ..agentList = agents
       ..threadList = threads
       ..changeList = changes
@@ -83,13 +80,10 @@ void main() {
       ..turnList = turns
       ..automationList = automations
       ..chosen = choiceOf('gpt-6.1');
-    final state = SessionState(project);
+    final state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    if (open != null) await state.open(open);
-    await pumpApp(
-      tester,
-      AgentShell(state: state, info: info, parseDiff: parsePatch),
-    );
+    if (open != null) await state.open(open, root: acmeRoot);
+    await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
   }
 
   testWidgets('agents are listed above the threads, and their threads only '

@@ -1,8 +1,12 @@
 part of 'session_state.dart';
 
 extension SessionLifecycle on SessionState {
-  Future<void> showMoved(SessionBackend session, String? address) async {
-    _attach(session, ++_switchRequests, address);
+  Future<void> showMoved(
+    SessionBackend session,
+    String? address,
+    String root,
+  ) async {
+    _attach(session, ++_switchRequests, address, root);
     await loadStart();
   }
 
@@ -15,14 +19,36 @@ extension SessionLifecycle on SessionState {
     unawaited(loadStart());
   }
 
-  Future<void> open(String id, {String? address}) async {
+  Future<void> open(String id, {String? address, required String root}) async {
     final switchRequest = ++_switchRequests;
     try {
-      _attach(await _connected(address).open(id), switchRequest, address);
+      _attach(
+        await _connected(address).open(root, id),
+        switchRequest,
+        address,
+        root,
+      );
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not open the thread: $error');
     }
   }
+
+  bool isNoProject(HostThread listed) =>
+      listed.address == null && (folders?.holds(listed.root) ?? false);
+
+  Future<void> openRelated(String id) => open(
+    id,
+    address: _sessionAddress,
+    root:
+        recent.value
+            .where(
+              (listed) =>
+                  listed.thread.id == id && listed.address == _sessionAddress,
+            )
+            .firstOrNull
+            ?.root ??
+        _sessionRoot!,
+  );
 
   Future<void> draftFor(BridgeCheckedOut checked) async {
     await newSession();
@@ -30,7 +56,12 @@ extension SessionLifecycle on SessionState {
     newWorktree.value = false;
   }
 
-  void _attach(SessionBackend next, int switchRequest, String? address) {
+  void _attach(
+    SessionBackend next,
+    int switchRequest,
+    String? address,
+    String root,
+  ) {
     if (switchRequest != _switchRequests) {
       next.close();
       return;
@@ -44,6 +75,7 @@ extension SessionLifecycle on SessionState {
         }
         _session = next;
         _sessionAddress = address;
+        _sessionRoot = root;
         lastVisit.value = recent.value
             .where((listed) => listed.thread.id == next.id)
             .firstOrNull
@@ -57,7 +89,7 @@ extension SessionLifecycle on SessionState {
           _setGit(next.git());
           final subscribed = await next.subscribe();
           if (generation != _generation) return;
-          _moveRecord = await _recordOf(host, next.id);
+          _moveRecord = await _recordOf(host, root, next.id);
           if (generation != _generation) return;
           _restore(subscribed.snapshot);
           final events = next.events(subscribed.id);
@@ -106,6 +138,7 @@ extension SessionLifecycle on SessionState {
     agents.detached();
     lastVisit.value = null;
     _sessionAddress = null;
+    _sessionRoot = null;
     _sessionLost = false;
     servers.value = const [];
     automations.value = const [];
@@ -138,7 +171,7 @@ extension SessionLifecycle on SessionState {
 
   Future<void> _follow(
     SessionBackend next,
-    ProjectBackend host,
+    HostBackend host,
     int generation,
   ) async {
     await Future.wait([

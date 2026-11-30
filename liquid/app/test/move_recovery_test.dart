@@ -25,12 +25,12 @@ BridgeMoving movingSince(Duration age) =>
     movingAt(DateTime.now().subtract(age));
 
 void main() {
-  late FakeProject source;
-  late FakeProject target;
+  late FakeAgentHost source;
+  late FakeAgentHost target;
 
   setUp(() {
-    source = FakeProject(session: FakeSession(id: 'local'));
-    target = FakeProject(session: FakeSession(id: 'moved'));
+    source = FakeAgentHost(session: FakeSession(id: 'local'));
+    target = FakeAgentHost(session: FakeSession(id: 'moved'));
   });
 
   void listMoving(BridgeMoving moving) => source
@@ -52,7 +52,7 @@ void main() {
     final state = SessionState(source)
       ..runningMoves.addAll(running)
       ..startedMoves.addAll(started)
-      ..openProject = (address, root) async {
+      ..openHost = (address) async {
         if (openError != null) throw openError;
         return address == studio ? target : source;
       };
@@ -79,8 +79,7 @@ void main() {
       listMoving(movingAt(start));
       final state = SessionState(source)
         ..clock = (() => now)
-        ..openProject = (address, root) async =>
-            address == studio ? target : source;
+        ..openHost = (address) async => address == studio ? target : source;
       await state.addHost(studio, target);
       await state.loadStart();
 
@@ -192,8 +191,7 @@ void main() {
         ];
       final state = SessionState(source)
         ..clock = (() => now)
-        ..openProject = (address, root) async =>
-            address == studio ? slow : source;
+        ..openHost = (address) async => address == studio ? slow : source;
       await state.addHost(studio, slow);
       int youngChecks() =>
           slow.calls.where((call) => call == 'move status transfer-2').length;
@@ -218,7 +216,7 @@ void main() {
   );
 }
 
-class _GatedEnvironments extends FakeProject {
+class _GatedEnvironments extends FakeAgentHost {
   _GatedEnvironments(this.holds);
 
   final Map<int, Completer<void>> holds;

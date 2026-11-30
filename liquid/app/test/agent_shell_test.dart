@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/session_card.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -16,10 +15,8 @@ import 'package:liquid/src/theme/icons.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const info = SessionInfo(project: 'acme-api');
-
 void main() {
-  late FakeProject project;
+  late FakeAgentHost project;
   late SessionState state;
   var sequence = 0;
 
@@ -32,7 +29,7 @@ void main() {
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
-    project = FakeProject();
+    project = FakeAgentHost();
     project.session
       ..current = snapshotOf(
         transcript: transcript,
@@ -43,11 +40,8 @@ void main() {
       ..chosen = choiceOf('claude-opus-5-5')
       ..sessionTitle = 'Login work';
     state = SessionState(project);
-    await state.open('thread-1');
-    await pumpApp(
-      tester,
-      AgentShell(state: state, info: info, parseDiff: parsePatch),
-    );
+    await state.open('thread-1', root: acmeRoot);
+    await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
   }
 
   Future<void> emit(
@@ -180,6 +174,8 @@ void main() {
   ) async {
     await show(tester);
     await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
     state.model.value = null;
     await typeInComposer(tester, 'Hello agent');
     await tap(tester, find.text('Submit message'));
@@ -485,13 +481,18 @@ void main() {
     expect(actions(), ['dismiss q1']);
   });
 
-  testWidgets('⌘L focuses the composer, and ⌘N starts a new '
-      'session', (tester) async {
+  testWidgets('⌘L focuses the composer, and ⌘N asks for the project of a new '
+      'thread', (tester) async {
     await show(tester, transcript: [userMessage(1, 'Fix login')]);
     expect(focused(tester, const Key('composer')), isFalse);
     await chord(tester, LogicalKeyboardKey.keyL);
     expect(focused(tester, const Key('composer')), isTrue);
     await chord(tester, LogicalKeyboardKey.keyN);
+    expectOne(find.byKey(const Key('project picker')));
+    expectOne(find.byKey(const Key('project no project')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('project picker')));
     expectNone(find.text('Fix login'));
   });
 

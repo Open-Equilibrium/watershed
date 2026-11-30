@@ -4,35 +4,47 @@ import 'package:flutter/material.dart';
 
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'input_lane.dart';
-import 'sidebar.dart';
+import 'project_picker.dart';
 
 class StartPage extends StatelessWidget {
-  const StartPage({super.key, required this.state, required this.info});
+  const StartPage({super.key, required this.state});
 
   final SessionState state;
-  final SessionInfo info;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      const SizedBox(height: WsMetrics.space8),
-      Expanded(
-        child: Center(
-          child: Text(
-            'What should we build in ${info.project}?',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: state.startRoot,
+    builder: (context, root, _) => Column(
+      children: [
+        const SizedBox(height: WsMetrics.space8),
+        Expanded(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: WsMetrics.space3,
+              children: [
+                Text(
+                  root == null
+                      ? 'What should we build?'
+                      : 'What should we build in ${projectName(root)}?',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+                ),
+                ProjectMenu(state: state),
+              ],
+            ),
           ),
         ),
-      ),
-      const SizedBox(height: inputClearance),
-    ],
+        const SizedBox(height: inputClearance),
+      ],
+    ),
   );
 }
 
@@ -48,12 +60,14 @@ class StartChips extends StatelessWidget {
       state.providers,
       state.permissions,
       state.agents.composing,
+      state.startRoot,
     ]),
     builder: (context, _) => Wrap(
       spacing: WsMetrics.space2,
       runSpacing: WsMetrics.space2,
       children: [
-        if (!state.agents.composing.value) WorkspaceMenu(state: state),
+        if (!state.agents.composing.value && state.startRoot.value != null)
+          WorkspaceMenu(state: state),
         ModelMenu(
           providers: state.providers.value,
           choice: state.model.value,
@@ -64,6 +78,27 @@ class StartChips extends StatelessWidget {
           onChanged: (next) => unawaited(state.setPermissions(next)),
         ),
       ],
+    ),
+  );
+}
+
+class ProjectMenu extends StatelessWidget {
+  const ProjectMenu({super.key, required this.state});
+
+  final SessionState state;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: state.startRoot,
+    builder: (context, root, _) => InkWell(
+      key: const Key('start project'),
+      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      onTap: () => unawaited(pickProject(context, state)),
+      child: _Chip(
+        icon: root == null ? LucideIcons.folderOpen : LucideIcons.folder,
+        label: root == null ? 'Choose project…' : projectName(root),
+        menu: true,
+      ),
     ),
   );
 }

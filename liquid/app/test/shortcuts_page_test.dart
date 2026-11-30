@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
@@ -13,7 +12,6 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'fake_host.dart';
 
-const info = SessionInfo(project: 'acme-api');
 const metaD = Keys(LogicalKeyboardKey.keyD, meta: true);
 const metaE = Keys(LogicalKeyboardKey.keyE, meta: true);
 const metaN = Keys(LogicalKeyboardKey.keyN, meta: true);
@@ -24,20 +22,17 @@ void main() {
   late FakeHost host;
   late MemoryStore store;
   late ShortcutController shortcuts;
-  late FakeProject project;
+  late FakeAgentHost project;
 
   Future<void> show(WidgetTester tester, ShortcutSettings? stored) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    project = FakeProject();
+    project = FakeAgentHost();
     host = FakeHost();
     store = MemoryStore(stored);
     shortcuts = await ShortcutController.load(store, host);
     final state = SessionState(project);
-    await state.open('thread-1');
-    await pumpApp(
-      tester,
-      AgentShell(state: state, info: info, shortcuts: shortcuts),
-    );
+    await state.open('thread-1', root: acmeRoot);
+    await pumpApp(tester, AgentShell(state: state, shortcuts: shortcuts));
   }
 
   Future<void> press(

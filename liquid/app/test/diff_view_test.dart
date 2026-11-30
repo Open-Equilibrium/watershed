@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
@@ -17,10 +16,8 @@ import 'package:liquid/src/theme/theme.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const info = SessionInfo(project: 'acme-api');
-
 void main() {
-  late FakeProject project;
+  late FakeAgentHost project;
 
   Future<void> show(
     WidgetTester tester, {
@@ -33,21 +30,16 @@ void main() {
     Size size = const Size(1600, 900),
   }) async {
     await tester.binding.setSurfaceSize(size);
-    project = FakeProject(session: session);
+    project = FakeAgentHost(session: session);
     project.session
       ..turnList = turns
       ..changes = changes
       ..patches = patches;
     final state = SessionState(project);
-    await state.open('thread-1');
+    await state.open('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
-      AgentShell(
-        state: state,
-        info: info,
-        parseDiff: parse,
-        diffSettings: diffSettings,
-      ),
+      AgentShell(state: state, parseDiff: parse, diffSettings: diffSettings),
     );
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyD);

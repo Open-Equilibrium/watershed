@@ -54,12 +54,12 @@ void main() {
   group('agent instructions', () {
     Future<SessionState> openAgent(
       WidgetTester tester,
-      FakeProject project,
+      FakeAgentHost project,
     ) async {
       final state = SessionState(project);
       addTearDown(state.dispose);
       await state.loadStart();
-      await state.open('thread-1');
+      await state.open('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       return state;
     }
@@ -128,7 +128,7 @@ void main() {
   });
 }
 
-class _HeldInstructions extends FakeProject {
+class _HeldInstructions extends FakeAgentHost {
   final held = <Completer<String>>[];
 
   @override
@@ -139,7 +139,7 @@ class _HeldInstructions extends FakeProject {
   }
 }
 
-class _CountingInstructions extends FakeProject {
+class _CountingInstructions extends FakeAgentHost {
   int reads = 0;
 
   @override

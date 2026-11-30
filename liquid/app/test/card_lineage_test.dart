@@ -93,7 +93,7 @@ void main() {
 
     await tester.tap(find.text('Planner'));
     await tester.pumpAndSettle();
-    expect((state.project as FakeProject).calls, contains('open thread-2'));
+    expect((state.startHost as FakeAgentHost).calls, contains('open thread-2'));
   });
 
   testWidgets('Lineage actions reach the session', (tester) async {

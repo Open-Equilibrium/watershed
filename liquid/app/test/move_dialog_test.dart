@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/move_dialog.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/format.dart';
@@ -22,7 +21,6 @@ import 'fake_backend.dart';
 
 const studio = 'ws://studio.local:3774';
 const build = 'ws://build.local:3774';
-const info = SessionInfo(project: 'acme-api');
 
 const otherRemote =
     'This project’s Git remote is not the thread’s remote, so the thread cannot move here.';
@@ -47,7 +45,7 @@ const otherRemoteProject = BridgeHostProject(
   remoteUrl: 'git@github.com:acme/shop.git',
 );
 
-class HeldProject extends FakeProject {
+class HeldProject extends FakeAgentHost {
   HeldProject() {
     gates['moveIn'] = gate;
   }
@@ -67,20 +65,24 @@ class ClosingProject extends HeldProject {
   }
 }
 
-class ListedMoves extends FakeProject {
+class ListedMoves extends FakeAgentHost {
   ListedMoves() : super(session: FakeSession(id: 'local'));
 
   @override
-  Future<List<BridgeThreadSummary>> threads() async => [
-    threadOf('local', title: 'Local session', moving: moving),
+  Future<List<BridgeHostThread>> threads() async => [
+    BridgeHostThread(
+      root: acmeRoot,
+      thread: threadOf('local', title: 'Local session', moving: moving),
+    ),
   ];
 }
 
-class UnreadableSource extends FakeProject {
+class UnreadableSource extends FakeAgentHost {
   bool _movedOut = false;
 
   @override
   Future<CarriedMove> moveOut(
+    String root,
     String id, {
     required String transfer,
     required String targetAddress,
@@ -90,6 +92,7 @@ class UnreadableSource extends FakeProject {
   }) {
     _movedOut = true;
     return super.moveOut(
+      root,
       id,
       transfer: transfer,
       targetAddress: targetAddress,
@@ -100,15 +103,20 @@ class UnreadableSource extends FakeProject {
   }
 
   @override
-  Future<void> moveFinish(String id, String transfer, String? toHost) async {
+  Future<void> moveFinish(
+    String root,
+    String id,
+    String transfer,
+    String? toHost,
+  ) async {
     if (toHost != null) throw 'the connection dropped';
-    return super.moveFinish(id, transfer, toHost);
+    return super.moveFinish(root, id, transfer, toHost);
   }
 
   @override
-  Future<BridgeMoveCheck> moveCheck(String id) async {
+  Future<BridgeMoveCheck> moveCheck(String root, String id) async {
     if (_movedOut) throw 'the source is unreachable';
-    return super.moveCheck(id);
+    return super.moveCheck(root, id);
   }
 }
 
@@ -116,25 +124,26 @@ Future<MoveModel> modelOf({
   BridgeMoveCheck? check,
   List<BridgeHostProject> projects = const [matching],
   List<BridgeConfigChange> changes = const [],
-  FakeProject? studioProject,
+  FakeAgentHost? studioProject,
   String sourceName = 'This Mac',
   Map<String, BridgeLanding> landings = const {},
 }) async {
-  final source = FakeProject()..moveCheckAnswer = check ?? moveCheckOf();
-  final target = (studioProject ?? FakeProject())
+  final source = FakeAgentHost()..moveCheckAnswer = check ?? moveCheckOf();
+  final target = (studioProject ?? FakeAgentHost())
     ..projectList = projects
     ..configChanges = changes
     ..landings = landings;
   final model = MoveModel(
     source: source,
     sourceAddress: null,
+    sourceRoot: acmeRoot,
     threadId: 'thread-1',
     sourceName: sourceName,
     candidates: [
-      MoveCandidate(address: studio, name: 'studio', project: target),
+      MoveCandidate(address: studio, name: 'studio', host: target),
       const MoveCandidate(address: build, name: 'build-box'),
     ],
-    open: (address, root) async => address == studio ? target : source,
+    open: (address) async => address == studio ? target : source,
     running: <String>{},
     started: <String>{},
   );
@@ -144,15 +153,15 @@ Future<MoveModel> modelOf({
 
 Widget dialogOf(
   MoveModel model, {
-  void Function(SessionBackend, String?)? onMoved,
+  void Function(SessionBackend, String?, String)? onMoved,
   void Function(MoveFailure)? onFailed,
 }) => MaterialApp(
   theme: liquidTheme(Brightness.light),
   home: Scaffold(
     body: MoveDialog(
       model: model,
-      onMoved: onMoved ?? (_, _) {},
-      onUnconfirmed: (_, _) {},
+      onMoved: onMoved ?? (_, _, _) {},
+      onUnconfirmed: (_, _, _) {},
       onFailed: onFailed ?? (_) {},
     ),
   ),
@@ -176,24 +185,22 @@ Future<void> addFolder(WidgetTester tester, String path) async {
 
 Future<void> pumpSession(WidgetTester tester, SessionState state) async {
   await tester.binding.setSurfaceSize(const Size(1400, 900));
-  await tester.pumpWidget(
-    LiquidApp(launch: ValueNotifier(Launch.session(state, info))),
-  );
+  await tester.pumpWidget(LiquidApp(launch: ValueNotifier(Launch(state))));
   await tester.pumpAndSettle();
 }
 
 Future<SessionState> localSession(
   WidgetTester tester, {
-  FakeProject? source,
-  Map<String, FakeProject> hosts = const {},
+  FakeAgentHost? source,
+  Map<String, FakeAgentHost> hosts = const {},
 }) async {
   final state = SessionState(
     source ??
-        (FakeProject(session: FakeSession(id: 'local'))
+        (FakeAgentHost(session: FakeSession(id: 'local'))
           ..threadList = [threadOf('local', title: 'Local session')]),
   );
-  await state.open('local');
-  state.openProject = (address, root) async => state.projectOf(address)!;
+  await state.open('local', root: acmeRoot);
+  state.openHost = (address) async => state.hostOf(address)!;
   for (final host in hosts.entries) {
     await state.addHost(host.key, host.value);
   }
@@ -226,7 +233,7 @@ void main() {
   testWidgets(
     "an agent's row moves it, and the dialog names what moves with it",
     (tester) async {
-      final source = FakeProject(session: FakeSession(id: 'local'))
+      final source = FakeAgentHost(session: FakeSession(id: 'local'))
         ..threadList = [threadOf('local', title: 'news-bot')]
         ..agentList = [
           agentOf('news-bot', thread: 'local', threads: ['local', 'older']),
@@ -241,8 +248,8 @@ void main() {
         );
       final state = SessionState(source);
       await state.loadStart();
-      state.openProject = (address, root) async => state.projectOf(address)!;
-      await state.addHost(studio, FakeProject()..hostName = 'studio');
+      state.openHost = (address) async => state.hostOf(address)!;
+      await state.addHost(studio, FakeAgentHost()..hostName = 'studio');
       await pumpSession(tester, state);
 
       await tester.tap(
@@ -345,7 +352,7 @@ void main() {
       await tester.pumpWidget(
         dialogOf(
           model,
-          onMoved: (session, address) {
+          onMoved: (session, address, root) {
             moved = session;
             movedTo = address;
           },
@@ -411,7 +418,7 @@ void main() {
   testWidgets(
     'an agent host that predates moves is listed dimmed with its reason, and no host that can take the session says so',
     (tester) async {
-      final old = FakeProject()..movesSupported = false;
+      final old = FakeAgentHost()..movesSupported = false;
       final model = await modelOf(studioProject: old);
       await tester.pumpWidget(dialogOf(model));
 
@@ -432,8 +439,8 @@ void main() {
       final shared = ClosingProject()..hostName = 'studio';
       final own = ClosingProject()..hostName = 'studio';
       final state = await localSession(tester, hosts: {studio: shared});
-      state.openProject = (address, root) async =>
-          address == studio ? own : state.projectOf(address)!;
+      state.openHost = (address) async =>
+          address == studio ? own : state.hostOf(address)!;
 
       await chooseMoveToHost(tester);
       await tester.tap(find.widgetWithText(PrimaryButton, 'Move'));
@@ -499,7 +506,7 @@ void main() {
         source: UnreadableSource()
           ..threadList = [threadOf('local', title: 'Local session')],
         hosts: {
-          studio: FakeProject(session: FakeSession(id: 'moved'))
+          studio: FakeAgentHost(session: FakeSession(id: 'moved'))
             ..hostName = 'studio',
         },
       );
@@ -521,7 +528,7 @@ void main() {
     'an unconfirmed move reloads the listing, so recovery asks the target at once',
     (tester) async {
       final source = ListedMoves();
-      final target = FakeProject()
+      final target = FakeAgentHost()
         ..moveInLostReplies = 3
         ..startingThread = true
         ..hostName = 'studio';
@@ -554,7 +561,7 @@ void main() {
       await pumpSession(
         tester,
         SessionState(
-          FakeProject()
+          FakeAgentHost()
             ..threadList = [
               threadOf(
                 'local',
@@ -585,7 +592,7 @@ void main() {
       await pumpSession(
         tester,
         SessionState(
-          FakeProject()
+          FakeAgentHost()
             ..threadList = [
               threadOf('local', title: 'Local session', movable: false),
             ],
@@ -625,7 +632,7 @@ void main() {
             entry(2, BridgeItemKind.assistantMessage, 'Continuing here'),
           ],
         );
-      final target = FakeProject(session: session)
+      final target = FakeAgentHost(session: session)
         ..moveRecordAnswer = BridgeMoveRecord(
           fromHost: 'This Mac',
           toHost: 'studio',
@@ -634,9 +641,9 @@ void main() {
             entry(10, BridgeItemKind.userMessage, 'Please fix the flaky test.'),
           ],
         );
-      final state = SessionState(FakeProject());
+      final state = SessionState(FakeAgentHost());
       await state.addHost(studio, target);
-      await state.open('moved', address: studio);
+      await state.open('moved', address: studio, root: acmeRoot);
       await pumpSession(tester, state);
 
       expect(
@@ -685,7 +692,7 @@ void main() {
   testWidgets(
     'a target host that cannot say its projects or configuration says so in the dialog, and Move stays off',
     (tester) async {
-      final target = FakeProject()..hostProjectsError = 'the host is busy';
+      final target = FakeAgentHost()..hostProjectsError = 'the host is busy';
       final model = await modelOf(studioProject: target);
       await tester.pumpWidget(dialogOf(model));
 
@@ -705,8 +712,8 @@ void main() {
       final state = await localSession(
         tester,
         hosts: {
-          studio: FakeProject()..hostName = 'studio',
-          build: FakeProject()..hostName = 'build-box',
+          studio: FakeAgentHost()..hostName = 'studio',
+          build: FakeAgentHost()..hostName = 'build-box',
         },
       );
 
@@ -810,7 +817,7 @@ void main() {
   testWidgets(
     "Add folder makes an existing folder of the target a project, which can be chosen when its remote is the session's",
     (tester) async {
-      final target = FakeProject()
+      final target = FakeAgentHost()
         ..addedProject = const BridgeHostProject(
           root: '/home/me/acme-api-copy',
           title: 'acme-api-copy',
@@ -871,7 +878,7 @@ void main() {
   test(
     'a folder added to a project whose landing is blocked keeps Move off',
     () async {
-      final target = FakeProject()
+      final target = FakeAgentHost()
         ..addedProject = const BridgeHostProject(
           root: '/home/me/acme-api-copy',
           title: 'acme-api-copy',
@@ -906,19 +913,20 @@ void main() {
           remoteUrl: 'git@github.com:acme/api.git',
         );
       final model = MoveModel(
-        source: FakeProject()..moveCheckAnswer = moveCheckOf(),
+        source: FakeAgentHost()..moveCheckAnswer = moveCheckOf(),
         sourceAddress: null,
+        sourceRoot: acmeRoot,
         threadId: 'thread-1',
         sourceName: 'This Mac',
         candidates: [
-          MoveCandidate(address: studio, name: 'studio', project: added),
+          MoveCandidate(address: studio, name: 'studio', host: added),
           MoveCandidate(
             address: build,
             name: 'build-box',
-            project: FakeProject(),
+            host: FakeAgentHost(),
           ),
         ],
-        open: (address, root) async => FakeProject(),
+        open: (address) async => FakeAgentHost(),
         running: <String>{},
         started: <String>{},
       );
@@ -956,7 +964,7 @@ void main() {
   );
 }
 
-class _SlowAddFolder extends FakeProject {
+class _SlowAddFolder extends FakeAgentHost {
   _SlowAddFolder() {
     gates['addProject'] = gate;
   }

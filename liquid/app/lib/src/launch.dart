@@ -2,46 +2,49 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-import 'agent/sidebar.dart';
 import 'agent_hosts/agent_hosts.dart';
 import 'rust/api/replica.dart';
 import 'settings_file.dart';
 import 'rust/api/session.dart';
 import 'session/backend.dart';
+import 'session/projects.dart';
 import 'session/session_state.dart';
+import 'session/thread_folders.dart';
 import 'workspace/workspace_state.dart';
 
 class Launch {
-  const Launch.session(this.state, this.info) : problem = null;
-  const Launch.problem(this.problem) : state = null, info = null;
+  const Launch(this.state, {this.problem});
 
-  final SessionState? state;
-  final SessionInfo? info;
+  final SessionState state;
   final String? problem;
 }
 
-String projectName(String project) =>
-    Directory(project).absolute.uri
-        .normalizePath()
-        .pathSegments
-        .lastWhere((part) => part.isNotEmpty, orElse: () => '/');
+String? launchProject(Map<String, String> environment) {
+  final project = environment['LIQUID_PROJECT'];
+  if (project == null || !Directory(project).existsSync()) return null;
+  return Directory(project).absolute.path;
+}
 
 Launch launchFromEnvironment(
   Map<String, String> environment, {
   String? startAddress,
+  ProjectList? projects,
 }) {
-  final project = environment['LIQUID_PROJECT'];
-  if (project == null) {
-    return const Launch.problem(
-      'Start Liquid with LIQUID_PROJECT set to a project directory.',
-    );
-  }
-  return Launch.session(
-    SessionState(null, startAddress),
-    SessionInfo(
-      project: projectName(project),
-      path: Directory(project).absolute.path,
+  final named = environment['LIQUID_PROJECT'];
+  final first = launchProject(environment);
+  final home = environment['HOME'];
+  return Launch(
+    SessionState(
+      null,
+      startsOn: startAddress,
+      projects: projects ?? ProjectList(first: first),
+      folders: home == null
+          ? null
+          : ThreadFolders('$home/Documents/Liquid/Threads'),
     ),
+    problem: named != null && first == null
+        ? 'LIQUID_PROJECT names no directory: $named'
+        : null,
   );
 }
 
@@ -54,28 +57,27 @@ const _stableAfter = Duration(seconds: 30);
 
 class RustAgentHostLinks implements AgentHostLinks {
   RustAgentHostLinks(
-    this._launch,
+    this._state,
     Map<String, String> environment, {
-    Future<ProjectBackend> Function(String? address, String root)? open,
-    Future<String> Function(ProjectBackend project)? machineOf,
+    Future<HostBackend> Function(String? address)? open,
+    Future<String> Function(HostBackend host)? machineOf,
     Random? random,
     DateTime Function()? clock,
   }) : _environment = environment,
        _open =
            open ??
-           ((address, root) =>
-               _connect(address, root, environment['META_HARNESS_HOME'])),
-       _machineOf = machineOf ?? ((project) => project.environmentMachine()),
+           ((address) => _connect(address, environment['META_HARNESS_HOME'])),
+       _machineOf = machineOf ?? ((host) => host.environmentMachine()),
        _random = random ?? Random(),
        _clock = clock ?? DateTime.now {
-    _launch.state?.onHostLost = _retryLater;
-    _launch.state?.openProject = _open;
+    _state.onHostLost = _retryLater;
+    _state.openHost = _open;
   }
 
-  final Launch _launch;
+  final SessionState _state;
   final Map<String, String> _environment;
-  final Future<ProjectBackend> Function(String? address, String root) _open;
-  final Future<String> Function(ProjectBackend project) _machineOf;
+  final Future<HostBackend> Function(String? address) _open;
+  final Future<String> Function(HostBackend host) _machineOf;
   final Random _random;
   final DateTime Function() _clock;
 
@@ -84,16 +86,10 @@ class RustAgentHostLinks implements AgentHostLinks {
   final _failures = <String?, int>{};
   final _connectedAt = <String?, DateTime>{};
 
-  String get _project => _environment['LIQUID_PROJECT'] ?? '';
-
   @override
   Future<void> connect(String? address) async {
-    final state = _launch.state;
-    if (state == null ||
-        state.answers(address) ||
-        _attempts.containsKey(address)) {
-      return;
-    }
+    final state = _state;
+    if (state.answers(address) || _attempts.containsKey(address)) return;
     final attempt = _attempts[address] = Completer<void>();
     bool current() => identical(_attempts[address], attempt);
     _retries.remove(address)?.cancel();
@@ -102,16 +98,13 @@ class RustAgentHostLinks implements AgentHostLinks {
       if (refusal != null) {
         state.failHost(address, refusal);
       } else {
-        final root = address == null
-            ? Directory(_project).absolute.path
-            : _project;
-        final project = await _open(address, root);
-        final machine = address == null ? null : await _kindOf(project);
+        final host = await _open(address);
+        final machine = address == null ? null : await _kindOf(host);
         if (!current()) {
-          project.close();
+          host.close();
           return;
         }
-        await state.addHost(address, project, machine: machine);
+        await state.addHost(address, host, machine: machine);
         _connectedAt[address] = _clock();
       }
     } on Object catch (error) {
@@ -122,9 +115,9 @@ class RustAgentHostLinks implements AgentHostLinks {
     }
   }
 
-  Future<String> _kindOf(ProjectBackend project) async {
+  Future<String> _kindOf(HostBackend host) async {
     try {
-      return await _machineOf(project);
+      return await _machineOf(host);
     } on Object {
       return 'server';
     }
@@ -151,25 +144,15 @@ class RustAgentHostLinks implements AgentHostLinks {
   }
 
   void retryAll() {
-    final state = _launch.state;
-    if (state == null) return;
-    for (final address in state.hostProblems.value.keys.toList()) {
+    for (final address in _state.hostProblems.value.keys.toList()) {
       _failures.remove(address);
       unawaited(connect(address));
     }
   }
 
   String? _refusal(String? address) {
-    if (address != null) {
-      return Directory(_project).isAbsolute
-          ? null
-          : 'LIQUID_PROJECT must be an absolute path on the agent host $address: $_project';
-    }
-    if (!Directory(_project).existsSync()) {
-      return 'LIQUID_PROJECT names no directory: $_project';
-    }
     final home = _environment['META_HARNESS_HOME'];
-    if (home != null && !File(home).isAbsolute) {
+    if (address == null && home != null && !File(home).isAbsolute) {
       return 'META_HARNESS_HOME must be an absolute path: $home';
     }
     return null;
@@ -181,14 +164,12 @@ class RustAgentHostLinks implements AgentHostLinks {
     _retries.remove(address)?.cancel();
     _connectedAt.remove(address);
     _failures.remove(address);
-    final state = _launch.state;
-    if (state != null) unawaited(state.removeHost(address));
+    unawaited(_state.removeHost(address));
   }
 
   @override
   Future<String?> startOn(String? address) async {
-    final state = _launch.state;
-    if (state == null) return _launch.problem;
+    final state = _state;
     if (!state.answers(address)) {
       await (_attempts[address]?.future ?? connect(address));
     }
@@ -200,15 +181,11 @@ class RustAgentHostLinks implements AgentHostLinks {
     return null;
   }
 
-  static Future<ProjectBackend> _connect(
-    String? address,
-    String root,
-    String? home,
-  ) async {
+  static Future<HostBackend> _connect(String? address, String? home) async {
     final host = address == null
         ? await AgentHost.connect(home: home)
         : await AgentHost.connectRemote(address: address);
-    return RustProjectBackend(host, await host.project(root: root), root: root);
+    return RustHostBackend(host);
   }
 }
 

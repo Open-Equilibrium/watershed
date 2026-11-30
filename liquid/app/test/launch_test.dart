@@ -4,32 +4,35 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/launch.dart';
-import 'package:liquid/src/rust/api/session.dart' show BridgeThreadSummary;
+import 'package:liquid/src/rust/api/session.dart' show BridgeHostThread;
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/session/thread_folders.dart';
+import 'package:liquid/src/settings_file.dart';
 
 import 'fake_backend.dart';
 
-const _usage = 'Start Liquid with LIQUID_PROJECT set to a project directory.';
 const studio = 'ws://studio.local:3774';
 
 ({Launch launch, RustAgentHostLinks links}) windowFor(
   Map<String, String> environment, {
   Map<String?, Object> answers = const {},
-  Future<ProjectBackend> Function(String? address, String root)? open,
+  Future<HostBackend> Function(String? address)? open,
   Random? random,
   DateTime Function()? clock,
-  Future<String> Function(ProjectBackend project)? machineOf,
+  Future<String> Function(HostBackend host)? machineOf,
+  ProjectList? projects,
 }) {
-  final launch = launchFromEnvironment(environment);
+  final launch = launchFromEnvironment(environment, projects: projects);
   final links = RustAgentHostLinks(
-    launch,
+    launch.state,
     environment,
     open:
         open ??
-        (address, root) async {
+        (address) async {
           final answer = answers[address];
-          if (answer is ProjectBackend) return answer;
+          if (answer is HostBackend) return answer;
           throw answer ?? 'no answer';
         },
     random: random,
@@ -40,7 +43,7 @@ const studio = 'ws://studio.local:3774';
 }
 
 Iterable<String> sessionIds(Launch launch) => [
-  for (final listed in launch.state!.recent.value) listed.thread.id,
+  for (final listed in launch.state.recent.value) listed.thread.id,
 ];
 
 class FixedRandom implements Random {
@@ -58,13 +61,23 @@ class FixedRandom implements Random {
   bool nextBool() => value >= 0.5;
 }
 
-class _AnswersOnce extends FakeProject {
+class _AnswersOnce extends FakeAgentHost {
   var _reads = 0;
 
   @override
-  Future<List<BridgeThreadSummary>> threads() async {
+  Future<List<BridgeHostThread>> threads() async {
     if (_reads++ > 0) throw 'the host is down';
-    return threadList;
+    return super.threads();
+  }
+}
+
+class _CountingHost extends FakeAgentHost {
+  var listings = 0;
+
+  @override
+  Future<List<BridgeHostThread>> threads() {
+    listings++;
+    return super.threads();
   }
 }
 
@@ -77,7 +90,7 @@ void main() {
       final (:launch, :links) = windowFor(
         environment,
         answers: {
-          null: FakeProject()..threadList = [threadOf('local')],
+          null: FakeAgentHost()..threadList = [threadOf('local')],
           studio: 'no answer',
         },
       );
@@ -85,7 +98,7 @@ void main() {
       await links.connect(null);
       await links.connect(studio);
 
-      final state = launch.state!;
+      final state = launch.state;
       expect(state.answers(null), isTrue);
       expect(state.answers(studio), isFalse);
       expect(
@@ -95,52 +108,72 @@ void main() {
       expect(sessionIds(launch), ['local']);
     });
 
-    testWidgets(
-      'a missing project folder is named and not retried, while an agent host lists its sessions',
-      (tester) async {
-        final (:launch, :links) = windowFor(
-          {'LIQUID_PROJECT': '/nonexistent/acme-api'},
-          answers: {
-            studio: FakeProject()..threadList = [threadOf('studio')],
-          },
-        );
+    test('a missing LIQUID_PROJECT is named and not listed, and no launch needs it', () async {
+      final (:launch, :links) = windowFor(
+        {'LIQUID_PROJECT': '/nonexistent/acme-api'},
+        answers: {
+          null: FakeAgentHost()..threadList = [threadOf('local')],
+        },
+      );
 
-        await links.connect(null);
-        await links.connect(studio);
-        await tester.pump(const Duration(hours: 1));
+      await links.connect(null);
 
-        expect(launch.state!.answers(null), isFalse);
-        expect(
-          launch.state!.hostProblems.value[null],
-          'LIQUID_PROJECT names no directory: /nonexistent/acme-api',
-        );
-        expect(sessionIds(launch), ['studio']);
-      },
-    );
+      expect(
+        launch.problem,
+        'LIQUID_PROJECT names no directory: /nonexistent/acme-api',
+      );
+      expect(launch.state.projects.roots.value, isEmpty);
+      expect(sessionIds(launch), ['local']);
+    });
 
-    test('a path that cannot be used is named on the host it fails on', () async {
-      final cases = [
-        (
-          {'LIQUID_PROJECT': project, 'META_HARNESS_HOME': 'meta-data'},
-          null,
-          'META_HARNESS_HOME must be an absolute path: meta-data',
-        ),
-        (
-          {'LIQUID_PROJECT': 'acme-api'},
-          studio,
-          'LIQUID_PROJECT must be an absolute path on the agent host $studio: acme-api',
-        ),
-      ];
-      for (final (env, address, problem) in cases) {
-        final (:launch, :links) = windowFor(env);
-        await links.connect(address);
-        expect(launch.state!.hostProblems.value[address], problem);
-      }
+    test('without LIQUID_PROJECT, Liquid starts with no launch problem and lists This Mac', () async {
+      final (:launch, :links) = windowFor(
+        {},
+        answers: {
+          null: FakeAgentHost()..threadList = [threadOf('local')],
+        },
+      );
+
+      await links.connect(null);
+
+      expect(launch.problem, isNull);
+      expect(sessionIds(launch), ['local']);
+    });
+
+    test('a refresh lists every project of a host in one call and names the root of each thread', () async {
+      final host = _CountingHost()
+        ..threadList = [threadOf('one'), threadOf('two')]
+        ..threadRoots = {'one': '/work/one', 'two': '/work/two'};
+      final (:launch, :links) = windowFor(environment, answers: {null: host});
+
+      await links.connect(null);
+      await launch.state.loadStart();
+
+      expect(host.listings, 2, reason: 'the connection and one refresh');
+      expect(
+        [
+          for (final listed in launch.state.recent.value)
+            (listed.thread.id, listed.root),
+        ],
+        [('one', '/work/one'), ('two', '/work/two')],
+      );
+    });
+
+    test('a path that cannot be used is named on This Mac', () async {
+      final (:launch, :links) = windowFor({
+        'LIQUID_PROJECT': project,
+        'META_HARNESS_HOME': 'meta-data',
+      });
+      await links.connect(null);
+      expect(
+        launch.state.hostProblems.value[null],
+        'META_HARNESS_HOME must be an absolute path: meta-data',
+      );
     });
 
     test('a host for new sessions connects first, and starts there once it answers', () async {
       final answers = <String?, Object>{
-        null: FakeProject(),
+        null: FakeAgentHost(),
         studio: 'no answer',
       };
       final (:launch, :links) = windowFor(environment, answers: answers);
@@ -149,41 +182,95 @@ void main() {
         await links.startOn(studio),
         'Liquid could not connect to the agent host $studio: no answer.',
       );
-      expect(launch.state!.startAddress, isNull);
+      expect(launch.state.startAddress, isNull);
 
-      answers[studio] = FakeProject()..threadList = [threadOf('studio')];
+      answers[studio] = FakeAgentHost()..threadList = [threadOf('studio')];
       expect(await links.startOn(studio), isNull);
-      expect(launch.state!.startAddress, studio);
+      expect(launch.state.startAddress, studio);
       expect(sessionIds(launch), ['studio']);
     });
 
     test(
       'a host for new sessions waits for a connection already in progress',
       () async {
-        final attempt = Completer<ProjectBackend>();
+        final attempt = Completer<HostBackend>();
         final (:launch, :links) = windowFor(
           environment,
-          open: (address, root) => attempt.future,
+          open: (address) => attempt.future,
         );
 
         unawaited(links.connect(studio));
         final starting = links.startOn(studio);
         await pumpEventQueue();
-        attempt.complete(FakeProject()..threadList = [threadOf('studio')]);
+        attempt.complete(FakeAgentHost()..threadList = [threadOf('studio')]);
 
         expect(await starting, isNull);
-        expect(launch.state!.startAddress, studio);
+        expect(launch.state.startAddress, studio);
       },
     );
 
-    test('without a project, no agent host starts sessions and the launch problem says why', () async {
-      final (:launch, :links) = windowFor({}, answers: {null: FakeProject()});
+    test('a new thread without a project starts in a new folder on This Mac, supervised', () async {
+      final folders = Directory.systemTemp.createTempSync('liquid-threads');
+      addTearDown(() => folders.deleteSync(recursive: true));
+      final host = FakeAgentHost();
+      final state = SessionState(
+        host,
+        folders: ThreadFolders(
+          folders.path,
+          clock: () => DateTime(2026, 11, 30, 9, 5),
+        ),
+      );
+      addTearDown(state.dispose);
+      state.model.value = choiceOf('claude-opus-5-5');
 
-      await links.connect(null);
+      expect(await state.send('Build it'), isTrue);
 
-      expect(launch.state, isNull);
-      expect(launchFromEnvironment({}).problem, _usage);
-      expect(await links.startOn(null), _usage);
+      expect(host.startRoots, ['${folders.path}/2026-11-30 0905']);
+      expect(
+        host.calls,
+        contains(
+          'start Build it claude-opus-5-5 base=null worktree=null supervised',
+        ),
+      );
+      expect(Directory(host.startRoots.single).existsSync(), isTrue);
+    });
+
+    test('a new thread in a project starts there with full access', () async {
+      final host = FakeAgentHost();
+      final state = SessionState(
+        host,
+        projects: ProjectList(first: '/work/one'),
+      );
+      addTearDown(state.dispose);
+      state.model.value = choiceOf('claude-opus-5-5');
+      state.chooseStartRoot('/work/one');
+
+      expect(await state.send('Build it'), isTrue);
+
+      expect(host.startRoots, ['/work/one']);
+      expect(
+        host.calls,
+        contains(
+          'start Build it claude-opus-5-5 base=null worktree=null fullAccess',
+        ),
+      );
+    });
+
+    test('remembered projects are written to projects.json and listed after LIQUID_PROJECT', () async {
+      final folder = Directory.systemTemp.createTempSync('liquid-projects');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final file = SettingsFile(File('${folder.path}/projects.json'));
+      final projects = await ProjectList.load(file, first: '/work/one');
+
+      await projects.add('/work/two');
+      await projects.add('/work/one');
+
+      expect(projects.roots.value, ['/work/one', '/work/two']);
+      final reloaded = await ProjectList.load(file, first: '/work/one');
+      expect(reloaded.roots.value, ['/work/one', '/work/two']);
+      expect(await file.load(), {
+        'projects': ['/work/two'],
+      });
     });
 
     testWidgets(
@@ -193,10 +280,10 @@ void main() {
         final (:launch, :links) = windowFor(
           environment,
           random: FixedRandom(0),
-          open: (address, root) async {
+          open: (address) async {
             opens++;
             if (opens < 4) throw 'no answer';
-            return FakeProject();
+            return FakeAgentHost();
           },
         );
 
@@ -215,8 +302,8 @@ void main() {
           await tester.pump(Duration(milliseconds: milliseconds));
           expect(opens, attempts, reason: 'after $milliseconds ms more');
         }
-        expect(launch.state!.answers(studio), isTrue);
-        expect(launch.state!.hostProblems.value, isEmpty);
+        expect(launch.state.answers(studio), isTrue);
+        expect(launch.state.hostProblems.value, isEmpty);
       },
     );
 
@@ -227,10 +314,10 @@ void main() {
         final (:launch, :links) = windowFor(
           environment,
           random: FixedRandom(0),
-          open: (address, root) async {
+          open: (address) async {
             opens++;
             if (opens == 1) throw 'no answer';
-            return FakeProject();
+            return FakeAgentHost();
           },
         );
         unawaited(links.connect(studio));
@@ -241,7 +328,7 @@ void main() {
         await tester.pump();
 
         expect(opens, 2);
-        expect(launch.state!.answers(studio), isTrue);
+        expect(launch.state.answers(studio), isTrue);
         await tester.pump(const Duration(hours: 1));
         expect(opens, 2, reason: 'the answered host is not retried');
       },
@@ -254,22 +341,22 @@ void main() {
         final (:launch, :links) = windowFor(
           environment,
           random: FixedRandom(0),
-          open: (address, root) async {
+          open: (address) async {
             opens++;
             return _AnswersOnce();
           },
         );
         await links.connect(studio);
-        expect(launch.state!.answers(studio), isTrue);
+        expect(launch.state.answers(studio), isTrue);
 
-        await launch.state!.loadStart();
-        expect(launch.state!.answers(studio), isFalse);
+        await launch.state.loadStart();
+        expect(launch.state.answers(studio), isFalse);
 
         await tester.pump(const Duration(milliseconds: 124));
         expect(opens, 1);
         await tester.pump(const Duration(milliseconds: 1));
         expect(opens, 2);
-        expect(launch.state!.answers(studio), isTrue);
+        expect(launch.state.answers(studio), isTrue);
       },
     );
 
@@ -277,13 +364,13 @@ void main() {
       'removing an agent host while it connects ends that attempt, its retries and its project, and pairing it again connects it',
       (tester) async {
         var opens = 0;
-        final attempt = Completer<ProjectBackend>();
+        final attempt = Completer<HostBackend>();
         final (:launch, :links) = windowFor(
           environment,
           random: FixedRandom(0),
-          open: (address, root) {
+          open: (address) {
             opens++;
-            return opens == 1 ? attempt.future : Future.value(FakeProject());
+            return opens == 1 ? attempt.future : Future.value(FakeAgentHost());
           },
           machineOf: (_) async => 'server',
         );
@@ -291,16 +378,16 @@ void main() {
         unawaited(links.connect(studio));
         await tester.pump();
         links.disconnect(studio);
-        final gone = FakeProject();
+        final gone = FakeAgentHost();
         attempt.complete(gone);
         await tester.pump(const Duration(hours: 1));
 
-        expect(launch.state!.answers(studio), isFalse);
+        expect(launch.state.answers(studio), isFalse);
         expect(gone.closed, isTrue);
         expect(opens, 1, reason: 'no retry ran');
 
         await links.connect(studio);
-        expect(launch.state!.answers(studio), isTrue);
+        expect(launch.state.answers(studio), isTrue);
       },
     );
 
@@ -308,11 +395,11 @@ void main() {
       'a failed attempt for a host removed meanwhile schedules no retry',
       (tester) async {
         var opens = 0;
-        final attempt = Completer<ProjectBackend>();
+        final attempt = Completer<HostBackend>();
         final (:launch, :links) = windowFor(
           environment,
           random: FixedRandom(0),
-          open: (address, root) {
+          open: (address) {
             opens++;
             return attempt.future;
           },
@@ -325,7 +412,7 @@ void main() {
         await tester.pump(const Duration(hours: 1));
 
         expect(opens, 1);
-        expect(launch.state!.hostProblems.value, isEmpty);
+        expect(launch.state.hostProblems.value, isEmpty);
       },
     );
   });

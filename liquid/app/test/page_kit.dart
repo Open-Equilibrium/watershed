@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
@@ -187,7 +186,6 @@ class PageKit {
     bool app = false,
     bool fresh = false,
     SessionState? session,
-    SessionInfo? info,
     ShortcutController? shortcuts,
     void Function()? before,
     bool pdfRenderer = false,
@@ -210,14 +208,13 @@ class PageKit {
     await tester.pumpWidget(
       app
           ? LiquidApp(
-              launch: ValueNotifier(const Launch.problem(null)),
+              launch: ValueNotifier(Launch(SessionState(null), problem: null)),
               workspace: workspace,
             )
           : MaterialApp(
               theme: liquidTheme(Brightness.light),
               home: AgentShell(
                 state: session,
-                info: info,
                 workspace: workspace,
                 shortcuts: shortcuts,
               ),

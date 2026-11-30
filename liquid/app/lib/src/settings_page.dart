@@ -273,9 +273,9 @@ class _SaveNotice extends StatelessWidget {
 }
 
 class WriterModelPane extends StatefulWidget {
-  const WriterModelPane({super.key, required this.project});
+  const WriterModelPane({super.key, required this.host});
 
-  final ProjectBackend project;
+  final HostBackend host;
 
   @override
   State<WriterModelPane> createState() => _WriterModelPaneState();
@@ -296,8 +296,8 @@ class _WriterModelPaneState extends State<WriterModelPane> {
 
   Future<void> _read() async {
     try {
-      final providers = await widget.project.providers();
-      final choice = await widget.project.writerModel();
+      final providers = await widget.host.providers();
+      final choice = await widget.host.writerModel();
       if (!mounted) return;
       setState(() {
         _providers = providers;
@@ -316,7 +316,7 @@ class _WriterModelPaneState extends State<WriterModelPane> {
       _choice = next;
       _problem = null;
     });
-    final save = _saves.then((_) => widget.project.setWriterModel(next));
+    final save = _saves.then((_) => widget.host.setWriterModel(next));
     _saves = save.catchError((_) {});
     try {
       await save;

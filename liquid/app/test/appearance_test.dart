@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/appearance.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
@@ -11,11 +10,10 @@ import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-const info = SessionInfo(project: 'acme-api');
 
 class _Disk extends SettingsFile {
   _Disk() : super(File('unused'));
@@ -55,9 +53,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     await tester.pumpWidget(
       LiquidApp(
-        launch: ValueNotifier(
-          Launch.session(state ?? SessionState(FakeProject()), info),
-        ),
+        launch: ValueNotifier(Launch(state ?? SessionState(FakeAgentHost()))),
         appearance: appearance ?? AppearanceController(),
         diffSettings: diff,
         cardSettings: cards,
@@ -113,7 +109,7 @@ void main() {
       'saved', (tester) async {
     final appearance = failingAppearance();
     final diff = DiffSettingsController(const DiffSettings(), _Disk());
-    final state = SessionState(FakeProject());
+    final state = SessionState(FakeAgentHost());
     await pumpApp(tester, state: state, appearance: appearance, diff: diff);
     await appearance.change(const Appearance(theme: ThemeChoice.dark));
     await diff.change(const DiffSettings(layout: DiffLayout.split));

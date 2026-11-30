@@ -14,6 +14,7 @@ import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
+import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../settings_file.dart';
 import '../settings_page.dart';
@@ -38,6 +39,7 @@ import '../workspace/workspace_state.dart';
 import 'action_area.dart';
 import 'chat_view.dart';
 import 'move_dialog.dart';
+import 'project_picker.dart';
 import 'session_card_area.dart';
 import 'session_card_layout.dart';
 import 'session_card_settings.dart';
@@ -50,7 +52,6 @@ class AgentShell extends StatefulWidget {
   const AgentShell({
     super.key,
     this.state,
-    this.info,
     this.workspace,
     this.workspaceProblem,
     this.workspaces,
@@ -62,10 +63,9 @@ class AgentShell extends StatefulWidget {
     this.agentHosts,
     this.settings,
     this.parseDiff = parsePatchInBackground,
-  }) : assert((state == null) == (info == null));
+  });
 
   final SessionState? state;
-  final SessionInfo? info;
 
   final WorkspaceState? workspace;
   final String? workspaceProblem;
@@ -331,9 +331,16 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _newSession() {
+    final state = widget.state;
+    if (state == null) return;
+    unawaited(_chooseThread(state));
+  }
+
+  Future<void> _chooseThread(SessionState state) async {
+    if (!await pickProject(context, state) || !mounted) return;
     _showSession();
     _composerFocus.requestFocus();
-    unawaited(widget.state!.newSession());
+    await state.newSession();
   }
 
   void _newPage() {
@@ -463,7 +470,7 @@ class _AgentShellState extends State<AgentShell> {
 
   Widget _build(BuildContext context, ShortcutSettings keys) {
     final ws = context.ws;
-    final project = widget.state?.project;
+    final host = widget.state?.startHost;
     if (_composerReplaced) {
       _composerReplaced = false;
       _composer = adoptController(_composer);
@@ -497,7 +504,6 @@ class _AgentShellState extends State<AgentShell> {
                       children: [
                         Sidebar(
                           state: widget.state,
-                          info: widget.info,
                           workspace: widget.workspace,
                           workspaceProblem: widget.workspaceProblem,
                           workspaces: widget.workspaces,
@@ -543,9 +549,9 @@ class _AgentShellState extends State<AgentShell> {
                                   saveFailure: _saveFailure,
                                   onDismissSaveFailure: () =>
                                       _saveFailure.value = null,
-                                  writer: project == null
+                                  writer: host == null
                                       ? null
-                                      : WriterModelPane(project: project),
+                                      : WriterModelPane(host: host),
                                   roles: switch (widget.workspace) {
                                     final workspace? => RolesPane(
                                       state: workspace,
@@ -593,13 +599,9 @@ class _AgentShellState extends State<AgentShell> {
                                 ],
                               );
                             },
-                            child: switch ((widget.state, widget.info)) {
-                              (final state?, final info?) => _agentSurface(
-                                context,
-                                state,
-                                info,
-                              ),
-                              _ => null,
+                            child: switch (widget.state) {
+                              final state? => _agentSurface(context, state),
+                              null => null,
                             },
                           ),
                         ),
@@ -680,17 +682,12 @@ class _AgentShellState extends State<AgentShell> {
     );
   }
 
-  Widget _agentSurface(
-    BuildContext context,
-    SessionState state,
-    SessionInfo info,
-  ) {
+  Widget _agentSurface(BuildContext context, SessionState state) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Header(
           state: state,
-          project: info.project,
           card: _card,
           toggleFocus: _cardToggleFocus,
           onDetails: _toggleCard,
@@ -730,7 +727,6 @@ class _AgentShellState extends State<AgentShell> {
                           : null,
                       child: ChatView(
                         state: state,
-                        info: info,
                         input: input,
                         onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
                       ),
@@ -779,17 +775,22 @@ class _AgentShellState extends State<AgentShell> {
 class _Header extends StatelessWidget {
   const _Header({
     required this.state,
-    required this.project,
     required this.card,
     required this.toggleFocus,
     required this.onDetails,
   });
 
   final SessionState state;
-  final String project;
   final CardVisibility card;
   final FocusNode toggleFocus;
   final VoidCallback onDetails;
+
+  String get _project {
+    final root = state.session == null
+        ? state.startRoot.value
+        : state.sessionRoot;
+    return root == null ? 'No project' : projectName(root);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -827,7 +828,15 @@ class _Header extends StatelessWidget {
                         ?.copyWith(fontWeight: WsMetrics.fwSemibold),
                   ),
                 ),
-                Flexible(child: chip(project)),
+                Flexible(
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([
+                      state.startRoot,
+                      state.sessionTitle,
+                    ]),
+                    builder: (context, _) => chip(_project),
+                  ),
+                ),
                 Flexible(
                   child: ListenableBuilder(
                     listenable: Listenable.merge([

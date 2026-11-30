@@ -19,7 +19,7 @@ Future<void> moveSession(
   HostThread listed, {
   required String Function(String? address) nameOf,
 }) async {
-  final source = state.projectOf(listed.address);
+  final source = state.hostOf(listed.address);
   if (source == null) {
     state.notify(
       NoticeLevel.error,
@@ -30,6 +30,7 @@ Future<void> moveSession(
   final model = MoveModel(
     source: source,
     sourceAddress: listed.address,
+    sourceRoot: listed.root,
     open: state.connectTo,
     running: state.runningMoves,
     started: state.startedMoves,
@@ -41,7 +42,7 @@ Future<void> moveSession(
           MoveCandidate(
             address: address,
             name: nameOf(address),
-            project: state.projectOf(address),
+            host: state.hostOf(address),
           ),
     ],
   );
@@ -77,22 +78,22 @@ Future<void> moveSession(
       dialog = dialogContext;
       return MoveDialog(
         model: model,
-        onMoved: (session, address) {
+        onMoved: (session, address, root) {
           close();
           state.notify(
             NoticeLevel.info,
             'Moved “$title” to ${nameOf(address)}.',
           );
-          unawaited(state.showMoved(session, address));
+          unawaited(state.showMoved(session, address, root));
         },
-        onUnconfirmed: (unconfirmed, address) {
+        onUnconfirmed: (unconfirmed, address, root) {
           close();
           state.notify(NoticeLevel.warning, unconfirmed.message);
           final session = unconfirmed.session;
           unawaited(
             session == null
                 ? state.loadStart()
-                : state.showMoved(session, address),
+                : state.showMoved(session, address, root),
           );
         },
         onFailed: (failure) {
@@ -116,9 +117,10 @@ class MoveDialog extends StatelessWidget {
 
   final MoveModel model;
 
-  final void Function(SessionBackend session, String? address) onMoved;
+  final void Function(SessionBackend session, String? address, String root)
+  onMoved;
 
-  final void Function(MoveUnconfirmed unconfirmed, String? address)
+  final void Function(MoveUnconfirmed unconfirmed, String? address, String root)
   onUnconfirmed;
 
   final void Function(MoveFailure failure) onFailed;
@@ -158,9 +160,13 @@ class MoveDialog extends StatelessWidget {
     if (model.flow != null) return;
     final address = model.selected?.candidate.address;
     model.start().then(
-      (session) => onMoved(session, address),
+      (session) => onMoved(session, address, model.flow!.targetRoot),
       onError: (Object error) => switch (error) {
-        MoveUnconfirmed() => onUnconfirmed(error, address),
+        MoveUnconfirmed() => onUnconfirmed(
+          error,
+          address,
+          model.flow!.targetRoot,
+        ),
         MoveFailure() => onFailed(error),
         _ => onFailed(MoveFailure('starting the move', '$error')),
       },

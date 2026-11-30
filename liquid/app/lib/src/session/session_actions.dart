@@ -15,18 +15,21 @@ extension SessionActions on SessionState {
         notify(NoticeLevel.error, 'No model is available.');
         return false;
       }
-      final start = _startAddress;
+      final project = startRoot.value != null;
+      final target = await newTarget();
       final switchRequest = ++_switchRequests;
       _attach(
-        await _connected(start).start(
+        await _connected(target.address).start(
+          target.root,
           text,
           chosen,
-          base: newWorktree.value ? base.value : null,
-          worktree: newWorktree.value ? null : worktree.value,
+          base: project && newWorktree.value ? base.value : null,
+          worktree: project && !newWorktree.value ? worktree.value : null,
           permissions: permissions.value,
         ),
         switchRequest,
-        start,
+        target.address,
+        target.root,
       );
       unawaited(loadStart());
       return true;
@@ -34,6 +37,35 @@ extension SessionActions on SessionState {
       notify(NoticeLevel.error, 'Could not send the message: $error');
       return false;
     }
+  }
+
+  Future<void> addProject(String root) async {
+    try {
+      await projects.add(root);
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not remember the project: $error');
+    }
+  }
+
+  void chooseStartRoot(String? root) {
+    startRoot.value = root;
+    base.value = null;
+    worktree.value = null;
+    permissions.value = root == null
+        ? BridgePermissions.supervised
+        : BridgePermissions.fullAccess;
+    if (_session == null) _showStartCheckout();
+    unawaited(loadStart());
+  }
+
+  Future<({String? address, String root})> newTarget() async {
+    final root = startRoot.value;
+    if (root != null) return (address: _startAddress, root: root);
+    final folders = this.folders;
+    if (folders == null) {
+      throw StateError('Liquid has no folder for a thread without a project.');
+    }
+    return (address: null, root: await folders.create());
   }
 
   Future<void> setBranch(String branch, {String? worktree}) async {
@@ -91,11 +123,12 @@ extension SessionActions on SessionState {
   Future<void> fork(int turn) async {
     final session = _session;
     final address = _sessionAddress;
+    final root = _sessionRoot;
     final generation = _generation;
     try {
       final id = await session!.fork(turn);
       if (generation != _generation) return;
-      await open(id, address: address);
+      await open(id, address: address, root: root!);
       unawaited(loadStart());
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Failed to fork this response. $error');
@@ -127,19 +160,23 @@ extension SessionActions on SessionState {
     }
   }
 
-  Future<bool> onlySessionInWorktree(String id, {String? address}) =>
-      _connected(address).onlySessionInWorktree(id);
+  Future<bool> onlySessionInWorktree(
+    String id, {
+    String? address,
+    required String root,
+  }) => _connected(address).onlySessionInWorktree(root, id);
 
   Future<bool> delete(
     String id, {
     required bool worktree,
+    required String root,
     String? address,
   }) async {
     try {
       if (_session?.id == id && _sessionAddress == address) {
         await newSession();
       }
-      await _connected(address).delete(id, worktree: worktree);
+      await _connected(address).delete(root, id, worktree: worktree);
       await loadStart();
       return true;
     } on Object catch (error) {
@@ -148,11 +185,15 @@ extension SessionActions on SessionState {
     }
   }
 
-  Future<void> archive(String id, {String? address, required bool archived}) =>
-      _act(() async {
-        await _connected(address).archive(id, archived: archived);
-        await loadStart();
-      }, archived ? 'archive the thread' : 'restore the thread');
+  Future<void> archive(
+    String id, {
+    String? address,
+    required String root,
+    required bool archived,
+  }) => _act(() async {
+    await _connected(address).archive(root, id, archived: archived);
+    await loadStart();
+  }, archived ? 'archive the thread' : 'restore the thread');
 
   Future<String?> exportRecord({
     required String host,
@@ -190,7 +231,7 @@ extension SessionActions on SessionState {
       return;
     }
     if (target != null && generation == _generation) {
-      await open(target, address: _sessionAddress);
+      await open(target, address: _sessionAddress, root: _sessionRoot!);
     }
   }
 

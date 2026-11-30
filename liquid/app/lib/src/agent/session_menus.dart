@@ -167,7 +167,11 @@ Future<void> confirmDeleteSession(
   try {
     only =
         worktree != null &&
-        await state.onlySessionInWorktree(thread.id, address: listed.address);
+        await state.onlySessionInWorktree(
+          thread.id,
+          address: listed.address,
+          root: listed.root,
+        );
   } on Object catch (error) {
     state.notify(NoticeLevel.error, 'Could not delete the thread: $error');
     return;
@@ -193,6 +197,7 @@ Future<void> confirmDeleteSession(
   await state.delete(
     thread.id,
     worktree: deleteWorktree,
+    root: listed.root,
     address: listed.address,
   );
 }

@@ -13,6 +13,7 @@ import 'src/appearance.dart';
 import 'src/diff/diff_settings.dart';
 import 'src/agent/session_card_settings.dart';
 import 'src/launch.dart';
+import 'src/session/projects.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
 import 'src/shortcuts/key_log.dart';
@@ -35,12 +36,17 @@ Future<void> main() async {
   );
   final agentHostsFile = SettingsFile(File('$settings/agent_hosts.json'));
   final agentHosts = await AgentHostsSettings.load(agentHostsFile);
+  final projects = await ProjectList.load(
+    SettingsFile(File('$settings/projects.json')),
+    first: launchProject(Platform.environment),
+  );
   final launch = launchFromEnvironment(
     Platform.environment,
     startAddress: agentHosts.activeAddress,
+    projects: projects,
   );
   if (launch.problem case final problem?) stderr.writeln('Liquid: $problem');
-  final links = RustAgentHostLinks(launch, Platform.environment);
+  final links = RustAgentHostLinks(launch.state, Platform.environment);
   unawaited(links.connect(null));
   for (final host in agentHosts.hosts) {
     unawaited(links.connect(host.address));
@@ -48,7 +54,7 @@ Future<void> main() async {
   AppLifecycleListener(onResume: links.retryAll);
   final workspaces = await Workspaces.load(
     settings,
-    (dir) => openWorkspace(dir, show: launch.state == null),
+    (dir) => openWorkspace(dir, show: false),
     file: SettingsFile(File('$settings/workspaces.json')),
   );
   final surface = ValueNotifier(launch);

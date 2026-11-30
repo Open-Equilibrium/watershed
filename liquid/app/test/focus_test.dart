@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -13,12 +12,11 @@ import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
-
-const info = SessionInfo(project: 'acme-api');
 
 Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -26,7 +24,7 @@ Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
 }
 
 void main() {
-  late FakeProject project;
+  late FakeAgentHost project;
   var sequence = 0;
 
   Future<void> show(
@@ -35,13 +33,13 @@ void main() {
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     sequence = 0;
-    project = FakeProject()..threadList = threads;
+    project = FakeAgentHost()..threadList = threads;
     final state = SessionState(project);
-    await state.open('thread-1');
+    await state.open('thread-1', root: acmeRoot);
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(Brightness.light),
-        home: AgentShell(state: state, info: info, parseDiff: parsePatch),
+        home: AgentShell(state: state, parseDiff: parsePatch),
       ),
     );
     await tester.pumpAndSettle();

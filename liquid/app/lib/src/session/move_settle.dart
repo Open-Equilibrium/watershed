@@ -5,21 +5,20 @@ import 'move_rule.dart';
 typedef HostPlace = ({String? address, String root});
 
 abstract interface class HostLink {
-  Future<ProjectBackend> get backend;
+  Future<HostBackend> get backend;
 
   void drop();
 }
 
 class OwnConnection implements HostLink {
-  OwnConnection(this._open, this.place);
+  OwnConnection(this._open, this.address);
 
-  final ProjectOpener _open;
-  final HostPlace place;
-  ProjectBackend? _live;
+  final HostOpener _open;
+  final String? address;
+  HostBackend? _live;
 
   @override
-  Future<ProjectBackend> get backend async =>
-      _live ??= await _open(place.address, place.root);
+  Future<HostBackend> get backend async => _live ??= await _open(address);
 
   @override
   void drop() {
@@ -36,16 +35,16 @@ class VerifiedLink implements HostLink {
   bool _checked = false;
 
   @override
-  Future<ProjectBackend> get backend async {
-    final project = await _link.backend;
+  Future<HostBackend> get backend async {
+    final host = await _link.backend;
     if (!_checked) {
-      if (await project.environmentId() != _environment) {
+      if (await host.environmentId() != _environment) {
         _link.drop();
         throw StateError('This host is not the one the move was made to.');
       }
       _checked = true;
     }
-    return project;
+    return host;
   }
 
   @override
@@ -61,7 +60,7 @@ class UnreachableLink implements HostLink {
   final String _environment;
 
   @override
-  Future<ProjectBackend> get backend async =>
+  Future<HostBackend> get backend async =>
       throw StateError('No connected host has the environment $_environment.');
 
   @override
@@ -79,6 +78,7 @@ Future<Outcome> settleMove({
   required HostLink target,
   required String sourceName,
   required String targetName,
+  required String sourceRoot,
   required String threadId,
   required String transfer,
   required bool startedHere,
@@ -86,7 +86,7 @@ Future<Outcome> settleMove({
 }) async {
   var refused = false;
   for (var round = 0; round < _settleRounds; round++) {
-    final ProjectBackend from;
+    final HostBackend from;
     try {
       from = await source.backend;
     } on Object {
@@ -94,7 +94,7 @@ Future<Outcome> settleMove({
     }
     final BridgeMoveCheck check;
     try {
-      check = await from.moveCheck(threadId);
+      check = await from.moveCheck(sourceRoot, threadId);
     } on Object {
       source.drop();
       return (settled: Settled.unfinished, waitingFor: sourceName);
@@ -123,7 +123,7 @@ Future<Outcome> settleMove({
         );
       case NextMove.seal:
         try {
-          await from.moveFinish(threadId, transfer, targetName);
+          await from.moveFinish(sourceRoot, threadId, transfer, targetName);
           return (settled: Settled.sealed, waitingFor: null);
         } on Object {
           source.drop();
@@ -131,7 +131,7 @@ Future<Outcome> settleMove({
         break;
       case NextMove.release:
         try {
-          await from.moveFinish(threadId, transfer, null);
+          await from.moveFinish(sourceRoot, threadId, transfer, null);
           return (settled: Settled.released, waitingFor: null);
         } on Object {
           source.drop();

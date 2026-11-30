@@ -15,7 +15,9 @@ import 'agent_host_set.dart';
 import 'agents_state.dart';
 import 'move_rule.dart';
 import 'move_settle.dart';
+import 'projects.dart';
 import 'task_tree.dart';
+import 'thread_folders.dart';
 import 'backend.dart';
 import 'chat_items.dart';
 import 'git_state.dart';
@@ -47,17 +49,28 @@ const noticeLimit = 50;
 
 @immutable
 class HostThread {
-  const HostThread({required this.address, required this.thread, this.machine});
+  const HostThread({
+    required this.address,
+    required this.root,
+    required this.thread,
+    this.machine,
+  });
 
   final String? address;
+  final String root;
   final BridgeThreadSummary thread;
 
   final String? machine;
 }
 
 class SessionState {
-  SessionState([ProjectBackend? thisMac, String? startsOn])
-    : _startAddress = startsOn {
+  SessionState(
+    HostBackend? thisMac, {
+    String? startsOn,
+    ProjectList? projects,
+    this.folders,
+  }) : _startAddress = startsOn,
+       projects = projects ?? ProjectList() {
     if (thisMac != null) _agents.put(null, thisMac, null);
     hideWhitespace.addListener(() => unawaited(readChanges()));
     recent.addListener(_syncMoving);
@@ -69,9 +82,15 @@ class SessionState {
 
   final lastVisit = ValueNotifier<int?>(null);
 
+  final ProjectList projects;
+
+  final ThreadFolders? folders;
+
+  final startRoot = ValueNotifier<String?>(null);
+
   String hostNameOf(String? address) => _agents.nameOf(address);
 
-  ProjectOpener? openProject;
+  HostOpener? openHost;
 
   final runningMoves = <String>{};
 
@@ -108,6 +127,8 @@ class SessionState {
 
   String? get startAddress => _startAddress;
   String? get sessionAddress => _sessionAddress;
+  String? get sessionRoot => _sessionRoot;
+  String? _sessionRoot;
 
   final _follows = <StreamSubscription<dynamic>>[];
 
@@ -119,9 +140,9 @@ class SessionState {
 
   SessionBackend? get session => _session;
 
-  ProjectBackend? get project => _agents[_startAddress];
+  HostBackend? get startHost => _agents[_startAddress];
 
-  ProjectBackend? projectOf(String? address) => _agents[address];
+  HostBackend? hostOf(String? address) => _agents[address];
 
   List<String?> get hostAddresses => _agents.addresses;
 
@@ -158,7 +179,7 @@ class SessionState {
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
 
   final model = ValueNotifier<BridgeModelChoice?>(null);
-  final permissions = ValueNotifier(BridgePermissions.fullAccess);
+  final permissions = ValueNotifier(BridgePermissions.supervised);
 
   final newWorktree = ValueNotifier(true);
 
@@ -166,9 +187,7 @@ class SessionState {
 
   final worktree = ValueNotifier<String?>(null);
 
-  late final git = ValueNotifier<GitState>(
-    _gitFor(project?.git() ?? const NoCheckout()),
-  );
+  late final git = ValueNotifier<GitState>(_gitFor(const NoCheckout()));
 
   GitState _gitFor(GitBackend backend) {
     final state = GitState(

@@ -50,9 +50,9 @@ void main() {
       ..gitBackend = git
       ..current = snapshotOf(turns: turns)
       ..turnList = turns;
-    state = SessionState(FakeProject(session: session, git: git));
+    state = SessionState(FakeAgentHost(session: session, git: git));
     addTearDown(state.dispose);
-    await state.open('thread-1');
+    await state.open('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
       Scaffold(

@@ -6,18 +6,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_view.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
-const info = SessionInfo(project: 'acme-api');
 const readOnly = 'the replica is read-only';
 const refusal = 'Liquid did not save this change: the replica is read-only';
 
@@ -27,19 +26,13 @@ void main() {
   Future<void> show(WidgetTester tester, {SessionState? session}) async {
     if (session != null) {
       await session.loadStart();
-      await session.open('thread-1');
+      await session.open('thread-1', root: acmeRoot);
     }
-    await kit.show(
-      tester,
-      const [],
-      fresh: true,
-      session: session,
-      info: session == null ? null : info,
-    );
+    await kit.show(tester, const [], fresh: true, session: session);
   }
 
   SessionState agent() => SessionState(
-    FakeProject()..threadList = [threadOf('thread-1', title: 'Fix login')],
+    FakeAgentHost()..threadList = [threadOf('thread-1', title: 'Fix login')],
   );
 
   Finder title() => find.byKey(const Key('page-title'));
@@ -260,7 +253,6 @@ void main() {
         theme: liquidTheme(Brightness.light),
         home: AgentShell(
           state: agent(),
-          info: info,
           workspaceProblem: 'another Liquid session holds this replica',
         ),
       ),

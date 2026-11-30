@@ -92,7 +92,7 @@ String newMoveTransfer() {
 
 class MoveFlow {
   MoveFlow({
-    required ProjectOpener open,
+    required HostOpener open,
     required HostPlace from,
     required HostPlace to,
     required this.threadId,
@@ -100,14 +100,18 @@ class MoveFlow {
     required this.running,
     required this.started,
     this.newTransfer = newMoveTransfer,
-  }) : _source = OwnConnection(open, from),
-       _target = OwnConnection(open, to);
+  }) : _from = from,
+       _to = to,
+       _source = OwnConnection(open, from.address),
+       _target = OwnConnection(open, to.address);
 
   final String threadId;
   final MovePlan plan;
   final Set<String> running;
   final Set<String> started;
   final String Function() newTransfer;
+  final HostPlace _from;
+  final HostPlace _to;
   final OwnConnection _source;
   final OwnConnection _target;
   late String _targetEnvironment;
@@ -120,6 +124,8 @@ class MoveFlow {
   var _brought = false;
   var _pushed = false;
   String? _transfer;
+
+  String get targetRoot => _root;
 
   Future<SessionBackend> run() async {
     try {
@@ -176,9 +182,10 @@ class MoveFlow {
     final CarriedMove carried;
     try {
       carried = await (await _source.backend).moveOut(
+        _from.root,
         threadId,
         transfer: transfer,
-        targetAddress: _target.place.address ?? '',
+        targetAddress: _to.address ?? '',
         targetName: plan.targetName,
         targetEnvironment: _targetEnvironment,
         commit: plan.commit,
@@ -220,6 +227,7 @@ class MoveFlow {
     target: _verified,
     sourceName: plan.sourceName,
     targetName: plan.targetName,
+    sourceRoot: _from.root,
     threadId: threadId,
     transfer: transfer,
     startedHere: true,
@@ -227,7 +235,7 @@ class MoveFlow {
   );
 
   Future<SessionBackend> _arrive(CarriedMove carried) async {
-    final ProjectBackend live;
+    final HostBackend live;
     try {
       live = await _verified.backend;
     } on Object catch (error) {
@@ -262,7 +270,7 @@ class MoveFlow {
       if (arrival.kind != BridgeArrivalKind.landed || thread == null) {
         return null;
       }
-      return await (await _verified.backend).open(thread);
+      return await (await _verified.backend).open(_root, thread);
     } on Object {
       _verified.drop();
       return null;
@@ -344,16 +352,12 @@ class MoveFlow {
 
 @immutable
 class MoveCandidate {
-  const MoveCandidate({
-    required this.address,
-    required this.name,
-    this.project,
-  });
+  const MoveCandidate({required this.address, required this.name, this.host});
 
   final String? address;
   final String name;
 
-  final ProjectBackend? project;
+  final HostBackend? host;
 }
 
 @immutable
@@ -369,6 +373,7 @@ class MoveModel extends ChangeNotifier {
   MoveModel({
     required this.source,
     required this.sourceAddress,
+    required this.sourceRoot,
     required this.threadId,
     required this.sourceName,
     required this.candidates,
@@ -377,12 +382,13 @@ class MoveModel extends ChangeNotifier {
     required this.started,
   });
 
-  final ProjectBackend source;
+  final HostBackend source;
   final String? sourceAddress;
+  final String sourceRoot;
   final String threadId;
   final String sourceName;
   final List<MoveCandidate> candidates;
-  final ProjectOpener open;
+  final HostOpener open;
   final Set<String> running;
   final Set<String> started;
 
@@ -444,7 +450,7 @@ class MoveModel extends ChangeNotifier {
   }
 
   Future<void> addFolder(String root) async {
-    final target = _selected?.candidate.project;
+    final target = _selected?.candidate.host;
     if (target == null) return;
     final turn = _selection;
     final project = await target.addProject(root);
@@ -490,13 +496,13 @@ class MoveModel extends ChangeNotifier {
 
   Future<void> load() async {
     try {
-      _check = await source.moveCheck(threadId);
+      _check = await source.moveCheck(sourceRoot, threadId);
     } on Object catch (error) {
       _problem = messageOf(error);
       notifyListeners();
       return;
     }
-    _clonePath = source.root;
+    _clonePath = sourceRoot;
     final options = [
       for (final candidate in candidates) await _optionOf(candidate),
     ];
@@ -507,7 +513,7 @@ class MoveModel extends ChangeNotifier {
   }
 
   Future<Map<String, BridgeLanding>> _landingsOf(
-    ProjectBackend project,
+    HostBackend project,
     List<BridgeHostProject> projects,
   ) async {
     final branch = _check?.branch;
@@ -525,7 +531,7 @@ class MoveModel extends ChangeNotifier {
   }
 
   Future<MoveOption> _optionOf(MoveCandidate candidate) async {
-    final project = candidate.project;
+    final project = candidate.host;
     if (project == null) return MoveOption(candidate, available: false);
     try {
       final supported = await project.supportsMoves();
@@ -552,7 +558,7 @@ class MoveModel extends ChangeNotifier {
     _bringConfiguration = false;
     _problem = null;
     notifyListeners();
-    final project = option.candidate.project!;
+    final project = option.candidate.host!;
     try {
       final projects = await project.hostProjects();
       final configuration = await project.configurationChanges(source);
@@ -619,8 +625,8 @@ class MoveModel extends ChangeNotifier {
     final target = _selected!.candidate;
     final flow = MoveFlow(
       open: open,
-      from: (address: sourceAddress, root: source.root),
-      to: (address: target.address, root: target.project!.root),
+      from: (address: sourceAddress, root: sourceRoot),
+      to: (address: target.address, root: plan.root),
       threadId: threadId,
       plan: plan,
       running: running,

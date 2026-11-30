@@ -92,7 +92,6 @@ class _LiquidAppState extends State<LiquidApp> {
                 : AgentShell(
                     key: ValueKey((current, widget.workspaces?.current)),
                     state: current.state,
-                    info: current.info,
                     workspace: widget.workspaces?.current ?? widget.workspace,
                     workspaceProblem:
                         widget.workspaces?.problem ?? widget.workspaceProblem,

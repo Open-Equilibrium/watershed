@@ -4,15 +4,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-final info = SessionInfo(project: 'acme-api', path: '/work/acme-api');
 
 List<BridgeThreadSummary> fixLogin({
   String id = 'thread-2',
@@ -29,7 +26,7 @@ Future<void> tap(
 }
 
 void main() {
-  late FakeProject project;
+  late FakeAgentHost project;
   late SessionState state;
 
   Future<void> show(
@@ -39,7 +36,7 @@ void main() {
     Size size = const Size(1600, 900),
   }) async {
     await tester.binding.setSurfaceSize(size);
-    project = FakeProject()
+    project = FakeAgentHost()
       ..providerList =
           providers ??
           [
@@ -52,9 +49,9 @@ void main() {
           ]
       ..threadList = threads
       ..gitBackend.refList.add(refOf('develop'));
-    state = SessionState(project);
+    state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    await pumpApp(tester, AgentShell(state: state, info: info));
+    await pumpApp(tester, AgentShell(state: state));
   }
 
   Future<void> sendFirst(WidgetTester tester, String text) async {

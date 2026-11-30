@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/controls.dart';
@@ -25,7 +24,6 @@ import 'fake_workspace.dart';
 
 const remote = 'ws://studio.local:3774';
 const client = 'liquid-studio-s-mac';
-const info = SessionInfo(project: 'acme-api');
 const mini = SavedAgentHost(
   name: 'Studio mini',
   address: remote,
@@ -139,25 +137,18 @@ void main() {
       MemoryStore(ShortcutSettings.standard()),
       FakeHost(),
     );
-    final state = SessionState(FakeProject());
-    await state.open('thread-1');
+    final state = SessionState(FakeAgentHost());
+    await state.open('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
-      AgentShell(
-        state: state,
-        info: info,
-        shortcuts: shortcuts,
-        agentHosts: hosts,
-      ),
+      AgentShell(state: state, shortcuts: shortcuts, agentHosts: hosts),
     );
     await openAgentHosts(tester);
   }
 
   Future<void> pumpSessions(WidgetTester tester, SessionState state) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
-    await tester.pumpWidget(
-      LiquidApp(launch: ValueNotifier(Launch.session(state, info))),
-    );
+    await tester.pumpWidget(LiquidApp(launch: ValueNotifier(Launch(state))));
     await tester.pumpAndSettle();
   }
 
@@ -337,9 +328,9 @@ void main() {
   testWidgets('the sidebar lists each agent host’s sessions, marks a remote '
       'one, and opens it on its host', (tester) async {
     final state = SessionState(
-      FakeProject()..threadList = [threadOf('local', title: 'Local session')],
+      FakeAgentHost()..threadList = [threadOf('local', title: 'Local session')],
     );
-    final studio = FakeProject()
+    final studio = FakeAgentHost()
       ..hostName = 'Studio mini'
       ..threadList = [threadOf('studio', title: 'Studio session')];
     await state.addHost(remote, studio, machine: 'mac-mini');
@@ -369,12 +360,12 @@ void main() {
   testWidgets('an open session whose agent host stops answering says so in '
       'the composer after 2 s, until it answers', (tester) async {
     final session = FakeSession(id: 'studio');
-    final studio = FakeProject(session: session)
+    final studio = FakeAgentHost(session: session)
       ..hostName = 'Studio mini'
       ..threadList = [threadOf('studio', title: 'Studio session')];
-    final state = SessionState(FakeProject());
+    final state = SessionState(FakeAgentHost());
     await state.addHost(remote, studio);
-    await state.open('studio', address: remote);
+    await state.open('studio', address: remote, root: acmeRoot);
     await pumpSessions(tester, state);
 
     session.fail('the host is down');
@@ -392,7 +383,7 @@ void main() {
     );
     expect(state.session, same(session), reason: 'the Chat stays open');
 
-    await state.addHost(remote, FakeProject(session: session));
+    await state.addHost(remote, FakeAgentHost(session: session));
     await tester.pump();
     expectNone(find.textContaining('is reconnecting'));
   });
@@ -407,8 +398,9 @@ void main() {
     await tester.pumpWidget(
       LiquidApp(
         launch: ValueNotifier(
-          const Launch.problem(
-            'Liquid could not connect to the agent host ws://studio.local:3774: no answer.',
+          Launch(
+            SessionState(null),
+            problem: 'Liquid could not connect to the agent host ws://studio.local:3774: no answer.',
           ),
         ),
         shortcuts: shortcuts,
@@ -430,8 +422,9 @@ void main() {
     await tester.pumpWidget(
       LiquidApp(
         launch: ValueNotifier(
-          const Launch.problem(
-            'Liquid could not connect to the agent host ws://studio.local:3774: no answer.',
+          Launch(
+            SessionState(null),
+            problem: 'Liquid could not connect to the agent host ws://studio.local:3774: no answer.',
           ),
         ),
         workspace: workspace,

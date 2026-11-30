@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
@@ -26,7 +27,7 @@ void main() {
     });
     await tester.pumpWidget(
       LiquidApp(
-        launch: ValueNotifier(const Launch.problem(null)),
+        launch: ValueNotifier(Launch(SessionState(null), problem: null)),
         workspaces: workspaces,
       ),
     );

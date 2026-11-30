@@ -271,7 +271,9 @@ class _Earlier extends StatelessWidget {
       menuChildren: [
         for (final id in earlier)
           MenuItemButton(
-            onPressed: () => unawaited(state.open(id, address: hosted.address)),
+            onPressed: () => unawaited(
+              state.open(id, address: hosted.address, root: hosted.agent.root),
+            ),
             child: Text(title(id)),
           ),
       ],

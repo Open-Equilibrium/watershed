@@ -9,7 +9,7 @@ const studio = 'ws://studio.local:3774';
 
 enum SealFault { none, lostAfterLanding, lostUnreadable, flakyOnce, refused }
 
-class LoggedProject extends FakeProject {
+class LoggedProject extends FakeAgentHost {
   LoggedProject(this.log, this.name);
 
   final List<String> log;
@@ -19,6 +19,7 @@ class LoggedProject extends FakeProject {
 
   @override
   Future<CarriedMove> moveOut(
+    String root,
     String id, {
     required String transfer,
     required String targetAddress,
@@ -28,6 +29,7 @@ class LoggedProject extends FakeProject {
   }) {
     log.add('$name out');
     return super.moveOut(
+      root,
       id,
       transfer: transfer,
       targetAddress: targetAddress,
@@ -39,11 +41,16 @@ class LoggedProject extends FakeProject {
 
   Future<void> _finish(String id, String transfer, String? toHost) {
     log.add('$name finish ${toHost ?? 'null'}');
-    return super.moveFinish(id, transfer, toHost);
+    return super.moveFinish(root, id, transfer, toHost);
   }
 
   @override
-  Future<void> moveFinish(String id, String transfer, String? toHost) async {
+  Future<void> moveFinish(
+    String root,
+    String id,
+    String transfer,
+    String? toHost,
+  ) async {
     if (toHost == null) return _finish(id, transfer, toHost);
     switch (sealFault) {
       case SealFault.none:
@@ -75,7 +82,7 @@ class LoggedProject extends FakeProject {
 
   @override
   Future<void> bringConfiguration(
-    ProjectBackend from,
+    HostBackend from,
     ConfigurationChanges shown,
   ) {
     log.add('$name configuration');
@@ -146,8 +153,8 @@ void main() {
     bringing: bringing,
   );
 
-  MoveFlow flowOf(MovePlan plan, {ProjectOpener? open}) => MoveFlow(
-    open: open ?? (address, root) async => address == studio ? target : source,
+  MoveFlow flowOf(MovePlan plan, {HostOpener? open}) => MoveFlow(
+    open: open ?? (address) async => address == studio ? target : source,
     from: (address: null, root: source.root),
     to: (address: studio, root: target.root),
     threadId: 't1',
@@ -197,7 +204,7 @@ void main() {
     final opened = <LoggedProject>[];
     final flow = flowOf(
       planOf(cloneRemote: null),
-      open: (address, root) async {
+      open: (address) async {
         final own = LoggedProject(log, address == studio ? 'target' : 'source');
         opened.add(own);
         return own;
@@ -214,7 +221,7 @@ void main() {
     await expectLater(
       flowOf(
         planOf(cloneRemote: null),
-        open: (address, root) async {
+        open: (address) async {
           if (address == studio) throw 'the host is down';
           return source;
         },
