@@ -5,7 +5,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 ## Environment
 
 - Apple M6, 24 GB, macOS 27.0 (26A428), internal SSD; Rust 1.99.0, release build; `automerge` 0.12.0, `rusqlite` 0.41.1 with SQLCipher 4.19.0.
-- Observed on 2026-11-02 at commit `e095071`, three rounds; Durable typing again on 2026-11-22 at `f3ecaad6`, three rounds, once each commit also wrote the search index (ADR-0237), and its memory and replica size at `38936997`, where the index grew the replica from 2.1 to 2.4 MiB; a later rerun that day measured a per-keystroke median of 4.0 ms for `main` and the branch alike, so those rows compare only within one session; the Typing and Long Page workloads again on 2026-11-22 at `9f2b3e01`, three rounds, after the Long Page workload added an arranged Page (ADR-0312). The Database workload was observed on 2026-11-03 at `6aa3f03`, three rounds, after its workload change on 2026-11-06 at `e4193e5`, three rounds, with rows added last (ADR-0247), then on 2026-11-22 at `6de4f29d`, three rounds, with a Board's grouped read added (ADR-0311), and its window and grouped reads again on 2026-11-22 at `f3e288d3`, three rounds, once each read also computes formula fields and their dependencies (ADR-0315); `main` measured 1.27–1.70 ms and 2.39–5.38 ms in the same session, so those rows compare only within one session. The attachment workload was observed on 2026-11-17 at `1557b2a3`, three rounds, with `rusqlite` 0.42.0, and the Whiteboard workload on 2026-11-17 at `aa72dab6`, three rounds. The Typing, Long Page, Durable typing and Reopening workloads moved to Sections (ADR-0322) and were observed on 2026-11-30 at `f5395bb4`, three rounds, and Markdown import that day at `febbd4b4`, three rounds under a load average of about 10, while another session built on the same machine (load average 5–8), so those rows are noisier than the ones before them.
+- Observed on 2026-11-02 at commit `e095071`, three rounds; Durable typing again on 2026-11-22 at `f3ecaad6`, three rounds, once each commit also wrote the search index (ADR-0237), and its memory and replica size at `38936997`, where the index grew the replica from 2.1 to 2.4 MiB; a later rerun that day measured a per-keystroke median of 4.0 ms for `main` and the branch alike, so those rows compare only within one session; the Typing and Long Page workloads again on 2026-11-22 at `9f2b3e01`, three rounds, after the Long Page workload added an arranged Page (ADR-0312). The Database workload was observed on 2026-11-03 at `6aa3f03`, three rounds, after its workload change on 2026-11-06 at `e4193e5`, three rounds, with rows added last (ADR-0247), then on 2026-11-22 at `6de4f29d`, three rounds, with a Board's grouped read added (ADR-0311), and its window and grouped reads again on 2026-11-22 at `f3e288d3`, three rounds, once each read also computes formula fields and their dependencies (ADR-0315); `main` measured 1.27–1.70 ms and 2.39–5.38 ms in the same session, so those rows compare only within one session. The attachment workload was observed on 2026-11-17 at `1557b2a3`, three rounds, with `rusqlite` 0.42.0, and the Whiteboard workload on 2026-11-17 at `aa72dab6`, three rounds. The Typing, Long Page, Durable typing and Reopening workloads moved to Sections (ADR-0322) and were observed on 2026-11-30 at `f5395bb4`, three rounds, and Markdown import that day at `386343bf`, three rounds under a load average of about 5, while another session built on the same machine (load average 5–8), so those rows are noisier than the ones before them.
 
 ## Workloads
 
@@ -41,9 +41,9 @@ Typing in the app, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profi
 | A filtered, sorted window of 100 of the 5,000 rows | 1.91 ms | 1.01 ms | 2.03 ms |
 | Both groups with their first 50 rows each, sorted | 2.90 ms | 2.19 ms | 3.35 ms |
 | Peak memory footprint of the pipeline process, with the Database and Sections (2026-11-30, `f5395bb4`) | 115.0 MB | 110.9 MB | 113.2 MB |
-| Importing the 200 Markdown files as one Action (2026-11-30, `febbd4b4`) | 1.07 s | 1.05 s | 1.04 s |
-| Exporting them again as 201 files | 68.6 ms | 66.3 ms | 62.1 ms |
-| Peak memory footprint of the import process | 146.4 MB | 146.2 MB | 145.4 MB |
+| Importing the 200 Markdown files as one Action (2026-11-30, `386343bf`) | 0.92 s | 0.89 s | 0.89 s |
+| Exporting them again as 201 files | 56.4 ms | 56.1 ms | 56.5 ms |
+| Peak memory footprint of the import process | 148.4 MB | 146.3 MB | 146.3 MB |
 | Durable typing, per keystroke, into a Text Block with the search index written in each commit (2026-11-22, `f3ecaad6`) | median 3.09 ms, p99 7.07 ms, max 12.0 ms | median 3.12 ms, p99 7.91 ms, max 17.3 ms | median 3.04 ms, p99 7.99 ms, max 12.0 ms |
 | … into one Section (2026-11-30, `f5395bb4`) | median 3.03 ms, p99 8.92 ms, max 16.6 ms | median 3.98 ms, p99 15.9 ms, max 65.4 ms | median 3.94 ms, p99 26.0 ms, max 53.2 ms |
 | Peak memory footprint of the writing process, with Sections (2026-11-30, `f5395bb4`) | 11.8 MB | 11.7 MB | 11.9 MB |
@@ -71,7 +71,7 @@ Adding an attachment costs about 11 ms per 1 MiB part; memory stays flat, as eac
 
 A stroke's edit is a durable commit of its points, about 1.8 KB here, and of a dozen values; it also counts the board's live elements and points against their caps, which a probe at `aa72dab6` saw add about 1 µs per element: about 6 ms per stroke for the first 200 strokes and 8 ms for the last 200. The maxima are the snapshots after every 1,000 chunks. The process's footprint is mostly the second board's 12 MB of points, held by the document and its recorded Actions; reading a board at its cap, the most one ever crosses to Dart, takes about 34 ms.
 
-An import writes each Section's text before its marks; unmarking every appended run instead took about three minutes for the same files. Most of the import's time and memory is Automerge's rich text: the 200 Pages hold 8,400 Paragraphs with their marks, and the in-memory store keeps the Action with all 527 KiB of Markdown.
+An import writes each Section's text before its marks; unmarking every appended run instead took about three minutes for the same files. Most of the import's time and memory is Automerge's rich text: the 200 Pages hold 8,400 Paragraphs with their marks. The Action records the files' names, not their text.
 
 Reopening is mostly Automerge loading the Page's snapshot; with Sections each of the 1,001 Blocks also holds a Paragraph marker, and the replica grew from 2.4 to 3.4 MiB.
 
@@ -136,20 +136,20 @@ the same Page arranged, per Block added at the end up to 2000: median 207.8 µs,
            113197704  peak memory footprint
 ```
 
-Pipeline at `febbd4b4`, the Markdown part, per round:
+Pipeline at `386343bf`, the Markdown part, per round:
 
 ```text
-importing 200 Markdown files (527 KiB) as one Action: 1074.8 ms
-exporting them again as 201 files: 68.6 ms
-           146440792  peak memory footprint
+importing 200 Markdown files (527 KiB) as one Action: 921.3 ms
+exporting them again as 201 files: 56.4 ms
+           148357720  peak memory footprint
 
-importing 200 Markdown files (527 KiB) as one Action: 1046.5 ms
-exporting them again as 201 files: 66.3 ms
-           146227800  peak memory footprint
+importing 200 Markdown files (527 KiB) as one Action: 889.4 ms
+exporting them again as 201 files: 56.1 ms
+           146342488  peak memory footprint
 
-importing 200 Markdown files (527 KiB) as one Action: 1042.5 ms
-exporting them again as 201 files: 62.1 ms
-           145408600  peak memory footprint
+importing 200 Markdown files (527 KiB) as one Action: 890.2 ms
+exporting them again as 201 files: 56.5 ms
+           146276976  peak memory footprint
 ```
 
 Replica at `f5395bb4`, writing, per round (reopening: 50.0, 45.1 and 48.8 ms; 20.0, 21.1 and 19.9 MB):
