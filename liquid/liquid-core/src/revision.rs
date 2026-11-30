@@ -287,6 +287,7 @@ impl<S: Store> Workspace<S> {
             }
             Operation::Mutation(mutation) => match mutation {
                 Mutation::CreateArea { name } => format!("Created the area {}", quoted(name)),
+                Mutation::RenameArea { name, .. } => format!("Renamed an area to {}", quoted(name)),
                 Mutation::RenameWorkspace { .. } | Mutation::SetWorkspaceIcon { .. } => {
                     "Renamed the Workspace".into()
                 }

@@ -22,6 +22,7 @@ pub enum BridgeMutationKind {
     RenameWorkspace,
     SetWorkspaceIcon,
     CreateArea,
+    RenameArea,
     CreatePage,
     RenamePage,
     SetPageIcon,
@@ -517,6 +518,10 @@ impl BridgeMutation {
             BridgeMutationKind::RenameWorkspace => Mutation::RenameWorkspace { name: text()? },
             BridgeMutationKind::SetWorkspaceIcon => Mutation::SetWorkspaceIcon { icon: text()? },
             BridgeMutationKind::CreateArea => Mutation::CreateArea { name: text()? },
+            BridgeMutationKind::RenameArea => Mutation::RenameArea {
+                area: id(&self.area, AreaId::parse, "area")?,
+                name: text()?,
+            },
             BridgeMutationKind::CreatePage => Mutation::CreatePage {
                 area: id(&self.area, AreaId::parse, "area")?,
                 parent: optional_id(&self.parent, PageId::parse, "parent")?,

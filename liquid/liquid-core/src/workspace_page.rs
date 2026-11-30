@@ -67,6 +67,17 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn write_rename_area(
+        &mut self,
+        area: &AreaId,
+        name: &str,
+    ) -> Result<Written, Error> {
+        let workspace = self.doc(&Document::Workspace)?;
+        let entry = model::live(workspace, AREAS, area.as_str()).ok_or(Error::NotFound)?;
+        workspace.put(&entry, NAME, name)?;
+        Ok(Written::new(Document::Workspace, Changed::Areas))
+    }
+
     pub(crate) fn write_create_page(
         &mut self,
         area: &AreaId,

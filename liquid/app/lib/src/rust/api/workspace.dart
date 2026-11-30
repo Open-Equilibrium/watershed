@@ -451,6 +451,7 @@ enum BridgeMutationKind {
   renameWorkspace,
   setWorkspaceIcon,
   createArea,
+  renameArea,
   createPage,
   renamePage,
   setPageIcon,

@@ -12,6 +12,7 @@ import '../theme/tokens.g.dart';
 import '../rust/api/source.dart';
 import 'page_icon.dart';
 import 'source_kind.dart' show sourceIcon;
+import 'workspace_general.dart';
 import 'workspace_state.dart';
 
 const untitled = 'Untitled';
@@ -446,6 +447,16 @@ class _AreaState extends State<_Area> {
                       label: 'Add Source…',
                       onTap: () => choose(
                         () => unawaited(widget.state.addSource(widget.area.id)),
+                      ),
+                    ),
+                    MenuRow(
+                      key: const Key('rename area'),
+                      icon: LucideIcons.pencil,
+                      label: 'Rename area…',
+                      onTap: () => choose(
+                        () => unawaited(
+                          renameArea(context, widget.state, widget.area),
+                        ),
                       ),
                     ),
                     MenuRow(

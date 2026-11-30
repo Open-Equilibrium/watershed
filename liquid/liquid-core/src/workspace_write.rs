@@ -29,6 +29,7 @@ impl<S: Store> Workspace<S> {
     fn write_mutation(&mut self, mutation: &Mutation) -> Result<Written, Error> {
         match mutation {
             Mutation::CreateArea { name } => self.write_create_area(name),
+            Mutation::RenameArea { area, name } => self.write_rename_area(area, name),
             Mutation::RenameWorkspace { name } => self.write_workspace(NAME, name),
             Mutation::SetWorkspaceIcon { icon } => self.write_workspace(ICON, checked_icon(icon)?),
             Mutation::CreatePage {
