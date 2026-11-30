@@ -1024,6 +1024,36 @@ fn a_sort_or_filter_its_field_can_no_longer_answer_hides_nothing() {
 }
 
 #[test]
+fn a_row_moved_into_another_group_takes_the_group_in_the_same_action() {
+    let mut sheet = Sheet::new();
+    let status = sheet.field("Status", FieldKind::Select);
+    let todo = option(&mut sheet.workspace, &sheet.block, &status, "To do");
+    let done = option(&mut sheet.workspace, &sheet.block, &status, "Done");
+    let a = sheet.row(None);
+    let b = sheet.row(Some(&a));
+    sheet.set(&a, &status, Cell::Select(todo.clone())).unwrap();
+    sheet.set(&b, &status, Cell::Select(done.clone())).unwrap();
+
+    sheet
+        .edit(Mutation::MoveRow {
+            block: sheet.block.clone(),
+            row: a.clone(),
+            place: Place::After(b.clone()),
+            group: Some((status.clone(), Cell::Select(done.clone()))),
+        })
+        .unwrap();
+    assert_eq!(sheet.ids(&all()), [b.clone(), a.clone()]);
+    assert_eq!(
+        sheet.cells(&all(), &status),
+        [Cell::Select(done.clone()), Cell::Select(done)]
+    );
+
+    sheet.workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(sheet.ids(&all()), [a.clone(), b]);
+    assert_eq!(sheet.cells(&all(), &status)[0], Cell::Select(todo));
+}
+
+#[test]
 fn a_moved_row_keeps_its_cells_at_its_new_place() {
     let mut sheet = Sheet::new();
     let name = sheet.name_field();
@@ -1036,6 +1066,7 @@ fn a_moved_row_keeps_its_cells_at_its_new_place() {
             block: sheet.block.clone(),
             row: row.clone(),
             place,
+            group: None,
         })
     };
     moved(&c, Place::First).unwrap();

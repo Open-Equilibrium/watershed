@@ -936,6 +936,10 @@ impl BridgeMutation {
                 block: block()?,
                 row: row()?,
                 place: self.place(RowId::parse)?,
+                group: match &self.cell {
+                    Some(cell) => Some((field()?, cell.to_core()?)),
+                    None => None,
+                },
             },
             BridgeMutationKind::SetCell => Mutation::SetCell {
                 block: block()?,

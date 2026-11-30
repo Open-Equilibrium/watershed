@@ -400,6 +400,30 @@ fn malformed_database_requests_are_refused() {
 }
 
 #[test]
+fn a_row_moved_with_a_cell_takes_that_value_in_the_same_move() {
+    let expenses = Expenses::new("database-move-cell");
+    let category = expenses.field(&expenses.name, "Category", BridgeFieldKind::Text);
+    let first = expenses.row(None);
+    let second = expenses.row(Some(&first));
+    expenses.set(&first, &category, text("Food")).unwrap();
+    expenses
+        .apply(BridgeMutation {
+            row: Some(first.clone()),
+            after: Some(second.clone()),
+            field: Some(category.clone()),
+            cell: Some(text("Home")),
+            ..mutation(BridgeMutationKind::MoveRow)
+        })
+        .unwrap();
+    let rows = expenses.rows(query(BridgeQueryKind::Rows)).unwrap().rows;
+    assert_eq!(
+        rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+        [second.as_str(), first.as_str()]
+    );
+    assert_eq!(rows[1].cells[0].value.text.as_deref(), Some("Home"));
+}
+
+#[test]
 fn field_row_and_code_changes_map_to_their_core_mutations() {
     let expenses = Expenses::new("database-mapping");
     let cost = expenses.field(&expenses.name, "Cost", BridgeFieldKind::Number);

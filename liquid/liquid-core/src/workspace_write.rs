@@ -326,7 +326,15 @@ impl<S: Store> Workspace<S> {
                 let row = database::add_row(doc, index, block, place.as_ref())?;
                 Ok(table_changed(block, Some(Created::Row(row))))
             }
-            Mutation::MoveRow { block, row, place } => {
+            Mutation::MoveRow {
+                block,
+                row,
+                place,
+                group,
+            } => {
+                if let Some((field, value)) = group {
+                    self.write_set_cell(block, row, field, value)?;
+                }
                 let (doc, index) = self.table_index(block)?;
                 database::move_row(doc, index, block, row, place.as_ref())?;
                 Ok(table_changed(block, None))

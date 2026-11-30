@@ -1,5 +1,16 @@
 part of 'fake_workspace.dart';
 
+BridgeRow _withCell(BridgeRow row, String field, BridgeCell cell) => BridgeRow(
+  id: row.id,
+  cells: [
+    for (final kept in row.cells)
+      if (kept.field != field) kept,
+    if (cell.kind != BridgeCellKind.empty)
+      BridgeFieldCell(field: field, value: cell),
+  ],
+  computed: row.computed,
+);
+
 extension _FakeTables on FakeWorkspace {
   BridgeApplied? _tablesMutation(BridgeMutation mutation) {
     switch (mutation.kind) {
@@ -128,6 +139,9 @@ extension _FakeTables on FakeWorkspace {
         final table = rows[mutation.block]!;
         final at = table.indexWhere((row) => row.id == mutation.row);
         if (at < 0) throw 'not found';
+        if (mutation.cell case final cell?) {
+          table[at] = _withCell(table[at], mutation.field!, cell);
+        }
         final moved = table.removeAt(at);
         _insertAfter(
           table,
@@ -191,16 +205,7 @@ extension _FakeTables on FakeWorkspace {
             : stored == cell) {
           throw 'the write changes nothing';
         }
-        table[at] = BridgeRow(
-          id: table[at].id,
-          cells: [
-            for (final kept in table[at].cells)
-              if (kept.field != mutation.field) kept,
-            if (cell.kind != BridgeCellKind.empty)
-              BridgeFieldCell(field: mutation.field!, value: cell),
-          ],
-          computed: table[at].computed,
-        );
+        table[at] = _withCell(table[at], mutation.field!, cell);
         _changed(_tableResource(mutation.block));
         return _done();
       case BridgeMutationKind.setOption:

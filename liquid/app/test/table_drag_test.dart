@@ -83,10 +83,10 @@ void main() {
     await show(tester);
     await groupBy(tester, 'category');
     await dragRowOnto(tester, 'r3', cell('r1'));
-    final set = applied(BridgeMutationKind.setCell).single;
-    expect((set.row, set.field, set.cell?.text), ('r3', 'category', 'food'));
+    expect(applied(BridgeMutationKind.setCell), isEmpty);
     final moved = applied(BridgeMutationKind.moveRow).single;
     expect((moved.row, moved.after), ('r3', null));
+    expect((moved.field, moved.cell?.text), ('category', 'food'));
   });
 
   testWidgets('a row dropped on a group header takes its value only', (

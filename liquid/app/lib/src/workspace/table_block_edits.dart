@@ -42,17 +42,21 @@ extension _TableBlockEdits on _TableBlockState {
     final target = _rows.at(rowIndex);
     final dragged = _rowNamed(row);
     if (target == null || dragged == null || target.id == row) return;
+    final grouped = _grouping;
+    final value = grouped == null
+        ? null
+        : cellOf(target, grouped.id) ?? emptyValue;
+    final regroup =
+        grouped != null &&
+        value != null &&
+        !sameGroup(cellOf(dragged, grouped.id) ?? emptyValue, value);
     try {
-      final grouped = _grouping;
-      if (grouped != null) {
-        final value = cellOf(target, grouped.id) ?? emptyValue;
-        if (!sameGroup(cellOf(dragged, grouped.id) ?? emptyValue, value)) {
-          await _setCell(dragged, grouped, value);
-        }
-      }
-      if (_liveSorts.isNotEmpty) return;
       final after = rowIndex == 0 ? null : await _rows.load(rowIndex - 1);
-      if (after?.id == row) return;
+      final moves = _liveSorts.isEmpty && after?.id != row;
+      if (!moves) {
+        if (regroup) await _setCell(dragged, grouped, value);
+        return;
+      }
       await _write(
         mutation(
           BridgeMutationKind.moveRow,
@@ -60,6 +64,8 @@ extension _TableBlockEdits on _TableBlockState {
           block: _block,
           row: row,
           after: after?.id,
+          field: regroup ? grouped.id : null,
+          cell: regroup ? value : null,
         ),
       );
     } on Object catch (_) {}

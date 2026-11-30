@@ -512,6 +512,8 @@ pub enum Mutation {
         block: BlockId,
         row: RowId,
         place: Place<RowId>,
+        #[serde(default)]
+        group: Option<(FieldId, Cell)>,
     },
     SetCell {
         block: BlockId,
