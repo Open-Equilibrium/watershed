@@ -139,26 +139,28 @@ class WorkspaceMenu extends StatelessWidget {
               menu: true,
             ),
           ),
-          if (worktree)
-            Builder(
-              builder: (context) => InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: () => _pickBase(context),
-                child: _Chip(
-                  icon: LucideIcons.gitBranch,
-                  label: base == null ? 'Select ref' : 'From $base',
-                  menu: true,
-                ),
-              ),
-            ),
+          if (worktree) _BasePicker(state: state, base: base),
         ],
       );
     },
   );
+}
 
-  Future<void> _pickBase(BuildContext context) async {
-    final box = context.findRenderObject()! as RenderBox;
-    final at = box.localToGlobal(Offset(0, box.size.height));
+class _BasePicker extends StatefulWidget {
+  const _BasePicker({required this.state, required this.base});
+
+  final SessionState state;
+  final String? base;
+
+  @override
+  State<_BasePicker> createState() => _BasePickerState();
+}
+
+class _BasePickerState extends State<_BasePicker> {
+  BridgeRefs? _refs;
+
+  Future<void> _load(VoidCallback? open) async {
+    final state = widget.state;
     final BridgeRefs refs;
     try {
       refs = await state.git.value.backend.refs('', limit: 200);
@@ -166,17 +168,28 @@ class WorkspaceMenu extends StatelessWidget {
       state.notify(NoticeLevel.error, 'Could not read the branches: $error');
       return;
     }
-    if (!context.mounted) return;
-    final chosen = await showMenuAt<String>(
-      context,
-      at,
-      (choose) => [
-        for (final ref in refs.refs)
-          MenuRow(label: ref.shown, onTap: () => choose(ref.name)),
-      ],
-    );
-    if (chosen != null) state.base.value = chosen;
+    if (!mounted) return;
+    setState(() => _refs = refs);
+    open?.call();
   }
+
+  @override
+  Widget build(BuildContext context) => MenuButton<String>(
+    onSelected: (name) => widget.state.base.value = name,
+    entries: (choose) => [
+      for (final ref in _refs?.refs ?? const [])
+        MenuRow(label: ref.shown, onTap: () => choose(ref.name)),
+    ],
+    trigger: (open) => InkWell(
+      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      onTap: () => unawaited(_load(open)),
+      child: _Chip(
+        icon: LucideIcons.gitBranch,
+        label: widget.base == null ? 'Select ref' : 'From ${widget.base}',
+        menu: true,
+      ),
+    ),
+  );
 }
 
 class ModelMenu extends StatelessWidget {
