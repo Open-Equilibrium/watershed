@@ -645,10 +645,10 @@ class _InkPickerState extends State<_InkPicker> {
   Widget build(BuildContext context) => Focus(
     canRequestFocus: false,
     onKeyEvent: (_, event) {
-      if (event is KeyDownEvent &&
-          event.logicalKey == LogicalKeyboardKey.escape) {
-        widget.onClose();
+      if (event.logicalKey != LogicalKeyboardKey.escape) {
+        return KeyEventResult.skipRemainingHandlers;
       }
+      if (event is KeyDownEvent) widget.onClose();
       return KeyEventResult.handled;
     },
     child: FloatingPanel(

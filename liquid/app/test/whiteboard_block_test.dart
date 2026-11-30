@@ -905,6 +905,17 @@ void main() {
     expect(boardTools.tool, BoardTool.pen);
   });
 
+  testWidgets('a key typed in the hex field is left to text input', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await tap(tester, find.byKey(const ValueKey('custom color')));
+    await tap(tester, find.byKey(const Key('custom hex')));
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.keyA), isFalse);
+    await tester.pumpAndSettle();
+    expect(boardTools.tool, BoardTool.pen);
+  });
+
   testWidgets('the pen width is picked from S, M and L', (tester) async {
     await showFocused(tester);
     await tap(tester, find.text('L'));
