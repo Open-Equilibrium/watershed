@@ -225,6 +225,9 @@ enum Fixed {
   addLink('Add or edit a link', Area.page, '⌘K', [
     Keys(LogicalKeyboardKey.keyK, meta: true),
   ], repeats: false),
+  findInDocument('Find in the document', Area.page, '⌘F', [
+    Keys(LogicalKeyboardKey.keyF, meta: true),
+  ], repeats: false),
   clearFormatting('Clear formatting', Area.page, '⌘\\', [
     Keys(LogicalKeyboardKey.backslash, meta: true),
   ], repeats: false),

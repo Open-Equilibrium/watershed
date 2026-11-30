@@ -19,6 +19,10 @@ void main() {
         [612.0, 792.0],
         [300.0, 200.5],
       ],
+      'boxes': [
+        [0.0, 0.0, 612.0, 792.0, 90.0],
+        [0.0, 0.0, 300.0, 200.5, 0.0],
+      ],
     },
     'render' => {
       'width': 2,
@@ -47,6 +51,32 @@ void main() {
     expect(calls.single.method, 'open');
     expect(calls.single.arguments, {'bytes': pdf});
   });
+
+  test('open answers each page box with its rotation', () async {
+    serve(reply);
+    final pages = await PdfPages.open(pdf);
+    expect(pages.boxes.map((box) => box.rotation), [90, 0]);
+    expect(pages.boxes.first.width, 612);
+  });
+
+  test(
+    'saving with notes sends them to the document, which writes a copy',
+    () async {
+      serve((call) => call.method == 'save' ? null : reply(call));
+      final pages = await PdfPages.open(pdf);
+      await pages.saveWithNotes('/Copies/agreement.pdf', [
+        {'index': 1, 'ink': const [], 'text': const []},
+      ]);
+      expect(calls.last.method, 'save');
+      expect(calls.last.arguments, {
+        'id': 7,
+        'path': '/Copies/agreement.pdf',
+        'notes': [
+          {'index': 1, 'ink': const [], 'text': const []},
+        ],
+      });
+    },
+  );
 
   test('render decodes the RGBA answer into an image of its size', () async {
     serve(reply);

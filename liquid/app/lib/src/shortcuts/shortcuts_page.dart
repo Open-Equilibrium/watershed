@@ -72,6 +72,7 @@ const List<_Group> _left = [
       _Entry(Command.toggleToDo),
       _Entry.fixed(Fixed.newBlockOrLine),
       _Entry.fixed(Fixed.addLink),
+      _Entry.fixed(Fixed.findInDocument),
       _Entry.fixed(Fixed.clearFormatting),
     ],
   ),

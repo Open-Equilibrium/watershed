@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
+import '../theme/tokens.g.dart';
 import '../workspace/pdf_pages.dart';
 
 class DocumentPages {
@@ -23,6 +24,9 @@ class DocumentPages {
   final VoidCallback onDrawn;
 
   final List<Rect> sheets;
+
+  List<Rect> marks = const [];
+  int current = 0;
 
   static const gap = 16.0;
 
@@ -92,6 +96,16 @@ class DocumentPages {
         );
       }
       if (drawn == null || drawn.$1 < wanted) _ask(index, wanted);
+    }
+    for (final (index, mark) in marks.indexed) {
+      if (!mark.overlaps(view)) continue;
+      canvas.drawRect(
+        mark,
+        Paint()
+          ..color = index == current
+              ? WsPalette.light.selected
+              : WsPalette.light.tag4.withValues(alpha: 0.5),
+      );
     }
   }
 

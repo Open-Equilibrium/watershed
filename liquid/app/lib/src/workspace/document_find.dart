@@ -1,0 +1,89 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../controls.dart';
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+
+class DocumentFind extends StatelessWidget {
+  const DocumentFind({
+    super.key,
+    required this.label,
+    required this.onQuery,
+    required this.onStep,
+    required this.onClose,
+  });
+
+  final String label;
+
+  final ValueChanged<String> onQuery;
+
+  final ValueChanged<int> onStep;
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: ws.subtle,
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: WsMetrics.space2,
+            vertical: WsMetrics.space1,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: WsMetrics.space1,
+            children: [
+              SizedBox(
+                width: 180,
+                child: TextField(
+                  key: const Key('document find field'),
+                  autofocus: true,
+                  onChanged: onQuery,
+                  onSubmitted: (_) => onStep(1),
+                  style: TextStyle(fontSize: WsMetrics.fsCompact),
+                  decoration: const InputDecoration.collapsed(
+                    hintText: 'Find in the document',
+                  ),
+                ),
+              ),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: WsMetrics.fsCompact,
+                  color: ws.textMuted,
+                ),
+              ),
+              LiquidIconButton(
+                key: const Key('document find previous'),
+                icon: LucideIcons.chevronUp,
+                tooltip: 'Previous match',
+                onPressed: () => onStep(-1),
+              ),
+              LiquidIconButton(
+                key: const Key('document find next'),
+                icon: LucideIcons.chevronDown,
+                tooltip: 'Next match',
+                onPressed: () => onStep(1),
+              ),
+              LiquidIconButton(
+                key: const Key('document find close'),
+                icon: LucideIcons.x,
+                tooltip: 'Close',
+                onPressed: onClose,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

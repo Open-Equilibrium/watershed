@@ -3,8 +3,28 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
+import 'pdf_notes.dart';
+
+class PdfMatch {
+  const PdfMatch(this.index, this.rect);
+
+  final int index;
+
+  final ui.Rect rect;
+}
+
 class PdfPages {
-  PdfPages(this.sizes, this._renderPage, this._closeDocument);
+  PdfPages(
+    this.sizes,
+    this._renderPage,
+    this._closeDocument, {
+    List<PdfBox>? boxes,
+    Future<void> Function(String path, List<Map<String, Object?>> notes)?
+    saveCopy,
+    Future<List<PdfMatch>> Function(String query)? find,
+  }) : boxes = boxes ?? _unrotated(sizes),
+       _saveCopy = saveCopy ?? _noCopy,
+       _find = find ?? _noMatches;
 
   static Future<PdfPages> open(Uint8List bytes) => opener(bytes);
 
@@ -13,12 +33,38 @@ class PdfPages {
 
   final List<ui.Size> sizes;
 
+  final List<PdfBox> boxes;
+
   final Future<ui.Image> Function(int index, int width) _renderPage;
   final Future<void> Function() _closeDocument;
+  final Future<void> Function(String path, List<Map<String, Object?>> notes)
+  _saveCopy;
+  final Future<List<PdfMatch>> Function(String query) _find;
+
+  Future<List<PdfMatch>> search(String query) => _find(query);
 
   Future<ui.Image> render(int index, int width) => _renderPage(index, width);
 
+  Future<void> saveWithNotes(String path, List<Map<String, Object?>> notes) =>
+      _saveCopy(path, notes);
+
   Future<void> close() => _closeDocument();
+
+  static List<PdfBox> _unrotated(List<ui.Size> sizes) => [
+    for (final size in sizes)
+      PdfBox(
+        left: 0,
+        bottom: 0,
+        width: size.width,
+        height: size.height,
+        rotation: 0,
+      ),
+  ];
+
+  static Future<void> _noCopy(String path, List<Map<String, Object?>> notes) =>
+      throw StateError('this PDF has no channel to save through');
+
+  static Future<List<PdfMatch>> _noMatches(String query) async => const [];
 }
 
 class PdfUnreadable implements Exception {
@@ -55,8 +101,38 @@ Future<PdfPages> _openThroughChannel(Uint8List bytes) async {
     ],
     (index, width) => _renderThroughChannel(id, index, width),
     () async => await _pdfChannel.invokeMethod<void>('close', {'id': id}),
+    boxes: [
+      for (final box in opened['boxes'] as List)
+        PdfBox(
+          left: ((box as List)[0] as num).toDouble(),
+          bottom: (box[1] as num).toDouble(),
+          width: (box[2] as num).toDouble(),
+          height: (box[3] as num).toDouble(),
+          rotation: (box[4] as num).toInt(),
+        ),
+    ],
+    saveCopy: (path, notes) async {
+      await _ask('save', {'id': id, 'path': path, 'notes': notes});
+    },
+    find: (query) async {
+      final answer = await _pdfChannel.invokeListMethod<Map<Object?, Object?>>(
+        'find',
+        {'id': id, 'query': query},
+      );
+      return [
+        for (final match in answer ?? const <Map<Object?, Object?>>[])
+          PdfMatch(match['index']! as int, _rect(match['rect']! as List)),
+      ];
+    },
   );
 }
+
+ui.Rect _rect(List values) => ui.Rect.fromLTRB(
+  (values[0] as num).toDouble(),
+  (values[1] as num).toDouble(),
+  (values[2] as num).toDouble(),
+  (values[3] as num).toDouble(),
+);
 
 Future<ui.Image> _renderThroughChannel(int id, int index, int width) async {
   final answer = await _ask('render', {

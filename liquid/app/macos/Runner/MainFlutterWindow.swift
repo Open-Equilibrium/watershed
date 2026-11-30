@@ -130,11 +130,19 @@ private func pdfPages(_ call: FlutterMethodCall, result: @escaping FlutterResult
         let size = document.page(at: index)?.displaySize ?? .zero
         return [Double(size.width), Double(size.height)]
       }
+      let boxes = (0..<document.pageCount).map { index -> [Double] in
+        guard let page = document.page(at: index) else { return [0, 0, 0, 0, 0] }
+        let box = page.bounds(for: .cropBox)
+        let turn = ((page.rotation % 360) + 360) % 360
+        return [
+          Double(box.minX), Double(box.minY), Double(box.width), Double(box.height), Double(turn),
+        ]
+      }
       DispatchQueue.main.async {
         let id = nextPDFId
         nextPDFId += 1
         pdfDocuments[id] = (document, DispatchQueue(label: "liquid.pdf.\(id)", qos: .userInitiated))
-        result(["id": id, "sizes": sizes])
+        result(["id": id, "sizes": sizes, "boxes": boxes])
       }
     }
   case "render":
@@ -157,12 +165,98 @@ private func pdfPages(_ call: FlutterMethodCall, result: @escaping FlutterResult
         ])
       }
     }
+  case "find":
+    guard let id = arguments?["id"] as? Int, let (document, queue) = pdfDocuments[id],
+      let query = arguments?["query"] as? String, !query.isEmpty
+    else {
+      return result(FlutterError(code: "notFound", message: "no such PDF", details: nil))
+    }
+    queue.async {
+      var matches: [[String: Any]] = []
+      for selection in document.findString(query, withOptions: [.caseInsensitive]) {
+        for line in selection.selectionsByLine() {
+          for page in line.pages {
+            let box = line.bounds(for: page)
+            matches.append([
+              "index": document.index(for: page),
+              "rect": [Double(box.minX), Double(box.minY), Double(box.maxX), Double(box.maxY)],
+            ])
+          }
+        }
+      }
+      DispatchQueue.main.async { result(matches) }
+    }
+  case "save":
+    guard let id = arguments?["id"] as? Int, let (document, queue) = pdfDocuments[id],
+      let path = arguments?["path"] as? String
+    else {
+      return result(FlutterError(code: "notFound", message: "no such PDF", details: nil))
+    }
+    let notes = arguments?["notes"] as? [[String: Any]] ?? []
+    queue.async {
+      let copy = annotatedCopy(of: document, notes: notes)
+      let saved = copy?.write(to: URL(fileURLWithPath: path)) ?? false
+      DispatchQueue.main.async {
+        guard saved else {
+          return result(FlutterError(code: "write", message: "the copy cannot be written", details: nil))
+        }
+        result(nil)
+      }
+    }
   case "close":
     if let id = arguments?["id"] as? Int { pdfDocuments[id] = nil }
     result(nil)
   default:
     result(FlutterMethodNotImplemented)
   }
+}
+
+private func annotatedCopy(of document: PDFDocument, notes: [[String: Any]]) -> PDFDocument? {
+  guard let data = document.dataRepresentation(), let copy = PDFDocument(data: data) else {
+    return nil
+  }
+  for note in notes {
+    guard let index = note["index"] as? Int, let page = copy.page(at: index) else { continue }
+    for stroke in note["ink"] as? [[String: Any]] ?? [] {
+      let values = stroke["points"] as? [Double] ?? []
+      guard values.count >= 4 else { continue }
+      let width = CGFloat(stroke["width"] as? Double ?? 1)
+      let path = NSBezierPath()
+      path.move(to: CGPoint(x: values[0], y: values[1]))
+      for at in stride(from: 2, to: values.count - 1, by: 2) {
+        path.line(to: CGPoint(x: values[at], y: values[at + 1]))
+      }
+      let ink = PDFAnnotation(
+        bounds: path.bounds.insetBy(dx: -width, dy: -width), forType: .ink,
+        withProperties: nil)
+      ink.add(path)
+      ink.color = notesColor(stroke["color"], alpha: stroke["alpha"] as? Double ?? 1)
+      let border = PDFBorder()
+      border.lineWidth = width
+      ink.border = border
+      page.addAnnotation(ink)
+    }
+    for text in note["text"] as? [[String: Any]] ?? [] {
+      let rect = text["rect"] as? [Double] ?? []
+      guard rect.count == 4 else { continue }
+      let annotation = PDFAnnotation(
+        bounds: CGRect(
+          x: rect[0], y: rect[1], width: rect[2] - rect[0], height: rect[3] - rect[1]),
+        forType: .freeText, withProperties: nil)
+      annotation.contents = text["text"] as? String
+      annotation.font = NSFont.systemFont(ofSize: 12)
+      annotation.fontColor = notesColor(text["color"], alpha: 1)
+      page.addAnnotation(annotation)
+    }
+  }
+  return copy
+}
+
+private func notesColor(_ value: Any?, alpha: Double) -> NSColor {
+  let rgb = value as? [Double] ?? []
+  guard rgb.count == 3 else { return NSColor(white: 0, alpha: CGFloat(alpha)) }
+  return NSColor(
+    red: CGFloat(rgb[0]), green: CGFloat(rgb[1]), blue: CGFloat(rgb[2]), alpha: CGFloat(alpha))
 }
 
 private extension PDFPage {
