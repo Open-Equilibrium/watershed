@@ -53,7 +53,7 @@ class FileTile extends StatelessWidget {
       child: Container(
         height: WsMetrics.rowNav,
         padding: EdgeInsets.only(
-          left: WsMetrics.space3 + row.depth * 16,
+          left: WsMetrics.space3 + row.depth * WsMetrics.space5,
           right: WsMetrics.space3,
         ),
         decoration: BoxDecoration(

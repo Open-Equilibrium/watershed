@@ -57,7 +57,12 @@ class CardSection extends StatelessWidget {
           : null,
     ),
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      padding: const EdgeInsets.fromLTRB(
+        WsMetrics.space3,
+        WsMetrics.space3,
+        WsMetrics.space3,
+        10,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: children,
@@ -74,7 +79,12 @@ class CardHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(10, 0, 4, 4),
+    padding: const EdgeInsets.fromLTRB(
+      10,
+      0,
+      WsMetrics.space1,
+      WsMetrics.space1,
+    ),
     child: Row(
       children: [
         Expanded(

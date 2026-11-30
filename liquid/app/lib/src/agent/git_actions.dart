@@ -63,7 +63,10 @@ class _Progress extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: WsMetrics.space2,
+      ),
       child: Row(
         spacing: 10,
         children: [
@@ -127,7 +130,10 @@ class _Result extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: WsMetrics.space2,
+      ),
       child: Row(
         spacing: 10,
         children: [

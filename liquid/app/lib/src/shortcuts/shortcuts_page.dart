@@ -722,7 +722,7 @@ class _Kbd extends StatelessWidget {
         text,
         style: TextStyle(
           fontSize: WsMetrics.fsSmall,
-          height: 20 / WsMetrics.fsSmall,
+          height: WsMetrics.lhUi / WsMetrics.fsSmall,
           fontWeight: WsMetrics.fwMedium,
           color: switch (tone) {
             _Tone.plain || _Tone.changed => ws.text,

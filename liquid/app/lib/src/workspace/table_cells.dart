@@ -168,7 +168,7 @@ class OptionTag extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: WsMetrics.fsCompact,
-          height: 20 / WsMetrics.fsCompact,
+          height: WsMetrics.lhCompact / WsMetrics.fsCompact,
           color: ws.tagText,
         ),
       ),

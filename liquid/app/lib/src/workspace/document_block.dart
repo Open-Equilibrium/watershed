@@ -94,7 +94,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
       return Container(
         key: const Key('document loading'),
         height: documentHeight,
-        margin: const EdgeInsets.symmetric(vertical: 4),
+        margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
         decoration: BoxDecoration(
           color: context.ws.subtle,
           borderRadius: BorderRadius.circular(WsMetrics.radiusXl),

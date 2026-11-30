@@ -428,7 +428,12 @@ class _DatePickerState extends State<DatePicker> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                padding: const EdgeInsets.fromLTRB(
+                  WsMetrics.space2,
+                  0,
+                  WsMetrics.space2,
+                  WsMetrics.space2,
+                ),
                 child: Column(
                   children: [
                     SizedBox(

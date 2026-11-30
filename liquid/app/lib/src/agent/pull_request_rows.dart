@@ -264,7 +264,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
             splashColor: Colors.transparent,
             onTap: () => unawaited(openInBrowser(widget.state, pr.url)),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+              padding: const EdgeInsets.fromLTRB(10, WsMetrics.space2, 10, 0),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 10,
@@ -295,7 +295,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(36, 2, 10, 6),
+          padding: const EdgeInsets.fromLTRB(36, 2, 10, WsMetrics.space2),
           child: Row(
             spacing: 4,
             children: [

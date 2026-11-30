@@ -111,7 +111,12 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                     child: stored == null
                         ? _unread(ws, widget.state.statisticsProblem.value)
                         : SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                            padding: const EdgeInsets.fromLTRB(
+                              WsMetrics.space6,
+                              WsMetrics.space5,
+                              WsMetrics.space6,
+                              WsMetrics.space6,
+                            ),
                             child: _body(
                               ws,
                               SessionStatistics(stored, running: running),
@@ -129,7 +134,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
 
   Widget _unread(WsPalette ws, ({String title, String text})? problem) =>
       Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(WsMetrics.space6),
         child: problem == null
             ? Text(
                 'Reading the statistics…',
@@ -156,7 +161,10 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
 
   Widget _header(WsPalette ws) => Container(
     height: 44,
-    padding: const EdgeInsets.only(left: 20, right: 8),
+    padding: const EdgeInsets.only(
+      left: WsMetrics.space6,
+      right: WsMetrics.space3,
+    ),
     decoration: BoxDecoration(
       border: Border(bottom: BorderSide(color: ws.border)),
     ),
@@ -242,7 +250,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                   hero,
                   style: TextStyle(
                     fontSize: WsMetrics.fsH1,
-                    height: 40 / 32,
+                    height: WsMetrics.lhH1 / WsMetrics.fsH1,
                     fontWeight: WsMetrics.fwSemibold,
                     fontFeatures: const [FontFeature.tabularFigures()],
                     color: ws.text,

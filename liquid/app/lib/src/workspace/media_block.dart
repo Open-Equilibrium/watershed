@@ -313,9 +313,9 @@ class _FileLine extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
       padding: const EdgeInsets.fromLTRB(
         WsMetrics.space2,
-        WsMetrics.space1 + 2,
+        WsMetrics.space2,
         WsMetrics.space3,
-        WsMetrics.space1 + 2,
+        WsMetrics.space2,
       ),
       decoration: BoxDecoration(
         border: Border.all(color: ws.border),
