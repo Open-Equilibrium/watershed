@@ -73,7 +73,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Left from annotating (ADR-0307): Save as… with the notes written into a copy of the PDF, text selection and search in a document and a PDF over 100 MiB (it shows as a file).
 - Left from Connections and formulas (ADR-0315): live values in Sections (`=`); a group's subtotal row and a footer cell's own formula; sorting, filtering and grouping by a formula field; other Pages' Calculation Blocks as a Chart's data, and other Calculation Blocks' lines among a formula's suggestions; the link-to-row field; removing a deleted Block's Connections in the deletion cascade; "Used by" lists nothing until a formula or Automation can read a Chart.
 - Left from Automations (ADR-0317): the step that creates a Page from a template; setting fields of the row an added row gets, and conditions on formula fields; a button in Board and Calendar cards; its PowerBar entry; removing a select option, once the core can, turns off the Automations that use it, as removing a field does.
-- Left from Sources (ADR-0324): Sources in Automations (D-117); deleting a removed Source for good, with its path on the device (D-118).
+- Left from Sources (ADR-0324, ADR-0335): each Source in its own document, with a migration on open, so deleting a removed Source for good, with its path on the device, rebuilds only that document.
 - Left from the PowerBar: searching a Table's cells and a Media Block's name.
 - Left from Arrange mode (ADR-0312): changing a Table's fixed height.
 - Left from the tabs, Board and Calendar (ADR-0311): dragging rows in a Table, also between its groups; grouping by text, number or date; a week in the Calendar; choosing the fields a card shows; Duplicate and Copy for the other Blocks, with Block handles; the deletion dialog listing a Table's Connections and Automations before it goes (Blocks mockup, section 3).
@@ -91,6 +91,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Linux, Windows and Android follow with their clients, each keeping the database key in its operating system's keystore (ADR-0237); `liquid-core`'s CI, which runs Automerge on Linux and macOS, adds Windows and Android with them (ADR-0238). Each brings the picker's "Select folder" button (ADR-0330) on the desktop, a clipboard reader for pasted links, as macOS has, and a PDF renderer: Windows.Data.Pdf, Android's PdfRenderer, one for Linux decided with its client (ADR-0307).
 - The app's structure (ADR-0239, ADR-0241): rail, tabs with splits, Chats as Blocks and the Inbox; mockups for implementation and their place in this order follow. Calls and meetings come after the core works. Until the Inbox, a question from an agent while a Page is open shows only as "waiting" on its thread in the sidebar. Date cells hold days only (ADR-0242); the Inbox and tasks slice decides how a time is stored, as the wall clock or as an instant with its zone, as Notion does.
 - Liquid's own texts in the person's language (ADR-0246).
+- Sources in Automations: a notification shows a formula over a Source column (ADR-0335).
 - Rows as Pages, and with Views on several Pages whether a row opens as a Page, once [D-115](docs/decisions/open-decisions.html#d-115) is decided.
 
 #### M3b — Apps and agent actions

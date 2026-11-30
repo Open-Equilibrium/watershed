@@ -171,35 +171,6 @@
         <p><strong>What the code offers, 2026-11-30:</strong> a Block's kind is stored by name, and Automerge keeps data a replica does not know; every write passes one pipeline that records actor and permission; undo works on any change. Each list is closed: Block kinds, mutations, the actor (a person or an Automation), Role capabilities and targets, Automation triggers and steps, field kinds and the app's Block switch. Every extension point needs one open variant, such as an App actor, an App capability and an Automation step that runs an App action; no redesign. The Workspace CLI/API does not exist yet (D-027).</p>
         <p><strong>Acceptance criterion:</strong> an ADR records the choice for each of questions 1–6, made against a snapshot reread within a month of the decision.</p>
       </details>
-
-      <details id="d-117" class="decision">
-        <summary><h3>D-117 - What An Automation May Read From A Source</h3></summary>
-        <p><strong>Status:</strong> Open; blocks the M3a leftover "Sources in Automations".</p>
-        <p><strong>Why:</strong> Automations start on a Table's row or field and write Tables. A CSV or TSV Source has no rows an event starts from, and a condition matches only the triggering row. Formulas already read Source columns (ADR-0324).</p>
-        <p><strong>Question:</strong> May an Automation read a Source, and if so, which value does a step show or test?</p>
-        <ul>
-          <li><strong>A: A notification shows a formula over a Source column,</strong> such as the sum of Amount. Pro: reuses M3a formulas and stays read-only. Con: a notification gains a formula text form that needs evaluating on each run.</li>
-          <li><strong>B: A condition matches the triggering row against a Source column.</strong> Pro: covers "if the category is listed in the budget file". Con: needs a match rule, and a choice between the first and all matches.</li>
-          <li><strong>C: Not in M3a.</strong> Sources stay in formulas and Charts. Pro: nothing new to specify or test. Con: the leftover closes by decision, not by code.</li>
-        </ul>
-        <p><strong>Recommendation:</strong> C for M3a; A next, since it adds a text form, not a trigger.</p>
-        <p><strong>Acceptance criterion:</strong> the chosen form has a V-Spec entry, a core check that refuses a Source a step cannot read, and a test that a run reads the file as it is at run time.</p>
-      </details>
-
-      <details id="d-118" class="decision">
-        <summary><h3>D-118 - Deleting A Source For Good</h3></summary>
-        <p><strong>Status:</strong> Open; blocks the M3a leftover "deleting a removed Source for good".</p>
-        <p><strong>Why:</strong> Deleting for good rebuilds the document that holds the content and drops its history (ADR-0323). A Source's entry lives in its Area's document, which also holds every Page's title, order and nesting. Rebuilding it would mark each Area-level History entry as purged, not only the Source's.</p>
-        <p><strong>Question:</strong> How should a removed Source's content leave the replica and History without purging the Area's other history?</p>
-        <ul>
-          <li><strong>A: Rebuild the Area's document anyway.</strong> Pro: the smallest change, through the existing purge path. Con: History loses the Area's Page renames and moves, which ADR-0323 does not promise to purge.</li>
-          <li><strong>B: Give each Source its own document,</strong> as Pages and Tables have. Pro: deleting for good stays per object, and a Source gets its own history. Con: a document change for Sources and a migration of existing Workspaces.</li>
-          <li><strong>C: Remove only the path on this device and the History mentions.</strong> Pro: no rebuild. Con: the content stays in the Area's history, so this is not deletion for good.</li>
-        </ul>
-        <p><strong>Recommendation:</strong> B.</p>
-        <p><strong>Acceptance criterion:</strong> after deleting for good, a test finds neither the Source's name nor its path in the replica or History, and the Area's other History entries can still be reverted.</p>
-      </details>
-
     </div>
   </section>
 
