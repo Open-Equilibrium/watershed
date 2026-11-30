@@ -55,6 +55,16 @@ void main() {
     expect(bar(), findsNothing);
   });
 
+  testWidgets('Automations opens the Automations dialog', (tester) async {
+    await kit.show(tester, [const TextPart('We expect rain on Tuesday.')]);
+    await open(tester);
+    await type(tester, '>Automations');
+    expect(inBar('Automations'), findsOneWidget);
+    await enter(tester);
+    expect(bar(), findsNothing);
+    expect(find.byKey(const Key('automations')), findsOneWidget);
+  });
+
   testWidgets('typing searches text and Pages; ⏎ opens the first', (
     tester,
   ) async {

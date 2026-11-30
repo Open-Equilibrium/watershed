@@ -40,12 +40,14 @@ class PowerBar extends StatefulWidget {
     required this.onClose,
     required this.onNewPage,
     required this.onSettings,
+    required this.onAutomations,
   });
 
   final WorkspaceState state;
   final VoidCallback onClose;
   final VoidCallback onNewPage;
   final VoidCallback onSettings;
+  final VoidCallback onAutomations;
 
   @override
   State<PowerBar> createState() => _PowerBarState();
@@ -244,6 +246,14 @@ class _PowerBarState extends State<PowerBar> {
         detail: null,
         keys: null,
         run: () async => _state.history.value = (block: null, name: ''),
+      ),
+      (
+        group: 'Workspace',
+        icon: LucideIcons.zap,
+        label: 'Automations',
+        detail: null,
+        keys: null,
+        run: () async => widget.onAutomations(),
       ),
       if (views != null)
         (

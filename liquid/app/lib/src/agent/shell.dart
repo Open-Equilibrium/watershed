@@ -740,6 +740,7 @@ class _AgentShellState extends State<AgentShell> {
                 },
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
+                onAutomations: () => _automations.value = true,
               ),
             ),
         ],
