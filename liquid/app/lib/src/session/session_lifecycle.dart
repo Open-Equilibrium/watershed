@@ -13,12 +13,11 @@ extension SessionLifecycle on SessionState {
   Future<void> newSession() async {
     agents.composing.value = false;
     _switchRequests++;
-    final from = _session == null ? _startHostAddress : _sessionAddress;
+    final left = _session != null;
+    final from = left ? _sessionAddress : _startHostAddress;
     await _detach();
     worktree.value = null;
-    permissions.value = startRoot.value == null
-        ? BridgePermissions.supervised
-        : BridgePermissions.fullAccess;
+    if (left) permissions.value = _defaultPermissions;
     if (from != _startHostAddress) model.value = null;
     _showStartCheckout();
     unawaited(loadStart());

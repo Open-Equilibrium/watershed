@@ -509,6 +509,26 @@ void main() {
     },
   );
 
+  test(
+    'Supervised chosen for a project on the start page survives New agent',
+    () async {
+      final state = stateWith();
+      await state.loadStart();
+      state.chooseStartRoot(acmeRoot);
+      await state.setPermissions(BridgePermissions.supervised);
+      await state.newSession();
+      await pumpEventQueue();
+
+      expect(await state.send('Plan the trip'), isTrue);
+      expect(
+        host.calls
+            .where((call) => call.startsWith('start Plan the trip'))
+            .single,
+        endsWith('supervised'),
+      );
+    },
+  );
+
   test('a start that fails leaves no empty No project folder behind', () async {
     final state = SessionState(
       host,

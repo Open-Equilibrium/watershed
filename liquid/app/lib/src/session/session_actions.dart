@@ -68,9 +68,7 @@ extension SessionActions on SessionState {
     if (_startHostAddress != host && _session == null) model.value = null;
     base.value = null;
     worktree.value = null;
-    permissions.value = root == null
-        ? BridgePermissions.supervised
-        : BridgePermissions.fullAccess;
+    permissions.value = _defaultPermissions;
     if (_session == null) _showStartCheckout();
     unawaited(loadStart());
   }
