@@ -71,7 +71,7 @@ Adding an attachment costs about 11 ms per 1 MiB part; memory stays flat, as eac
 
 A stroke's edit is a durable commit of its points, about 1.8 KB here, and of a dozen values; it also counts the board's live elements and points against their caps, which a probe at `aa72dab6` saw add about 1 µs per element: about 6 ms per stroke for the first 200 strokes and 8 ms for the last 200. The maxima are the snapshots after every 1,000 chunks. The process's footprint is mostly the second board's 12 MB of points, held by the document and its recorded Actions; reading a board at its cap, the most one ever crosses to Dart, takes about 34 ms.
 
-An import writes each Section's text before its marks; unmarking every appended run instead took about three minutes for the same files. Most of the import's time and memory is Automerge's rich text: the 200 Pages hold 8,000 Paragraphs with their marks, and the in-memory store keeps the Action with all 527 KiB of Markdown.
+An import writes each Section's text before its marks; unmarking every appended run instead took about three minutes for the same files. Most of the import's time and memory is Automerge's rich text: the 200 Pages hold 8,400 Paragraphs with their marks, and the in-memory store keeps the Action with all 527 KiB of Markdown.
 
 Reopening is mostly Automerge loading the Page's snapshot; with Sections each of the 1,001 Blocks also holds a Paragraph marker, and the replica grew from 2.4 to 3.4 MiB.
 
