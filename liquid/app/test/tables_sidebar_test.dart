@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/table_page.dart';
@@ -117,6 +118,18 @@ void main() {
     await tap(tester, find.widgetWithText(InkWell, 'Delete Table'));
     expect(kit.fake.tables, isEmpty);
     expect(kit.workspace.open.value?.page, kit.page);
+  });
+
+  testWidgets('Delete Table… lists the Charts, Calculations and Automations '
+      'that go with it', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    kit.fake.dependents[table()] = const [
+      BridgeDependent(kind: BridgeDependentKind.chart, name: 'Spending'),
+    ];
+    await tap(tester, inSidebar(find.text('Expenses')));
+    await tap(tester, find.byKey(const Key('table actions')));
+    await tap(tester, find.text('Delete Table…'));
+    expect(find.text('Chart “Spending”, shows no data'), findsOneWidget);
   });
 
   testWidgets('＋ in Tables makes a Table in the open Page\'s area', (

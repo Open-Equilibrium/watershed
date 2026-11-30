@@ -151,6 +151,9 @@ class _TablePageState extends State<TablePage> {
     final rows = (await widget.state.read(
       query(BridgeQueryKind.rows, block: widget.table, limit: 0),
     )).count;
+    final dependents = (await widget.state.read(
+      query(BridgeQueryKind.tableDependents, block: widget.table),
+    )).dependents;
     if (!mounted) return;
     final views = _shown.length;
     final confirmed = await showDialog<bool>(
@@ -167,6 +170,7 @@ class _TablePageState extends State<TablePage> {
                       '${_list(pages.toList())}.',
             style: DangerDialog.text(context),
           ),
+          if (dependents.isNotEmpty) DependentsList(dependents),
         ],
       ),
     );

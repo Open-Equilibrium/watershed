@@ -41,11 +41,22 @@ extension _TableBlockTitle on _TableBlockState {
       unawaited(_write(remove));
       return;
     }
+    final List<BridgeDependent> dependents;
+    try {
+      dependents = (await _state.read(
+        query(BridgeQueryKind.tableDependents, block: _block),
+      )).dependents;
+    } on Object catch (error) {
+      _report(error);
+      return;
+    }
+    if (!mounted) return;
     final chosen = await showDialog<LastView>(
       context: context,
       builder: (_) => LastViewDialog(
         name: _database?.name ?? '',
         rows: _rows.allRows ?? _rows.count ?? 0,
+        dependents: dependents,
       ),
     );
     if (!mounted || chosen == null) return;

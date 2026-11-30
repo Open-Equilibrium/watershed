@@ -1,14 +1,22 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
-use crate::connection;
 use crate::model::{self, AREA, BLOCKS, NAME, PAGE, SORT, TABLES, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    AreaId, BlockId, Cell, Changed, Created, Document, Error, FieldId, FieldKind, Layout, Media,
-    PageId, Place, RowId, TabSetup, ViewId, database, tab,
+    AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document, Error, FieldId,
+    FieldKind, Formula, Layout, Media, PageId, Place, RowId, TabSetup, ViewId, calculation, chart,
+    connection, database, tab,
 };
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dependent {
+    Chart(String),
+    Calculation(String),
+    OwnAutomation(String),
+    WorkspaceAutomation(String),
+}
 
 pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Written {
     let mut written = Written::new(
@@ -20,6 +28,50 @@ pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Writte
 }
 
 impl<S: Store> Workspace<S> {
+    pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        if self.table_name(table)?.is_none() {
+            return Err(Error::NotFound);
+        }
+        let mut found = Vec::new();
+        for area in self.areas()? {
+            for page in self.pages(&area.id)? {
+                for view in self.views(&page.id, 0, usize::MAX)? {
+                    let doc = self.page_doc(&page.id)?;
+                    match view.kind {
+                        BlockKind::Chart
+                            if matches!(
+                                chart::stored(doc, &view.block).and_then(|setup| setup.source),
+                                Some(ChartSource::Table(ref source)) if source == table
+                            ) =>
+                        {
+                            found.push(Dependent::Chart(view.title));
+                        }
+                        BlockKind::Calculation
+                            if calculation::formulas(doc, &view.block)
+                                .iter()
+                                .any(|formula| reads(formula, table)) =>
+                        {
+                            found.push(Dependent::Calculation(view.title));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        for automation in self.automations()? {
+            if !automation.setup.tables().any(|used| used == table) {
+                continue;
+            }
+            let name = automation.setup.name;
+            found.push(if automation.owner.as_ref() == Some(table) {
+                Dependent::OwnAutomation(name)
+            } else {
+                Dependent::WorkspaceAutomation(name)
+            });
+        }
+        Ok(found)
+    }
+
     pub(crate) fn write_add_database_block(
         &mut self,
         page: &PageId,
@@ -239,4 +291,12 @@ impl<S: Store> Workspace<S> {
         database::set_link(self.table_doc(block)?, block, field, table)?;
         Ok(table_changed(block, None))
     }
+}
+
+fn reads(formula: &str, table: &BlockId) -> bool {
+    Formula::parse(formula).is_ok_and(|parsed| {
+        parsed
+            .references()
+            .any(|reference| matches!(reference.ids(), [first, _] if first == table.as_str()))
+    })
 }

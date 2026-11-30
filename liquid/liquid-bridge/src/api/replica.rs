@@ -22,9 +22,9 @@ use super::media::BridgeMedia;
 use super::role::{BridgeAllows, BridgeRole, BridgeRoleAllows};
 use super::section::BridgeParagraph;
 use super::workspace::{
-    BridgeAnswer, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeChange, BridgeFound, BridgeHit,
-    BridgeMutation, BridgePage, BridgeQuery, BridgeQueryKind, BridgeResource, BridgeShown,
-    BridgeTable, BridgeTile, BridgeView, follows, id, message, window,
+    BridgeAnswer, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeChange, BridgeDependent,
+    BridgeFound, BridgeHit, BridgeMutation, BridgePage, BridgeQuery, BridgeQueryKind,
+    BridgeResource, BridgeShown, BridgeTable, BridgeTile, BridgeView, follows, id, message, window,
 };
 use crate::frb_generated::StreamSink;
 use crate::keys::{DATABASE_FILE, Keychain, Keys, held_key, random_hex, replica_key};
@@ -376,6 +376,7 @@ impl LiquidWorkspace {
         limit: usize,
     ) -> Result<BridgeAnswer, String> {
         let mut answer = BridgeAnswer {
+            dependents: Vec::new(),
             formulas: Vec::new(),
             areas: Vec::new(),
             pages: Vec::new(),
@@ -466,6 +467,15 @@ impl LiquidWorkspace {
                     .unwrap_or_default()
                     .iter()
                     .map(BridgeParagraph::of)
+                    .collect();
+            }
+            BridgeQueryKind::TableDependents => {
+                let block = id(&query.block, BlockId::parse, "block")?;
+                answer.dependents = workspace
+                    .table_dependents(&block)
+                    .map_err(message)?
+                    .into_iter()
+                    .map(BridgeDependent::of)
                     .collect();
             }
             BridgeQueryKind::BlockMarkdown => {

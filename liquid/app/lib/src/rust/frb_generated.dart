@@ -7547,8 +7547,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAnswer dco_decode_bridge_answer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 25)
-      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
+    if (arr.length != 26)
+      throw Exception('unexpected arr length: expect 26 but see ${arr.length}');
     return BridgeAnswer(
       formulas: dco_decode_list_bridge_computed(arr[0]),
       areas: dco_decode_list_bridge_area(arr[1]),
@@ -7575,6 +7575,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       automations: dco_decode_list_bridge_workspace_automation(arr[22]),
       roles: dco_decode_list_bridge_role(arr[23]),
       allows: dco_decode_list_bridge_role_allows(arr[24]),
+      dependents: dco_decode_list_bridge_dependent(arr[25]),
     );
   }
 
@@ -7924,6 +7925,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       name: dco_decode_String(arr[0]),
       fields: dco_decode_list_bridge_field(arr[1]),
     );
+  }
+
+  @protected
+  BridgeDependent dco_decode_bridge_dependent(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeDependent(
+      kind: dco_decode_bridge_dependent_kind(arr[0]),
+      name: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  BridgeDependentKind dco_decode_bridge_dependent_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeDependentKind.values[raw as int];
   }
 
   @protected
@@ -9861,6 +9880,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeDependent> dco_decode_list_bridge_dependent(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_dependent).toList();
+  }
+
+  @protected
   List<BridgeElement> dco_decode_list_bridge_element(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_element).toList();
@@ -11451,6 +11476,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_roles = sse_decode_list_bridge_role(deserializer);
     var var_allows = sse_decode_list_bridge_role_allows(deserializer);
+    var var_dependents = sse_decode_list_bridge_dependent(deserializer);
     return BridgeAnswer(
       formulas: var_formulas,
       areas: var_areas,
@@ -11477,6 +11503,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       automations: var_automations,
       roles: var_roles,
       allows: var_allows,
+      dependents: var_dependents,
     );
   }
 
@@ -11853,6 +11880,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_name = sse_decode_String(deserializer);
     var var_fields = sse_decode_list_bridge_field(deserializer);
     return BridgeDatabase(name: var_name, fields: var_fields);
+  }
+
+  @protected
+  BridgeDependent sse_decode_bridge_dependent(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_bridge_dependent_kind(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    return BridgeDependent(kind: var_kind, name: var_name);
+  }
+
+  @protected
+  BridgeDependentKind sse_decode_bridge_dependent_kind(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeDependentKind.values[inner];
   }
 
   @protected
@@ -14148,6 +14192,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeConfigChange>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_config_change(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeDependent> sse_decode_list_bridge_dependent(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeDependent>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_dependent(deserializer));
     }
     return ans_;
   }
@@ -16562,6 +16620,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_workspace_automation(self.automations, serializer);
     sse_encode_list_bridge_role(self.roles, serializer);
     sse_encode_list_bridge_role_allows(self.allows, serializer);
+    sse_encode_list_bridge_dependent(self.dependents, serializer);
   }
 
   @protected
@@ -16865,6 +16924,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
     sse_encode_list_bridge_field(self.fields, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_dependent(
+    BridgeDependent self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_dependent_kind(self.kind, serializer);
+    sse_encode_String(self.name, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_dependent_kind(
+    BridgeDependentKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -18617,6 +18695,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_config_change(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_dependent(
+    List<BridgeDependent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_dependent(item, serializer);
     }
   }
 

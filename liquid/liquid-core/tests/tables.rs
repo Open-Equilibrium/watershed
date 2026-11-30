@@ -4,9 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error, FieldKind, Filter, Layout,
-    LineSetup, LineStyle, Match, Mutation, PageId, RowId, RowQuery, Sort, TabSetup, Value, View,
-    ViewId,
+    Applied, AreaId, Attention, AutomationSetup, BlockId, Cell, Changed, ChartKind, ChartSetup,
+    ChartSource, ChartValue, Created, Dependent, EntryQuery, Error, FieldKind, Filter, Layout,
+    LineSetup, LineStyle, Match, Mutation, PageId, RowId, RowQuery, Sort, Step, TabSetup, Trigger,
+    Value, View, ViewId,
 };
 
 struct Home {
@@ -777,4 +778,131 @@ fn a_link_cell_exports_its_rows_names_joined_by_commas() {
         .text
         .clone();
     assert!(text.contains("| Ana, Ben |"), "{text}");
+}
+
+#[test]
+fn a_table_lists_its_charts_calculations_and_automations_and_revert_brings_them_back() {
+    let (mut workspace, _, page) = private_page("Household budget");
+    let (expenses, _) = table(&mut workspace, &page, "Expenses");
+    let amount = field(&mut workspace, &expenses, "Amount", FieldKind::Number);
+    let (chart, chart_view) = block(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            page: page.clone(),
+            after: None,
+        },
+    );
+    apply(
+        &mut workspace,
+        Mutation::RenameView {
+            page: page.clone(),
+            view: chart_view,
+            title: "Spending".into(),
+        },
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::SetChart {
+            page: page.clone(),
+            block: chart,
+            setup: ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Table(expenses.clone())),
+                group: None,
+                value: ChartValue::Count,
+            },
+        },
+    )
+    .unwrap();
+    let (calculation, _) = block(
+        &mut workspace,
+        Mutation::AddCalculationBlock {
+            page: page.clone(),
+            after: None,
+        },
+    );
+    apply(
+        &mut workspace,
+        Mutation::AddLine {
+            page: page.clone(),
+            block: calculation,
+            after: None,
+            line: LineSetup {
+                label: "Spent".into(),
+                formula: format!("{{{expenses}.{amount}}}"),
+                style: LineStyle::Plain,
+            },
+        },
+    )
+    .unwrap();
+    let Created::Automation(flag) = created(
+        &mut workspace,
+        Mutation::CreateAutomation {
+            setup: Box::new(AutomationSetup {
+                name: "Flag".into(),
+                trigger: Some(Trigger::RowAdded(expenses.clone())),
+                conditions: Vec::new(),
+                steps: Vec::new(),
+            }),
+        },
+    ) else {
+        panic!("an Automation")
+    };
+    let (months, _) = table(&mut workspace, &page, "Months");
+    created(
+        &mut workspace,
+        Mutation::CreateAutomation {
+            setup: Box::new(AutomationSetup {
+                name: "Summary".into(),
+                trigger: Some(Trigger::RowAdded(months)),
+                conditions: Vec::new(),
+                steps: vec![Step::AddRow {
+                    table: expenses.clone(),
+                    cells: Vec::new(),
+                }],
+            }),
+        },
+    );
+    let dependents = vec![
+        Dependent::Calculation(String::new()),
+        Dependent::Chart("Spending".into()),
+        Dependent::OwnAutomation("Flag".into()),
+        Dependent::WorkspaceAutomation("Summary".into()),
+    ];
+    assert_eq!(workspace.table_dependents(&expenses).unwrap(), dependents);
+
+    let deleted = apply(
+        &mut workspace,
+        Mutation::DeleteTable {
+            block: expenses.clone(),
+        },
+    )
+    .unwrap();
+    let left = workspace.automations().unwrap();
+    assert!(left.iter().all(|automation| automation.id != flag));
+    let summary = left
+        .iter()
+        .find(|automation| automation.setup.name == "Summary")
+        .unwrap();
+    assert!(!summary.on);
+    assert_eq!(
+        summary.attention,
+        Some(Attention::TableDeleted {
+            name: "Expenses".into()
+        })
+    );
+
+    workspace
+        .revert(&owner(), std::slice::from_ref(&deleted.action))
+        .unwrap();
+    assert_eq!(workspace.table_dependents(&expenses).unwrap(), dependents);
+    let summary = workspace
+        .automations()
+        .unwrap()
+        .into_iter()
+        .find(|automation| automation.setup.name == "Summary")
+        .unwrap();
+    assert!(summary.on);
+    assert_eq!(summary.attention, None);
 }

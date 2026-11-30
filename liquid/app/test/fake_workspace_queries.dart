@@ -67,7 +67,9 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgeRole> roles = const [],
       List<BridgeRoleAllows> allows = const [],
       List<BridgeComputed> formulas = const [],
+      List<BridgeDependent> dependents = const [],
     }) => BridgeAnswer(
+      dependents: dependents,
       formulas: formulas,
       areas: areas,
       pages: pages,
@@ -121,6 +123,9 @@ extension _FakeQueries on FakeWorkspace {
         section: _kindOf(query.page!, query.block!) == BridgeBlockKind.section
             ? _section(query.block!)
             : const [],
+      ),
+      BridgeQueryKind.tableDependents => answer(
+        dependents: dependents[query.block] ?? const [],
       ),
       BridgeQueryKind.blockMarkdown => answer(
         text: texts[query.block] ?? '',

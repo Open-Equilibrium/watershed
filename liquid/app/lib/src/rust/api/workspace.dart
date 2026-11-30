@@ -17,8 +17,8 @@ import 'role.dart';
 import 'section.dart';
 import 'source.dart';
 
-// These functions are ignored because they are not marked as `pub`: `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `units`, `window`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These functions are ignored because they are not marked as `pub`: `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `units`, `window`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAnswer {
   final List<BridgeComputed> formulas;
@@ -46,6 +46,7 @@ class BridgeAnswer {
   final List<BridgeWorkspaceAutomation> automations;
   final List<BridgeRole> roles;
   final List<BridgeRoleAllows> allows;
+  final List<BridgeDependent> dependents;
 
   const BridgeAnswer({
     required this.formulas,
@@ -73,6 +74,7 @@ class BridgeAnswer {
     required this.automations,
     required this.roles,
     required this.allows,
+    required this.dependents,
   });
 
   @override
@@ -101,7 +103,8 @@ class BridgeAnswer {
       follows.hashCode ^
       automations.hashCode ^
       roles.hashCode ^
-      allows.hashCode;
+      allows.hashCode ^
+      dependents.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -132,7 +135,8 @@ class BridgeAnswer {
           follows == other.follows &&
           automations == other.automations &&
           roles == other.roles &&
-          allows == other.allows;
+          allows == other.allows &&
+          dependents == other.dependents;
 }
 
 class BridgeApplied {
@@ -252,6 +256,31 @@ class BridgeChange {
           runtimeType == other.runtimeType &&
           resource == other.resource &&
           seq == other.seq;
+}
+
+class BridgeDependent {
+  final BridgeDependentKind kind;
+  final String name;
+
+  const BridgeDependent({required this.kind, required this.name});
+
+  @override
+  int get hashCode => kind.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeDependent &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          name == other.name;
+}
+
+enum BridgeDependentKind {
+  chart,
+  calculation,
+  ownAutomation,
+  workspaceAutomation,
 }
 
 enum BridgeFound { page, table, text, source }
@@ -691,6 +720,7 @@ enum BridgeQueryKind {
   allows,
   formulas,
   blockMarkdown,
+  tableDependents,
 }
 
 class BridgeResource {

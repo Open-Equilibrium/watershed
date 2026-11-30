@@ -1,6 +1,6 @@
 use liquid_core::{
-    AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Error, FieldId, LineId,
-    Mutation, OptionId, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
+    AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Dependent, Error, FieldId,
+    LineId, Mutation, OptionId, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -246,6 +246,35 @@ pub enum BridgeQueryKind {
     Allows,
     Formulas,
     BlockMarkdown,
+    TableDependents,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeDependentKind {
+    Chart,
+    Calculation,
+    OwnAutomation,
+    WorkspaceAutomation,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeDependent {
+    pub kind: BridgeDependentKind,
+    pub name: String,
+}
+
+impl BridgeDependent {
+    pub(crate) fn of(dependent: Dependent) -> Self {
+        let (kind, name) = match dependent {
+            Dependent::Chart(name) => (BridgeDependentKind::Chart, name),
+            Dependent::Calculation(name) => (BridgeDependentKind::Calculation, name),
+            Dependent::OwnAutomation(name) => (BridgeDependentKind::OwnAutomation, name),
+            Dependent::WorkspaceAutomation(name) => {
+                (BridgeDependentKind::WorkspaceAutomation, name)
+            }
+        };
+        Self { kind, name }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -404,6 +433,7 @@ pub struct BridgeAnswer {
     pub automations: Vec<BridgeWorkspaceAutomation>,
     pub roles: Vec<BridgeRole>,
     pub allows: Vec<BridgeRoleAllows>,
+    pub dependents: Vec<BridgeDependent>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

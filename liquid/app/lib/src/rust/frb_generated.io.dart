@@ -501,6 +501,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDatabase dco_decode_bridge_database(dynamic raw);
 
   @protected
+  BridgeDependent dco_decode_bridge_dependent(dynamic raw);
+
+  @protected
+  BridgeDependentKind dco_decode_bridge_dependent_kind(dynamic raw);
+
+  @protected
   BridgeDirection dco_decode_bridge_direction(dynamic raw);
 
   @protected
@@ -983,6 +989,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeConfigChange> dco_decode_list_bridge_config_change(dynamic raw);
+
+  @protected
+  List<BridgeDependent> dco_decode_list_bridge_dependent(dynamic raw);
 
   @protected
   List<BridgeElement> dco_decode_list_bridge_element(dynamic raw);
@@ -1873,6 +1882,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDatabase sse_decode_bridge_database(SseDeserializer deserializer);
 
   @protected
+  BridgeDependent sse_decode_bridge_dependent(SseDeserializer deserializer);
+
+  @protected
+  BridgeDependentKind sse_decode_bridge_dependent_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeDirection sse_decode_bridge_direction(SseDeserializer deserializer);
 
   @protected
@@ -2433,6 +2450,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeConfigChange> sse_decode_list_bridge_config_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeDependent> sse_decode_list_bridge_dependent(
     SseDeserializer deserializer,
   );
 
@@ -3604,6 +3626,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_dependent(
+    BridgeDependent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_dependent_kind(
+    BridgeDependentKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_direction(
     BridgeDirection self,
     SseSerializer serializer,
@@ -4368,6 +4402,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_config_change(
     List<BridgeConfigChange> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_dependent(
+    List<BridgeDependent> self,
     SseSerializer serializer,
   );
 

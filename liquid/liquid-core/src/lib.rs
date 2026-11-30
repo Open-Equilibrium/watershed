@@ -100,6 +100,7 @@ pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspa
 pub use workspace_markdown::{
     Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, resolve as resolve_markdown_path,
 };
+pub use workspace_table::Dependent;
 
 #[cfg(test)]
 mod tests;

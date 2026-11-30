@@ -126,7 +126,7 @@ pub struct Ran {
 }
 
 impl AutomationSetup {
-    fn tables(&self) -> impl Iterator<Item = &BlockId> {
+    pub(crate) fn tables(&self) -> impl Iterator<Item = &BlockId> {
         self.trigger
             .iter()
             .map(Trigger::table)

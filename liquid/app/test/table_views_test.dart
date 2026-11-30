@@ -119,6 +119,33 @@ void main() {
     });
   }
 
+  testWidgets('the last View lists what deleting the Table too takes or '
+      'changes', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    final table = view().block;
+    kit.fake.dependents[table] = const [
+      BridgeDependent(kind: BridgeDependentKind.chart, name: 'Spending'),
+      BridgeDependent(kind: BridgeDependentKind.calculation, name: 'Left'),
+      BridgeDependent(kind: BridgeDependentKind.ownAutomation, name: 'Flag'),
+      BridgeDependent(
+        kind: BridgeDependentKind.workspaceAutomation,
+        name: 'Summary',
+      ),
+    ];
+    await deleteView(tester);
+    expect(
+      find.text('Deleting the Table also removes or changes:'),
+      findsOneWidget,
+    );
+    expect(find.text('Chart “Spending”, shows no data'), findsOneWidget);
+    expect(find.text('Calculation “Left”, shows an error'), findsOneWidget);
+    expect(find.text('Automation “Flag”, deleted'), findsOneWidget);
+    expect(
+      find.text('Automation “Summary”, turned off, needs attention'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a View whose Table was deleted says so', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     final table = view().block;
