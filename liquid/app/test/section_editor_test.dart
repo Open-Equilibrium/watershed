@@ -237,6 +237,14 @@ void main() {
     expect(written, ['markdown']);
     final run = copied.single.single.runs.single;
     expect((run.text, run.marks.single.kind), ('bold', BridgeMarkKind.bold));
+    final read = <(String, bool)>[];
+    SectionMarkdown.read = (text, ours) {
+      read.add((text, ours));
+      return const [];
+    };
+    SectionMarkdown.pasted('markdown');
+    SectionMarkdown.pasted(r'C:\Users');
+    expect(read, [('markdown', true), (r'C:\Users', false)]);
   });
 
   testWidgets('⏎ on --- asks to break the Section, and arrows leave it', (

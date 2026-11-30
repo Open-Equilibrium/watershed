@@ -564,7 +564,7 @@ class SectionBlockState extends State<SectionBlock> {
       _state.copiedView = null;
     }
     if (text == null || text.isEmpty || !mounted) return;
-    final items = SectionMarkdown.read(text.replaceAll('\r\n', '\n'));
+    final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
     if (items case [final only] when only.kind != BridgePastedKind.paragraph) {
       return _turnInto(
         _emptyAt(editor.caret.para),

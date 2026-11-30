@@ -198,7 +198,7 @@ class PageKit {
     if (!pdfRenderer) {
       PdfPages.opener = (_) async => throw const PdfUnreadable();
     }
-    SectionMarkdown.read = fakeMarkdown;
+    SectionMarkdown.read = (text, _) => fakeMarkdown(text);
     SectionMarkdown.write = (paragraphs) => [
       for (final paragraph in paragraphs)
         paragraph.runs.map((run) => run.text).join(),

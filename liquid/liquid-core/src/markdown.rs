@@ -76,13 +76,14 @@ pub fn images(text: &str) -> Vec<String> {
 #[derive(Default)]
 struct Reader {
     pasted: bool,
+    literal: bool,
+    skipping: usize,
     items: Vec<Item>,
     line: Option<Line>,
     marks: Vec<TextMark>,
     lists: Vec<Option<u64>>,
     quotes: usize,
     item_style: Option<TextStyle>,
-    raw_until: Option<usize>,
     table: Option<Vec<Vec<String>>>,
     cell: Option<String>,
     code: Option<(String, String)>,
@@ -136,7 +137,9 @@ impl Reader {
 
     fn raw(&mut self, source: &str) {
         self.close();
-        self.items.push(Item::Line(raw_lines(source)));
+        let mut line = raw_lines(source);
+        line.style = self.style();
+        self.items.push(Item::Line(line));
     }
 }
 
@@ -144,9 +147,10 @@ pub fn parse(text: &str) -> Vec<Item> {
     read_all(text, Reader::default())
 }
 
-pub fn paste(text: &str) -> Vec<Item> {
+pub fn paste(text: &str, ours: bool) -> Vec<Item> {
     let reader = Reader {
         pasted: true,
+        literal: !ours,
         ..Reader::default()
     };
     read_all(text, reader)
@@ -171,6 +175,7 @@ pub fn copy(lines: &[Line]) -> String {
 }
 
 fn read_all(text: &str, mut reader: Reader) -> Vec<Item> {
+    let text = &text.replace("\r\n", "\n");
     let start = match front_matter(text) {
         Some(end) => {
             reader.raw(&text[..end]);
@@ -180,11 +185,13 @@ fn read_all(text: &str, mut reader: Reader) -> Vec<Item> {
     };
     let body = &text[start..];
     for (event, range) in Parser::new_ext(body, options()).into_offset_iter() {
-        if let Some(until) = reader.raw_until {
-            if range.start < until {
-                continue;
+        if reader.skipping > 0 {
+            match event {
+                Event::Start(_) => reader.skipping += 1,
+                Event::End(_) => reader.skipping -= 1,
+                _ => {}
             }
-            reader.raw_until = None;
+            continue;
         }
         read(&mut reader, body, event, range);
     }
@@ -208,6 +215,12 @@ fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<us
         Event::Text(text) => {
             if let Some((_, code)) = &mut reader.code {
                 code.push_str(&text);
+            } else if reader.literal {
+                let start = match range.start.checked_sub(1) {
+                    Some(before) if body.as_bytes()[before] == b'\\' => before,
+                    _ => range.start,
+                };
+                reader.push(&body[start..range.end], None);
             } else {
                 reader.push(&text, None);
             }
@@ -273,14 +286,19 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: std::ops::Range<usize
                     });
                 }
                 None => {
-                    reader.raw(&body[range.clone()]);
-                    reader.raw_until = Some(range.end);
+                    reader.raw(&body[range]);
+                    reader.skipping = 1;
                 }
             }
         }
         Tag::BlockQuote(_) => {
             reader.close();
             reader.quotes += 1;
+        }
+        Tag::CodeBlock(CodeBlockKind::Indented) if reader.literal => {
+            let start = body[..range.start].rfind('\n').map_or(0, |at| at + 1);
+            reader.raw(&body[start..range.end]);
+            reader.skipping = 1;
         }
         Tag::CodeBlock(kind) => {
             reader.close();
@@ -293,8 +311,8 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: std::ops::Range<usize
             reader.code = Some((language, String::new()));
         }
         Tag::HtmlBlock => {
-            reader.raw(&body[range.clone()]);
-            reader.raw_until = Some(range.end);
+            reader.raw(&body[range]);
+            reader.skipping = 1;
         }
         Tag::List(first) => {
             reader.close();
@@ -325,8 +343,8 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: std::ops::Range<usize
             reader.image = Some((dest_url.to_string(), String::new(), range));
         }
         _ => {
-            reader.raw(&body[range.clone()]);
-            reader.raw_until = Some(range.end);
+            reader.raw(&body[range]);
+            reader.skipping = 1;
         }
     }
 }

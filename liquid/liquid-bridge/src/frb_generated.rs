@@ -7747,9 +7747,11 @@ fn wire__crate__api__markdown__pasted_markdown_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_text = <String>::sse_decode(&mut deserializer);
+            let api_ours = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::markdown::pasted_markdown(api_text))?;
+                let output_ok =
+                    Ok::<_, ()>(crate::api::markdown::pasted_markdown(api_text, api_ours))?;
                 std::result::Result::Ok(output_ok)
             })())
         },

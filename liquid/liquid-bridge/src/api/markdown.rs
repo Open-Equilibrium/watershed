@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use liquid_core::{
@@ -14,6 +14,7 @@ use super::workspace::{BridgeBlockKind, BridgeTextStyle, message};
 const MAX_FILES: usize = 10_000;
 const MAX_TEXT: u64 = 64 << 20;
 const MAX_IMAGE: u64 = 256 << 20;
+const MAX_IMAGES: u64 = 1 << 30;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeMarkdownFile {
@@ -73,13 +74,13 @@ pub fn markdown_of(paragraphs: Vec<BridgeParagraph>) -> Result<String, String> {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn pasted_markdown(text: String) -> Vec<BridgePasted> {
+pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
     let empty = |style| BridgeParagraph {
         id: String::new(),
         style,
         runs: Vec::new(),
     };
-    pasted(&text)
+    pasted(&text, ours)
         .into_iter()
         .filter_map(|item| match item {
             MarkdownItem::Line(line) => Some(BridgePasted {
@@ -221,6 +222,26 @@ fn chosen(paths: &[String]) -> Result<Vec<Found>, String> {
     Ok(found)
 }
 
+struct Image {
+    path: PathBuf,
+    media_type: &'static str,
+    size: u64,
+}
+
+fn inside(disk: &Path, root: &Path) -> Option<Image> {
+    let real = disk.canonicalize().ok()?;
+    let media_type = image_type(&real)?;
+    let meta = real.metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_IMAGE || !real.starts_with(root) {
+        return None;
+    }
+    Some(Image {
+        path: real,
+        media_type,
+        size: meta.len(),
+    })
+}
+
 impl LiquidWorkspace {
     pub fn import_markdown(
         &self,
@@ -232,27 +253,31 @@ impl LiquidWorkspace {
         let parent = parent
             .map(|parent| PageId::parse(&parent).ok_or("parent is no page id"))
             .transpose()?;
+        if self.read_only {
+            return Err("a version is read-only".into());
+        }
         let found = chosen(&paths)?;
-        let mut total = 0;
+        let mut left = MAX_TEXT;
         let mut files = Vec::new();
-        let mut images: HashMap<String, MarkdownImage> = HashMap::new();
+        let mut wanted: Vec<(String, PathBuf, &Path)> = Vec::new();
         for file in &found {
-            let bytes = std::fs::read(&file.disk)
-                .map_err(|error| format!("{}: {error}", file.disk.display()))?;
-            total += bytes.len() as u64;
-            if total > MAX_TEXT {
+            let failed = |error: std::io::Error| format!("{}: {error}", file.disk.display());
+            let size = std::fs::metadata(&file.disk).map_err(failed)?.len();
+            if size > left {
                 return Err("Liquid imports at most 64 MiB of Markdown at once.".into());
             }
+            left -= size;
+            let mut bytes = Vec::new();
+            std::fs::File::open(&file.disk)
+                .and_then(|opened| opened.take(size).read_to_end(&mut bytes))
+                .map_err(failed)?;
             let text = String::from_utf8_lossy(&bytes).into_owned();
             for target in markdown_images(&text) {
-                let Some(path) = resolve_markdown_path(&file.path, &target) else {
-                    continue;
-                };
-                if images.contains_key(&path) {
-                    continue;
-                }
-                if let Some(media) = self.image(&file.base.join(&path), &file.root)? {
-                    images.insert(path.clone(), MarkdownImage { path, media });
+                if let Some(path) = resolve_markdown_path(&file.path, &target)
+                    && !wanted.iter().any(|(known, _, _)| *known == path)
+                {
+                    let disk = file.base.join(&path);
+                    wanted.push((path, disk, &file.root));
                 }
             }
             files.push(MarkdownFile {
@@ -260,31 +285,32 @@ impl LiquidWorkspace {
                 text,
             });
         }
+        let mut images = Vec::new();
+        let mut room = MAX_IMAGES;
+        for (path, disk, root) in wanted {
+            let Some(real) = inside(&disk, root) else {
+                continue;
+            };
+            if real.size > room {
+                return Err("Liquid copies at most 1 GiB of images in one import.".into());
+            }
+            room -= real.size;
+            if let Some(media) = self.image(&real)? {
+                images.push(MarkdownImage { path, media });
+            }
+        }
         let applied = self.apply_core(Mutation::ImportMarkdown {
             area,
             parent,
             files,
-            images: images.into_values().collect(),
+            images,
         })?;
         applied.page.ok_or_else(|| "the import made no Page".into())
     }
 
-    fn image(&self, disk: &Path, root: &Path) -> Result<Option<Media>, String> {
-        let Ok(real) = disk.canonicalize() else {
-            return Ok(None);
-        };
-        let Some(media_type) = image_type(&real) else {
-            return Ok(None);
-        };
-        let size = match real.metadata() {
-            Ok(meta) if meta.is_file() && meta.len() <= MAX_IMAGE => meta.len(),
-            _ => return Ok(None),
-        };
-        if !real.starts_with(root) {
-            return Ok(None);
-        }
+    fn image(&self, image: &Image) -> Result<Option<Media>, String> {
         let mut attachment = None;
-        self.add_file_with(real.to_string_lossy().into_owned(), |upload| {
+        self.add_file_with(image.path.to_string_lossy().into_owned(), |upload| {
             if upload.attachment.is_some() {
                 attachment = upload.attachment;
             }
@@ -294,10 +320,10 @@ impl LiquidWorkspace {
             return Ok(None);
         };
         Ok(Some(Media {
-            name: name_of(&real)?,
-            media_type: media_type.into(),
+            name: name_of(&image.path)?,
+            media_type: image.media_type.into(),
             attachment,
-            size,
+            size: image.size,
         }))
     }
 

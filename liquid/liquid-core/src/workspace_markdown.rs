@@ -127,9 +127,11 @@ pub fn resolve(file: &str, target: &str) -> Option<String> {
 
 fn stem(path: &str) -> &str {
     let name = path.rsplit('/').next().unwrap_or(path);
-    name.strip_suffix(".md")
-        .or_else(|| name.strip_suffix(".markdown"))
-        .unwrap_or(name)
+    let lower = name.to_ascii_lowercase();
+    [".md", ".markdown"]
+        .into_iter()
+        .find(|suffix| lower.ends_with(suffix))
+        .map_or(name, |suffix| &name[..name.len() - suffix.len()])
 }
 
 fn key(path: &str) -> String {
@@ -161,7 +163,16 @@ fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
                 file: None,
             });
         }
-        let node = nodes.entry(key.clone()).or_insert_with(|| Node {
+        let mut free = key.clone();
+        let mut count = 1;
+        while nodes
+            .get(&free)
+            .is_some_and(|node: &Node| node.file.is_some())
+        {
+            count += 1;
+            free = format!("{key} {count}");
+        }
+        let node = nodes.entry(free).or_insert_with(|| Node {
             title: stem(&file.path).to_string(),
             file: None,
         });
@@ -487,7 +498,7 @@ impl<S: Store> Workspace<S> {
         let mut at = 0;
         while subpages && at < paths.len() {
             let (parent, _, path) = paths[at].clone();
-            let folder = path.trim_end_matches(".md").to_string();
+            let folder = path.strip_suffix(".md").unwrap_or(&path).to_string();
             let mut used: Vec<String> = Vec::new();
             for child in all
                 .iter()
@@ -496,11 +507,11 @@ impl<S: Store> Workspace<S> {
                 let base = file_name(&child.title);
                 let mut name = base.clone();
                 let mut count = 1;
-                while used.contains(&name) {
+                while used.contains(&name.to_lowercase()) {
                     count += 1;
                     name = format!("{base} {count}");
                 }
-                used.push(name.clone());
+                used.push(name.to_lowercase());
                 paths.push((
                     child.id.clone(),
                     child.title.clone(),

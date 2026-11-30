@@ -67,7 +67,7 @@ fn a_chosen_folder_imports_with_its_images_and_leaves_out_ones_outside_it() {
 
 #[test]
 fn copied_paragraphs_come_back_as_markdown_and_pasted_code_as_code() {
-    let pasted = pasted_markdown("**Plan**\n\n```sh\nmeta serve\n```".into());
+    let pasted = pasted_markdown("**Plan**\n\n```sh\nmeta serve\n```".into(), true);
     assert_eq!(pasted[0].kind, BridgePastedKind::Paragraph);
     assert_eq!(
         markdown_of(vec![pasted[0].paragraph.clone()]).unwrap(),
@@ -80,5 +80,30 @@ fn copied_paragraphs_come_back_as_markdown_and_pasted_code_as_code() {
             pasted[1].text.as_str()
         ),
         (BridgePastedKind::Code, "sh", "meta serve")
+    );
+}
+
+#[test]
+fn markdown_over_the_import_cap_is_refused_before_it_is_read() {
+    let (folder, workspace) = open("markdown-cap");
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Notes".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let huge = folder.0.join("Huge.md");
+    std::fs::File::create(&huge)
+        .unwrap()
+        .set_len(65 << 20)
+        .unwrap();
+    assert_eq!(
+        workspace
+            .import_markdown(area, None, vec![huge.to_string_lossy().into()])
+            .unwrap_err(),
+        "Liquid imports at most 64 MiB of Markdown at once."
     );
 }

@@ -422,7 +422,7 @@ fn copied_paragraphs_paste_back_with_their_styles_and_marks() {
     ];
     let copied = liquid_core::markdown_of(&lines);
     assert_eq!(copied, "## Plan\n\n- [ ] Book **the flat**\n");
-    let pasted: Vec<_> = liquid_core::pasted_markdown(&copied)
+    let pasted: Vec<_> = liquid_core::pasted_markdown(&copied, true)
         .into_iter()
         .map(|item| match item {
             liquid_core::MarkdownItem::Line(line) => line,
@@ -430,15 +430,152 @@ fn copied_paragraphs_paste_back_with_their_styles_and_marks() {
         })
         .collect();
     assert_eq!(pasted, lines);
-    let plain: Vec<_> = liquid_core::pasted_markdown("One\nTwo\n\n| a | b |\n| - | - |\n| 1 | 2 |")
-        .into_iter()
-        .map(|item| match item {
-            liquid_core::MarkdownItem::Line(line) => line.text(),
-            other => panic!("a line, not {other:?}"),
-        })
-        .collect();
+    let plain: Vec<_> =
+        liquid_core::pasted_markdown("One\nTwo\n\n| a | b |\n| - | - |\n| 1 | 2 |", false)
+            .into_iter()
+            .map(|item| match item {
+                liquid_core::MarkdownItem::Line(line) => line.text(),
+                other => panic!("a line, not {other:?}"),
+            })
+            .collect();
     assert_eq!(
         plain,
         ["One", "Two", "| a | b |", "| --- | --- |", "| 1 | 2 |"]
     );
+}
+
+#[test]
+fn raw_html_inside_a_quote_or_list_ends_with_it() {
+    let lines = |text: &str| -> Vec<(TextStyle, String)> {
+        liquid_core::parse_markdown(text)
+            .into_iter()
+            .filter_map(|item| match item {
+                liquid_core::MarkdownItem::Line(line) => Some((line.style, line.text())),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        lines("> <div>x</div>\n\nAfter quote"),
+        [
+            (TextStyle::Quote, "<div>x</div>".into()),
+            (TextStyle::Paragraph, "After quote".into())
+        ]
+    );
+    assert_eq!(
+        lines("- #### deep\n\nAfter"),
+        [
+            (TextStyle::Bullet, "#### deep".into()),
+            (TextStyle::Paragraph, "After".into())
+        ]
+    );
+    assert_eq!(
+        lines("---\r\ntitle: x\r\n---\r\n\r\nBody"),
+        [
+            (TextStyle::Paragraph, "---\ntitle: x\n---".into()),
+            (TextStyle::Paragraph, "Body".into())
+        ]
+    );
+}
+
+#[test]
+fn files_differing_only_in_extension_or_case_all_become_pages() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    import(
+        &mut workspace,
+        &home,
+        vec![
+            file("a.md", "First"),
+            file("a.markdown", "Second"),
+            file("Plan.MD", "Third"),
+        ],
+        vec![],
+    );
+    let mut titles: Vec<_> = workspace
+        .pages(&home)
+        .unwrap()
+        .into_iter()
+        .map(|page| page.title)
+        .collect();
+    titles.sort();
+    assert_eq!(titles, ["Plan", "a", "a"]);
+}
+
+#[test]
+fn pasted_text_from_elsewhere_keeps_its_escapes_entities_and_indents() {
+    let texts = |text: &str, ours: bool| -> Vec<String> {
+        liquid_core::pasted_markdown(text, ours)
+            .into_iter()
+            .map(|item| match item {
+                liquid_core::MarkdownItem::Line(line) => line.text(),
+                other => panic!("a line, not {other:?}"),
+            })
+            .collect()
+    };
+    assert_eq!(
+        texts(
+            "regex \\d+\\.\\d and a\\_b, AT&amp;T\n\n    indented",
+            false
+        ),
+        ["regex \\d+\\.\\d and a\\_b, AT&amp;T", "    indented"]
+    );
+    assert_eq!(texts("a\\_b and **c**", true), ["a_b and c"]);
+}
+
+#[test]
+fn export_names_sibling_files_apart_regardless_of_case() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    import(
+        &mut workspace,
+        &home,
+        vec![
+            file("Trip.md", "Root"),
+            file("Trip/Notes.md", "One"),
+            file("Trip/x/notes.md", "Two"),
+        ],
+        vec![],
+    );
+    let trip = titled(&mut workspace, &home, "Trip");
+    let x = titled(&mut workspace, &home, "x");
+    apply(
+        &mut workspace,
+        Mutation::RenamePage {
+            page: x,
+            title: "notes".into(),
+        },
+    )
+    .unwrap();
+    let paths: Vec<_> = workspace
+        .export_markdown(&trip, true)
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "Trip.md",
+            "Trip/Notes.md",
+            "Trip/notes 2.md",
+            "Trip/notes 2/notes.md"
+        ]
+    );
+}
+
+#[test]
+fn history_keeps_an_import_s_file_names_without_their_text() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    import(
+        &mut workspace,
+        &home,
+        vec![file("Lisbon.md", "hunter2")],
+        vec![],
+    );
+    let records = serde_json::to_string(&workspace.history(None, 100).unwrap()).unwrap();
+    assert!(!records.contains("hunter2"));
+    assert!(records.contains("Lisbon.md"));
 }

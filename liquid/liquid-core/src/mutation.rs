@@ -459,6 +459,31 @@ pub enum Mutation {
     },
 }
 
+impl Mutation {
+    pub(crate) fn recorded(self) -> Self {
+        match self {
+            Self::ImportMarkdown {
+                area,
+                parent,
+                files,
+                images,
+            } => Self::ImportMarkdown {
+                area,
+                parent,
+                files: files
+                    .into_iter()
+                    .map(|file| crate::MarkdownFile {
+                        path: file.path,
+                        text: String::new(),
+                    })
+                    .collect(),
+                images,
+            },
+            other => other,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pub actor: Actor,

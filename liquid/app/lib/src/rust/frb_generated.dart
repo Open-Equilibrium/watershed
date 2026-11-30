@@ -830,7 +830,10 @@ abstract class RustLibApi extends BaseApi {
     required String code,
   });
 
-  List<BridgePasted> crateApiMarkdownPastedMarkdown({required String text});
+  List<BridgePasted> crateApiMarkdownPastedMarkdown({
+    required String text,
+    required bool ours,
+  });
 
   Future<BridgeReach> crateApiHostsReachLocalAgentHost({String? home});
 
@@ -6519,12 +6522,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  List<BridgePasted> crateApiMarkdownPastedMarkdown({required String text}) {
+  List<BridgePasted> crateApiMarkdownPastedMarkdown({
+    required String text,
+    required bool ours,
+  }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
+          sse_encode_bool(ours, serializer);
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -6536,14 +6543,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiMarkdownPastedMarkdownConstMeta,
-        argValues: [text],
+        argValues: [text, ours],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiMarkdownPastedMarkdownConstMeta =>
-      const TaskConstMeta(debugName: "pasted_markdown", argNames: ["text"]);
+      const TaskConstMeta(
+        debugName: "pasted_markdown",
+        argNames: ["text", "ours"],
+      );
 
   @override
   Future<BridgeReach> crateApiHostsReachLocalAgentHost({String? home}) {

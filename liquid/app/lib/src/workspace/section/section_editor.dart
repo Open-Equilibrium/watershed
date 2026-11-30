@@ -38,8 +38,14 @@ abstract final class SectionMarkdown {
     paragraphs,
   ) => markdownOf(paragraphs: paragraphs);
 
-  static List<BridgePasted> Function(String text) read = (text) =>
-      pastedMarkdown(text: text);
+  static List<BridgePasted> Function(String text, bool ours) read = (
+    text,
+    ours,
+  ) => pastedMarkdown(text: text, ours: ours);
+
+  static String? copied;
+
+  static List<BridgePasted> pasted(String text) => read(text, text == copied);
 }
 
 class SectionEditor extends StatefulWidget {
@@ -381,7 +387,7 @@ class SectionEditorState extends State<SectionEditor>
   void paste(String text) {
     final plain = text.replaceAll('\r\n', '\n');
     final style = model.paras[caret.para].style;
-    pasteParagraphs(SectionMarkdown.read(plain));
+    pasteParagraphs(SectionMarkdown.pasted(plain));
     if (plain.endsWith('\n')) {
       select(model.split(caret));
       model.restyle(caret.para, style);
@@ -429,7 +435,10 @@ class SectionEditorState extends State<SectionEditor>
 
   Future<void> _copy({bool cut = false}) async {
     if (collapsed) return;
-    await writeClipboard(SectionMarkdown.write(selectedParagraphs));
+    final markdown = SectionMarkdown.copied = SectionMarkdown.write(
+      selectedParagraphs,
+    );
+    await writeClipboard(markdown);
     if (cut && mounted) backspace();
   }
 

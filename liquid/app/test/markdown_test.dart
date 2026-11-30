@@ -108,7 +108,7 @@ void main() {
       BridgeTextStyle.heading1,
     );
 
-    SectionMarkdown.read = (text) => [
+    SectionMarkdown.read = (text, _) => [
       BridgePasted(
         kind: BridgePastedKind.code,
         paragraph: BridgeParagraph(
