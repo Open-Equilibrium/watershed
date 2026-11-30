@@ -15,6 +15,7 @@ import 'media_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
 import 'section/section_editor.dart';
+import 'section/section_links.dart';
 import 'section/section_model.dart';
 import 'slash_commands.dart';
 import 'table_pickers.dart';
@@ -572,7 +573,17 @@ class SectionBlockState extends State<SectionBlock> {
         language: only.language,
       );
     }
-    editor.paste(text);
+    editor.paste(text, linkTitle: pasted.linkTitle);
+  }
+
+  void _openLink(String url) {
+    if (url.startsWith(pageLink)) {
+      if (!_state.openPageById(url.substring(pageLink.length))) {
+        _state.report('This Page is no longer in the Workspace.');
+      }
+      return;
+    }
+    unawaited(Links.browse(url));
   }
 
   void _toggleToDo() {
@@ -604,6 +615,7 @@ class SectionBlockState extends State<SectionBlock> {
       onSlash: _openMenu,
       onTurnInto: (para, kind) => _turnInto(para, kind),
       onKey: _key,
+      onLink: _openLink,
     );
     editor = CallbackShortcuts(
       bindings: Keymap.of(context).bind({Command.toggleToDo: _toggleToDo}),

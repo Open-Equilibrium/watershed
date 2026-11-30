@@ -9,6 +9,7 @@ import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
 import '../inline_math.dart';
 import 'section_editor.dart';
+import 'section_links.dart';
 import 'section_model.dart';
 
 class ParagraphView extends StatefulWidget {
@@ -111,7 +112,7 @@ class ParagraphViewState extends State<ParagraphView> {
     final caret = editor.caret;
     final mine =
         caret.para == widget.index && editor.collapsed && editor.focus.hasFocus;
-    final insert = <int, List<(String, TextStyle)>>{};
+    final insert = <int, List<InlineSpan>>{};
     final shown = <(int, int, bool)>[];
     final composing = editor.composing;
     final math = {
@@ -123,22 +124,60 @@ class ParagraphViewState extends State<ParagraphView> {
             match.start: match,
     };
     if (composing != null && composing.para == widget.index) {
-      insert.putIfAbsent(composing.at, () => []).add((
-        composing.text,
-        base.copyWith(decoration: TextDecoration.underline),
-      ));
+      insert
+          .putIfAbsent(composing.at, () => [])
+          .add(
+            TextSpan(
+              text: composing.text,
+              style: base.copyWith(decoration: TextDecoration.underline),
+            ),
+          );
       shown.add((composing.at, composing.text.length, false));
     } else if (mine) {
       for (final MapEntry(key: kind, value: mark) in delimiters.entries) {
         for (final (start, end) in _runs(para, kind)) {
           if (start <= caret.offset && caret.offset <= end) {
-            insert.putIfAbsent(start, () => []).add((mark, faint));
-            insert.putIfAbsent(end, () => []).insert(0, (mark, faint));
+            insert
+                .putIfAbsent(start, () => [])
+                .add(TextSpan(text: mark, style: faint));
+            insert
+                .putIfAbsent(end, () => [])
+                .insert(0, TextSpan(text: mark, style: faint));
             shown.add((start, mark.length, false));
             shown.add((end, mark.length, true));
           }
         }
       }
+    }
+    final links = <int, LinkRun>{};
+    for (var at = 0; at < para.text.length;) {
+      final run = editor.linkAt((para: widget.index, offset: at));
+      if (run == null) {
+        at++;
+        continue;
+      }
+      links[at] = run;
+      if (composing == null || composing.para != widget.index) {
+        insert
+            .putIfAbsent(at, () => [])
+            .add(
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: Icon(
+                    run.url.startsWith(pageLink)
+                        ? LucideIcons.fileText
+                        : LucideIcons.link,
+                    size: (base.fontSize ?? WsMetrics.fsProse) * 0.85,
+                    color: ws.accent,
+                  ),
+                ),
+              ),
+            );
+        shown.add((at, 1, false));
+      }
+      at = run.end;
     }
     shown.sort(
       (a, b) => a.$1 != b.$1 ? a.$1 - b.$1 : (a.$3 ? 0 : 1) - (b.$3 ? 0 : 1),
@@ -146,9 +185,7 @@ class ParagraphViewState extends State<ParagraphView> {
     _shown = shown;
     final children = <InlineSpan>[];
     void put(int at) {
-      for (final (text, style) in insert[at] ?? const <(String, TextStyle)>[]) {
-        children.add(TextSpan(text: text, style: style));
-      }
+      children.addAll(insert[at] ?? const <InlineSpan>[]);
     }
 
     var offset = 0;
@@ -182,6 +219,9 @@ class ParagraphViewState extends State<ParagraphView> {
         continue;
       }
       final marks = para.marksAt(offset);
+      final link = marks.containsKey(BridgeMarkKind.link)
+          ? editor.linkAt((para: widget.index, offset: offset))
+          : null;
       var end = offset + 1;
       while (end < para.text.length &&
           !insert.containsKey(end) &&
@@ -193,12 +233,54 @@ class ParagraphViewState extends State<ParagraphView> {
         TextSpan(
           text: para.text.substring(offset, end),
           style: _style(base, marks, ws),
+          mouseCursor: link == null ? null : SystemMouseCursors.click,
+          onEnter: link == null ? null : (_) => _hover(link),
+          onExit: link == null ? null : (_) => editor.leaveLink(),
         ),
       );
       offset = end;
     }
     put(para.text.length);
     return TextSpan(style: base, children: children);
+  }
+
+  void _hover(LinkRun run) {
+    final paragraph = renderParagraph;
+    if (paragraph == null) return;
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(
+        baseOffset: toRendered(run.start, true),
+        extentOffset: toRendered(run.end, true),
+      ),
+    );
+    if (boxes.isEmpty) return;
+    final rect = boxes
+        .map((box) => box.toRect())
+        .reduce((a, b) => a.expandToInclude(b));
+    widget.editor.hoverLink(
+      run,
+      Rect.fromPoints(
+        paragraph.localToGlobal(rect.topLeft),
+        paragraph.localToGlobal(rect.bottomRight),
+      ),
+    );
+  }
+
+  LinkRun? linkAtPoint(Offset global) {
+    final paragraph = renderParagraph;
+    if (paragraph == null) return null;
+    final local = paragraph.globalToLocal(global);
+    final rendered = paragraph.getPositionForOffset(local).offset;
+    for (final at in [rendered, rendered - 1]) {
+      if (at < 0) continue;
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: at, extentOffset: at + 1),
+      );
+      if (!boxes.any((box) => box.toRect().contains(local))) continue;
+      final (offset, _) = toModel(at);
+      return widget.editor.linkAt((para: widget.index, offset: offset));
+    }
+    return null;
   }
 
   static bool _same(
@@ -235,7 +317,6 @@ class ParagraphViewState extends State<ParagraphView> {
     decoration: TextDecoration.combine([
       if (base.decoration != null) base.decoration!,
       if (marks.containsKey(BridgeMarkKind.strike)) TextDecoration.lineThrough,
-      if (marks.containsKey(BridgeMarkKind.link)) TextDecoration.underline,
     ]),
     color: marks.containsKey(BridgeMarkKind.link) ? ws.accent : null,
     fontFamilyFallback: marks.containsKey(BridgeMarkKind.code)
@@ -314,8 +395,10 @@ class ParagraphViewState extends State<ParagraphView> {
         ),
       );
       text = Listener(
-        onPointerDown: widget.editor.down,
+        onPointerDown: (event) =>
+            widget.editor.down(event, linkAtPoint(event.position)),
         onPointerMove: widget.editor.drag,
+        onPointerUp: widget.editor.up,
         behavior: HitTestBehavior.opaque,
         child: MouseRegion(cursor: SystemMouseCursors.text, child: text),
       );

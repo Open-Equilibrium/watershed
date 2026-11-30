@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
+import 'package:liquid/src/workspace/section/section_paragraph.dart';
 
 BridgeParagraph paragraph(
   String text, {
@@ -28,6 +30,7 @@ class Section {
   final broken = <int>[];
   var joined = 0;
   final left = <int>[];
+  final opened = <String>[];
 
   List<String> get texts => [for (final para in model.paras) para.text];
 
@@ -44,6 +47,7 @@ class Section {
               return true;
             },
             onLeave: (by, _) => left.add(by),
+            onLink: opened.add,
           ),
         ),
       ),
@@ -260,5 +264,125 @@ void main() {
     editor.select((para: 0, offset: 0));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     expect(section.left, [1, -1]);
+  });
+
+  BridgeMark? linkAt(Section section, int offset) =>
+      section.model.paras[0].marksAt(offset)[BridgeMarkKind.link];
+
+  testWidgets('a pasted link becomes its title, or its host, as a link', (
+    tester,
+  ) async {
+    final section = Section([paragraph('See ')]);
+    final editor = await section.pump(tester);
+    editor.select((para: 0, offset: 4));
+    editor.paste('https://loop.microsoft.com/learn', linkTitle: 'Loop');
+    expect(section.texts, ['See Loop']);
+    expect(linkAt(section, 4)?.url, 'https://loop.microsoft.com/learn');
+    type(editor, '!');
+    expect(section.texts, ['See Loop!']);
+    expect(linkAt(section, 8), isNull);
+    editor.paste(' https://www.example.org/a?b=1 ');
+    expect(section.texts, ['See Loop!www.example.org']);
+    expect(linkAt(section, 9)?.url, 'https://www.example.org/a?b=1');
+    editor.select((para: 0, offset: 0), (para: 0, offset: 3));
+    editor.paste('https://example.com');
+    expect(section.texts, ['See Loop!www.example.org']);
+    expect(linkAt(section, 0)?.url, 'https://example.com');
+  });
+
+  testWidgets('⌘K links a selection; a click on a link opens it', (
+    tester,
+  ) async {
+    final section = Section([paragraph('Read the plan')]);
+    final editor = await section.pump(tester);
+    editor.select((para: 0, offset: 9), (para: 0, offset: 13));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pumpAndSettle();
+    expect(find.text('Add link'), findsWidgets);
+    await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
+    await tester.tap(find.text('Add link').last);
+    await tester.pumpAndSettle();
+    expect(linkAt(section, 9)?.url, 'https://plan.dev');
+    expect(section.texts, ['Read the plan']);
+    await tester.tap(find.textContaining('plan', findRichText: true));
+    await tester.pump();
+    expect(section.opened, isEmpty, reason: 'the text outside the link');
+    final view = tester.state<ParagraphViewState>(find.byType(ParagraphView));
+    final box = view.renderParagraph!;
+    final rect = box
+        .getBoxesForSelection(
+          TextSelection(
+            baseOffset: view.toRendered(11, true),
+            extentOffset: view.toRendered(12, true),
+          ),
+        )
+        .first
+        .toRect();
+    await tester.tapAt(box.localToGlobal(rect.center));
+    await tester.pump();
+    expect(section.opened, ['https://plan.dev']);
+  });
+
+  testWidgets('hovering a link offers Edit and Copy link', (tester) async {
+    final section = Section([
+      paragraph(
+        'Docs',
+        marks: [BridgeMark(kind: BridgeMarkKind.link, url: 'https://a.dev')],
+      ),
+    ]);
+    await section.pump(tester);
+    final written = <String>[];
+    writeClipboard = (text) async => written.add(text);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await tester.pumpAndSettle();
+    expect(find.text('https://a.dev'), findsOneWidget);
+    await tester.tap(find.byTooltip('Copy link'));
+    await tester.pumpAndSettle();
+    expect(written, ['https://a.dev']);
+    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('link title')), 'Guide');
+    await tester.enterText(
+      find.byKey(const Key('link address')),
+      'https://b.dev',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(section.texts, ['Guide']);
+    expect(linkAt(section, 0)?.url, 'https://b.dev');
+    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove link'));
+    await tester.pumpAndSettle();
+    expect(section.texts, ['Guide']);
+    expect(linkAt(section, 0), isNull);
+    await mouse.removePointer();
+  });
+
+  testWidgets('a right click offers Add link… and Clear formatting', (
+    tester,
+  ) async {
+    final section = Section([
+      paragraph('bold', marks: [BridgeMark(kind: BridgeMarkKind.bold)]),
+    ]);
+    final editor = await section.pump(tester);
+    editor.selectAll();
+    await tester.tapAt(
+      tester.getCenter(find.byType(RichText).first),
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Add link…'), findsOneWidget);
+    await tester.tap(find.text('Clear formatting'));
+    await tester.pumpAndSettle();
+    expect(section.model.paras[0].marksAt(0), isEmpty);
   });
 }

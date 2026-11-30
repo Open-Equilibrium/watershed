@@ -1,11 +1,16 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../rust/api/markdown.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
-import 'section_model.dart';
+import '../../menu.dart';
 import '../paste.dart' show writeClipboard;
+import 'section_links.dart';
+import 'section_model.dart';
 import 'section_paragraph.dart';
 
 const delimiters = {
@@ -59,6 +64,7 @@ class SectionEditor extends StatefulWidget {
     this.onSlash,
     this.onTurnInto,
     this.onKey,
+    this.onLink,
     this.placeholder,
   });
 
@@ -70,6 +76,7 @@ class SectionEditor extends StatefulWidget {
   final void Function(int para)? onSlash;
   final void Function(int para, BridgeBlockKind kind)? onTurnInto;
   final KeyEventResult Function(KeyEvent event)? onKey;
+  final void Function(String url)? onLink;
   final String? placeholder;
 
   @override
@@ -93,6 +100,10 @@ class SectionEditorState extends State<SectionEditor>
   TextInputConnection? _connection;
   TextEditingValue _ime = TextEditingValue.empty;
   double? _goalX;
+  final hovered = ValueNotifier<(LinkRun, Rect)?>(null);
+  final _card = OverlayPortalController();
+  Timer? _unhover;
+  (Offset, LinkRun?)? _press;
 
   Pos get caret => selection.value.extent;
   bool get collapsed =>
@@ -126,6 +137,8 @@ class SectionEditorState extends State<SectionEditor>
     model.removeListener(_onModel);
     focus.removeListener(_onFocus);
     _connection?.close();
+    _unhover?.cancel();
+    hovered.dispose();
     if (widget.focusNode == null) focus.dispose();
     super.dispose();
   }
@@ -384,7 +397,138 @@ class SectionEditorState extends State<SectionEditor>
     ];
   }
 
-  void paste(String text) {
+  LinkRun? linkAt(Pos at) {
+    final para = model.paras[at.para];
+    if (at.offset < 0 || at.offset >= para.text.length) return null;
+    final url = para.marksAt(at.offset)[BridgeMarkKind.link]?.url;
+    if (url == null) return null;
+    bool same(int offset) =>
+        para.marksAt(offset)[BridgeMarkKind.link]?.url == url;
+    var start = at.offset;
+    while (start > 0 && same(start - 1)) {
+      start--;
+    }
+    var end = at.offset + 1;
+    while (end < para.text.length && same(end)) {
+      end++;
+    }
+    return (para: at.para, start: start, end: end, url: url);
+  }
+
+  void pasteLink(String url, {String? title}) {
+    final mark = BridgeMark(kind: BridgeMarkKind.link, url: url);
+    if (!collapsed) {
+      final (a, b) = ordered;
+      model.mark(a, b, mark, on: true);
+      return select(b);
+    }
+    final text = title == null || title.trim().isEmpty
+        ? linkHost(url)
+        : title.trim().replaceAll('\n', ' ');
+    final at = caret;
+    model.insert(at, text, {...typingMarks(), BridgeMarkKind.link: mark});
+    select((para: at.para, offset: at.offset + text.length));
+  }
+
+  void setLink(LinkRun run, LinkChoice choice) {
+    final a = (para: run.para, offset: run.start);
+    final b = (para: run.para, offset: run.end);
+    final old = BridgeMark(kind: BridgeMarkKind.link, url: run.url);
+    if (choice.url.isEmpty) return model.mark(a, b, old, on: false);
+    final mark = BridgeMark(kind: BridgeMarkKind.link, url: choice.url);
+    final para = model.paras[run.para];
+    final title = choice.title.replaceAll('\n', ' ');
+    if (title.isEmpty || title == para.text.substring(run.start, run.end)) {
+      return model.mark(a, b, mark, on: true);
+    }
+    final marks = {...para.marksAt(run.start), BridgeMarkKind.link: mark};
+    model.delete(a, b);
+    model.insert(a, title, marks);
+    select((para: run.para, offset: run.start + title.length));
+  }
+
+  Future<void> editLink([LinkRun? run]) async {
+    hovered.value = null;
+    run ??= collapsed
+        ? linkAt(caret) ??
+              (caret.offset > 0
+                  ? linkAt((para: caret.para, offset: caret.offset - 1))
+                  : null)
+        : null;
+    final para = run == null ? null : model.paras[run.para];
+    final (a, b) = ordered;
+    final choice = await showLinkDialog(
+      context,
+      title: run == null ? null : para!.text.substring(run.start, run.end),
+      url: run?.url ?? '',
+    );
+    if (choice == null || !mounted) return;
+    if (run != null) return setLink(run, choice);
+    select(a, b);
+    pasteLink(choice.url);
+    focus.requestFocus();
+  }
+
+  void hoverLink(LinkRun run, Rect rect) {
+    _unhover?.cancel();
+    hovered.value = (run, rect);
+    _card.show();
+  }
+
+  void leaveLink() {
+    _unhover?.cancel();
+    _unhover = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) hovered.value = null;
+    });
+  }
+
+  Future<void> _menu(Offset at) async {
+    final hit = this.hit(at);
+    if (hit != null && collapsed) select(hit.$1);
+    final selected = !collapsed;
+    final run = linkAt(caret);
+    const none = 'Select some text first';
+    final chosen = await showContextMenu<VoidCallback>(
+      context,
+      at,
+      (choose) => [
+        MenuRow(
+          label: 'Cut',
+          detail: '⌘X',
+          onTap: selected ? () => choose(() => _copy(cut: true)) : null,
+          disabledReason: selected ? null : none,
+        ),
+        MenuRow(
+          label: 'Copy',
+          detail: '⌘C',
+          onTap: selected ? () => choose(_copy) : null,
+          disabledReason: selected ? null : none,
+        ),
+        MenuRow(label: 'Paste', detail: '⌘V', onTap: () => choose(_pastePlain)),
+        const MenuDivider(),
+        MenuRow(
+          label: run != null ? 'Edit link…' : 'Add link…',
+          detail: '⌘K',
+          onTap: selected || run != null
+              ? () => choose(() => editLink(run))
+              : null,
+          disabledReason: selected || run != null ? null : none,
+        ),
+        MenuRow(
+          label: 'Clear formatting',
+          detail: '⌘\\',
+          onTap: selected ? () => choose(clearMarks) : null,
+          disabledReason: selected ? null : none,
+        ),
+      ],
+    );
+    chosen?.call();
+  }
+
+  void paste(String text, {String? linkTitle}) {
+    if (pastedAddress(text) case final url?) {
+      return pasteLink(url, title: linkTitle);
+    }
     final plain = text.replaceAll('\r\n', '\n');
     final style = model.paras[caret.para].style;
     pasteParagraphs(SectionMarkdown.pasted(plain));
@@ -559,6 +703,14 @@ class SectionEditorState extends State<SectionEditor>
           toggle(BridgeMarkKind.italic);
         case LogicalKeyboardKey.keyE:
           toggle(BridgeMarkKind.code);
+        case LogicalKeyboardKey.keyK when !keys.isShiftPressed:
+          final (a, b) = ordered;
+          final linked =
+              linkAt(caret) != null ||
+              (caret.offset > 0 &&
+                  linkAt((para: caret.para, offset: caret.offset - 1)) != null);
+          if (compare(a, b) == 0 && !linked) return KeyEventResult.ignored;
+          editLink();
         case LogicalKeyboardKey.backslash:
           clearMarks();
         case LogicalKeyboardKey.keyC:
@@ -616,7 +768,13 @@ class SectionEditorState extends State<SectionEditor>
     return ((para: nearest.widget.index, offset: offset), inner);
   }
 
-  void down(PointerDownEvent event) {
+  void down(PointerDownEvent event, LinkRun? link) {
+    if (event.buttons == kSecondaryMouseButton) {
+      _press = null;
+      _menu(event.position);
+      return;
+    }
+    _press = (event.position, link);
     focus.requestFocus();
     final at = hit(event.position);
     if (at == null) return;
@@ -624,6 +782,14 @@ class SectionEditorState extends State<SectionEditor>
         ? select(selection.value.base, at.$1)
         : select(at.$1);
     inside.value = at.$2;
+  }
+
+  void up(PointerUpEvent event) {
+    final press = _press;
+    _press = null;
+    final link = press?.$2;
+    if (link == null || (event.position - press!.$1).distance > 4) return;
+    if (collapsed) widget.onLink?.call(link.url);
   }
 
   void drag(PointerMoveEvent event) {
@@ -807,7 +973,29 @@ class SectionEditorState extends State<SectionEditor>
   void connectionClosed() => _connection = null;
 
   @override
-  Widget build(BuildContext context) => Focus(
+  Widget build(BuildContext context) => OverlayPortal(
+    controller: _card,
+    overlayChildBuilder: (context) => ValueListenableBuilder(
+      valueListenable: hovered,
+      builder: (context, shown, _) {
+        if (shown == null) return const SizedBox.shrink();
+        final (run, rect) = shown;
+        return Positioned(
+          left: rect.left,
+          top: rect.bottom + 4,
+          child: LinkCard(
+            url: run.url,
+            onEdit: () => editLink(run),
+            onEnter: () => hoverLink(run, rect),
+            onExit: leaveLink,
+          ),
+        );
+      },
+    ),
+    child: _editor(),
+  );
+
+  Widget _editor() => Focus(
     focusNode: focus,
     onKeyEvent: _onKey,
     child: Column(

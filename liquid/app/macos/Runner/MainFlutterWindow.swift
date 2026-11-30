@@ -101,6 +101,7 @@ private func clipboardFlavors(_ board: NSPasteboard) -> [String: Any] {
   }
   read["vscode"] = board.string(forType: NSPasteboard.PasteboardType("vscode-editor-data"))
   read["html"] = board.string(forType: .html)
+  read["urlName"] = board.string(forType: NSPasteboard.PasteboardType("public.url-name"))
   read["text"] = board.string(forType: .string)
   return read
 }
@@ -299,6 +300,13 @@ func runHelper(
 }
 
 private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+  if call.method == "browse" {
+    let address = (call.arguments as? [String: Any])?["url"] as? String
+    guard let address, let url = URL(string: address),
+      ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "")
+    else { return result(false) }
+    return result(NSWorkspace.shared.open(url))
+  }
   guard call.method == "pick" else { return result(FlutterMethodNotImplemented) }
   let arguments = call.arguments as? [String: Any]
   let panel = NSOpenPanel()

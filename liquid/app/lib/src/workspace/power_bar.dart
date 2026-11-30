@@ -105,15 +105,6 @@ class _PowerBarState extends State<PowerBar> {
     }
   }
 
-  String? _areaOf(String page) {
-    for (final area in _state.areas.value) {
-      if (_state.pages(area.id).value.any((shown) => shown.id == page)) {
-        return area.id;
-      }
-    }
-    return null;
-  }
-
   String _titleOf(String page) {
     for (final area in _state.areas.value) {
       for (final shown in _state.pages(area.id).value) {
@@ -125,10 +116,7 @@ class _PowerBarState extends State<PowerBar> {
     return untitled;
   }
 
-  Future<void> _openPage(String page) async {
-    final area = _areaOf(page);
-    if (area != null) _state.open.value = OpenPage(area, page);
-  }
+  Future<void> _openPage(String page) async => _state.openPageById(page);
 
   Future<void> _caretTo(String page, String block) async {
     final state = _state;
@@ -363,7 +351,7 @@ class _PowerBarState extends State<PowerBar> {
               group: 'Pages',
               icon: _state.iconOf(hit.id),
               label: hit.text.isEmpty ? untitled : hit.text,
-              detail: _nameOf(_areaOf(hit.id)),
+              detail: _nameOf(_state.areaOfPage(hit.id)),
               keys: null,
               run: () => _openPage(hit.id),
             ),
@@ -414,12 +402,14 @@ class _PowerBarState extends State<PowerBar> {
     }
     return [
       for (final page
-          in _state.recent.value.where((page) => _areaOf(page) != null).take(3))
+          in _state.recent.value
+              .where((page) => _state.areaOfPage(page) != null)
+              .take(3))
         (
           group: 'Recent',
           icon: _state.iconOf(page),
           label: _titleOf(page),
-          detail: _nameOf(_areaOf(page)),
+          detail: _nameOf(_state.areaOfPage(page)),
           keys: null,
           run: () => _openPage(page),
         ),

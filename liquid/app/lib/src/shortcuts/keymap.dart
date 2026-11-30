@@ -222,6 +222,12 @@ enum Fixed {
   turnMenu('Choose the turn', Area.diff, 'T', [
     Keys(LogicalKeyboardKey.keyT),
   ], repeats: false),
+  addLink('Add or edit a link', Area.page, '⌘K', [
+    Keys(LogicalKeyboardKey.keyK, meta: true),
+  ], repeats: false),
+  clearFormatting('Clear formatting', Area.page, '⌘\\', [
+    Keys(LogicalKeyboardKey.backslash, meta: true),
+  ], repeats: false),
   deleteBlock('Delete the selected Block', Area.page, '⌫', [
     Keys(LogicalKeyboardKey.backspace),
     Keys(LogicalKeyboardKey.delete),

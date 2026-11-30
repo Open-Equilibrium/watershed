@@ -6,14 +6,70 @@ extension FakeSections on FakeWorkspace {
   List<String> paragraphsOf(String block) =>
       texts[block]!.substring(1).split(marker);
 
-  List<BridgeParagraph> _section(String block) => [
-    for (final (index, text) in paragraphsOf(block).indexed)
-      BridgeParagraph(
-        id: '$block/$index',
-        style: paraStyles[block]![index],
-        runs: [if (text.isNotEmpty) BridgeRun(text: text, marks: const [])],
-      ),
-  ];
+  List<BridgeParagraph> _section(String block) {
+    final paragraphs = <BridgeParagraph>[];
+    var start = 1;
+    for (final (index, text) in paragraphsOf(block).indexed) {
+      List<BridgeMark> at(int offset) => [
+        for (final (from, to, mark)
+            in textMarks[block] ?? const <(int, int, BridgeMark)>[])
+          if (from <= start + offset && start + offset < to) mark,
+      ];
+      final runs = <BridgeRun>[];
+      for (var offset = 0; offset < text.length;) {
+        final marks = at(offset);
+        var end = offset + 1;
+        while (end < text.length && listEquals(at(end), marks)) {
+          end++;
+        }
+        runs.add(BridgeRun(text: text.substring(offset, end), marks: marks));
+        offset = end;
+      }
+      paragraphs.add(
+        BridgeParagraph(
+          id: '$block/$index',
+          style: paraStyles[block]![index],
+          runs: runs,
+        ),
+      );
+      start += text.length + 1;
+    }
+    return paragraphs;
+  }
+
+  void _shiftMarks(String block, int at, int removed, int added) {
+    final marks = textMarks[block];
+    if (marks == null) return;
+    int moved(int offset) => offset <= at
+        ? offset
+        : offset < at + removed
+        ? at
+        : offset - removed + added;
+    textMarks[block] = [
+      for (final (from, to, mark) in marks)
+        if (moved(from) < (to <= at ? to : moved(to)))
+          (moved(from), to <= at ? to : moved(to), mark),
+    ];
+  }
+
+  void _markText(String block, BridgeSectionEdit edit) {
+    final kinds = edit.kind == BridgeSectionEditKind.clear
+        ? BridgeMarkKind.values.toSet()
+        : {for (final mark in edit.marks) mark.kind};
+    final marks = <(int, int, BridgeMark)>[
+      for (final (from, to, mark)
+          in textMarks[block] ?? const <(int, int, BridgeMark)>[])
+        if (!kinds.contains(mark.kind) || to <= edit.at || from >= edit.end)
+          (from, to, mark)
+        else ...[
+          if (from < edit.at) (from, edit.at, mark),
+          if (to > edit.end) (edit.end, to, mark),
+        ],
+      if (edit.kind == BridgeSectionEditKind.mark)
+        for (final mark in edit.marks) (edit.at, edit.end, mark),
+    ];
+    textMarks[block] = marks;
+  }
 
   int _paragraphAt(String block, int at) =>
       marker.allMatches(texts[block]!.substring(0, at + 1)).length - 1;
@@ -48,14 +104,43 @@ extension FakeSections on FakeWorkspace {
         final first = marker.allMatches(text.substring(0, edit.at)).length;
         styles.removeRange(first, first + removed.length);
         texts[block] = text.replaceRange(edit.at, edit.end, edit.text);
+        _shiftMarks(block, edit.at, edit.end - edit.at, edit.text.length);
+        if (edit.marks.isNotEmpty) {
+          _markText(
+            block,
+            BridgeSectionEdit(
+              kind: BridgeSectionEditKind.mark,
+              at: edit.at,
+              end: edit.at + edit.text.length,
+              text: '',
+              style: edit.style,
+              marks: edit.marks,
+            ),
+          );
+        }
       case BridgeSectionEditKind.insert:
         if (edit.at < 1 || edit.at > text.length) throw 'out of range';
         texts[block] = text.replaceRange(edit.at, edit.at, edit.text);
+        _shiftMarks(block, edit.at, 0, edit.text.length);
+        if (edit.marks.isNotEmpty) {
+          _markText(
+            block,
+            BridgeSectionEdit(
+              kind: BridgeSectionEditKind.mark,
+              at: edit.at,
+              end: edit.at + edit.text.length,
+              text: '',
+              style: edit.style,
+              marks: edit.marks,
+            ),
+          );
+        }
       case BridgeSectionEditKind.split:
         final above = text[edit.at - 1] == marker;
         final at = above ? edit.at - 1 : edit.at;
         final index = _paragraphAt(block, edit.at - 1) + (above ? 0 : 1);
         texts[block] = text.replaceRange(at, at, marker);
+        _shiftMarks(block, at, 0, 1);
         styles.insert(index, edit.style);
       case BridgeSectionEditKind.style:
         if (text[edit.at] != marker) throw 'out of range';
@@ -63,6 +148,7 @@ extension FakeSections on FakeWorkspace {
       case BridgeSectionEditKind.mark ||
           BridgeSectionEditKind.unmark ||
           BridgeSectionEditKind.clear:
+        _markText(block, edit);
     }
   }
 

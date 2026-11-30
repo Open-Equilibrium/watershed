@@ -415,6 +415,19 @@ class WorkspaceState {
     }
   }
 
+  String? areaOfPage(String page) {
+    for (final area in areas.value) {
+      if (pages(area.id).value.any((known) => known.id == page)) return area.id;
+    }
+    return null;
+  }
+
+  bool openPageById(String page) {
+    final area = areaOfPage(page);
+    if (area != null) open.value = OpenPage(area, page);
+    return area != null;
+  }
+
   Future<void> importMarkdown(String area) async {
     final paths = await SourcePlatform.pick(multiple: true);
     if (paths.isEmpty) return;

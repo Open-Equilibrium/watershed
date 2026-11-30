@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
@@ -79,6 +80,7 @@ class FakeWorkspace implements LiquidWorkspace {
   final views = <String, List<BridgeView>>{};
   final texts = <String, String>{};
   final paraStyles = <String, List<BridgeTextStyle>>{};
+  final textMarks = <String, List<(int, int, BridgeMark)>>{};
   final languages = <String, String>{};
   final files = <String, Uint8List>{};
   final attachments = <String, Uint8List>{};

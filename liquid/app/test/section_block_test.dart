@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/code_block.dart';
+import 'package:liquid/src/workspace/paste.dart';
+import 'package:liquid/src/workspace/section/section_links.dart';
+import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 
 import 'focus_kit.dart';
@@ -204,6 +208,43 @@ void main() {
       ['One', 'Two', 'Days'],
     ]);
   });
+
+  testWidgets(
+    'a pasted link keeps the text the clipboard carries; a click opens it',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Read ')]);
+      final browsed = <String>[];
+      Links.browse = (url) async => browsed.add(url);
+      readClipboard = () async =>
+          const Pasted(text: 'https://flutter.dev', linkTitle: 'Flutter');
+      await place(tester, 0, (para: 0, offset: 5));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Read Flutter'],
+      ]);
+      final para = editorOf(tester, 0).model.paras.single;
+      expect(para.marksAt(5)[BridgeMarkKind.link]?.url, 'https://flutter.dev');
+      final view = tester.state<ParagraphViewState>(
+        find.byType(ParagraphView).first,
+      );
+      final box = view.renderParagraph!;
+      final rect = box
+          .getBoxesForSelection(
+            TextSelection(
+              baseOffset: view.toRendered(7, true),
+              extentOffset: view.toRendered(8, true),
+            ),
+          )
+          .first
+          .toRect();
+      await tester.tapAt(box.localToGlobal(rect.center));
+      await tester.pump();
+      expect(browsed, ['https://flutter.dev']);
+    },
+  );
 
   testWidgets('⌘Z in a Section undoes through History', (tester) async {
     await kit.show(tester, const [TextPart('Hello')]);
