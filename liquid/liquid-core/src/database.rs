@@ -924,6 +924,9 @@ pub(crate) fn copy(
                 (FORMAT, text(FORMAT)),
             ],
         )?;
+        if let Some(link) = field.get(LINK) {
+            to.put(&entry, LINK, link)?;
+        }
         let options = to.put_object(&entry, OPTIONS, ObjType::Map)?;
         let source_options = fields_entry(from, &source, &field.id)
             .and_then(|entry| model::child(from, &entry, OPTIONS));

@@ -906,3 +906,31 @@ fn a_table_lists_its_charts_calculations_and_automations_and_revert_brings_them_
     assert!(summary.on);
     assert_eq!(summary.attention, None);
 }
+
+#[test]
+fn a_copied_table_keeps_the_table_its_link_fields_point_to() {
+    let mut home = Home::new();
+    let (trips, _) = table(&mut home.workspace, &home.budget.clone(), "Trips");
+    let link = home.field("Trip", FieldKind::Link);
+    home.edit(Mutation::SetFieldLink {
+        block: home.table.clone(),
+        field: link.clone(),
+        table: Some(trips.clone()),
+    })
+    .unwrap();
+    let Created::Block { block: copy, .. } = home.create(Mutation::DuplicateTable {
+        page: home.review.clone(),
+        after: None,
+        table: home.table.clone(),
+        name: "Expenses copy".into(),
+        tabs: Vec::new(),
+    }) else {
+        panic!("a Table")
+    };
+    let fields = home.workspace.database(&copy).unwrap().unwrap().fields;
+    let copied = fields
+        .iter()
+        .find(|field| field.name == "Trip")
+        .expect("the copied link field");
+    assert_eq!(copied.link, Some(trips));
+}
