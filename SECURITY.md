@@ -188,7 +188,7 @@ A PR that adds a dependency or moves its pin, a Dependabot PR before its merge i
 - maintainer activity: authors, releases, and answers to bugs on our platforms;
 - for a crate that vendors a C library, the same for that library.
 
-Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for Cargo, pub, npm and GitHub Actions, each release at least three days old. A monthly dependency audit covers what Dependabot and the advisory gates cannot see (ADR-0320):
+Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for Cargo, pub, npm and GitHub Actions, each release at least three days old. A monthly dependency audit covers what Dependabot and the advisory gates cannot see:
 
 - toolchains: both `rust-toolchain.toml` files, Flutter in `liquid/app/pubspec.yaml`, `.node-version` and pnpm;
 - the tools and downloads in `.github/workflows/ci.yml`, including the flutter_rust_bridge codegen;
