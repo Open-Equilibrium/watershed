@@ -36,7 +36,7 @@ Typing in the app, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profi
 | Adding a Section at the end of the long Page (2026-11-30, `f5395bb4`) | median 208 µs, p99 1.6 ms | median 163 µs, p99 216 µs | median 192 µs, p99 414 µs |
 | … once the Page is arranged, up to 2,000 Sections | median 206 µs, p99 761 µs | median 173 µs, p99 249 µs | median 208 µs, p99 354 µs |
 | Page of 1,000 Sections, per Section added at the end, with the chunked index (2026-11-30, `3d8ee53c`) | median 8.94 ms, p99 28.5 ms, max 47.0 ms | median 8.97 ms, p99 18.1 ms, max 20.3 ms | median 8.93 ms, p99 18.0 ms, max 21.5 ms |
-| … with Section values' refresh skipped, in the same session (not committed) | median 157 µs, p99 190 µs, max 2.18 ms | not repeated | not repeated |
+| Page of 1,000 Sections, per Section added at the end, with the incremental Section values refresh (2026-12-01, `f9243840` plus this change) | median 165 µs, p99 203 µs, max 2.16 ms | median 165 µs, p99 212 µs, max 2.19 ms | median 166 µs, p99 204 µs, max 2.18 ms |
 | Reading the long Page's 1,000 Views in order, with Sections (2026-11-30, `f5395bb4`) | 0.07 ms | 0.02 ms | 0.03 ms |
 | Peak memory footprint of the pipeline process, before the Database (2026-11-02, `e095071`) | 19.4 MB | 17.8 MB | 17.8 MB |
 | Adding a Database row at the end, before the workload change (2026-11-03, `6aa3f03`) | median 55.7 µs, p99 90.2 µs, max 13.0 ms | median 53.7 µs, p99 82.5 µs, max 12.7 ms | median 52.7 µs, p99 85.6 µs, max 12.6 ms |

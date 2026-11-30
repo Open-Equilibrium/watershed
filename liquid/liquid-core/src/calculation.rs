@@ -694,10 +694,36 @@ impl<'w, S: Store> Values<'w, S> {
 }
 
 pub(crate) fn evaluate<S: Store>(workspace: &mut Workspace<S>, source: &str) -> Value {
+    evaluate_uses(workspace, source).0
+}
+
+pub(crate) fn evaluate_uses<S: Store>(
+    workspace: &mut Workspace<S>,
+    source: &str,
+) -> (Value, BTreeSet<Used>) {
     match Formula::parse(source) {
-        Ok(formula) => Values::new(workspace).deeper(&formula, None),
-        Err(_) => Value::Error(crate::Failure::Name),
+        Ok(formula) => {
+            let mut values = Values::new(workspace);
+            let value = values.deeper(&formula, None);
+            (value, values.uses)
+        }
+        Err(_) => (Value::Error(crate::Failure::Name), BTreeSet::new()),
     }
+}
+
+pub(crate) fn used_key(used: &Used) -> String {
+    match used {
+        Used::Table(table) => format!("table:{table}"),
+        Used::Block(page, block) => format!("block:{page}:{block}"),
+    }
+}
+
+pub(crate) fn used_of(text: &str) -> Option<Used> {
+    if let Some(table) = text.strip_prefix("table:") {
+        return Some(Used::Table(BlockId::parse(table)?));
+    }
+    let (page, block) = text.strip_prefix("block:")?.split_once(':')?;
+    Some(Used::Block(PageId::parse(page)?, BlockId::parse(block)?))
 }
 
 pub(crate) fn fill<S: Store>(

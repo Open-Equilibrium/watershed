@@ -4,6 +4,7 @@ use automerge::transaction::Transactable;
 use serde::{Deserialize, Serialize};
 
 use crate::MAX_OPTIONS;
+use crate::calculation;
 use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::workspace::Written;
@@ -233,19 +234,11 @@ pub(crate) fn read<S: Store>(
 const READERS: &str = "readers:";
 
 fn reader_key(reader: &Used) -> String {
-    match reader {
-        Used::Table(table) => format!("{READERS}table:{table}"),
-        Used::Block(page, block) => format!("{READERS}block:{page}:{block}"),
-    }
+    format!("{READERS}{}", calculation::used_key(reader))
 }
 
 fn reader_of(key: &str) -> Option<Used> {
-    let rest = key.strip_prefix(READERS)?;
-    if let Some(table) = rest.strip_prefix("table:") {
-        return Some(Used::Table(BlockId::parse(table)?));
-    }
-    let (page, block) = rest.strip_prefix("block:")?.split_once(':')?;
-    Some(Used::Block(PageId::parse(page)?, BlockId::parse(block)?))
+    calculation::used_of(key.strip_prefix(READERS)?)
 }
 
 fn reads(formula: &str, page: &PageId, chart: &BlockId) -> bool {

@@ -50,7 +50,7 @@ impl<S: Store> Workspace<S> {
                 return Err(error);
             }
         };
-        match self.refresh_section_values(&mut written.touched) {
+        match self.refresh_section_values(&mut written.touched, Some(&written.changed)) {
             Ok(changed) => written.changed.extend(changed),
             Err(error) => {
                 self.rollback();

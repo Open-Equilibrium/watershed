@@ -737,6 +737,106 @@ fn a_section_value_that_cannot_be_read_is_refused_and_inserts_nothing() {
 }
 
 #[test]
+fn a_section_value_follows_its_table_past_writes_to_other_blocks() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let (expenses, _) = common::table(&mut workspace, &budget, "Expenses");
+    let amount = common::field(
+        &mut workspace,
+        &expenses,
+        "Amount",
+        liquid_core::FieldKind::Number,
+    );
+    let rent = common::row(&mut workspace, &expenses);
+    common::set_cell(
+        &mut workspace,
+        &expenses,
+        &rent,
+        &amount,
+        Cell::Number(900.0),
+    );
+    let (block, _) = section(&mut workspace, &budget, None, "Spent: ");
+    apply(
+        &mut workspace,
+        edit(
+            &budget,
+            &block,
+            vec![SectionEdit::Value {
+                at: 8,
+                formula: format!("SUM({{{expenses}.{amount}}})"),
+            }],
+        ),
+    )
+    .unwrap();
+    let (note, _) = section(&mut workspace, &budget, None, "Plan");
+    apply(&mut workspace, splice(&budget, &note, 1, 0, "Our ")).unwrap();
+    common::set_cell(
+        &mut workspace,
+        &expenses,
+        &rent,
+        &amount,
+        Cell::Number(50.0),
+    );
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 50"]
+    );
+}
+
+#[test]
+fn a_section_value_keeps_following_its_table_after_undo_and_reopen() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let (expenses, _) = common::table(&mut workspace, &budget, "Expenses");
+    let amount = common::field(
+        &mut workspace,
+        &expenses,
+        "Amount",
+        liquid_core::FieldKind::Number,
+    );
+    let rent = common::row(&mut workspace, &expenses);
+    common::set_cell(
+        &mut workspace,
+        &expenses,
+        &rent,
+        &amount,
+        Cell::Number(900.0),
+    );
+    let (block, view) = section(&mut workspace, &budget, None, "Spent: ");
+    apply(
+        &mut workspace,
+        edit(
+            &budget,
+            &block,
+            vec![SectionEdit::Value {
+                at: 8,
+                formula: format!("SUM({{{expenses}.{amount}}})"),
+            }],
+        ),
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::RemoveView {
+            page: budget.clone(),
+            view,
+        },
+    )
+    .unwrap();
+    workspace.undo(&owner()).unwrap().expect("an undo");
+    let mut workspace = Workspace::open(workspace.into_store()).unwrap();
+    common::set_cell(
+        &mut workspace,
+        &expenses,
+        &rent,
+        &amount,
+        Cell::Number(50.0),
+    );
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 50"]
+    );
+}
+
+#[test]
 fn a_copied_page_s_section_values_follow_the_table_they_read() {
     let (mut workspace, _, budget) = private_page("Budget");
     let (expenses, _) = common::table(&mut workspace, &budget, "Expenses");

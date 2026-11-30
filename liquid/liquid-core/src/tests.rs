@@ -440,6 +440,38 @@ fn a_failed_index_version_write_leaves_a_created_workspace_usable() {
 }
 
 #[test]
+fn a_write_to_an_unrelated_block_recalculates_no_section_value() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (sum, _) = add_text(&mut workspace, &page, None, "Sum: ");
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: page.clone(),
+            block: sum.clone(),
+            edits: vec![crate::SectionEdit::Value {
+                at: 5,
+                formula: "2+2".into(),
+            }],
+        },
+    )
+    .unwrap();
+    let (plain, _) = add_text(&mut workspace, &page, None, "Five days");
+    crate::section_value::RECALCULATED.with(|count| count.set(0));
+    apply(&mut workspace, edit_text(&page, &plain)).unwrap();
+    assert_eq!(
+        crate::section_value::RECALCULATED.with(|count| count.get()),
+        0
+    );
+    apply(&mut workspace, edit_text(&page, &sum)).unwrap();
+    assert_eq!(
+        crate::section_value::RECALCULATED.with(|count| count.get()),
+        1,
+        "a Section with values is recalculated when it is itself written"
+    );
+}
+
+#[test]
 fn an_edit_writes_only_the_search_chunks_it_touches() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (_, page) = new_page(&mut workspace);
