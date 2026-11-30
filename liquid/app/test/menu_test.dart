@@ -133,6 +133,39 @@ void main() {
     expect(picked, ['copy']);
   });
 
+  testWidgets('esc closes a menu button’s menu and returns focus to its '
+      'trigger', (tester) async {
+    final trigger = FocusNode(debugLabel: 'Trigger');
+    addTearDown(trigger.dispose);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: Center(
+          child: MenuButton<String>(
+            entries: (choose) => [
+              MenuRow(label: 'One', onTap: () => choose('one')),
+            ],
+            trigger: (open) => Focus(
+              focusNode: trigger,
+              child: GestureDetector(onTap: open, child: const Text('Open')),
+            ),
+          ),
+        ),
+      ),
+    );
+    trigger.requestFocus();
+    await tester.pump();
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('One'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(find.text('One'), findsNothing);
+    expect(trigger.hasPrimaryFocus, isTrue);
+  });
+
   testWidgets('esc closes a menu anchored to its button', (tester) async {
     final menu = OverlayPortalController();
     await pumpApp(
