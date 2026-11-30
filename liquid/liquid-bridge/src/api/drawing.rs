@@ -132,7 +132,7 @@ fn ink(color: &str) -> Result<InkColor, String> {
 }
 
 fn width(width: i64) -> Result<u8, String> {
-    u8::try_from(width).map_err(|_| "a width is from 0 to 3".to_string())
+    u8::try_from(width).map_err(|_| "a width is out of range".to_string())
 }
 
 impl BridgeAnchor {
