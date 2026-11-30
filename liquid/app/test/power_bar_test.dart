@@ -5,6 +5,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -117,11 +118,11 @@ void main() {
       mutation(BridgeMutationKind.createPage, area: area, text: 'Trip'),
     )).page!;
     await kit.workspace.apply(
-      mutation(BridgeMutationKind.addTextBlock, page: trip, text: 'Intro'),
+      mutation(BridgeMutationKind.addSection, page: trip, text: 'Intro'),
     );
     final found = await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.addTextBlock,
+        BridgeMutationKind.addSection,
         page: trip,
         after: kit.fake.views[trip]!.first.id,
         text: 'Book the flat in Alfama',
@@ -132,9 +133,9 @@ void main() {
     await enter(tester);
     expect(kit.workspace.open.value?.page, trip);
     final focused = tester
-        .widgetList<TextField>(find.byType(TextField))
-        .where((field) => field.focusNode?.hasFocus ?? false);
-    expect(focused.single.controller?.text, 'Book the flat in Alfama');
+        .stateList<SectionEditorState>(find.byType(SectionEditor))
+        .where((editor) => editor.focus.hasFocus);
+    expect(focused.single.model.paras.single.text, 'Book the flat in Alfama');
     expect(found.view, isNotNull);
   });
 
@@ -178,7 +179,7 @@ void main() {
     await kit.show(tester, [const TextPart('Plan'), const TextPart('Gone')]);
     final views = kit.fake.views[kit.page]!;
     final gone = views.last.id;
-    await tester.tap(find.text('Gone'));
+    await tester.tap(sectionText('Gone'));
     await tester.pumpAndSettle();
     await kit.workspace.apply(
       mutation(BridgeMutationKind.removeView, page: kit.page, view: gone),
@@ -289,9 +290,9 @@ void main() {
     await type(tester, 'alfa');
     await enter(tester);
     final focused = tester
-        .widgetList<TextField>(find.byType(TextField))
-        .where((field) => field.focusNode?.hasFocus ?? false);
-    expect(focused.single.controller?.text, 'Book the flat in Alfama');
+        .stateList<SectionEditorState>(find.byType(SectionEditor))
+        .where((editor) => editor.focus.hasFocus);
+    expect(focused.single.model.paras.single.text, 'Book the flat in Alfama');
   });
   testWidgets('a Table in the results shows its icon', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);

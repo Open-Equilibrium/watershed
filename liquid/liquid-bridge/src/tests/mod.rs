@@ -7,6 +7,7 @@ mod details;
 mod drawing;
 mod history;
 mod hosts;
+mod markdown;
 mod media;
 mod moves;
 mod record;

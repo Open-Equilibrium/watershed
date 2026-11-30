@@ -6,7 +6,7 @@ use common::*;
 use liquid_core::{
     Applied, BlockId, Cell, Changed, Created, Database, Error, FieldId, FieldKind, Filter,
     MAX_FIELDS, MAX_FILTER_TEXT, MAX_OPTIONS, Match, Mutation, PageId, Place, RowId, RowQuery,
-    Rows, Sort, TabId, TextStyle, ViewId,
+    Rows, Sort, TabId, ViewId,
 };
 
 struct Sheet {
@@ -397,7 +397,7 @@ fn removed_rows_and_fields_disappear_and_renames_show() {
 }
 
 #[test]
-fn a_database_takes_no_text_writes_or_style() {
+fn a_database_takes_no_text_writes() {
     let mut sheet = Sheet::new();
     let applied = sheet
         .edit(Mutation::AddRow {
@@ -407,11 +407,7 @@ fn a_database_takes_no_text_writes_or_style() {
         .unwrap();
     assert_eq!(applied.changed, [Changed::Table(sheet.block.clone())]);
     assert_eq!(
-        sheet.workspace.text(&sheet.page, &sheet.block).unwrap(),
-        None
-    );
-    assert_eq!(
-        sheet.workspace.style(&sheet.page, &sheet.block).unwrap(),
+        paragraphs(&mut sheet.workspace, &sheet.page, &sheet.block),
         None
     );
     assert_eq!(
@@ -425,11 +421,7 @@ fn a_database_takes_no_text_writes_or_style() {
         Err(Error::NotFound)
     );
     assert_eq!(
-        sheet.edit(Mutation::SetTextStyle {
-            page: sheet.page.clone(),
-            block: sheet.block.clone(),
-            style: TextStyle::Quote,
-        }),
+        sheet.edit(splice(&sheet.page, &sheet.block, 1, 0, "x")),
         Err(Error::NotFound)
     );
 }
@@ -626,7 +618,7 @@ fn a_view_takes_only_a_sort_and_filter_its_table_can_answer() {
     let files = sheet.field("Files", FieldKind::File);
     apply(
         &mut sheet.workspace,
-        Mutation::AddTextBlock {
+        Mutation::AddSection {
             page: sheet.page.clone(),
             after: None,
             text: "Above".into(),

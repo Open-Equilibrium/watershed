@@ -53,12 +53,6 @@ extension _FakePages on FakeWorkspace {
           _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));
         }
         return _done();
-      case BridgeMutationKind.setSectionBoundary:
-        final page = views[mutation.page]!;
-        final at = page.indexWhere((view) => view.id == mutation.view);
-        page[at] = _withView(page[at], boundary: mutation.boundary);
-        _viewsChanged(mutation.page);
-        return _done();
       case BridgeMutationKind.setViewTable:
         final page = views[mutation.page]!;
         final at = page.indexWhere((view) => view.id == mutation.view);
@@ -68,16 +62,11 @@ extension _FakePages on FakeWorkspace {
         page[at] = _withView(page[at], block: mutation.block);
         _viewsChanged(mutation.page);
         return _done();
-      case BridgeMutationKind.setTile || BridgeMutationKind.setInnerTile:
+      case BridgeMutationKind.setTile:
         final page = views[mutation.page]!;
         final at = page.indexWhere((view) => view.id == mutation.view);
         if (at < 0) throw 'not found';
-        final inner = mutation.kind == BridgeMutationKind.setInnerTile;
-        page[at] = _withView(
-          page[at],
-          tile: inner ? null : (mutation.tile,),
-          inner: inner ? (mutation.tile,) : null,
-        );
+        page[at] = _withView(page[at], tile: (mutation.tile,));
         _viewsChanged(mutation.page);
         return _done();
       case BridgeMutationKind.moveViews:
@@ -123,21 +112,17 @@ extension _FakePages on FakeWorkspace {
   BridgeView _withView(
     BridgeView view, {
     String? title,
-    bool? boundary,
     BridgeBlockKind? kind,
     String? block,
     List<BridgeTab>? tabs,
     (BridgeTile?,)? tile,
-    (BridgeTile?,)? inner,
   }) => BridgeView(
     id: view.id,
     block: block ?? view.block,
     title: title ?? view.title,
-    boundary: boundary ?? view.boundary,
     kind: kind ?? view.kind,
     tabs: tabs ?? view.tabs,
     tile: tile == null ? view.tile : tile.$1,
-    inner: inner == null ? view.inner : inner.$1,
   );
 
   String _areaOf(String page) => pages.entries
@@ -146,17 +131,10 @@ extension _FakePages on FakeWorkspace {
 
   BridgeView _newView(
     BridgeBlockKind kind, {
-    bool boundary = false,
     String title = '',
     List<BridgeTab> tabs = const [],
-  }) => BridgeView(
-    id: _id(),
-    block: _id(),
-    title: title,
-    boundary: boundary,
-    kind: kind,
-    tabs: tabs,
-  );
+  }) =>
+      BridgeView(id: _id(), block: _id(), title: title, kind: kind, tabs: tabs);
   BridgeApplied _placeView(BridgeMutation mutation, BridgeView view) {
     final page = views.putIfAbsent(mutation.page!, () => []);
     page.insert(

@@ -106,9 +106,13 @@ impl<S: Store> Workspace<S> {
         };
         let message = header(&action);
         let mut documents = Vec::new();
+        let mut stepped: Vec<Document> =
+            steps.iter().map(|(document, _)| document.clone()).collect();
+        stepped.dedup();
+        let before = self.indexed(&stepped)?;
         let merged = self
             .merge_reverts(steps, &message, &mut documents)
-            .and_then(|recorded| self.settle(id, action, &documents, recorded));
+            .and_then(|recorded| self.settle(id, action, &documents, recorded, before));
         if merged.is_err() {
             for document in &documents {
                 self.docs.remove(document);
@@ -159,8 +163,9 @@ impl<S: Store> Workspace<S> {
         action: Action,
         documents: &[Document],
         recorded: Recorded,
+        before: Vec<(crate::Found, String)>,
     ) -> Result<Applied, Error> {
-        let (changed, index) = self.reindex(documents)?;
+        let (changed, index) = self.reindex(documents, before)?;
         self.record_with(action, &[], Vec::new(), index, recorded)?;
         Ok(Applied {
             action: id,

@@ -1,0 +1,639 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../menu.dart';
+import '../rust/api/markdown.dart';
+import '../rust/api/section.dart';
+import '../rust/api/workspace.dart';
+import '../shortcuts/keymap.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import 'follow.dart';
+import 'media_block.dart';
+import 'page_views.dart';
+import 'paste.dart';
+import 'section/section_editor.dart';
+import 'section/section_model.dart';
+import 'slash_commands.dart';
+import 'table_pickers.dart';
+import 'workspace_state.dart';
+
+typedef _Write = Future<void> Function(String block, String view);
+
+class SectionBlock extends StatefulWidget {
+  const SectionBlock({
+    super.key,
+    required this.views,
+    required this.view,
+    required this.index,
+    this.onCreated,
+    this.placeholder,
+  });
+
+  final PageViews views;
+
+  final BridgeView? view;
+
+  final int index;
+
+  final void Function(String view)? onCreated;
+
+  final String? placeholder;
+
+  @override
+  State<SectionBlock> createState() => SectionBlockState();
+}
+
+class SectionBlockState extends State<SectionBlock> {
+  late final model = SectionModel(const [], send: _send);
+  final _editor = GlobalKey<SectionEditorState>();
+  final _focus = FocusNode(debugLabel: 'Section');
+
+  String? _block;
+  String? _view;
+  late bool _loaded = widget.view == null;
+  final _queue = <Object>[];
+  Completer<void>? _writing;
+  var _chain = EditChain();
+  int _reads = 0;
+  int? _wanted;
+
+  StreamSubscription<BridgeChange>? _followed;
+  StreamSubscription<String>? _settled;
+
+  final _menu = OverlayPortalController();
+  var _choices = const <SlashCommand>[];
+  var _chosen = 0;
+  int? _slash;
+
+  WorkspaceState get _state => widget.views.state;
+  String get _page => widget.views.page;
+  SectionEditorState? get editor => _editor.currentState;
+
+  @override
+  void initState() {
+    super.initState();
+    _adopt(widget.view);
+    model.addListener(_offer);
+    widget.views.caret.addListener(_takeCaret);
+    widget.views.ready.addListener(_readied);
+    _focus.addListener(_focusChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeCaret();
+    });
+  }
+
+  @override
+  void didUpdateWidget(SectionBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.view?.id != _view && widget.view != null) _adopt(widget.view);
+  }
+
+  void _adopt(BridgeView? view) {
+    if (view == null) return;
+    _view = view.id;
+    if (_block != view.block) _follow(view.block);
+  }
+
+  void _follow(String block) {
+    _block = block;
+    unawaited(_followed?.cancel());
+    unawaited(_settled?.cancel());
+    _followed = follow(
+      _state.workspace,
+      BridgeResource(kind: BridgeResourceKind.block, page: _page, block: block),
+    ).listen((_) => unawaited(_read()), onError: _report);
+    _settled = widget.views.settled
+        .where((settled) => settled == block)
+        .listen((_) => unawaited(_read()));
+    unawaited(_read());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_followed?.cancel());
+    unawaited(_settled?.cancel());
+    widget.views.caret.removeListener(_takeCaret);
+    widget.views.ready.removeListener(_readied);
+    model.removeListener(_offer);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _report(Object error) {
+    if (mounted) _state.readFailed(error);
+  }
+
+  void _readied() {
+    if (mounted) unawaited(_read());
+  }
+
+  void _focusChanged() {
+    if (_focus.hasFocus) {
+      widget.views.lastFocused = _view;
+    } else {
+      _closeMenu();
+    }
+  }
+
+  bool get _idle =>
+      _queue.isEmpty &&
+      _writing == null &&
+      (_block == null || widget.views.pending(_block!) == 0) &&
+      editor?.composing == null;
+
+  Future<void> _read() async {
+    final block = _block;
+    if (block == null) return;
+    final read = ++_reads;
+    final sent = widget.views.sent(block);
+    final BridgeAnswer answer;
+    try {
+      answer = await _state.read(
+        query(BridgeQueryKind.section, page: _page, block: block),
+      );
+    } on Object catch (error) {
+      _report(error);
+      return;
+    }
+    if (!mounted || read != _reads || !_idle) return;
+    if (sent != widget.views.sent(block)) return;
+    if (answer.section.isEmpty) return;
+    _chain = EditChain();
+    if (!model.same(answer.section)) model.load(answer.section);
+    if (_wanted case final wanted? when wanted <= _length) {
+      _wanted = null;
+      editor?.select(model.at(wanted));
+    }
+    if (!_loaded) {
+      setState(() => _loaded = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _takeCaret();
+      });
+    }
+  }
+
+  void _send(List<BridgeSectionEdit> edits) {
+    _queue.add(edits);
+    unawaited(_pump());
+    if (_slash != null) _offer();
+  }
+
+  void _then(_Write write) {
+    _queue.add(write);
+    unawaited(_pump());
+  }
+
+  Future<void> settled() async {
+    for (var writing = _writing; writing != null; writing = _writing) {
+      await writing.future;
+    }
+  }
+
+  Future<void> _pump() async {
+    if (_writing != null) return;
+    final writing = _writing = Completer<void>();
+    _state.track(writing.future);
+    final views = widget.views;
+    try {
+      while (_queue.isNotEmpty) {
+        if (_block == null) {
+          final added = await views.write(
+            mutation(BridgeMutationKind.addSection, page: _page, text: ''),
+            const [],
+          );
+          _view = added.view;
+          if (mounted) {
+            _follow(added.block!);
+          } else {
+            _block = added.block;
+          }
+          widget.onCreated?.call(added.view!);
+        }
+        final (block, view) = (_block!, _view!);
+        final next = _queue.removeAt(0);
+        if (next is _Write) {
+          await next(block, view);
+          continue;
+        }
+        final edits = [...next as List<BridgeSectionEdit>];
+        while (_queue.isNotEmpty && _queue.first is List<BridgeSectionEdit>) {
+          edits.addAll(_queue.removeAt(0) as List<BridgeSectionEdit>);
+        }
+        await views.write(
+          mutation(
+            BridgeMutationKind.editSection,
+            page: _page,
+            block: block,
+            edits: edits,
+          ),
+          [block],
+          chain: _chain,
+        );
+      }
+    } on Object {
+      _queue.clear();
+    } finally {
+      _writing = null;
+      writing.complete();
+      if (_block case final block?) views.reread(block);
+    }
+  }
+
+  void _takeCaret() {
+    final caret = widget.views.caret.value;
+    if (caret == null ||
+        caret.view != _view ||
+        caret.kind != BridgeBlockKind.section ||
+        !_loaded) {
+      return;
+    }
+    final editor = this.editor;
+    if (editor == null) return;
+    widget.views.caret.value = null;
+    final ahead = caret.offset < caretEnd && caret.offset > _length;
+    _wanted = ahead ? caret.offset : null;
+    editor.place(
+      caret.offset >= caretEnd || ahead
+          ? model.end(model.paras.length - 1)
+          : model.at(caret.offset),
+    );
+  }
+
+  int get _length => model.flat(model.end(model.paras.length - 1)) - 1;
+
+  void _leave(int by, double? x) {
+    final neighbour = widget.views.caretFrom(widget.index + by, by);
+    if (neighbour == null) return;
+    widget.views.caret.value = Caret(
+      neighbour.id,
+      by < 0 ? caretEnd : 0,
+      kind: neighbour.kind,
+    );
+  }
+
+  bool _joinAbove() {
+    if (widget.index == 0 || _view == null) return false;
+    final above = widget.views.peek(widget.index - 1);
+    if (above == null || above.kind != BridgeBlockKind.section) return false;
+    _then((block, view) async {
+      final length = await widget.views.sectionLength(above.block);
+      await widget.views.write(
+        mutation(BridgeMutationKind.joinSection, page: _page, view: view),
+        [above.block, block],
+      );
+      widget.views.moveCaret(Caret(above.id, length + 1));
+    });
+    return true;
+  }
+
+  void _break(int para) {
+    final at = model.marker(para);
+    model.cut(para);
+    _then((block, view) async {
+      final applied = await widget.views.write(
+        mutation(
+          BridgeMutationKind.breakSection,
+          page: _page,
+          view: view,
+          at: at,
+        ),
+        [block],
+      );
+      widget.views.moveCaret(Caret(applied.view!, 0));
+    });
+  }
+
+  void _turnInto(
+    int para,
+    BridgeBlockKind kind, {
+    String? code,
+    String? language,
+  }) {
+    final at = model.marker(para);
+    model.cut(para);
+    _then((block, view) async {
+      final views = widget.views;
+      final applied = await views.write(
+        mutation(
+          kind == BridgeBlockKind.code
+              ? BridgeMutationKind.turnIntoCode
+              : BridgeMutationKind.turnIntoMath,
+          page: _page,
+          view: view,
+          at: at,
+        ),
+        [block],
+      );
+      final made = applied.block!;
+      if (code != null) {
+        await views.write(
+          mutation(
+            BridgeMutationKind.editText,
+            page: _page,
+            block: made,
+            text: code,
+          ),
+          [made],
+        );
+      }
+      if (language != null && language.isNotEmpty) {
+        await views.write(
+          mutation(
+            BridgeMutationKind.setCodeLanguage,
+            page: _page,
+            block: made,
+            text: language,
+          ),
+          [made],
+        );
+      }
+      views.moveCaret(
+        Caret(applied.view!, code == null ? 0 : caretEnd, kind: kind),
+      );
+    });
+  }
+
+  int _emptyAt(int para) {
+    if (model.paras[para].text.isEmpty) return para;
+    return model.split(model.end(para)).para;
+  }
+
+  void _insert(int para, Future<void> Function(String? after) add) {
+    final at = model.marker(para);
+    final last = para == model.paras.length - 1;
+    final lone = model.paras.length == 1;
+    model.cut(para);
+    final index = widget.index;
+    _then((block, view) async {
+      final views = widget.views;
+      final stays = index == (views.count ?? 0) - 1;
+      String? after = view;
+      if (at == 0) {
+        after = index == 0 ? null : (await views.viewAt(index - 1))?.id;
+      }
+      final broken = await views.write(
+        mutation(
+          BridgeMutationKind.breakSection,
+          page: _page,
+          view: view,
+          at: at,
+        ),
+        [block],
+      );
+      await add(after);
+      final left = !last || stays
+          ? null
+          : at > 0
+          ? broken.view
+          : lone && model.paras.length == 1 && model.paras.first.text.isEmpty
+          ? view
+          : null;
+      if (left != null) {
+        await views.write(
+          mutation(BridgeMutationKind.removeView, page: _page, view: left),
+          const [],
+        );
+      }
+    });
+  }
+
+  void _offer() {
+    final para = _slash;
+    if (para == null) return;
+    final text = para < model.paras.length ? model.paras[para].text : '';
+    final choices = text.startsWith('/')
+        ? slashCommandsFor(text.substring(1))
+        : const <SlashCommand>[];
+    if (choices.isEmpty || editor?.caret.para != para) return _closeMenu();
+    setState(() {
+      _choices = choices;
+      _chosen = _chosen.clamp(0, choices.length - 1);
+    });
+  }
+
+  void _openMenu(int para) {
+    _slash = para;
+    _chosen = 0;
+    _offer();
+    if (_slash != null) _menu.show();
+  }
+
+  void _closeMenu() {
+    _slash = null;
+    if (_menu.isShowing) _menu.hide();
+  }
+
+  void _take(SlashCommand choice) => _state.track(_choose(choice));
+
+  Future<void> _choose(SlashCommand choice) async {
+    final para = _slash;
+    _closeMenu();
+    if (para == null || para >= model.paras.length) return;
+    model.delete((para: para, offset: 0), model.end(para));
+    editor?.select((para: para, offset: 0));
+    if (choice.style case final style?) return model.restyle(para, style);
+    final views = widget.views;
+    switch (choice.block) {
+      case BridgeBlockKind.code || BridgeBlockKind.math:
+        return _turnInto(para, choice.block!);
+      case BridgeBlockKind.media:
+        final picked = await _pickFiles();
+        if (picked.isEmpty || !mounted) return;
+        return _insert(para, (after) => addMedia(views, picked, after: after));
+      case BridgeBlockKind.whiteboard:
+        return _insert(para, (after) async {
+          final added = await views.write(
+            mutation(
+              BridgeMutationKind.addWhiteboardBlock,
+              page: _page,
+              after: after,
+            ),
+            const [],
+          );
+          views.focusBoard.value = added.view;
+        });
+      case BridgeBlockKind.chart || BridgeBlockKind.calculation:
+        final kind = choice.block == BridgeBlockKind.chart
+            ? BridgeMutationKind.addChartBlock
+            : BridgeMutationKind.addCalculationBlock;
+        return _insert(para, (after) async {
+          await views.write(
+            mutation(kind, page: _page, after: after),
+            const [],
+          );
+        });
+      default:
+    }
+    TableChoice? picked;
+    if (choice.block == BridgeBlockKind.database) {
+      picked = await pickTable(context, _state, choice.layout);
+      if (picked == null || !mounted) return;
+    }
+    _insert(para, (after) async {
+      final added = await views.write(switch (picked) {
+        (table: final table?, :final tabs) => mutation(
+          BridgeMutationKind.addTableView,
+          page: _page,
+          after: after,
+          block: table.id,
+          text: table.name,
+          tabs: tabs,
+        ),
+        _ => mutation(
+          BridgeMutationKind.addDatabaseBlock,
+          page: _page,
+          after: after,
+          text: '',
+          layout: choice.layout,
+        ),
+      }, const []);
+      if (!mounted || _focus.hasFocus) views.moveCaret(Caret(added.view!, 0));
+    });
+  }
+
+  Future<List<MediaSource>> _pickFiles() async {
+    try {
+      return await MediaPlatform.pickFiles();
+    } on Object catch (error) {
+      _state.report('Liquid could not open the file dialog: $error');
+      return const [];
+    }
+  }
+
+  KeyEventResult _key(KeyEvent event) {
+    if (!widget.views.ready.value) return KeyEventResult.handled;
+    if (isPaste(event)) {
+      _state.track(_paste());
+      return KeyEventResult.handled;
+    }
+    if (!_menu.isShowing) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeMenu();
+      return KeyEventResult.handled;
+    }
+    return Picker(
+      count: _choices.length,
+      chosen: _chosen,
+      onChoose: (index) => setState(() => _chosen = index),
+      onTake: (index) => _take(_choices[index]),
+    ).key(event);
+  }
+
+  Future<void> _paste() async {
+    final Pasted pasted;
+    try {
+      pasted = await readClipboard();
+    } on Object catch (error) {
+      _state.report('Liquid could not read the clipboard: $error');
+      return;
+    }
+    final editor = this.editor;
+    if (!mounted || editor == null) return;
+    final views = widget.views;
+    if (pasted.files.isNotEmpty || pasted.image != null) {
+      final image = pasted.image;
+      final sources = image != null
+          ? [MediaSource.bytes('Pasted image.png', image)]
+          : await sourcesAt(_state, pasted.files);
+      if (sources.isEmpty || !mounted) return;
+      return _insert(
+        _emptyAt(editor.caret.para),
+        (after) => addMedia(views, sources, after: after),
+      );
+    }
+    if (pasted.code case final code?) {
+      return _turnInto(
+        _emptyAt(editor.caret.para),
+        BridgeBlockKind.code,
+        code: code,
+        language: pasted.language,
+      );
+    }
+    final text = pasted.text;
+    if (_state.copiedView case final copied?
+        when copied.text == text && copied.change == pasted.change) {
+      await settled();
+      if (await views.pasteCopy(copied, _view)) return;
+      if (!mounted) return;
+      _state.copiedView = null;
+    }
+    if (text == null || text.isEmpty || !mounted) return;
+    final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
+    if (items case [final only] when only.kind != BridgePastedKind.paragraph) {
+      return _turnInto(
+        _emptyAt(editor.caret.para),
+        only.kind == BridgePastedKind.code
+            ? BridgeBlockKind.code
+            : BridgeBlockKind.math,
+        code: only.text,
+        language: only.language,
+      );
+    }
+    editor.paste(text);
+  }
+
+  void _toggleToDo() {
+    final editor = this.editor;
+    if (editor == null) return;
+    final para = editor.caret.para;
+    final style = model.paras[para].style;
+    if (style == BridgeTextStyle.todo || style == BridgeTextStyle.done) {
+      model.restyle(
+        para,
+        style == BridgeTextStyle.done
+            ? BridgeTextStyle.todo
+            : BridgeTextStyle.done,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loaded) return const SizedBox(height: WsMetrics.lhProse);
+    Widget editor = SectionEditor(
+      key: _editor,
+      model: model,
+      focusNode: _focus,
+      placeholder: widget.placeholder,
+      onLeave: _leave,
+      onJoinAbove: _joinAbove,
+      onBreak: _break,
+      onSlash: _openMenu,
+      onTurnInto: (para, kind) => _turnInto(para, kind),
+      onKey: _key,
+    );
+    editor = CallbackShortcuts(
+      bindings: Keymap.of(context).bind({Command.toggleToDo: _toggleToDo}),
+      child: editor,
+    );
+    return AnchoredMenu(
+      controller: _menu,
+      height: SlashCommands.heightFor(_choices),
+      gap: 0,
+      menu: (context) => SlashCommands(
+        choices: _choices,
+        chosen: _chosen,
+        onChoose: _take,
+        onHover: (index) => setState(() => _chosen = index),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+        child: editor,
+      ),
+    );
+  }
+}
+
+class SectionDivider extends StatelessWidget {
+  const SectionDivider({super.key = const Key('section-divider')});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 1,
+    margin: const EdgeInsets.symmetric(vertical: WsMetrics.space4),
+    color: context.ws.border,
+  );
+}

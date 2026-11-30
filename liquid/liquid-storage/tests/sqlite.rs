@@ -4,9 +4,18 @@ use std::path::{Path, PathBuf};
 
 use liquid_core::{
     Actor, Binding, Content, Created, Document, Element, Error, Found, Frame, InkColor, Mutation,
-    Operation, Origin, PageId, PersonId, Place, Request, Shape, Store, Workspace,
+    Operation, Origin, PageId, PersonId, Place, Request, SectionEdit, Shape, Store, Workspace,
 };
 use liquid_storage::Sqlite;
+
+fn text(workspace: &mut Workspace<Sqlite>, page: &PageId, block: &liquid_core::BlockId) -> String {
+    let paragraphs = workspace.section(page, block).unwrap().unwrap();
+    let lines: Vec<String> = paragraphs
+        .iter()
+        .map(liquid_core::Paragraph::text)
+        .collect();
+    lines.join("\n")
+}
 
 const KEY: [u8; 32] = [7; 32];
 
@@ -75,7 +84,7 @@ fn lisbon(path: &Path) -> (Workspace<Sqlite>, PageId, liquid_core::BlockId) {
     let Some(Created::Page(page)) = apply(&mut workspace, create) else {
         panic!("a Page")
     };
-    let add = Mutation::AddTextBlock {
+    let add = Mutation::AddSection {
         page: page.clone(),
         after: None,
         text: "Five days in Lisbon".into(),
@@ -95,26 +104,28 @@ fn an_acknowledged_write_is_there_after_a_reopen() {
     let area = workspace.areas().unwrap().remove(0);
     assert_eq!(area.name, "Trips");
     assert_eq!(workspace.pages(&area.id).unwrap()[0].title, "Lisbon");
-    let edit = Mutation::EditText {
+    let edit = Mutation::EditSection {
         page: page.clone(),
         block: block.clone(),
-        at: 0,
-        delete: 0,
-        insert: "Our ".into(),
+        edits: vec![SectionEdit::Splice {
+            at: 1,
+            delete: 0,
+            insert: "Our ".into(),
+        }],
     };
     apply(&mut workspace, edit);
     drop(workspace);
 
     let mut workspace = Workspace::open(Sqlite::open(&scratch.db(), &KEY).unwrap()).unwrap();
     assert_eq!(
-        workspace.text(&page, &block).unwrap().unwrap(),
+        text(&mut workspace, &page, &block),
         "Our Five days in Lisbon"
     );
     let history = workspace.history(None, 10).unwrap();
     assert_eq!(history.len(), 5);
     assert!(matches!(
         history[0].operation,
-        Operation::Mutation(Mutation::EditText { .. })
+        Operation::Mutation(Mutation::EditSection { .. })
     ));
     assert_eq!(history[4].operation, Operation::CreateWorkspace);
 }
@@ -168,12 +179,14 @@ fn a_long_edited_document_loads_from_a_snapshot() {
     let (_, page, block) = lisbon(&scratch.db());
     let mut workspace = Workspace::open(Sqlite::open(&scratch.db(), &KEY).unwrap()).unwrap();
     for at in 0..1_200 {
-        let edit = Mutation::EditText {
+        let edit = Mutation::EditSection {
             page: page.clone(),
             block: block.clone(),
-            at,
-            delete: 0,
-            insert: "x".into(),
+            edits: vec![SectionEdit::Splice {
+                at: at + 1,
+                delete: 0,
+                insert: "x".into(),
+            }],
         };
         apply(&mut workspace, edit);
     }
@@ -183,7 +196,7 @@ fn a_long_edited_document_loads_from_a_snapshot() {
     let chunks = store.chunks(&Document::Page(page.clone())).unwrap();
     assert!(chunks.len() < 1_000, "{} chunks", chunks.len());
     let mut workspace = Workspace::open(store).unwrap();
-    let text = workspace.text(&page, &block).unwrap().unwrap();
+    let text = text(&mut workspace, &page, &block);
     assert_eq!(text, format!("{}Five days in Lisbon", "x".repeat(1_200)));
 }
 
@@ -307,12 +320,14 @@ fn the_search_index_is_kept_in_the_encrypted_replica() {
     let (mut workspace, page, block) = lisbon(&scratch.db());
     apply(
         &mut workspace,
-        Mutation::EditText {
+        Mutation::EditSection {
             page: page.clone(),
             block: block.clone(),
-            at: 19,
-            delete: 0,
-            insert: ", then Porto \"by train\"".into(),
+            edits: vec![SectionEdit::Splice {
+                at: 20,
+                delete: 0,
+                insert: ", then Porto \"by train\"".into(),
+            }],
         },
     );
     let title = "The long weekend we spent walking up and down the seven hills of Lisbon";
@@ -397,38 +412,42 @@ fn a_page_s_earlier_versions_deleted_for_good_stay_gone_after_a_reopen() {
     let (mut workspace, page, block) = lisbon(&scratch.db());
     let secret = apply(
         &mut workspace,
-        Mutation::EditText {
+        Mutation::EditSection {
             page: page.clone(),
             block: block.clone(),
-            at: 0,
-            delete: 0,
-            insert: "hunter2 ".into(),
+            edits: vec![SectionEdit::Splice {
+                at: 1,
+                delete: 0,
+                insert: "hunter2 ".into(),
+            }],
         },
     );
     assert!(secret.is_none());
     let typed = workspace.history(None, 1).unwrap().remove(0).id;
     apply(
         &mut workspace,
-        Mutation::EditText {
+        Mutation::EditSection {
             page: page.clone(),
             block: block.clone(),
-            at: 0,
-            delete: 8,
-            insert: String::new(),
+            edits: vec![SectionEdit::Splice {
+                at: 1,
+                delete: 8,
+                insert: String::new(),
+            }],
         },
     );
     let Some(Created::Block {
         view: typed_view, ..
     }) = apply(
         &mut workspace,
-        Mutation::AddTextBlock {
+        Mutation::AddSection {
             page: page.clone(),
             after: None,
             text: "hunter3".into(),
         },
     )
     else {
-        panic!("a Text Block")
+        panic!("a Section")
     };
     let receipt = b"the receipt";
     let mut upload = workspace
@@ -473,10 +492,7 @@ fn a_page_s_earlier_versions_deleted_for_good_stay_gone_after_a_reopen() {
         .unwrap();
     assert!(matches!(touching[0].operation, Operation::Purge { .. }));
     let mut workspace = Workspace::open(store).unwrap();
-    assert_eq!(
-        workspace.text(&page, &block).unwrap().unwrap(),
-        "Five days in Lisbon"
-    );
+    assert_eq!(text(&mut workspace, &page, &block), "Five days in Lisbon");
     let records = serde_json::to_string(&workspace.history(None, 100).unwrap()).unwrap();
     assert!(!records.contains("hunter2"));
     assert_eq!(

@@ -4,6 +4,9 @@ use std::sync::{Arc, Mutex};
 
 use crate::api::database::BridgeLayout;
 use crate::api::replica::LiquidWorkspace;
+use crate::api::section::{
+    BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeSectionEdit, BridgeSectionEditKind,
+};
 use crate::api::workspace::{
     BridgeChange, BridgeFound, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
     BridgeResource, BridgeResourceKind, BridgeTextStyle, BridgeTile, BridgeView, MAX_WINDOW,
@@ -107,8 +110,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         text: None,
         at: 0,
         delete: 0,
-        style: BridgeTextStyle::Paragraph,
-        boundary: false,
+        edits: Vec::new(),
         field: None,
         row: None,
         field_kind: None,
@@ -152,6 +154,22 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         within: None,
         search: None,
         totals: Vec::new(),
+    }
+}
+
+pub(super) fn typed(page: &str, block: &str, at: i64, text: &str) -> BridgeMutation {
+    BridgeMutation {
+        page: Some(page.into()),
+        block: Some(block.into()),
+        edits: vec![BridgeSectionEdit {
+            kind: BridgeSectionEditKind::Splice,
+            at,
+            end: at,
+            text: text.into(),
+            style: BridgeTextStyle::Paragraph,
+            marks: Vec::new(),
+        }],
+        ..mutation(BridgeMutationKind::EditSection)
     }
 }
 
@@ -202,21 +220,34 @@ pub(super) fn lisbon(workspace: &LiquidWorkspace) -> (String, String, String, St
         .apply(BridgeMutation {
             page: Some(page.clone()),
             text: Some("Five days".into()),
-            ..mutation(BridgeMutationKind::AddTextBlock)
+            ..mutation(BridgeMutationKind::AddSection)
         })
         .unwrap();
     (area, page, added.block.unwrap(), added.view.unwrap())
 }
 
-pub(super) fn text(workspace: &LiquidWorkspace, page: &str, block: &str) -> Option<String> {
+pub(super) fn section(
+    workspace: &LiquidWorkspace,
+    page: &str,
+    block: &str,
+) -> Vec<BridgeParagraph> {
     workspace
         .query(BridgeQuery {
             page: Some(page.into()),
             block: Some(block.into()),
-            ..query(BridgeQueryKind::Text)
+            ..query(BridgeQueryKind::Section)
         })
         .unwrap()
-        .text
+        .section
+}
+
+pub(super) fn text(workspace: &LiquidWorkspace, page: &str, block: &str) -> Option<String> {
+    let paragraphs = section(workspace, page, block);
+    let lines: Vec<String> = paragraphs
+        .iter()
+        .map(|paragraph| paragraph.runs.iter().map(|run| run.text.as_str()).collect())
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 pub(super) fn views(workspace: &LiquidWorkspace, page: &str) -> Vec<BridgeView> {
@@ -421,14 +452,7 @@ fn a_write_reaches_only_the_subscribers_of_what_it_changed() {
     );
 
     for insert in ["Our ", "Six "] {
-        workspace
-            .apply(BridgeMutation {
-                page: Some(page.clone()),
-                block: Some(block.clone()),
-                text: Some(insert.into()),
-                ..mutation(BridgeMutationKind::EditText)
-            })
-            .unwrap();
+        workspace.apply(typed(&page, &block, 1, insert)).unwrap();
     }
     workspace
         .apply(BridgeMutation {
@@ -518,13 +542,7 @@ fn a_page_nothing_follows_leaves_memory_after_each_call() {
     assert!(!workspace.is_loaded(&id));
     assert_eq!(text(&workspace, &page, &block).unwrap(), "Five days");
     assert!(!workspace.is_loaded(&id), "after a read nothing follows");
-    let refused = workspace.apply(BridgeMutation {
-        page: Some(page.clone()),
-        block: Some(block),
-        text: Some("x".into()),
-        at: 99,
-        ..mutation(BridgeMutationKind::EditText)
-    });
+    let refused = workspace.apply(typed(&page, &block, 99, "x"));
     assert_eq!(refused.unwrap_err(), "text position out of range");
     assert!(!workspace.is_loaded(&id), "after a refused write");
 }
@@ -551,7 +569,7 @@ fn a_subscription_follows_its_resource_whatever_else_it_names() {
         .apply(BridgeMutation {
             page: Some(page),
             text: Some("Tram 28".into()),
-            ..mutation(BridgeMutationKind::AddTextBlock)
+            ..mutation(BridgeMutationKind::AddSection)
         })
         .unwrap();
     assert_eq!(*seen.lock().unwrap(), [1, 2]);
@@ -567,7 +585,7 @@ fn reads_and_writes_refuse_malformed_requests() {
     let unknown = workspace.apply(BridgeMutation {
         page: Some("trips".into()),
         text: Some("x".into()),
-        ..mutation(BridgeMutationKind::AddTextBlock)
+        ..mutation(BridgeMutationKind::AddSection)
     });
     assert_eq!(unknown.unwrap_err(), "page is missing or no identity");
     let untitled = workspace.apply(BridgeMutation {
@@ -605,7 +623,7 @@ fn a_window_never_exceeds_its_cap() {
                 page: Some(page.clone()),
                 after: Some(after),
                 text: Some(format!("Day {day}")),
-                ..mutation(BridgeMutationKind::AddTextBlock)
+                ..mutation(BridgeMutationKind::AddSection)
             })
             .unwrap()
             .view
@@ -733,54 +751,73 @@ fn a_lock_held_only_for_a_moment_is_waited_for() {
 }
 
 #[test]
-fn text_blocks_split_and_join_through_the_bridge() {
+fn sections_edit_break_and_join_through_the_bridge() {
     let (_folder, workspace) = open("text");
     let (_, page, block, view) = lisbon(&workspace);
-    let split = workspace
+    let edit = |kind, at, end, style, marks: Vec<BridgeMark>| BridgeSectionEdit {
+        kind,
+        at,
+        end,
+        text: String::new(),
+        style,
+        marks,
+    };
+    let bold = BridgeMark {
+        kind: BridgeMarkKind::Bold,
+        url: None,
+    };
+    workspace
         .apply(BridgeMutation {
             page: Some(page.clone()),
             block: Some(block.clone()),
-            view: Some(view),
-            at: 4,
-            style: BridgeTextStyle::Todo,
-            ..mutation(BridgeMutationKind::SplitTextBlock)
+            edits: vec![
+                edit(
+                    BridgeSectionEditKind::Split,
+                    5,
+                    0,
+                    BridgeTextStyle::Todo,
+                    Vec::new(),
+                ),
+                edit(
+                    BridgeSectionEditKind::Mark,
+                    1,
+                    5,
+                    BridgeTextStyle::Paragraph,
+                    vec![bold.clone()],
+                ),
+            ],
+            ..mutation(BridgeMutationKind::EditSection)
         })
         .unwrap();
-    let (rest, rest_view) = (split.block.unwrap(), split.view.unwrap());
-    assert_eq!(text(&workspace, &page, &block).as_deref(), Some("Five"));
-    assert_eq!(text(&workspace, &page, &rest).as_deref(), Some(" days"));
-    let style = workspace
-        .query(BridgeQuery {
-            page: Some(page.clone()),
-            block: Some(rest.clone()),
-            ..query(BridgeQueryKind::Text)
-        })
-        .unwrap()
-        .style;
-    assert_eq!(style, Some(BridgeTextStyle::Todo));
+    let paragraphs = section(&workspace, &page, &block);
+    assert_eq!(paragraphs.len(), 2);
+    assert_eq!(paragraphs[0].runs[0].text, "Five");
+    assert_eq!(paragraphs[0].runs[0].marks, std::slice::from_ref(&bold));
+    assert_eq!(paragraphs[1].style, BridgeTextStyle::Todo);
+    assert_eq!(paragraphs[1].runs[0].text, " days");
 
-    let boundary = |on: bool| BridgeMutation {
+    let broken = workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            view: Some(view.clone()),
+            at: 5,
+            ..mutation(BridgeMutationKind::BreakSection)
+        })
+        .unwrap();
+    let (rest, rest_view) = (broken.block.unwrap(), broken.view.unwrap());
+    assert_eq!(text(&workspace, &page, &block).as_deref(), Some("Five"));
+    assert_eq!(text(&workspace, &page, &rest).as_deref(), Some(""));
+    let join = |view: &str| BridgeMutation {
         page: Some(page.clone()),
-        view: Some(rest_view.clone()),
-        boundary: on,
-        ..mutation(BridgeMutationKind::SetSectionBoundary)
-    };
-    workspace.apply(boundary(true)).unwrap();
-    let join = || BridgeMutation {
-        page: Some(page.clone()),
-        view: Some(rest_view.clone()),
-        ..mutation(BridgeMutationKind::JoinTextBlock)
+        view: Some(view.into()),
+        ..mutation(BridgeMutationKind::JoinSection)
     };
     assert_eq!(
-        workspace.apply(join()).unwrap_err(),
-        "the Text Block starts a Section"
+        workspace.apply(join(&view)).unwrap_err(),
+        "a Section starts here"
     );
-    workspace.apply(boundary(false)).unwrap();
-    workspace.apply(join()).unwrap();
-    assert_eq!(
-        text(&workspace, &page, &block).as_deref(),
-        Some("Five days")
-    );
+    workspace.apply(join(&rest_view)).unwrap();
+    assert_eq!(text(&workspace, &page, &block).as_deref(), Some("Five\n"));
     assert_eq!(text(&workspace, &page, &rest), None);
 }
 
@@ -877,11 +914,6 @@ fn a_tile_and_a_move_cross_the_bridge() {
             ..mutation(BridgeMutationKind::SetTile)
         },
         BridgeMutation {
-            view: Some(first.clone()),
-            tile: Some(tile),
-            ..mutation(BridgeMutationKind::SetInnerTile)
-        },
-        BridgeMutation {
             view: Some(second.clone()),
             last_view: Some(second.clone()),
             ..mutation(BridgeMutationKind::MoveViews)
@@ -904,15 +936,9 @@ fn a_tile_and_a_move_cross_the_bridge() {
     let shown: Vec<_> = answer
         .views
         .iter()
-        .map(|view| (view.id.clone(), view.tile, view.inner))
+        .map(|view| (view.id.clone(), view.tile))
         .collect();
-    assert_eq!(
-        shown,
-        [
-            (second.clone(), Some(tile), None),
-            (first.clone(), None, Some(tile))
-        ]
-    );
+    assert_eq!(shown, [(second.clone(), Some(tile)), (first.clone(), None)]);
 }
 
 #[test]

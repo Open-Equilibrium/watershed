@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../rust/api/automation.dart';
 import '../rust/api/calculation.dart';
@@ -10,6 +11,7 @@ import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/role.dart';
+import '../rust/api/section.dart';
 import '../rust/api/source.dart';
 import '../settings_file.dart';
 import '../rust/api/drawing.dart';
@@ -32,8 +34,7 @@ BridgeMutation mutation(
   String? text,
   int at = 0,
   int delete = 0,
-  BridgeTextStyle style = BridgeTextStyle.paragraph,
-  bool boundary = false,
+  List<BridgeSectionEdit> edits = const [],
   String? field,
   String? row,
   BridgeFieldKind? fieldKind,
@@ -72,8 +73,7 @@ BridgeMutation mutation(
   text: text,
   at: at,
   delete: delete,
-  style: style,
-  boundary: boundary,
+  edits: edits,
   field: field,
   row: row,
   fieldKind: fieldKind,
@@ -174,8 +174,16 @@ class OpenPage {
 }
 
 abstract final class SourcePlatform {
-  static Future<String?> Function() pickFile = () async =>
-      (await openFile())?.path;
+  static Future<List<String>> Function({bool multiple}) pick =
+      ({bool multiple = false}) async {
+        if (Platform.isMacOS) {
+          return await const MethodChannel('liquid/open')
+                  .invokeListMethod<String>('pick', {'multiple': multiple}) ??
+              const [];
+        }
+        if (multiple) return [for (final file in await openFiles()) file.path];
+        return [if (await openFile() case final file?) file.path];
+      };
 
   static Future<String?> Function() pickFolder = getDirectoryPath;
 
@@ -395,10 +403,8 @@ class WorkspaceState {
     if (path != null) yield* SourcePlatform.watch(path);
   }
 
-  Future<void> addSource(String area, {required bool folder}) async {
-    final path = await (folder
-        ? SourcePlatform.pickFolder()
-        : SourcePlatform.pickFile());
+  Future<void> addSource(String area) async {
+    final path = (await SourcePlatform.pick()).firstOrNull;
     if (path == null) return;
     try {
       final source = await track(workspace.addSource(area: area, path: path));
@@ -409,14 +415,32 @@ class WorkspaceState {
     }
   }
 
+  Future<void> importMarkdown(String area) async {
+    final paths = await SourcePlatform.pick(multiple: true);
+    if (paths.isEmpty) return;
+    try {
+      final page = await track(
+        workspace.importMarkdown(area: area, paths: paths),
+      );
+      if (_disposed) return;
+      open.value = OpenPage(area, page);
+      final name = paths.length == 1
+          ? '“${paths.single.split(Platform.pathSeparator).last}”'
+          : '${paths.length} items';
+      _notify(NoticeLevel.info, 'Imported $name.');
+    } on Object catch (error) {
+      report('Liquid did not import this Markdown: $error');
+    }
+  }
+
   final _located = StreamController<String>.broadcast();
 
   Stream<String> get located => _located.stream;
 
   Future<void> locateSource(String source, {required bool folder}) async {
-    final path = await (folder
-        ? SourcePlatform.pickFolder()
-        : SourcePlatform.pickFile());
+    final path = folder
+        ? await SourcePlatform.pickFolder()
+        : (await SourcePlatform.pick()).firstOrNull;
     if (path == null) return;
     try {
       await workspace.locateSource(sourceId: source, path: path);
@@ -607,6 +631,17 @@ class WorkspaceState {
   Future<void> setTableIcon(String table, String icon) => apply(
     mutation(BridgeMutationKind.setTableIcon, block: table, text: icon),
   );
+
+  String titleOf(String page) {
+    for (final tree in _trees.values) {
+      for (final known in tree.value) {
+        if (known.id == page) return known.title;
+      }
+    }
+    return '';
+  }
+
+  void inform(String text) => _notify(NoticeLevel.info, text);
 
   String iconOf(String page) {
     for (final tree in _trees.values) {

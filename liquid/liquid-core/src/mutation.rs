@@ -146,10 +146,30 @@ pub enum Mutation {
     RemoveSource {
         source: crate::SourceId,
     },
-    AddTextBlock {
+    ImportMarkdown {
+        area: AreaId,
+        parent: Option<PageId>,
+        files: Vec<crate::MarkdownFile>,
+        images: Vec<crate::MarkdownImage>,
+    },
+    AddSection {
         page: PageId,
         after: Option<ViewId>,
         text: String,
+    },
+    EditSection {
+        page: PageId,
+        block: BlockId,
+        edits: Vec<crate::SectionEdit>,
+    },
+    BreakSection {
+        page: PageId,
+        view: ViewId,
+        at: usize,
+    },
+    JoinSection {
+        page: PageId,
+        view: ViewId,
     },
     EditText {
         page: PageId,
@@ -163,11 +183,6 @@ pub enum Mutation {
         view: ViewId,
     },
     SetTile {
-        page: PageId,
-        view: ViewId,
-        tile: Option<crate::Tile>,
-    },
-    SetInnerTile {
         page: PageId,
         view: ViewId,
         tile: Option<crate::Tile>,
@@ -248,30 +263,10 @@ pub enum Mutation {
         view: ViewId,
         tab: TabId,
     },
-    SplitTextBlock {
-        page: PageId,
-        block: BlockId,
-        view: ViewId,
-        at: usize,
-        style: TextStyle,
-    },
-    JoinTextBlock {
-        page: PageId,
-        view: ViewId,
-    },
-    SetTextStyle {
-        page: PageId,
-        block: BlockId,
-        style: TextStyle,
-    },
-    SetSectionBoundary {
-        page: PageId,
-        view: ViewId,
-        boundary: bool,
-    },
     TurnIntoCode {
         page: PageId,
-        block: BlockId,
+        view: ViewId,
+        at: usize,
     },
     TurnIntoText {
         page: PageId,
@@ -279,7 +274,8 @@ pub enum Mutation {
     },
     TurnIntoMath {
         page: PageId,
-        block: BlockId,
+        view: ViewId,
+        at: usize,
     },
     SetCodeLanguage {
         page: PageId,
@@ -470,6 +466,31 @@ pub enum Mutation {
     UnprotectTable {
         table: BlockId,
     },
+}
+
+impl Mutation {
+    pub(crate) fn recorded(self) -> Self {
+        match self {
+            Self::ImportMarkdown {
+                area,
+                parent,
+                files,
+                images,
+            } => Self::ImportMarkdown {
+                area,
+                parent,
+                files: files
+                    .into_iter()
+                    .map(|file| crate::MarkdownFile {
+                        path: file.path,
+                        text: String::new(),
+                    })
+                    .collect(),
+                images,
+            },
+            other => other,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

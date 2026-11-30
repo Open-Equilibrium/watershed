@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use liquid_core::{
     Actor, Binding, BlockId, Content, Created, Element, Frame, InkColor, MAX_BOARD_POINTS,
-    MAX_POINTS, Mutation, Origin, PageId, Pen, PersonId, Request, Workspace,
+    MAX_POINTS, Mutation, Origin, PageId, Pen, PersonId, Request, SectionEdit, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -82,7 +82,7 @@ fn main() {
     )
     .expect("the replica accepts a new Workspace");
     let lisbon = page(&mut workspace);
-    let add = Mutation::AddTextBlock {
+    let add = Mutation::AddSection {
         page: lisbon.clone(),
         after: None,
         text: String::new(),
@@ -92,12 +92,14 @@ fn main() {
     };
     let mut times = Vec::with_capacity(KEYSTROKES);
     for i in 0..KEYSTROKES {
-        let edit = Mutation::EditText {
+        let edit = Mutation::EditSection {
             page: lisbon.clone(),
             block: block.clone(),
-            at: i,
-            delete: 0,
-            insert: if i % 7 == 6 { " " } else { "x" }.into(),
+            edits: vec![SectionEdit::Splice {
+                at: i + 1,
+                delete: 0,
+                insert: if i % 7 == 6 { " " } else { "x" }.into(),
+            }],
         };
         let start = Instant::now();
         workspace
@@ -112,7 +114,7 @@ fn main() {
 
     let mut after = None;
     for _ in 0..BLOCKS {
-        let add = Mutation::AddTextBlock {
+        let add = Mutation::AddSection {
             page: lisbon.clone(),
             after: after.clone(),
             text: "Five days in Lisbon, one in Porto.".into(),

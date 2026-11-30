@@ -37,7 +37,7 @@ void main() {
   }
 
   Future<void> slash(WidgetTester tester, String command) async {
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pump();
     for (final typed in ['/', '/$command']) {
       tester.testTextInput.updateEditingValue(

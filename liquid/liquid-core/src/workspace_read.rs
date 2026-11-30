@@ -1,12 +1,11 @@
 use automerge::ROOT;
 
-use crate::model::{self, ICON, NAME, PAGE, STYLE, VIEWS};
+use crate::model::{self, ICON, NAME, PAGE, VIEWS};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::workspace_page::text_block;
 use crate::{
     Action, ActionId, Area, AreaId, BlockId, Code, Document, Error, FieldId, Media, PageEntry,
-    PageId, TableEntry, TextStyle, View, ViewId, calculation, chart, database, drawing,
+    PageId, TableEntry, View, ViewId, calculation, chart, database, drawing,
 };
 
 impl<S: Store> Workspace<S> {
@@ -30,14 +29,12 @@ impl<S: Store> Workspace<S> {
         Ok(self.page(page)?.1.len())
     }
 
-    pub fn style(&mut self, page: &PageId, block: &BlockId) -> Result<Option<TextStyle>, Error> {
-        let doc = self.page_doc(page)?;
-        Ok(text_block(doc, block)
-            .map(|entry| model::style(model::string(doc, &entry, STYLE).as_deref())))
-    }
-
-    pub fn text(&mut self, page: &PageId, block: &BlockId) -> Result<Option<String>, Error> {
-        Ok(model::text(self.page_doc(page)?, block.as_str()))
+    pub fn section(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Option<Vec<crate::Paragraph>>, Error> {
+        Ok(model::section(self.page_doc(page)?, block.as_str()))
     }
 
     pub fn code(&mut self, page: &PageId, block: &BlockId) -> Result<Option<Code>, Error> {

@@ -3,8 +3,8 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 use liquid_core::{
-    Actor, Applied, AreaId, AutomationId, BlockId, BlockKind, Created, Document, Error, FieldId,
-    Found, Origin, PageId, PersonId, Ran, Request, RowId, RowQuery, Workspace,
+    Actor, Applied, AreaId, AutomationId, BlockId, Created, Document, Error, FieldId, Found,
+    Mutation, Origin, PageId, PersonId, Ran, Request, RowId, RowQuery, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -19,10 +19,11 @@ use super::database::{
 use super::drawing::BridgeDrawing;
 use super::media::BridgeMedia;
 use super::role::{BridgeAllows, BridgeRole, BridgeRoleAllows};
+use super::section::BridgeParagraph;
 use super::workspace::{
     BridgeAnswer, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeChange, BridgeFound, BridgeHit,
     BridgeMutation, BridgePage, BridgeQuery, BridgeQueryKind, BridgeResource, BridgeShown,
-    BridgeTable, BridgeTextStyle, BridgeTile, BridgeView, follows, id, message, window,
+    BridgeTable, BridgeTile, BridgeView, follows, id, message, window,
 };
 use crate::frb_generated::StreamSink;
 use crate::keys::{Keychain, Keys, random_hex, replica_key};
@@ -185,10 +186,14 @@ impl LiquidWorkspace {
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
+        self.apply_core(mutation.to_core()?)
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn apply_core(&self, mutation: Mutation) -> Result<BridgeApplied, String> {
         if self.read_only {
             return Err("a version is read-only".into());
         }
-        let mutation = mutation.to_core()?;
         let mut inner = self.state()?;
         let actor = Actor::Person(inner.workspace.owner().clone());
         let result = inner.workspace.apply(Request {
@@ -312,7 +317,7 @@ impl LiquidWorkspace {
             count: 0,
             arranged: false,
             text: None,
-            style: None,
+            section: Vec::new(),
             language: None,
             media: None,
             drawing: None,
@@ -379,32 +384,22 @@ impl LiquidWorkspace {
                         id: view.id.to_string(),
                         block: view.block.to_string(),
                         title: view.title,
-                        boundary: view.boundary,
-                        kind: match view.kind {
-                            BlockKind::Text => BridgeBlockKind::Text,
-                            BlockKind::Database => BridgeBlockKind::Database,
-                            BlockKind::Code => BridgeBlockKind::Code,
-                            BlockKind::Media => BridgeBlockKind::Media,
-                            BlockKind::Whiteboard => BridgeBlockKind::Whiteboard,
-                            BlockKind::Calculation => BridgeBlockKind::Calculation,
-                            BlockKind::Chart => BridgeBlockKind::Chart,
-                            BlockKind::Math => BridgeBlockKind::Math,
-                            BlockKind::Unknown => BridgeBlockKind::Unknown,
-                        },
+                        kind: BridgeBlockKind::of(view.kind),
                         tabs: view.tabs.iter().map(BridgeTab::of).collect(),
                         tile: view.tile.map(BridgeTile::of),
-                        inner: view.inner.map(BridgeTile::of),
                     })
                     .collect();
             }
-            BridgeQueryKind::Text => {
+            BridgeQueryKind::Section => {
                 let page = id(&query.page, PageId::parse, "page")?;
                 let block = id(&query.block, BlockId::parse, "block")?;
-                answer.text = workspace.text(&page, &block).map_err(message)?;
-                answer.style = workspace
-                    .style(&page, &block)
+                answer.section = workspace
+                    .section(&page, &block)
                     .map_err(message)?
-                    .map(BridgeTextStyle::of);
+                    .unwrap_or_default()
+                    .iter()
+                    .map(BridgeParagraph::of)
+                    .collect();
             }
             BridgeQueryKind::Code => {
                 let page = id(&query.page, PageId::parse, "page")?;

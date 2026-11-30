@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/table_block.dart';
-import 'package:liquid/src/workspace/text_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -158,9 +158,8 @@ void main() {
     );
     expect(
       find.byType(TextField),
-      findsNWidgets(3),
-      reason:
-          'the title, the Text Block and the Table\'s name; no cell is text',
+      findsNWidgets(2),
+      reason: 'the title and the Table\'s name; no cell is text',
     );
   });
 
@@ -203,7 +202,7 @@ void main() {
         reason: 'the next window, once it scrolls in',
       );
       expect(kit.inTable(find.text('2,000 rows')), findsOneWidget);
-      expect(find.text('Below'), findsOneWidget, reason: 'the Page goes on');
+      expect(sectionText('Below'), findsOneWidget, reason: 'the Page goes on');
     },
   );
 
@@ -313,23 +312,22 @@ void main() {
   testWidgets('an unknown Block stays as a placeholder', (tester) async {
     await kit.show(tester, [
       const TextPart('Above'),
-      const UnknownPart(boundary: true),
+      const UnknownPart(),
       const TextPart('Below'),
     ]);
     expect(
       find.text('This Block needs a newer version of Liquid.'),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('section-divider')), findsOneWidget);
-    expect(find.byType(TextBlock), findsNWidgets(2));
+    expect(find.byType(SectionEditor), findsNWidgets(2));
     expect(
       kit.fake.asked.where(
         (query) =>
-            query.kind == BridgeQueryKind.text &&
+            query.kind == BridgeQueryKind.section &&
             query.block == 'unknown-block',
       ),
       isEmpty,
-      reason: 'never read as text',
+      reason: 'never read as a Section',
     );
   });
 
@@ -344,25 +342,22 @@ void main() {
         other,
         const TextPart('Below'),
       ]);
-      await tester.tap(block(1));
+      await tester.tap(section(1));
       await tester.pump();
-      field(tester, 1).controller!.selection = const TextSelection.collapsed(
-        offset: 0,
-      );
-      await tester.pump();
+      await place(tester, 1, (para: 0, offset: 0));
       await key(tester, LogicalKeyboardKey.arrowUp);
-      expect(field(tester, 0).focusNode!.hasFocus, isTrue);
-      expect(field(tester, 0).controller!.selection.baseOffset, 5);
+      expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+      expect(editorOf(tester, 0).caret, (para: 0, offset: 5));
 
       await key(tester, LogicalKeyboardKey.arrowRight);
-      expect(field(tester, 1).focusNode!.hasFocus, isTrue);
-      expect(field(tester, 1).controller!.selection.baseOffset, 0);
+      expect(editorOf(tester, 1).focus.hasFocus, isTrue);
+      expect(editorOf(tester, 1).caret, (para: 0, offset: 0));
 
       await key(tester, LogicalKeyboardKey.backspace);
       expect(kit.fake.textsOf(kit.page), ['Above', 'Below']);
-      expect(kit.applied(BridgeMutationKind.joinTextBlock), isEmpty);
+      expect(kit.applied(BridgeMutationKind.joinSection), isEmpty);
       expect(kit.workspace.problem.value, isNull);
-      expect(field(tester, 1).focusNode!.hasFocus, isTrue);
+      expect(editorOf(tester, 1).focus.hasFocus, isTrue);
     });
   }
 

@@ -20,7 +20,7 @@ struct Budget {
 impl Budget {
     fn new() -> Self {
         let (mut workspace, _, page) = private_page("Household budget");
-        let (text, _) = text_block(&mut workspace, &page, "");
+        let (text, _) = section(&mut workspace, &page, None, "");
         let (table, _) = table(&mut workspace, &page, "Expenses");
         let amount = field(&mut workspace, &table, "Amount", FieldKind::Number);
         Self {
@@ -37,20 +37,13 @@ impl Budget {
     }
 
     fn typed(&mut self, at: usize, insert: &str) -> ActionId {
-        self.edit(Mutation::EditText {
-            page: self.page.clone(),
-            block: self.text.clone(),
-            at,
-            delete: 0,
-            insert: insert.into(),
-        })
-        .action
+        self.edit(splice(&self.page, &self.text, at + 1, 0, insert))
+            .action
     }
 
     fn text(&mut self) -> String {
-        self.workspace
-            .text(&self.page, &self.text)
-            .unwrap()
+        paragraphs(&mut self.workspace, &self.page, &self.text)
+            .map(|lines| lines.join("\n"))
             .unwrap_or_default()
     }
 
@@ -310,8 +303,8 @@ fn restore_version_returns_the_page_and_its_tables_to_an_earlier_point() {
 
     let mut preview = budget.workspace.preview(&budget.page, &point).unwrap();
     assert_eq!(
-        preview.text(&budget.page, &budget.text).unwrap().as_deref(),
-        Some("October")
+        paragraphs(&mut preview, &budget.page, &budget.text),
+        Some(vec!["October".to_string()])
     );
 }
 
@@ -319,13 +312,7 @@ fn restore_version_returns_the_page_and_its_tables_to_an_earlier_point() {
 fn deleting_earlier_versions_keeps_the_page_and_drops_what_only_they_held() {
     let mut budget = Budget::new();
     let secret = budget.typed(0, "hunter2");
-    budget.edit(Mutation::EditText {
-        page: budget.page.clone(),
-        block: budget.text.clone(),
-        at: 0,
-        delete: 7,
-        insert: "Rent".into(),
-    });
+    budget.edit(splice(&budget.page, &budget.text, 1, 7, "Rent"));
     budget.edit(Mutation::RenamePage {
         page: budget.page.clone(),
         title: "Severance for Ana".into(),

@@ -109,17 +109,10 @@ void main() {
   }
 
   Future<void> typeSlashWhiteboard(WidgetTester tester) async {
-    await tester.tap(block(1));
+    await tester.tap(section(1));
     await tester.pump();
-    for (final text in ['/', '/wh']) {
-      tester.testTextInput.updateEditingValue(
-        TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(offset: text.length),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
+    await typeIn(tester, '/');
+    await typeIn(tester, 'wh');
   }
 
   Future<void> draw(
@@ -152,9 +145,9 @@ void main() {
       expect(find.byKey(const ValueKey('choice Whiteboard')), findsOneWidget);
       await key(tester, LogicalKeyboardKey.enter);
       expect(kinds(), [
-        BridgeBlockKind.text,
+        BridgeBlockKind.section,
         BridgeBlockKind.whiteboard,
-        BridgeBlockKind.text,
+        BridgeBlockKind.section,
       ]);
       expect(find.byKey(const Key('whiteboard tools')), findsOneWidget);
       expect(boardTools.tool, BoardTool.pen);
@@ -961,7 +954,7 @@ void main() {
     await hover(tester);
     await tap(tester, find.byKey(const Key('whiteboard more')));
     await tap(tester, find.byKey(const ValueKey('whiteboard Delete')));
-    expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.text]);
+    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);
     expect(
       kit.fake.followed.where(
         (resource) =>

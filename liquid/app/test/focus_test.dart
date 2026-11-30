@@ -98,7 +98,7 @@ void main() {
   ) async {
     final kit = PageKit();
     await kit.show(tester, const [TextPart('First'), TextPart('Second')]);
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pumpAndSettle();
     await kit.workspace.apply(
       mutation(
@@ -152,7 +152,7 @@ void main() {
   ) async {
     final kit = PageKit();
     await kit.show(tester, const [TextPart('First')]);
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pumpAndSettle();
     await openSettings(tester);
     expect(find.byType(SettingsPage), findsOneWidget);

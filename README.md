@@ -120,6 +120,7 @@ Each topic's canonical home; other files link there.
 | Liquid sync, replicas and areas | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#sync) |
 | Roles and grants | [SECURITY.md](SECURITY.md#liquid-workspace-access--external-agent-edits); target: [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#agent-grants) |
 | Liquid Pages, Blocks and Tables | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#model) |
+| Apps, App SDK, Block SDK and MCP adapter | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#apps); open: [D-116](docs/decisions/open-decisions.html#d-116) |
 | History and Workspace CLI/API | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#history) |
 | Liquid client architecture | [docs/concept/liquid-client-architecture.md](docs/concept/liquid-client-architecture.md) |
 | Implementation architecture | [docs/architecture.md](docs/architecture.md) |
@@ -129,7 +130,7 @@ Each topic's canonical home; other files link there.
 | Testing and CI gates | [TESTING.md](TESTING.md#ci) |
 | Performance evidence | [PERFORMANCE.md](PERFORMANCE.md#evidence-convention) |
 | Design guidelines and tokens | [docs/design/guidelines.md](docs/design/guidelines.md) |
-| Markdown import and export | [Markdown mockup](docs/design/mockups/liquid-markdown.html) |
+| Markdown import and export | [V-Spec](docs/concept/V-Spec_Liquid.html#markdown) |
 | Rules for contributors and agents | [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Open decisions | [docs/decisions/open-decisions.html](docs/decisions/open-decisions.html) |
 | Accepted decisions | [docs/adr/ADR-LOG.md](docs/adr/ADR-LOG.md) |

@@ -39,7 +39,7 @@ extension _FakeQueries on FakeWorkspace {
       int count = 0,
       bool arranged = false,
       String? text,
-      BridgeTextStyle? style,
+      List<BridgeParagraph> section = const [],
       String? language,
       BridgeMedia? media,
       BridgeDrawing? drawing,
@@ -64,7 +64,7 @@ extension _FakeQueries on FakeWorkspace {
       count: count,
       arranged: arranged,
       text: text,
-      style: style,
+      section: section,
       language: language,
       media: media,
       drawing: drawing,
@@ -103,9 +103,10 @@ extension _FakeQueries on FakeWorkspace {
           (view) => view.tile != null,
         ),
       ),
-      BridgeQueryKind.text => answer(
-        text: code ? null : texts[query.block],
-        style: code ? null : styles[query.block],
+      BridgeQueryKind.section => answer(
+        section: _kindOf(query.page!, query.block!) == BridgeBlockKind.section
+            ? _section(query.block!)
+            : const [],
       ),
       BridgeQueryKind.code => answer(
         text: code ? texts[query.block] : null,
@@ -277,13 +278,13 @@ extension _FakeQueries on FakeWorkspace {
           BridgeHit(found: BridgeFound.table, id: table.id, text: table.name),
       for (final MapEntry(key: page, value: shown) in views.entries)
         for (final view in shown)
-          if (view.kind == BridgeBlockKind.text &&
-              found(texts[view.block] ?? ''))
+          if (view.kind == BridgeBlockKind.section &&
+              found(paragraphsOf(view.block).join('\n')))
             BridgeHit(
               found: BridgeFound.text,
               id: view.block,
               page: page,
-              text: texts[view.block]!,
+              text: paragraphsOf(view.block).join('\n'),
             ),
     ];
   }

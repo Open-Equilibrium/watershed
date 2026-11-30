@@ -1,8 +1,8 @@
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    BlockId, BlockKind, Changed, Created, Error, Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite,
-    Mutation, PageId, database, search_words,
+    BlockId, BlockKind, Changed, Created, Document, Error, Found, Hit, INDEX_VERSION, IndexEntry,
+    IndexWrite, Mutation, PageId, database, search_words,
 };
 
 pub(crate) fn page_entry(page: &PageId, title: &str) -> IndexWrite {
@@ -76,7 +76,7 @@ impl<S: Store> Workspace<S> {
             .filter(|view| {
                 matches!(
                     view.kind,
-                    BlockKind::Text | BlockKind::Code | BlockKind::Math
+                    BlockKind::Section | BlockKind::Code | BlockKind::Math
                 )
             })
             .map(|view| view.block)
@@ -88,7 +88,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn text_entry(&mut self, page: &PageId, block: &BlockId) -> Result<IndexWrite, Error> {
-        let text = match self.text(page, block)? {
+        let text = match crate::model::section_text(self.page_doc(page)?, block.as_str()) {
             Some(text) => Some(text),
             None => match self.code(page, block)? {
                 Some(code) => Some(code.text),
@@ -106,8 +106,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn leaving(&mut self, mutation: &Mutation) -> Option<(PageId, BlockId)> {
-        let (Mutation::RemoveView { page, view } | Mutation::JoinTextBlock { page, view }) =
-            mutation
+        let (Mutation::RemoveView { page, view } | Mutation::JoinSection { page, view }) = mutation
         else {
             return None;
         };
@@ -129,6 +128,13 @@ impl<S: Store> Workspace<S> {
                 writes.push(page_entry(page, title));
             }
             (Mutation::RenamePage { page, title }, _) => writes.push(page_entry(page, title)),
+            (Mutation::ImportMarkdown { area, .. }, _) => {
+                for entry in self.pages(area)? {
+                    if written.touched.contains(&Document::Page(entry.id.clone())) {
+                        writes.push(page_entry(&entry.id, &entry.title));
+                    }
+                }
+            }
             (Mutation::AddSource { name, .. }, Some(Created::Source(source)))
             | (Mutation::RenameSource { source, name }, _) => {
                 writes.push(crate::source::source_entry(source, Some(name)));
@@ -137,7 +143,11 @@ impl<S: Store> Workspace<S> {
                 writes.push(crate::source::source_entry(source, None));
             }
             (
-                Mutation::AddTextBlock { page, .. } | Mutation::SplitTextBlock { page, .. },
+                Mutation::AddSection { page, .. }
+                | Mutation::BreakSection { page, .. }
+                | Mutation::TurnIntoCode { page, .. }
+                | Mutation::TurnIntoMath { page, .. }
+                | Mutation::TurnIntoText { page, .. },
                 Some(Created::Block { block, .. }),
             ) => blocks.push((page.clone(), block.clone())),
             (Mutation::CreateTable { .. }, Some(Created::Table(table)))
@@ -146,9 +156,6 @@ impl<S: Store> Workspace<S> {
                 Some(Created::Block { block: table, .. }),
             ) => tables.push(table.clone()),
             _ => {}
-        }
-        if let Mutation::SplitTextBlock { page, block, .. } = mutation {
-            blocks.push((page.clone(), block.clone()));
         }
         for changed in &written.changed {
             match changed {

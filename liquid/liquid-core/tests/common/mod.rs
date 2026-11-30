@@ -2,7 +2,8 @@
 
 use liquid_core::{
     Actor, Applied, AreaId, BlockId, Cell, Created, Error, FieldId, FieldKind, Layout, MemoryStore,
-    Mutation, OptionId, Origin, PageId, PersonId, Place, Request, RowId, RowQuery, Store, ViewId,
+    Mutation, OptionId, Origin, PageId, PersonId, Place, Request, RowId, RowQuery, SectionEdit,
+    Store, ViewId,
 };
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
@@ -89,15 +90,46 @@ pub fn table(workspace: &mut Workspace, page: &PageId, name: &str) -> (BlockId, 
     )
 }
 
-pub fn text_block(workspace: &mut Workspace, page: &PageId, text: &str) -> (BlockId, ViewId) {
+pub fn section(
+    workspace: &mut Workspace,
+    page: &PageId,
+    after: Option<&ViewId>,
+    text: &str,
+) -> (BlockId, ViewId) {
     block(
         workspace,
-        Mutation::AddTextBlock {
+        Mutation::AddSection {
             page: page.clone(),
-            after: None,
+            after: after.cloned(),
             text: text.into(),
         },
     )
+}
+
+pub fn paragraphs<S: Store>(
+    workspace: &mut liquid_core::Workspace<S>,
+    page: &PageId,
+    block: &BlockId,
+) -> Option<Vec<String>> {
+    let paragraphs = workspace.section(page, block).unwrap()?;
+    Some(
+        paragraphs
+            .iter()
+            .map(liquid_core::Paragraph::text)
+            .collect(),
+    )
+}
+
+pub fn splice(page: &PageId, block: &BlockId, at: usize, delete: usize, insert: &str) -> Mutation {
+    Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![SectionEdit::Splice {
+            at,
+            delete,
+            insert: insert.into(),
+        }],
+    }
 }
 
 pub fn field(workspace: &mut Workspace, table: &BlockId, name: &str, kind: FieldKind) -> FieldId {

@@ -118,12 +118,13 @@ void main() {
   testWidgets('a CSV Source added from the area’s + opens as a table, '
       'follows its file and feeds a Chart on a Page', (tester) async {
     const path = '/Users/benni/Documents/bank-export.csv';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFiles[(path, '')] = csv([
       ['2026-11-01', '-84.20'],
     ]);
-    await addFrom(tester, 'add source file');
+    await addFrom(tester, 'add source');
 
     expect(inSidebar('bank-export.csv'), findsOneWidget);
     expect(inSource(find.text('REWE')), findsNothing);
@@ -161,7 +162,7 @@ void main() {
   testWidgets('a folder Source unfolds in the Explorer, and its files open in '
       'the same view with the breadcrumb leading back', (tester) async {
     const path = '/Users/benni/docs';
-    SourcePlatform.pickFolder = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFolders[(path, '')] = [
       entry('drafts', folder: true),
@@ -174,7 +175,7 @@ void main() {
     );
     kit.fake.sourceFiles[(path, 'drafts/idea.md')] = text('idea.md', 'Later');
     kit.fake.sourcesDelay = const Duration(milliseconds: 300);
-    await addFrom(tester, 'add source folder');
+    await addFrom(tester, 'add source');
     await tester.pump(const Duration(milliseconds: 400));
     await settle(tester);
     expect(inSource(find.byKey(const Key('source listing'))), findsOneWidget);
@@ -206,19 +207,21 @@ void main() {
   testWidgets('a missing file offers to choose another or to remove the '
       'Source, and any other file opens in its default app', (tester) async {
     const path = '/Users/benni/Documents/gone.csv';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     final opened = <List<String>>[];
     SourceOpener.run = (program, arguments) async {
       opened.add(arguments);
       return ProcessResult(0, 0, '', '');
     };
     await kit.show(tester, const [TextPart('October')]);
-    await addFrom(tester, 'add source file');
+    await addFrom(tester, 'add source');
     expect(find.byKey(const Key('source missing')), findsOneWidget);
 
     final source = kit.fake.sourceList.values.single.single.id;
     const moved = '/Users/benni/Documents/schema.sql';
-    SourcePlatform.pickFile = () async => moved;
+    SourcePlatform.pick = ({bool multiple = false}) async => [moved];
+    SourcePlatform.pick = ({bool multiple = false}) async => [moved];
     kit.fake.sourceFiles[(source, '')] = BridgeSourceFile(
       read: BridgeRead.read,
       name: 'schema.sql',
@@ -250,7 +253,8 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/Pictures/receipt.png';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFiles[(path, '')] = BridgeSourceFile(
       read: BridgeRead.read,
@@ -262,7 +266,7 @@ void main() {
       rows: const [],
       bytes: receiptPng,
     );
-    await addFrom(tester, 'add source file');
+    await addFrom(tester, 'add source');
 
     final image = tester.widget<Image>(
       inSource(find.byKey(const Key('source image'))),
@@ -275,7 +279,8 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/Documents/offer.pdf';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     final pdf = Uint8List.fromList('%PDF-1.4 offer'.codeUnits);
     Uint8List? opened;
@@ -284,7 +289,7 @@ void main() {
       return noPages();
     };
     kit.fake.sourceFiles[(path, '')] = pdfFile(path, pdf);
-    await addFrom(tester, 'add source file');
+    await addFrom(tester, 'add source');
 
     expect(opened, pdf);
     expect(inSource(find.byKey(const Key('source pdf'))), findsOneWidget);
@@ -293,7 +298,8 @@ void main() {
   testWidgets('a Chart offers CSV Sources as its data and their columns for '
       'Group by and Value', (tester) async {
     const path = '/Users/benni/Documents/bank-export.csv';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [
       ChartPart(
         BridgeChartSetup(
@@ -306,7 +312,7 @@ void main() {
     kit.fake.sourceFiles[(path, '')] = csv([
       ['2026-11-01', '-84.20'],
     ]);
-    await addFrom(tester, 'add source file');
+    await addFrom(tester, 'add source');
     final source = kit.fake.sourceList.values.single.single.id;
     kit.workspace.open.value = OpenPage(kit.fake.areas.single.id, kit.page);
     await settle(tester);
@@ -327,12 +333,12 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/archive';
-    SourcePlatform.pickFolder = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFolders[(path, '')] = [
       for (var n = 0; n < 2000; n++) entry('file-$n.txt'),
     ];
-    await addFrom(tester, 'add source folder');
+    await addFrom(tester, 'add source');
     await settle(tester);
 
     expect(
@@ -349,7 +355,8 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/Documents/long.pdf';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     final image = await pixel(tester);
     final rendered = <int>[];
@@ -362,7 +369,7 @@ void main() {
       path,
       Uint8List.fromList('%PDF-1.4 long'.codeUnits),
     );
-    await addFrom(tester, 'add source file');
+    await addFrom(tester, 'add source');
     await settle(tester);
 
     expect(rendered, contains(0));
@@ -371,7 +378,8 @@ void main() {
 
   testWidgets('Reload shows a PDF that changed on disk', (tester) async {
     const path = '/Users/benni/Documents/offer.pdf';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     final opened = <Uint8List>[];
     PdfPages.opener = (bytes) async {
@@ -382,7 +390,7 @@ void main() {
       path,
       Uint8List.fromList('%PDF-1.4 first'.codeUnits),
     );
-    await addFrom(tester, 'add source file');
+    await addFrom(tester, 'add source');
     final source = kit.fake.sourceList.values.single.single.id;
     final second = Uint8List.fromList('%PDF-1.4 second'.codeUnits);
     kit.fake.sourceFiles[(source, '')] = pdfFile(path, second);
@@ -396,7 +404,8 @@ void main() {
     tester,
   ) async {
     const path = '/Users/benni/Documents/offer.pdf';
-    SourcePlatform.pickFile = () async => path;
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     final rendered = Completer<ui.Image>();
     PdfPages.opener = (_) async => PdfPages(
@@ -408,7 +417,7 @@ void main() {
       path,
       Uint8List.fromList('%PDF-1.4 offer'.codeUnits),
     );
-    await addFrom(tester, 'add source file');
+    await addFrom(tester, 'add source');
     kit.workspace.open.value = OpenPage(kit.fake.areas.single.id, kit.page);
     await settle(tester);
 

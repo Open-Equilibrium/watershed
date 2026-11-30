@@ -201,7 +201,6 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Compliance replica** — A replica a company runs with its own key for search, legal hold and data-loss checks (ADR-0228).
 - **Recovery key** — The second way to regain a Workspace's keys when no signed-in device can approve a new one. Area keys are also wrapped for it, and the person or their company holds it (ADR-0228).
 - **Headless replica** — A Liquid replica without UI, on a server for Automations and schedules or on a separate agent host. It holds only the Workspaces enabled for it and, once selective replication follows the complete M3 replicas, only the areas its Roles allow (ADR-0255).
-- **Text Block** — Today's implementation of one Paragraph as a Block of its own, which Sections replace (ADR-0322).
 - **Paragraph** — A body text, heading, list item, to-do or quote inside a Section, ended by ⏎, which starts the next; ⇧⏎ breaks its line without ending it (ADR-0322).
 - **Table** — The Block of typed fields and rows, kept in a document of its own, listed in the sidebar's Tables section and shown on Pages through Views, whose View tabs lay it out as Table, Board or Calendar (ADR-0309, ADR-0311). The core calls it the Database Block (ADR-0244).
 - **Table picker** — The list a Table command or Change Table… uses to choose a Table: New Table first in the commands, then every Table with its icon, searchable.
@@ -212,7 +211,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Drawing** — The strokes, shapes and text of a Whiteboard Block, or the ink on an annotated Media Block's pages, each an element that merges on its own (ADR-0306, ADR-0307).
 - **Shape binding** — A Drawing arrow end held on a rectangle's or ellipse's edge, or a Drawing text centred in one, that follows the shape when it moves (ADR-0306).
 - **Attachment** — A file's bytes in a Workspace, kept in the encrypted replica in parts and named by the SHA-256 of its bytes, so a file added twice is kept once (ADR-0305).
-- **Math Block** — A Block that shows one LaTeX formula typeset and never computes it; `$…$` in a Text Block typesets one inside a sentence (ADR-0316).
+- **Math Block** — A Block that shows one LaTeX formula typeset and never computes it; `$…$` in a Paragraph typesets one inside a sentence (ADR-0316).
 - **Chart Block** — A Block that draws a Table's groups or a Calculation Block's lines as bars, a line or a pie, through a Connection (ADR-0315).
 - **Formula field** — A Table field whose formula computes each row's value from the row's other fields or a Table's columns; it takes no typing (ADR-0244).
 - **Button field** — A Table field that shows a button in each row and holds no value; clicking it runs the Automations it starts (ADR-0317).

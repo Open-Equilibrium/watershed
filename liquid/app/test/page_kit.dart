@@ -8,6 +8,8 @@ import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -16,7 +18,8 @@ import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 import 'package:liquid/src/workspace/table_block.dart';
-import 'package:liquid/src/workspace/text_block.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/whiteboard_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -67,8 +70,7 @@ class ChartPart extends Part {
 }
 
 class UnknownPart extends Part {
-  const UnknownPart({this.boundary = false});
-  final bool boundary;
+  const UnknownPart();
 }
 
 BridgeCell cell(
@@ -198,6 +200,11 @@ class PageKit {
     if (!pdfRenderer) {
       PdfPages.opener = (_) async => throw const PdfUnreadable();
     }
+    SectionMarkdown.read = (text, _) => fakeMarkdown(text);
+    SectionMarkdown.write = (paragraphs) => [
+      for (final paragraph in paragraphs)
+        paragraph.runs.map((run) => run.text).join(),
+    ].join('\n');
     fake = FakeWorkspace();
     before?.call();
     workspace = WorkspaceState(fake);
@@ -253,8 +260,10 @@ class PageKit {
     for (final part in parts) {
       switch (part) {
         case TextPart(:final text, :final style):
-          final added = await add(BridgeMutationKind.addTextBlock, text: text);
-          fake.styles[added.block!] = style;
+          final added = await add(BridgeMutationKind.addSection, text: text);
+          fake.paraStyles[added.block!] = [
+            for (final _ in text.split('\n')) style,
+          ];
         case TablePart(:final rows, :final fields):
           final added = await add(
             BridgeMutationKind.addDatabaseBlock,
@@ -266,14 +275,23 @@ class PageKit {
           );
           fake.rows[added.block!] = [...rows];
         case CodePart(:final code):
-          final added = await add(BridgeMutationKind.addTextBlock, text: code);
-          await workspace.apply(
+          final added = await add(BridgeMutationKind.addSection, text: '');
+          final made = await workspace.apply(
             mutation(
               BridgeMutationKind.turnIntoCode,
               page: page,
-              block: added.block,
+              view: added.view,
             ),
           );
+          await workspace.apply(
+            mutation(
+              BridgeMutationKind.editText,
+              page: page,
+              block: made.block,
+              text: code,
+            ),
+          );
+          after = made.view;
         case MediaPart(:final name, :final bytes):
           final attachment = await fake.addBytes(bytes: bytes);
           await add(
@@ -311,7 +329,7 @@ class PageKit {
           final added = await add(BridgeMutationKind.addChartBlock);
           fake.charts[added.block!] = setup;
           fake.chartPoints[added.block!] = points;
-        case UnknownPart(:final boundary):
+        case UnknownPart():
           final views = fake.views[page] ??= [];
           final at = after == null
               ? 0
@@ -322,7 +340,6 @@ class PageKit {
               id: 'unknown-view',
               block: 'unknown-block',
               title: '',
-              boundary: boundary,
               kind: BridgeBlockKind.unknown,
               tabs: const [],
             ),
@@ -350,29 +367,59 @@ class PageKit {
   List<String> get texts => fake.textsOf(page);
 
   String blockAt(int index) => fake.views[page]![index].block;
-
-  Future<void> applyOn(
-    WidgetTester tester,
-    BridgeMutationKind kind, {
-    int at = 0,
-    BridgeTextStyle style = BridgeTextStyle.paragraph,
-  }) async {
-    await workspace.apply(
-      mutation(kind, page: page, block: blockAt(at), style: style),
-    );
-    await tester.pumpAndSettle();
-  }
 }
 
-Finder block(int index) => find.descendant(
-  of: find.byType(TextBlock).at(index),
-  matching: find.byType(TextField),
+Finder section(int index) => find.byType(SectionEditor).at(index);
+
+Finder sectionText(String text) => find.byWidgetPredicate(
+  (widget) => widget is RichText && widget.text.toPlainText() == text,
+  description: 'Section text "$text"',
 );
 
-TextField field(WidgetTester tester, int index) =>
-    tester.widget<TextField>(block(index));
+SectionEditorState editorOf(WidgetTester tester, int index) =>
+    tester.state<SectionEditorState>(section(index));
+
+Future<void> place(WidgetTester tester, int index, Pos at) async {
+  editorOf(tester, index).place(at);
+  await tester.pump();
+}
+
+Future<void> typeIn(WidgetTester tester, String typed) async {
+  final value = tester.testTextInput.editingState!;
+  final text = value['text']! as String;
+  final at = value['selectionBase']! as int;
+  tester.testTextInput.updateEditingValue(
+    TextEditingValue(
+      text: text.replaceRange(at, value['selectionExtent']! as int, typed),
+      selection: TextSelection.collapsed(offset: at + typed.length),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
 Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
   await tester.pumpAndSettle();
 }
+
+List<BridgePasted> fakeMarkdown(String text) => [
+  for (final line in text.split('\n'))
+    if (line.isNotEmpty)
+      BridgePasted(
+        kind: BridgePastedKind.paragraph,
+        paragraph: BridgeParagraph(
+          id: '',
+          style: line.startsWith('# ')
+              ? BridgeTextStyle.heading1
+              : BridgeTextStyle.paragraph,
+          runs: [
+            BridgeRun(
+              text: line.startsWith('# ') ? line.substring(2) : line,
+              marks: const [],
+            ),
+          ],
+        ),
+        language: '',
+        text: '',
+      ),
+];

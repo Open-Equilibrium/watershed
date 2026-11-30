@@ -344,7 +344,6 @@ extension _FakeTables on FakeWorkspace {
             id: _id(),
             block: mutation.block!,
             title: mutation.text!,
-            boundary: false,
             kind: BridgeBlockKind.database,
             tabs: mutation.tabs.isEmpty
                 ? [tabOf(BridgeLayout.table, id: _id())]

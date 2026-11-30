@@ -37,17 +37,10 @@ void main() {
   }
 
   Future<void> slash(WidgetTester tester, int index, String typed) async {
-    await tester.tap(block(index));
+    await tester.tap(section(index));
     await tester.pump();
-    for (final text in ['/', typed]) {
-      tester.testTextInput.updateEditingValue(
-        TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(offset: text.length),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
+    await typeIn(tester, '/');
+    await typeIn(tester, typed.substring(1));
   }
 
   Future<void> hover(WidgetTester tester, Finder finder) async {
@@ -74,10 +67,10 @@ void main() {
       await key(tester, LogicalKeyboardKey.enter);
 
       expect(kinds(), [
-        BridgeBlockKind.text,
+        BridgeBlockKind.section,
         BridgeBlockKind.media,
         BridgeBlockKind.media,
-        BridgeBlockKind.text,
+        BridgeBlockKind.section,
       ]);
       expect(names(), ['Lisbon trip budget.pdf', 'Hotel booking.eml']);
       expect(kit.fake.textsOf(kit.page), [
@@ -95,15 +88,15 @@ void main() {
       await kit.show(tester, [const TextPart('Intro'), const TextPart('')]);
       await slash(tester, 1, '/media');
       await key(tester, LogicalKeyboardKey.enter);
-      expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.text]);
+      expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);
 
       picked.add(file('/Users/me/notes.txt', 10));
       await slash(tester, 1, '/media');
       await key(tester, LogicalKeyboardKey.enter);
       expect(kinds(), [
-        BridgeBlockKind.text,
+        BridgeBlockKind.section,
         BridgeBlockKind.media,
-        BridgeBlockKind.text,
+        BridgeBlockKind.section,
       ]);
     },
   );
@@ -139,7 +132,7 @@ void main() {
     );
     await slash(tester, 1, '/media');
     await key(tester, LogicalKeyboardKey.enter);
-    expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.text]);
+    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);
     expectOne(
       find.text(
         '“Castle drone flight.mov” is 7.8 GB; a file can be at most 5 GiB.',
@@ -165,7 +158,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('media Delete')));
       await tester.pumpAndSettle();
-      expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.text]);
+      expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);
     },
   );
 
@@ -191,7 +184,7 @@ void main() {
       await tester.pump();
     }
 
-    final second = tester.getRect(block(1));
+    final second = tester.getRect(section(1));
     final at = [second.center.dx, second.top + 4];
     await native('entered', at);
     await native('updated', at);
@@ -201,10 +194,10 @@ void main() {
 
     expect(find.byKey(const Key('drop line')), findsNothing);
     expect(kinds(), [
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
       BridgeBlockKind.media,
       BridgeBlockKind.media,
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
     ]);
     expect(names(), ['tram.mov', 'budget.pdf']);
   });

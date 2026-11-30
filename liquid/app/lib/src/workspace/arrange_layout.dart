@@ -9,43 +9,22 @@ const narrowWidth = 760.0;
 const tileGap = 16.0;
 
 class TileSpec {
-  TileSpec(this.views, this.first, {this.inner = false});
+  TileSpec(this.lead, this.first);
 
-  final List<BridgeView> views;
+  final BridgeView lead;
 
   final int first;
 
-  final bool inner;
+  bool get section => lead.kind == BridgeBlockKind.section;
 
-  BridgeView get lead => views.first;
+  int get column => lead.tile?.column ?? 0;
 
-  bool get section => !inner && lead.kind == BridgeBlockKind.text;
-
-  BridgeTile? get _tile => inner ? lead.inner : lead.tile;
-
-  int get column => _tile?.column ?? 0;
-
-  int get span => _tile?.span ?? gridColumns;
-
-  int get last => first + views.length - 1;
+  int get span => lead.tile?.span ?? gridColumns;
 }
 
-bool startsSection(BridgeView view, BridgeView? above) =>
-    view.kind == BridgeBlockKind.text &&
-    (above == null || above.kind != BridgeBlockKind.text || view.boundary);
-
-List<TileSpec> tilesOf(List<BridgeView> views) {
-  final tiles = <TileSpec>[];
-  for (final (index, view) in views.indexed) {
-    final above = index == 0 ? null : views[index - 1];
-    if (view.kind == BridgeBlockKind.text && !startsSection(view, above)) {
-      tiles.last.views.add(view);
-    } else {
-      tiles.add(TileSpec([view], index));
-    }
-  }
-  return tiles;
-}
+List<TileSpec> tilesOf(List<BridgeView> views) => [
+  for (final (index, view) in views.indexed) TileSpec(view, index),
+];
 
 bool arranged(List<TileSpec> tiles) =>
     tiles.any((tile) => tile.span < gridColumns || tile.column > 0);

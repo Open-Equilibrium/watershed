@@ -441,22 +441,20 @@ class _AreaState extends State<_Area> {
                     ),
                     const MenuDivider(),
                     MenuRow(
-                      key: const Key('add source file'),
-                      icon: LucideIcons.file,
-                      label: 'Source: File…',
+                      key: const Key('add source'),
+                      icon: LucideIcons.folderOpen,
+                      label: 'Add Source…',
                       onTap: () => choose(
-                        () => unawaited(
-                          widget.state.addSource(widget.area.id, folder: false),
-                        ),
+                        () => unawaited(widget.state.addSource(widget.area.id)),
                       ),
                     ),
                     MenuRow(
-                      key: const Key('add source folder'),
-                      icon: LucideIcons.folder,
-                      label: 'Source: Folder…',
+                      key: const Key('import markdown'),
+                      icon: LucideIcons.download,
+                      label: 'Import Markdown…',
                       onTap: () => choose(
                         () => unawaited(
-                          widget.state.addSource(widget.area.id, folder: true),
+                          widget.state.importMarkdown(widget.area.id),
                         ),
                       ),
                     ),

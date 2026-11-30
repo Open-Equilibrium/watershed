@@ -1,0 +1,456 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
+
+import '../../rust/api/section.dart';
+import '../../rust/api/workspace.dart';
+import '../../theme/icons.dart';
+import '../../theme/theme.dart';
+import '../../theme/tokens.g.dart';
+import '../inline_math.dart';
+import 'section_editor.dart';
+import 'section_model.dart';
+
+class ParagraphView extends StatefulWidget {
+  const ParagraphView({
+    super.key,
+    required this.index,
+    required this.para,
+    required this.editor,
+  });
+
+  final int index;
+  final Para para;
+  final SectionEditorState editor;
+
+  @override
+  State<ParagraphView> createState() => ParagraphViewState();
+}
+
+class ParagraphViewState extends State<ParagraphView> {
+  final _text = GlobalKey();
+  List<(int, int, bool)> _shown = const [];
+
+  RenderParagraph? get renderParagraph {
+    final found = _text.currentContext?.findRenderObject();
+    return found is RenderParagraph && found.hasSize ? found : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.editor.views[widget.index] = this;
+  }
+
+  @override
+  void didUpdateWidget(ParagraphView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.editor.views[oldWidget.index] == this) {
+      widget.editor.views.remove(oldWidget.index);
+    }
+    widget.editor.views[widget.index] = this;
+  }
+
+  @override
+  void dispose() {
+    if (widget.editor.views[widget.index] == this) {
+      widget.editor.views.remove(widget.index);
+    }
+    super.dispose();
+  }
+
+  int toRendered(int offset, bool inside) {
+    var rendered = offset;
+    for (final (at, length, closes) in _shown) {
+      if (at < offset || (at == offset && closes && !inside)) {
+        rendered += length;
+      }
+    }
+    return rendered;
+  }
+
+  (int, bool) toModel(int rendered) {
+    var shift = 0;
+    final length = widget.para.text.length;
+    for (final (at, size, closes) in _shown) {
+      final start = at + shift;
+      if (rendered <= start) break;
+      if (rendered < start + size) {
+        return (at, closes ? rendered - start < size / 2 : false);
+      }
+      if (rendered == start + size && closes) return (at, false);
+      shift += size;
+    }
+    return ((rendered - shift).clamp(0, length), true);
+  }
+
+  Rect caretRect(int rendered) {
+    final paragraph = renderParagraph!;
+    final position = TextPosition(offset: rendered);
+    final height = paragraph.getFullHeightForCaret(position);
+    final at = paragraph.getOffsetForCaret(
+      position,
+      Rect.fromLTWH(0, 0, 2, height),
+    );
+    return Rect.fromLTWH(at.dx, at.dy, 2, height);
+  }
+
+  int get number {
+    final paras = widget.editor.model.paras;
+    var number = 1;
+    for (var index = widget.index - 1; index >= 0; index--) {
+      if (paras[index].style != BridgeTextStyle.numbered) break;
+      number++;
+    }
+    return number;
+  }
+
+  TextSpan _span(TextStyle base, TextStyle faint, WsPalette ws) {
+    final editor = widget.editor;
+    final para = widget.para;
+    final caret = editor.caret;
+    final mine =
+        caret.para == widget.index && editor.collapsed && editor.focus.hasFocus;
+    final insert = <int, List<(String, TextStyle)>>{};
+    final shown = <(int, int, bool)>[];
+    final composing = editor.composing;
+    final math = {
+      if (composing == null || composing.para != widget.index)
+        for (final match in inlineMath.allMatches(para.text))
+          if (!(mine &&
+              match.start <= caret.offset &&
+              caret.offset <= match.end))
+            match.start: match,
+    };
+    if (composing != null && composing.para == widget.index) {
+      insert.putIfAbsent(composing.at, () => []).add((
+        composing.text,
+        base.copyWith(decoration: TextDecoration.underline),
+      ));
+      shown.add((composing.at, composing.text.length, false));
+    } else if (mine) {
+      for (final MapEntry(key: kind, value: mark) in delimiters.entries) {
+        for (final (start, end) in _runs(para, kind)) {
+          if (start <= caret.offset && caret.offset <= end) {
+            insert.putIfAbsent(start, () => []).add((mark, faint));
+            insert.putIfAbsent(end, () => []).insert(0, (mark, faint));
+            shown.add((start, mark.length, false));
+            shown.add((end, mark.length, true));
+          }
+        }
+      }
+    }
+    shown.sort(
+      (a, b) => a.$1 != b.$1 ? a.$1 - b.$1 : (a.$3 ? 0 : 1) - (b.$3 ? 0 : 1),
+    );
+    _shown = shown;
+    final children = <InlineSpan>[];
+    void put(int at) {
+      for (final (text, style) in insert[at] ?? const <(String, TextStyle)>[]) {
+        children.add(TextSpan(text: text, style: style));
+      }
+    }
+
+    var offset = 0;
+    while (offset < para.text.length) {
+      put(offset);
+      if (math[offset] case final match?) {
+        children
+          ..add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Math.tex(
+                match[1]!,
+                mathStyle: MathStyle.text,
+                textStyle: base,
+                onErrorFallback: (_) => Text(match[0]!, style: base),
+              ),
+            ),
+          )
+          ..add(
+            TextSpan(
+              text: para.text.substring(match.start + 1, match.end),
+              style: base.copyWith(
+                fontSize: hiddenSize,
+                color: const Color(0x00000000),
+                letterSpacing: 0,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          );
+        offset = match.end;
+        continue;
+      }
+      final marks = para.marksAt(offset);
+      var end = offset + 1;
+      while (end < para.text.length &&
+          !insert.containsKey(end) &&
+          !math.containsKey(end) &&
+          _same(para.marksAt(end), marks)) {
+        end++;
+      }
+      children.add(
+        TextSpan(
+          text: para.text.substring(offset, end),
+          style: _style(base, marks, ws),
+        ),
+      );
+      offset = end;
+    }
+    put(para.text.length);
+    return TextSpan(style: base, children: children);
+  }
+
+  static bool _same(
+    Map<BridgeMarkKind, BridgeMark> a,
+    Map<BridgeMarkKind, BridgeMark> b,
+  ) => a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
+
+  static List<(int, int)> _runs(Para para, BridgeMarkKind kind) {
+    final runs = <(int, int)>[];
+    var start = -1;
+    for (var offset = 0; offset <= para.text.length; offset++) {
+      final has =
+          offset < para.text.length && para.marksAt(offset).containsKey(kind);
+      if (has && start < 0) start = offset;
+      if (!has && start >= 0) {
+        runs.add((start, offset));
+        start = -1;
+      }
+    }
+    return runs;
+  }
+
+  TextStyle _style(
+    TextStyle base,
+    Map<BridgeMarkKind, BridgeMark> marks,
+    WsPalette ws,
+  ) => base.copyWith(
+    fontWeight: marks.containsKey(BridgeMarkKind.bold)
+        ? WsMetrics.fwSemibold
+        : null,
+    fontStyle: marks.containsKey(BridgeMarkKind.italic)
+        ? FontStyle.italic
+        : null,
+    decoration: TextDecoration.combine([
+      if (base.decoration != null) base.decoration!,
+      if (marks.containsKey(BridgeMarkKind.strike)) TextDecoration.lineThrough,
+      if (marks.containsKey(BridgeMarkKind.link)) TextDecoration.underline,
+    ]),
+    color: marks.containsKey(BridgeMarkKind.link) ? ws.accent : null,
+    fontFamilyFallback: marks.containsKey(BridgeMarkKind.code)
+        ? WsMetrics.fontMono
+        : null,
+    backgroundColor: marks.containsKey(BridgeMarkKind.code) ? ws.subtle : null,
+  );
+
+  void _toggleDone() {
+    final style = widget.para.style == BridgeTextStyle.done
+        ? BridgeTextStyle.todo
+        : BridgeTextStyle.done;
+    widget.editor.model.restyle(widget.index, style);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      widget.para.version,
+      widget.editor.selection,
+      widget.editor.inside,
+      widget.editor.repaint,
+    ]),
+    builder: (context, _) {
+      final ws = context.ws;
+      final para = widget.para;
+      final (size, line, weight, top) = switch (para.style) {
+        BridgeTextStyle.heading1 => (
+          WsMetrics.fsH1,
+          WsMetrics.lhH1,
+          WsMetrics.fwSemibold,
+          WsMetrics.space5,
+        ),
+        BridgeTextStyle.heading2 => (
+          WsMetrics.fsH2,
+          WsMetrics.lhH2,
+          WsMetrics.fwSemibold,
+          WsMetrics.space4,
+        ),
+        BridgeTextStyle.heading3 => (
+          WsMetrics.fsH3,
+          WsMetrics.lhH3,
+          WsMetrics.fwSemibold,
+          WsMetrics.space3,
+        ),
+        _ => (WsMetrics.fsProse, WsMetrics.lhProse, WsMetrics.fwRegular, 0.0),
+      };
+      final done = para.style == BridgeTextStyle.done;
+      final base = TextStyle(
+        fontSize: size,
+        height: line / size,
+        fontWeight: weight,
+        color: done ? ws.textFaint : ws.text,
+        decoration: done ? TextDecoration.lineThrough : null,
+      );
+      final faint = base.copyWith(
+        color: ws.textFaint,
+        fontWeight: WsMetrics.fwRegular,
+        decoration: TextDecoration.none,
+      );
+      final hint =
+          widget.index == 0 &&
+              para.text.isEmpty &&
+              widget.editor.model.paras.length == 1 &&
+              widget.editor.composing == null
+          ? widget.editor.widget.placeholder
+          : null;
+      Widget text = CustomPaint(
+        painter: _SelectionPainter(this, ws.selected),
+        foregroundPainter: _CaretPainter(this, ws.accent),
+        child: Stack(
+          children: [
+            if (hint != null) Text(hint, style: faint),
+            RichText(key: _text, text: _span(base, faint, ws)),
+          ],
+        ),
+      );
+      text = Listener(
+        onPointerDown: widget.editor.down,
+        onPointerMove: widget.editor.drag,
+        behavior: HitTestBehavior.opaque,
+        child: MouseRegion(cursor: SystemMouseCursors.text, child: text),
+      );
+      Widget marker(Widget child) => SizedBox(
+        width: 24,
+        height: line,
+        child: Align(alignment: Alignment.centerLeft, child: child),
+      );
+      text = switch (para.style) {
+        BridgeTextStyle.bullet => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            marker(
+              Text(
+                '•',
+                style: TextStyle(fontSize: size, color: ws.text),
+              ),
+            ),
+            Expanded(child: text),
+          ],
+        ),
+        BridgeTextStyle.numbered => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            marker(
+              Text(
+                '$number.',
+                style: TextStyle(fontSize: size, color: ws.text),
+              ),
+            ),
+            Expanded(child: text),
+          ],
+        ),
+        BridgeTextStyle.todo || BridgeTextStyle.done => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            marker(
+              Semantics(
+                checked: done,
+                label: 'Done',
+                child: GestureDetector(
+                  onTap: _toggleDone,
+                  child: Container(
+                    key: const Key('to-do'),
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: done ? ws.accent : null,
+                      borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                      border: done ? null : Border.all(color: ws.borderStrong),
+                    ),
+                    child: done
+                        ? Icon(LucideIcons.check, size: 12, color: ws.onAccent)
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: text),
+          ],
+        ),
+        BridgeTextStyle.quote => Container(
+          padding: const EdgeInsets.only(left: 14),
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: ws.text, width: 3)),
+          ),
+          child: text,
+        ),
+        _ => text,
+      };
+      return Padding(
+        padding: EdgeInsets.only(top: top, bottom: WsMetrics.space1),
+        child: text,
+      );
+    },
+  );
+}
+
+class _SelectionPainter extends CustomPainter {
+  _SelectionPainter(this.view, this.color);
+
+  final ParagraphViewState view;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final editor = view.widget.editor;
+    if (editor.collapsed) return;
+    final paragraph = view.renderParagraph;
+    if (paragraph == null) return;
+    final (a, b) = editor.ordered;
+    final index = view.widget.index;
+    if (index < a.para || index > b.para) return;
+    final from = view.toRendered(index == a.para ? a.offset : 0, true);
+    final to = index == b.para
+        ? view.toRendered(b.offset, true)
+        : view.toRendered(view.widget.para.text.length, true);
+    final paint = Paint()..color = color;
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: from, extentOffset: to),
+    );
+    for (final box in boxes) {
+      canvas.drawRect(box.toRect(), paint);
+    }
+    if (index != b.para) {
+      final end = view.caretRect(to);
+      canvas.drawRect(Rect.fromLTWH(end.left, end.top, 6, end.height), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SelectionPainter old) => true;
+}
+
+class _CaretPainter extends CustomPainter {
+  _CaretPainter(this.view, this.color);
+
+  final ParagraphViewState view;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final editor = view.widget.editor;
+    if (editor.caret.para != view.widget.index ||
+        !editor.focus.hasFocus ||
+        view.renderParagraph == null) {
+      return;
+    }
+    final composing = editor.composing;
+    final offset = composing != null && composing.para == view.widget.index
+        ? composing.at + composing.text.length
+        : view.toRendered(editor.caret.offset, editor.inside.value);
+    canvas.drawRect(view.caretRect(offset), Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_CaretPainter old) => true;
+}

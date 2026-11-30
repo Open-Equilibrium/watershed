@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../text.dart';
+import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -13,6 +13,7 @@ import '../theme/tokens.g.dart';
 import 'calculation_block.dart';
 import 'chart_block.dart';
 import 'code_block.dart';
+import 'markdown_export.dart';
 import 'math_block.dart';
 import 'explorer.dart';
 import 'media_block.dart';
@@ -21,11 +22,9 @@ import 'arrange_layout.dart' show arrangedWidth;
 import 'arranged_page.dart';
 import 'block_handle.dart';
 import 'page_views.dart';
-import 'page_editor.dart';
-import 'paste.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
-import 'text_block.dart';
+import 'section_block.dart';
 import 'whiteboard_block.dart';
 import 'page_icon.dart';
 import 'workspace_state.dart';
@@ -47,7 +46,7 @@ class WorkspacePage extends StatefulWidget {
   State<WorkspacePage> createState() => _WorkspacePageState();
 }
 
-class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
+class _WorkspacePageState extends State<WorkspacePage> {
   late final _title = StoredName(
     _page?.title ?? '',
     rename: (title) => widget.state.rename(widget.open.page, title),
@@ -69,48 +68,7 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
   );
   late final _views = PageViews(widget.state, widget.open.page)..start();
 
-  final _first = TextEditingController();
   final _scroll = ScrollController();
-  late final _firstFocus = FocusNode(
-    debugLabel: 'First line',
-    onKeyEvent: (_, event) {
-      final copied = widget.state.copiedView;
-      if (event is! KeyUpEvent &&
-          isPaste(event) &&
-          copied != null &&
-          _views.ready.value &&
-          !_views.editor.isSource(this)) {
-        widget.state.track(_pasteFirst(copied));
-        return KeyEventResult.handled;
-      }
-      return event is KeyUpEvent ||
-              !_first.value.composing.isCollapsed ||
-              !_plain ||
-              !_views.editor.isSource(this)
-          ? KeyEventResult.ignored
-          : _views.editor.queue(this, event);
-    },
-  );
-
-  Future<void> _pasteFirst(CopiedView copied) async {
-    final Pasted pasted;
-    try {
-      pasted = await readClipboard();
-    } on Object catch (error) {
-      widget.state.report('Liquid could not read the clipboard: $error');
-      return;
-    }
-    if (!mounted) return;
-    if (copied.text == pasted.text && copied.change == pasted.change) {
-      if (await _views.pasteCopy(copied, null) || !mounted) return;
-      widget.state.copiedView = null;
-    }
-    final text = pasted.text;
-    final selection = _first.selection;
-    if (text == null || text.isEmpty || !selection.isValid) return;
-    writeText(_first, _first.value.replaced(selection, text));
-  }
-
   static bool get _plain {
     final keys = HardwareKeyboard.instance;
     return !keys.isShiftPressed &&
@@ -119,9 +77,8 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
         !keys.isAltPressed;
   }
 
-  final _firstLineKey = GlobalKey(debugLabel: 'first-line');
-
-  bool _handing = false;
+  var _firstLine = GlobalKey<SectionBlockState>(debugLabel: 'first-line');
+  var _firstAdopted = false;
 
   ValueListenable<List<BridgePage>> get _tree =>
       widget.state.pages(widget.open.area);
@@ -133,13 +90,11 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
   void initState() {
     super.initState();
     _tree.addListener(_titleChanged);
-    _first.addListener(_typedFirst);
     _views.ready.addListener(_readied);
     _views.caret.addListener(_seek);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.state.currentPage.value = _views;
     });
-    widget.state.finishing.add(_typedFirst);
     widget.state.finishing.add(_title.typed);
     if (widget.open.fresh) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -150,15 +105,9 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
 
   @override
   void dispose() {
-    final editor = _views.editor;
-    if (!editor.isSource(this) && !editor.busy && _first.text.isNotEmpty) {
-      editor.first(this);
-    }
-    editor.left(this);
     if (widget.state.currentPage.value == _views) {
       widget.state.currentPage.value = null;
     }
-    widget.state.finishing.remove(_typedFirst);
     widget.state.finishing.remove(_title.typed);
     _tree.removeListener(_titleChanged);
     _title.dispose();
@@ -166,8 +115,6 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
     _views.caret.removeListener(_seek);
     _scroll.dispose();
     _views.dispose();
-    _first.dispose();
-    _firstFocus.dispose();
     super.dispose();
   }
 
@@ -208,7 +155,7 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
     if (_views.textFrom(0, 1) case final first?) {
       _views.caret.value = Caret(first.id, 0);
     } else if (_views.count == 0) {
-      _firstFocus.requestFocus();
+      _firstLine.currentState?.editor?.place((para: 0, offset: 0));
     }
     return KeyEventResult.handled;
   }
@@ -216,49 +163,10 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
   void _tailTapped() {
     final count = _views.count ?? 0;
     if (count == 0) {
-      _firstFocus.requestFocus();
+      _firstLine.currentState?.editor?.place((para: 0, offset: 0));
     } else {
       unawaited(_views.caretAfter(count - 1));
     }
-  }
-
-  void _typedFirst() {
-    final editor = _views.editor;
-    if (editor.isSource(this)) {
-      editor.typed(this);
-      return;
-    }
-    if (_first.text.isEmpty ||
-        !_first.value.composing.isCollapsed && !widget.state.quitting) {
-      return;
-    }
-    if (editor.busy) return;
-    setState(() => _handing = true);
-    editor.first(this);
-  }
-
-  @override
-  String? get block => null;
-
-  @override
-  TextEditingValue get typed => _first.value;
-
-  @override
-  bool get focused => _firstFocus.hasFocus;
-
-  @override
-  void collapse() {
-    final selection = _first.selection;
-    if (selection.isValid && !selection.isCollapsed) {
-      _first.selection = TextSelection.collapsed(offset: selection.end);
-    }
-  }
-
-  @override
-  void settle(String? text) {
-    if (!mounted) return;
-    setState(() => _handing = false);
-    _first.clear();
   }
 
   Widget _withFullBoard(Widget page) => ValueListenableBuilder(
@@ -346,20 +254,28 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
     required bool wide,
     bool flow = false,
   }) {
-    if (view.kind == BridgeBlockKind.text) {
+    if (view.kind == BridgeBlockKind.section) {
+      final divided =
+          index > 0 && _views.peek(index - 1)?.kind == BridgeBlockKind.section;
       return KeyedSubtree(
         key: ValueKey(view.id),
-        child: _withUploads(
-          view,
-          index,
-          TextBlock(
-            key: _views.keyFor(view.id),
-            views: _views,
-            view: view,
-            index: index,
-          ),
-          flow: flow,
-          alignment: wide ? Alignment.centerLeft : Alignment.center,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (divided) const SectionDivider(),
+            _withUploads(
+              view,
+              index,
+              SectionBlock(
+                key: _views.keyFor(view.id),
+                views: _views,
+                view: view,
+                index: index,
+              ),
+              flow: flow,
+              alignment: wide ? Alignment.centerLeft : Alignment.center,
+            ),
+          ],
         ),
       );
     }
@@ -368,36 +284,30 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
       child: _withUploads(
         view,
         index,
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (view.boundary && index > 0) const SectionDivider(),
-            switch (view.kind) {
-              BridgeBlockKind.database => TableBlock(
-                key: ValueKey(view.block),
-                views: _views,
-                view: view,
-              ),
-              BridgeBlockKind.code => CodeBlock(
-                views: _views,
-                view: view,
-                index: index,
-              ),
-              BridgeBlockKind.media => MediaBlock(views: _views, view: view),
-              BridgeBlockKind.whiteboard => WhiteboardBlock(
-                views: _views,
-                view: view,
-              ),
-              BridgeBlockKind.calculation => CalculationBlock(
-                views: _views,
-                view: view,
-              ),
-              BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
-              BridgeBlockKind.math => MathBlock(views: _views, view: view),
-              _ => const _Placeholder(),
-            },
-          ],
-        ),
+        switch (view.kind) {
+          BridgeBlockKind.database => TableBlock(
+            key: ValueKey(view.block),
+            views: _views,
+            view: view,
+          ),
+          BridgeBlockKind.code => CodeBlock(
+            views: _views,
+            view: view,
+            index: index,
+          ),
+          BridgeBlockKind.media => MediaBlock(views: _views, view: view),
+          BridgeBlockKind.whiteboard => WhiteboardBlock(
+            views: _views,
+            view: view,
+          ),
+          BridgeBlockKind.calculation => CalculationBlock(
+            views: _views,
+            view: view,
+          ),
+          BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
+          BridgeBlockKind.math => MathBlock(views: _views, view: view),
+          _ => const _Placeholder(),
+        },
         wide: wide,
         flow: flow,
       ),
@@ -456,24 +366,20 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final firstLine = KeyedSubtree(
-      key: _firstLineKey,
-      child: TextField(
-        key: const Key('first-line'),
-        controller: _first,
-        focusNode: _firstFocus,
-        selectAllOnFocus: false,
-        readOnly: !_views.ready.value,
-        style: TextStyle(
-          fontSize: WsMetrics.fsProse,
-          height: WsMetrics.lhProse / WsMetrics.fsProse,
-          color: ws.text,
-        ),
-        decoration: InputDecoration.collapsed(
-          hintText: 'Type to write.',
-          hintStyle: TextStyle(color: ws.textFaint),
-        ),
-      ),
+    if (_views.count == 0 && _firstAdopted) {
+      _firstLine = GlobalKey<SectionBlockState>(debugLabel: 'first-line');
+      _firstAdopted = false;
+    }
+    final firstLine = SectionBlock(
+      key: _firstLine,
+      views: _views,
+      view: null,
+      index: 0,
+      placeholder: 'Type to write.',
+      onCreated: (view) {
+        _views.adoptKey(view, _firstLine);
+        _firstAdopted = true;
+      },
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -505,7 +411,6 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
             ListenableBuilder(
               listenable: Listenable.merge([
                 _views,
-                _views.editor.lingering,
                 _views.ready,
                 _views.arranging,
               ]),
@@ -562,29 +467,10 @@ class _WorkspacePageState extends State<WorkspacePage> implements EditorSource {
                     ),
                     sliver: SliverMainAxisGroup(
                       slivers: [
-                        if (_views.count == 0 || _handing)
+                        if (_views.count == 0)
                           SliverToBoxAdapter(
                             key: const ValueKey('first line'),
-                            child: Offstage(
-                              offstage: _views.count != 0,
-                              child: _column(firstLine),
-                            ),
-                          ),
-                        if (_views.editor.lingering.value
-                            case (final view, final index)
-                            when _views.indexOf(view.id) == null)
-                          SliverToBoxAdapter(
-                            key: const ValueKey('lingering'),
-                            child: Offstage(
-                              child: _column(
-                                TextBlock(
-                                  key: _views.keyFor(view.id),
-                                  views: _views,
-                                  view: view,
-                                  index: index,
-                                ),
-                              ),
-                            ),
+                            child: _column(firstLine),
                           ),
                         if (_views.arranged || _views.arranging.value)
                           ArrangedPage(
@@ -724,6 +610,21 @@ class _Breadcrumb extends StatelessWidget {
                     fontWeight: WsMetrics.fwMedium,
                   ),
                 ),
+              ),
+              MenuButton<VoidCallback>(
+                key: const Key('page menu'),
+                tooltip: 'More',
+                icon: LucideIcons.ellipsis,
+                onSelected: (run) => run(),
+                entries: (choose) => [
+                  MenuRow(
+                    key: const Key('export markdown'),
+                    icon: LucideIcons.fileText,
+                    label: 'Export as Markdown…',
+                    onTap: () =>
+                        choose(() => exportMarkdown(context, state, open.page)),
+                  ),
+                ],
               ),
               LiquidIconButton(
                 icon: LucideIcons.clock,

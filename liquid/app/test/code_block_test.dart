@@ -50,16 +50,17 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('``` at a Text Block start makes a Code Block', (tester) async {
+  testWidgets('``` at a Section start makes a Code Block', (tester) async {
     await kit.show(tester, [
       const TextPart('Shares round:'),
       const TextPart('share()'),
     ]);
-    await tester.tap(block(1));
+    await tester.tap(section(1));
     await tester.pump();
-    await input(tester, valueOf('```share()', 3));
+    await place(tester, 1, (para: 0, offset: 0));
+    await typeIn(tester, '```');
 
-    expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.code]);
+    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
     expect(codeOf(1), 'share()');
     expect(kit.fake.languages[kit.fake.views[kit.page]![1].block], isNull);
     expect(codeField(tester).focusNode!.hasFocus, isTrue);
@@ -72,18 +73,17 @@ void main() {
       const TextPart(''),
       const TextPart('After'),
     ]);
-    await tester.tap(block(1));
+    await tester.tap(section(1));
     await tester.pump();
-    for (final typed in ['/', '/cod']) {
-      await input(tester, valueOf(typed));
-    }
+    await typeIn(tester, '/');
+    await typeIn(tester, 'cod');
     expect(find.byKey(const ValueKey('choice Code')), findsOneWidget);
     await key(tester, LogicalKeyboardKey.enter);
 
     expect(kinds(), [
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
       BridgeBlockKind.code,
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
     ]);
     expect(codeOf(1), '');
     expect(codeField(tester).focusNode!.hasFocus, isTrue);
@@ -195,59 +195,59 @@ void main() {
       const CodePart('a\nb'),
       const TextPart('Reports'),
     ]);
-    await tester.tap(block(1));
+    await tester.tap(section(1));
     await tester.pump();
-    field(tester, 1).controller!.selection = const TextSelection.collapsed(
-      offset: 0,
-    );
-    await tester.pump();
+    await place(tester, 1, (para: 0, offset: 0));
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(codeField(tester).focusNode!.hasFocus, isTrue);
     expect(codeField(tester).controller!.selection.baseOffset, 3);
 
     await key(tester, LogicalKeyboardKey.arrowDown);
-    expect(field(tester, 1).focusNode!.hasFocus, isTrue);
-    expect(field(tester, 1).controller!.selection.baseOffset, 0);
+    expect(editorOf(tester, 1).focus.hasFocus, isTrue);
+    expect(editorOf(tester, 1).caret, (para: 0, offset: 0));
 
     await caretInCode(tester, 0);
     await key(tester, LogicalKeyboardKey.arrowUp);
-    expect(field(tester, 0).focusNode!.hasFocus, isTrue);
-    expect(field(tester, 0).controller!.selection.baseOffset, 13);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 13));
 
     await caretInCode(tester, 1);
     await key(tester, LogicalKeyboardKey.escape);
-    expect(field(tester, 1).focusNode!.hasFocus, isTrue);
-    expect(field(tester, 1).controller!.selection.baseOffset, 0);
+    expect(editorOf(tester, 1).focus.hasFocus, isTrue);
+    expect(editorOf(tester, 1).caret, (para: 0, offset: 0));
   });
 
   testWidgets(
-    '↓ on the last line of a Code Block that ends the Page adds a Text Block',
+    '↓ on the last line of a Code Block that ends the Page adds a Section',
     (tester) async {
       await kit.show(tester, [const TextPart('Intro'), const CodePart('a\nb')]);
       await caretInCode(tester, 3);
       await key(tester, LogicalKeyboardKey.arrowRight);
-      expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.code]);
+      expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
 
       await key(tester, LogicalKeyboardKey.arrowDown);
       expect(kinds(), [
-        BridgeBlockKind.text,
+        BridgeBlockKind.section,
         BridgeBlockKind.code,
-        BridgeBlockKind.text,
+        BridgeBlockKind.section,
       ]);
       expect(codeOf(1), 'a\nb');
-      expect(codeOf(2), '');
-      expect(field(tester, 1).focusNode!.hasFocus, isTrue);
+      expect(kit.fake.sectionsOf(kit.page).last, ['']);
+      expect(editorOf(tester, 1).focus.hasFocus, isTrue);
     },
   );
 
-  testWidgets('⌫ in an empty Code Block makes a Text Block', (tester) async {
+  testWidgets('⌫ in an empty Code Block makes a Section again, joined to the '
+      'one above', (tester) async {
     await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
     await caretInCode(tester, 0);
     await key(tester, LogicalKeyboardKey.backspace);
 
-    expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.text]);
-    expect(kit.fake.textsOf(kit.page), ['Intro', '']);
+    expect(kinds(), [BridgeBlockKind.section]);
+    expect(kit.fake.sectionsOf(kit.page), [
+      ['Intro', ''],
+    ]);
     expect(find.byType(CodeBlock), findsNothing);
-    expect(field(tester, 1).focusNode!.hasFocus, isTrue);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 }

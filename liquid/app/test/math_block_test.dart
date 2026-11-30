@@ -5,7 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/inline_math.dart';
 import 'package:liquid/src/workspace/math_block.dart';
-import 'package:liquid/src/workspace/text_block.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'page_kit.dart';
 
@@ -29,22 +30,33 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> turnIntoMath(WidgetTester tester, int view) async {
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.turnIntoMath,
+        page: kit.page,
+        view: kit.fake.views[kit.page]![view].id,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
   Future<void> math(WidgetTester tester, String latex) async {
     await kit.show(tester, [TextPart(latex)]);
-    await kit.applyOn(tester, BridgeMutationKind.turnIntoMath);
+    await turnIntoMath(tester, 0);
   }
 
   testWidgets('/math turns an empty line into a Math Block that sets its '
       'LaTeX as it is typed', (tester) async {
     await kit.show(tester, [const TextPart('Roots'), const TextPart('')]);
-    await tester.tap(block(1));
+    await tester.tap(section(1));
     await tester.pump();
-    await type(tester, '/');
-    await type(tester, '/math');
+    await typeIn(tester, '/');
+    await typeIn(tester, 'math');
     expect(find.byKey(const ValueKey('choice Math')), findsOneWidget);
     await key(tester, LogicalKeyboardKey.enter);
 
-    expect(kinds(), [BridgeBlockKind.text, BridgeBlockKind.math]);
+    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.math]);
     expect(tester.widget<TextField>(source).focusNode!.hasFocus, isTrue);
     await type(tester, r'\frac{a}{b}');
     expect(latexOf(1), r'\frac{a}{b}');
@@ -60,14 +72,14 @@ void main() {
     expect(source, findsOneWidget, reason: 'a click opens it again');
   });
 
-  testWidgets(r'$$ at the start of an empty Text Block turns it into math', (
+  testWidgets(r'$$ at the start of an empty Section turns it into math', (
     tester,
   ) async {
     await kit.show(tester, [const TextPart('')]);
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pump();
-    await type(tester, r'$');
-    await type(tester, r'$$');
+    await typeIn(tester, r'$');
+    await typeIn(tester, r'$');
     expect(kinds(), [BridgeBlockKind.math]);
     expect(latexOf(0), '');
   });
@@ -82,7 +94,7 @@ void main() {
     await tester.pumpAndSettle();
     await type(tester, '');
     await key(tester, LogicalKeyboardKey.backspace);
-    expect(kinds(), [BridgeBlockKind.text]);
+    expect(kinds(), [BridgeBlockKind.section]);
   });
 
   test('dollars open math as Pandoc reads them', () {
@@ -107,35 +119,31 @@ void main() {
   ) async {
     await kit.show(tester, [const TextPart(r'The area is $A = \pi r^2$, so')]);
     final inText = find.descendant(
-      of: find.byType(TextBlock),
+      of: find.byType(SectionEditor),
       matching: find.byType(Math),
     );
     expect(inText, findsOneWidget);
-    await tester.tap(block(0));
+    await tester.tap(section(0));
     await tester.pump();
-    final controller = field(tester, 0).controller!;
-    controller.selection = const TextSelection.collapsed(offset: 16);
+    await place(tester, 0, (para: 0, offset: 16));
     await tester.pumpAndSettle();
     expect(inText, findsNothing, reason: 'the LaTeX shows');
-    controller.selection = const TextSelection.collapsed(offset: 29);
+    await place(tester, 0, (para: 0, offset: 29));
     await tester.pumpAndSettle();
     expect(inText, findsOneWidget);
-    expect(kit.fake.texts.values.first, r'The area is $A = \pi r^2$, so');
+    expect(kit.texts, [r'The area is $A = \pi r^2$, so']);
   });
 
-  testWidgets('↓ from the Text Block above opens a Math Block', (tester) async {
+  testWidgets('↓ from the Section above opens a Math Block', (tester) async {
     await kit.show(tester, [
       const TextPart('Roots'),
       const TextPart('x'),
       const TextPart('Below'),
     ]);
-    await kit.applyOn(tester, BridgeMutationKind.turnIntoMath, at: 1);
-    await tester.tap(block(0));
+    await turnIntoMath(tester, 1);
+    await tester.tap(section(0));
     await tester.pump();
-    field(tester, 0).controller!.selection = const TextSelection.collapsed(
-      offset: 5,
-    );
-    await tester.pump();
+    await place(tester, 0, (para: 0, offset: 5));
     await key(tester, LogicalKeyboardKey.arrowDown);
     expect(tester.widget<TextField>(source).focusNode!.hasFocus, isTrue);
     expect(
@@ -144,7 +152,7 @@ void main() {
       reason: 'arriving from above, the caret starts the LaTeX',
     );
     await key(tester, LogicalKeyboardKey.arrowDown);
-    expect(field(tester, 1).focusNode!.hasFocus, isTrue, reason: 'and leaves');
+    expect(editorOf(tester, 1).focus.hasFocus, isTrue, reason: 'and leaves');
   });
 
   testWidgets('↓ on a Math Block that ends the Page adds a Text Block', (
@@ -154,18 +162,18 @@ void main() {
       const TextPart('Intro'),
       const TextPart(r'\frac{a}{b}'),
     ]);
-    await kit.applyOn(tester, BridgeMutationKind.turnIntoMath, at: 1);
+    await turnIntoMath(tester, 1);
     await tester.tap(find.byType(MathBlock));
     await tester.pumpAndSettle();
     await key(tester, LogicalKeyboardKey.arrowDown);
     expect(kinds(), [
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
       BridgeBlockKind.math,
-      BridgeBlockKind.text,
+      BridgeBlockKind.section,
     ]);
     expect(latexOf(1), r'\frac{a}{b}');
     expect(source, findsNothing, reason: 'the caret leaves the LaTeX');
-    expect(field(tester, 1).focusNode!.hasFocus, isTrue);
+    expect(editorOf(tester, 1).focus.hasFocus, isTrue);
   });
 
   testWidgets('a Math Block source opens only after its LaTeX has loaded', (
@@ -174,7 +182,7 @@ void main() {
     await kit.show(tester, [TextPart(r'\frac{a}{b}')]);
     kit.fake.deferredKinds = {BridgeQueryKind.math};
     kit.fake.deferred = [];
-    await kit.applyOn(tester, BridgeMutationKind.turnIntoMath);
+    await turnIntoMath(tester, 0);
     await tester.tap(find.byType(MathBlock));
     await type(tester, 'x');
     expect(source, findsNothing, reason: 'nothing is typed before the load');
@@ -196,7 +204,7 @@ void main() {
       const TextPart('x'),
       const TextPart('Below'),
     ]);
-    await kit.applyOn(tester, BridgeMutationKind.turnIntoMath, at: 1);
+    await turnIntoMath(tester, 1);
     await tester.tap(find.byType(MathBlock));
     await tester.pumpAndSettle();
     tester.testTextInput.updateEditingValue(

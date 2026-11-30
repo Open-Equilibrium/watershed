@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Actor, Cell, Created, FieldKind, Filter, Match, MemoryStore, Mutation, Origin, PageId,
-    PersonId, Place, Request, RowQuery, Sort, Tile, Workspace,
+    Actor, Cell, Created, FieldKind, Filter, MarkdownFile, Match, MemoryStore, Mutation, Origin,
+    PageId, PersonId, Place, Request, RowQuery, SectionEdit, Sort, Tile, Workspace,
 };
 
 const KEYSTROKES: usize = 10_000;
@@ -53,11 +53,77 @@ fn summary(name: &str, mut times: Vec<Duration>) {
     );
 }
 
+const FILES: usize = 200;
+
+fn markdown(index: usize) -> String {
+    let mut text = format!("# Day {index}\n\n## Plan\n\n");
+    for line in 0..40 {
+        text.push_str(&format!(
+            "- [ ] Visit **place {line}** in *Lisbon*, see [the guide](Day {}.md)\n",
+            (index + 1) % FILES
+        ));
+    }
+    text.push_str(
+        "\n---\n\n| City | Days |\n| --- | --- |\n| Lisbon | 5 |\n\n```sh\nmeta serve\n```\n",
+    );
+    text
+}
+
+fn import() {
+    let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
+        .expect("a new in-memory Workspace opens");
+    let Some(Created::Area(area)) = workspace
+        .apply(request(Mutation::CreateArea {
+            name: "Notes".into(),
+        }))
+        .expect("the fixture creates an Area")
+        .created
+    else {
+        panic!("an area")
+    };
+    let files: Vec<MarkdownFile> = (0..FILES)
+        .map(|index| MarkdownFile {
+            path: format!("Trip/Day {index}.md"),
+            text: markdown(index),
+        })
+        .collect();
+    let bytes: usize = files.iter().map(|file| file.text.len()).sum();
+    let start = Instant::now();
+    let applied = workspace
+        .apply(request(Mutation::ImportMarkdown {
+            area,
+            parent: None,
+            files,
+            images: Vec::new(),
+        }))
+        .expect("the import applies");
+    println!(
+        "importing {FILES} Markdown files ({} KiB) as one Action: {:.1} ms",
+        bytes / 1024,
+        start.elapsed().as_secs_f64() * 1e3
+    );
+    let Some(Created::Page(root)) = applied.created else {
+        panic!("a Page")
+    };
+    let start = Instant::now();
+    let export = workspace
+        .export_markdown(&root, true)
+        .expect("the export reads");
+    println!(
+        "exporting them again as {} files: {:.1} ms",
+        export.files.len(),
+        start.elapsed().as_secs_f64() * 1e3
+    );
+}
+
 fn main() {
+    if std::env::args().any(|arg| arg == "--markdown") {
+        return import();
+    }
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
         .expect("a new in-memory Workspace opens");
     let lisbon = page(&mut workspace);
-    let add = Mutation::AddTextBlock {
+    let add = Mutation::AddSection {
         page: lisbon.clone(),
         after: None,
         text: String::new(),
@@ -71,12 +137,14 @@ fn main() {
     };
     let mut times = Vec::with_capacity(KEYSTROKES);
     for i in 0..KEYSTROKES {
-        let edit = Mutation::EditText {
+        let edit = Mutation::EditSection {
             page: lisbon.clone(),
             block: block.clone(),
-            at: i,
-            delete: 0,
-            insert: if i % 7 == 6 { " " } else { "x" }.into(),
+            edits: vec![SectionEdit::Splice {
+                at: i + 1,
+                delete: 0,
+                insert: if i % 7 == 6 { " " } else { "x" }.into(),
+            }],
         };
         let start = Instant::now();
         workspace
@@ -85,7 +153,7 @@ fn main() {
         times.push(start.elapsed());
     }
     summary(
-        &format!("typing, {KEYSTROKES} keystrokes into one Text Block, per keystroke"),
+        &format!("typing, {KEYSTROKES} keystrokes into one Section, per keystroke"),
         times,
     );
 
@@ -95,7 +163,7 @@ fn main() {
     let mut after = None;
     let mut times = Vec::with_capacity(BLOCKS);
     for _ in 0..BLOCKS {
-        let add = Mutation::AddTextBlock {
+        let add = Mutation::AddSection {
             page: lisbon.clone(),
             after: after.clone(),
             text: "Five days in Lisbon, one in Porto.".into(),
@@ -111,7 +179,7 @@ fn main() {
         }
     }
     summary(
-        &format!("Page of {BLOCKS} Text Blocks, per Block added at the end"),
+        &format!("Page of {BLOCKS} Sections, per Section added at the end"),
         times,
     );
     let start = Instant::now();
@@ -133,7 +201,7 @@ fn main() {
         .expect("the fixture arranges the Page");
     let mut times = Vec::with_capacity(BLOCKS);
     for _ in 0..BLOCKS {
-        let add = Mutation::AddTextBlock {
+        let add = Mutation::AddSection {
             page: lisbon.clone(),
             after: after.clone(),
             text: "Five days in Lisbon, one in Porto.".into(),

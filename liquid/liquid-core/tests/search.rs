@@ -44,13 +44,13 @@ impl Home {
     fn text(&mut self, page: &PageId, text: &str) -> (BlockId, ViewId) {
         let Created::Block { block, view } = created(
             &mut self.workspace,
-            Mutation::AddTextBlock {
+            Mutation::AddSection {
                 page: page.clone(),
                 after: None,
                 text: text.into(),
             },
         ) else {
-            panic!("a Text Block")
+            panic!("a Section")
         };
         (block, view)
     }
@@ -112,15 +112,27 @@ fn edits_renames_and_removals_keep_the_index_current() {
     let mut home = Home::new();
     let trip = home.page("Trip to Lisbon");
     let (block, view) = home.text(&trip, "Book the flat");
-    home.edit(Mutation::EditText {
+    home.edit(splice(&trip, &block, 14, 0, " in Alfama"))
+        .unwrap();
+    assert_eq!(home.ids("alfama", Found::Text), [block.to_string()]);
+    home.edit(Mutation::EditSection {
         page: trip.clone(),
         block: block.clone(),
-        at: 13,
-        delete: 0,
-        insert: " in Alfama".into(),
+        edits: vec![
+            liquid_core::SectionEdit::Split {
+                at: 5,
+                style: liquid_core::TextStyle::Paragraph,
+            },
+            liquid_core::SectionEdit::Mark {
+                start: 6,
+                end: 10,
+                mark: liquid_core::TextMark::Bold,
+            },
+        ],
     })
     .unwrap();
-    assert_eq!(home.ids("alfama", Found::Text), [block.to_string()]);
+    let hits = home.found("alfama", Found::Text);
+    assert_eq!(hits[0].text, "Book\n the flat in Alfama");
     home.edit(Mutation::RenamePage {
         page: trip.clone(),
         title: "Trip to Porto".into(),

@@ -7,6 +7,7 @@ mod drawing;
 mod formula;
 mod history;
 mod id;
+mod markdown;
 mod model;
 mod mutation;
 mod order;
@@ -17,6 +18,7 @@ mod revision_restore;
 mod revision_undo;
 mod role;
 mod search;
+mod section;
 mod sort_key;
 mod source;
 mod store;
@@ -25,8 +27,10 @@ mod total;
 mod workspace;
 mod workspace_commit;
 mod workspace_index;
+mod workspace_markdown;
 mod workspace_page;
 mod workspace_read;
+mod workspace_section;
 mod workspace_table;
 mod workspace_view;
 mod workspace_write;
@@ -58,7 +62,11 @@ pub use formula::{
 pub use history::{Action, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
     ActionId, AreaId, AutomationId, BlockId, ElementId, FieldId, LineId, OptionId, PageId,
-    PersonId, RoleId, RowId, SourceId, TabId, ViewId,
+    ParagraphId, PersonId, RoleId, RowId, SourceId, TabId, ViewId,
+};
+pub use markdown::{
+    Item as MarkdownItem, Line as MarkdownLine, copy as markdown_of, images as markdown_images,
+    parse as parse_markdown, paste as pasted_markdown,
 };
 pub use model::{Area, BlockKind, Code, GRID_COLUMNS, PageEntry, TableEntry, Tile, View};
 pub use mutation::{
@@ -71,6 +79,7 @@ pub use role::{
     Template,
 };
 pub use search::{Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, search_words};
+pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use source::{
     Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceEntry, SourceFile, SourceKind, SourceTable,
     SourceUser, list_source, read_source,
@@ -79,6 +88,9 @@ pub use store::{Commit, MemoryStore, Store, Write};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
+pub use workspace_markdown::{
+    Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, resolve as resolve_markdown_path,
+};
 
 #[cfg(test)]
 mod tests;

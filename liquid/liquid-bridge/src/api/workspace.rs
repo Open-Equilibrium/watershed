@@ -1,6 +1,6 @@
 use liquid_core::{
-    AreaId, AttachmentId, AutomationId, BlockId, Changed, Error, FieldId, LineId, Mutation, PageId,
-    Place, RowId, TabId, TextStyle, Tile, ViewId,
+    AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Error, FieldId, LineId,
+    Mutation, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -13,6 +13,7 @@ use super::database::{
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::media::BridgeMedia;
 use super::role::{BridgeRole, BridgeRoleAllows, BridgeRoleSetup, role_id};
+use super::section::{BridgeParagraph, BridgeSectionEdit};
 
 pub const MAX_WINDOW: i64 = 500;
 
@@ -24,11 +25,13 @@ pub enum BridgeMutationKind {
     CreatePage,
     RenamePage,
     SetPageIcon,
-    AddTextBlock,
+    AddSection,
+    EditSection,
+    BreakSection,
+    JoinSection,
     EditText,
     RemoveView,
     SetTile,
-    SetInnerTile,
     MoveViews,
     AddTab,
     RenameTab,
@@ -41,10 +44,6 @@ pub enum BridgeMutationKind {
     SetTabFolded,
     MoveTab,
     RemoveTab,
-    SplitTextBlock,
-    JoinTextBlock,
-    SetTextStyle,
-    SetSectionBoundary,
     TurnIntoCode,
     TurnIntoText,
     TurnIntoMath,
@@ -103,7 +102,7 @@ pub enum BridgeTextStyle {
 }
 
 impl BridgeTextStyle {
-    fn to_core(self) -> TextStyle {
+    pub(crate) fn to_core(self) -> TextStyle {
         match self {
             Self::Paragraph => TextStyle::Paragraph,
             Self::Heading1 => TextStyle::Heading(1),
@@ -145,8 +144,7 @@ pub struct BridgeMutation {
     pub text: Option<String>,
     pub at: i64,
     pub delete: i64,
-    pub style: BridgeTextStyle,
-    pub boundary: bool,
+    pub edits: Vec<BridgeSectionEdit>,
     pub field: Option<String>,
     pub row: Option<String>,
     pub field_kind: Option<BridgeFieldKind>,
@@ -199,7 +197,7 @@ pub enum BridgeQueryKind {
     Areas,
     Pages,
     Views,
-    Text,
+    Section,
     Code,
     Math,
     Media,
@@ -266,7 +264,7 @@ pub struct BridgeShown {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeBlockKind {
-    Text,
+    Section,
     Database,
     Code,
     Media,
@@ -277,16 +275,30 @@ pub enum BridgeBlockKind {
     Unknown,
 }
 
+impl BridgeBlockKind {
+    pub(crate) fn of(kind: BlockKind) -> Self {
+        match kind {
+            BlockKind::Section => Self::Section,
+            BlockKind::Database => Self::Database,
+            BlockKind::Code => Self::Code,
+            BlockKind::Media => Self::Media,
+            BlockKind::Whiteboard => Self::Whiteboard,
+            BlockKind::Calculation => Self::Calculation,
+            BlockKind::Chart => Self::Chart,
+            BlockKind::Math => Self::Math,
+            BlockKind::Unknown => Self::Unknown,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeView {
     pub id: String,
     pub block: String,
     pub title: String,
-    pub boundary: bool,
     pub kind: BridgeBlockKind,
     pub tabs: Vec<BridgeTab>,
     pub tile: Option<BridgeTile>,
-    pub inner: Option<BridgeTile>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -335,7 +347,7 @@ pub struct BridgeAnswer {
     pub count: i64,
     pub arranged: bool,
     pub text: Option<String>,
-    pub style: Option<BridgeTextStyle>,
+    pub section: Vec<BridgeParagraph>,
     pub language: Option<String>,
     pub media: Option<BridgeMedia>,
     pub drawing: Option<BridgeDrawing>,
@@ -407,7 +419,7 @@ pub(crate) fn message(error: Error) -> String {
         Error::NotFound => "not found".into(),
         Error::OutOfRange => "text position out of range".into(),
         Error::NoChange => "the write changes nothing".into(),
-        Error::SectionBoundary => "the Text Block starts a Section".into(),
+        Error::SectionBoundary => "a Section starts here".into(),
         Error::WrongKind => "the value is not of its kind or not valid".into(),
         Error::TooMany => "it holds the most it may".into(),
         Error::TooLong => "no more fit at this spot; move one of its neighbors first".into(),
@@ -518,10 +530,28 @@ impl BridgeMutation {
                 page: id(&self.page, PageId::parse, "page")?,
                 icon: text()?,
             },
-            BridgeMutationKind::AddTextBlock => Mutation::AddTextBlock {
-                page: id(&self.page, PageId::parse, "page")?,
+            BridgeMutationKind::AddSection => Mutation::AddSection {
+                page: page()?,
                 after: optional_id(&self.after, ViewId::parse, "after")?,
                 text: text()?,
+            },
+            BridgeMutationKind::EditSection => Mutation::EditSection {
+                page: page()?,
+                block: block()?,
+                edits: self
+                    .edits
+                    .iter()
+                    .map(BridgeSectionEdit::to_core)
+                    .collect::<Result<_, _>>()?,
+            },
+            BridgeMutationKind::BreakSection => Mutation::BreakSection {
+                page: page()?,
+                view: view()?,
+                at: units(self.at, "at")?,
+            },
+            BridgeMutationKind::JoinSection => Mutation::JoinSection {
+                page: page()?,
+                view: view()?,
             },
             BridgeMutationKind::EditText => Mutation::EditText {
                 page: id(&self.page, PageId::parse, "page")?,
@@ -535,11 +565,6 @@ impl BridgeMutation {
                 view: id(&self.view, ViewId::parse, "view")?,
             },
             BridgeMutationKind::SetTile => Mutation::SetTile {
-                page: page()?,
-                view: view()?,
-                tile: self.tile.map(BridgeTile::to_core),
-            },
-            BridgeMutationKind::SetInnerTile => Mutation::SetInnerTile {
                 page: page()?,
                 view: view()?,
                 tile: self.tile.map(BridgeTile::to_core),
@@ -616,30 +641,10 @@ impl BridgeMutation {
                 view: view()?,
                 tab: tab()?,
             },
-            BridgeMutationKind::SplitTextBlock => Mutation::SplitTextBlock {
-                page: id(&self.page, PageId::parse, "page")?,
-                block: id(&self.block, BlockId::parse, "block")?,
-                view: id(&self.view, ViewId::parse, "view")?,
-                at: units(self.at, "at")?,
-                style: self.style.to_core(),
-            },
-            BridgeMutationKind::JoinTextBlock => Mutation::JoinTextBlock {
-                page: id(&self.page, PageId::parse, "page")?,
-                view: id(&self.view, ViewId::parse, "view")?,
-            },
-            BridgeMutationKind::SetTextStyle => Mutation::SetTextStyle {
-                page: id(&self.page, PageId::parse, "page")?,
-                block: id(&self.block, BlockId::parse, "block")?,
-                style: self.style.to_core(),
-            },
-            BridgeMutationKind::SetSectionBoundary => Mutation::SetSectionBoundary {
-                page: id(&self.page, PageId::parse, "page")?,
-                view: id(&self.view, ViewId::parse, "view")?,
-                boundary: self.boundary,
-            },
             BridgeMutationKind::TurnIntoCode => Mutation::TurnIntoCode {
                 page: page()?,
-                block: block()?,
+                view: view()?,
+                at: units(self.at, "at")?,
             },
             BridgeMutationKind::TurnIntoText => Mutation::TurnIntoText {
                 page: page()?,
@@ -647,7 +652,8 @@ impl BridgeMutation {
             },
             BridgeMutationKind::TurnIntoMath => Mutation::TurnIntoMath {
                 page: page()?,
-                block: block()?,
+                view: view()?,
+                at: units(self.at, "at")?,
             },
             BridgeMutationKind::SetCodeLanguage => Mutation::SetCodeLanguage {
                 page: page()?,

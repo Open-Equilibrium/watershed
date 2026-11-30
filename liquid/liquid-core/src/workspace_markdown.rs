@@ -1,0 +1,644 @@
+use std::collections::{BTreeMap, HashMap};
+
+use serde::{Deserialize, Serialize};
+
+use crate::markdown::{self, Item, Line};
+use crate::store::Store;
+use crate::workspace::{Loaded, Workspace, Written};
+use crate::{
+    AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
+    Mutation, PageId, Place, TextMark, ViewId, section,
+};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftOut {
+    pub kind: BlockKind,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Export {
+    pub files: Vec<MarkdownFile>,
+    pub left_out: Vec<LeftOut>,
+}
+
+fn file_name(title: &str) -> String {
+    let name: String = title
+        .chars()
+        .map(|ch| {
+            if "/\\:*?\"<>|".contains(ch) || ch.is_control() {
+                '-'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    let name = name.trim().trim_start_matches('.');
+    if name.is_empty() {
+        "Untitled".into()
+    } else {
+        name.into()
+    }
+}
+
+fn relative(from: &str, to: &str) -> String {
+    let from: Vec<&str> = from.split('/').collect();
+    let to: Vec<&str> = to.split('/').collect();
+    let dirs = &from[..from.len() - 1];
+    let same = dirs.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let mut parts = vec![".."; dirs.len() - same];
+    parts.extend(&to[same..]);
+    parts.join("/")
+}
+
+fn cell_text(field: &crate::Field, cell: &Cell) -> String {
+    match cell {
+        Cell::Empty => String::new(),
+        Cell::Text(text) | Cell::Date(text) => text.clone(),
+        Cell::Number(number) => number.to_string(),
+        Cell::Select(option) => field
+            .options
+            .iter()
+            .find(|shown| &shown.id == option)
+            .map(|shown| shown.name.clone())
+            .unwrap_or_default(),
+        Cell::Checkbox(done) => {
+            if *done {
+                "x".into()
+            } else {
+                String::new()
+            }
+        }
+        Cell::Files(files) => files
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
+    }
+}
+
+fn value_text(value: &crate::Value) -> String {
+    match value {
+        crate::Value::Blank | crate::Value::Error(_) => String::new(),
+        crate::Value::Number(number) => number.to_string(),
+        crate::Value::Text(text) => text.clone(),
+        crate::Value::Bool(done) => {
+            if *done {
+                "x".into()
+            } else {
+                String::new()
+            }
+        }
+    }
+}
+
+pub const PAGE_LINK: &str = "liquid://page/";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarkdownFile {
+    pub path: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarkdownImage {
+    pub path: String,
+    pub media: Media,
+}
+
+pub fn resolve(file: &str, target: &str) -> Option<String> {
+    let target = target.split(['#', '?']).next()?.replace("%20", " ");
+    if target.is_empty() || target.contains("://") || target.starts_with('/') {
+        return None;
+    }
+    let mut parts: Vec<&str> = file.split('/').collect();
+    parts.pop();
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            part => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+fn stem(path: &str) -> &str {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let lower = name.to_ascii_lowercase();
+    [".md", ".markdown"]
+        .into_iter()
+        .find(|suffix| lower.ends_with(suffix))
+        .map_or(name, |suffix| &name[..name.len() - suffix.len()])
+}
+
+fn key(path: &str) -> String {
+    match path.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{}", stem(path)),
+        None => stem(path).to_string(),
+    }
+}
+
+struct Node {
+    title: String,
+    file: Option<usize>,
+}
+
+fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
+    let mut nodes = BTreeMap::new();
+    for (index, file) in files.iter().enumerate() {
+        let key = key(&file.path);
+        let mut parts: Vec<&str> = key.split('/').collect();
+        parts.pop();
+        let mut folder = String::new();
+        for part in parts {
+            if !folder.is_empty() {
+                folder.push('/');
+            }
+            folder.push_str(part);
+            nodes.entry(folder.clone()).or_insert_with(|| Node {
+                title: part.to_string(),
+                file: None,
+            });
+        }
+        let mut free = key.clone();
+        let mut count = 1;
+        while nodes
+            .get(&free)
+            .is_some_and(|node: &Node| node.file.is_some())
+        {
+            count += 1;
+            free = format!("{key} {count}");
+        }
+        let node = nodes.entry(free).or_insert_with(|| Node {
+            title: stem(&file.path).to_string(),
+            file: None,
+        });
+        node.file = Some(index);
+    }
+    nodes
+}
+
+fn titled(items: &mut Vec<Item>) -> Option<String> {
+    if let Some(Item::Line(line)) = items.first()
+        && line.style == crate::TextStyle::Heading(1)
+    {
+        let title = line.text();
+        items.remove(0);
+        return Some(title);
+    }
+    None
+}
+
+struct Import<'a> {
+    written: Written,
+    pages: HashMap<String, PageId>,
+    images: HashMap<&'a str, &'a Media>,
+}
+
+impl<S: Store> Workspace<S> {
+    fn step(
+        &mut self,
+        mutation: &Mutation,
+        written: &mut Written,
+    ) -> Result<Option<Created>, Error> {
+        let mut done = self.write(mutation)?;
+        for (document, doc) in done.new.drain(..) {
+            self.docs.insert(document, Loaded::new(doc, 0));
+        }
+        written.touched.append(&mut done.touched);
+        written.changed.append(&mut done.changed);
+        Ok(done.created)
+    }
+
+    pub(crate) fn write_import_markdown(
+        &mut self,
+        area: &AreaId,
+        parent: Option<&PageId>,
+        files: &[MarkdownFile],
+        images: &[MarkdownImage],
+    ) -> Result<Written, Error> {
+        if files.is_empty() {
+            return Err(Error::NotFound);
+        }
+        let mut import = Import {
+            written: Written::new(Document::Area(area.clone()), Changed::Pages(area.clone())),
+            pages: HashMap::new(),
+            images: images
+                .iter()
+                .map(|image| (image.path.as_str(), &image.media))
+                .collect(),
+        };
+        let nodes = tree(files);
+        let mut contents: Vec<(PageId, usize, Vec<Item>)> = Vec::new();
+        for (key, node) in &nodes {
+            let mut items = node
+                .file
+                .map(|index| markdown::parse(&files[index].text))
+                .unwrap_or_default();
+            let title = titled(&mut items).unwrap_or_else(|| node.title.clone());
+            let above = match key.rsplit_once('/') {
+                Some((folder, _)) => import.pages.get(folder).cloned(),
+                None => parent.cloned(),
+            };
+            let Some(Created::Page(page)) = self.step(
+                &Mutation::CreatePage {
+                    area: area.clone(),
+                    parent: above,
+                    title,
+                },
+                &mut import.written,
+            )?
+            else {
+                return Err(Error::NotFound);
+            };
+            import
+                .written
+                .created
+                .get_or_insert(Created::Page(page.clone()));
+            import.pages.insert(key.clone(), page.clone());
+            if let Some(index) = node.file {
+                contents.push((page, index, items));
+            }
+        }
+        for (page, index, items) in contents {
+            self.fill_page(&page, &files[index].path, items, &mut import)?;
+        }
+        let mut written = import.written;
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
+        Ok(written)
+    }
+
+    fn fill_page(
+        &mut self,
+        page: &PageId,
+        path: &str,
+        items: Vec<Item>,
+        import: &mut Import,
+    ) -> Result<(), Error> {
+        let mut after: Option<ViewId> = None;
+        let mut lines: Vec<Line> = Vec::new();
+        for item in items {
+            let mut line = match item {
+                Item::Line(line) => line,
+                Item::Image { path: image, alt } => {
+                    match resolve(path, &image).and_then(|at| import.images.get(at.as_str())) {
+                        Some(media) => {
+                            let media = (*media).clone();
+                            self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
+                            let (_, view) = self.created(
+                                &Mutation::AddMediaBlock {
+                                    page: page.clone(),
+                                    after: after.clone(),
+                                    name: if alt.is_empty() { media.name } else { alt },
+                                    media_type: media.media_type,
+                                    attachment: media.attachment,
+                                },
+                                &mut import.written,
+                            )?;
+                            after = Some(view);
+                            continue;
+                        }
+                        None => Line {
+                            style: crate::TextStyle::Paragraph,
+                            runs: vec![(format!("![{alt}]({image})"), Vec::new())],
+                        },
+                    }
+                }
+                Item::Break => {
+                    self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
+                    continue;
+                }
+                Item::Code { language, text } => {
+                    self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
+                    let (block, view) =
+                        self.text_block(page, after.as_ref(), BlockKind::Code, &text)?;
+                    if !language.is_empty() {
+                        self.step(
+                            &Mutation::SetCodeLanguage {
+                                page: page.clone(),
+                                block: block.clone(),
+                                language,
+                            },
+                            &mut import.written,
+                        )?;
+                    }
+                    import
+                        .written
+                        .changed
+                        .push(Changed::Block(page.clone(), block));
+                    after = Some(view);
+                    continue;
+                }
+                Item::Math(text) => {
+                    self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
+                    let (block, view) =
+                        self.text_block(page, after.as_ref(), BlockKind::Math, &text)?;
+                    import
+                        .written
+                        .changed
+                        .push(Changed::Block(page.clone(), block));
+                    after = Some(view);
+                    continue;
+                }
+                Item::Table(rows) => {
+                    self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
+                    after = Some(self.table(page, after.as_ref(), rows, &mut import.written)?);
+                    continue;
+                }
+            };
+            for (_, marks) in &mut line.runs {
+                for mark in marks.iter_mut() {
+                    if let TextMark::Link(url) = mark
+                        && let Some(target) = resolve(path, url)
+                        && let Some(linked) = import.pages.get(&key(&target))
+                    {
+                        *url = format!("{PAGE_LINK}{linked}");
+                    }
+                }
+            }
+            lines.push(line);
+        }
+        self.write_lines(page, &mut after, &mut lines, &mut import.written)
+    }
+
+    fn write_lines(
+        &mut self,
+        page: &PageId,
+        after: &mut Option<ViewId>,
+        lines: &mut Vec<Line>,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        if lines.is_empty() {
+            return Ok(());
+        }
+        let (block, view) = self.created(
+            &Mutation::AddSection {
+                page: page.clone(),
+                after: after.clone(),
+                text: String::new(),
+            },
+            written,
+        )?;
+        written
+            .changed
+            .push(Changed::Block(page.clone(), block.clone()));
+        *after = Some(view);
+        let doc = self.page_doc(page)?;
+        let text = crate::model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
+        section::write_lines(doc, &text, &std::mem::take(lines))
+    }
+
+    fn created(
+        &mut self,
+        mutation: &Mutation,
+        written: &mut Written,
+    ) -> Result<(BlockId, ViewId), Error> {
+        match self.step(mutation, written)? {
+            Some(Created::Block { block, view }) => Ok((block, view)),
+            _ => Err(Error::NotFound),
+        }
+    }
+
+    fn table(
+        &mut self,
+        page: &PageId,
+        after: Option<&ViewId>,
+        rows: Vec<Vec<String>>,
+        written: &mut Written,
+    ) -> Result<ViewId, Error> {
+        let (table, view) = self.created(
+            &Mutation::AddDatabaseBlock {
+                page: page.clone(),
+                after: after.cloned(),
+                name: "Table".into(),
+                layout: Layout::Table,
+            },
+            written,
+        )?;
+        let mut rows = rows.into_iter();
+        let header = rows.next().unwrap_or_default();
+        let first = self
+            .database(&table)?
+            .and_then(|database| database.fields.first().map(|field| field.id.clone()))
+            .ok_or(Error::NotFound)?;
+        let mut fields = vec![first.clone()];
+        for (index, name) in header.iter().enumerate() {
+            if index == 0 {
+                if !name.is_empty() {
+                    self.step(
+                        &Mutation::RenameField {
+                            block: table.clone(),
+                            field: first.clone(),
+                            name: name.clone(),
+                        },
+                        written,
+                    )?;
+                }
+                continue;
+            }
+            let Some(Created::Field(field)) = self.step(
+                &Mutation::AddField {
+                    block: table.clone(),
+                    place: Place::Last,
+                    name: name.clone(),
+                    kind: FieldKind::Text,
+                },
+                written,
+            )?
+            else {
+                return Err(Error::NotFound);
+            };
+            fields.push(field);
+        }
+        for cells in rows {
+            let Some(Created::Row(row)) = self.step(
+                &Mutation::AddRow {
+                    block: table.clone(),
+                    place: Place::Last,
+                },
+                written,
+            )?
+            else {
+                return Err(Error::NotFound);
+            };
+            for (field, text) in fields.iter().zip(cells) {
+                if text.is_empty() {
+                    continue;
+                }
+                self.step(
+                    &Mutation::SetCell {
+                        block: table.clone(),
+                        row: row.clone(),
+                        field: field.clone(),
+                        value: Cell::Text(text),
+                    },
+                    written,
+                )?;
+            }
+        }
+        Ok(view)
+    }
+}
+
+impl<S: Store> Workspace<S> {
+    pub fn export_markdown(&mut self, page: &PageId, subpages: bool) -> Result<Export, Error> {
+        let area = self.area_of(page)?;
+        let all = self.pages(&area)?;
+        let root = all
+            .iter()
+            .find(|entry| &entry.id == page)
+            .ok_or(Error::NotFound)?;
+        let mut paths: Vec<(PageId, String, String)> = Vec::new();
+        let name = file_name(&root.title);
+        paths.push((root.id.clone(), root.title.clone(), format!("{name}.md")));
+        let mut at = 0;
+        while subpages && at < paths.len() {
+            let (parent, _, path) = paths[at].clone();
+            let folder = path.strip_suffix(".md").unwrap_or(&path).to_string();
+            let mut used: Vec<String> = Vec::new();
+            for child in all
+                .iter()
+                .filter(|entry| entry.parent.as_ref() == Some(&parent))
+            {
+                let base = file_name(&child.title);
+                let mut name = base.clone();
+                let mut count = 1;
+                while used.contains(&name.to_lowercase()) {
+                    count += 1;
+                    name = format!("{base} {count}");
+                }
+                used.push(name.to_lowercase());
+                paths.push((
+                    child.id.clone(),
+                    child.title.clone(),
+                    format!("{folder}/{name}.md"),
+                ));
+            }
+            at += 1;
+        }
+        let titles: HashMap<String, String> = all
+            .iter()
+            .map(|entry| (entry.id.to_string(), file_name(&entry.title)))
+            .collect();
+        let mut export = Export {
+            files: Vec::new(),
+            left_out: Vec::new(),
+        };
+        for (id, title, path) in &paths {
+            let items = self.page_items(id, &mut export.left_out)?;
+            let link = |url: &str| -> String {
+                let Some(target) = url.strip_prefix(PAGE_LINK) else {
+                    return url.to_string();
+                };
+                match paths.iter().find(|(other, _, _)| other.as_str() == target) {
+                    Some((_, _, to)) => relative(path, to),
+                    None => format!(
+                        "{}.md",
+                        titles.get(target).map_or("Untitled", String::as_str)
+                    ),
+                }
+            };
+            export.files.push(MarkdownFile {
+                path: path.clone(),
+                text: markdown::write(Some(title), &items, &link),
+            });
+        }
+        Ok(export)
+    }
+
+    fn page_items(
+        &mut self,
+        page: &PageId,
+        left_out: &mut Vec<LeftOut>,
+    ) -> Result<Vec<Item>, Error> {
+        let mut items = Vec::new();
+        let mut previous = None;
+        for view in self.views(page, 0, usize::MAX)? {
+            match view.kind {
+                BlockKind::Section => {
+                    if previous == Some(BlockKind::Section) {
+                        items.push(Item::Break);
+                    }
+                    for paragraph in self.section(page, &view.block)?.unwrap_or_default() {
+                        items.push(Item::Line(Line {
+                            style: paragraph.style,
+                            runs: paragraph
+                                .runs
+                                .into_iter()
+                                .map(|run| (run.text, run.marks))
+                                .collect(),
+                        }));
+                    }
+                }
+                BlockKind::Code => {
+                    if let Some(code) = self.code(page, &view.block)? {
+                        items.push(Item::Code {
+                            language: code.language,
+                            text: code.text,
+                        });
+                    }
+                }
+                BlockKind::Math => {
+                    if let Some(text) = self.math(page, &view.block)? {
+                        items.push(Item::Math(text));
+                    }
+                }
+                BlockKind::Database => items.push(Item::Table(self.table_rows(&view.block)?)),
+                kind => {
+                    let name = match kind {
+                        BlockKind::Media => self
+                            .media(page, &view.block)?
+                            .map(|media| media.name)
+                            .unwrap_or_default(),
+                        _ => view.title.clone(),
+                    };
+                    left_out.push(LeftOut { kind, name });
+                }
+            }
+            previous = Some(view.kind);
+        }
+        Ok(items)
+    }
+
+    fn table_rows(&mut self, table: &BlockId) -> Result<Vec<Vec<String>>, Error> {
+        let fields = self
+            .database(table)?
+            .map(|database| database.fields)
+            .unwrap_or_default();
+        let query = crate::RowQuery {
+            sort: None,
+            filter: None,
+            within: None,
+            start: 0,
+            limit: usize::MAX,
+            search: None,
+            totals: Vec::new(),
+        };
+        let mut rows = vec![fields.iter().map(|field| field.name.clone()).collect()];
+        for row in self.rows(table, &query)?.rows {
+            rows.push(
+                fields
+                    .iter()
+                    .map(|field| {
+                        row.computed
+                            .iter()
+                            .find(|(id, _)| id == &field.id)
+                            .map(|(_, value)| value_text(value))
+                            .or_else(|| {
+                                row.cells
+                                    .iter()
+                                    .find(|(id, _)| id == &field.id)
+                                    .map(|(_, cell)| cell_text(field, cell))
+                            })
+                            .unwrap_or_default()
+                    })
+                    .collect(),
+            );
+        }
+        Ok(rows)
+    }
+}

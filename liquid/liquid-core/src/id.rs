@@ -61,6 +61,7 @@ ids! {
     AutomationId,
     RoleId,
     SourceId,
+    ParagraphId,
     #[derive(Default)]
     TabId,
 }

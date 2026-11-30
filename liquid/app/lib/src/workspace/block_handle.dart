@@ -10,7 +10,6 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'arrange_layout.dart' show startsSection;
 import 'page_views.dart';
 import 'workspace_state.dart' show mutation;
 
@@ -68,7 +67,6 @@ class _FlowSlotState extends State<FlowSlot> {
 
   PageViews get _views => widget.views;
   BridgeView get _view => widget.view;
-  bool get _handled => _view.kind != BridgeBlockKind.text;
   bool get _selected => _views.selected.value == _view.id;
 
   @override
@@ -111,8 +109,7 @@ class _FlowSlotState extends State<FlowSlot> {
   }
 
   void _sync() {
-    final shown =
-        _handled && (_hovered || _onHandle || _dragging || _menu || _selected);
+    final shown = _hovered || _onHandle || _dragging || _menu || _selected;
     if (shown == _handle.isShowing) return;
     shown ? _handle.show() : _handle.hide();
   }
@@ -208,17 +205,6 @@ class _FlowSlotState extends State<FlowSlot> {
     final index = widget.index;
     final above = index == 0 ? null : _views.at(index - 1);
     if (edge == _Edge.above && index > 0 && above == null) return null;
-    final count = _views.count ?? 0;
-    final below = index + 1 < count ? _views.at(index + 1) : null;
-    if (_view.kind == BridgeBlockKind.text) {
-      if (edge == _Edge.above && !startsSection(_view, above)) return null;
-      if (edge == _Edge.below &&
-          below != null &&
-          below.kind == BridgeBlockKind.text &&
-          !startsSection(below, _view)) {
-        return null;
-      }
-    }
     final after = edge == _Edge.above ? above?.id : _view.id;
     final from = _views.indexOf(dragged);
     if (from == null || after == dragged) return null;
@@ -306,9 +292,6 @@ class _FlowSlotState extends State<FlowSlot> {
         ],
       ),
     );
-    if (!_handled) {
-      return KeyedSubtree(key: Key('flow ${_view.id}'), child: slot);
-    }
     final keys = Keymap.of(context);
     slot = CallbackShortcuts(
       bindings: _selected

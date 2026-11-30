@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
-import 'package:liquid/src/workspace/text_block.dart';
+import 'package:liquid/src/workspace/section_block.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -27,7 +27,7 @@ void main() {
 
   Finder handle(BridgeView view) => find.byKey(Key('handle ${view.id}'));
 
-  Finder text(int index) => find.byType(TextBlock).at(index);
+  Finder text(int index) => find.byType(SectionBlock).at(index);
 
   TestGesture? pointer;
 
@@ -49,7 +49,7 @@ void main() {
     return mouse;
   }
 
-  Finder slot(BridgeView view) => find.byKey(Key('flow ${view.id}'));
+  Finder slot(BridgeView view) => find.byKey(ValueKey(view.id));
 
   Future<TestGesture> reach(WidgetTester tester, BridgeView view) async {
     final mouse = await hover(tester, slot(view));
@@ -87,24 +87,20 @@ void main() {
 
   List<String> order() => [for (final view in views()) view.id];
 
-  testWidgets('hovering a Block shows its handle; a Text Block shows '
-      'none', (tester) async {
+  testWidgets('hovering a Block shows its handle', (tester) async {
     await section(tester);
     final [plan, _, code, _] = views();
     expectNone(handle(code));
     await hover(tester, slot(code));
     expectOne(handle(code));
     await hover(tester, text(0));
-    expectNone(handle(plan));
+    expectOne(handle(plan));
   });
 
   testWidgets('dragging the handle moves the Block between others in Page '
-      'order, never into a Section', (tester) async {
+      'order', (tester) async {
     await section(tester);
     final [plan, days, code, ideas] = views();
-    final inside = tester.getRect(text(0)).bottomCenter - const Offset(0, 2);
-    await dragTo(tester, code, inside);
-    expect(kit.applied(BridgeMutationKind.moveViews), isEmpty);
     await dragTo(
       tester,
       code,
@@ -136,15 +132,15 @@ void main() {
     expectNone(find.byType(Menu));
   });
 
-  testWidgets('⌘⇧↑↓ move a selected Block past a whole Section, which then '
-      'joins the one it left; ⌫ removes the Block', (tester) async {
+  testWidgets('⌘⇧↑↓ move a selected Block past a whole Section; ⌫ removes '
+      'the Block', (tester) async {
     await section(tester);
     final [plan, days, code, ideas] = views();
     await select(tester, code);
     await chord(tester, LogicalKeyboardKey.arrowDown);
     expect(order(), [plan.id, days.id, ideas.id, code.id]);
     await chord(tester, LogicalKeyboardKey.arrowUp);
-    expect(order(), [code.id, plan.id, days.id, ideas.id]);
+    expect(order(), [plan.id, days.id, code.id, ideas.id]);
     await key(tester, LogicalKeyboardKey.backspace);
     expect(order(), [plan.id, days.id, ideas.id]);
   });
@@ -158,6 +154,18 @@ void main() {
     expect(order(), [plan.id, days.id, ideas.id, code.id]);
     await key(tester, LogicalKeyboardKey.backspace);
     expect(order(), [plan.id, days.id, ideas.id]);
+  });
+
+  testWidgets('a Section Block shows its handle and moves with ⌘⇧↓', (
+    tester,
+  ) async {
+    await section(tester);
+    final [plan, days, code, ideas] = views();
+    await hover(tester, slot(plan));
+    expectOne(handle(plan));
+    await select(tester, plan);
+    await chord(tester, LogicalKeyboardKey.arrowDown);
+    expect(order(), [days.id, plan.id, code.id, ideas.id]);
   });
 
   testWidgets('⌫ at the start of a Code Block’s code keeps the Block', (

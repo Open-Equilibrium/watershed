@@ -37,6 +37,8 @@ liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
 noyalib = { version = "=0.0.63", default-features = false, features = ["std"] }
 proto = { path = "proto/proto", version = "0.0.0" }
+# Markdown import and export (ADR-0328); wiki links stay off (RUSTSEC-2026-0414, RUSTSEC-2026-0433).
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_ignored = "=0.1.14"
 # Exact float parsing, so a Database number reads back from History as it was written.
