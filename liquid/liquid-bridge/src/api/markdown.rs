@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use liquid_core::{
     AreaId, AttachmentId, MarkdownFile, MarkdownImage, MarkdownItem, MarkdownLine, Media, Mutation,
-    PageId, markdown_images, markdown_of as copied, pasted_markdown as pasted,
+    PageId, ViewId, markdown_images, markdown_of as copied, pasted_markdown as pasted,
     resolve_markdown_path,
 };
 
@@ -342,6 +342,21 @@ impl LiquidWorkspace {
             attachment,
             size: image.size,
         }))
+    }
+
+    pub fn markdown_of_views(
+        &self,
+        page: String,
+        first: String,
+        last: String,
+    ) -> Result<String, String> {
+        let page = PageId::parse(&page).ok_or("page is no page id")?;
+        let first = ViewId::parse(&first).ok_or("first is no Block id")?;
+        let last = ViewId::parse(&last).ok_or("last is no Block id")?;
+        self.state()?
+            .workspace
+            .markdown_of_views(&page, &first, &last)
+            .map_err(message)
     }
 
     pub fn export_markdown(&self, page: String, subpages: bool) -> Result<BridgeExport, String> {

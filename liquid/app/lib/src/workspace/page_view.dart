@@ -181,18 +181,22 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   Widget _withFullBoard(Widget page) => ValueListenableBuilder(
     valueListenable: _views.fullBoard,
-    builder: (context, board, _) => Stack(
-      children: [
-        Offstage(offstage: board != null, child: page),
-        if (board != null)
-          Positioned.fill(
-            child: DrawingFullScreen(
-              key: ValueKey('full ${board.id}'),
-              views: _views,
-              view: board,
+    builder: (context, board, _) => Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _views.blockRange.value = null,
+      child: Stack(
+        children: [
+          Offstage(offstage: board != null, child: page),
+          if (board != null)
+            Positioned.fill(
+              child: DrawingFullScreen(
+                key: ValueKey('full ${board.id}'),
+                views: _views,
+                view: board,
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     ),
   );
 
@@ -558,11 +562,23 @@ class _WorkspacePageState extends State<WorkspacePage> {
                                 floor: _views.floorOf(view.id) ?? 0,
                                 onHeight: (height) =>
                                     _views.measured(view.id, height),
-                                child: _block(
-                                  view,
-                                  index,
-                                  wide: false,
-                                  flow: true,
+                                onAttach: (box) => _views.placed(view.id, box),
+                                onDetach: (box) =>
+                                    _views.unplaced(view.id, box),
+                                child: ValueListenableBuilder(
+                                  valueListenable: _views.blockRange,
+                                  builder: (context, _, child) => ColoredBox(
+                                    color: _views.inRange(view.id)
+                                        ? ws.selected
+                                        : const Color(0x00000000),
+                                    child: child,
+                                  ),
+                                  child: _block(
+                                    view,
+                                    index,
+                                    wide: false,
+                                    flow: true,
+                                  ),
                                 ),
                               );
                             },
@@ -595,29 +611,49 @@ class _Floor extends SingleChildRenderObjectWidget {
     super.key,
     required this.floor,
     required this.onHeight,
+    required this.onAttach,
+    required this.onDetach,
     required super.child,
   });
 
   final double floor;
   final ValueChanged<double> onHeight;
+  final ValueChanged<RenderBox> onAttach;
+  final ValueChanged<RenderBox> onDetach;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFloor(floor, onHeight);
+      _RenderFloor(floor, onHeight, onAttach, onDetach);
 
   @override
   void updateRenderObject(BuildContext context, _RenderFloor renderObject) {
     renderObject
       ..floor = floor
-      ..onHeight = onHeight;
+      ..onHeight = onHeight
+      ..onAttach = onAttach
+      ..onDetach = onDetach;
   }
 }
 
 class _RenderFloor extends RenderProxyBox {
-  _RenderFloor(this._floor, this.onHeight);
+  _RenderFloor(this._floor, this.onHeight, this.onAttach, this.onDetach);
 
   double _floor;
   ValueChanged<double> onHeight;
+  ValueChanged<RenderBox> onAttach;
+  ValueChanged<RenderBox> onDetach;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    onAttach(this);
+  }
+
+  @override
+  void detach() {
+    onDetach(this);
+    super.detach();
+  }
 
   set floor(double value) {
     if (value == _floor) return;

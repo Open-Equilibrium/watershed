@@ -494,6 +494,41 @@ fn removing_a_block_between_sections_joins_them_and_removing_a_section_does_not(
 }
 
 #[test]
+fn a_run_of_blocks_is_removed_as_one_action_and_one_undo_brings_it_back() {
+    let (mut workspace, _, trip) = private_page("Lisbon");
+    let (_, plan) = section(&mut workspace, &trip, None, "Plan");
+    let (_, board) = common::block(
+        &mut workspace,
+        Mutation::AddWhiteboardBlock {
+            page: trip.clone(),
+            after: Some(plan.clone()),
+        },
+    );
+    let (_, ideas) = section(&mut workspace, &trip, Some(&board), "Ideas");
+    section(&mut workspace, &trip, Some(&ideas), "Tips");
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page: trip.clone(),
+            first: board,
+            last: ideas,
+        },
+    )
+    .unwrap();
+    assert_eq!(sections(&mut workspace, &trip), [vec!["Plan", "Tips"]]);
+    workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(
+        sections(&mut workspace, &trip),
+        [
+            vec!["Plan"],
+            vec!["Whiteboard"],
+            vec!["Ideas"],
+            vec!["Tips"]
+        ]
+    );
+}
+
+#[test]
 fn undo_brings_back_marks_and_a_joined_paragraph_with_its_id_and_style() {
     let (mut workspace, _, trip) = private_page("Lisbon");
     let (plan, _) = section(&mut workspace, &trip, None, "Plan\nIdeas");

@@ -33,6 +33,7 @@ pub enum BridgeMutationKind {
     JoinSection,
     EditText,
     RemoveView,
+    RemoveViews,
     SetTile,
     MoveViews,
     AddTab,
@@ -672,6 +673,11 @@ impl BridgeMutation {
             BridgeMutationKind::RemoveView => Mutation::RemoveView {
                 page: id(&self.page, PageId::parse, "page")?,
                 view: id(&self.view, ViewId::parse, "view")?,
+            },
+            BridgeMutationKind::RemoveViews => Mutation::RemoveViews {
+                page: page()?,
+                first: view()?,
+                last: id(&self.last_view, ViewId::parse, "last view")?,
             },
             BridgeMutationKind::SetTile => Mutation::SetTile {
                 page: page()?,

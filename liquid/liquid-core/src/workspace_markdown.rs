@@ -611,18 +611,50 @@ impl<S: Store> Workspace<S> {
         Ok(export)
     }
 
+    pub fn markdown_of_views(
+        &mut self,
+        page: &PageId,
+        first: &ViewId,
+        last: &ViewId,
+    ) -> Result<String, Error> {
+        let views = self.views(page, 0, usize::MAX)?;
+        let from = views
+            .iter()
+            .position(|view| &view.id == first)
+            .ok_or(Error::NotFound)?;
+        let to = views
+            .iter()
+            .position(|view| &view.id == last)
+            .ok_or(Error::NotFound)?;
+        if from > to {
+            return Err(Error::OutOfRange);
+        }
+        let items = self.views_items(page, &views[from..=to], &mut Vec::new())?;
+        Ok(markdown::write(None, &items, &|url| url.to_string()))
+    }
+
     fn page_items(
         &mut self,
         page: &PageId,
         left_out: &mut Vec<LeftOut>,
     ) -> Result<Vec<Item>, Error> {
+        let views = self.views(page, 0, usize::MAX)?;
+        self.views_items(page, &views, left_out)
+    }
+
+    fn views_items(
+        &mut self,
+        page: &PageId,
+        views: &[View],
+        left_out: &mut Vec<LeftOut>,
+    ) -> Result<Vec<Item>, Error> {
         let mut items = Vec::new();
         let mut previous = None;
-        for view in self.views(page, 0, usize::MAX)? {
+        for view in views {
             if view.kind == BlockKind::Section && previous == Some(BlockKind::Section) {
                 items.push(Item::Break);
             }
-            items.extend(self.view_items(page, &view, left_out)?);
+            items.extend(self.view_items(page, view, left_out)?);
             previous = Some(view.kind);
         }
         Ok(items)

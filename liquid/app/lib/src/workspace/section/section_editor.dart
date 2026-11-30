@@ -73,6 +73,8 @@ class SectionEditor extends StatefulWidget {
     this.onLink,
     this.onFormula,
     this.onValue,
+    this.onExtend,
+    this.onDragOut,
     this.placeholder,
   });
 
@@ -87,6 +89,8 @@ class SectionEditor extends StatefulWidget {
   final void Function(String url)? onLink;
   final void Function(Pos at, Rect rect)? onFormula;
   final void Function(ValueRun run, Rect rect)? onValue;
+  final void Function(int by)? onExtend;
+  final bool Function(Offset global)? onDragOut;
   final String? placeholder;
 
   @override
@@ -772,6 +776,7 @@ class SectionEditorState extends State<SectionEditor>
     final next = _step(caret, by);
     if (!extend && next == caret) return widget.onLeave?.call(by, null);
     if (extend) {
+      if (next == caret) return widget.onExtend?.call(by);
       select(selection.value.base, next);
     } else {
       select(next);
@@ -836,7 +841,11 @@ class SectionEditorState extends State<SectionEditor>
         index += by;
       }
       if (index < 0 || index >= model.paras.length) {
-        if (!extend) widget.onLeave?.call(by, _goalX);
+        if (extend) {
+          widget.onExtend?.call(by);
+        } else {
+          widget.onLeave?.call(by, _goalX);
+        }
         return;
       }
       final goal = _goalX!;
@@ -1023,6 +1032,7 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   void drag(PointerMoveEvent event) {
+    if (widget.onDragOut?.call(event.position) ?? false) return;
     final at = hit(event.position);
     if (at != null) select(selection.value.base, at.$1);
   }

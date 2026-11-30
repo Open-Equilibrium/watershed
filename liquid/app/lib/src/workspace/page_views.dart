@@ -13,6 +13,8 @@ import 'workspace_state.dart';
 
 const caretEnd = 1 << 30;
 
+typedef BlockRange = ({String anchor, String extent});
+
 @immutable
 class Caret {
   const Caret(this.view, this.offset, {this.kind = BridgeBlockKind.section});
@@ -99,6 +101,51 @@ class PageViews extends ChangeNotifier {
   final narrowPreview = ValueNotifier(false);
 
   final selected = ValueNotifier<String?>(null);
+
+  final blockRange = ValueNotifier<BlockRange?>(null);
+
+  final _blockBoxes = <String, RenderBox>{};
+
+  void placed(String view, RenderBox box) => _blockBoxes[view] = box;
+
+  void unplaced(String view, RenderBox box) {
+    if (_blockBoxes[view] == box) _blockBoxes.remove(view);
+  }
+
+  String? blockAt(Offset global) {
+    for (final MapEntry(key: view, value: box) in _blockBoxes.entries) {
+      if (box.attached &&
+          box.hasSize &&
+          (box.localToGlobal(Offset.zero) & box.size).contains(global)) {
+        return view;
+      }
+    }
+    return null;
+  }
+
+  ({String first, String last})? rangeEnds() {
+    final range = blockRange.value;
+    if (range == null) return null;
+    final anchor = indexOf(range.anchor);
+    final extent = indexOf(range.extent);
+    if (anchor == null || extent == null) return null;
+    return anchor <= extent
+        ? (first: range.anchor, last: range.extent)
+        : (first: range.extent, last: range.anchor);
+  }
+
+  bool inRange(String view) {
+    final ends = rangeEnds();
+    if (ends == null) return false;
+    final at = indexOf(view);
+    final first = indexOf(ends.first);
+    final last = indexOf(ends.last);
+    return at != null &&
+        first != null &&
+        last != null &&
+        first <= at &&
+        at <= last;
+  }
 
   final blockRows = <String, List<MenuEntry> Function()>{};
 
@@ -438,6 +485,7 @@ class PageViews extends ChangeNotifier {
     caret.dispose();
     pastedCopy.dispose();
     arranging.dispose();
+    blockRange.dispose();
     narrowPreview.dispose();
     selected.dispose();
     uploads.dispose();

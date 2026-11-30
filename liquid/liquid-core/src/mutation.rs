@@ -195,6 +195,11 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
     },
+    RemoveViews {
+        page: PageId,
+        first: ViewId,
+        last: ViewId,
+    },
     SetTile {
         page: PageId,
         view: ViewId,

@@ -507,6 +507,21 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   @override
+  Future<String> markdownOfViews({
+    required String page,
+    required String first,
+    required String last,
+  }) async {
+    final shown = views[page]!;
+    final from = shown.indexWhere((view) => view.id == first);
+    final to = shown.indexWhere((view) => view.id == last);
+    return [
+      for (final view in shown.sublist(from, to + 1))
+        if (view.kind == BridgeBlockKind.section) ...paragraphsOf(view.block),
+    ].join('\n\n');
+  }
+
+  @override
   Future<BridgeExport> exportMarkdown({
     required String page,
     required bool subpages,

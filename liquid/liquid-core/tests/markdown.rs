@@ -469,6 +469,36 @@ fn indents(workspace: &mut Workspace, page: &PageId, index: usize) -> Vec<u8> {
         .collect()
 }
 
+#[test]
+fn copied_blocks_are_written_as_markdown_in_page_order() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    let page = import(
+        &mut workspace,
+        &home,
+        vec![file(
+            "Trip.md",
+            "# Trip\n\nPlan\n\n- Pack\n  - Socks\n\n```rust\nlet x = 1;\n```\n\nLater\n",
+        )],
+        vec![],
+    );
+    let views = workspace.views(&page, 0, usize::MAX).unwrap();
+    assert_eq!(views.len(), 3);
+    assert_eq!(
+        workspace
+            .markdown_of_views(&page, &views[0].id, &views[2].id)
+            .unwrap(),
+        "Plan\n\n- Pack\n  - Socks\n\n```rust\nlet x = 1;\n```\n\nLater\n"
+    );
+    assert_eq!(
+        workspace
+            .markdown_of_views(&page, &views[2].id, &views[0].id)
+            .unwrap_err(),
+        liquid_core::Error::OutOfRange
+    );
+}
+
+#[test]
 fn copied_paragraphs_paste_back_with_their_styles_and_marks() {
     let lines = vec![
         liquid_core::MarkdownLine {

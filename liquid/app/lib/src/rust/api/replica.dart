@@ -65,6 +65,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> locateSource({required String sourceId, required String path});
 
+  Future<String> markdownOfViews({
+    required String page,
+    required String first,
+    required String last,
+  });
+
   static Future<String?> missingFile({required String dir}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceMissingFile(dir: dir);
 

@@ -364,6 +364,9 @@ impl<S: Store> Workspace<S> {
                 value,
             } => self.write_set_first_cell(block, row, field, *kind, value),
             Mutation::RemoveView { page, view } => self.write_remove_view(page, view),
+            Mutation::RemoveViews { page, first, last } => {
+                self.write_remove_views(page, first, last)
+            }
             Mutation::SetTile { page, view, tile } => self.write_tile(page, view, *tile),
             Mutation::MoveViews {
                 page,

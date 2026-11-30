@@ -189,6 +189,14 @@ extension _FakePages on FakeWorkspace {
         views[mutation.page]!.removeWhere((view) => view.id == mutation.view);
         _viewsChanged(mutation.page);
         return _done();
+      case BridgeMutationKind.removeViews:
+        final page = views[mutation.page]!;
+        final from = page.indexWhere((view) => view.id == mutation.view);
+        final to = page.indexWhere((view) => view.id == mutation.lastView);
+        if (from < 0 || to < from) throw 'text position out of range';
+        page.removeRange(from, to + 1);
+        _viewsChanged(mutation.page);
+        return _done();
       case BridgeMutationKind.renameView:
         final page = views[mutation.page]!;
         final at = page.indexWhere((view) => view.id == mutation.view);

@@ -224,6 +224,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Calculation Block** — A Block of lines that each pair a label with a value or formula, laid out as labels left and values right, for reports in Excel's layout (ADR-0244).
 - **Section** — The Block of text: its Paragraphs up to `---`, a Block of another type or the Page's edge, kept as one rich text; Arrange mode places it as one tile (ADR-0322).
 - **Section outline** — The strip of short dashes at a Section's right edge, one per heading, from three headings on; hovering it lists the H1–H3 headings, and a click jumps to one.
+- **Block selection** — The Blocks a selection takes whole when it leaves a Section: ⌫ removes them as one Action and ⌘C copies them as Markdown.
 - **Chat** — Liquid's one kind of conversation, as in WhatsApp: one-to-one or a group, whose participants are people or agents alike; a Block that Pages can show. A planned replacement for separate agent sessions and projects (ADR-0239, ADR-0241).
 - **Inbox** — Liquid's one list of what needs the person, from every Chat and Table: agents' approvals and questions, mentions, direct messages and tasks due soon, ordered by when they are due (ADR-0241).
 - **Arrange mode** — The explicit Page state that reveals the responsive grid and resize/reorder handles. Outside Arrange mode, a Page never arranged stays a content-first flow, and an arranged Page shows its tiles.

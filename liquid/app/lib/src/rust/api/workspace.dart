@@ -522,6 +522,7 @@ enum BridgeMutationKind {
   joinSection,
   editText,
   removeView,
+  removeViews,
   setTile,
   moveViews,
   addTab,

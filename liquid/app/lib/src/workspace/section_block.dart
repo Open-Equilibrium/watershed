@@ -89,6 +89,7 @@ class SectionBlockState extends State<SectionBlock> {
     _onFirstLine = widget.view == null;
     _adopt(widget.view);
     model.addListener(_offer);
+    model.addListener(_edited);
     widget.views.caret.addListener(_takeCaret);
     widget.views.ready.addListener(_readied);
     _focus.addListener(_focusChanged);
@@ -130,6 +131,7 @@ class SectionBlockState extends State<SectionBlock> {
     widget.views.caret.removeListener(_takeCaret);
     widget.views.ready.removeListener(_readied);
     model.removeListener(_offer);
+    model.removeListener(_edited);
     _focus.dispose();
     super.dispose();
   }
@@ -433,6 +435,96 @@ class SectionBlockState extends State<SectionBlock> {
     };
   }
 
+  void _edited() => widget.views.blockRange.value = null;
+
+  void _extend(int by) {
+    final views = widget.views;
+    final anchor = _view;
+    if (anchor == null) return;
+    final from = views.indexOf(views.blockRange.value?.extent ?? anchor);
+    final target = from == null ? null : views.peek(from + by);
+    if (target == null) return;
+    views.blockRange.value = target.id == anchor
+        ? null
+        : (anchor: anchor, extent: target.id);
+  }
+
+  bool _dragged(Offset global) {
+    final views = widget.views;
+    final anchor = _view;
+    final under = views.blockAt(global);
+    if (anchor == null || under == null) return false;
+    if (under == anchor) {
+      views.blockRange.value = null;
+      return false;
+    }
+    views.blockRange.value = (anchor: anchor, extent: under);
+    return true;
+  }
+
+  KeyEventResult? _rangeKey(KeyEvent event) {
+    final views = widget.views;
+    final keys = HardwareKeyboard.instance;
+    final key = event.logicalKey;
+    final handled = KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.backspace ||
+        key == LogicalKeyboardKey.delete) {
+      _state.track(_deleteRange());
+      return handled;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      views.blockRange.value = null;
+      final editor = this.editor;
+      if (editor != null) editor.select(editor.caret);
+      return handled;
+    }
+    if ((keys.isMetaPressed || keys.isControlPressed) &&
+        key == LogicalKeyboardKey.keyC) {
+      _state.track(_copyRange());
+      return handled;
+    }
+    final by = switch (key) {
+      LogicalKeyboardKey.arrowUp => -1,
+      LogicalKeyboardKey.arrowDown => 1,
+      _ => null,
+    };
+    if (by == null) return null;
+    if (!keys.isShiftPressed) {
+      views.blockRange.value = null;
+      return null;
+    }
+    _extend(by);
+    return handled;
+  }
+
+  Future<void> _deleteRange() async {
+    final views = widget.views;
+    final ends = views.rangeEnds();
+    if (ends == null) return;
+    views.blockRange.value = null;
+    await views.write(
+      mutation(
+        BridgeMutationKind.removeViews,
+        page: _page,
+        view: ends.first,
+        lastView: ends.last,
+      ),
+      const [],
+    );
+  }
+
+  Future<void> _copyRange() async {
+    final ends = widget.views.rangeEnds();
+    if (ends == null) return;
+    final markdown = await _state.workspace.markdownOfViews(
+      page: _page,
+      first: ends.first,
+      last: ends.last,
+    );
+    SectionMarkdown.copied = markdown;
+    await writeClipboard(markdown);
+  }
+
   void _offer() {
     final para = _slash;
     if (para == null) return;
@@ -561,6 +653,10 @@ class SectionBlockState extends State<SectionBlock> {
     if (isPaste(event)) {
       _state.track(_paste());
       return KeyEventResult.handled;
+    }
+    if (widget.views.blockRange.value != null) {
+      final handled = _rangeKey(event);
+      if (handled != null) return handled;
     }
     if (!_menu.isShowing) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -783,6 +879,8 @@ class SectionBlockState extends State<SectionBlock> {
       onLink: _openLink,
       onFormula: _formulaAt,
       onValue: _editFormula,
+      onExtend: _extend,
+      onDragOut: _dragged,
     );
     editor = OverlayPortal(
       controller: _formulaCard,

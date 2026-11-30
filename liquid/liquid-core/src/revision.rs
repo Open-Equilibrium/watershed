@@ -421,6 +421,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::RemoveView { page: on, .. } => {
                     format!("Removed a Block from {}", page(on))
                 }
+                Mutation::RemoveViews { page: on, .. } => {
+                    format!("Removed Blocks from {}", page(on))
+                }
                 Mutation::MoveViews { page: on, .. } => format!("Moved Blocks on {}", page(on)),
                 Mutation::SetTile { page: on, .. } => {
                     format!("Arranged {}", page(on))

@@ -167,6 +167,37 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn write_remove_views(
+        &mut self,
+        page: &PageId,
+        first: &ViewId,
+        last: &ViewId,
+    ) -> Result<Written, Error> {
+        let views = self.views(page, 0, usize::MAX)?;
+        let from = views
+            .iter()
+            .position(|view| &view.id == first)
+            .ok_or(Error::NotFound)?;
+        let to = views
+            .iter()
+            .position(|view| &view.id == last)
+            .ok_or(Error::NotFound)?;
+        if from > to {
+            return Err(Error::OutOfRange);
+        }
+        let mut written = Written::views(page);
+        for view in views[from..=to].iter().rev() {
+            let part = self.write_remove_view(page, &view.id)?;
+            written.changed.extend(part.changed);
+            written.touched.extend(part.touched);
+            written.new.extend(part.new);
+            written.index.extend(part.index);
+        }
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
+        Ok(written)
+    }
+
     pub(crate) fn write_remove_view(
         &mut self,
         page: &PageId,
