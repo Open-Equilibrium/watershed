@@ -333,8 +333,8 @@ Future<void> confirmRemoveAgent(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => DangerDialog(
-      title: 'Remove agent "${hosted.name}"?',
-      action: 'Remove',
+      title: 'Remove agent “${hosted.name}”?',
+      action: 'Remove agent',
       children: [
         Text(
           'Its routines end. Its memory folder stays on the agent host, '

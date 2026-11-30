@@ -242,13 +242,11 @@ class DangerDialog extends StatelessWidget {
     required this.title,
     required this.children,
     this.action,
-    this.allowed = true,
   });
 
   final String title;
   final List<Widget> children;
   final String? action;
-  final bool allowed;
 
   static TextStyle text(BuildContext context) => TextStyle(
     color: context.ws.textMuted,
@@ -257,26 +255,19 @@ class DangerDialog extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
-    final confirm = action != null && allowed;
-    void confirmed() => Navigator.of(context).pop(true);
-    return ActionDialog(
-      title: title,
-      bindings: {
-        if (confirm) const Keys(LogicalKeyboardKey.enter).activator: confirmed,
-      },
-      cancelled: false,
-      actions: [
-        if (action case final label?)
-          DangerButton(
-            label: label,
-            shortcut: confirm ? '⏎' : null,
-            onPressed: confirm ? confirmed : null,
-          ),
-      ],
-      children: children,
-    );
-  }
+  Widget build(BuildContext context) => ActionDialog(
+    title: title,
+    cancelled: false,
+    actions: [
+      if (action case final label?)
+        DangerButton(
+          label: label,
+          shortcut: '⏎',
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+    ],
+    children: children,
+  );
 }
 
 class ActionDialog extends StatelessWidget {
@@ -285,7 +276,6 @@ class ActionDialog extends StatelessWidget {
     required this.title,
     required this.children,
     required this.actions,
-    this.bindings = const {},
     this.cancelled,
     this.dismiss,
     this.dismissible = true,
@@ -294,17 +284,35 @@ class ActionDialog extends StatelessWidget {
   final String title;
   final List<Widget> children;
   final List<Widget> actions;
-  final Map<ShortcutActivator, VoidCallback> bindings;
   final Object? cancelled;
 
   final String? dismiss;
 
   final bool dismissible;
 
+  VoidCallback? get _main => switch (actions.firstOrNull) {
+    PrimaryButton(:final onPressed) ||
+    DangerButton(:final onPressed) => onPressed,
+    _ => null,
+  };
+
+  KeyEventResult _enter(KeyEvent event) {
+    final main = _main;
+    final field = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>();
+    if (main == null ||
+        event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.enter ||
+        (field != null && field.maxLines != 1)) {
+      return KeyEventResult.ignored;
+    }
+    main();
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
-      ...bindings,
       if (dismissible)
         const Keys(LogicalKeyboardKey.escape).activator: () =>
             Navigator.of(context).pop(cancelled),
@@ -313,6 +321,7 @@ class ActionDialog extends StatelessWidget {
       canPop: dismissible,
       child: Focus(
         autofocus: true,
+        onKeyEvent: (_, event) => _enter(event),
         child: Dialog(
           backgroundColor: context.ws.surface,
           shape: RoundedRectangleBorder(

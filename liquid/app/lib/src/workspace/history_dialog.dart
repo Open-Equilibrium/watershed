@@ -109,10 +109,6 @@ class _HistoryDialogState extends State<HistoryDialog> {
       context: context,
       builder: (_) => ActionDialog(
         title: 'Revert “${entry.title}”?',
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.enter): () =>
-              Navigator.of(context).pop(true),
-        },
         actions: [
           PrimaryButton(
             label: 'Revert',
@@ -462,9 +458,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
               ),
             ),
             if (entry.deletedTable != null)
-              SecondaryButton(
+              DangerButton(
                 label: 'Delete for good…',
-                color: ws.danger,
                 onPressed: () => unawaited(_purgeTable(entry)),
               ),
             SecondaryButton(

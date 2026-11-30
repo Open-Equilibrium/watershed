@@ -78,10 +78,6 @@ class _TextDialogState extends State<_TextDialog> {
   @override
   Widget build(BuildContext context) => ActionDialog(
     title: widget.title,
-    bindings: {
-      if (widget.lines == 1)
-        const SingleActivator(LogicalKeyboardKey.enter): _save,
-    },
     actions: [PrimaryButton(label: widget.action, onPressed: _save)],
     children: [
       TextField(

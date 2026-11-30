@@ -100,7 +100,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
       context: context,
       builder: (context) => DangerDialog(
         title: 'Remove ${host.name} from this device?',
-        action: 'Remove',
+        action: 'Remove host',
         children: [
           Text(
             'This forgets its address and device token here. ${host.name} keeps this device paired as ${host.client}, until meta host revoke ${host.client} runs there.',

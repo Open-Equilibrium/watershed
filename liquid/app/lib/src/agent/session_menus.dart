@@ -150,8 +150,8 @@ Future<void> confirmDeleteSession(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => DangerDialog(
-      title: 'Delete thread "${thread.title}"?',
-      action: 'Confirm',
+      title: 'Delete thread “${thread.title}”?',
+      action: 'Delete thread',
       children: [
         Text(
           'This permanently clears conversation history for this thread.',
@@ -169,7 +169,7 @@ Future<void> confirmDeleteSession(
         worktree != null &&
         await state.onlySessionInWorktree(thread.id, address: listed.address);
   } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Could not delete the session: $error');
+    state.notify(NoticeLevel.error, 'Could not delete the thread: $error');
     return;
   }
   if (only) {
@@ -179,7 +179,7 @@ Future<void> confirmDeleteSession(
           context: context,
           builder: (context) => DangerDialog(
             title: 'Delete the worktree too?',
-            action: 'Confirm',
+            action: 'Delete worktree',
             children: [
               Text(
                 'This thread is the only one linked to this worktree:\n$worktree',

@@ -180,7 +180,7 @@ void main() {
       await show(tester, threads: fixLogin(worktree: '/worktrees/fix'));
       project.onlyInWorktree = true;
       await deleteFixLogin(tester);
-      await tap(tester, find.text('Confirm'));
+      await tap(tester, find.text('Delete thread'));
       expect(find.text('Delete the worktree too?'), findsOneWidget);
       expect(
         find.text(
@@ -201,7 +201,7 @@ void main() {
   testWidgets('cancelling a delete deletes nothing', (tester) async {
     await show(tester, threads: fixLogin());
     await deleteFixLogin(tester);
-    expect(find.text('Delete thread "Fix login"?'), findsOneWidget);
+    expect(find.text('Delete thread “Fix login”?'), findsOneWidget);
     await tap(tester, find.text('Cancel'));
     expect(project.calls.where((call) => call.startsWith('delete')), isEmpty);
   });
@@ -212,8 +212,8 @@ void main() {
     await show(tester, threads: fixLogin(worktree: '/worktrees/fix'));
     project.onlyInWorktree = true;
     await deleteFixLogin(tester);
-    await tap(tester, find.text('Confirm'));
-    await tap(tester, find.text('Confirm'));
+    await tap(tester, find.text('Delete thread'));
+    await tap(tester, find.text('Delete worktree'));
     expect(project.calls, contains('delete thread-2 worktree=true'));
   });
 
@@ -223,10 +223,10 @@ void main() {
     await show(tester, threads: fixLogin(worktree: '/worktrees/fix'));
     project.onlyInWorktreeError = 'the worktree is locked';
     await deleteFixLogin(tester);
-    await tap(tester, find.text('Confirm'));
+    await tap(tester, find.text('Delete thread'));
     expect(
       state.notice.value?.text,
-      'Could not delete the session: the worktree is locked',
+      'Could not delete the thread: the worktree is locked',
     );
     expect(project.calls.where((call) => call.startsWith('delete')), isEmpty);
   });

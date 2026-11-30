@@ -254,7 +254,7 @@ class LastViewDialog extends StatelessWidget {
     return ActionDialog(
       title: 'Delete the last View of “$named”?',
       actions: [
-        PrimaryButton(
+        DangerButton(
           label: 'Delete View',
           onPressed: () => Navigator.of(context).pop(LastView.view),
         ),

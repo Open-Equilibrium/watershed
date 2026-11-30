@@ -460,7 +460,7 @@ void main() {
       expect(bridge.calls, isNot(contains('forget $remote')));
 
       await chooseInRow(tester, remote, 'Remove from this device…');
-      await tap(tester, find.widgetWithText(DangerButton, 'Remove'));
+      await tap(tester, find.widgetWithText(DangerButton, 'Remove host'));
 
       expect(bridge.calls, contains('forget $remote'));
       expectNone(find.text('Studio mini'));
@@ -487,7 +487,7 @@ void main() {
     );
 
     await chooseInRow(tester, remote, 'Remove from this device…');
-    await tap(tester, find.widgetWithText(DangerButton, 'Remove'));
+    await tap(tester, find.widgetWithText(DangerButton, 'Remove host'));
 
     expect(switched, isEmpty, reason: 'the list is saved first');
     expectOne(

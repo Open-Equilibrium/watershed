@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'dart:async';
 
-import 'package:flutter/services.dart';
-
 import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
 import '../format.dart';
@@ -11,7 +9,6 @@ import '../rust/api/moves.dart';
 import '../session/backend.dart';
 import '../session/move.dart';
 import '../session/session_state.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -146,10 +143,6 @@ class MoveDialog extends StatelessWidget {
                   'Move “${check?.title ?? 'this session'}” to another host',
               }
             : 'Moving to $target',
-        bindings: {
-          if (flow == null && model.canMove)
-            const Keys(LogicalKeyboardKey.enter).activator: () => _start(),
-        },
         actions: [
           if (reason == null || flow != null)
             move
