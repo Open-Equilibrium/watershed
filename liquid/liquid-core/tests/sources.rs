@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 
 use common::*;
 use liquid_core::{
-    Applied, AreaId, BlockId, BlockKind, Chart, ChartKind, ChartPoint, ChartSetup, ChartSource,
-    ChartValue, Created, Document, EntryQuery, Error, Failure, Found, LineSetup, LineStyle,
-    Mutation, PageId, Place, Shown, SourceId, SourceKind, SourceTable, Store, Value,
+    Actor, Applied, AreaId, BlockId, BlockKind, Chart, ChartKind, ChartPoint, ChartSetup,
+    ChartSource, ChartValue, Created, Document, EntryQuery, Error, Failure, Found, LineSetup,
+    LineStyle, Mutation, PageId, PersonId, Place, Purge, Shown, SourceId, SourceKind, SourceTable,
+    Store, Value,
 };
 
 struct Folder(PathBuf);
@@ -260,6 +261,135 @@ fn a_version_preview_lists_the_sources_of_its_area() {
         (listed[0].id.clone(), listed[0].name.as_str()),
         (source, "bank-export.csv")
     );
+}
+
+#[test]
+fn deleting_a_removed_source_for_good_leaves_no_trace_and_keeps_the_other_history() {
+    let folder = Folder::new("for-good");
+    let path = folder.write("bank-export.csv", BANK);
+    let mut private = Private::new();
+    let area = private.area.clone();
+    let source = private.add(&path);
+    private
+        .edit(Mutation::RenameSource {
+            source: source.clone(),
+            name: "Bank statement".into(),
+        })
+        .unwrap();
+    let packing = private
+        .edit(Mutation::CreatePage {
+            area: area.clone(),
+            parent: None,
+            title: "Packing list".into(),
+        })
+        .unwrap()
+        .action;
+    let removed = private
+        .edit(Mutation::RemoveSource {
+            source: source.clone(),
+        })
+        .unwrap()
+        .action;
+    let entries = |workspace: &mut Workspace| {
+        workspace
+            .entries(&EntryQuery {
+                page: None,
+                actor: None,
+                origin: None,
+                before: None,
+                block: None,
+                limit: 10,
+            })
+            .unwrap()
+            .entries
+    };
+    assert_eq!(
+        entries(&mut private.workspace)[0].deleted_source,
+        Some(source.clone())
+    );
+
+    let stranger = Actor::Person(PersonId::new("someone"));
+    assert_eq!(
+        private
+            .workspace
+            .purge(&stranger, &Purge::Source(source.clone()))
+            .unwrap_err(),
+        Error::NotAllowed
+    );
+    private
+        .workspace
+        .purge(&owner(), &Purge::Source(source.clone()))
+        .unwrap();
+
+    assert_eq!(private.workspace.source_path(&source).unwrap(), None);
+    let records = serde_json::to_string(&private.workspace.history(None, 100).unwrap()).unwrap();
+    assert!(!records.contains("bank-export.csv"));
+    assert!(!records.contains("Bank statement"));
+    assert!(!records.contains(folder.0.to_str().unwrap()));
+    let (stored, mut workspace) = replica(
+        private.workspace,
+        &[
+            Document::Area(area.clone()),
+            Document::Source(source.clone()),
+        ],
+    );
+    assert!(!contains(&stored, "bank-export.csv"));
+    assert!(!contains(&stored, "Bank statement"));
+    assert!(!contains(&stored, folder.0.to_str().unwrap()));
+
+    let listed = entries(&mut workspace);
+    assert_eq!(listed[0].title, "Deleted a Source for good");
+    let removal = listed
+        .iter()
+        .find(|entry| entry.actions.contains(&removed))
+        .unwrap();
+    assert!(removal.purged);
+    assert_eq!(removal.deleted_source, None);
+    let packing = listed
+        .iter()
+        .find(|entry| entry.actions.contains(&packing))
+        .unwrap();
+    assert!(packing.revertable);
+    let packing = packing.actions[0].clone();
+    workspace
+        .revert(&owner(), std::slice::from_ref(&packing))
+        .unwrap();
+    let titles: Vec<_> = workspace
+        .pages(&area)
+        .unwrap()
+        .into_iter()
+        .map(|page| page.title)
+        .collect();
+    assert_eq!(titles, ["Household budget"]);
+}
+
+#[test]
+fn deleting_a_deleted_page_for_good_deletes_the_sources_under_it_too() {
+    let folder = Folder::new("page-for-good");
+    let path = folder.write("bank-export.csv", BANK);
+    let mut private = Private::new();
+    let area = private.area.clone();
+    let page = private.page.clone();
+    let added = private
+        .workspace
+        .add_source(&owner(), &area, Some(&page), path.to_str().unwrap())
+        .unwrap();
+    let Some(Created::Source(source)) = added.created else {
+        panic!("a Source")
+    };
+    private
+        .edit(Mutation::DeletePage { page: page.clone() })
+        .unwrap();
+    assert!(private.workspace.source_path(&source).unwrap().is_some());
+
+    private
+        .workspace
+        .purge(&owner(), &Purge::Page(page.clone()))
+        .unwrap();
+
+    assert_eq!(private.workspace.source_path(&source).unwrap(), None);
+    let (bytes, _) = replica(private.workspace, &[Document::Source(source)]);
+    assert!(bytes.is_empty());
 }
 
 #[test]

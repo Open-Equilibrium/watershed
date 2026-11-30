@@ -262,6 +262,23 @@ pub(crate) fn sorted_in(doc: &AutoCommit, map: &ObjId) -> Vec<Entry> {
     entries
 }
 
+pub(crate) fn placements(doc: &AutoCommit, map: &str) -> Vec<(String, Option<String>, bool)> {
+    let Some(top) = child(doc, &ROOT, map) else {
+        return Vec::new();
+    };
+    doc.map_range(&top, ..)
+        .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
+        .map(|item| {
+            let obj = item.id();
+            (
+                item.key.to_string(),
+                string(doc, &obj, PARENT),
+                deleted(doc, &obj),
+            )
+        })
+        .collect()
+}
+
 pub(crate) fn mark_deleted(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
     Ok(doc.put(obj, DELETED, true)?)
 }

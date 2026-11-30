@@ -44,6 +44,7 @@ pub enum RevertKind {
 pub enum Purge {
     Page(PageId),
     Table(BlockId),
+    Source(SourceId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

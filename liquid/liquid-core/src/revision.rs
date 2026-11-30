@@ -38,6 +38,7 @@ pub struct Entry {
     pub purged: bool,
     pub deleted_table: Option<BlockId>,
     pub deleted_page: Option<PageId>,
+    pub deleted_source: Option<SourceId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,6 +114,7 @@ fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
         "SetCell" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
+        "AddSource" | "RenameSource" | "RemoveSource" | "MoveSource" => "Changed a Source",
         "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
         | "SetOption" | "RemoveOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
         _ => "Changed a Block",
@@ -205,6 +207,17 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
+            let deleted_source = match &action.operation {
+                Operation::Mutation(Mutation::RemoveSource { source })
+                    if self.area_of_source(source).is_err()
+                        && self
+                            .any_source_name(source)
+                            .is_some_and(|name| !name.is_empty()) =>
+                {
+                    Some(source.clone())
+                }
+                _ => None,
+            };
             let deleted_page = match &action.operation {
                 Operation::Mutation(Mutation::DeletePage { page })
                     if !titles.contains_key(page)
@@ -232,6 +245,7 @@ impl<S: Store> Workspace<S> {
                 purged,
                 deleted_table,
                 deleted_page,
+                deleted_source,
             });
             last = Some(action);
         }
@@ -312,6 +326,9 @@ impl<S: Store> Workspace<S> {
                 Some(name) => format!("Deleted the earlier versions of {}", quoted(&name)),
                 None => "Deleted a Table for good".into(),
             },
+            Operation::Purge {
+                target: Purge::Source(_),
+            } => "Deleted a Source for good".into(),
             Operation::Restore { page: target, .. } => {
                 format!("Restored a version of {}", page(target))
             }
