@@ -41,8 +41,12 @@
   --ws-radius-md: 6px;
   --ws-radius-lg: 8px;
   --ws-radius-xl: 12px;
+  --ws-icon-md: 16px;
+  --ws-icon-sm: 14px;
+  --ws-focus-width: 2px;
   --ws-row-nav: 28px;
   --ws-row-side: 28px;
+  --ws-row-menu: 28px;
   --ws-width-side: 240px;
   --ws-width-reading: 708px;
   --ws-row-header: 45px;
@@ -67,6 +71,7 @@
   --ws-accent: #0064d2;
   --ws-on-accent: #ffffff;
   --ws-accent-subtle: #e5f0fd;
+  --ws-focus: #0064d2;
   --ws-success: #376e4f;
   --ws-success-subtle: #edf3ec;
   --ws-warning: #9a4f00;
@@ -116,6 +121,7 @@
   --ws-accent: #3d9bff;
   --ws-on-accent: #0b1626;
   --ws-accent-subtle: #182c44;
+  --ws-focus: #3d9bff;
   --ws-success: #4dab9a;
   --ws-success-subtle: #1c302b;
   --ws-warning: #ffa344;

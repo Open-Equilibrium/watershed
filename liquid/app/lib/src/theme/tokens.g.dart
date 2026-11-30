@@ -61,8 +61,12 @@ abstract final class WsMetrics {
   static const double radiusMd = 6;
   static const double radiusLg = 8;
   static const double radiusXl = 12;
+  static const double iconMd = 16;
+  static const double iconSm = 14;
+  static const double focusWidth = 2;
   static const double rowNav = 28;
   static const double rowSide = 28;
+  static const double rowMenu = 28;
   static const double widthSide = 240;
   static const double widthReading = 708;
   static const double rowHeader = 45;
@@ -89,6 +93,7 @@ final class WsPalette {
     required this.accent,
     required this.onAccent,
     required this.accentSubtle,
+    required this.focus,
     required this.success,
     required this.successSubtle,
     required this.warning,
@@ -137,6 +142,7 @@ final class WsPalette {
   final Color accent;
   final Color onAccent;
   final Color accentSubtle;
+  final Color focus;
   final Color success;
   final Color successSubtle;
   final Color warning;
@@ -185,6 +191,7 @@ final class WsPalette {
     accent: Color(0xFF0064D2),
     onAccent: Color(0xFFFFFFFF),
     accentSubtle: Color(0xFFE5F0FD),
+    focus: Color(0xFF0064D2),
     success: Color(0xFF376E4F),
     successSubtle: Color(0xFFEDF3EC),
     warning: Color(0xFF9A4F00),
@@ -253,6 +260,7 @@ final class WsPalette {
     accent: Color(0xFF3D9BFF),
     onAccent: Color(0xFF0B1626),
     accentSubtle: Color(0xFF182C44),
+    focus: Color(0xFF3D9BFF),
     success: Color(0xFF4DAB9A),
     successSubtle: Color(0xFF1C302B),
     warning: Color(0xFFFFA344),

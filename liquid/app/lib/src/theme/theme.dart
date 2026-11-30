@@ -47,7 +47,41 @@ ThemeData liquidTheme(Brightness brightness) {
       error: palette.danger,
     ),
     dividerColor: palette.border,
+    hoverColor: palette.hover,
+    focusColor: palette.hover,
+    highlightColor: palette.hover,
     splashFactory: NoSplash.splashFactory,
+    checkboxTheme: CheckboxThemeData(
+      side: BorderSide(color: palette.borderStrong),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+      ),
+      fillColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? palette.accent
+            : Colors.transparent,
+      ),
+      checkColor: WidgetStatePropertyAll(palette.onAccent),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? palette.onAccent
+            : palette.textFaint,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? palette.accent
+            : palette.subtle,
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.transparent
+            : palette.borderStrong,
+      ),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
     popupMenuTheme: PopupMenuThemeData(
       color: palette.canvas,
       surfaceTintColor: Colors.transparent,
