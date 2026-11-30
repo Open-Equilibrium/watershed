@@ -38,13 +38,22 @@ impl<S: Store> Workspace<S> {
         let permission = self.permit(&request.actor)?;
         let id = ActionId::new()?;
         let leaving = self.leaving(&request.mutation);
-        let written = match self.write(&request.mutation) {
+        let mut written = match self.write(&request.mutation) {
             Ok(written) => written,
             Err(error) => {
                 self.rollback();
                 return Err(error);
             }
         };
+        match self.refresh_section_values(&mut written.touched) {
+            Ok(changed) => written.changed.extend(changed),
+            Err(error) => {
+                self.rollback();
+                return Err(error);
+            }
+        }
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
         let fired = trigger(&request.mutation, written.created.as_ref());
         let unchanged = written.new.is_empty()
             && written.touched.iter().all(|document| {

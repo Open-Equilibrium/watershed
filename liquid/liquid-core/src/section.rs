@@ -16,6 +16,7 @@ pub enum TextMark {
     Strike,
     Code,
     Link(String),
+    Value(String),
 }
 
 impl TextMark {
@@ -26,12 +27,14 @@ impl TextMark {
             Self::Strike => "strike",
             Self::Code => "code",
             Self::Link(_) => "link",
+            Self::Value(_) => "value",
         }
     }
 
     fn value(&self) -> ScalarValue {
         match self {
             Self::Link(url) => ScalarValue::Str(url.as_str().into()),
+            Self::Value(formula) => ScalarValue::Str(formula.as_str().into()),
             _ => ScalarValue::Boolean(true),
         }
     }
@@ -43,6 +46,7 @@ impl TextMark {
             ("strike", ScalarValue::Boolean(true)) => Some(Self::Strike),
             ("code", ScalarValue::Boolean(true)) => Some(Self::Code),
             ("link", ScalarValue::Str(url)) => Some(Self::Link(url.to_string())),
+            ("value", ScalarValue::Str(formula)) => Some(Self::Value(formula.to_string())),
             _ => None,
         }
     }
@@ -88,6 +92,10 @@ pub enum SectionEdit {
     Clear {
         start: usize,
         end: usize,
+    },
+    Value {
+        at: usize,
+        formula: String,
     },
 }
 
@@ -265,6 +273,12 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
                         _ => {}
                     }
                 }
+                for found in marks
+                    .iter()
+                    .filter(|found| matches!(found, TextMark::Value(_)))
+                {
+                    mark(doc, text, *at, end, found)?;
+                }
             }
         }
         SectionEdit::Split { at, style } => {
@@ -300,6 +314,59 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
                 unmark(doc, text, *start, *end, name)?;
             }
         }
+        SectionEdit::Value { .. } => return Err(Error::WrongKind),
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ValueRun {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) formula: String,
+    pub(crate) stored: String,
+}
+
+pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>, Error> {
+    let whole: Vec<u16> = doc.text(text)?.encode_utf16().collect();
+    let mut runs = Vec::new();
+    for found in doc.marks(text)?.iter() {
+        let Some(TextMark::Value(formula)) = TextMark::of(found.name(), found.value()) else {
+            continue;
+        };
+        let stored = whole
+            .get(found.start..found.end)
+            .map(String::from_utf16_lossy)
+            .unwrap_or_default();
+        runs.push(ValueRun {
+            start: found.start,
+            end: found.end,
+            formula,
+            stored,
+        });
+    }
+    runs.sort_by_key(|run| run.start);
+    Ok(runs)
+}
+
+pub(crate) fn set_value(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    run: &ValueRun,
+    shown: &str,
+) -> Result<(), Error> {
+    unmark(doc, text, run.start, run.end, "value")?;
+    let delete = isize::try_from(run.end - run.start).map_err(|_| Error::OutOfRange)?;
+    doc.splice_text(text, run.start, delete, shown)?;
+    let end = run.start + width(shown);
+    if end > run.start {
+        mark(
+            doc,
+            text,
+            run.start,
+            end,
+            &TextMark::Value(run.formula.clone()),
+        )?;
     }
     Ok(())
 }
@@ -469,6 +536,12 @@ pub(crate) fn exact(
             None if expand(name) == ExpandMark::After => unmark(doc, text, start, end, name)?,
             None => {}
         }
+    }
+    for kept in marks
+        .iter()
+        .filter(|mark| matches!(mark, TextMark::Value(_)))
+    {
+        mark(doc, text, start, end, kept)?;
     }
     Ok(())
 }

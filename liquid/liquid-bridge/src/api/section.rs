@@ -9,12 +9,14 @@ pub enum BridgeMarkKind {
     Strike,
     Code,
     Link,
+    Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeMark {
     pub kind: BridgeMarkKind,
     pub url: Option<String>,
+    pub formula: Option<String>,
 }
 
 impl BridgeMark {
@@ -25,18 +27,22 @@ impl BridgeMark {
             BridgeMarkKind::Strike => TextMark::Strike,
             BridgeMarkKind::Code => TextMark::Code,
             BridgeMarkKind::Link => TextMark::Link(self.url.clone().ok_or("url is missing")?),
+            BridgeMarkKind::Value => {
+                TextMark::Value(self.formula.clone().ok_or("formula is missing")?)
+            }
         })
     }
 
     pub(crate) fn of(mark: &TextMark) -> Self {
-        let (kind, url) = match mark {
-            TextMark::Bold => (BridgeMarkKind::Bold, None),
-            TextMark::Italic => (BridgeMarkKind::Italic, None),
-            TextMark::Strike => (BridgeMarkKind::Strike, None),
-            TextMark::Code => (BridgeMarkKind::Code, None),
-            TextMark::Link(url) => (BridgeMarkKind::Link, Some(url.clone())),
+        let (kind, url, formula) = match mark {
+            TextMark::Bold => (BridgeMarkKind::Bold, None, None),
+            TextMark::Italic => (BridgeMarkKind::Italic, None, None),
+            TextMark::Strike => (BridgeMarkKind::Strike, None, None),
+            TextMark::Code => (BridgeMarkKind::Code, None, None),
+            TextMark::Link(url) => (BridgeMarkKind::Link, Some(url.clone()), None),
+            TextMark::Value(formula) => (BridgeMarkKind::Value, None, Some(formula.clone())),
         };
-        Self { kind, url }
+        Self { kind, url, formula }
     }
 }
 
@@ -49,6 +55,7 @@ pub enum BridgeSectionEditKind {
     Mark,
     Unmark,
     Clear,
+    Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +109,10 @@ impl BridgeSectionEdit {
             BridgeSectionEditKind::Clear => SectionEdit::Clear {
                 start: at,
                 end: end()?,
+            },
+            BridgeSectionEditKind::Value => SectionEdit::Value {
+                at,
+                formula: self.text.clone(),
             },
         })
     }

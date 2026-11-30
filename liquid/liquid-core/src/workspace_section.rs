@@ -7,7 +7,10 @@ use crate::section::{self, SectionEdit};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::add_view;
-use crate::{BlockId, BlockKind, Changed, Created, Error, PageId, TextStyle, View, ViewId};
+use crate::{
+    BlockId, BlockKind, Changed, Created, Error, PageId, TextMark, TextStyle, View, ViewId,
+    calculation,
+};
 
 fn text_of(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {
     let entry = model::of_kind(doc, block.as_str(), BlockKind::Section).ok_or(Error::NotFound)?;
@@ -146,10 +149,31 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         edits: &[SectionEdit],
     ) -> Result<Written, Error> {
+        let mut shown = Vec::with_capacity(edits.len());
+        for edit in edits {
+            shown.push(match edit {
+                SectionEdit::Value { formula, .. } => {
+                    calculation::check_formula(formula)?;
+                    Some(calculation::evaluate(self, formula).to_string())
+                }
+                _ => None,
+            });
+        }
         let doc = self.page_doc(page)?;
         let text = text_of(doc, block)?;
-        for edit in edits {
-            section::edit(doc, &text, edit)?;
+        for (edit, shown) in edits.iter().zip(shown) {
+            match (edit, shown) {
+                (SectionEdit::Value { at, formula }, Some(shown)) => section::edit(
+                    doc,
+                    &text,
+                    &SectionEdit::Insert {
+                        at: *at,
+                        text: shown,
+                        marks: vec![TextMark::Value(formula.clone())],
+                    },
+                )?,
+                (edit, _) => section::edit(doc, &text, edit)?,
+            }
         }
         Ok(Written::block(page, block))
     }

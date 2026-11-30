@@ -9815,9 +9815,11 @@ impl SseDecode for crate::api::section::BridgeMark {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_kind = <crate::api::section::BridgeMarkKind>::sse_decode(deserializer);
         let mut var_url = <Option<String>>::sse_decode(deserializer);
+        let mut var_formula = <Option<String>>::sse_decode(deserializer);
         return crate::api::section::BridgeMark {
             kind: var_kind,
             url: var_url,
+            formula: var_formula,
         };
     }
 }
@@ -9832,6 +9834,7 @@ impl SseDecode for crate::api::section::BridgeMarkKind {
             2 => crate::api::section::BridgeMarkKind::Strike,
             3 => crate::api::section::BridgeMarkKind::Code,
             4 => crate::api::section::BridgeMarkKind::Link,
+            5 => crate::api::section::BridgeMarkKind::Value,
             _ => unreachable!("Invalid variant for BridgeMarkKind: {}", inner),
         };
     }
@@ -10947,6 +10950,7 @@ impl SseDecode for crate::api::section::BridgeSectionEditKind {
             4 => crate::api::section::BridgeSectionEditKind::Mark,
             5 => crate::api::section::BridgeSectionEditKind::Unmark,
             6 => crate::api::section::BridgeSectionEditKind::Clear,
+            7 => crate::api::section::BridgeSectionEditKind::Value,
             _ => unreachable!("Invalid variant for BridgeSectionEditKind: {}", inner),
         };
     }
@@ -16187,6 +16191,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::section::BridgeMark {
         [
             self.kind.into_into_dart().into_dart(),
             self.url.into_into_dart().into_dart(),
+            self.formula.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -16211,6 +16216,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::section::BridgeMarkKind {
             Self::Strike => 2.into_dart(),
             Self::Code => 3.into_dart(),
             Self::Link => 4.into_dart(),
+            Self::Value => 5.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -17655,6 +17661,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::section::BridgeSectionEditKin
             Self::Mark => 4.into_dart(),
             Self::Unmark => 5.into_dart(),
             Self::Clear => 6.into_dart(),
+            Self::Value => 7.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -20034,6 +20041,7 @@ impl SseEncode for crate::api::section::BridgeMark {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::section::BridgeMarkKind>::sse_encode(self.kind, serializer);
         <Option<String>>::sse_encode(self.url, serializer);
+        <Option<String>>::sse_encode(self.formula, serializer);
     }
 }
 
@@ -20047,6 +20055,7 @@ impl SseEncode for crate::api::section::BridgeMarkKind {
                 crate::api::section::BridgeMarkKind::Strike => 2,
                 crate::api::section::BridgeMarkKind::Code => 3,
                 crate::api::section::BridgeMarkKind::Link => 4,
+                crate::api::section::BridgeMarkKind::Value => 5,
                 _ => {
                     unimplemented!("");
                 }
@@ -20916,6 +20925,7 @@ impl SseEncode for crate::api::section::BridgeSectionEditKind {
                 crate::api::section::BridgeSectionEditKind::Mark => 4,
                 crate::api::section::BridgeSectionEditKind::Unmark => 5,
                 crate::api::section::BridgeSectionEditKind::Clear => 6,
+                crate::api::section::BridgeSectionEditKind::Value => 7,
                 _ => {
                     unimplemented!("");
                 }

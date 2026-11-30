@@ -772,6 +772,7 @@ fn sections_edit_break_and_join_through_the_bridge() {
     let bold = BridgeMark {
         kind: BridgeMarkKind::Bold,
         url: None,
+        formula: None,
     };
     workspace
         .apply(BridgeMutation {

@@ -15,11 +15,12 @@ import 'workspace.dart';
 class BridgeMark {
   final BridgeMarkKind kind;
   final String? url;
+  final String? formula;
 
-  const BridgeMark({required this.kind, this.url});
+  const BridgeMark({required this.kind, this.url, this.formula});
 
   @override
-  int get hashCode => kind.hashCode ^ url.hashCode;
+  int get hashCode => kind.hashCode ^ url.hashCode ^ formula.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -27,10 +28,11 @@ class BridgeMark {
       other is BridgeMark &&
           runtimeType == other.runtimeType &&
           kind == other.kind &&
-          url == other.url;
+          url == other.url &&
+          formula == other.formula;
 }
 
-enum BridgeMarkKind { bold, italic, strike, code, link }
+enum BridgeMarkKind { bold, italic, strike, code, link, value }
 
 class BridgeParagraph {
   final String id;
@@ -113,4 +115,13 @@ class BridgeSectionEdit {
           marks == other.marks;
 }
 
-enum BridgeSectionEditKind { splice, insert, split, style, mark, unmark, clear }
+enum BridgeSectionEditKind {
+  splice,
+  insert,
+  split,
+  style,
+  mark,
+  unmark,
+  clear,
+  value,
+}

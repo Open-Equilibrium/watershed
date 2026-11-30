@@ -233,6 +233,7 @@ impl<S: Store> Workspace<S> {
         let connections = self.restored_connections(&touched)?;
         let (linked, mut linked_changes) = connection::connect(self, connections)?;
         touched.extend(linked);
+        linked_changes.extend(self.refresh_section_values(&mut touched)?);
         touched.sort_by_key(Document::key);
         touched.dedup();
         let id = ActionId::new()?;

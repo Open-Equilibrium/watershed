@@ -21,6 +21,7 @@ mod revision_undo;
 mod role;
 mod search;
 mod section;
+mod section_value;
 mod sort_key;
 mod source;
 mod store;

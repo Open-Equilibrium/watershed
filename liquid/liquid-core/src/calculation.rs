@@ -355,11 +355,11 @@ impl<'w, S: Store> Values<'w, S> {
         read
     }
 
-    fn deeper(&mut self, formula: &Formula, context: Context) -> Value {
+    fn deeper(&mut self, formula: &Formula, context: Option<Context>) -> Value {
         if !self.enter() {
             return MISSING;
         }
-        let outer = self.context.replace(context);
+        let outer = std::mem::replace(&mut self.context, context);
         let value = formula.evaluate(self);
         self.context = outer;
         self.leave();
@@ -417,7 +417,7 @@ impl<'w, S: Store> Values<'w, S> {
             Value::Blank
         } else {
             match Formula::parse(source) {
-                Ok(formula) => self.deeper(&formula, context()),
+                Ok(formula) => self.deeper(&formula, Some(context())),
                 Err(_) => Value::Error(crate::Failure::Name),
             }
         };
@@ -690,6 +690,13 @@ impl<'w, S: Store> Values<'w, S> {
             Some(field) => self.field_value(&table, &row, &field),
             None => MISSING,
         }
+    }
+}
+
+pub(crate) fn evaluate<S: Store>(workspace: &mut Workspace<S>, source: &str) -> Value {
+    match Formula::parse(source) {
+        Ok(formula) => Values::new(workspace).deeper(&formula, None),
+        Err(_) => Value::Error(crate::Failure::Name),
     }
 }
 

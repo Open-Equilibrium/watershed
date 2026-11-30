@@ -149,6 +149,22 @@ extension FakeSections on FakeWorkspace {
           BridgeSectionEditKind.unmark ||
           BridgeSectionEditKind.clear:
         _markText(block, edit);
+      case BridgeSectionEditKind.value:
+        final shown = computed[edit.text] ?? '';
+        if (edit.at < 1 || edit.at > text.length) throw 'out of range';
+        texts[block] = text.replaceRange(edit.at, edit.at, shown);
+        _shiftMarks(block, edit.at, 0, shown.length);
+        _markText(
+          block,
+          BridgeSectionEdit(
+            kind: BridgeSectionEditKind.mark,
+            at: edit.at,
+            end: edit.at + shown.length,
+            text: '',
+            style: edit.style,
+            marks: [BridgeMark(kind: BridgeMarkKind.value, formula: edit.text)],
+          ),
+        );
     }
   }
 
