@@ -30,6 +30,7 @@ pub struct Workspace<S: Store> {
 pub(crate) struct Loaded {
     pub doc: AutoCommit,
     pub(crate) chunks: usize,
+    pub(crate) bytes: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
 }
@@ -39,6 +40,7 @@ impl Loaded {
         Self {
             doc,
             chunks,
+            bytes: 0,
             order: None,
             databases: HashMap::new(),
         }
@@ -212,9 +214,15 @@ impl<S: Store> Workspace<S> {
             if chunks.is_empty() {
                 return Err(Error::NotFound);
             }
+            let bytes = chunks.iter().map(Vec::len).sum();
             let doc = model::load(&chunks.concat(), &self.device)?;
-            self.docs
-                .insert(document.clone(), Loaded::new(doc, chunks.len()));
+            self.docs.insert(
+                document.clone(),
+                Loaded {
+                    bytes,
+                    ..Loaded::new(doc, chunks.len())
+                },
+            );
         }
         Ok(&mut self.docs.get_mut(document).expect("loaded above").doc)
     }

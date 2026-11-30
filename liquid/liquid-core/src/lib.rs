@@ -29,6 +29,7 @@ mod tab;
 mod total;
 mod workspace;
 mod workspace_commit;
+pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_markdown;
 mod workspace_page;

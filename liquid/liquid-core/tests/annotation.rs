@@ -4,9 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, Binding, BlockId, Content, DrawingStyle, Element, Error, Frame, InkColor,
-    MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENTS,
-    MAX_POINTS, Mutation, PageId, Pen, Shape,
+    Applied, Binding, BlockId, Content, DrawingStyle, Element, ElementChange, Error, Frame,
+    InkColor, MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS,
+    MAX_ELEMENT_TEXT, MAX_ELEMENTS, MAX_POINTS, Mutation, PageId, Pen, Shape,
 };
 
 fn agreement() -> (Workspace, PageId, BlockId, BlockId) {
@@ -229,6 +229,130 @@ fn a_document_holds_ten_boards_of_points_in_all_and_a_read_stays_within_one_boar
         points <= MAX_BOARD_POINTS,
         "one read carries at most a board's points, not {points}"
     );
+}
+
+fn text_on(doc_page: u32, characters: usize) -> Element {
+    Element {
+        content: Content::Text {
+            text: "t".repeat(characters),
+        },
+        ..box_on(doc_page)
+    }
+}
+
+#[test]
+fn text_counts_toward_a_board_with_its_points() {
+    let (mut workspace, page, pdf, _) = agreement();
+    let texts = MAX_BOARD_POINTS / MAX_ELEMENT_TEXT;
+    draw(
+        &mut workspace,
+        &page,
+        &pdf,
+        vec![text_on(0, MAX_ELEMENT_TEXT); texts],
+    )
+    .unwrap();
+    assert_eq!(
+        draw(&mut workspace, &page, &pdf, vec![text_on(0, 1)]),
+        Err(Error::TooMany),
+        "a board's characters of text are its points"
+    );
+    draw(&mut workspace, &page, &pdf, vec![text_on(1, 1)]).expect("the next page is not full");
+}
+
+#[test]
+fn erased_ink_still_counts_toward_a_board() {
+    let (mut workspace, page, pdf, _) = agreement();
+    let strokes = MAX_BOARD_POINTS / MAX_POINTS;
+    draw(&mut workspace, &page, &pdf, vec![full_stroke(0); strokes]).unwrap();
+    let read = workspace.drawing(&page, &pdf, 0..1).unwrap().unwrap();
+    let (erased, _) = read.elements[0].clone();
+    apply(
+        &mut workspace,
+        Mutation::EditDrawing {
+            page: page.clone(),
+            block: pdf.clone(),
+            add: Vec::new(),
+            change: Vec::new(),
+            remove: vec![erased],
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        draw(&mut workspace, &page, &pdf, vec![full_stroke(0)]),
+        Err(Error::TooMany),
+        "an erased stroke's points still count, or erasing would make room"
+    );
+}
+
+#[test]
+fn growing_a_text_counts_toward_a_board() {
+    let (mut workspace, page, pdf, _) = agreement();
+    let texts = MAX_BOARD_POINTS / MAX_ELEMENT_TEXT;
+    draw(
+        &mut workspace,
+        &page,
+        &pdf,
+        vec![text_on(0, MAX_ELEMENT_TEXT); texts - 1],
+    )
+    .unwrap();
+    draw(&mut workspace, &page, &pdf, vec![text_on(0, 1); 2]).unwrap();
+    let read = workspace.drawing(&page, &pdf, 0..1).unwrap().unwrap();
+    let (id, _) = read.elements.last().cloned().unwrap();
+    let grow = Mutation::EditDrawing {
+        page: page.clone(),
+        block: pdf.clone(),
+        add: Vec::new(),
+        change: vec![ElementChange {
+            id,
+            frame: box_on(0).frame,
+            color: InkColor::Text,
+            width: 1,
+            text: Some("t".repeat(MAX_ELEMENT_TEXT)),
+            arrowhead: None,
+            binding: Binding::default(),
+        }],
+        remove: Vec::new(),
+    };
+    assert_eq!(
+        apply(&mut workspace, grow),
+        Err(Error::TooMany),
+        "a longer text takes the board's points"
+    );
+}
+
+fn noisy_stroke(doc_page: u32, seed: &mut u32) -> Element {
+    let points: Vec<u8> = (0..MAX_POINTS * 3)
+        .flat_map(|_| {
+            *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            f32::from_bits(*seed & 0xBFFF_FFFF).to_le_bytes()
+        })
+        .collect();
+    Element {
+        content: Content::Stroke {
+            pen: Pen::Fountain,
+            points,
+        },
+        ..mark(doc_page, InkColor::Text)
+    }
+}
+
+#[test]
+fn a_page_document_is_refused_past_its_byte_cap() {
+    let (mut workspace, page, pdf, _) = agreement();
+    let strokes = MAX_BOARD_POINTS / MAX_POINTS;
+    let mut seed = 7;
+    let mut outcomes = Vec::new();
+    for doc_page in 0..6 {
+        let add: Vec<Element> = (0..strokes)
+            .map(|_| noisy_stroke(doc_page, &mut seed))
+            .collect();
+        outcomes.push(draw(&mut workspace, &page, &pdf, add));
+    }
+    assert!(
+        outcomes[..5].iter().all(Result::is_ok),
+        "five boards of random points fit in 64 MiB"
+    );
+    assert_eq!(outcomes[5], Err(Error::TooLarge));
 }
 
 #[test]

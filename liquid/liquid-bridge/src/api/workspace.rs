@@ -449,7 +449,10 @@ pub(crate) fn message(error: Error) -> String {
         Error::WrongKind => "the value is not of its kind or not valid".into(),
         Error::TooMany => "it holds the most it may".into(),
         Error::TooLong => "no more fit at this spot; move one of its neighbors first".into(),
-        Error::TooLarge => "a file can be at most 5 GiB".into(),
+        Error::TooLarge => format!(
+            "a file can be at most 5 GiB; a Page holds at most {} MiB, so move some of its Blocks elsewhere",
+            liquid_core::MAX_PAGE_BYTES >> 20
+        ),
         Error::Formula { at } => format!("the formula can't be read from character {}", at + 1),
         Error::Denied { capability, table } => {
             format!("its Role allows no {capability} on “{table}”")

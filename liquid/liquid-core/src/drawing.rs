@@ -441,12 +441,15 @@ pub(crate) fn edit(
         }
     }
     let (_, elements) = elements_for_writing(doc, block)?;
-    let mut live = Stored::all(doc, &elements, &(0..u32::MAX));
+    let (mut live, erased): (Vec<Stored>, Vec<Stored>) = Stored::every(doc, &elements)
+        .into_iter()
+        .partition(|stored| !stored.erased);
     let mut order: Vec<(String, Option<String>)> = live
         .iter()
         .map(|stored| (stored.id.clone(), stored.sort.clone()))
         .collect();
     order.sort_by(|a, b| a.1.cmp(&b.1));
+    let (mut pages, mut all) = tally(live.iter().chain(&erased));
     for id in remove {
         let at = live
             .iter()
@@ -486,14 +489,8 @@ pub(crate) fn edit(
         }
         put_binding(doc, &obj, &changed.binding)?;
     }
-    let mut pages: HashMap<u32, (usize, usize)> = HashMap::new();
-    let mut all = (0, 0);
-    for stored in &live {
-        let held = pages.entry(stored.doc_page()).or_default();
-        held.0 += 1;
-        held.1 += stored.count();
-        all.0 += 1;
-        all.1 += stored.count();
+    if change.iter().any(|changed| changed.text.is_some()) {
+        (pages, all) = tally(Stored::every(doc, &elements).iter());
     }
     for element in add {
         let points = point_count(element);
@@ -502,13 +499,14 @@ pub(crate) fn edit(
         held.1 += points;
         all.0 += 1;
         all.1 += points;
-        if held.0 > MAX_ELEMENTS
-            || held.1 > MAX_BOARD_POINTS
-            || all.0 > MAX_DRAWING_ELEMENTS
-            || all.1 > MAX_DRAWING_POINTS
-        {
-            return Err(Error::TooMany);
-        }
+    }
+    if pages
+        .values()
+        .any(|held| held.0 > MAX_ELEMENTS || held.1 > MAX_BOARD_POINTS)
+        || all.0 > MAX_DRAWING_ELEMENTS
+        || all.1 > MAX_DRAWING_POINTS
+    {
+        return Err(Error::TooMany);
     }
     let mut ids = Vec::with_capacity(add.len());
     let mut stacked: HashMap<String, String> = HashMap::new();
@@ -544,9 +542,25 @@ pub(crate) fn edit(
     Ok(ids)
 }
 
+fn tally<'a>(
+    stored: impl Iterator<Item = &'a Stored>,
+) -> (HashMap<u32, (usize, usize)>, (usize, usize)) {
+    let mut pages: HashMap<u32, (usize, usize)> = HashMap::new();
+    let mut all = (0, 0);
+    for stored in stored {
+        let held = pages.entry(stored.doc_page()).or_default();
+        held.0 += 1;
+        held.1 += stored.count();
+        all.0 += 1;
+        all.1 += stored.count();
+    }
+    (pages, all)
+}
+
 fn point_count(element: &Element) -> usize {
     match &element.content {
         Content::Stroke { points, .. } => points.len() / POINT,
+        Content::Text { text } | Content::Note { text } => text.chars().count(),
         _ => 0,
     }
 }
@@ -746,18 +760,25 @@ struct Stored {
     numbers: Vec<(String, f64)>,
     flags: Vec<(String, bool)>,
     bytes: Vec<(String, Vec<u8>)>,
+    erased: bool,
 }
 
 impl Stored {
     fn all(doc: &AutoCommit, elements: &ObjId, pages: &Range<u32>) -> Vec<Stored> {
-        doc.map_range(elements, ..)
-            .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
-            .filter(|item| pages.contains(&page_of(doc, &item.id())))
-            .filter_map(|item| Self::read(doc, item.key.to_string(), item.id()))
+        Self::every(doc, elements)
+            .into_iter()
+            .filter(|stored| !stored.erased && pages.contains(&page_of(doc, &stored.obj)))
             .collect()
     }
 
-    fn read(doc: &AutoCommit, id: String, obj: ObjId) -> Option<Self> {
+    fn every(doc: &AutoCommit, elements: &ObjId) -> Vec<Stored> {
+        doc.map_range(elements, ..)
+            .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
+            .map(|item| Self::read(doc, item.key.to_string(), item.id()))
+            .collect()
+    }
+
+    fn read(doc: &AutoCommit, id: String, obj: ObjId) -> Self {
         let mut stored = Self {
             id,
             obj,
@@ -766,13 +787,13 @@ impl Stored {
             numbers: Vec::new(),
             flags: Vec::new(),
             bytes: Vec::new(),
+            erased: false,
         };
-        let mut live = false;
         for field in doc.map_range(&stored.obj, ..) {
             let key = field.key.to_string();
             match field.value {
                 ValueRef::Scalar(ScalarValueRef::Boolean(deleted)) if key == DELETED => {
-                    live = !deleted;
+                    stored.erased = deleted;
                 }
                 ValueRef::Scalar(ScalarValueRef::Str(text)) if key == SORT => {
                     stored.sort = Some(text.to_string());
@@ -791,7 +812,7 @@ impl Stored {
                 _ => {}
             }
         }
-        live.then_some(stored)
+        stored
     }
 
     fn text(&self, key: &str) -> Option<&str> {
@@ -822,6 +843,7 @@ impl Stored {
     fn count(&self) -> usize {
         match self.text(KIND) {
             Some("stroke") => self.number(COUNT).map_or(0, |count| count as usize),
+            Some(TEXT | NOTE) => self.text(TEXT).map_or(0, |text| text.chars().count()),
             _ => 0,
         }
     }

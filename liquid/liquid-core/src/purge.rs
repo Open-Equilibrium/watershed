@@ -263,6 +263,7 @@ impl<S: Store> Workspace<S> {
             let options = CommitOptions::default().with_message(message.clone());
             let made = fresh.commit_with(options).ok_or(Error::NoChange)?;
             let snapshot = fresh.save();
+            let bytes = snapshot.len();
             action.changes.push((kept.clone(), made));
             recorded.writes.push(Write::Replace {
                 document: kept.clone(),
@@ -272,6 +273,7 @@ impl<S: Store> Workspace<S> {
             if let Some(loaded) = self.docs.get_mut(&kept) {
                 loaded.doc = fresh;
                 loaded.chunks = 1;
+                loaded.bytes = bytes;
                 loaded.order = None;
                 loaded.databases.clear();
             }
