@@ -460,18 +460,23 @@ extension _TableBlockGrid on _TableBlockState {
                         padding: EdgeInsets.only(
                           left: _sideways.hasClients ? _sideways.offset : 0,
                         ),
-                        child: GroupHeader(
-                          label: GroupLabel(
-                            field: grouped,
-                            value: group.value,
-                            days: days,
-                            numbers: numbers,
-                            unit: groupUnitOf(_tab),
+                        child: DragTarget<String>(
+                          onAcceptWithDetails: (dropped) => unawaited(
+                            _groupDropped(dropped.data, group.value),
                           ),
-                          count: group.count,
-                          folded: folds(_tab, group.value),
-                          onToggle: () => _toggleFold(group.value),
-                          numbers: numbers,
+                          builder: (context, _, _) => GroupHeader(
+                            label: GroupLabel(
+                              field: grouped,
+                              value: group.value,
+                              days: days,
+                              numbers: numbers,
+                              unit: groupUnitOf(_tab),
+                            ),
+                            count: group.count,
+                            folded: folds(_tab, group.value),
+                            onToggle: () => _toggleFold(group.value),
+                            numbers: numbers,
+                          ),
                         ),
                       ),
                     );
@@ -563,7 +568,23 @@ extension _TableBlockGrid on _TableBlockState {
                     key: ValueKey('row ${row.id}'),
                     onHover: (hovered, region) =>
                         _rowHandles.hoverRow(row.id, hovered, region),
-                    child: shown,
+                    child: DragTarget<String>(
+                      onAcceptWithDetails: (dropped) =>
+                          unawaited(_rowDropped(dropped.data, rowIndex)),
+                      builder: (context, offered, _) => Stack(
+                        children: [
+                          shown,
+                          if (offered.isNotEmpty)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              top: 0,
+                              height: 2,
+                              child: ColoredBox(color: ws.accent),
+                            ),
+                        ],
+                      ),
+                    ),
                   );
                 },
               ),

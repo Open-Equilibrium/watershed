@@ -33,6 +33,48 @@ extension _TableBlockEdits on _TableBlockState {
     } on Object catch (_) {}
   }
 
+  BridgeRow? _rowNamed(String row) {
+    final index = _rows.indexWhere((shown) => shown.id == row);
+    return index == null ? null : _rows.at(index);
+  }
+
+  Future<void> _rowDropped(String row, int rowIndex) async {
+    final target = _rows.at(rowIndex);
+    final dragged = _rowNamed(row);
+    if (target == null || dragged == null || target.id == row) return;
+    try {
+      final grouped = _grouping;
+      if (grouped != null) {
+        final value = cellOf(target, grouped.id) ?? emptyValue;
+        if (!sameGroup(cellOf(dragged, grouped.id) ?? emptyValue, value)) {
+          await _setCell(dragged, grouped, value);
+        }
+      }
+      if (_liveSorts.isNotEmpty) return;
+      final after = rowIndex == 0 ? null : await _rows.load(rowIndex - 1);
+      if (after?.id == row) return;
+      await _write(
+        mutation(
+          BridgeMutationKind.moveRow,
+          page: _page,
+          block: _block,
+          row: row,
+          after: after?.id,
+        ),
+      );
+    } on Object catch (_) {}
+  }
+
+  Future<void> _groupDropped(String row, BridgeCell value) async {
+    final grouped = _grouping;
+    final dragged = _rowNamed(row);
+    if (grouped == null || dragged == null) return;
+    if (sameGroup(cellOf(dragged, grouped.id) ?? emptyValue, value)) return;
+    try {
+      await _setCell(dragged, grouped, value);
+    } on Object catch (_) {}
+  }
+
   Future<void> _removeRow(String row) => _write(
     mutation(
       BridgeMutationKind.removeRow,

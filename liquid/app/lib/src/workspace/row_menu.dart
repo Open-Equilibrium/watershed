@@ -19,6 +19,7 @@ class RowHandle extends StatelessWidget {
     required this.menu,
     required this.menuOpen,
     required this.onMenu,
+    required this.row,
   });
 
   final double height;
@@ -28,6 +29,7 @@ class RowHandle extends StatelessWidget {
   final LayerLink menu;
   final bool menuOpen;
   final VoidCallback onMenu;
+  final String row;
 
   @override
   Widget build(BuildContext context) {
@@ -71,11 +73,32 @@ class RowHandle extends StatelessWidget {
           ),
           CompositedTransformTarget(
             link: menu,
-            child: button(
-              const Key('row menu button'),
-              LucideIcons.gripVertical,
-              onMenu,
-              menuOpen,
+            child: Draggable<String>(
+              data: row,
+              feedback: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: 20,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: ws.canvas,
+                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                    boxShadow: ws.shadow,
+                  ),
+                  child: Icon(
+                    LucideIcons.gripVertical,
+                    size: 14,
+                    color: ws.textMuted,
+                  ),
+                ),
+              ),
+              child: button(
+                const Key('row menu button'),
+                LucideIcons.gripVertical,
+                onMenu,
+                menuOpen,
+              ),
             ),
           ),
         ],
@@ -276,27 +299,33 @@ class RowHandles extends ChangeNotifier {
     if (row != null) unawaited(remove(row));
   }
 
-  Widget handleView(BuildContext context) => Align(
-    alignment: Alignment.topLeft,
-    child: CompositedTransformFollower(
-      link: handleAnchor,
-      showWhenUnlinked: false,
-      followerAnchor: Alignment.topRight,
-      child: HoverRegion(
-        onHover: hoverHandle,
-        child: TapRegion(
-          groupId: menu,
-          child: RowHandle(
-            height: WsMetrics.rowTable,
-            onInsert: (above) => unawaited(insertNext(handleRow, above: above)),
-            menu: menuAnchor,
-            menuOpen: menuRow != null,
-            onMenu: toggleMenu,
+  Widget handleView(BuildContext context) {
+    final row = handleRow;
+    if (row == null) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.topLeft,
+      child: CompositedTransformFollower(
+        link: handleAnchor,
+        showWhenUnlinked: false,
+        followerAnchor: Alignment.topRight,
+        child: HoverRegion(
+          onHover: hoverHandle,
+          child: TapRegion(
+            groupId: menu,
+            child: RowHandle(
+              height: WsMetrics.rowTable,
+              onInsert: (above) =>
+                  unawaited(insertNext(handleRow, above: above)),
+              menu: menuAnchor,
+              menuOpen: menuRow != null,
+              onMenu: toggleMenu,
+              row: row,
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget menuView(BuildContext context) {
     if (menuRow == null) return const SizedBox.shrink();
