@@ -177,20 +177,16 @@ class _MoreMenuState extends State<MoreMenu> {
           onTap: () => run(onTap),
         ),
     ];
-    return AnchoredMenu(
-      controller: _menu,
-      end: true,
-      height: Menu.heightOf(entries),
-      onTapOutside: (_) => _close(),
-      menu: (_) => Menu(width: 220, entries: entries),
-      child: Opacity(
-        opacity: widget.visible || _menu.isShowing ? 1 : 0,
-        alwaysIncludeSemantics: true,
-        child: LiquidIconButton(
-          icon: LucideIcons.ellipsis,
-          tooltip: 'More actions',
-          onPressed: () => setState(_menu.toggle),
-        ),
+    return Opacity(
+      opacity: widget.visible || _menu.isShowing ? 1 : 0,
+      alwaysIncludeSemantics: true,
+      child: MenuButton<void>(
+        controller: _menu,
+        end: true,
+        icon: LucideIcons.ellipsis,
+        tooltip: 'More actions',
+        width: 220,
+        entries: (_) => entries,
       ),
     );
   }

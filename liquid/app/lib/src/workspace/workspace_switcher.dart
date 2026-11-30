@@ -467,16 +467,14 @@ class _MoreState extends State<_More> {
         onTap: () => run(() => unawaited(widget.workspaces.create())),
       ),
     ];
-    return AnchoredMenu(
+    return MenuButton<void>(
       controller: _menu,
       end: true,
-      height: Menu.heightOf(entries),
-      onTapOutside: (_) => _close(),
-      menu: (_) => Menu(width: 200, entries: entries),
-      child: InkWell(
+      width: 200,
+      trigger: (open) => InkWell(
         key: const Key('more workspaces'),
         borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-        onTap: () => setState(_menu.toggle),
+        onTap: open,
         child: SizedBox(
           width: _cell,
           height: 28,
@@ -491,6 +489,7 @@ class _MoreState extends State<_More> {
           ),
         ),
       ),
+      entries: (_) => entries,
     );
   }
 }

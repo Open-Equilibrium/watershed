@@ -438,7 +438,9 @@ class MenuButton<T> extends StatefulWidget {
     this.tooltip,
     this.enabled = true,
     this.width = 200,
+    this.end = false,
     this.listenable,
+    this.controller,
   });
 
   final Widget? child;
@@ -449,49 +451,93 @@ class MenuButton<T> extends StatefulWidget {
   final String? tooltip;
   final bool enabled;
   final double width;
+  final bool end;
   final Listenable? listenable;
+  final OverlayPortalController? controller;
 
   @override
   State<MenuButton<T>> createState() => MenuButtonState<T>();
 }
 
 class MenuButtonState<T> extends State<MenuButton<T>> {
+  final _own = OverlayPortalController();
+  FocusNode? _returnTo;
+
+  OverlayPortalController get _menu => widget.controller ?? _own;
+
   void show() {
-    final box = context.findRenderObject()! as RenderBox;
-    unawaited(
-      showMenuAt<T>(
-        context,
-        box.localToGlobal(Offset(0, box.size.height)),
-        widget.entries,
-        width: widget.width,
-        listenable: widget.listenable,
-      ).then((value) {
-        if (value != null && mounted) widget.onSelected?.call(value);
-      }),
-    );
+    _returnTo = FocusManager.instance.primaryFocus;
+    _menu.show();
+  }
+
+  void hide() {
+    _menu.hide();
+    final focus = _returnTo;
+    if (focus != null && focus.context != null) focus.requestFocus();
+  }
+
+  void _choose(T value) {
+    hide();
+    if (mounted) widget.onSelected?.call(value);
   }
 
   @override
   Widget build(BuildContext context) {
-    final onTap = widget.enabled ? show : null;
-    if (widget.trigger case final trigger?) return trigger(onTap);
-    if (widget.icon case final icon?) {
-      return LiquidIconButton(
+    final onTap = widget.enabled
+        ? () => _menu.isShowing ? hide() : show()
+        : null;
+    final Widget trigger;
+    if (widget.trigger case final build?) {
+      trigger = build(onTap);
+    } else if (widget.icon case final icon?) {
+      trigger = LiquidIconButton(
         icon: icon,
         tooltip: widget.tooltip ?? '',
         onPressed: onTap,
       );
+    } else {
+      final tap = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: widget.child,
+      );
+      trigger = switch (widget.tooltip) {
+        final tooltip? => Tooltip(message: tooltip, child: tap),
+        null => tap,
+      };
     }
-    final trigger = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: widget.child,
+    return AnchoredMenu(
+      controller: _menu,
+      end: widget.end,
+      width: widget.width,
+      height: Menu.heightOf(widget.entries(_choose)),
+      onTapOutside: (_) => hide(),
+      menu: (_) => CallbackShortcuts(
+        bindings: {const Keys(LogicalKeyboardKey.escape).activator: hide},
+        child: ListenableBuilder(
+          listenable: widget.listenable ?? Listenable.merge(const []),
+          builder: (context, _) =>
+              Menu(width: widget.width, entries: widget.entries(_choose)),
+        ),
+      ),
+      child: trigger,
     );
-    return switch (widget.tooltip) {
-      final tooltip? => Tooltip(message: tooltip, child: trigger),
-      null => trigger,
-    };
   }
+}
+
+({bool up, double above, double below}) menuRoom(
+  Rect anchor,
+  Size window,
+  double? height, {
+  double gap = WsMetrics.space1,
+}) {
+  final below = window.height - anchor.bottom - gap - WsMetrics.space1;
+  final above = anchor.top - gap - WsMetrics.space1;
+  return (
+    up: height != null && height > below && above > below,
+    above: above,
+    below: below,
+  );
 }
 
 class AnchoredMenu extends StatefulWidget {
@@ -505,6 +551,7 @@ class AnchoredMenu extends StatefulWidget {
     this.onTapOutside,
     this.end = false,
     this.beside,
+    this.width,
     this.minLeft = 0,
     this.group,
   });
@@ -514,6 +561,8 @@ class AnchoredMenu extends StatefulWidget {
   final bool end;
 
   final double? beside;
+
+  final double? width;
 
   final double minLeft;
 
@@ -548,10 +597,7 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
           Offset.zero & info.childSize,
         );
         final window = info.overlaySize;
-        final below = window.height - anchor.bottom - gap - WsMetrics.space1;
-        final above = anchor.top - gap - WsMetrics.space1;
-        final wanted = height;
-        final up = wanted != null && wanted > below && above > below;
+        final up = menuRoom(anchor, window, height, gap: gap).up;
         Widget shown = Material(
           type: MaterialType.transparency,
           child: CallbackShortcuts(
@@ -588,16 +634,30 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
             ),
           );
         }
+        final fit = widget.width == null ? null : window.width - widget.width!;
+        final fromLeft = fit == null
+            ? anchor.left
+            : math.max(0.0, math.min(anchor.left, fit));
+        final fromRight = fit == null
+            ? window.width - anchor.right
+            : math.max(0.0, math.min(window.width - anchor.right, fit));
         return Positioned(
-          left: widget.end ? null : anchor.left,
-          right: widget.end ? window.width - anchor.right : null,
-          top: up ? null : anchor.bottom + gap,
-          bottom: up ? window.height - anchor.top + gap : null,
+          left: widget.end ? null : fromLeft,
+          right: widget.end ? fromRight : null,
+          top: height == null
+              ? anchor.bottom + gap
+              : math.max(
+                  WsMetrics.space1,
+                  math.min(
+                    up ? anchor.top - gap - height : anchor.bottom + gap,
+                    window.height - WsMetrics.space1 - height,
+                  ),
+                ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: wanted == null
+              maxHeight: height == null
                   ? double.infinity
-                  : math.max(0, up ? above : below),
+                  : math.max(0, window.height - 2 * WsMetrics.space1),
             ),
             child: shown,
           ),

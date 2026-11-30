@@ -182,10 +182,8 @@ class FieldPanelPortal extends StatelessWidget {
       final at = anchor;
       if (at == null) return const SizedBox.shrink();
       const gap = WsMetrics.space1;
-      final window = info.overlaySize;
-      final below = window.height - at.bottom - gap - WsMetrics.space1;
-      final above = at.top - gap - WsMetrics.space1;
-      final up = FieldPanel.height > below && above > below;
+      final room = menuRoom(at, info.overlaySize, FieldPanel.height, gap: gap);
+      final up = room.up;
       return Align(
         alignment: Alignment.topLeft,
         child: CompositedTransformFollower(
@@ -196,7 +194,7 @@ class FieldPanelPortal extends StatelessWidget {
           offset: Offset(0, up ? -gap : gap),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: math.max(0, up ? above : below),
+              maxHeight: math.max(0, up ? room.above : room.below),
             ),
             child: TapRegion(
               groupId: panel,

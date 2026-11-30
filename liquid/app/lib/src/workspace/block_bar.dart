@@ -52,16 +52,13 @@ class _BlockBarState extends State<BlockBar> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ...widget.buttons,
-          AnchoredMenu(
+          MenuButton<void>(
             controller: more,
-            onTapOutside: (_) => setState(more.hide),
-            menu: (context) => Menu(width: 170, entries: rows),
-            child: LiquidIconButton(
-              key: Key('${widget.name} more'),
-              icon: LucideIcons.ellipsis,
-              tooltip: 'More actions',
-              onPressed: () => setState(more.toggle),
-            ),
+            key: Key('${widget.name} more'),
+            icon: LucideIcons.ellipsis,
+            tooltip: 'More actions',
+            width: 170,
+            entries: (_) => rows,
           ),
         ],
       ),
