@@ -62,7 +62,7 @@ Future<void> main() async {
   final inks = SavedSettings<Map<String, Object?>>(
     await inkFile.load() ?? const {},
     inkFile.save,
-    'the Whiteboard colours',
+    'the Whiteboard colors',
   );
   boardTools
     ..restore(inks.value)

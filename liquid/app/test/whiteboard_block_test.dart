@@ -855,7 +855,7 @@ void main() {
   );
 
   testWidgets(
-    'a custom colour from the hex field inks strokes and stays as the fifth swatch',
+    'a custom color from the hex field inks strokes and stays as the fifth swatch',
     (tester) async {
       await showFocused(tester);
       final handle = tester.ensureSemantics();
@@ -867,18 +867,18 @@ void main() {
         Tristate.isTrue,
       );
       handle.dispose();
-      await tap(tester, find.byKey(const ValueKey('custom colour')));
-      expect(find.byKey(const Key('custom colours')), findsOneWidget);
+      await tap(tester, find.byKey(const ValueKey('custom color')));
+      expect(find.byKey(const Key('custom colors')), findsOneWidget);
       await tester.enterText(find.byKey(const Key('custom hex')), '#123456');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('custom colours')), findsNothing);
+      expect(find.byKey(const Key('custom colors')), findsNothing);
       expect(boardTools.customInks[BoardTool.pen], '#123456');
       expect(find.byKey(const ValueKey('custom ink')), findsOneWidget);
       await draw(tester, across(120));
       expect([for (final element in stored()) element.color], ['#123456']);
 
-      await tap(tester, find.byKey(const ValueKey('custom colour')));
+      await tap(tester, find.byKey(const ValueKey('custom color')));
       await tap(tester, find.byKey(const ValueKey('grid #e03131')));
       expect(boardTools.customInks[BoardTool.pen], '#e03131');
       expect(find.byKey(const ValueKey('custom ink')), findsOneWidget);
@@ -887,7 +887,7 @@ void main() {
 
   testWidgets('a typed letter in the hex field picks no tool', (tester) async {
     await showFocused(tester);
-    await tap(tester, find.byKey(const ValueKey('custom colour')));
+    await tap(tester, find.byKey(const ValueKey('custom color')));
     await tester.enterText(find.byKey(const Key('custom hex')), '');
     await key(tester, LogicalKeyboardKey.keyA);
     expect(boardTools.tool, BoardTool.pen);

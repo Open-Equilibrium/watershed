@@ -122,7 +122,7 @@ void main() {
     final inks = SavedSettings<Map<String, Object?>>(
       {},
       _Disk().save,
-      'the Whiteboard colours',
+      'the Whiteboard colors',
     );
     boardTools.saveTo = inks.change;
     addTearDown(
@@ -147,7 +147,7 @@ void main() {
       containsAll([
         'Could not save the appearance: disk full',
         'Could not save the Diff settings: disk full',
-        'Could not save the Whiteboard colours: disk full',
+        'Could not save the Whiteboard colors: disk full',
       ]),
     );
     expect(appearance.value.theme, ThemeChoice.dark, reason: 'still applies');

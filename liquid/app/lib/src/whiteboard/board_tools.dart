@@ -476,9 +476,9 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           onTap: () => pick(kept),
         ),
       LiquidIconButton(
-        key: const ValueKey('custom colour'),
+        key: const ValueKey('custom color'),
         icon: LucideIcons.plus,
-        tooltip: 'Custom colour…',
+        tooltip: 'Custom color…',
         on: _inkOpen,
         onPressed: () => setState(() => _inkOpen = !_inkOpen),
       ),
@@ -652,7 +652,7 @@ class _InkPickerState extends State<_InkPicker> {
     canRequestFocus: false,
     onKeyEvent: (_, _) => KeyEventResult.handled,
     child: FloatingPanel(
-      key: const Key('custom colours'),
+      key: const Key('custom colors'),
       padding: const EdgeInsets.all(WsMetrics.space3),
       child: Column(
         mainAxisSize: MainAxisSize.min,
