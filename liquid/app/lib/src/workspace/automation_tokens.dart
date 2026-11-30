@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
 import 'chart_block.dart' show ChoiceList;
+import '../menu.dart';
 
 class Token extends StatefulWidget {
   const Token({

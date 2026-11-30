@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../diff/revert_dialog.dart';
 import '../format.dart';
 import '../rust/api/events.dart';

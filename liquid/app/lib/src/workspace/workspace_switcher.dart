@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspaces.dart';

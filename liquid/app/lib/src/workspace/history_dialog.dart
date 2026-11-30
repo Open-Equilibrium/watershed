@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/history.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
 import 'block_handle.dart';
 
 class BlockBar extends StatefulWidget {

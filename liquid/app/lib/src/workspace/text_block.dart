@@ -7,12 +7,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
 import 'follow.dart';
 import 'media_block.dart';
 import 'inline_math.dart';

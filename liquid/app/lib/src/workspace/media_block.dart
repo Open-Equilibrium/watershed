@@ -9,6 +9,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';

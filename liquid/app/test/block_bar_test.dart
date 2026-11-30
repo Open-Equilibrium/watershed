@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/block_bar.dart';
 

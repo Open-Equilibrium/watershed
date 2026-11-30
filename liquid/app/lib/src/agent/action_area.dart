@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
@@ -12,7 +13,6 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/anchored_menu.dart';
 import 'mention_menu.dart';
 import 'moving_notice.dart';
 import 'question_card.dart';

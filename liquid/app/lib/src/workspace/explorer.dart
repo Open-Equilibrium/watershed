@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../agent/session_menus.dart';
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';

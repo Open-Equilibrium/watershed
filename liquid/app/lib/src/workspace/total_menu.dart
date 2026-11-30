@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/database.dart';
 
 String totalName(BridgeTotal total) => switch (total) {

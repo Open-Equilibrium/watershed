@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart' show escapeKey;

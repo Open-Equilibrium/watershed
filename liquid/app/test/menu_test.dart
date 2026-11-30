@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/theme/icons.dart';
-import 'package:liquid/src/workspace/anchored_menu.dart';
 
 import 'focus_kit.dart';
 

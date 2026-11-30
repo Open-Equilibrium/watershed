@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'agent/session_card_rows.dart';
 import 'agent/session_card_settings.dart';
 import 'controls.dart';
+import 'menu.dart';
 import 'settings_file.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';

@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../rust/api/workspace.dart';
 import '../whiteboard/board_controller.dart';
-import '../controls.dart';
+import '../menu.dart';
 import 'arrange_layout.dart' show startsSection;
 import 'follow.dart';
 import 'media_block.dart';

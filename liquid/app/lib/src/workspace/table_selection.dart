@@ -9,12 +9,12 @@ import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'anchored_menu.dart';
 import 'cell_pickers.dart';
 import 'file_cells.dart';
 import 'media_block.dart';
 import 'paste.dart';
 import 'table_cells.dart';
+import '../menu.dart';
 
 class CellSelection extends ChangeNotifier {
   CellSelection({

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import '../menu.dart';
 import '../theme/icons.dart';
 import '../rust/api/session.dart';
 import '../session/agents_state.dart';

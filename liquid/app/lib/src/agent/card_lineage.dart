@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../menu.dart';
 import '../format.dart';
 import '../rust/api/details.dart';
 import '../session/session_state.dart';

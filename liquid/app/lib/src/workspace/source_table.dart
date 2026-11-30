@@ -5,6 +5,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../controls.dart';
+import '../menu.dart';
 import 'explorer.dart' show untitled;
 import 'page_icon.dart';
 import 'workspace_state.dart';

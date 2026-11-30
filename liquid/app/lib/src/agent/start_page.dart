@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
