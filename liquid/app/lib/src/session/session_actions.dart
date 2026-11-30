@@ -57,7 +57,7 @@ extension SessionActions on SessionState {
   }
 
   Future<void> removeProject(String root) async {
-    if (startRoot.value == root && startAddress == null) chooseStartRoot(null);
+    if (startRoot.value == root) chooseStartRoot(null);
     try {
       await projects.remove(root);
     } on Object catch (error) {
@@ -68,7 +68,7 @@ extension SessionActions on SessionState {
   void chooseStartRoot(String? root, {String? address}) {
     final host = _startHostAddress;
     startRoot.value = root;
-    if (root != null) _startAddress = address;
+    if (root != null) _projectAddress = address;
     if (_startHostAddress != host && _session == null) model.value = null;
     base.value = null;
     worktree.value = null;
@@ -81,7 +81,7 @@ extension SessionActions on SessionState {
 
   Future<({String? address, String root})> newTarget() async {
     final root = startRoot.value;
-    if (root != null) return (address: _startAddress, root: root);
+    if (root != null) return (address: _projectAddress, root: root);
     final folders = this.folders;
     if (folders == null) {
       throw StateError('Liquid has no folder for a thread without a project.');

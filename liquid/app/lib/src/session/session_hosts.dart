@@ -177,7 +177,7 @@ extension SessionHosts on SessionState {
   }
 
   void _checkoutIfIdle(String? address) {
-    if (address == _startAddress && _session == null) _showStartCheckout();
+    if (address == _startHostAddress && _session == null) _showStartCheckout();
   }
 }
 

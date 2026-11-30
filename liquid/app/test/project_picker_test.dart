@@ -373,6 +373,28 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a project picked in the New thread picker starts on the host chosen for threads, and a row\'s New thread keeps that choice',
+    (tester) async {
+      final studio = FakeAgentHost()..hostName = 'Studio mini';
+      final state = stateWith(remembered: ['/work/two']);
+      await state.addHost(studioAddress, studio);
+      await state.startOn(studioAddress);
+      await show(tester, state);
+
+      await tester.tap(find.byKey(const Key('new-thread')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('project /work/two')));
+      await tester.pumpAndSettle();
+      expect(state.startHost, same(studio));
+
+      state.chooseStartRoot(acmeRoot, address: null);
+      await tester.pumpAndSettle();
+      expect(state.startHost, same(host));
+      expect(state.startAddress, studioAddress);
+    },
+  );
+
   test('No project starts on This Mac even while another agent host is the start host', () async {
     final state = stateWith();
     await state.addHost(studioAddress, FakeAgentHost());

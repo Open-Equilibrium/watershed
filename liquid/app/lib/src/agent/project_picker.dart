@@ -22,7 +22,7 @@ Future<bool> pickProject(BuildContext context, SessionState state) async {
     if (root == null) return false;
     await state.addProject(root);
   }
-  state.chooseStartRoot(root);
+  state.chooseStartRoot(root, address: state.startAddress);
   return true;
 }
 

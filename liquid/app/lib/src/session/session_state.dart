@@ -114,6 +114,8 @@ class SessionState {
   BridgeMoveRecord? _moveRecord;
   List<ItemView> _prefix = const [];
   String? _startAddress;
+
+  String? _projectAddress;
   SessionBackend? _session;
   String? _sessionAddress;
   StreamSubscription<BridgeEvent>? _subscription;
@@ -129,7 +131,7 @@ class SessionState {
   String? get startAddress => _startAddress;
 
   String? get _startHostAddress =>
-      startRoot.value == null ? null : _startAddress;
+      startRoot.value == null ? null : _projectAddress;
 
   String? get sessionAddress => _sessionAddress;
   String? get sessionRoot => _sessionRoot;
