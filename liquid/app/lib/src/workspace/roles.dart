@@ -592,11 +592,10 @@ class _Grid extends StatelessWidget {
                     : (on) => onAllow(index, capability, on ?? false),
               ),
             if (!fixed)
-              IconButton(
+              LiquidIconButton(
                 key: Key('remove grant $index'),
+                icon: LucideIcons.x,
                 tooltip: 'Remove',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(LucideIcons.x, size: 14, color: ws.textFaint),
                 onPressed: () => onRemove(index),
               ),
           ]),

@@ -166,11 +166,10 @@ extension _TableBlockTitle on _TableBlockState {
                   onPressed: () => unawaited(_pasteAsView(pasted.copied)),
                   child: const Text('Paste as View'),
                 ),
-                IconButton(
-                  tooltip: 'Keep the copy',
-                  iconSize: 14,
+                LiquidIconButton(
+                  icon: LucideIcons.x,
+                  tooltip: 'Close',
                   onPressed: () => widget.views.pastedCopy.value = null,
-                  icon: Icon(LucideIcons.x, color: ws.textFaint),
                 ),
               ],
             ),

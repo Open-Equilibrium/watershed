@@ -411,7 +411,6 @@ class _AreaState extends State<_Area> {
   );
 
   Widget _build(BuildContext context, bool folded) {
-    final ws = context.ws;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -425,50 +424,42 @@ class _AreaState extends State<_Area> {
             trailing: Opacity(
               opacity: _hovered || _focused ? 1 : 0,
               alwaysIncludeSemantics: true,
-              child: MenuAnchor(
-                menuChildren: [
-                  MenuItemButton(
-                    key: const Key('new page'),
-                    leadingIcon: Icon(LucideIcons.file, size: 14),
-                    onPressed: _newPage,
-                    child: const Text('New Page'),
-                  ),
-                  const Divider(height: 1),
-                  MenuItemButton(
-                    key: const Key('add source file'),
-                    leadingIcon: Icon(LucideIcons.file, size: 14),
-                    onPressed: () => unawaited(
-                      widget.state.addSource(widget.area.id, folder: false),
+              child: Focus(
+                canRequestFocus: false,
+                onFocusChange: (focused) => setState(() => _focused = focused),
+                child: MenuButton<VoidCallback>(
+                  tooltip: 'New Page or Source',
+                  icon: LucideIcons.plus,
+                  onSelected: (run) => run(),
+                  entries: (choose) => [
+                    MenuRow(
+                      key: const Key('new page'),
+                      icon: LucideIcons.filePlus,
+                      label: 'New Page',
+                      onTap: () => choose(_newPage),
                     ),
-                    child: const Text('Source: File…'),
-                  ),
-                  MenuItemButton(
-                    key: const Key('add source folder'),
-                    leadingIcon: Icon(LucideIcons.folder, size: 14),
-                    onPressed: () => unawaited(
-                      widget.state.addSource(widget.area.id, folder: true),
-                    ),
-                    child: const Text('Source: Folder…'),
-                  ),
-                ],
-                builder: (context, controller, _) => Tooltip(
-                  message: 'New Page or Source',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-                    onFocusChange: (focused) =>
-                        setState(() => _focused = focused),
-                    onTap: () => controller.isOpen
-                        ? controller.close()
-                        : controller.open(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(WsMetrics.space1),
-                      child: Icon(
-                        LucideIcons.plus,
-                        size: 14,
-                        color: ws.textMuted,
+                    const MenuDivider(),
+                    MenuRow(
+                      key: const Key('add source file'),
+                      icon: LucideIcons.file,
+                      label: 'Source: File…',
+                      onTap: () => choose(
+                        () => unawaited(
+                          widget.state.addSource(widget.area.id, folder: false),
+                        ),
                       ),
                     ),
-                  ),
+                    MenuRow(
+                      key: const Key('add source folder'),
+                      icon: LucideIcons.folder,
+                      label: 'Source: Folder…',
+                      onTap: () => choose(
+                        () => unawaited(
+                          widget.state.addSource(widget.area.id, folder: true),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

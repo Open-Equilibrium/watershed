@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/appearance.dart';
@@ -99,7 +100,13 @@ void main() {
     expectOne(find.bySemanticsLabel('Thread details: 9 of 11 on'));
     await tap(tester, find.text('9 of 11 on'));
     expectOne(find.text('Show in thread details'));
-    await tap(tester, find.widgetWithText(CheckboxMenuButton, 'Usage limits'));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(Menu),
+        matching: find.text('Usage limits'),
+      ),
+    );
 
     expect(cards.value.shows(CardItem.usage), isTrue);
     expectOne(find.text('10 of 11 on'));

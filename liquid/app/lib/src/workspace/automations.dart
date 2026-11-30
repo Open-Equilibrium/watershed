@@ -363,10 +363,10 @@ class DialogHeader extends StatelessWidget {
         spacing: WsMetrics.space3,
         children: [
           if (onBack case final back?)
-            IconButton(
+            LiquidIconButton(
               key: const Key('automations back'),
+              icon: LucideIcons.arrowLeft,
               tooltip: 'All Automations',
-              icon: Icon(LucideIcons.arrowLeft, size: 16, color: ws.textMuted),
               onPressed: back,
             ),
           Expanded(
@@ -380,9 +380,9 @@ class DialogHeader extends StatelessWidget {
             ),
           ),
           ...actions,
-          IconButton(
+          LiquidIconButton(
+            icon: LucideIcons.x,
             tooltip: 'Close',
-            icon: Icon(LucideIcons.x, size: 16, color: ws.textMuted),
             onPressed: onClose,
           ),
         ],

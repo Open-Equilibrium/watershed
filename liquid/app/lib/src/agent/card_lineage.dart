@@ -212,19 +212,19 @@ class _LineageRow extends StatelessWidget {
                 : small.copyWith(color: ws.textMuted),
           ),
           if (row.mergeTarget)
-            CardIconButton(
+            LiquidIconButton(
               icon: LucideIcons.gitMerge,
               tooltip: _mergeTip(lineage),
-              label: _mergeLabel(lineage),
+              semanticsLabel: _mergeLabel(lineage),
               onPressed: lineage.canMerge
                   ? () => unawaited(state.mergeBack())
                   : null,
             ),
           if (stop != null)
-            CardIconButton(
+            LiquidIconButton(
               icon: LucideIcons.square,
               tooltip: 'Stop subagent',
-              label: 'Stop subagent ${row.title}',
+              semanticsLabel: 'Stop subagent ${row.title}',
               onPressed: () => unawaited(state.stopSubagent(stop)),
             ),
         ],

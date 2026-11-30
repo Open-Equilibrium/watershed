@@ -255,7 +255,6 @@ class _AutomationEditorState extends State<AutomationEditor> {
               child: FittedBox(
                 child: Switch(
                   key: const Key('automation on'),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   value: automation.on_,
                   onChanged: (on) => _mutate(
                     mutation(

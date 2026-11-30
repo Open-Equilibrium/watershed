@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -94,69 +95,30 @@ class CardHeading extends StatelessWidget {
   );
 }
 
-class CardIconButton extends StatelessWidget {
-  const CardIconButton({
-    super.key,
-    required this.icon,
-    required this.tooltip,
-    required this.label,
-    this.onPressed,
-    this.color,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final String label;
-  final VoidCallback? onPressed;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Semantics(
-      label: label,
-      child: IconButton(
-        icon: Icon(icon, size: 16, color: color ?? context.ws.textMuted),
-        tooltip: tooltip,
-        onPressed: onPressed,
-        visualDensity: VisualDensity.compact,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 24, height: 24),
-      ),
-    ),
-  );
-}
-
-List<Widget> threadDetailsMenuItems(
-  BuildContext context,
-  SessionCardSettingsController settings, {
-  FocusNode? first,
-}) => [
-  Padding(
-    padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-    child: Text(
-      'Show in thread details',
-      style: TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        color: context.ws.textFaint,
-      ),
-    ),
-  ),
+List<MenuEntry> threadDetailsEntries(
+  SessionCardSettingsController settings,
+  ValueChanged<bool> choose,
+) => [
+  const MenuHeading('Show in thread details'),
   for (final item in CardItem.values)
-    CheckboxMenuButton(
-      focusNode: item == CardItem.values.first ? first : null,
-      value: settings.value.shows(item),
-      closeOnActivate: false,
-      onChanged: (shown) => unawaited(
-        settings.change(settings.value.withItem(item, shown ?? true)),
+    MenuRow(
+      label: item.label,
+      checked: settings.value.shows(item),
+      onTap: () => unawaited(
+        settings.change(
+          settings.value.withItem(item, !settings.value.shows(item)),
+        ),
       ),
-      child: Text(item.label),
     ),
-  const Divider(),
-  MenuItemButton(
-    onPressed: settings.value.isDefault
+  const MenuDivider(),
+  MenuRow(
+    label: 'Reset to default',
+    onTap: settings.value.isDefault
         ? null
-        : () => unawaited(settings.change(const SessionCardSettings())),
-    child: const Text('Reset to default'),
+        : () {
+            choose(true);
+            unawaited(settings.change(const SessionCardSettings()));
+          },
   ),
 ];
 

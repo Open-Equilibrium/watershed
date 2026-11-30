@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
+import '../theme/icons.dart';
 import '../rust/api/session.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
@@ -217,27 +219,45 @@ class _Choice<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return MenuAnchor(
-      menuChildren: [
+    return MenuButton<T>(
+      onSelected: onSelect,
+      entries: (choose) => [
         for (final (option, name) in options)
-          MenuItemButton(onPressed: () => onSelect(option), child: Text(name)),
+          MenuRow(
+            label: name,
+            checked: name == value,
+            onTap: () => choose(option),
+          ),
       ],
-      builder: (context, controller, _) => CardRow(
-        onTap: () => controller.isOpen ? controller.close() : controller.open(),
+      trigger: (open) => CardRow(
+        onTap: open,
         children: [
           Flexible(
             child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
           Expanded(
-            child: Text(
-              '$value ⌄',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                color: ws.textFaint,
-                fontSize: WsMetrics.fsSmall,
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: WsMetrics.space1,
+              children: [
+                Flexible(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      color: ws.textFaint,
+                      fontSize: WsMetrics.fsSmall,
+                    ),
+                  ),
+                ),
+                Icon(
+                  LucideIcons.chevronDown,
+                  size: WsMetrics.iconSm,
+                  color: ws.textFaint,
+                ),
+              ],
             ),
           ),
         ],
@@ -267,18 +287,16 @@ class _Earlier extends StatelessWidget {
             ?.thread
             .title ??
         id;
-    return MenuAnchor(
-      menuChildren: [
+    return MenuButton<String>(
+      onSelected: (id) => unawaited(
+        state.open(id, address: hosted.address, root: hosted.agent.root),
+      ),
+      entries: (choose) => [
         for (final id in earlier)
-          MenuItemButton(
-            onPressed: () => unawaited(
-              state.open(id, address: hosted.address, root: hosted.agent.root),
-            ),
-            child: Text(title(id)),
-          ),
+          MenuRow(label: title(id), onTap: () => choose(id)),
       ],
-      builder: (context, controller, _) => CardRow(
-        onTap: () => controller.isOpen ? controller.close() : controller.open(),
+      trigger: (open) => CardRow(
+        onTap: open,
         children: [
           const Expanded(
             child: Text(
@@ -288,8 +306,13 @@ class _Earlier extends StatelessWidget {
             ),
           ),
           Text(
-            '${earlier.length} ›',
+            '${earlier.length}',
             style: TextStyle(color: ws.accent, fontSize: WsMetrics.fsSmall),
+          ),
+          Icon(
+            LucideIcons.chevronRight,
+            size: WsMetrics.iconSm,
+            color: ws.accent,
           ),
         ],
       ),

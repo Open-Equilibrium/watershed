@@ -82,13 +82,6 @@ ThemeData liquidTheme(Brightness brightness) {
       ),
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
-    popupMenuTheme: PopupMenuThemeData(
-      color: palette.canvas,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-      ),
-    ),
     textTheme: TextTheme(
       displaySmall: style(
         WsMetrics.fsDisplay,

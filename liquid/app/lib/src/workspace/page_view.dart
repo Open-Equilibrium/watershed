@@ -701,10 +701,9 @@ class _Breadcrumb extends StatelessWidget {
                   ),
                 ),
               ),
-              IconButton(
+              LiquidIconButton(
+                icon: LucideIcons.clock,
                 tooltip: 'Page history',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(LucideIcons.clock, size: 14, color: ws.textMuted),
                 onPressed: () => state.pageHistory.value = open.page,
               ),
               InkWell(

@@ -181,10 +181,10 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
           selected: _view,
           onSelect: _select,
         ),
-        IconButton(
+        LiquidIconButton(
+          icon: LucideIcons.x,
           tooltip: 'Close',
           onPressed: widget.onClose,
-          icon: Icon(LucideIcons.x, size: 16, color: ws.textFaint),
         ),
       ],
     ),

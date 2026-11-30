@@ -902,16 +902,23 @@ Future<T?> showMenuAt<T>(
   Offset at,
   List<MenuEntry> Function(ValueChanged<T> choose) entries, {
   double width = 200,
-}) =>
-    Navigator.of(context)
-        .push<T>(_MenuRoute<T>(at: at, width: width, entries: entries));
+  Listenable? listenable,
+}) => Navigator.of(context).push<T>(
+  _MenuRoute<T>(at: at, width: width, entries: entries, listenable: listenable),
+);
 
 class _MenuRoute<T> extends PopupRoute<T> {
-  _MenuRoute({required this.at, required this.width, required this.entries});
+  _MenuRoute({
+    required this.at,
+    required this.width,
+    required this.entries,
+    required this.listenable,
+  });
 
   final Offset at;
   final double width;
   final List<MenuEntry> Function(ValueChanged<T> choose) entries;
+  final Listenable? listenable;
 
   @override
   Color? get barrierColor => null;
@@ -939,9 +946,12 @@ class _MenuRoute<T> extends PopupRoute<T> {
           const Keys(LogicalKeyboardKey.escape).activator: () =>
               Navigator.of(context).pop(),
         },
-        child: Menu(
-          width: width,
-          entries: entries((value) => Navigator.of(context).pop(value)),
+        child: ListenableBuilder(
+          listenable: listenable ?? Listenable.merge(const []),
+          builder: (context, _) => Menu(
+            width: width,
+            entries: entries((value) => Navigator.of(context).pop(value)),
+          ),
         ),
       ),
     ),
@@ -967,21 +977,25 @@ class MenuButton<T> extends StatefulWidget {
   const MenuButton({
     super.key,
     required this.entries,
-    required this.onSelected,
+    this.onSelected,
     this.child,
     this.icon,
+    this.trigger,
     this.tooltip,
     this.enabled = true,
     this.width = 200,
-  }) : assert(child != null || icon != null);
+    this.listenable,
+  });
 
   final Widget? child;
   final IconData? icon;
+  final Widget Function(VoidCallback? open)? trigger;
   final List<MenuEntry> Function(ValueChanged<T> choose) entries;
-  final ValueChanged<T> onSelected;
+  final ValueChanged<T>? onSelected;
   final String? tooltip;
   final bool enabled;
   final double width;
+  final Listenable? listenable;
 
   @override
   State<MenuButton<T>> createState() => MenuButtonState<T>();
@@ -996,8 +1010,9 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
         box.localToGlobal(Offset(0, box.size.height)),
         widget.entries,
         width: widget.width,
+        listenable: widget.listenable,
       ).then((value) {
-        if (value != null && mounted) widget.onSelected(value);
+        if (value != null && mounted) widget.onSelected?.call(value);
       }),
     );
   }
@@ -1005,6 +1020,7 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
   @override
   Widget build(BuildContext context) {
     final onTap = widget.enabled ? show : null;
+    if (widget.trigger case final trigger?) return trigger(onTap);
     if (widget.icon case final icon?) {
       return LiquidIconButton(
         icon: icon,
@@ -1030,12 +1046,14 @@ class LiquidIconButton extends StatefulWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.semanticsLabel,
     this.on = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
+  final String? semanticsLabel;
   final bool on;
 
   @override
@@ -1053,7 +1071,7 @@ class _LiquidIconButtonState extends State<LiquidIconButton> {
     final button = Semantics(
       button: true,
       enabled: enabled,
-      label: widget.tooltip,
+      label: widget.semanticsLabel ?? widget.tooltip,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

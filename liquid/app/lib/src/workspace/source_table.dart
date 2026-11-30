@@ -169,22 +169,22 @@ class _PagePicker extends StatelessWidget {
   final ValueChanged<String> onPage;
 
   @override
-  Widget build(BuildContext context) => MenuAnchor(
-    menuChildren: [
+  Widget build(BuildContext context) => MenuButton<String>(
+    onSelected: onPage,
+    entries: (choose) => [
       for (final area in state.areas.value)
         for (final page in state.pages(area.id).value)
-          MenuItemButton(
+          MenuRow(
             key: ValueKey('use in ${page.id}'),
-            onPressed: () => onPage(page.id),
-            leadingIcon: PageIcon(page.icon),
-            child: Text(page.title.isEmpty ? untitled : page.title),
+            leading: PageIcon(page.icon, size: WsMetrics.iconMd),
+            label: page.title.isEmpty ? untitled : page.title,
+            onTap: () => choose(page.id),
           ),
     ],
-    builder: (context, controller, _) => SecondaryButton(
+    trigger: (open) => SecondaryButton(
       label: 'Use in a Block…',
       icon: LucideIcons.link,
-      onPressed: () =>
-          controller.isOpen ? controller.close() : controller.open(),
+      onPressed: open,
     ),
   );
 }

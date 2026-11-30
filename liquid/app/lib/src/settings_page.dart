@@ -258,12 +258,10 @@ class _SaveNotice extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Dismiss',
-              iconSize: 13,
-              visualDensity: VisualDensity.compact,
+            LiquidIconButton(
+              icon: LucideIcons.x,
+              tooltip: 'Close',
               onPressed: onDismiss,
-              icon: Icon(LucideIcons.x, color: ws.textFaint),
             ),
           ],
         ),

@@ -134,8 +134,6 @@ class _CommitDialogState extends State<_CommitDialog> {
                     if (_editing && files.isNotEmpty)
                       Checkbox(
                         tristate: true,
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         value: none ? false : (all ? true : null),
                         onChanged: (_) => setState(() {
                           if (all) {
@@ -237,8 +235,6 @@ class _CommitDialogState extends State<_CommitDialog> {
       children: [
         if (_editing)
           Checkbox(
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             value: !excluded,
             onChanged: (_) => setState(() {
               if (excluded) {

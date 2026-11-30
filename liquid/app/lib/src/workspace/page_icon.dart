@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'anchored_menu.dart';
 import 'workspace_state.dart';
 
 const lucidePrefix = 'lucide:';
@@ -282,38 +284,38 @@ class TitleIconButton extends StatefulWidget {
 }
 
 class _TitleIconButtonState extends State<TitleIconButton> {
-  final _menu = MenuController();
+  final _menu = OverlayPortalController();
   var _focused = false;
 
+  void _close() {
+    if (mounted && _menu.isShowing) setState(_menu.hide);
+  }
+
   Future<void> _set(String icon) async {
-    _menu.close();
+    _close();
     await widget.onIcon(icon).then<void>((_) {}, onError: (Object _) {});
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return MenuAnchor(
+    return AnchoredMenu(
       controller: _menu,
-      alignmentOffset: const Offset(0, WsMetrics.space1),
-      style: MenuStyle(
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        backgroundColor: WidgetStatePropertyAll(ws.surface),
-      ),
-      menuChildren: [
-        IconPicker(
+      onTapOutside: (_) => _close(),
+      menu: (_) => FloatingPanel(
+        child: IconPicker(
           state: widget.state,
           icon: widget.icon,
           onIcon: (icon) => unawaited(_set(icon)),
         ),
-      ],
-      builder: (context, controller, _) => widget.icon.isEmpty
+      ),
+      child: widget.icon.isEmpty
           ? AnimatedOpacity(
-              opacity: widget.shown || _focused || controller.isOpen ? 1 : 0,
+              opacity: widget.shown || _focused || _menu.isShowing ? 1 : 0,
               duration: const Duration(milliseconds: 120),
               child: TextButton.icon(
                 key: const Key('add page icon'),
-                onPressed: controller.open,
+                onPressed: () => setState(_menu.show),
                 onFocusChange: (focused) => setState(() => _focused = focused),
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
@@ -335,7 +337,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
               child: InkWell(
                 key: const Key('page icon'),
                 borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: controller.open,
+                onTap: () => setState(_menu.toggle),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: WsMetrics.space1,
@@ -444,7 +446,7 @@ class _IconPickerState extends State<IconPicker> {
             height: 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: icon == widget.icon ? ws.hover : null,
+              color: icon == widget.icon ? ws.selected : null,
               borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
             ),
             child: ExcludeSemantics(

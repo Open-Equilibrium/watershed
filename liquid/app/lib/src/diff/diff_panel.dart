@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -96,20 +97,11 @@ class DiffPanel extends StatelessWidget {
                             fontWeight: WsMetrics.fwMedium,
                           ),
                         ),
-                        IconButton(
+                        LiquidIconButton(
                           key: const Key('diff-panel-close'),
-                          tooltip: 'Close the diff panel',
+                          icon: LucideIcons.x,
+                          tooltip: 'Close',
                           onPressed: onClose,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 24,
-                            height: 24,
-                          ),
-                          icon: Icon(
-                            LucideIcons.x,
-                            size: 11,
-                            color: ws.textFaint,
-                          ),
                         ),
                       ],
                     ),

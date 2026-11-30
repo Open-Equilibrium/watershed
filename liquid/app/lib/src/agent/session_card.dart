@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/details.dart';
 import '../session/session_statistics.dart';
@@ -52,16 +53,6 @@ class SessionCard extends StatefulWidget {
 class _SessionCardState extends State<SessionCard> {
   final _contentKey = GlobalKey(debugLabel: 'session card content');
 
-  final _menu = MenuController();
-
-  final _menuFirst = FocusNode(debugLabel: 'rows menu');
-
-  @override
-  void dispose() {
-    _menuFirst.dispose();
-    super.dispose();
-  }
-
   Map<CardDensity, double> _heights = const {};
   String? _measuredFor;
 
@@ -71,7 +62,7 @@ class _SessionCardState extends State<SessionCard> {
     final route = ModalRoute.of(context);
     void leave() {
       final coveredByRoute = route != null && !route.isCurrent;
-      if (!widget.beside && !_menu.isOpen && !coveredByRoute) {
+      if (!widget.beside && !coveredByRoute) {
         widget.onOutsidePress();
       }
     }
@@ -291,22 +282,9 @@ class _SessionCardState extends State<SessionCard> {
       );
     }
 
-    return MenuAnchor(
-      controller: _menu,
-      style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(
-          Theme.of(context).colorScheme.surface,
-        ),
-      ),
-      menuChildren: threadDetailsMenuItems(
-        context,
-        widget.settings,
-        first: _menuFirst,
-      ),
-      builder: (context, controller, child) => GestureDetector(
-        onSecondaryTapUp: (details) => _openMenu(details.localPosition),
-        child: child,
-      ),
+    return GestureDetector(
+      onSecondaryTapUp: (details) =>
+          unawaited(_openMenu(details.globalPosition)),
       child: _ScrollFade(
         child: ListView(
           shrinkWrap: true,
@@ -340,19 +318,16 @@ class _SessionCardState extends State<SessionCard> {
     });
   }
 
-  void _openMenu(Offset position) {
-    _menu.open(position: position);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_menu.isOpen) _menuFirst.requestFocus();
-    });
-  }
+  Future<void> _openMenu(Offset at) => showMenuAt<bool>(
+    context,
+    at,
+    (choose) => threadDetailsEntries(widget.settings, choose),
+    listenable: widget.settings,
+  );
 
   void _openMenuFrom(BuildContext row) {
     final box = row.findRenderObject()! as RenderBox;
-    final card = context.findRenderObject()! as RenderBox;
-    _openMenu(
-      card.globalToLocal(box.localToGlobal(Offset(0, box.size.height))),
-    );
+    unawaited(_openMenu(box.localToGlobal(Offset(0, box.size.height))));
   }
 }
 

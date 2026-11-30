@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../rust/api/details.dart';
 import '../session/session_state.dart';
@@ -171,10 +172,10 @@ class _AutomationRow extends StatelessWidget {
           ),
         ),
         if (task.schedule.kind != BridgeScheduleKind.webhook)
-          CardIconButton(
+          LiquidIconButton(
             icon: LucideIcons.play,
             tooltip: 'Run now',
-            label: 'Run ${task.title} now',
+            semanticsLabel: 'Run ${task.title} now',
             onPressed: running
                 ? null
                 : () => unawaited(state.runAutomation(task.id)),
@@ -188,7 +189,6 @@ class _AutomationRow extends StatelessWidget {
                   ? 'Pause ${task.title}'
                   : 'Resume ${task.title}',
               child: Switch(
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 value: task.enabled,
                 onChanged: (on) =>
                     unawaited(state.setAutomationEnabled(task.id, on)),
