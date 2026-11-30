@@ -49,6 +49,9 @@ class PowerBar extends StatefulWidget {
   State<PowerBar> createState() => _PowerBarState();
 }
 
+bool _searchable(String typed) =>
+    typed.trim().isNotEmpty && !typed.startsWith('/') && !typed.startsWith('>');
+
 class _PowerBarState extends State<PowerBar> {
   final _text = TextEditingController();
   final _focus = FocusNode(debugLabel: 'PowerBar');
@@ -80,11 +83,7 @@ class _PowerBarState extends State<PowerBar> {
     setState(() => _chosen = 0);
     final typed = _text.text;
     _settle?.cancel();
-    if (typed.startsWith('/') ||
-        typed.startsWith('>') ||
-        typed.trim().isEmpty) {
-      return;
-    }
+    if (!_searchable(typed)) return;
     _settle = Timer(const Duration(milliseconds: 120), () => _search(typed));
   }
 
@@ -98,7 +97,9 @@ class _PowerBarState extends State<PowerBar> {
         setState(() => _hits = (typed, hits));
       }
     } on Object {
-      return;
+      if (mounted && search == _searches) {
+        setState(() => _hits = (typed, const []));
+      }
     }
   }
 
@@ -480,6 +481,9 @@ class _PowerBarState extends State<PowerBar> {
           onTap: () => unawaited(_run(item)),
         ),
       );
+    }
+    if (_searchable(typed) && _hits.$1 != typed) {
+      entries.add(const MenuWidget(LoadingRow()));
     }
     final itemAt = {
       for (final MapEntry(:key, :value) in entryOf.entries) value: key,

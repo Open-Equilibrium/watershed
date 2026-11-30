@@ -412,6 +412,62 @@ class ActionDialog extends StatelessWidget {
   );
 }
 
+class LoadingRow extends StatefulWidget {
+  const LoadingRow({super.key});
+
+  @override
+  State<LoadingRow> createState() => _LoadingRowState();
+}
+
+class _LoadingRowState extends State<LoadingRow> {
+  Timer? _delay;
+  var _shown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _delay = Timer(WsMetrics.motionPanel, () => setState(() => _shown = true));
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return SizedBox(
+      height: WsMetrics.rowMenu,
+      child: _shown
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              child: Row(
+                spacing: WsMetrics.space3,
+                children: [
+                  SizedBox.square(
+                    dimension: WsMetrics.iconSm,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.5,
+                      color: ws.textFaint,
+                    ),
+                  ),
+                  Text(
+                    'Loading…',
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsSmall,
+                      color: ws.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : null,
+    );
+  }
+}
+
 class WarningNotice extends StatelessWidget {
   const WarningNotice(
     this.text, {

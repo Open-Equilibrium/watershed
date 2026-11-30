@@ -74,6 +74,7 @@ extension SessionLifecycle on SessionState {
           return;
         }
         _session = next;
+        readingChat.value = true;
         _sessionAddress = address;
         _sessionRoot = root;
         lastVisit.value = recent.value

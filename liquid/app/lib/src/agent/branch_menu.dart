@@ -407,7 +407,7 @@ class _BranchPickerState extends State<_BranchPicker> {
                                             .pop(_Create(name)),
                             ),
                           if (refs == null)
-                            const _Foot('Loading refs…')
+                            const LoadingRow()
                           else if (refs.refs.isEmpty &&
                               checkout == null &&
                               create == null)

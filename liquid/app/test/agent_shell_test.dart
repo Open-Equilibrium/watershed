@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/session_card.dart';
+import 'package:liquid/src/agent/start_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/theme/icons.dart';
 
 import 'fake_backend.dart';
@@ -642,6 +647,32 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expectNone(find.text('Could not save: disk full'));
+    },
+  );
+
+  testWidgets(
+    'a Chat still reading its transcript says Loading…, and the start page waits for it',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1600, 900));
+      project = FakeAgentHost();
+      final read = Completer<void>();
+      project.session.gates['subscribe'] = read;
+      state = SessionState(project);
+      unawaited(state.open('thread-1', root: acmeRoot));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: AgentShell(state: state, parseDiff: parsePatch),
+        ),
+      );
+      await tester.pump(WsMetrics.motionPanel);
+      expectOne(find.text('Loading…'));
+      expectNone(find.byType(StartPage));
+
+      read.complete();
+      await tester.pumpAndSettle();
+      expectNone(find.text('Loading…'));
+      expectOne(find.byType(StartPage));
     },
   );
 

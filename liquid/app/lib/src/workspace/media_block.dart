@@ -484,7 +484,7 @@ class _MediaBlockState extends State<MediaBlock> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final media = _media;
-    if (media == null) return const SizedBox(height: WsMetrics.lhProse);
+    if (media == null) return const LoadingRow();
     if (media.mediaType == 'application/pdf' &&
         media.size <= maxShown &&
         !_unreadable) {

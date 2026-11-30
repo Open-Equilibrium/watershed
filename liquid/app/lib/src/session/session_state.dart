@@ -148,6 +148,7 @@ class SessionState {
 
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier<List<ItemView>>(const []);
+  final readingChat = ValueNotifier(false);
 
   final request = ValueNotifier<BridgeRequest?>(null);
   final sessionTitle = ValueNotifier<String?>(null);

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -233,6 +235,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(bar(), findsNothing, reason: 'a dialog keeps the keys');
   });
+
+  testWidgets(
+    'a search still waiting shows Loading… after a short delay, then its results',
+    (tester) async {
+      await kit.show(tester, [const TextPart('We expect rain on Tuesday.')]);
+      await open(tester);
+      kit.fake.deferredKinds = {BridgeQueryKind.search};
+      kit.fake.deferred = [];
+      await tester.enterText(
+        find.descendant(of: bar(), matching: find.byType(TextField)),
+        'rain',
+      );
+      await tester.pump();
+      expectNone(inBar('Loading…'));
+      await tester.pump(WsMetrics.motionPanel);
+      expectOne(inBar('Loading…'));
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      kit.fake.deferredKinds = {};
+      await tester.pumpAndSettle();
+      expectNone(inBar('Loading…'));
+    },
+  );
 
   testWidgets('an Enter that commits an IME candidate runs no command', (
     tester,

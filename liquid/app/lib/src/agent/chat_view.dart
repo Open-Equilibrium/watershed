@@ -104,6 +104,7 @@ class _ChatViewState extends State<ChatView> {
       child: ListenableBuilder(
         listenable: Listenable.merge([
           state.items,
+          state.readingChat,
           state.request,
           state.agents.mentions,
           state.agents.composing,
@@ -111,7 +112,17 @@ class _ChatViewState extends State<ChatView> {
         builder: (context, _) {
           final items = state.items.value;
           if (state.agents.composing.value) return NewAgentPage(state: state);
-          if (items.isEmpty) return StartPage(state: state);
+          if (items.isEmpty) {
+            return state.session != null && state.readingChat.value
+                ? const Padding(
+                    padding: EdgeInsets.only(top: WsMetrics.space5),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: LoadingRow(),
+                    ),
+                  )
+                : StartPage(state: state);
+          }
           final extras = agentExtras(state, items);
           final request = state.request.value;
           final approval = request?.approval;

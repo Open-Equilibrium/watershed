@@ -2,6 +2,7 @@ part of 'session_state.dart';
 
 extension SessionEvents on SessionState {
   void _restore(BridgeSnapshot snapshot) {
+    readingChat.value = false;
     _sequence = snapshot.sequence;
     _held = null;
     _byId.clear();
