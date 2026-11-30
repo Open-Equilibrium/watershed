@@ -104,6 +104,9 @@ class BoardSurfaceState extends State<BoardSurface> {
       _held = false;
       board.release();
     }
+    final pending = _text;
+    _text = null;
+    if (pending != null) _commitText(pending);
     _typed.dispose();
     _typing.dispose();
     super.dispose();
@@ -333,6 +336,10 @@ class BoardSurfaceState extends State<BoardSurface> {
     final element = _text;
     if (element == null) return;
     setState(() => _text = null);
+    _commitText(element);
+  }
+
+  void _commitText(BridgeElement element) {
     final text = _typed.text.trimRight();
     final height = BoardPainter.textHeight(
       text,

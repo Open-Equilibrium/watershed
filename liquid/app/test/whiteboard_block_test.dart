@@ -388,6 +388,18 @@ void main() {
     expect(text.x, 120);
   });
 
+  testWidgets('text still being typed is kept when its Page is left', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await key(tester, LogicalKeyboardKey.keyT);
+    await clickAt(tester, const Offset(120, 120));
+    await tester.enterText(find.byKey(const Key('whiteboard text')), 'Lisbon');
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+    expect(lastEdit().add.single.text, 'Lisbon');
+  });
+
   testWidgets(
     'full screen shows the same board until Done, and closes once its Whiteboard is gone',
     (tester) async {
