@@ -210,7 +210,6 @@ Future<String?> addMedia(
   PageViews views,
   List<MediaSource> sources, {
   required String? after,
-  BridgeView? replacing,
 }) async {
   final state = views.state;
   String? first;
@@ -243,24 +242,6 @@ Future<String?> addMedia(
       continue;
     } finally {
       views.removeUpload(pending);
-    }
-    if (replacing case final line?) {
-      replacing = null;
-      final index = views.indexOf(line.id);
-      if (index != null && index < (views.count ?? 0) - 1) {
-        unawaited(
-          views
-              .write(
-                mutation(
-                  BridgeMutationKind.removeView,
-                  page: views.page,
-                  view: line.id,
-                ),
-                [line.block],
-              )
-              .then<void>((_) {}, onError: (Object _) {}),
-        );
-      }
     }
   }
   return first;
