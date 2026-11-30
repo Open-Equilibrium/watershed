@@ -387,24 +387,26 @@ fn a_board_holds_a_bounded_number_of_elements_and_points() {
 
 #[test]
 fn an_element_stored_before_bindings_existed_reads_as_unbound() {
-    let element = rectangle();
-    let mut old = serde_json::to_value(&element).unwrap();
-    old.as_object_mut().unwrap().remove("binding");
-    assert_eq!(serde_json::from_value::<Element>(old).unwrap(), element);
+    let stored: Element = serde_json::from_str(
+        r#"{"color":"Data1","content":{"Shape":{"seed":7,"shape":"Rectangle"}},"doc_page":0,"frame":{"height":70.0,"rotation":0.0,"width":150.0,"x":40.0,"y":66.0},"width":1}"#,
+    )
+    .unwrap();
+    assert_eq!(stored, rectangle());
 
-    let change = ElementChange {
-        id: ElementId::parse(&"0".repeat(32)).unwrap(),
-        frame: element.frame,
-        color: element.color,
-        width: element.width,
-        text: None,
-        arrowhead: None,
-        binding: Binding::default(),
-    };
-    let mut old = serde_json::to_value(&change).unwrap();
-    old.as_object_mut().unwrap().remove("binding");
+    let stored: ElementChange = serde_json::from_str(
+        r#"{"arrowhead":null,"color":"Data1","frame":{"height":70.0,"rotation":0.0,"width":150.0,"x":40.0,"y":66.0},"id":"00000000000000000000000000000000","text":null,"width":1}"#,
+    )
+    .unwrap();
     assert_eq!(
-        serde_json::from_value::<ElementChange>(old).unwrap(),
-        change
+        stored,
+        ElementChange {
+            id: ElementId::parse(&"0".repeat(32)).unwrap(),
+            frame: frame(40.0, 66.0, 150.0, 70.0),
+            color: InkColor::Data1,
+            width: 1,
+            text: None,
+            arrowhead: None,
+            binding: Binding::default(),
+        }
     );
 }
