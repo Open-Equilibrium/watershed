@@ -253,10 +253,11 @@ pub enum BridgeTotal {
     Max,
     Empty,
     Filled,
+    Formula,
 }
 
 impl BridgeTotal {
-    pub(crate) fn to_core(self) -> Total {
+    pub(crate) fn to_core(self, formula: Option<&str>) -> Total {
         match self {
             Self::Sum => Total::Sum,
             Self::Average => Total::Average,
@@ -265,10 +266,11 @@ impl BridgeTotal {
             Self::Max => Total::Max,
             Self::Empty => Total::Empty,
             Self::Filled => Total::Filled,
+            Self::Formula => Total::Formula(formula.unwrap_or_default().to_string()),
         }
     }
 
-    fn of(total: Total) -> Self {
+    fn of(total: &Total) -> Self {
         match total {
             Total::Sum => Self::Sum,
             Total::Average => Self::Average,
@@ -277,6 +279,7 @@ impl BridgeTotal {
             Total::Max => Self::Max,
             Total::Empty => Self::Empty,
             Total::Filled => Self::Filled,
+            Total::Formula(_) => Self::Formula,
         }
     }
 }
@@ -285,20 +288,25 @@ impl BridgeTotal {
 pub struct BridgeFieldTotal {
     pub field: String,
     pub total: BridgeTotal,
+    pub formula: Option<String>,
 }
 
 impl BridgeFieldTotal {
     pub(crate) fn of(total: &FieldTotal) -> Self {
         Self {
             field: total.field.to_string(),
-            total: BridgeTotal::of(total.total),
+            total: BridgeTotal::of(&total.total),
+            formula: match &total.total {
+                Total::Formula(formula) => Some(formula.clone()),
+                _ => None,
+            },
         }
     }
 
     pub(crate) fn to_core(&self) -> Result<FieldTotal, String> {
         Ok(FieldTotal {
             field: id(&Some(self.field.clone()), FieldId::parse, "total field")?,
-            total: self.total.to_core(),
+            total: self.total.to_core(self.formula.as_deref()),
         })
     }
 }

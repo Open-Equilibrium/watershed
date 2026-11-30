@@ -688,7 +688,7 @@ impl BridgeMutation {
                 view: view()?,
                 tab: tab()?,
                 field: field()?,
-                total: self.total.map(BridgeTotal::to_core),
+                total: self.total.map(|total| total.to_core(self.text.as_deref())),
             },
             BridgeMutationKind::SetTabFolded => Mutation::SetTabFolded {
                 page: page()?,

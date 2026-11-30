@@ -7,9 +7,9 @@ use crate::model::{self, ICON, NAME, PAGE, VIEWS};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Area, AreaId, BlockId, Cell, Code, Document, Error, FieldId, FieldKind,
-    Media, PageEntry, PageId, RowId, TableEntry, Used, View, ViewId, calculation, chart, database,
-    drawing, total,
+    Action, ActionId, Area, AreaId, BlockId, Cell, Code, Document, Error, Field, FieldId,
+    FieldKind, Media, PageEntry, PageId, RowId, TableEntry, Used, View, ViewId, calculation, chart,
+    database, drawing, total,
 };
 
 impl<S: Store> Workspace<S> {
@@ -114,7 +114,8 @@ impl<S: Store> Workspace<S> {
         rows.uses = self.fill_rows(table, &mut rows.rows)?;
         if !query.totals.is_empty() {
             let all = self.all_rows(table, query)?;
-            rows.totals = crate::total::compute(&all, &query.totals);
+            let fields = self.table_fields(table)?;
+            rows.totals = crate::total::compute(&all, &fields, &query.totals);
         }
         Ok(rows)
     }
@@ -137,16 +138,23 @@ impl<S: Store> Workspace<S> {
         }
         if !query.totals.is_empty() {
             let all = self.all_rows(table, query)?;
+            let fields = self.table_fields(table)?;
             for group in &mut groups {
                 let within: Vec<_> = all
                     .iter()
                     .filter(|row| database::in_group(row.cell(field), &group.value))
                     .cloned()
                     .collect();
-                group.totals = crate::total::compute(&within, &query.totals);
+                group.totals = crate::total::compute(&within, &fields, &query.totals);
             }
         }
         Ok(groups)
+    }
+
+    fn table_fields(&mut self, table: &BlockId) -> Result<Vec<Field>, Error> {
+        Ok(self
+            .database(table)?
+            .map_or_else(Vec::new, |database| database.fields))
     }
 
     fn fill_rows(
@@ -260,7 +268,7 @@ impl<S: Store> Workspace<S> {
         let totals = if query.totals.is_empty() {
             Vec::new()
         } else {
-            total::compute(&rows, &query.totals)
+            total::compute(&rows, &database.fields, &query.totals)
         };
         Ok(database::Rows {
             count: rows.len(),
@@ -307,7 +315,7 @@ impl<S: Store> Workspace<S> {
                     .take(query.limit)
                     .cloned()
                     .collect(),
-                totals: total::compute(&members, &query.totals),
+                totals: total::compute(&members, &database.fields, &query.totals),
             });
         }
         Ok(groups)

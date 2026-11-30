@@ -86,6 +86,41 @@ extension _TableBlockGrid on _TableBlockState {
     ),
   );
 
+  Future<void> _setFormulaTotal(BridgeField field, String formula) => _write(
+    mutation(
+      BridgeMutationKind.setTabTotal,
+      page: _page,
+      view: widget.view.id,
+      tab: _tab.id,
+      field: field.id,
+      total: formula.isEmpty ? null : BridgeTotal.formula,
+      text: formula,
+    ),
+  );
+
+  List<String?> _footerNames(String formula) {
+    final fields = _database?.fields ?? const <BridgeField>[];
+    return tokenNames(
+      formula,
+      (ids) => ids.length == 1
+          ? fields.where((other) => other.id == ids.single).firstOrNull?.name
+          : null,
+    );
+  }
+
+  List<Suggestion> _footerSuggestions() {
+    final fields = _database?.fields ?? const <BridgeField>[];
+    return [
+      for (final other in fields)
+        Suggestion(
+          other.name,
+          'Field',
+          reference: Reference('{${other.id}}', other.name),
+        ),
+      for (final name in formulaFunctions) Suggestion(name, 'Function'),
+    ];
+  }
+
   Widget _subtotal(BridgeField field, BridgeGroup group, NumberFormat numbers) {
     final set = _tab.totals
         .where((total) => total.field == field.id)
@@ -148,6 +183,18 @@ extension _TableBlockGrid on _TableBlockState {
         field.kind == BridgeFieldKind.number ||
         field.kind == BridgeFieldKind.formula;
     final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    if (_formulaTotal == field.id) {
+      final formula = set?.formula ?? '';
+      return FormulaField(
+        key: ValueKey('footer formula ${field.id}'),
+        formula: formula,
+        names: _footerNames(formula),
+        known: _footerSuggestions,
+        onCommit: (text) => _setFormulaTotal(field, text),
+        onDone: () => _update(() => _formulaTotal = null),
+        always: true,
+      );
+    }
     return AnchoredMenu(
       controller: menu,
       onTapOutside: (_) => menu.hide(),
@@ -156,7 +203,11 @@ extension _TableBlockGrid on _TableBlockState {
         chosen: set?.total,
         onPick: (total) {
           menu.hide();
-          _setTotal(field, total);
+          if (total == BridgeTotal.formula) {
+            _update(() => _formulaTotal = field.id);
+          } else {
+            _setTotal(field, total);
+          }
         },
       ),
       child: GestureDetector(

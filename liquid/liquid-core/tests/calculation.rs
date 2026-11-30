@@ -531,13 +531,13 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
         Total::Empty,
         Total::Filled,
     ];
-    for total in totals {
+    for total in totals.clone() {
         home.edit(Mutation::SetTabTotal {
             page: page.clone(),
             view: view.id.clone(),
             tab: tab.clone(),
             field: amount.clone(),
-            total: Some(total),
+            total: Some(total.clone()),
         })
         .unwrap();
         let stored = home.workspace.view(&page, &view.id).unwrap().unwrap().tabs[0]
@@ -548,7 +548,7 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
             stored,
             [FieldTotal {
                 field: amount.clone(),
-                total
+                total: total.clone()
             }]
         );
     }
@@ -557,7 +557,7 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
             .iter()
             .map(|total| FieldTotal {
                 field: amount.clone(),
-                total: *total,
+                total: total.clone(),
             })
             .collect();
         let rows = home
@@ -1321,4 +1321,78 @@ fn restoring_a_deleted_calculation_lists_the_charts_its_formulas_read_again() {
         used_by(&mut home),
         [Used::Block(other.clone(), reader.clone())]
     );
+}
+
+#[test]
+fn a_footer_formula_reads_the_column_of_the_rows_the_tab_shows() {
+    let mut home = Home::new();
+    let (table, amount, page) = (home.table.clone(), home.amount.clone(), home.page.clone());
+    let paid = home.field("Paid", FieldKind::Checkbox);
+    let first = home.first_row();
+    home.set_cell(&first, &paid, Cell::Checkbox(true));
+    let view = home.table_view(&page);
+    let tab = view.tabs[0].id.clone();
+    let average = Total::Formula(format!("SUM({{{amount}}}) / COUNT({{{amount}}})"));
+    home.edit(Mutation::SetTabTotal {
+        page: page.clone(),
+        view: view.id.clone(),
+        tab: tab.clone(),
+        field: amount.clone(),
+        total: Some(average.clone()),
+    })
+    .unwrap();
+    let shown = |home: &mut Home, filters: Vec<Filter>| {
+        let read = RowQuery {
+            filters,
+            ..query(vec![FieldTotal {
+                field: amount.clone(),
+                total: average.clone(),
+            }])
+        };
+        home.workspace.rows(&table, &read).unwrap().totals[0]
+            .1
+            .to_string()
+    };
+    assert_eq!(shown(&mut home, Vec::new()), "642.25");
+    let unpaid = Filter {
+        field: paid.clone(),
+        matches: Match::Is(Cell::Checkbox(false)),
+    };
+    assert_eq!(
+        shown(&mut home, vec![unpaid.clone()]),
+        "384.5",
+        "a formula counts the rows a filter leaves"
+    );
+    let groups = home
+        .workspace
+        .groups(
+            &table,
+            &query(vec![FieldTotal {
+                field: amount.clone(),
+                total: average.clone(),
+            }]),
+            &paid,
+        )
+        .unwrap();
+    let sums: Vec<_> = groups
+        .iter()
+        .map(|group| (group.value.clone(), group.totals[0].1.to_string()))
+        .collect();
+    assert_eq!(
+        sums,
+        [
+            (Cell::Checkbox(false), "384.5".to_string()),
+            (Cell::Checkbox(true), "900".to_string())
+        ],
+        "each group's subtotal runs the same formula over its rows"
+    );
+
+    let refused = home.edit(Mutation::SetTabTotal {
+        page,
+        view: view.id,
+        tab,
+        field: amount,
+        total: Some(Total::Formula("SUM({".into())),
+    });
+    assert_eq!(refused.map(|_| ()), Err(Error::Formula { at: 4 }));
 }

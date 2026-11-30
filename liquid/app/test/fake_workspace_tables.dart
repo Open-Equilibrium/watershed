@@ -96,7 +96,11 @@ extension _FakeTables on FakeWorkspace {
                     for (final total in tab.totals)
                       if (total.field != mutation.field) total,
                     if (mutation.total case final total?)
-                      BridgeFieldTotal(field: mutation.field!, total: total),
+                      BridgeFieldTotal(
+                        field: mutation.field!,
+                        total: total,
+                        formula: mutation.text,
+                      ),
                   ]
                 : null,
           );

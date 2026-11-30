@@ -24,6 +24,8 @@ import 'cell_pickers.dart';
 import 'explorer.dart' show untitled;
 import 'field_menu.dart';
 import 'field_panel.dart';
+import 'formula_field.dart';
+import 'formula_text.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
 import 'row_menu.dart';
@@ -86,6 +88,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   );
   final _totalMenus = <String, OverlayPortalController>{};
   var _footerHovered = false;
+  String? _formulaTotal;
 
   int _revision = 0;
 

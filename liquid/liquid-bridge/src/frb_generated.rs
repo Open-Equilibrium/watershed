@@ -9244,9 +9244,11 @@ impl SseDecode for crate::api::database::BridgeFieldTotal {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_field = <String>::sse_decode(deserializer);
         let mut var_total = <crate::api::database::BridgeTotal>::sse_decode(deserializer);
+        let mut var_formula = <Option<String>>::sse_decode(deserializer);
         return crate::api::database::BridgeFieldTotal {
             field: var_field,
             total: var_total,
+            formula: var_formula,
         };
     }
 }
@@ -11360,6 +11362,7 @@ impl SseDecode for crate::api::database::BridgeTotal {
             4 => crate::api::database::BridgeTotal::Max,
             5 => crate::api::database::BridgeTotal::Empty,
             6 => crate::api::database::BridgeTotal::Filled,
+            7 => crate::api::database::BridgeTotal::Formula,
             _ => unreachable!("Invalid variant for BridgeTotal: {}", inner),
         };
     }
@@ -15378,6 +15381,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeFieldTotal {
         [
             self.field.into_into_dart().into_dart(),
             self.total.into_into_dart().into_dart(),
+            self.formula.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -18226,6 +18230,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeTotal {
             Self::Max => 4.into_dart(),
             Self::Empty => 5.into_dart(),
             Self::Filled => 6.into_dart(),
+            Self::Formula => 7.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19571,6 +19576,7 @@ impl SseEncode for crate::api::database::BridgeFieldTotal {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.field, serializer);
         <crate::api::database::BridgeTotal>::sse_encode(self.total, serializer);
+        <Option<String>>::sse_encode(self.formula, serializer);
     }
 }
 
@@ -21237,6 +21243,7 @@ impl SseEncode for crate::api::database::BridgeTotal {
                 crate::api::database::BridgeTotal::Max => 4,
                 crate::api::database::BridgeTotal::Empty => 5,
                 crate::api::database::BridgeTotal::Filled => 6,
+                crate::api::database::BridgeTotal::Formula => 7,
                 _ => {
                     unimplemented!("");
                 }

@@ -904,7 +904,8 @@ fn a_tab_s_totals_cross_as_set_and_come_back_counted() {
         totals,
         [BridgeFieldTotal {
             field: amount.clone(),
-            total: BridgeTotal::Sum
+            total: BridgeTotal::Sum,
+            formula: None,
         }]
     );
     let counted = expenses
@@ -922,4 +923,40 @@ fn a_tab_s_totals_cross_as_set_and_come_back_counted() {
             .collect::<Vec<_>>(),
         [(amount.as_str(), "1284.5", 1284.5)]
     );
+    let formula = format!("SUM({{{amount}}}) * 2");
+    expenses
+        .apply(BridgeMutation {
+            view: Some(view.id.clone()),
+            tab: Some(view.tabs[0].id.clone()),
+            field: Some(amount.clone()),
+            total: Some(BridgeTotal::Formula),
+            text: Some(formula.clone()),
+            ..mutation(BridgeMutationKind::SetTabTotal)
+        })
+        .unwrap();
+    let totals = expenses
+        .views()
+        .into_iter()
+        .find(|shown| shown.id == view.id)
+        .unwrap()
+        .tabs[0]
+        .totals
+        .clone();
+    assert_eq!(
+        totals,
+        [BridgeFieldTotal {
+            field: amount.clone(),
+            total: BridgeTotal::Formula,
+            formula: Some(formula),
+        }]
+    );
+    let doubled = expenses
+        .rows(BridgeQuery {
+            totals: totals.clone(),
+            limit: 1,
+            ..query(BridgeQueryKind::Rows)
+        })
+        .unwrap()
+        .totals;
+    assert_eq!(doubled[0].number, 2569.0);
 }

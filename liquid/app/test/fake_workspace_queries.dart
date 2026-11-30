@@ -2,6 +2,14 @@ part of 'fake_workspace.dart';
 
 extension _FakeQueries on FakeWorkspace {
   BridgeComputed _total(List<BridgeRow> rows, BridgeFieldTotal total) {
+    if (total.total == BridgeTotal.formula) {
+      return BridgeComputed(
+        field: total.field,
+        value: computed[total.formula] ?? '',
+        kind: BridgeValueKind.text,
+        number: 0,
+      );
+    }
     final cells = [
       for (final row in rows)
         row.cells.where((cell) => cell.field == total.field).firstOrNull?.value,
@@ -20,6 +28,7 @@ extension _FakeQueries on FakeWorkspace {
         numbers.fold(0.0, (sum, n) => sum + n) / numbers.length,
       BridgeTotal.min => numbers.reduce((a, b) => a < b ? a : b),
       BridgeTotal.max => numbers.reduce((a, b) => a > b ? a : b),
+      BridgeTotal.formula => 0.0,
     };
     return BridgeComputed(
       field: total.field,

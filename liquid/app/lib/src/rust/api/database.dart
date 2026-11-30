@@ -184,11 +184,16 @@ enum BridgeFieldKind {
 class BridgeFieldTotal {
   final String field;
   final BridgeTotal total;
+  final String? formula;
 
-  const BridgeFieldTotal({required this.field, required this.total});
+  const BridgeFieldTotal({
+    required this.field,
+    required this.total,
+    this.formula,
+  });
 
   @override
-  int get hashCode => field.hashCode ^ total.hashCode;
+  int get hashCode => field.hashCode ^ total.hashCode ^ formula.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -196,7 +201,8 @@ class BridgeFieldTotal {
       other is BridgeFieldTotal &&
           runtimeType == other.runtimeType &&
           field == other.field &&
-          total == other.total;
+          total == other.total &&
+          formula == other.formula;
 }
 
 class BridgeFilter {
@@ -450,4 +456,4 @@ class BridgeTab {
           totals == other.totals;
 }
 
-enum BridgeTotal { sum, average, count, min, max, empty, filled }
+enum BridgeTotal { sum, average, count, min, max, empty, filled, formula }

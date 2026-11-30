@@ -422,7 +422,7 @@ impl<S: Store> Workspace<S> {
                 if let Some(total) = total {
                     setup.totals.push(crate::FieldTotal {
                         field: field.clone(),
-                        total: *total,
+                        total: total.clone(),
                     });
                 }
             }),

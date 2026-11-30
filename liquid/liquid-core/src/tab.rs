@@ -283,6 +283,9 @@ pub(crate) fn check(
             if total.total.numeric() && !numbers {
                 return Err(Error::WrongKind);
             }
+            if let crate::Total::Formula(formula) = &total.total {
+                crate::calculation::check_formula(formula)?;
+            }
         }
     }
     if !kept(|a, b| a.folded == b.folded) {

@@ -8053,11 +8053,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeFieldTotal dco_decode_bridge_field_total(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return BridgeFieldTotal(
       field: dco_decode_String(arr[0]),
       total: dco_decode_bridge_total(arr[1]),
+      formula: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -12021,7 +12022,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_field = sse_decode_String(deserializer);
     var var_total = sse_decode_bridge_total(deserializer);
-    return BridgeFieldTotal(field: var_field, total: var_total);
+    var var_formula = sse_decode_opt_String(deserializer);
+    return BridgeFieldTotal(
+      field: var_field,
+      total: var_total,
+      formula: var_formula,
+    );
   }
 
   @protected
@@ -16945,6 +16951,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.field, serializer);
     sse_encode_bridge_total(self.total, serializer);
+    sse_encode_opt_String(self.formula, serializer);
   }
 
   @protected
