@@ -192,6 +192,32 @@ void main() {
     expectOne(find.text('x'));
   });
 
+  testWidgets(
+    'a selected Code Block keeps itself when ⌫ is typed in its code',
+    (tester) async {
+      await kit.show(tester, [
+        const TextPart('Plan'),
+        const CodePart('xy'),
+        const TextPart('Ideas'),
+      ]);
+      final block = views()[1];
+      await select(tester, block);
+      final code = find.descendant(
+        of: find.byType(CodeBlock),
+        matching: find.byKey(const Key('code')),
+      );
+      final mouse = await hover(tester, code);
+      await mouse.down(tester.getCenter(code));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      tester.widget<TextField>(code).controller!.selection =
+          const TextSelection.collapsed(offset: 1);
+      await tester.pump();
+      await key(tester, LogicalKeyboardKey.backspace);
+      expectOne(find.byType(CodeBlock));
+    },
+  );
+
   testWidgets('⌫ on a Table’s last View asks first', (tester) async {
     await section(tester, const TablePart([]));
     await select(tester, views()[2]);
