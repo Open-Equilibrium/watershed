@@ -187,7 +187,7 @@ class _KeysActivator extends ShortcutActivator {
   String debugDescribeKeys() => keys.label;
 }
 
-enum Area { app, input, question, diff, page }
+enum Area { app, input, question, diff, page, table }
 
 enum Fixed {
   newLine('New line', Area.input, '⇧⏎', [
@@ -344,13 +344,12 @@ enum Command {
   ),
   insertRowBelow(
     'Insert a row below',
-    Area.page,
+    Area.table,
     Keys(LogicalKeyboardKey.enter, shift: true),
-    liquid: true,
   ),
   deleteRow(
     'Delete the selected row',
-    Area.page,
+    Area.table,
     Keys(LogicalKeyboardKey.backspace, meta: true),
     liquid: true,
   ),
@@ -358,13 +357,11 @@ enum Command {
     'Move the selected Block up',
     Area.page,
     Keys(LogicalKeyboardKey.arrowUp, meta: true, shift: true),
-    liquid: true,
   ),
   moveBlockDown(
     'Move the selected Block down',
     Area.page,
     Keys(LogicalKeyboardKey.arrowDown, meta: true, shift: true),
-    liquid: true,
   ),
   stop('Stop the run', Area.input, Keys(LogicalKeyboardKey.escape)),
   answer('Answer, or confirm', Area.question, Keys(LogicalKeyboardKey.enter)),
