@@ -4,6 +4,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
 use crate::model::{self, BLOCKS, KIND, LANGUAGE, TEXT, TILE, VIEWS};
 use crate::order::Order;
 use crate::section::{self, SectionEdit};
+use crate::section_value;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::add_view;
@@ -154,13 +155,22 @@ impl<S: Store> Workspace<S> {
             shown.push(match edit {
                 SectionEdit::Value { formula, .. } => {
                     calculation::check_formula(formula)?;
-                    Some(calculation::evaluate(self, formula).to_string())
+                    Some(section_value::shown(
+                        calculation::evaluate(self, formula).to_string(),
+                    ))
                 }
                 _ => None,
             });
         }
         let doc = self.page_doc(page)?;
         let text = text_of(doc, block)?;
+        let added = edits
+            .iter()
+            .filter(|edit| matches!(edit, SectionEdit::Value { .. }))
+            .count();
+        if section::value_runs(doc, &text)?.len() + added > section_value::MAX_VALUES {
+            return Err(Error::TooLarge);
+        }
         for (edit, shown) in edits.iter().zip(shown) {
             match (edit, shown) {
                 (SectionEdit::Value { at, formula }, Some(shown)) => section::edit(

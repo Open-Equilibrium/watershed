@@ -9,6 +9,12 @@ use crate::workspace::Workspace;
 use crate::{BlockId, BlockKind, Changed, Document, Error, PageId, calculation};
 
 const REGISTRY: &str = "section-values";
+const EMPTY: &str = "–";
+pub(crate) const MAX_VALUES: usize = 200;
+
+pub(crate) fn shown(text: String) -> String {
+    if text.is_empty() { EMPTY.into() } else { text }
+}
 
 fn key(page: &PageId, block: &BlockId) -> String {
     format!("{page}:{block}")
@@ -108,7 +114,7 @@ impl<S: Store> Workspace<S> {
             }
             let shown: Vec<String> = runs
                 .iter()
-                .map(|run| calculation::evaluate(self, &run.formula).to_string())
+                .map(|run| shown(calculation::evaluate(self, &run.formula).to_string()))
                 .collect();
             let doc = self.doc(&Document::Page(page.clone()))?;
             let text = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;

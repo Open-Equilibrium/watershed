@@ -820,3 +820,70 @@ fn restoring_a_page_s_section_shows_the_table_it_reads_as_it_stands_now() {
         "the restored Section reads the table as it stands, which the restore does not change"
     );
 }
+
+#[test]
+fn an_empty_formula_result_keeps_its_chip_as_a_dash() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let (block, _) = section(&mut workspace, &budget, None, "Note: ");
+    apply(
+        &mut workspace,
+        edit(
+            &budget,
+            &block,
+            vec![SectionEdit::Value {
+                at: 7,
+                formula: "\"\"".into(),
+            }],
+        ),
+    )
+    .unwrap();
+    let shown = read(&mut workspace, &budget, &block);
+    assert_eq!(shown[0].text(), "Note: –");
+    assert_eq!(runs(&shown[0])[1].1, [TextMark::Value("\"\"".into())]);
+    let (other, _) = section(&mut workspace, &budget, None, "Other");
+    assert_eq!(read(&mut workspace, &budget, &block)[0].text(), "Note: –");
+    assert_eq!(read(&mut workspace, &budget, &other)[0].text(), "Other");
+}
+
+#[test]
+fn a_section_holds_at_most_200_values_and_refuses_the_201st() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let (block, _) = section(&mut workspace, &budget, None, "Values: ");
+    let mut at = 8;
+    for number in 0..200 {
+        let formula = number.to_string();
+        apply(
+            &mut workspace,
+            edit(
+                &budget,
+                &block,
+                vec![SectionEdit::Value {
+                    at,
+                    formula: formula.clone(),
+                }],
+            ),
+        )
+        .unwrap();
+        at += formula.len();
+    }
+    assert_eq!(
+        apply(
+            &mut workspace,
+            edit(
+                &budget,
+                &block,
+                vec![SectionEdit::Value {
+                    at,
+                    formula: "200".into(),
+                }],
+            ),
+        )
+        .unwrap_err(),
+        Error::TooLarge
+    );
+    let values = runs(&read(&mut workspace, &budget, &block)[0])
+        .iter()
+        .filter(|(_, marks)| marks.iter().any(|mark| matches!(mark, TextMark::Value(_))))
+        .count();
+    assert_eq!(values, 200);
+}
