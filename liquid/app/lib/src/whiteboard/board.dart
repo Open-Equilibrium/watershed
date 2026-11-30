@@ -1,7 +1,7 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 
 import '../rust/api/drawing.dart';
@@ -28,6 +28,7 @@ abstract final class InkName {
   static const green = 'green';
   static const blue = 'blue';
   static const pink = 'pink';
+  static const purple = 'purple';
 }
 
 Color inkColor(WsPalette ws, String color) => switch (color) {
@@ -39,10 +40,61 @@ Color inkColor(WsPalette ws, String color) => switch (color) {
   InkName.green => WsPalette.light.tag5,
   InkName.blue => WsPalette.light.tag6,
   InkName.pink => WsPalette.light.tag8,
+  InkName.purple => WsPalette.light.tag7,
   _ => Color(0xFF000000 | (int.tryParse(color.substring(1), radix: 16) ?? 0)),
 };
 
 const inkColors = [InkName.text, InkName.data1, InkName.data2, InkName.data3];
+
+const noteColors = [
+  InkName.yellow,
+  InkName.pink,
+  InkName.blue,
+  InkName.green,
+  InkName.purple,
+];
+
+Color noteColor(WsPalette ws, String color) => switch (color) {
+  InkName.pink => ws.notePink,
+  InkName.blue => ws.noteBlue,
+  InkName.green => ws.noteGreen,
+  InkName.purple => ws.notePurple,
+  _ => ws.noteYellow,
+};
+
+const noteSizes = [16.0, 15.0, 14.0, 13.0, 12.0, 11.0, 10.0];
+
+const notePadding = 12.0;
+
+TextStyle boardTextStyle(double fontSize, Color color, bool hand) => TextStyle(
+  fontSize: fontSize,
+  height: 1.25,
+  color: color,
+  fontFamily: hand ? handFont : WsMetrics.fontUi.first,
+  fontFamilyFallback: hand
+      ? WsMetrics.fontUi
+      : WsMetrics.fontUi.skip(1).toList(),
+);
+
+double noteFontSize(String text, double width, double height, bool hand) {
+  final inner = Size(
+    math.max(1, width - 2 * notePadding),
+    math.max(0, height - 2 * notePadding),
+  );
+  for (final size in noteSizes) {
+    final measure = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: boardTextStyle(size, const Color(0xFF000000), hand),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: inner.width);
+    final fits = measure.height <= inner.height;
+    measure.dispose();
+    if (fits) return size;
+  }
+  return noteSizes.last;
+}
 
 const highlightColors = [
   InkName.yellow,
@@ -172,9 +224,20 @@ class BoardCache {
 
   final _outlines = <String, (Object, Path)>{};
   final _shapes = <String, (Object, Path)>{};
+  final _notes = <String, ((String, double, double, bool), double)>{};
 
   @visibleForTesting
   int get entries => _outlines.length + _shapes.length;
+
+  double noteSize(BridgeElement element, bool hand) {
+    final key = (element.text, element.w, element.h, hand);
+    final id = element.id;
+    final held = id == null ? null : _notes[id];
+    if (held case (final drawn, final size) when drawn == key) return size;
+    final size = noteFontSize(element.text, element.w, element.h, hand);
+    if (id != null) _notes[id] = (key, size);
+    return size;
+  }
 
   List<InkPoint> points(BridgeElement element) => switch (element.id) {
     final id? => _points.putIfAbsent(id, () => _decode(element.points)),
@@ -229,6 +292,7 @@ class BoardCache {
     _bounds.removeWhere((id, _) => !kept.contains(id));
     _outlines.removeWhere((id, _) => !kept.contains(id));
     _shapes.removeWhere((id, _) => !kept.contains(id));
+    _notes.removeWhere((id, _) => !kept.contains(id));
   }
 }
 
@@ -354,7 +418,10 @@ bool touches(BridgeElement element, BoardCache cache, Offset at, double slop) {
             Offset(element.x + element.w, element.y + element.h),
           ) <=
           slop + shapeWidths[element.width.clamp(0, 2)];
-    case BridgeElementKind.shape || BridgeElementKind.text:
+    case BridgeElementKind.shape ||
+        BridgeElementKind.text ||
+        BridgeElementKind.note ||
+        BridgeElementKind.image:
       return frameOf(element).inflate(slop).contains(unturned(element, at));
   }
 }

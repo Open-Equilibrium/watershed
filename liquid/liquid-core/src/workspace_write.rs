@@ -7,8 +7,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockKind, Changed, Created, Document, Error, Mutation, calculation, chart, database, drawing,
-    tab,
+    BlockKind, Changed, Content, Created, Document, Error, Mutation, calculation, chart, database,
+    drawing, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -171,8 +171,17 @@ impl<S: Store> Workspace<S> {
                 change,
                 remove,
             } => {
+                let mut sized = add.clone();
+                for element in &mut sized {
+                    if let Content::Image { media } = &mut element.content {
+                        media.size = self
+                            .store
+                            .attachment_size(&media.attachment)?
+                            .ok_or(Error::NotFound)?;
+                    }
+                }
                 let doc = self.page_doc(page)?;
-                let ids = drawing::edit(doc, block, add, change, remove)?;
+                let ids = drawing::edit(doc, block, &sized, change, remove)?;
                 let created = (!ids.is_empty()).then_some(Created::Elements(ids));
                 Ok(block_changed(page, block, created))
             }

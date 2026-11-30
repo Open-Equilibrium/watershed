@@ -8994,6 +8994,7 @@ impl SseDecode for crate::api::drawing::BridgeElement {
         let mut var_arrowhead = <bool>::sse_decode(deserializer);
         let mut var_corners = <Vec<f64>>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_media = <Option<crate::api::media::BridgeMedia>>::sse_decode(deserializer);
         let mut var_binding = <crate::api::drawing::BridgeBinding>::sse_decode(deserializer);
         let mut var_replaces = <Option<String>>::sse_decode(deserializer);
         return crate::api::drawing::BridgeElement {
@@ -9014,6 +9015,7 @@ impl SseDecode for crate::api::drawing::BridgeElement {
             arrowhead: var_arrowhead,
             corners: var_corners,
             text: var_text,
+            media: var_media,
             binding: var_binding,
             replaces: var_replaces,
         };
@@ -9058,6 +9060,8 @@ impl SseDecode for crate::api::drawing::BridgeElementKind {
             0 => crate::api::drawing::BridgeElementKind::Stroke,
             1 => crate::api::drawing::BridgeElementKind::Shape,
             2 => crate::api::drawing::BridgeElementKind::Text,
+            3 => crate::api::drawing::BridgeElementKind::Note,
+            4 => crate::api::drawing::BridgeElementKind::Image,
             _ => unreachable!("Invalid variant for BridgeElementKind: {}", inner),
         };
     }
@@ -14873,6 +14877,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::drawing::BridgeElement {
             self.arrowhead.into_into_dart().into_dart(),
             self.corners.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
+            self.media.into_into_dart().into_dart(),
             self.binding.into_into_dart().into_dart(),
             self.replaces.into_into_dart().into_dart(),
         ]
@@ -14927,6 +14932,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::drawing::BridgeElementKind {
             Self::Stroke => 0.into_dart(),
             Self::Shape => 1.into_dart(),
             Self::Text => 2.into_dart(),
+            Self::Note => 3.into_dart(),
+            Self::Image => 4.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19040,6 +19047,7 @@ impl SseEncode for crate::api::drawing::BridgeElement {
         <bool>::sse_encode(self.arrowhead, serializer);
         <Vec<f64>>::sse_encode(self.corners, serializer);
         <String>::sse_encode(self.text, serializer);
+        <Option<crate::api::media::BridgeMedia>>::sse_encode(self.media, serializer);
         <crate::api::drawing::BridgeBinding>::sse_encode(self.binding, serializer);
         <Option<String>>::sse_encode(self.replaces, serializer);
     }
@@ -19070,6 +19078,8 @@ impl SseEncode for crate::api::drawing::BridgeElementKind {
                 crate::api::drawing::BridgeElementKind::Stroke => 0,
                 crate::api::drawing::BridgeElementKind::Shape => 1,
                 crate::api::drawing::BridgeElementKind::Text => 2,
+                crate::api::drawing::BridgeElementKind::Note => 3,
+                crate::api::drawing::BridgeElementKind::Image => 4,
                 _ => {
                     unimplemented!("");
                 }

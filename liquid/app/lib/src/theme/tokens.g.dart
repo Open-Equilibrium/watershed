@@ -127,6 +127,11 @@ final class WsPalette {
     required this.tag7,
     required this.tag8,
     required this.tag9,
+    required this.noteYellow,
+    required this.notePink,
+    required this.noteBlue,
+    required this.noteGreen,
+    required this.notePurple,
     required this.scrim,
     required this.shadow,
   });
@@ -177,6 +182,11 @@ final class WsPalette {
   final Color tag7;
   final Color tag8;
   final Color tag9;
+  final Color noteYellow;
+  final Color notePink;
+  final Color noteBlue;
+  final Color noteGreen;
+  final Color notePurple;
   final Color scrim;
   final List<BoxShadow> shadow;
 
@@ -227,6 +237,11 @@ final class WsPalette {
     tag7: Color(0xFFE8DEEE),
     tag8: Color(0xFFF5E0E9),
     tag9: Color(0xFFFFE2DD),
+    noteYellow: Color(0xFFFFF1A8),
+    notePink: Color(0xFFFFD6E7),
+    noteBlue: Color(0xFFCFE6FF),
+    noteGreen: Color(0xFFD4F2D2),
+    notePurple: Color(0xFFE6D6FF),
     scrim: Color(0x2E000000),
     shadow: [
       BoxShadow(
@@ -297,6 +312,11 @@ final class WsPalette {
     tag7: Color(0xFF492F64),
     tag8: Color(0xFF69314C),
     tag9: Color(0xFF6E3630),
+    noteYellow: Color(0xFF5C5226),
+    notePink: Color(0xFF5C3349),
+    noteBlue: Color(0xFF2B4766),
+    noteGreen: Color(0xFF2F5236),
+    notePurple: Color(0xFF45305C),
     scrim: Color(0x2E000000),
     shadow: [
       BoxShadow(

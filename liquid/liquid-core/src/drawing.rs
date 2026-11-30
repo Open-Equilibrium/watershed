@@ -6,7 +6,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::model::{self, BLOCKS, DELETED, KIND, SORT, STYLE};
-use crate::{BlockId, BlockKind, ElementId, Error, Place};
+use crate::{BlockId, BlockKind, ElementId, Error, Media, Place};
 
 const ELEMENTS: &str = "elements";
 const X: &str = "x";
@@ -24,6 +24,8 @@ const SEED: &str = "seed";
 const ARROWHEAD: &str = "arrowhead";
 const CORNERS: &str = "corners";
 const TEXT: &str = "text";
+const NOTE: &str = "note";
+const IMAGE: &str = "image";
 const DOC_PAGE: &str = "doc-page";
 const BINDING_START: &str = "binding-start";
 const BINDING_START_X: &str = "binding-start-x";
@@ -98,6 +100,7 @@ pub enum InkColor {
     Green,
     Blue,
     Pink,
+    Purple,
     Rgb { red: u8, green: u8, blue: u8 },
 }
 
@@ -170,6 +173,12 @@ pub enum Content {
     Text {
         text: String,
     },
+    Note {
+        text: String,
+    },
+    Image {
+        media: Media,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,6 +242,7 @@ impl InkColor {
             Self::Green => "green",
             Self::Blue => "blue",
             Self::Pink => "pink",
+            Self::Purple => "purple",
             Self::Rgb { red, green, blue } => {
                 return format!("#{red:02x}{green:02x}{blue:02x}");
             }
@@ -250,6 +260,7 @@ impl InkColor {
             "green" => Self::Green,
             "blue" => Self::Blue,
             "pink" => Self::Pink,
+            "purple" => Self::Purple,
             hex => {
                 let digits = hex.strip_prefix('#').filter(|digits| {
                     digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -371,7 +382,7 @@ pub(crate) fn read(
         .into_iter()
         .filter(|stored| last.is_some_and(|last| stored.doc_page() <= last))
         .filter_map(|stored| {
-            let element = stored.element()?;
+            let element = stored.element(doc)?;
             Some((stored.sort, ElementId::stored(&stored.id), element))
         })
         .collect();
@@ -453,7 +464,7 @@ pub(crate) fn edit(
         if changed.width > largest_width(kind == Some(TEXT)) {
             return Err(Error::WrongKind);
         }
-        if changed.text.is_some() && kind != Some(TEXT) {
+        if changed.text.is_some() && !matches!(kind, Some(TEXT | NOTE)) {
             return Err(Error::WrongKind);
         }
         if changed.arrowhead.is_some() && stored.text(SHAPE) != Some("line") {
@@ -598,11 +609,12 @@ fn check(element: &Element) -> Result<(), Error> {
             }
         }
         Content::Shape { .. } => {}
-        Content::Text { text } => {
+        Content::Text { text } | Content::Note { text } => {
             if text.chars().count() > MAX_ELEMENT_TEXT {
                 return Err(Error::WrongKind);
             }
         }
+        Content::Image { .. } => {}
     }
     Ok(())
 }
@@ -702,6 +714,14 @@ fn write(
         Content::Text { text } => {
             doc.put(&obj, KIND, TEXT)?;
             doc.put(&obj, TEXT, text.as_str())?;
+        }
+        Content::Note { text } => {
+            doc.put(&obj, KIND, NOTE)?;
+            doc.put(&obj, TEXT, text.as_str())?;
+        }
+        Content::Image { media } => {
+            doc.put(&obj, KIND, IMAGE)?;
+            model::put_file(doc, &obj, media)?;
         }
     }
     Ok(())
@@ -806,7 +826,7 @@ impl Stored {
         }
     }
 
-    fn element(&self) -> Option<Element> {
+    fn element(&self, doc: &AutoCommit) -> Option<Element> {
         let frame = Frame {
             x: self.number(X)?,
             y: self.number(Y)?,
@@ -846,6 +866,12 @@ impl Stored {
             },
             TEXT => Content::Text {
                 text: self.text(TEXT)?.to_string(),
+            },
+            NOTE => Content::Note {
+                text: self.text(TEXT)?.to_string(),
+            },
+            IMAGE => Content::Image {
+                media: model::file(doc, &self.obj)?,
             },
             _ => return None,
         };

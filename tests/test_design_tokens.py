@@ -134,6 +134,7 @@ class DesignTokens(unittest.TestCase):
         pairs += [("on-data", f"data-{lane}") for lane in (1, 2, 3)]
         pairs += [("syn-com", background) for background in ["diff-add", "diff-del", "code"]]
         pairs += [("tag-text", f"tag-{index}") for index in range(10)]
+        pairs += [("text", f"note-{name}") for name in ["yellow", "pink", "blue", "green", "purple"]]
         for theme in [".theme-light", ".theme-dark"]:
             tokens = blocks[theme]
             for tone, background in pairs:

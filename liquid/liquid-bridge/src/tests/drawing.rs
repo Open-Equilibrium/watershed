@@ -28,6 +28,7 @@ fn element(kind: BridgeElementKind) -> BridgeElement {
         arrowhead: false,
         corners: Vec::new(),
         text: String::new(),
+        media: None,
         binding: BridgeBinding::default(),
         replaces: None,
     }
@@ -357,4 +358,66 @@ fn an_arrow_end_and_a_text_keep_their_bindings_until_changed() {
         .unwrap();
     assert_eq!(read().elements[1].binding, BridgeBinding::default());
     assert_eq!(read().elements[2].binding.centred_in, Some(rectangle));
+}
+
+#[test]
+fn a_whiteboard_keeps_sticky_notes_and_pictures_as_drawn() {
+    let (_folder, workspace) = open("whiteboard");
+    let (_, page, _, intro) = lisbon(&workspace);
+    let block = workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            after: Some(intro),
+            ..mutation(BridgeMutationKind::AddWhiteboardBlock)
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    let attachment = workspace.add_bytes(b"Lisbon at dusk".to_vec()).unwrap();
+    let note = BridgeElement {
+        text: "Porto".into(),
+        color: "purple".into(),
+        w: 160.0,
+        h: 160.0,
+        ..element(BridgeElementKind::Note)
+    };
+    let picture = BridgeElement {
+        media: Some(BridgeMedia {
+            name: "Dusk.png".into(),
+            media_type: "image/png".into(),
+            attachment: attachment.clone(),
+            size: 0,
+        }),
+        ..element(BridgeElementKind::Image)
+    };
+    let applied = workspace
+        .apply(BridgeMutation {
+            drawing: Some(BridgeDrawingEdit {
+                add: vec![note.clone(), picture],
+                ..Default::default()
+            }),
+            ..on_block(&page, &block, BridgeMutationKind::EditDrawing)
+        })
+        .unwrap();
+    let board = workspace
+        .query(query_on(&page, &block, BridgeQueryKind::Drawing))
+        .unwrap()
+        .drawing
+        .unwrap();
+    assert_eq!(board.elements.len(), 2);
+    assert_eq!(board.elements[0].kind, BridgeElementKind::Note);
+    assert_eq!(board.elements[0].text, "Porto");
+    assert_eq!(board.elements[0].color, "purple");
+    assert_eq!(board.elements[1].kind, BridgeElementKind::Image);
+    assert_eq!(
+        board.elements[1].media,
+        Some(BridgeMedia {
+            name: "Dusk.png".into(),
+            media_type: "image/png".into(),
+            attachment,
+            size: 14,
+        }),
+        "with its size from the attachment"
+    );
+    assert_eq!(board.elements[0].id, Some(applied.elements[0].clone()));
 }

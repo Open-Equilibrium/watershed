@@ -20,7 +20,9 @@ extension _BoardErase on BoardSurfaceState {
         continue;
       }
       final partial =
-          !tools.wholeEraser && element.kind != BridgeElementKind.text;
+          !tools.wholeEraser &&
+          (element.kind == BridgeElementKind.stroke ||
+              element.kind == BridgeElementKind.shape);
       final ink = partial ? _inked(element, at, radius) : element;
       if (ink == null) {
         kept.add(element);

@@ -3,6 +3,7 @@ use liquid_core::{
     InkColor, Pen, Shape,
 };
 
+use super::media::BridgeMedia;
 use super::workspace::id;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +33,8 @@ pub enum BridgeElementKind {
     Stroke,
     Shape,
     Text,
+    Note,
+    Image,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +86,7 @@ pub struct BridgeElement {
     pub arrowhead: bool,
     pub corners: Vec<f64>,
     pub text: String,
+    pub media: Option<BridgeMedia>,
     pub binding: BridgeBinding,
     pub replaces: Option<String>,
 }
@@ -196,6 +200,7 @@ impl BridgeElement {
             arrowhead: false,
             corners: Vec::new(),
             text: String::new(),
+            media: None,
             binding: BridgeBinding::of(element.binding),
             replaces: None,
         };
@@ -227,6 +232,14 @@ impl BridgeElement {
                 };
             }
             Content::Text { text } => read.text = text,
+            Content::Note { text } => {
+                read.kind = BridgeElementKind::Note;
+                read.text = text;
+            }
+            Content::Image { media } => {
+                read.kind = BridgeElementKind::Image;
+                read.media = Some(BridgeMedia::of(media));
+            }
         }
         read
     }
@@ -261,6 +274,16 @@ impl BridgeElement {
             },
             BridgeElementKind::Text => Content::Text {
                 text: self.text.clone(),
+            },
+            BridgeElementKind::Note => Content::Note {
+                text: self.text.clone(),
+            },
+            BridgeElementKind::Image => Content::Image {
+                media: self
+                    .media
+                    .as_ref()
+                    .ok_or_else(|| "a picture has its file".to_string())?
+                    .to_core()?,
             },
         };
         Ok(Element {

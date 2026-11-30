@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -118,6 +119,7 @@ class BridgeElement {
   final bool arrowhead;
   final Float64List corners;
   final String text;
+  final BridgeMedia? media;
   final BridgeBinding binding;
   final String? replaces;
 
@@ -139,6 +141,7 @@ class BridgeElement {
     required this.arrowhead,
     required this.corners,
     required this.text,
+    this.media,
     required this.binding,
     this.replaces,
   });
@@ -162,6 +165,7 @@ class BridgeElement {
       arrowhead.hashCode ^
       corners.hashCode ^
       text.hashCode ^
+      media.hashCode ^
       binding.hashCode ^
       replaces.hashCode;
 
@@ -187,6 +191,7 @@ class BridgeElement {
           arrowhead == other.arrowhead &&
           corners == other.corners &&
           text == other.text &&
+          media == other.media &&
           binding == other.binding &&
           replaces == other.replaces;
 }
@@ -250,7 +255,7 @@ class BridgeElementChange {
           binding == other.binding;
 }
 
-enum BridgeElementKind { stroke, shape, text }
+enum BridgeElementKind { stroke, shape, text, note, image }
 
 enum BridgePen { ball, fountain, brush, highlighter }
 

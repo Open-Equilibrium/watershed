@@ -7867,8 +7867,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeElement dco_decode_bridge_element(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return BridgeElement(
       id: dco_decode_opt_String(arr[0]),
       kind: dco_decode_bridge_element_kind(arr[1]),
@@ -7887,8 +7887,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       arrowhead: dco_decode_bool(arr[14]),
       corners: dco_decode_list_prim_f_64_strict(arr[15]),
       text: dco_decode_String(arr[16]),
-      binding: dco_decode_bridge_binding(arr[17]),
-      replaces: dco_decode_opt_String(arr[18]),
+      media: dco_decode_opt_box_autoadd_bridge_media(arr[17]),
+      binding: dco_decode_bridge_binding(arr[18]),
+      replaces: dco_decode_opt_String(arr[19]),
     );
   }
 
@@ -11658,6 +11659,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_arrowhead = sse_decode_bool(deserializer);
     var var_corners = sse_decode_list_prim_f_64_strict(deserializer);
     var var_text = sse_decode_String(deserializer);
+    var var_media = sse_decode_opt_box_autoadd_bridge_media(deserializer);
     var var_binding = sse_decode_bridge_binding(deserializer);
     var var_replaces = sse_decode_opt_String(deserializer);
     return BridgeElement(
@@ -11678,6 +11680,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       arrowhead: var_arrowhead,
       corners: var_corners,
       text: var_text,
+      media: var_media,
       binding: var_binding,
       replaces: var_replaces,
     );
@@ -16449,6 +16452,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.arrowhead, serializer);
     sse_encode_list_prim_f_64_strict(self.corners, serializer);
     sse_encode_String(self.text, serializer);
+    sse_encode_opt_box_autoadd_bridge_media(self.media, serializer);
     sse_encode_bridge_binding(self.binding, serializer);
     sse_encode_opt_String(self.replaces, serializer);
   }
