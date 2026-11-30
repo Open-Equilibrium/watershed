@@ -1154,6 +1154,7 @@ class LiquidIconButton extends StatefulWidget {
     this.caption,
     this.on = false,
     this.disabledReason,
+    this.focusNode,
   }) : assert(
          onPressed != null || disabledReason != null,
          'A disabled button says why',
@@ -1166,6 +1167,7 @@ class LiquidIconButton extends StatefulWidget {
   final String? caption;
   final bool on;
   final String? disabledReason;
+  final FocusNode? focusNode;
 
   @override
   State<LiquidIconButton> createState() => _LiquidIconButtonState();
@@ -1188,6 +1190,7 @@ class _LiquidIconButtonState extends State<LiquidIconButton> {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: widget.onPressed,
+          focusNode: widget.focusNode,
           onFocusChange: (focused) => setState(() => _focused = focused),
           borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
           child: Container(

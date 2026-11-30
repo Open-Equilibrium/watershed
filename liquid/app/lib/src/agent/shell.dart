@@ -890,47 +890,23 @@ class _DetailsButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return ListenableBuilder(
-      listenable: card,
-      builder: (context, _) {
-        final shown = card.shown;
-        return TapRegion(
-          groupId: cardTapGroup,
-          child: CommandHint(
-            command: Command.sessionDetails,
-            child: Tooltip(
-              message: 'Toggle thread details',
-              child: Semantics(
-                button: true,
-                selected: shown,
-                child: InkWell(
-                  key: const Key('session-card-toggle'),
-                  focusNode: focus,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                  onTap: onPressed,
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: shown ? ws.hover : null,
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                    ),
-                    child: Icon(
-                      LucideIcons.slidersHorizontal,
-                      size: 16,
-                      color: shown ? ws.text : ws.textMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: card,
+    builder: (context, _) => TapRegion(
+      groupId: cardTapGroup,
+      child: CommandHint(
+        command: Command.sessionDetails,
+        child: LiquidIconButton(
+          key: const Key('session-card-toggle'),
+          icon: LucideIcons.slidersHorizontal,
+          tooltip: 'Toggle thread details',
+          on: card.shown,
+          focusNode: focus,
+          onPressed: onPressed,
+        ),
+      ),
+    ),
+  );
 }
 
 class _Tabs extends StatelessWidget {

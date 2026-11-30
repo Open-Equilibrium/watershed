@@ -754,4 +754,13 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(find.byType(SessionCard));
   });
+
+  testWidgets('the thread details toggle fills with the accent while the card '
+      'shows', (tester) async {
+    await show(tester);
+    final toggle = find.byKey(const Key('session-card-toggle'));
+    expect(boxOf(tester, toggle).color, tester.element(toggle).ws.accentSubtle);
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    expect(boxOf(tester, toggle).color, isNull);
+  });
 }
