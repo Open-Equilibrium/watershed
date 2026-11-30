@@ -120,6 +120,15 @@ impl<S: Store> Workspace<S> {
         Ok(documents)
     }
 
+    pub fn forget_unused(&mut self, attachments: Vec<AttachmentId>) -> Result<(), Error> {
+        for write in self.forgotten(attachments.into_iter().collect(), None)? {
+            if let Write::Forget { attachment } = write {
+                self.store.forget(&attachment)?;
+            }
+        }
+        Ok(())
+    }
+
     fn forgotten(
         &mut self,
         candidates: HashSet<AttachmentId>,

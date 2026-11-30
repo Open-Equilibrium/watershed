@@ -159,6 +159,10 @@ impl Store for Flaky {
         self.inner.discard_upload(upload)
     }
 
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        self.inner.forget(attachment)
+    }
+
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error> {
         self.inner.attachment_size(attachment)
     }

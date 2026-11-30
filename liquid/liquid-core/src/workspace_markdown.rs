@@ -264,9 +264,68 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (page, index, items) in contents {
-            self.fill_page(&page, &files[index].path, items, &mut import)?;
+            self.fill_page(&page, &files[index].path, None, items, &mut import)?;
         }
         let mut written = import.written;
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
+        Ok(written)
+    }
+
+    pub(crate) fn write_paste_markdown(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        at: usize,
+        text: &str,
+    ) -> Result<Written, Error> {
+        let mut import = Import {
+            written: Written::views(page),
+            pages: HashMap::new(),
+            images: HashMap::new(),
+        };
+        let (after, tail) = if at == 0 {
+            let order = self.page(page)?.1;
+            let shown = order.view(view).ok_or(Error::NotFound)?;
+            let tail = Created::Block {
+                block: shown.block.clone(),
+                view: view.clone(),
+            };
+            (order.above(view).map(|above| above.id.clone()), tail)
+        } else {
+            let block = self
+                .page(page)?
+                .1
+                .view(view)
+                .ok_or(Error::NotFound)?
+                .block
+                .clone();
+            self.step(
+                &Mutation::EditSection {
+                    page: page.clone(),
+                    block,
+                    edits: vec![crate::SectionEdit::Split {
+                        at,
+                        style: crate::TextStyle::Paragraph,
+                    }],
+                },
+                &mut import.written,
+            )?;
+            let tail = self
+                .step(
+                    &Mutation::BreakSection {
+                        page: page.clone(),
+                        view: view.clone(),
+                        at,
+                    },
+                    &mut import.written,
+                )?
+                .ok_or(Error::NotFound)?;
+            (Some(view.clone()), tail)
+        };
+        self.fill_page(page, "", after, markdown::paste(text, false), &mut import)?;
+        let mut written = import.written;
+        written.created = Some(tail);
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
         Ok(written)
@@ -276,10 +335,10 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         path: &str,
+        mut after: Option<ViewId>,
         items: Vec<Item>,
         import: &mut Import,
     ) -> Result<(), Error> {
-        let mut after: Option<ViewId> = None;
         let mut lines: Vec<Line> = Vec::new();
         for item in items {
             let mut line = match item {

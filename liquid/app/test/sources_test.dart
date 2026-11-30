@@ -7,9 +7,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/chart.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/source_page.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/agent/sidebar.dart';
@@ -185,9 +188,45 @@ void main() {
     expect(inSidebar('packing-list.md'), findsOneWidget);
     expect(inSidebar('drafts'), findsOneWidget);
 
+    final read = <(String, bool)>[];
+    BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
+      kind: BridgePastedKind.paragraph,
+      paragraph: BridgeParagraph(
+        id: '',
+        style: style,
+        runs: [BridgeRun(text: text, marks: const [])],
+      ),
+      language: '',
+      text: '',
+    );
+    SectionMarkdown.read = (text, ours) {
+      read.add((text, ours));
+      if (!text.startsWith('# ')) {
+        return [line(text, BridgeTextStyle.paragraph)];
+      }
+      return [
+        line(text.substring(2), BridgeTextStyle.heading1),
+        BridgePasted(
+          kind: BridgePastedKind.code,
+          paragraph: BridgeParagraph(
+            id: '',
+            style: BridgeTextStyle.paragraph,
+            runs: const [],
+          ),
+          language: 'sh',
+          text: 'zip bag',
+        ),
+      ];
+    };
     await tester.tap(inSidebar('packing-list.md'));
     await settle(tester);
-    expect(inSource(find.text('# Packing list')), findsOneWidget);
+    expect(read, [('# Packing list', true)], reason: 'read as Markdown');
+    expect(inSource(find.text('# Packing list')), findsNothing);
+    expect(
+      inSource(find.text('Packing list', findRichText: true)),
+      findsOneWidget,
+    );
+    expect(inSource(find.text('zip bag', findRichText: true)), findsOneWidget);
     expect(kit.workspace.open.value?.inside, 'packing-list.md');
 
     await tester.tap(
@@ -201,7 +240,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('source entry idea.md')));
     await settle(tester);
-    expect(inSource(find.text('Later')), findsOneWidget);
+    expect(inSource(find.text('Later', findRichText: true)), findsOneWidget);
   });
 
   testWidgets('a missing file offers to choose another or to remove the '

@@ -151,6 +151,23 @@ impl Sqlite {
     }
 }
 
+fn forget(transaction: &rusqlite::Transaction<'_>, attachment: &AttachmentId) -> Result<(), Error> {
+    transaction
+        .execute(
+            "DELETE FROM parts WHERE upload IN \
+             (SELECT upload FROM attachments WHERE id = ?1)",
+            [attachment.as_str()],
+        )
+        .and_then(|_| {
+            transaction.execute(
+                "DELETE FROM attachments WHERE id = ?1",
+                [attachment.as_str()],
+            )
+        })
+        .map_err(failed)?;
+    Ok(())
+}
+
 fn index_actions(transaction: &rusqlite::Transaction<'_>) -> Result<(), Error> {
     let mut query = transaction
         .prepare("SELECT seq, record FROM actions")
@@ -230,19 +247,7 @@ impl Store for Sqlite {
                         .map_err(failed)?;
                 }
                 Write::Forget { attachment } => {
-                    transaction
-                        .execute(
-                            "DELETE FROM parts WHERE upload IN \
-                             (SELECT upload FROM attachments WHERE id = ?1)",
-                            [attachment.as_str()],
-                        )
-                        .and_then(|_| {
-                            transaction.execute(
-                                "DELETE FROM attachments WHERE id = ?1",
-                                [attachment.as_str()],
-                            )
-                        })
-                        .map_err(failed)?;
+                    forget(&transaction, attachment)?;
                 }
             }
         }
@@ -408,6 +413,12 @@ impl Store for Sqlite {
                 )
                 .map_err(failed)?;
         }
+        transaction.commit().map_err(failed)
+    }
+
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        let transaction = self.connection.transaction().map_err(failed)?;
+        forget(&transaction, attachment)?;
         transaction.commit().map_err(failed)
     }
 

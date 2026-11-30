@@ -61,6 +61,10 @@ impl Store for Replica {
         each!(self, store => store.discard_upload(upload))
     }
 
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        each!(self, store => store.forget(attachment))
+    }
+
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error> {
         each!(self, store => store.attachment_size(attachment))
     }

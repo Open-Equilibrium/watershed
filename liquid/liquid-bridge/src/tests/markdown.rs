@@ -107,3 +107,29 @@ fn markdown_over_the_import_cap_is_refused_before_it_is_read() {
         "Liquid imports at most 64 MiB of Markdown at once."
     );
 }
+
+#[test]
+fn an_import_that_fails_forgets_the_images_it_copied() {
+    let (folder, workspace) = open("markdown-failed");
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Notes".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    std::fs::write(folder.0.join("map.png"), b"map bytes").unwrap();
+    std::fs::write(folder.0.join("Trip.md"), "![Map](map.png)\n").unwrap();
+    let copied = workspace.add_bytes(b"map bytes".to_vec()).unwrap();
+    assert!(
+        workspace
+            .import_markdown(
+                area.clone(),
+                Some(area),
+                vec![folder.0.join("Trip.md").to_string_lossy().into()],
+            )
+            .is_err()
+    );
+    assert!(workspace.read_attachment(copied).is_err());
+}

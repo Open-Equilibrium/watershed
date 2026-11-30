@@ -87,6 +87,7 @@ pub enum BridgeMutationKind {
     RemoveRole,
     ProtectTable,
     UnprotectTable,
+    PasteMarkdown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -659,6 +660,12 @@ impl BridgeMutation {
                 page: page()?,
                 view: view()?,
                 at: units(self.at, "at")?,
+            },
+            BridgeMutationKind::PasteMarkdown => Mutation::PasteMarkdown {
+                page: page()?,
+                view: view()?,
+                at: units(self.at, "at")?,
+                text: text()?,
             },
             BridgeMutationKind::SetCodeLanguage => Mutation::SetCodeLanguage {
                 page: page()?,

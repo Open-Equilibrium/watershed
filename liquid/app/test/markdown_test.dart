@@ -133,4 +133,56 @@ void main() {
     expect(kit.fake.texts[code], 'meta serve');
     expect(kit.fake.languages[code], 'sh');
   });
+
+  testWidgets(
+    'pasted Markdown with code between lines splits the Section there',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Plan\nIdeas')]);
+      BridgePasted line(String text) => BridgePasted(
+        kind: BridgePastedKind.paragraph,
+        paragraph: BridgeParagraph(
+          id: '',
+          style: BridgeTextStyle.paragraph,
+          runs: [BridgeRun(text: text, marks: const [])],
+        ),
+        language: '',
+        text: '',
+      );
+      SectionMarkdown.read = (text, _) => [
+        line('Intro'),
+        BridgePasted(
+          kind: BridgePastedKind.code,
+          paragraph: BridgeParagraph(
+            id: '',
+            style: BridgeTextStyle.paragraph,
+            runs: const [],
+          ),
+          language: 'sh',
+          text: 'ls',
+        ),
+        line('Outro'),
+      ];
+      const pasted = 'Intro\n```sh\nls\n```\nOutro';
+      readClipboard = () async => const Pasted(text: pasted);
+      await place(tester, 0, (para: 0, offset: 2));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      await settle(tester);
+      expect(
+        [for (final view in kit.fake.views[kit.page]!) view.kind],
+        [
+          BridgeBlockKind.section,
+          BridgeBlockKind.code,
+          BridgeBlockKind.section,
+        ],
+      );
+      expect(kit.fake.sectionsOf(kit.page), [
+        ['Pl'],
+        ['an', 'Ideas'],
+      ]);
+      final code = kit.fake.views[kit.page]![1].block;
+      expect(kit.fake.texts[code], pasted);
+    },
+  );
 }

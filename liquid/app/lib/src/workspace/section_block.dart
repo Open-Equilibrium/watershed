@@ -573,7 +573,35 @@ class SectionBlockState extends State<SectionBlock> {
         language: only.language,
       );
     }
+    if (items.length > 1 &&
+        items.any((item) => item.kind != BridgePastedKind.paragraph)) {
+      return _pasteBlocks(editor, text);
+    }
     editor.paste(text, linkTitle: pasted.linkTitle);
+  }
+
+  void _pasteBlocks(SectionEditorState editor, String text) {
+    if (!editor.collapsed) {
+      final (a, b) = editor.ordered;
+      editor.select(model.delete(a, b));
+    }
+    var para = editor.caret.para;
+    if (editor.caret.offset > 0) para = model.split(editor.caret).para;
+    final at = model.marker(para);
+    if (at > 0) model.cut(para);
+    _then((block, view) async {
+      final applied = await widget.views.write(
+        mutation(
+          BridgeMutationKind.pasteMarkdown,
+          page: _page,
+          view: view,
+          at: at,
+          text: text,
+        ),
+        [block],
+      );
+      widget.views.moveCaret(Caret(applied.view!, 0));
+    });
   }
 
   void _openLink(String url) {

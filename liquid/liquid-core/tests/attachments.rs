@@ -337,3 +337,25 @@ fn a_file_cell_holds_files_of_finished_attachments() {
         "and so it is as a filter's value"
     );
 }
+
+#[test]
+fn files_no_document_uses_are_forgotten_and_used_ones_kept() {
+    let (mut workspace, page, intro) = page();
+    let used = add(&mut workspace, &bytes(5));
+    let unused = add(&mut workspace, &bytes(7));
+    common::block(
+        &mut workspace,
+        Mutation::AddMediaBlock {
+            page,
+            after: Some(intro),
+            name: "used.png".into(),
+            media_type: "image/png".into(),
+            attachment: used.id.clone(),
+        },
+    );
+    workspace
+        .forget_unused(vec![used.id.clone(), unused.id.clone()])
+        .unwrap();
+    assert_eq!(workspace.attachment_size(&used.id).unwrap(), Some(5));
+    assert_eq!(workspace.attachment_size(&unused.id).unwrap(), None);
+}

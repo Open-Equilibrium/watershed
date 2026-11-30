@@ -77,6 +77,12 @@ impl<S: Store> Workspace<S> {
             Mutation::TurnIntoMath { page, view, at } => {
                 self.write_turn_paragraph_into(page, view, *at, (BlockKind::Math, "math"))
             }
+            Mutation::PasteMarkdown {
+                page,
+                view,
+                at,
+                text,
+            } => self.write_paste_markdown(page, view, *at, text),
             Mutation::SetCodeLanguage {
                 page,
                 block,

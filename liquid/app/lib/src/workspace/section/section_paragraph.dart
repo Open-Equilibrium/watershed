@@ -12,6 +12,49 @@ import 'section_editor.dart';
 import 'section_links.dart';
 import 'section_model.dart';
 
+(double, double, FontWeight, double) paragraphMetrics(BridgeTextStyle style) =>
+    switch (style) {
+      BridgeTextStyle.heading1 => (
+        WsMetrics.fsH1,
+        WsMetrics.lhH1,
+        WsMetrics.fwSemibold,
+        WsMetrics.space5,
+      ),
+      BridgeTextStyle.heading2 => (
+        WsMetrics.fsH2,
+        WsMetrics.lhH2,
+        WsMetrics.fwSemibold,
+        WsMetrics.space4,
+      ),
+      BridgeTextStyle.heading3 => (
+        WsMetrics.fsH3,
+        WsMetrics.lhH3,
+        WsMetrics.fwSemibold,
+        WsMetrics.space3,
+      ),
+      _ => (WsMetrics.fsProse, WsMetrics.lhProse, WsMetrics.fwRegular, 0.0),
+    };
+
+TextStyle markedStyle(
+  TextStyle base,
+  Map<BridgeMarkKind, BridgeMark> marks,
+  WsPalette ws,
+) => base.copyWith(
+  fontWeight: marks.containsKey(BridgeMarkKind.bold)
+      ? WsMetrics.fwSemibold
+      : null,
+  fontStyle: marks.containsKey(BridgeMarkKind.italic) ? FontStyle.italic : null,
+  decoration: TextDecoration.combine([
+    if (base.decoration != null) base.decoration!,
+    if (marks.containsKey(BridgeMarkKind.strike)) TextDecoration.lineThrough,
+  ]),
+  color: marks.containsKey(BridgeMarkKind.link) ? ws.accent : null,
+  fontFamilyFallback: marks.containsKey(BridgeMarkKind.code)
+      ? WsMetrics.fontMono
+      : null,
+  backgroundColor: marks.containsKey(BridgeMarkKind.code) ? ws.subtle : null,
+);
+
 class ParagraphView extends StatefulWidget {
   const ParagraphView({
     super.key,
@@ -232,7 +275,7 @@ class ParagraphViewState extends State<ParagraphView> {
       children.add(
         TextSpan(
           text: para.text.substring(offset, end),
-          style: _style(base, marks, ws),
+          style: markedStyle(base, marks, ws),
           mouseCursor: link == null ? null : SystemMouseCursors.click,
           onEnter: link == null ? null : (_) => _hover(link),
           onExit: link == null ? null : (_) => editor.leaveLink(),
@@ -303,28 +346,6 @@ class ParagraphViewState extends State<ParagraphView> {
     return runs;
   }
 
-  TextStyle _style(
-    TextStyle base,
-    Map<BridgeMarkKind, BridgeMark> marks,
-    WsPalette ws,
-  ) => base.copyWith(
-    fontWeight: marks.containsKey(BridgeMarkKind.bold)
-        ? WsMetrics.fwSemibold
-        : null,
-    fontStyle: marks.containsKey(BridgeMarkKind.italic)
-        ? FontStyle.italic
-        : null,
-    decoration: TextDecoration.combine([
-      if (base.decoration != null) base.decoration!,
-      if (marks.containsKey(BridgeMarkKind.strike)) TextDecoration.lineThrough,
-    ]),
-    color: marks.containsKey(BridgeMarkKind.link) ? ws.accent : null,
-    fontFamilyFallback: marks.containsKey(BridgeMarkKind.code)
-        ? WsMetrics.fontMono
-        : null,
-    backgroundColor: marks.containsKey(BridgeMarkKind.code) ? ws.subtle : null,
-  );
-
   void _toggleDone() {
     final style = widget.para.style == BridgeTextStyle.done
         ? BridgeTextStyle.todo
@@ -343,27 +364,7 @@ class ParagraphViewState extends State<ParagraphView> {
     builder: (context, _) {
       final ws = context.ws;
       final para = widget.para;
-      final (size, line, weight, top) = switch (para.style) {
-        BridgeTextStyle.heading1 => (
-          WsMetrics.fsH1,
-          WsMetrics.lhH1,
-          WsMetrics.fwSemibold,
-          WsMetrics.space5,
-        ),
-        BridgeTextStyle.heading2 => (
-          WsMetrics.fsH2,
-          WsMetrics.lhH2,
-          WsMetrics.fwSemibold,
-          WsMetrics.space4,
-        ),
-        BridgeTextStyle.heading3 => (
-          WsMetrics.fsH3,
-          WsMetrics.lhH3,
-          WsMetrics.fwSemibold,
-          WsMetrics.space3,
-        ),
-        _ => (WsMetrics.fsProse, WsMetrics.lhProse, WsMetrics.fwRegular, 0.0),
-      };
+      final (size, line, weight, top) = paragraphMetrics(para.style);
       final done = para.style == BridgeTextStyle.done;
       final base = TextStyle(
         fontSize: size,

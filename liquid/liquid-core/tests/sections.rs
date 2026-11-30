@@ -529,3 +529,67 @@ fn undo_brings_back_marks_and_a_joined_paragraph_with_its_id_and_style() {
     workspace.undo(&owner()).unwrap().expect("an undo");
     assert_eq!(read(&mut workspace, &trip, &plan), before);
 }
+
+#[test]
+fn pasted_markdown_puts_code_and_math_blocks_between_sections_in_one_action() {
+    let (mut workspace, _, trip) = private_page("Lisbon");
+    let (_, view) = section(&mut workspace, &trip, None, "Plan\nIdeas\nSintra");
+    let pasted = "Intro\n```sh\nls\n```\nOutro\n$$\nx\n$$\n";
+    let applied = apply(
+        &mut workspace,
+        Mutation::PasteMarkdown {
+            page: trip.clone(),
+            view: view.clone(),
+            at: 5,
+            text: pasted.into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        sections(&mut workspace, &trip),
+        [
+            vec!["Plan".to_string()],
+            vec!["Intro".into()],
+            vec!["Code".into()],
+            vec!["Outro".into()],
+            vec!["Math".into()],
+            vec!["Ideas".into(), "Sintra".into()],
+        ]
+    );
+    let shown = views(&mut workspace, &trip);
+    let Some(Created::Block { view: tail, .. }) = applied.created else {
+        panic!("the Section after the paste");
+    };
+    assert_eq!(shown[5].2, tail, "the caret goes to the Section after it");
+    assert_eq!(
+        workspace
+            .code(&trip, &shown[2].1)
+            .unwrap()
+            .map(|code| code.text),
+        Some("ls".into())
+    );
+    workspace.undo(&owner()).unwrap().expect("an undo");
+    assert_eq!(
+        sections(&mut workspace, &trip),
+        [vec!["Plan".to_string(), "Ideas".into(), "Sintra".into()]],
+        "one Action"
+    );
+
+    apply(
+        &mut workspace,
+        Mutation::PasteMarkdown {
+            page: trip.clone(),
+            view,
+            at: 0,
+            text: "$$\ny\n$$".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        sections(&mut workspace, &trip),
+        [
+            vec!["Math".to_string()],
+            vec!["Plan".into(), "Ideas".into(), "Sintra".into()],
+        ]
+    );
+}

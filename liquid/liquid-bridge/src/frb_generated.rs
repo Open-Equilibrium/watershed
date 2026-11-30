@@ -10012,6 +10012,7 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
             65 => crate::api::workspace::BridgeMutationKind::RemoveRole,
             66 => crate::api::workspace::BridgeMutationKind::ProtectTable,
             67 => crate::api::workspace::BridgeMutationKind::UnprotectTable,
+            68 => crate::api::workspace::BridgeMutationKind::PasteMarkdown,
             _ => unreachable!("Invalid variant for BridgeMutationKind: {}", inner),
         };
     }
@@ -16150,6 +16151,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutationKind
             Self::RemoveRole => 65.into_dart(),
             Self::ProtectTable => 66.into_dart(),
             Self::UnprotectTable => 67.into_dart(),
+            Self::PasteMarkdown => 68.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19637,6 +19639,7 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
                 crate::api::workspace::BridgeMutationKind::RemoveRole => 65,
                 crate::api::workspace::BridgeMutationKind::ProtectTable => 66,
                 crate::api::workspace::BridgeMutationKind::UnprotectTable => 67,
+                crate::api::workspace::BridgeMutationKind::PasteMarkdown => 68,
                 _ => {
                     unimplemented!("");
                 }

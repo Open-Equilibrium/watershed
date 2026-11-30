@@ -234,6 +234,36 @@ extension FakeSections on FakeWorkspace {
           ),
         );
         return _done(view: made);
+      case BridgeMutationKind.pasteMarkdown:
+        var at = _viewAt(page!, mutation.view!);
+        final block = views[page]![at].block;
+        final text = texts[block]!;
+        if (text[mutation.at] != marker) throw 'out of range';
+        var tail = views[page]![at].id;
+        if (mutation.at > 0) {
+          final index = _paragraphAt(block, mutation.at);
+          tail = _newSection(
+            page,
+            at + 1,
+            text.substring(mutation.at + 1).split(marker),
+            paraStyles[block]!.sublist(index),
+          );
+          texts[block] = text.substring(0, mutation.at);
+          paraStyles[block]!.removeRange(index, paraStyles[block]!.length);
+          at++;
+        }
+        final code = _newView(BridgeBlockKind.code);
+        texts[code.block] = mutation.text!;
+        views[page]!.insert(at, code);
+        _viewsChanged(page);
+        _changed(
+          BridgeResource(
+            kind: BridgeResourceKind.block,
+            page: page,
+            block: block,
+          ),
+        );
+        return _done(view: tail);
       case BridgeMutationKind.joinSection:
         final at = _viewAt(page!, mutation.view!);
         if (!_joinable(page, at - 1)) throw 'a Section starts here';

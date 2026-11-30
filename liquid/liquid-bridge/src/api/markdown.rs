@@ -301,13 +301,25 @@ impl LiquidWorkspace {
                 images.push(MarkdownImage { path, media });
             }
         }
+        let copied: Vec<AttachmentId> = images
+            .iter()
+            .map(|image| image.media.attachment.clone())
+            .collect();
         let applied = self.apply_core(Mutation::ImportMarkdown {
             area,
             parent,
             files,
             images,
-        })?;
-        applied.page.ok_or_else(|| "the import made no Page".into())
+        });
+        if applied.is_err()
+            && !copied.is_empty()
+            && let Ok(mut inner) = self.state()
+        {
+            let _ = inner.workspace.forget_unused(copied);
+        }
+        applied?
+            .page
+            .ok_or_else(|| "the import made no Page".into())
     }
 
     fn image(&self, image: &Image) -> Result<Option<Media>, String> {

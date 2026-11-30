@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'source_cards.dart';
+import 'markdown_view.dart';
 import 'source_kind.dart';
 import 'source_listing.dart';
 import 'source_pdf.dart';
@@ -526,7 +527,9 @@ class _SourcePageState extends State<SourcePage> {
               borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
               border: Border.all(color: ws.border),
             ),
-            child: SelectableText(shown.text ?? ''),
+            child: kindOf(shown.path) == 'Markdown'
+                ? MarkdownView(text: shown.text ?? '')
+                : SelectableText(shown.text ?? ''),
           ),
         );
       case BridgeFileView.image:

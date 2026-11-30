@@ -516,6 +516,7 @@ enum BridgeMutationKind {
   removeRole,
   protectTable,
   unprotectTable,
+  pasteMarkdown,
 }
 
 class BridgePage {

@@ -47,6 +47,7 @@ pub trait Store {
         parts: u64,
     ) -> Result<(), Error>;
     fn discard_upload(&mut self, upload: &str) -> Result<(), Error>;
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error>;
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error>;
     fn part(&mut self, attachment: &AttachmentId, index: u64) -> Result<Option<Vec<u8>>, Error>;
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error>;
@@ -126,7 +127,7 @@ impl Store for MemoryStore {
                     self.chunks.remove(document);
                 }
                 Write::Forget { attachment } => {
-                    self.attachments.remove(attachment);
+                    self.forget(attachment)?;
                 }
             }
         }
@@ -216,6 +217,11 @@ impl Store for MemoryStore {
 
     fn discard_upload(&mut self, upload: &str) -> Result<(), Error> {
         self.uploads.remove(upload);
+        Ok(())
+    }
+
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        self.attachments.remove(attachment);
         Ok(())
     }
 

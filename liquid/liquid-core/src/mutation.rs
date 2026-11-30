@@ -281,6 +281,12 @@ pub enum Mutation {
         view: ViewId,
         at: usize,
     },
+    PasteMarkdown {
+        page: PageId,
+        view: ViewId,
+        at: usize,
+        text: String,
+    },
     SetCodeLanguage {
         page: PageId,
         block: BlockId,
@@ -491,6 +497,12 @@ impl Mutation {
                     })
                     .collect(),
                 images,
+            },
+            Self::PasteMarkdown { page, view, at, .. } => Self::PasteMarkdown {
+                page,
+                view,
+                at,
+                text: String::new(),
             },
             other => other,
         }

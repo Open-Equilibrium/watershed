@@ -319,6 +319,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::TurnIntoCode { page: on, .. }
                 | Mutation::TurnIntoText { page: on, .. }
                 | Mutation::TurnIntoMath { page: on, .. }
+                | Mutation::PasteMarkdown { page: on, .. }
                 | Mutation::SetCodeLanguage { page: on, .. } => {
                     format!("Edited text on {}", page(on))
                 }

@@ -69,7 +69,6 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 #### M3a — Local Workspace foundation
 
-- Left from Markdown import and export (ADR-0328): pasted Markdown keeps code and math between Paragraphs as their Markdown text; an import that fails after copying its images leaves the copies unused; Markdown Sources shown formatted.
 - A missing replica file is reported, not opened as a new Workspace, after its mockup (ADR-0249); the core refuses writes past its size caps (ADR-0251), which must also bound a Page's document as a whole: a drawing's caps leave its text and erased ink uncounted, and several Blocks add up.
 - Left from the Whiteboard Block (ADR-0306): sticky notes, images on the board, GoodNotes' circle to lasso, converting ink to a text box (low priority) and a pen stroke, or Draw in the first line, that starts a Whiteboard on an empty Page; a file going into a file cell shows no progress yet.
 - Left from annotating (ADR-0307): Save as… with the notes written into a copy of the PDF, text selection and search in a document and a PDF over 100 MiB (it shows as a file).
