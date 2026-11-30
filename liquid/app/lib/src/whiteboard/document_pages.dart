@@ -28,6 +28,8 @@ class DocumentPages {
   List<Rect> marks = const [];
   int current = 0;
 
+  bool get hasText => _pdf != null && !_pdf.pageByPage;
+
   static const gap = 16.0;
 
   static const kept = 12;

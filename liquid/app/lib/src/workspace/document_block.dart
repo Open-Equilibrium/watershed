@@ -56,11 +56,20 @@ class _DocumentBlockState extends State<DocumentBlock> {
 
   Future<void> _open() async {
     final state = widget.views.state;
+    final media = widget.media;
     try {
-      final bytes = await state.workspace.readAttachment(
-        attachment: widget.media.attachment,
-      );
-      final pdf = await PdfPages.open(bytes);
+      final pdf = media.size <= maxShown
+          ? await PdfPages.open(
+              await state.workspace.readAttachment(attachment: media.attachment),
+            )
+          : await PdfPages.openRanged(
+              media.size,
+              (start, length) => state.workspace.readAttachmentRange(
+                attachment: media.attachment,
+                start: start,
+                length: length,
+              ),
+            );
       if (!mounted) {
         await pdf.close();
         return;
@@ -105,6 +114,12 @@ class _DocumentBlockState extends State<DocumentBlock> {
         await saveCopy(state, widget.media);
         return;
       }
+      if (pdf.pageByPage) {
+        state.report(
+          'Liquid cannot add notes to “${widget.media.name}” yet; it is over 100 MiB.',
+        );
+        return;
+      }
       final path = await MediaPlatform.saveLocation(widget.media.name);
       if (path == null) return;
       await pdf.saveWithNotes(path, notes);
@@ -113,7 +128,9 @@ class _DocumentBlockState extends State<DocumentBlock> {
     }
   }
 
-  void _openFind() => setState(() => _finding = true);
+  void _openFind() {
+    if (_board.pages?.hasText ?? false) setState(() => _finding = true);
+  }
 
   void _closeFind() {
     _query = '';
@@ -214,12 +231,13 @@ class _DocumentBlockState extends State<DocumentBlock> {
                 name: 'document',
                 height: documentHeight,
                 buttons: [
-                  LiquidIconButton(
-                    key: const Key('document find'),
-                    icon: LucideIcons.search,
-                    tooltip: 'Find in the document',
-                    onPressed: _openFind,
-                  ),
+                  if (_board.pages?.hasText ?? false)
+                    LiquidIconButton(
+                      key: const Key('document find'),
+                      icon: LucideIcons.search,
+                      tooltip: 'Find in the document',
+                      onPressed: _openFind,
+                    ),
                   LiquidIconButton(
                     key: const Key('document save'),
                     icon: LucideIcons.download,

@@ -44,6 +44,7 @@ void main() {
     List<BridgeElement> ink = const [],
     void Function(String path, List<Map<String, Object?>> notes)? saved,
     Future<List<PdfMatch>> Function(String query)? found,
+    List<int> bytes = const [37, 80, 68, 70],
   }) async {
     page = (await tester.runAsync(() {
       final drawn = Completer<ui.Image>();
@@ -56,7 +57,7 @@ void main() {
       );
       return drawn.future;
     }))!;
-    PdfPages.opener = (_) async => PdfPages(
+    PdfPages document({bool byRange = false}) => PdfPages(
       sizes,
       (index, width) async {
         rendered.add((index, width));
@@ -67,10 +68,13 @@ void main() {
           ? null
           : (path, notes) async => saved(path, notes),
       find: found,
+      pageByPage: byRange,
     );
+    PdfPages.opener = (_) async => document();
+    PdfPages.rangedOpener = (_, _) async => document(byRange: true);
     await kit.show(tester, [
       const TextPart('The flat, signed:'),
-      const MediaPart('Rental agreement.pdf', [37, 80, 68, 70]),
+      MediaPart('Rental agreement.pdf', bytes),
       const TextPart('Key handover at 15:00.'),
     ], pdfRenderer: true);
     if (ink.isNotEmpty) {
@@ -381,5 +385,45 @@ void main() {
     final [stroke] = lastEdit().add;
     expect(stroke.docPage, 0);
     expect(stroke.x, closeTo(5, 1));
+  });
+
+  testWidgets('a PDF over 100 MiB opens page by page, with no find', (
+    tester,
+  ) async {
+    await showPdf(tester, bytes: Uint8List(maxShown + 1));
+    expect(find.byKey(const Key('document')), findsOneWidget);
+    expect(board(tester).sheets, hasLength(3));
+    expect(kit.fake.attachmentReads, isEmpty, reason: 'never read whole');
+    await hoverPdf(tester);
+    expect(find.byKey(const Key('document find')), findsNothing);
+    await focusPdf(tester);
+    expect(find.byKey(const ValueKey('tool selectText')), findsNothing);
+  });
+
+  testWidgets('a PDF over 100 MiB takes no notes into a copy', (tester) async {
+    final asked = <String>[];
+    final chooser = MediaPlatform.saveLocation;
+    addTearDown(() => MediaPlatform.saveLocation = chooser);
+    MediaPlatform.saveLocation = (name) async {
+      asked.add(name);
+      return null;
+    };
+    await showPdf(
+      tester,
+      bytes: Uint8List(maxShown + 1),
+      ink: [
+        newElement(
+          BridgeElementKind.note,
+          frame: const Rect.fromLTWH(100, 100, 80, 50),
+          color: InkName.data1,
+          width: 1,
+        ),
+      ],
+    );
+    await hoverPdf(tester);
+    await tester.tap(find.byKey(const Key('document save')));
+    await tester.pumpAndSettle();
+    expect(asked, isEmpty, reason: 'no location is asked for');
+    expect(find.textContaining('cannot add notes'), findsOneWidget);
   });
 }

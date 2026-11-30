@@ -671,6 +671,17 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   @override
+  Future<Uint8List> readAttachmentRange({
+    required String attachment,
+    required int start,
+    required int length,
+  }) async {
+    attachmentReads.add(attachment);
+    final bytes = attachments[attachment] ?? (throw 'not found');
+    return Uint8List.sublistView(bytes, start, start + length);
+  }
+
+  @override
   Future<void> saveAttachment({
     required String attachment,
     required String path,

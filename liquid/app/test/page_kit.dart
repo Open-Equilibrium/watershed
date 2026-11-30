@@ -201,6 +201,7 @@ class PageKit {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     if (!pdfRenderer) {
       PdfPages.opener = (_) async => throw const PdfUnreadable();
+      PdfPages.rangedOpener = (_, _) async => throw const PdfUnreadable();
     }
     SectionMarkdown.read = (text, _) => fakeMarkdown(text);
     SectionMarkdown.write = (paragraphs) => [

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/attachment_parts.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 
 void main() {
@@ -104,5 +105,98 @@ void main() {
 
   test('a platform without the renderer throws PdfUnreadable', () async {
     await expectLater(PdfPages.open(pdf), throwsA(isA<PdfUnreadable>()));
+  });
+  group('a PDF read by range', () {
+    const part = attachmentPart;
+    final file = Uint8List.fromList([for (var at = 0; at < 2 * part + 10; at++) at % 251]);
+    final ranges = <(int, int)>[];
+    var reader = 0;
+
+    Future<Uint8List> read(int start, int length) async {
+      ranges.add((start, length));
+      return Uint8List.sublistView(file, start, start + length);
+    }
+
+    Object? readerReply(MethodCall call) => switch (call.method) {
+      'openRanged' => () {
+        reader = (call.arguments as Map)['reader'] as int;
+        return {
+          'id': 9,
+          'sizes': [
+            [612.0, 792.0],
+          ],
+          'boxes': [
+            [0.0, 0.0, 612.0, 792.0, 0.0],
+          ],
+        };
+      }(),
+      _ => null,
+    };
+
+    Future<Object?> native(String method, Map<String, Object?> arguments) async {
+      ByteData? answer;
+      await messenger.handlePlatformMessage(
+        'liquid/pdf',
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall(method, arguments),
+        ),
+        (data) => answer = data,
+      );
+      return const StandardMethodCodec().decodeEnvelope(answer!);
+    }
+
+    setUp(() {
+      ranges.clear();
+      reader = 0;
+    });
+
+    test('opens by the size and the reader the document asks through', () async {
+      serve(readerReply);
+      final pages = await PdfPages.openRanged(file.length, read);
+      expect(pages.sizes, [const ui.Size(612, 792)]);
+      expect(pages.pageByPage, isTrue);
+      expect(calls.single.method, 'openRanged');
+      expect(calls.single.arguments, {'reader': reader, 'size': file.length});
+    });
+
+    test('answers the bytes the renderer asks for, a part at a time', () async {
+      serve(readerReply);
+      await PdfPages.openRanged(file.length, read);
+      expect(
+        await native('range', {'reader': reader, 'start': 1000, 'length': 50}),
+        file.sublist(1000, 1050),
+      );
+      expect(ranges, [(0, part)]);
+      expect(
+        await native('range', {
+          'reader': reader,
+          'start': part - 4,
+          'length': 10,
+        }),
+        file.sublist(part - 4, part + 6),
+      );
+      expect(ranges, [(0, part), (part, part)]);
+      await native('range', {'reader': reader, 'start': 0, 'length': 1});
+      expect(ranges, hasLength(2), reason: 'parts stay for the next ranges');
+    });
+
+    test('a range the document no longer has is refused', () async {
+      serve(readerReply);
+      final pages = await PdfPages.openRanged(file.length, read);
+      await pages.close();
+      expect(calls.last.method, 'close');
+      await expectLater(
+        native('range', {'reader': reader, 'start': 0, 'length': 1}),
+        throwsA(isA<PlatformException>()),
+      );
+    });
+
+    test('a file the renderer cannot open throws PdfUnreadable', () async {
+      serve((call) => throw PlatformException(code: 'unreadable'));
+      await expectLater(
+        PdfPages.openRanged(file.length, read),
+        throwsA(isA<PdfUnreadable>()),
+      );
+    });
   });
 }

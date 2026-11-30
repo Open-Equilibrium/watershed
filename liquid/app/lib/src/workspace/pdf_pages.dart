@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
+import 'attachment_parts.dart';
 import 'pdf_notes.dart';
 
 class PdfMatch {
@@ -22,6 +23,7 @@ class PdfPages {
     Future<void> Function(String path, List<Map<String, Object?>> notes)?
     saveCopy,
     Future<List<PdfMatch>> Function(String query)? find,
+    this.pageByPage = false,
   }) : boxes = boxes ?? _unrotated(sizes),
        _saveCopy = saveCopy ?? _noCopy,
        _find = find ?? _noMatches;
@@ -31,9 +33,17 @@ class PdfPages {
   static Future<PdfPages> Function(Uint8List bytes) opener =
       _openThroughChannel;
 
+  static Future<PdfPages> openRanged(int size, AttachmentRead read) =>
+      rangedOpener(size, read);
+
+  static Future<PdfPages> Function(int size, AttachmentRead read) rangedOpener =
+      _openRangedThroughChannel;
+
   final List<ui.Size> sizes;
 
   final List<PdfBox> boxes;
+
+  final bool pageByPage;
 
   final Future<ui.Image> Function(int index, int width) _renderPage;
   final Future<void> Function() _closeDocument;
@@ -76,12 +86,26 @@ class PdfUnreadable implements Exception {
 
 const _pdfChannel = MethodChannel('liquid/pdf');
 
+final _readers = <int, AttachmentParts>{};
+
+var _nextReader = 1;
+
 Future<Map<String, Object?>> _ask(
   String method,
   Map<String, Object?> arguments,
 ) async =>
     await _pdfChannel.invokeMapMethod<String, Object?>(method, arguments) ??
     const {};
+
+Future<Object?> _answerRange(MethodCall call) async {
+  if (call.method != 'range') throw MissingPluginException();
+  final arguments = call.arguments as Map;
+  final parts = _readers[arguments['reader'] as int];
+  if (parts == null) {
+    throw PlatformException(code: 'closed', message: 'the PDF is closed');
+  }
+  return parts.bytes(arguments['start'] as int, arguments['length'] as int);
+}
 
 Future<PdfPages> _openThroughChannel(Uint8List bytes) async {
   final Map<String, Object?> opened;
@@ -95,22 +119,10 @@ Future<PdfPages> _openThroughChannel(Uint8List bytes) async {
   }
   final id = opened['id'] as int;
   return PdfPages(
-    [
-      for (final size in opened['sizes'] as List)
-        ui.Size((size[0] as num).toDouble(), (size[1] as num).toDouble()),
-    ],
+    _sizesOf(opened),
     (index, width) => _renderThroughChannel(id, index, width),
     () async => await _pdfChannel.invokeMethod<void>('close', {'id': id}),
-    boxes: [
-      for (final box in opened['boxes'] as List)
-        PdfBox(
-          left: ((box as List)[0] as num).toDouble(),
-          bottom: (box[1] as num).toDouble(),
-          width: (box[2] as num).toDouble(),
-          height: (box[3] as num).toDouble(),
-          rotation: (box[4] as num).toInt(),
-        ),
-    ],
+    boxes: _boxesOf(opened),
     saveCopy: (path, notes) async {
       await _ask('save', {'id': id, 'path': path, 'notes': notes});
     },
@@ -126,6 +138,53 @@ Future<PdfPages> _openThroughChannel(Uint8List bytes) async {
     },
   );
 }
+
+Future<PdfPages> _openRangedThroughChannel(
+  int size,
+  AttachmentRead read,
+) async {
+  final reader = _nextReader++;
+  _readers[reader] = AttachmentParts(size: size, read: read);
+  _pdfChannel.setMethodCallHandler(_answerRange);
+  final Map<String, Object?> opened;
+  try {
+    opened = await _ask('openRanged', {'reader': reader, 'size': size});
+  } on PlatformException catch (error) {
+    _readers.remove(reader);
+    if (error.code == 'unreadable') throw const PdfUnreadable();
+    rethrow;
+  } on MissingPluginException {
+    _readers.remove(reader);
+    throw const PdfUnreadable();
+  }
+  final id = opened['id'] as int;
+  return PdfPages(
+    _sizesOf(opened),
+    (index, width) => _renderThroughChannel(id, index, width),
+    () async {
+      _readers.remove(reader);
+      await _pdfChannel.invokeMethod<void>('close', {'id': id});
+    },
+    boxes: _boxesOf(opened),
+    pageByPage: true,
+  );
+}
+
+List<ui.Size> _sizesOf(Map<String, Object?> opened) => [
+  for (final size in opened['sizes'] as List)
+    ui.Size((size[0] as num).toDouble(), (size[1] as num).toDouble()),
+];
+
+List<PdfBox> _boxesOf(Map<String, Object?> opened) => [
+  for (final box in opened['boxes'] as List)
+    PdfBox(
+      left: ((box as List)[0] as num).toDouble(),
+      bottom: (box[1] as num).toDouble(),
+      width: (box[2] as num).toDouble(),
+      height: (box[3] as num).toDouble(),
+      rotation: (box[4] as num).toInt(),
+    ),
+];
 
 ui.Rect _rect(List values) => ui.Rect.fromLTRB(
   (values[0] as num).toDouble(),

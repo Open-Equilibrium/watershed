@@ -496,9 +496,7 @@ class _MediaBlockState extends State<MediaBlock> {
     final ws = context.ws;
     final media = _media;
     if (media == null) return const LoadingRow();
-    if (media.mediaType == 'application/pdf' &&
-        media.size <= maxShown &&
-        !_unreadable) {
+    if (media.mediaType == 'application/pdf' && !_unreadable) {
       return DocumentBlock(
         views: widget.views,
         view: widget.view,

@@ -20,9 +20,9 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/clipboard", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(readClipboard)
-    FlutterMethodChannel(
-      name: "liquid/pdf", binaryMessenger: flutterViewController.engine.binaryMessenger
-    ).setMethodCallHandler(pdfPages)
+    pdfChannel = FlutterMethodChannel(
+      name: "liquid/pdf", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    pdfChannel?.setMethodCallHandler(pdfPages)
     FlutterMethodChannel(
       name: "liquid/open", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(openFilesOrFolders)
@@ -111,7 +111,9 @@ private func clipboardFlavors(_ board: NSPasteboard) -> [String: Any] {
 }
 
 private var pdfDocuments: [Int: (document: PDFDocument, queue: DispatchQueue)] = [:]
+private var rangedDocuments: [Int: (document: RangedPDF, queue: DispatchQueue)] = [:]
 private var nextPDFId = 1
+private var pdfChannel: FlutterMethodChannel?
 
 private func pdfPages(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
   let arguments = call.arguments as? [String: Any]
@@ -145,25 +147,48 @@ private func pdfPages(_ call: FlutterMethodCall, result: @escaping FlutterResult
         result(["id": id, "sizes": sizes, "boxes": boxes])
       }
     }
+  case "openRanged":
+    guard let reader = arguments?["reader"] as? Int, let size = arguments?["size"] as? Int
+    else {
+      return result(FlutterError(code: "notFound", message: "no such PDF reader", details: nil))
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      guard let document = RangedPDF(size: Int64(size), read: { rangeFromDart(reader, $0, $1) })
+      else {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "unreadable", message: "the PDF cannot be read", details: nil))
+        }
+        return
+      }
+      DispatchQueue.main.async {
+        let id = nextPDFId
+        nextPDFId += 1
+        rangedDocuments[id] = (
+          document, DispatchQueue(label: "liquid.pdf.\(id)", qos: .userInitiated)
+        )
+        result(["id": id, "sizes": document.sizes, "boxes": document.boxes])
+      }
+    }
   case "render":
-    guard let id = arguments?["id"] as? Int, let (document, queue) = pdfDocuments[id],
-      let index = arguments?["page"] as? Int, index >= 0, index < document.pageCount
+    guard let id = arguments?["id"] as? Int, let index = arguments?["page"] as? Int
     else {
       return result(FlutterError(code: "notFound", message: "no such PDF page", details: nil))
     }
     let width = min(max((arguments?["width"] as? Int) ?? 1, 1), 4096)
-    queue.async {
-      let drawn = document.page(at: index).flatMap { pdfPixels(of: $0, width: width) }
-      DispatchQueue.main.async {
-        guard let drawn else {
-          return result(
-            FlutterError(code: "render", message: "the page cannot be drawn", details: nil))
-        }
-        result([
-          "width": drawn.width, "height": drawn.height,
-          "pixels": FlutterStandardTypedData(bytes: drawn.pixels),
-        ])
+    if let (document, queue) = pdfDocuments[id], index >= 0, index < document.pageCount {
+      queue.async {
+        let drawn = document.page(at: index).flatMap { pdfPixels(of: $0, width: width) }
+        DispatchQueue.main.async { answerPixels(drawn, result) }
       }
+    } else if let (document, queue) = rangedDocuments[id], index >= 0,
+      index < document.pageCount
+    {
+      queue.async {
+        let drawn = document.render(index, width: width)
+        DispatchQueue.main.async { answerPixels(drawn, result) }
+      }
+    } else {
+      result(FlutterError(code: "notFound", message: "no such PDF page", details: nil))
     }
   case "find":
     guard let id = arguments?["id"] as? Int, let (document, queue) = pdfDocuments[id],
@@ -204,7 +229,10 @@ private func pdfPages(_ call: FlutterMethodCall, result: @escaping FlutterResult
       }
     }
   case "close":
-    if let id = arguments?["id"] as? Int { pdfDocuments[id] = nil }
+    if let id = arguments?["id"] as? Int {
+      pdfDocuments[id] = nil
+      rangedDocuments[id] = nil
+    }
     result(nil)
   default:
     result(FlutterMethodNotImplemented)
@@ -261,32 +289,45 @@ private func notesColor(_ value: Any?, alpha: Double) -> NSColor {
 
 private extension PDFPage {
   var displaySize: CGSize {
-    let box = bounds(for: .cropBox)
-    return rotation % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+    pageDisplaySize(of: bounds(for: .cropBox), rotation: rotation)
   }
 }
 
-private func pdfPixels(of page: PDFPage, width asked: Int) -> (width: Int, height: Int, pixels: Data)? {
-  let size = page.displaySize
-  guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0
-  else { return nil }
-  let ratio = Double(size.height) / Double(size.width)
-  let width = Int(min(Double(asked), max(1, (4096 / ratio).rounded(.down))))
-  let height = Int(min(4096, max(1, (Double(width) * ratio).rounded())))
-  guard
-    let context = CGContext(
-      data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-      space: CGColorSpaceCreateDeviceRGB(),
-      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-  else { return nil }
-  context.setFillColor(CGColor(gray: 1, alpha: 1))
-  context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-  context.scaleBy(x: CGFloat(width) / size.width, y: CGFloat(height) / size.height)
-  page.draw(with: .cropBox, to: context)
-  return withExtendedLifetime(context) { () -> (width: Int, height: Int, pixels: Data)? in
-    guard let pixels = context.data else { return nil }
-    return (width, height, Data(bytes: pixels, count: width * height * 4))
+private func answerPixels(_ drawn: (width: Int, height: Int, pixels: Data)?, _ result: FlutterResult) {
+  guard let drawn else {
+    return result(FlutterError(code: "render", message: "the page cannot be drawn", details: nil))
   }
+  result([
+    "width": drawn.width, "height": drawn.height,
+    "pixels": FlutterStandardTypedData(bytes: drawn.pixels),
+  ])
+}
+
+private func rangeFromDart(_ reader: Int, _ position: Int64, _ count: Int) -> Data? {
+  let answer = RangeAnswer()
+  let answered = DispatchSemaphore(value: 0)
+  DispatchQueue.main.async {
+    guard let channel = pdfChannel else {
+      answered.signal()
+      return
+    }
+    channel.invokeMethod(
+      "range", arguments: ["reader": reader, "start": position, "length": count]
+    ) { reply in
+      answer.bytes = (reply as? FlutterStandardTypedData)?.data
+      answered.signal()
+    }
+  }
+  guard answered.wait(timeout: .now() + 60) == .success else { return nil }
+  return answer.bytes
+}
+
+private final class RangeAnswer {
+  var bytes: Data?
+}
+
+private func pdfPixels(of page: PDFPage, width asked: Int) -> (width: Int, height: Int, pixels: Data)? {
+  drawnPixels(size: page.displaySize, width: asked) { page.draw(with: .cropBox, to: $0) }
 }
 
 private func recognizeInk(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
