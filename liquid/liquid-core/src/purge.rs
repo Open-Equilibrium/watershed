@@ -160,7 +160,11 @@ impl<S: Store> Workspace<S> {
     fn creates(&mut self, action: &Action, page: &PageId) -> Result<bool, Error> {
         if !matches!(
             action.operation,
-            Operation::Mutation(Mutation::CreatePage { .. })
+            Operation::Mutation(
+                Mutation::CreatePage { .. }
+                    | Mutation::DuplicatePage { .. }
+                    | Mutation::CreatePageFrom { .. }
+            )
         ) {
             return Ok(false);
         }

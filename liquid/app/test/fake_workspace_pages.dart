@@ -31,6 +31,7 @@ extension _FakePages on FakeWorkspace {
           parent: mutation.parent,
           title: mutation.text!,
           icon: '',
+          template: false,
         );
         var at = tree.length;
         if (mutation.parent case final parent?) {
@@ -55,9 +56,40 @@ extension _FakePages on FakeWorkspace {
             parent: page.parent,
             title: icon ? page.title : mutation.text!,
             icon: icon ? mutation.text! : page.icon,
+            template: page.template,
           );
           _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));
         }
+        return _done();
+      case BridgeMutationKind.duplicatePage ||
+          BridgeMutationKind.createPageFrom:
+        final from = mutation.kind == BridgeMutationKind.duplicatePage
+            ? mutation.page!
+            : mutation.template!;
+        final (area, source) = [
+          for (final MapEntry(key: area, value: tree) in pages.entries)
+            for (final page in tree)
+              if (page.id == from) (area, page),
+        ].single;
+        final template =
+            mutation.kind == BridgeMutationKind.duplicatePage && mutation.on_;
+        final into = mutation.area ?? area;
+        final page = BridgePage(
+          id: _id(),
+          parent: template ? null : mutation.parent,
+          title: mutation.kind == BridgeMutationKind.duplicatePage && !template
+              ? '${source.title} copy'
+              : source.title,
+          icon: source.icon,
+          template: template,
+        );
+        pages[into]!.add(page);
+        views[page.id] = [];
+        _changed(BridgeResource(kind: BridgeResourceKind.pages, area: into));
+        return _done(page: page.id);
+      case BridgeMutationKind.insertTemplate:
+        inserted.add((mutation.page!, mutation.after, mutation.template!));
+        _viewsChanged(mutation.page);
         return _done();
       case BridgeMutationKind.setViewTable:
         final page = views[mutation.page]!;

@@ -9896,6 +9896,7 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
         let mut var_roleSetup =
             <Option<crate::api::role::BridgeRoleSetup>>::sse_decode(deserializer);
         let mut var_roles = <Vec<String>>::sse_decode(deserializer);
+        let mut var_template = <Option<String>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeMutation {
             kind: var_kind,
             area: var_area,
@@ -9935,6 +9936,7 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             role: var_role,
             role_setup: var_roleSetup,
             roles: var_roles,
+            template: var_template,
         };
     }
 }
@@ -10013,6 +10015,9 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
             66 => crate::api::workspace::BridgeMutationKind::ProtectTable,
             67 => crate::api::workspace::BridgeMutationKind::UnprotectTable,
             68 => crate::api::workspace::BridgeMutationKind::PasteMarkdown,
+            69 => crate::api::workspace::BridgeMutationKind::DuplicatePage,
+            70 => crate::api::workspace::BridgeMutationKind::CreatePageFrom,
+            71 => crate::api::workspace::BridgeMutationKind::InsertTemplate,
             _ => unreachable!("Invalid variant for BridgeMutationKind: {}", inner),
         };
     }
@@ -10078,11 +10083,13 @@ impl SseDecode for crate::api::workspace::BridgePage {
         let mut var_parent = <Option<String>>::sse_decode(deserializer);
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_icon = <String>::sse_decode(deserializer);
+        let mut var_template = <bool>::sse_decode(deserializer);
         return crate::api::workspace::BridgePage {
             id: var_id,
             parent: var_parent,
             title: var_title,
             icon: var_icon,
+            template: var_template,
         };
     }
 }
@@ -16064,6 +16071,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutation {
             self.role.into_into_dart().into_dart(),
             self.role_setup.into_into_dart().into_dart(),
             self.roles.into_into_dart().into_dart(),
+            self.template.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -16152,6 +16160,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutationKind
             Self::ProtectTable => 66.into_dart(),
             Self::UnprotectTable => 67.into_dart(),
             Self::PasteMarkdown => 68.into_dart(),
+            Self::DuplicatePage => 69.into_dart(),
+            Self::CreatePageFrom => 70.into_dart(),
+            Self::InsertTemplate => 71.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -16263,6 +16274,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgePage {
             self.parent.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
             self.icon.into_into_dart().into_dart(),
+            self.template.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19563,6 +19575,7 @@ impl SseEncode for crate::api::workspace::BridgeMutation {
         <Option<String>>::sse_encode(self.role, serializer);
         <Option<crate::api::role::BridgeRoleSetup>>::sse_encode(self.role_setup, serializer);
         <Vec<String>>::sse_encode(self.roles, serializer);
+        <Option<String>>::sse_encode(self.template, serializer);
     }
 }
 
@@ -19640,6 +19653,9 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
                 crate::api::workspace::BridgeMutationKind::ProtectTable => 66,
                 crate::api::workspace::BridgeMutationKind::UnprotectTable => 67,
                 crate::api::workspace::BridgeMutationKind::PasteMarkdown => 68,
+                crate::api::workspace::BridgeMutationKind::DuplicatePage => 69,
+                crate::api::workspace::BridgeMutationKind::CreatePageFrom => 70,
+                crate::api::workspace::BridgeMutationKind::InsertTemplate => 71,
                 _ => {
                     unimplemented!("");
                 }
@@ -19716,6 +19732,7 @@ impl SseEncode for crate::api::workspace::BridgePage {
         <Option<String>>::sse_encode(self.parent, serializer);
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.icon, serializer);
+        <bool>::sse_encode(self.template, serializer);
     }
 }
 

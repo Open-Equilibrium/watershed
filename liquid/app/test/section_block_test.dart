@@ -246,6 +246,21 @@ void main() {
     },
   );
 
+  testWidgets('a pasted Page link takes the Page’s title', (tester) async {
+    await kit.show(tester, const [TextPart('See ')]);
+    await kit.workspace.rename(kit.page, 'Budget');
+    await tester.pumpAndSettle();
+    readClipboard = () async => Pasted(text: '$pageLink${kit.page}');
+    await place(tester, 0, (para: 0, offset: 4));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pumpAndSettle();
+    expect(sections(), [
+      ['See Budget'],
+    ]);
+  });
+
   testWidgets('⌘Z in a Section undoes through History', (tester) async {
     await kit.show(tester, const [TextPart('Hello')]);
     await place(tester, 0, (para: 0, offset: 5));

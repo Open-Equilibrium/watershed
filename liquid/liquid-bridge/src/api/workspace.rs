@@ -88,6 +88,9 @@ pub enum BridgeMutationKind {
     ProtectTable,
     UnprotectTable,
     PasteMarkdown,
+    DuplicatePage,
+    CreatePageFrom,
+    InsertTemplate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,6 +176,7 @@ pub struct BridgeMutation {
     pub role: Option<String>,
     pub role_setup: Option<BridgeRoleSetup>,
     pub roles: Vec<String>,
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -245,6 +249,7 @@ pub struct BridgePage {
     pub parent: Option<String>,
     pub title: String,
     pub icon: String,
+    pub template: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -527,6 +532,20 @@ impl BridgeMutation {
                 area: id(&self.area, AreaId::parse, "area")?,
                 parent: optional_id(&self.parent, PageId::parse, "parent")?,
                 title: text()?,
+            },
+            BridgeMutationKind::DuplicatePage => Mutation::DuplicatePage {
+                page: id(&self.page, PageId::parse, "page")?,
+                template: self.on,
+            },
+            BridgeMutationKind::CreatePageFrom => Mutation::CreatePageFrom {
+                area: id(&self.area, AreaId::parse, "area")?,
+                parent: optional_id(&self.parent, PageId::parse, "parent")?,
+                template: id(&self.template, PageId::parse, "template")?,
+            },
+            BridgeMutationKind::InsertTemplate => Mutation::InsertTemplate {
+                page: id(&self.page, PageId::parse, "page")?,
+                after: optional_id(&self.after, ViewId::parse, "after")?,
+                template: id(&self.template, PageId::parse, "template")?,
             },
             BridgeMutationKind::RenamePage => Mutation::RenamePage {
                 page: id(&self.page, PageId::parse, "page")?,

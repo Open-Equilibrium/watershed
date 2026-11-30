@@ -61,6 +61,7 @@ BridgeMutation mutation(
   String? role,
   BridgeRoleSetup? roleSetup,
   List<String> roles = const [],
+  String? template,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -100,6 +101,7 @@ BridgeMutation mutation(
   role: role,
   roleSetup: roleSetup,
   roles: roles,
+  template: template,
 );
 
 BridgeQuery query(
@@ -577,6 +579,52 @@ class WorkspaceState {
       ),
     );
     if (show) open.value = OpenPage(area, created.page!, fresh: true);
+  }
+
+  List<(String, BridgePage)> get templates => [
+    for (final area in areas.value)
+      for (final page in pages(area.id).value)
+        if (page.template) (area.id, page),
+  ];
+
+  Listenable get templatesChanged =>
+      Listenable.merge([areas, for (final area in areas.value) pages(area.id)]);
+
+  Future<void> duplicatePage(String page, {bool template = false}) async {
+    final area = areaOfPage(page);
+    if (area == null) return;
+    try {
+      final made = await apply(
+        mutation(BridgeMutationKind.duplicatePage, page: page, on: template),
+      );
+      open.value = OpenPage(area, made.page!);
+    } on Object catch (error) {
+      report(
+        template
+            ? 'Liquid did not save this Page as a template: $error'
+            : 'Liquid did not duplicate this Page: $error',
+      );
+    }
+  }
+
+  Future<void> newPageFrom(
+    String area,
+    String template, {
+    String? parent,
+  }) async {
+    try {
+      final made = await apply(
+        mutation(
+          BridgeMutationKind.createPageFrom,
+          area: area,
+          parent: parent,
+          template: template,
+        ),
+      );
+      open.value = OpenPage(area, made.page!);
+    } on Object catch (error) {
+      report('Liquid did not make a Page from this template: $error');
+    }
   }
 
   Future<void> newTable(String area) async {

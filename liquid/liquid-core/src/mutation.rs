@@ -281,6 +281,20 @@ pub enum Mutation {
         view: ViewId,
         at: usize,
     },
+    DuplicatePage {
+        page: PageId,
+        template: bool,
+    },
+    CreatePageFrom {
+        area: AreaId,
+        parent: Option<PageId>,
+        template: PageId,
+    },
+    InsertTemplate {
+        page: PageId,
+        after: Option<ViewId>,
+        template: PageId,
+    },
     PasteMarkdown {
         page: PageId,
         view: ViewId,

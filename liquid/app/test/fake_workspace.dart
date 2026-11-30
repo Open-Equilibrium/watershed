@@ -81,6 +81,7 @@ class FakeWorkspace implements LiquidWorkspace {
   final texts = <String, String>{};
   final paraStyles = <String, List<BridgeTextStyle>>{};
   final textMarks = <String, List<(int, int, BridgeMark)>>{};
+  final inserted = <(String, String?, String)>[];
   final languages = <String, String>{};
   final files = <String, Uint8List>{};
   final attachments = <String, Uint8List>{};

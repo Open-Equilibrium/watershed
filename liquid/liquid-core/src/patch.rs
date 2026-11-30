@@ -129,7 +129,7 @@ fn tombstone(source: &AutoCommit, obj: &ObjId) -> bool {
     )
 }
 
-fn copy(
+pub(crate) fn copy(
     source: &AutoCommit,
     from: &ObjId,
     target: &mut AutoCommit,

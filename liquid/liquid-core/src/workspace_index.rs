@@ -128,6 +128,19 @@ impl<S: Store> Workspace<S> {
                 writes.push(page_entry(page, title));
             }
             (Mutation::RenamePage { page, title }, _) => writes.push(page_entry(page, title)),
+            (
+                Mutation::DuplicatePage { .. } | Mutation::CreatePageFrom { .. },
+                Some(Created::Page(page)),
+            ) => {
+                let area = self.area_of(page)?;
+                if let Some(entry) = self
+                    .pages(&area)?
+                    .into_iter()
+                    .find(|entry| &entry.id == page)
+                {
+                    writes.push(page_entry(page, &entry.title));
+                }
+            }
             (Mutation::ImportMarkdown { area, .. }, _) => {
                 for entry in self.pages(area)? {
                     if written.touched.contains(&Document::Page(entry.id.clone())) {

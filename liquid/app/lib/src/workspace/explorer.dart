@@ -31,6 +31,7 @@ class Explorer extends StatelessWidget {
         for (final area in areas)
           _Area(key: ValueKey(area.id), state: state, area: area),
         _Tables(state: state),
+        _Templates(state: state),
       ],
     ),
   );
@@ -191,6 +192,86 @@ class _TablesState extends State<_Tables> {
       },
     );
   }
+}
+
+class _Templates extends StatelessWidget {
+  const _Templates({required this.state});
+
+  final WorkspaceState state;
+
+  static const _section = 'templates';
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      state.templatesChanged,
+      state.folded,
+      state.open,
+    ]),
+    builder: (context, _) {
+      final templates = state.templates;
+      if (templates.isEmpty) return const SizedBox.shrink();
+      final folded = state.folded.value.contains(_section);
+      final ws = context.ws;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SidebarHeading(
+            'Templates',
+            folded: folded,
+            onToggle: () => state.toggleFold(_section),
+          ),
+          if (!folded)
+            for (final (area, template) in templates)
+              RowMenu(
+                key: ValueKey('template ${template.id}'),
+                actions: [
+                  RowAction(
+                    'New Page from template',
+                    () => unawaited(state.newPageFrom(area, template.id)),
+                  ),
+                  RowAction(
+                    'Duplicate',
+                    () => unawaited(
+                      state.duplicatePage(template.id, template: true),
+                    ),
+                  ),
+                ],
+                builder: (context, menu, _) => _RowShell(
+                  selected: state.open.value?.page == template.id,
+                  onOpen: () => state.open.value = OpenPage(area, template.id),
+                  children: [
+                    const SizedBox(width: 12 + WsMetrics.space2),
+                    SizedBox(
+                      width: 18,
+                      child: Center(
+                        child: PageIcon(
+                          template.icon,
+                          fallback: LucideIcons.filePlus,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: WsMetrics.space2),
+                    Expanded(
+                      child: Text(
+                        template.title.isEmpty ? untitled : template.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ws.textMuted,
+                          fontSize: WsMetrics.fsSide,
+                          height: WsMetrics.lhSide / WsMetrics.fsSide,
+                        ),
+                      ),
+                    ),
+                    menu,
+                  ],
+                ),
+              ),
+        ],
+      );
+    },
+  );
 }
 
 extension on String {
@@ -440,6 +521,23 @@ class _AreaState extends State<_Area> {
                       label: 'New Page',
                       onTap: () => choose(_newPage),
                     ),
+                    for (final (_, template) in widget.state.templates)
+                      MenuRow(
+                        key: ValueKey('new from ${template.id}'),
+                        leading: PageIcon(template.icon),
+                        label: template.title.isEmpty
+                            ? untitled
+                            : template.title,
+                        detail: 'Template',
+                        onTap: () => choose(
+                          () => unawaited(
+                            widget.state.newPageFrom(
+                              widget.area.id,
+                              template.id,
+                            ),
+                          ),
+                        ),
+                      ),
                     const MenuDivider(),
                     MenuRow(
                       key: const Key('add source'),
@@ -483,7 +581,10 @@ class _AreaState extends State<_Area> {
               widget.state.open,
             ]),
             builder: (context, _) {
-              final tree = widget.state.pages(widget.area.id).value;
+              final tree = [
+                for (final page in widget.state.pages(widget.area.id).value)
+                  if (!page.template) page,
+              ];
               final opened = widget.state.open.value;
               final open = opened?.page;
               final parents = {for (final page in tree) page.id: page.parent};
@@ -541,6 +642,9 @@ class _AreaState extends State<_Area> {
                       if (!_expanded.remove(page.id)) _expanded.add(page.id);
                     }),
                     onAddInside: () => _newPage(parent: page.id),
+                    onDuplicate: ({bool template = false}) => unawaited(
+                      widget.state.duplicatePage(page.id, template: template),
+                    ),
                   ),
                 );
               }
@@ -571,6 +675,7 @@ class _PageRow extends StatelessWidget {
     required this.onOpen,
     required this.onToggle,
     required this.onAddInside,
+    required this.onDuplicate,
   });
 
   final BridgePage page;
@@ -581,12 +686,17 @@ class _PageRow extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onToggle;
   final VoidCallback onAddInside;
+  final void Function({bool template}) onDuplicate;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return RowMenu(
-      actions: [RowAction('Add a Page inside', onAddInside)],
+      actions: [
+        RowAction('Add a Page inside', onAddInside),
+        RowAction('Duplicate', onDuplicate),
+        RowAction('Save as template', () => onDuplicate(template: true)),
+      ],
       builder: (context, menu, shown) => Shortcuts(
         shortcuts: activateKeys,
         child: _RowShell(

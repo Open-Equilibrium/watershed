@@ -10,6 +10,7 @@ import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'media_block.dart';
 import 'page_views.dart';
@@ -406,7 +407,10 @@ class SectionBlockState extends State<SectionBlock> {
     if (para == null) return;
     final text = para < model.paras.length ? model.paras[para].text : '';
     final choices = text.startsWith('/')
-        ? slashCommandsFor(text.substring(1))
+        ? slashCommandsFor(text.substring(1), [
+            for (final (_, template) in _state.templates)
+              if (template.id != _page) template,
+          ])
         : const <SlashCommand>[];
     if (choices.isEmpty || editor?.caret.para != para) return _closeMenu();
     setState(() {
@@ -437,6 +441,19 @@ class SectionBlockState extends State<SectionBlock> {
     editor?.select((para: para, offset: 0));
     if (choice.style case final style?) return model.restyle(para, style);
     final views = widget.views;
+    if (choice.template case final template?) {
+      return _insert(para, (after) async {
+        await views.write(
+          mutation(
+            BridgeMutationKind.insertTemplate,
+            page: _page,
+            after: after,
+            template: template,
+          ),
+          const [],
+        );
+      });
+    }
     switch (choice.block) {
       case BridgeBlockKind.code || BridgeBlockKind.math:
         return _turnInto(para, choice.block!);
@@ -577,7 +594,20 @@ class SectionBlockState extends State<SectionBlock> {
         items.any((item) => item.kind != BridgePastedKind.paragraph)) {
       return _pasteBlocks(editor, text);
     }
-    editor.paste(text, linkTitle: pasted.linkTitle);
+    final page = text.trim().startsWith(pageLink)
+        ? text.trim().substring(pageLink.length)
+        : null;
+    editor.paste(
+      text,
+      linkTitle:
+          pasted.linkTitle ??
+          (page == null
+              ? null
+              : switch (_state.titleOf(page)) {
+                  '' => untitled,
+                  final title => title,
+                }),
+    );
   }
 
   void _pasteBlocks(SectionEditorState editor, String text) {

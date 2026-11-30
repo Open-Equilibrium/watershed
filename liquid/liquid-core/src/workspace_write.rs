@@ -38,6 +38,19 @@ impl<S: Store> Workspace<S> {
                 title,
             } => self.write_create_page(area, parent.as_ref(), title),
             Mutation::RenamePage { page, title } => self.write_rename_page(page, title),
+            Mutation::DuplicatePage { page, template } => {
+                self.write_duplicate_page(page, *template)
+            }
+            Mutation::CreatePageFrom {
+                area,
+                parent,
+                template,
+            } => self.write_create_page_from(area, parent.as_ref(), template),
+            Mutation::InsertTemplate {
+                page,
+                after,
+                template,
+            } => self.write_insert_template(page, after.as_ref(), template),
             Mutation::SetPageIcon { page, icon } => {
                 self.write_page_field(page, ICON, checked_icon(icon)?)
             }

@@ -181,6 +181,35 @@ class _PowerBarState extends State<PowerBar> {
         keys: Keymap.of(context).label(Command.newPage),
         run: () async => widget.onNewPage(),
       ),
+      if (views != null) ...[
+        (
+          group: 'This Page',
+          icon: LucideIcons.copy,
+          label: 'Duplicate Page',
+          detail: null,
+          keys: null,
+          run: () => _state.duplicatePage(views.page),
+        ),
+        (
+          group: 'This Page',
+          icon: LucideIcons.filePlus,
+          label: 'Save as template',
+          detail: null,
+          keys: null,
+          run: () => _state.duplicatePage(views.page, template: true),
+        ),
+      ],
+      if (_sourceArea case final area?)
+        for (final (_, template) in _state.templates)
+          (
+            group: 'Workspace',
+            icon: LucideIcons.filePlus,
+            label:
+                'New Page from ${template.title.isEmpty ? untitled : template.title}',
+            detail: 'in ${_nameOf(area)}',
+            keys: null,
+            run: () => _state.newPageFrom(area, template.id),
+          ),
       if (views != null)
         (
           group: 'This Page',
@@ -237,6 +266,16 @@ class _PowerBarState extends State<PowerBar> {
         mutation(kind, page: views.page, after: after, text: text);
     try {
       switch (command) {
+        case SlashCommand(:final template?):
+          await views.write(
+            mutation(
+              BridgeMutationKind.insertTemplate,
+              page: views.page,
+              after: after,
+              template: template,
+            ),
+            const [],
+          );
         case SlashCommand(block: BridgeBlockKind.database, :final layout):
           await views.write(switch (picked) {
             (table: final table?, :final tabs) => mutation(
@@ -326,10 +365,16 @@ class _PowerBarState extends State<PowerBar> {
       final views = _state.currentPage.value;
       if (views == null) return const [];
       final title = _titleOf(views.page);
-      final commands = slashCommandsFor(typed.substring(1).trim()).where(
-        (command) =>
-            command.block != null || command.style == BridgeTextStyle.paragraph,
-      );
+      final commands =
+          slashCommandsFor(typed.substring(1).trim(), [
+            for (final (_, template) in _state.templates)
+              if (template.id != views.page) template,
+          ]).where(
+            (command) =>
+                command.block != null ||
+                command.template != null ||
+                command.style == BridgeTextStyle.paragraph,
+          );
       return [
         for (final command in commands)
           (

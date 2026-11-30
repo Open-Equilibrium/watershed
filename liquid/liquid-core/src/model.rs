@@ -34,6 +34,7 @@ pub(crate) const AREA: &str = "area";
 pub(crate) const PAGE: &str = "page";
 pub(crate) const ICON: &str = "icon";
 pub(crate) const TILE: &str = "tile";
+pub(crate) const TEMPLATE: &str = "template";
 pub const GRID_COLUMNS: u8 = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -64,6 +65,7 @@ pub struct PageEntry {
     pub parent: Option<PageId>,
     pub title: String,
     pub icon: String,
+    pub template: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -298,6 +300,7 @@ pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
             parent: parent.as_deref().map(PageId::stored),
             title: entry.get(TITLE).unwrap_or_default().to_string(),
             icon: entry.get(ICON).unwrap_or_default().to_string(),
+            template: entry.get(TEMPLATE) == Some("true"),
         });
     }
     let mut tree = Vec::new();

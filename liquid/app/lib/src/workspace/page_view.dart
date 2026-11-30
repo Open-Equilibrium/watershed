@@ -27,6 +27,8 @@ import 'table_block.dart';
 import 'section_block.dart';
 import 'whiteboard_block.dart';
 import 'page_icon.dart';
+import 'paste.dart' show writeClipboard;
+import 'section/section_links.dart' show pageLink;
 import 'workspace_state.dart';
 
 class WorkspacePage extends StatefulWidget {
@@ -583,12 +585,13 @@ class _Breadcrumb extends StatelessWidget {
           final area = state.areas.value
               .where((area) => area.id == open.area)
               .firstOrNull;
-          final title = state
+          final shown = state
               .pages(open.area)
               .value
               .where((page) => page.id == open.page)
-              .firstOrNull
-              ?.title;
+              .firstOrNull;
+          final title = shown?.title;
+          final template = shown?.template ?? false;
           return Row(
             children: [
               Text(area?.name ?? '', style: TextStyle(color: ws.textMuted)),
@@ -611,12 +614,69 @@ class _Breadcrumb extends StatelessWidget {
                   ),
                 ),
               ),
+              if (template) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WsMetrics.space2,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ws.accentSubtle,
+                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                  ),
+                  child: Text(
+                    'Template',
+                    style: TextStyle(
+                      color: ws.accent,
+                      fontSize: WsMetrics.fsSmall,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: WsMetrics.space2),
+                SecondaryButton(
+                  key: const Key('use template'),
+                  label: 'New Page from template',
+                  onPressed: () =>
+                      unawaited(state.newPageFrom(open.area, open.page)),
+                ),
+                const SizedBox(width: WsMetrics.space2),
+              ],
               MenuButton<VoidCallback>(
                 key: const Key('page menu'),
                 tooltip: 'More',
                 icon: LucideIcons.ellipsis,
                 onSelected: (run) => run(),
                 entries: (choose) => [
+                  MenuRow(
+                    key: const Key('duplicate page'),
+                    icon: LucideIcons.copy,
+                    label: 'Duplicate',
+                    onTap: () => choose(
+                      () => unawaited(
+                        state.duplicatePage(open.page, template: template),
+                      ),
+                    ),
+                  ),
+                  if (!template)
+                    MenuRow(
+                      key: const Key('save as template'),
+                      icon: LucideIcons.filePlus,
+                      label: 'Save as template',
+                      onTap: () => choose(
+                        () => unawaited(
+                          state.duplicatePage(open.page, template: true),
+                        ),
+                      ),
+                    ),
+                  MenuRow(
+                    key: const Key('copy page link'),
+                    icon: LucideIcons.link,
+                    label: 'Copy link',
+                    onTap: () => choose(
+                      () => unawaited(writeClipboard('$pageLink${open.page}')),
+                    ),
+                  ),
+                  const MenuDivider(),
                   MenuRow(
                     key: const Key('export markdown'),
                     icon: LucideIcons.fileText,

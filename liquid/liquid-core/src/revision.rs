@@ -292,6 +292,22 @@ impl<S: Store> Workspace<S> {
                     "Renamed the Workspace".into()
                 }
                 Mutation::CreatePage { title, .. } => format!("Created the Page {}", quoted(title)),
+                Mutation::DuplicatePage { page: on, template } => {
+                    let what = if *template {
+                        "Saved as template"
+                    } else {
+                        "Duplicated"
+                    };
+                    format!("{what} {}", page(on))
+                }
+                Mutation::CreatePageFrom { template, .. } => {
+                    format!("Created a Page from {}", page(template))
+                }
+                Mutation::InsertTemplate {
+                    page: on, template, ..
+                } => {
+                    format!("Inserted {} into {}", page(template), page(on))
+                }
                 Mutation::ImportMarkdown { files, .. } => match files.as_slice() {
                     [file] => format!("Imported {}", quoted(&file.path)),
                     files => format!("Imported {} Markdown files", files.len()),

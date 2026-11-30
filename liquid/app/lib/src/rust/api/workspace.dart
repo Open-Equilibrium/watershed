@@ -319,6 +319,7 @@ class BridgeMutation {
   final String? role;
   final BridgeRoleSetup? roleSetup;
   final List<String> roles;
+  final String? template;
 
   const BridgeMutation({
     required this.kind,
@@ -359,6 +360,7 @@ class BridgeMutation {
     this.role,
     this.roleSetup,
     required this.roles,
+    this.template,
   });
 
   @override
@@ -400,7 +402,8 @@ class BridgeMutation {
       on_.hashCode ^
       role.hashCode ^
       roleSetup.hashCode ^
-      roles.hashCode;
+      roles.hashCode ^
+      template.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -444,7 +447,8 @@ class BridgeMutation {
           on_ == other.on_ &&
           role == other.role &&
           roleSetup == other.roleSetup &&
-          roles == other.roles;
+          roles == other.roles &&
+          template == other.template;
 }
 
 enum BridgeMutationKind {
@@ -517,6 +521,9 @@ enum BridgeMutationKind {
   protectTable,
   unprotectTable,
   pasteMarkdown,
+  duplicatePage,
+  createPageFrom,
+  insertTemplate,
 }
 
 class BridgePage {
@@ -524,17 +531,23 @@ class BridgePage {
   final String? parent;
   final String title;
   final String icon;
+  final bool template;
 
   const BridgePage({
     required this.id,
     this.parent,
     required this.title,
     required this.icon,
+    required this.template,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ parent.hashCode ^ title.hashCode ^ icon.hashCode;
+      id.hashCode ^
+      parent.hashCode ^
+      title.hashCode ^
+      icon.hashCode ^
+      template.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -544,7 +557,8 @@ class BridgePage {
           id == other.id &&
           parent == other.parent &&
           title == other.title &&
-          icon == other.icon;
+          icon == other.icon &&
+          template == other.template;
 }
 
 class BridgeQuery {

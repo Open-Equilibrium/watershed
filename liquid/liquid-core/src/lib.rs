@@ -32,6 +32,7 @@ mod workspace_page;
 mod workspace_read;
 mod workspace_section;
 mod workspace_table;
+mod workspace_template;
 mod workspace_view;
 mod workspace_write;
 
