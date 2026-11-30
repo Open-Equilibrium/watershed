@@ -351,6 +351,28 @@ fn a_tab_keeps_the_fields_its_cards_show_until_it_returns_to_the_default() {
 }
 
 #[test]
+fn a_calendar_tab_shows_a_month_or_a_week_and_keeps_its_choice() {
+    let mut home = Home::new();
+    let (_table, view) = home.table("Expenses", Layout::Calendar);
+    let tab = home.tabs(&view)[0].id.clone();
+    assert!(!home.tabs(&view)[0].setup.week);
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabWeek {
+        page,
+        view,
+        tab,
+        week: true,
+    });
+    assert!(home.tabs(&view)[0].setup.week);
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabWeek {
+        page,
+        view,
+        tab,
+        week: false,
+    });
+    assert!(!home.tabs(&view)[0].setup.week);
+}
+
+#[test]
 fn a_tab_groups_by_any_value_field_and_keeps_its_date_unit() {
     let mut home = Home::new();
     let (table, view) = home.table("Expenses", Layout::Table);

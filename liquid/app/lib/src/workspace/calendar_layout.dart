@@ -27,6 +27,16 @@ final _iso = DateFormat('yyyy-MM-dd');
 
 String isoDay(DateTime day) => _iso.format(day);
 
+DateTime weekStart(DateTime day) =>
+    DateTime(day.year, day.month, day.day - (day.weekday - DateTime.monday));
+
+String weekLabel(DateTime day, String locale) {
+  final start = weekStart(day);
+  final end = DateTime(start.year, start.month, start.day + 6);
+  return '${DateFormat.MMMd(locale).format(start)} – '
+      '${DateFormat.MMMd(locale).format(end)}';
+}
+
 class CalendarLayout extends StatefulWidget {
   const CalendarLayout({
     super.key,
@@ -72,7 +82,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   @override
   void didUpdateWidget(CalendarLayout old) {
     super.didUpdateWidget(old);
-    if (old.month != widget.month) _span();
+    if (old.month != widget.month || old.tab.week != widget.tab.week) _span();
     if (old.revision != widget.revision ||
         old.month != widget.month ||
         old.date?.id != widget.date?.id ||
@@ -82,6 +92,11 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   }
 
   void _span() {
+    if (widget.tab.week) {
+      _first = weekStart(widget.month);
+      _weeks = 1;
+      return;
+    }
     final starts = MaterialLocalizations.of(context).firstDayOfWeekIndex;
     final month = DateTime(widget.month.year, widget.month.month);
     final back = (month.weekday % 7 - starts) % 7;
@@ -272,7 +287,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
     final ws = context.ws;
     final key = isoDay(day);
     final rows = _days[key] ?? const <BridgeRow>[];
-    final inMonth = day.month == widget.month.month;
+    final inMonth = widget.tab.week || day.month == widget.month.month;
     final today = key == isoDay(DateTime.now());
     final more = rows.length - _shownPerDay;
     final hovered = _hovered == key || touchFirst;

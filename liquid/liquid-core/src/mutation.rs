@@ -232,6 +232,12 @@ pub enum Mutation {
         tab: TabId,
         unit: crate::GroupUnit,
     },
+    SetTabWeek {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        week: bool,
+    },
     SetTabCards {
         page: PageId,
         view: ViewId,

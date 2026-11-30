@@ -114,6 +114,40 @@ void main() {
     await mouse.removePointer();
   });
 
+  testWidgets('Week shows seven days from Monday, with the same chips, and '
+      'the next week after it', (tester) async {
+    final first = DateTime(now.year, now.month);
+    final monday = first.subtract(
+      Duration(days: (first.weekday - DateTime.monday) % 7),
+    );
+    String iso(int days) =>
+        DateFormat('yyyy-MM-dd')
+            .format(DateTime(monday.year, monday.month, monday.day + days));
+    await calendar(tester, [
+      expenseRow('r1', 'Groceries', iso(2), 'food', 84.2, true),
+    ]);
+    await tap(tester, find.text('Week'));
+    expectOne(dayCell(iso(0)));
+    expectOne(dayCell(iso(6)));
+    expectNone(dayCell(iso(7)));
+    expectOne(onDay(iso(2), 'Groceries'));
+    await tap(tester, find.byKey(const Key('next month')));
+    expectOne(dayCell(iso(7)));
+    expectNone(dayCell(iso(0)));
+    final set = kit.applied(BridgeMutationKind.setTabWeek).single;
+    expect(set.on_, isTrue);
+  });
+
+  testWidgets('Month brings back the month grid of the week’s days', (
+    tester,
+  ) async {
+    await calendar(tester, const []);
+    await tap(tester, find.text('Week'));
+    await tap(tester, find.text('Month'));
+    expectOne(dayCell(day(0, 1)));
+    expectNone(find.byKey(const Key('day 2099-01-01')));
+  });
+
   testWidgets('an undated row opened from No date stays open on a reload', (
     tester,
   ) async {

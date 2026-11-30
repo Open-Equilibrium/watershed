@@ -24,6 +24,7 @@ BridgeTab tabOfLayout(BridgeLayout layout) => BridgeTab(
   id: '',
   name: layoutName(layout),
   layout: layout,
+  week: false,
   sorts: const [],
   filters: const [],
   folded: const [],
@@ -36,6 +37,7 @@ BridgeTab copiedTab(BridgeTab tab, {List<BridgeCell>? folded}) => BridgeTab(
   layout: tab.layout,
   group: tab.group,
   date: tab.date,
+  week: tab.week,
   groupUnit: tab.groupUnit,
   cards: tab.cards,
   sorts: tab.sorts,
@@ -52,6 +54,7 @@ bool sameSetup(BridgeTab a, BridgeTab b) =>
     a.layout == b.layout &&
     a.group == b.group &&
     a.date == b.date &&
+    a.week == b.week &&
     listEquals(a.sorts, b.sorts) &&
     sameFilters(a.filters, b.filters) &&
     a.folded.length == b.folded.length &&

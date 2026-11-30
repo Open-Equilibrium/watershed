@@ -40,6 +40,7 @@ pub enum BridgeMutationKind {
     SetTabLayout,
     SetTabGroup,
     SetTabGroupUnit,
+    SetTabWeek,
     SetTabCards,
     SetTabDate,
     SetTabSort,
@@ -638,6 +639,12 @@ impl BridgeMutation {
                 view: view()?,
                 tab: tab()?,
                 cards: optional_fields(&self.card_fields)?,
+            },
+            BridgeMutationKind::SetTabWeek => Mutation::SetTabWeek {
+                page: page()?,
+                view: view()?,
+                tab: tab()?,
+                week: self.on,
             },
             BridgeMutationKind::SetTabGroupUnit => Mutation::SetTabGroupUnit {
                 page: page()?,

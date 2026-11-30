@@ -9338,8 +9338,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeTab dco_decode_bridge_tab(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return BridgeTab(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -9348,10 +9348,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       groupUnit: dco_decode_opt_box_autoadd_bridge_group_unit(arr[4]),
       cards: dco_decode_opt_list_String(arr[5]),
       date: dco_decode_opt_String(arr[6]),
-      sorts: dco_decode_list_bridge_sort(arr[7]),
-      filters: dco_decode_list_bridge_filter(arr[8]),
-      folded: dco_decode_list_bridge_cell(arr[9]),
-      totals: dco_decode_list_bridge_field_total(arr[10]),
+      week: dco_decode_bool(arr[7]),
+      sorts: dco_decode_list_bridge_sort(arr[8]),
+      filters: dco_decode_list_bridge_filter(arr[9]),
+      folded: dco_decode_list_bridge_cell(arr[10]),
+      totals: dco_decode_list_bridge_field_total(arr[11]),
     );
   }
 
@@ -13440,6 +13441,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_cards = sse_decode_opt_list_String(deserializer);
     var var_date = sse_decode_opt_String(deserializer);
+    var var_week = sse_decode_bool(deserializer);
     var var_sorts = sse_decode_list_bridge_sort(deserializer);
     var var_filters = sse_decode_list_bridge_filter(deserializer);
     var var_folded = sse_decode_list_bridge_cell(deserializer);
@@ -13452,6 +13454,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       groupUnit: var_groupUnit,
       cards: var_cards,
       date: var_date,
+      week: var_week,
       sorts: var_sorts,
       filters: var_filters,
       folded: var_folded,
@@ -17950,6 +17953,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bridge_group_unit(self.groupUnit, serializer);
     sse_encode_opt_list_String(self.cards, serializer);
     sse_encode_opt_String(self.date, serializer);
+    sse_encode_bool(self.week, serializer);
     sse_encode_list_bridge_sort(self.sorts, serializer);
     sse_encode_list_bridge_filter(self.filters, serializer);
     sse_encode_list_bridge_cell(self.folded, serializer);

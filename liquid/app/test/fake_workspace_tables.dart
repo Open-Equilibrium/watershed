@@ -31,6 +31,7 @@ extension _FakeTables on FakeWorkspace {
           BridgeMutationKind.setTabGroup ||
           BridgeMutationKind.setTabDate ||
           BridgeMutationKind.setTabCards ||
+          BridgeMutationKind.setTabWeek ||
           BridgeMutationKind.setTabGroupUnit ||
           BridgeMutationKind.setTabSort ||
           BridgeMutationKind.setTabFilter ||
@@ -71,6 +72,9 @@ extension _FakeTables on FakeWorkspace {
                 : null,
             date: mutation.kind == BridgeMutationKind.setTabDate
                 ? (mutation.field,)
+                : null,
+            week: mutation.kind == BridgeMutationKind.setTabWeek
+                ? mutation.on_
                 : null,
             cards: mutation.kind == BridgeMutationKind.setTabCards
                 ? (mutation.cardFields,)
@@ -490,6 +494,7 @@ BridgeTab tabOf(
   layout: layout,
   group: group,
   date: date,
+  week: false,
   sorts: sorts,
   filters: filters,
   folded: const [],
@@ -538,6 +543,7 @@ BridgeTab changedTab(
   (String?,)? date,
   List<BridgeSort>? sorts,
   List<BridgeFilter>? filters,
+  bool? week,
   (List<String>?,)? cards,
   (BridgeGroupUnit?,)? groupUnit,
   List<BridgeCell>? folded,
@@ -548,6 +554,7 @@ BridgeTab changedTab(
   layout: layout ?? tab.layout,
   group: group == null ? tab.group : group.$1,
   date: date == null ? tab.date : date.$1,
+  week: week ?? tab.week,
   cards: cards == null ? tab.cards : cards.$1,
   groupUnit: groupUnit == null ? tab.groupUnit : groupUnit.$1,
   sorts: sorts ?? tab.sorts,

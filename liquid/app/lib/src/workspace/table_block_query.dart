@@ -50,6 +50,11 @@ extension _TableBlockQuery on _TableBlockState {
     _setQuery(_tabWrite(BridgeMutationKind.setTabCards, cardFields: cards));
   }
 
+  void _setWeek(bool week) {
+    if (week == _tab.week) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabWeek, on: week));
+  }
+
   void _setGroupUnit(BridgeGroupUnit unit) {
     if (unit == groupUnitOf(_tab)) return;
     _setQuery(_tabWrite(BridgeMutationKind.setTabGroupUnit, groupUnit: unit));

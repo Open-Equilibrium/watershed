@@ -346,6 +346,12 @@ impl<S: Store> Workspace<S> {
                 tab,
                 unit,
             } => self.write_tab(page, view, tab, |setup| setup.group_unit = *unit),
+            Mutation::SetTabWeek {
+                page,
+                view,
+                tab,
+                week,
+            } => self.write_tab(page, view, tab, |setup| setup.week = *week),
             Mutation::SetTabDate {
                 page,
                 view,

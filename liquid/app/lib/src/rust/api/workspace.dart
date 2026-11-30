@@ -488,6 +488,7 @@ enum BridgeMutationKind {
   setTabLayout,
   setTabGroup,
   setTabGroupUnit,
+  setTabWeek,
   setTabCards,
   setTabDate,
   setTabSort,

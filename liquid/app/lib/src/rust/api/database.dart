@@ -359,6 +359,7 @@ class BridgeTab {
   final BridgeGroupUnit? groupUnit;
   final List<String>? cards;
   final String? date;
+  final bool week;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
   final List<BridgeCell> folded;
@@ -372,6 +373,7 @@ class BridgeTab {
     this.groupUnit,
     this.cards,
     this.date,
+    required this.week,
     required this.sorts,
     required this.filters,
     required this.folded,
@@ -387,6 +389,7 @@ class BridgeTab {
       groupUnit.hashCode ^
       cards.hashCode ^
       date.hashCode ^
+      week.hashCode ^
       sorts.hashCode ^
       filters.hashCode ^
       folded.hashCode ^
@@ -404,6 +407,7 @@ class BridgeTab {
           groupUnit == other.groupUnit &&
           cards == other.cards &&
           date == other.date &&
+          week == other.week &&
           sorts == other.sorts &&
           filters == other.filters &&
           folded == other.folded &&

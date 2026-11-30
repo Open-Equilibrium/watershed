@@ -245,6 +245,7 @@ extension _TableBlockTitle on _TableBlockState {
                             ? const ProtectedMark()
                             : const SizedBox.shrink(),
                       ),
+                      if (_tab.layout == BridgeLayout.calendar) _spanControl(),
                       Flexible(
                         child: TableNote(
                           name: database.name,

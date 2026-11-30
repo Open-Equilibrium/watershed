@@ -186,6 +186,7 @@ pub struct BridgeTab {
     pub group_unit: Option<BridgeGroupUnit>,
     pub cards: Option<Vec<String>>,
     pub date: Option<String>,
+    pub week: bool,
     pub sorts: Vec<BridgeSort>,
     pub filters: Vec<BridgeFilter>,
     pub folded: Vec<BridgeCell>,
@@ -310,6 +311,7 @@ impl BridgeTab {
                 .as_ref()
                 .map(|cards| cards.iter().map(ToString::to_string).collect()),
             date: setup.date.as_ref().map(ToString::to_string),
+            week: setup.week,
             sorts: setup.sorts.iter().map(BridgeSort::of).collect(),
             filters: setup.filters.iter().map(BridgeFilter::of).collect(),
             folded: setup.folded.iter().map(BridgeCell::of).collect(),
@@ -331,6 +333,7 @@ impl BridgeTab {
                 .group_unit
                 .map_or(GroupUnit::default(), BridgeGroupUnit::to_core),
             date: field(&self.date, "date")?,
+            week: self.week,
             cards: optional_fields(&self.cards)?,
             sorts: sorts(&self.sorts)?,
             filters: filters(&self.filters)?,

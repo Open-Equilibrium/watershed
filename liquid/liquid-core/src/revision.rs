@@ -421,6 +421,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetTabLayout { page: on, .. }
                 | Mutation::SetTabGroup { page: on, .. }
                 | Mutation::SetTabGroupUnit { page: on, .. }
+                | Mutation::SetTabWeek { page: on, .. }
                 | Mutation::SetTabCards { page: on, .. }
                 | Mutation::SetTabDate { page: on, .. }
                 | Mutation::SetTabSort { page: on, .. }
