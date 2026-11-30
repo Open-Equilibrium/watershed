@@ -159,8 +159,8 @@ pub struct BridgeTab {
     pub layout: BridgeLayout,
     pub group: Option<String>,
     pub date: Option<String>,
-    pub sort: Option<BridgeSort>,
-    pub filter: Option<BridgeFilter>,
+    pub sorts: Vec<BridgeSort>,
+    pub filters: Vec<BridgeFilter>,
     pub folded: Vec<BridgeCell>,
     pub totals: Vec<BridgeFieldTotal>,
 }
@@ -278,8 +278,8 @@ impl BridgeTab {
             layout: BridgeLayout::of(setup.layout),
             group: setup.group.as_ref().map(ToString::to_string),
             date: setup.date.as_ref().map(ToString::to_string),
-            sort: setup.sort.as_ref().map(BridgeSort::of),
-            filter: setup.filter.as_ref().map(BridgeFilter::of),
+            sorts: setup.sorts.iter().map(BridgeSort::of).collect(),
+            filters: setup.filters.iter().map(BridgeFilter::of).collect(),
             folded: setup.folded.iter().map(BridgeCell::of).collect(),
             totals: setup.totals.iter().map(BridgeFieldTotal::of).collect(),
         }
@@ -296,8 +296,8 @@ impl BridgeTab {
             layout: self.layout.to_core(),
             group: field(&self.group, "group")?,
             date: field(&self.date, "date")?,
-            sort: sort(&self.sort)?,
-            filter: filter(&self.filter)?,
+            sorts: sorts(&self.sorts)?,
+            filters: filters(&self.filters)?,
             folded: self
                 .folded
                 .iter()
@@ -430,21 +430,23 @@ impl BridgeRow {
     }
 }
 
-pub(crate) fn sort(sort: &Option<BridgeSort>) -> Result<Option<Sort>, String> {
-    sort.as_ref()
+pub(crate) fn sorts(sorts: &[BridgeSort]) -> Result<Vec<Sort>, String> {
+    sorts
+        .iter()
         .map(|sort| {
             Ok(Sort {
                 field: id(&Some(sort.field.clone()), FieldId::parse, "field")?,
                 descending: sort.descending,
             })
         })
-        .transpose()
+        .collect()
 }
 
-pub(crate) fn filter(filter: &Option<BridgeFilter>) -> Result<Option<Filter>, String> {
-    let Some(filter) = filter else {
-        return Ok(None);
-    };
+pub(crate) fn filters(filters: &[BridgeFilter]) -> Result<Vec<Filter>, String> {
+    filters.iter().map(filter).collect()
+}
+
+pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {
     let missing = || "the filter's value is missing".to_string();
     let value = || filter.value.as_ref().ok_or_else(missing);
     let text = || value()?.text.clone().ok_or_else(missing);
@@ -458,8 +460,8 @@ pub(crate) fn filter(filter: &Option<BridgeFilter>) -> Result<Option<Filter>, St
         BridgeMatch::Above => Match::Above(value()?.to_core()?),
         BridgeMatch::Below => Match::Below(value()?.to_core()?),
     };
-    Ok(Some(Filter {
+    Ok(Filter {
         field: id(&Some(filter.field.clone()), FieldId::parse, "field")?,
         matches,
-    }))
+    })
 }

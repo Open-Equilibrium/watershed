@@ -33,8 +33,8 @@ pub fn created<S: Store>(workspace: &mut liquid_core::Workspace<S>, mutation: Mu
 
 pub fn all() -> RowQuery {
     RowQuery {
-        sort: None,
-        filter: None,
+        sorts: Vec::new(),
+        filters: Vec::new(),
         within: None,
         start: 0,
         limit: usize::MAX,

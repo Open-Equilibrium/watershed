@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -180,7 +181,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   final _searchFocus = FocusNode(debugLabel: 'Table search');
   Timer? _searchSettle;
 
-  BridgeSort? _pageSort;
+  List<BridgeSort> _pageSorts = const [];
 
   bool _read1 = false;
 
@@ -380,8 +381,8 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     _cells.days = days;
     final count = _rows.count ?? 0;
     final lineCount = _rows.lines?.lineCount ?? count;
-    final sort = _liveSort;
-    final filter = _liveFilter;
+    final sorts = _liveSorts;
+    final filters = _liveFilters;
     if (_toLastRow || _toLastField) {
       final (down, sideways) = (_toLastRow, _toLastField);
       _toLastRow = _toLastField = false;
@@ -431,7 +432,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                   _titleLine(database),
                   _tabStrip(),
                   if (database != null && database.fields.isNotEmpty)
-                    _setupLine(database, sort, filter, numberFormat, days),
+                    _setupLine(database, sorts, filters, numberFormat, days),
                   if (database == null && _read1)
                     TablePlaceholder(
                       _state.tables.value.any((table) => table.id == _block)
@@ -499,18 +500,18 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                                   constraints.maxWidth,
                                   numberFormat,
                                   shownDays(days),
-                                  footer: count > 0 || filter != null,
+                                  footer: count > 0 || filters.isNotEmpty,
                                   counted: _rowCount(
                                     numberFormat,
                                     _rows.lines?.total ?? count,
-                                    filter,
+                                    filters,
                                   ),
                                 ),
                               ),
                             if (database.fields.isEmpty)
                               _NewRow(onTap: () => unawaited(_addRow())),
                             if (database.fields.isEmpty &&
-                                (count > 0 || filter != null))
+                                (count > 0 || filters.isNotEmpty))
                               Container(
                                 height: _footerHeight,
                                 color: ws.subtle,
@@ -522,7 +523,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                                   _rowCount(
                                     numberFormat,
                                     _rows.lines?.total ?? count,
-                                    filter,
+                                    filters,
                                   ),
                                   style: TextStyle(
                                     fontSize: WsMetrics.fsCompact,

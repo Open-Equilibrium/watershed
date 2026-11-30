@@ -175,19 +175,31 @@ fn a_view_s_tabs_keep_their_own_settings_and_order() {
         page,
         view,
         tab,
-        sort: Some(Sort {
-            field: due.clone(),
-            descending: true,
-        }),
+        sorts: vec![
+            Sort {
+                field: due.clone(),
+                descending: true,
+            },
+            Sort {
+                field: category.clone(),
+                descending: false,
+            },
+        ],
     });
     home.tab_edit(&view, &board, |page, view, tab| Mutation::SetTabFilter {
         page,
         view,
         tab,
-        filter: Some(Filter {
-            field: due.clone(),
-            matches: Match::NotEmpty,
-        }),
+        filters: vec![
+            Filter {
+                field: due.clone(),
+                matches: Match::NotEmpty,
+            },
+            Filter {
+                field: category.clone(),
+                matches: Match::NotEmpty,
+            },
+        ],
     });
     let calendar = home.add_tab(&view, None, TabSetup::of(Layout::Table));
     home.tab_edit(&view, &calendar, |page, view, tab| Mutation::SetTabLayout {
@@ -211,11 +223,22 @@ fn a_view_s_tabs_keep_their_own_settings_and_order() {
         (Layout::Calendar, Some(&due))
     );
     let by_category = &tabs[2].setup;
-    assert_eq!(by_category.group, Some(category));
-    assert_eq!(by_category.sort.as_ref().map(|s| s.descending), Some(true));
+    assert_eq!(by_category.group, Some(category.clone()));
     assert_eq!(
-        by_category.filter.as_ref().map(|f| &f.matches),
-        Some(&Match::NotEmpty)
+        by_category
+            .sorts
+            .iter()
+            .map(|sort| (&sort.field, sort.descending))
+            .collect::<Vec<_>>(),
+        [(&due, true), (&category, false)]
+    );
+    assert_eq!(
+        by_category
+            .filters
+            .iter()
+            .map(|filter| (&filter.field, &filter.matches))
+            .collect::<Vec<_>>(),
+        [(&due, &Match::NotEmpty), (&category, &Match::NotEmpty)]
     );
     assert_eq!(tabs[1].setup, TabSetup::of(Layout::Table));
 
@@ -331,10 +354,10 @@ fn groups_count_rows_per_value_with_the_empty_group_first_when_it_holds_rows() {
     let rent_rows = home.rows(&table, &within(&category, Cell::Select(rent)));
     assert_eq!(rent_rows.count, 2);
     let unpaid = RowQuery {
-        filter: Some(Filter {
+        filters: vec![Filter {
             field: category.clone(),
             matches: Match::NotEmpty,
-        }),
+        }],
         ..within(&paid, Cell::Checkbox(false))
     };
     assert_eq!(home.rows(&table, &unpaid).count, 2);
@@ -346,10 +369,10 @@ fn groups_count_rows_per_value_with_the_empty_group_first_when_it_holds_rows() {
 
     let first = RowQuery {
         limit: 1,
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: paid.clone(),
             descending: true,
-        }),
+        }],
         ..all()
     };
     let groups = home.groups(&table, &first, &category);
@@ -555,13 +578,13 @@ fn a_copied_tab_drops_what_refers_to_a_removed_field() {
         page,
         view,
         tab,
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: due.clone(),
             descending: false,
-        }),
+        }],
     });
     let setup = home.tabs(&view)[0].setup.clone();
-    assert!(setup.group.is_some() && setup.sort.is_some());
+    assert!(setup.group.is_some() && !setup.sorts.is_empty());
     for field in [due, status] {
         home.edit(Mutation::RemoveField {
             block: table.clone(),
@@ -579,7 +602,7 @@ fn a_copied_tab_drops_what_refers_to_a_removed_field() {
         kept.setup,
         TabSetup {
             group: None,
-            sort: None,
+            sorts: Vec::new(),
             ..setup.clone()
         }
     );

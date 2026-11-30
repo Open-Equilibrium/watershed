@@ -238,7 +238,8 @@ pub enum Mutation {
         view: ViewId,
         #[serde(default)]
         tab: TabId,
-        sort: Option<crate::Sort>,
+        #[serde(default)]
+        sorts: Vec<crate::Sort>,
     },
     #[serde(alias = "SetViewFilter")]
     SetTabFilter {
@@ -246,7 +247,8 @@ pub enum Mutation {
         view: ViewId,
         #[serde(default)]
         tab: TabId,
-        filter: Option<crate::Filter>,
+        #[serde(default)]
+        filters: Vec<crate::Filter>,
     },
     SetTabTotal {
         page: PageId,

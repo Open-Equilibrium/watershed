@@ -34,21 +34,24 @@ extension _TableBlockEdits on _TableBlockState {
   }
 
   Future<void> _takeFilterValue(String? row) async {
-    if (_liveFilter
-        case BridgeFilter(:final field, :final matches, value: final value?)
-        when (matches == BridgeMatch.is_ || matches == BridgeMatch.contains) &&
-            (value.kind != BridgeCellKind.checkbox || value.checked)) {
-      await widget.views.write(
-        mutation(
-          BridgeMutationKind.setCell,
-          page: _page,
-          block: _block,
-          row: row,
-          field: field,
-          cell: value,
-        ),
-        const [],
-      );
+    for (final filter in _liveFilters) {
+      if (filter
+          case BridgeFilter(:final field, :final matches, value: final value?)
+          when (matches == BridgeMatch.is_ ||
+                  matches == BridgeMatch.contains) &&
+              (value.kind != BridgeCellKind.checkbox || value.checked)) {
+        await widget.views.write(
+          mutation(
+            BridgeMutationKind.setCell,
+            page: _page,
+            block: _block,
+            row: row,
+            field: field,
+            cell: value,
+          ),
+          const [],
+        );
+      }
     }
   }
 

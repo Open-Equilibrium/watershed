@@ -63,8 +63,8 @@ pub const MAX_FILTER_TEXT: usize = 1_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RowQuery {
-    pub sort: Option<Sort>,
-    pub filter: Option<Filter>,
+    pub sorts: Vec<Sort>,
+    pub filters: Vec<Filter>,
     pub within: Option<Filter>,
     pub start: usize,
     pub limit: usize,
@@ -630,8 +630,9 @@ pub(crate) fn rows(
 ) -> Result<Rows, Error> {
     let database = read(doc, block)?.ok_or(Error::NotFound)?;
     let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
-    let plain = [&query.filter, &query.within].iter().all(|f| f.is_none())
-        && query.sort.is_none()
+    let plain = query.filters.is_empty()
+        && query.within.is_none()
+        && query.sorts.is_empty()
         && query.search.as_deref().is_none_or(str::is_empty);
     if plain {
         let window = index.rows.iter().skip(query.start).take(query.limit);
@@ -721,15 +722,17 @@ fn matching<'a>(
 ) -> Vec<&'a Indexed> {
     let cell = |row, field| cell(live, row, field);
     let applies = |field: &FieldId| live.contains(&field);
-    let filters: Vec<&Filter> = [&query.filter, &query.within]
-        .into_iter()
-        .flatten()
+    let filters: Vec<&Filter> = query
+        .filters
+        .iter()
+        .chain(&query.within)
         .filter(|filter| applies(&filter.field))
         .collect();
-    let sort = query
-        .sort
-        .as_ref()
-        .filter(|sort| sorted && applies(&sort.field));
+    let sorts: Vec<&Sort> = query
+        .sorts
+        .iter()
+        .filter(|sort| sorted && applies(&sort.field))
+        .collect();
     let search = query
         .search
         .as_deref()
@@ -762,14 +765,14 @@ fn matching<'a>(
                 })
         });
     }
-    if let Some(sort) = sort {
-        let positions: HashMap<&str, usize> = database
-            .fields
-            .iter()
-            .flat_map(|field| &field.options)
-            .enumerate()
-            .map(|(position, option)| (option.id.as_str(), position))
-            .collect();
+    let positions: HashMap<&str, usize> = database
+        .fields
+        .iter()
+        .flat_map(|field| &field.options)
+        .enumerate()
+        .map(|(position, option)| (option.id.as_str(), position))
+        .collect();
+    for sort in sorts.iter().rev() {
         rows.sort_by(|a, b| match (cell(a, &sort.field), cell(b, &sort.field)) {
             (None, None) => Ordering::Equal,
             (None, Some(_)) => Ordering::Greater,

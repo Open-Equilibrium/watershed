@@ -10043,8 +10043,8 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             <Option<crate::api::database::BridgeFieldKind>>::sse_decode(deserializer);
         let mut var_color = <i64>::sse_decode(deserializer);
         let mut var_cell = <Option<crate::api::database::BridgeCell>>::sse_decode(deserializer);
-        let mut var_sort = <Option<crate::api::database::BridgeSort>>::sse_decode(deserializer);
-        let mut var_filter = <Option<crate::api::database::BridgeFilter>>::sse_decode(deserializer);
+        let mut var_sorts = <Vec<crate::api::database::BridgeSort>>::sse_decode(deserializer);
+        let mut var_filters = <Vec<crate::api::database::BridgeFilter>>::sse_decode(deserializer);
         let mut var_tab = <Option<String>>::sse_decode(deserializer);
         let mut var_tile = <Option<crate::api::workspace::BridgeTile>>::sse_decode(deserializer);
         let mut var_lastView = <Option<String>>::sse_decode(deserializer);
@@ -10088,8 +10088,8 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             field_kind: var_fieldKind,
             color: var_color,
             cell: var_cell,
-            sort: var_sort,
-            filter: var_filter,
+            sorts: var_sorts,
+            filters: var_filters,
             tab: var_tab,
             tile: var_tile,
             last_view: var_lastView,
@@ -10453,8 +10453,8 @@ impl SseDecode for crate::api::workspace::BridgeQuery {
         let mut var_start = <i64>::sse_decode(deserializer);
         let mut var_limit = <i64>::sse_decode(deserializer);
         let mut var_field = <Option<String>>::sse_decode(deserializer);
-        let mut var_sort = <Option<crate::api::database::BridgeSort>>::sse_decode(deserializer);
-        let mut var_filter = <Option<crate::api::database::BridgeFilter>>::sse_decode(deserializer);
+        let mut var_sorts = <Vec<crate::api::database::BridgeSort>>::sse_decode(deserializer);
+        let mut var_filters = <Vec<crate::api::database::BridgeFilter>>::sse_decode(deserializer);
         let mut var_within = <Option<crate::api::database::BridgeFilter>>::sse_decode(deserializer);
         let mut var_search = <Option<String>>::sse_decode(deserializer);
         let mut var_totals =
@@ -10467,8 +10467,8 @@ impl SseDecode for crate::api::workspace::BridgeQuery {
             start: var_start,
             limit: var_limit,
             field: var_field,
-            sort: var_sort,
-            filter: var_filter,
+            sorts: var_sorts,
+            filters: var_filters,
             within: var_within,
             search: var_search,
             totals: var_totals,
@@ -11068,8 +11068,8 @@ impl SseDecode for crate::api::database::BridgeTab {
         let mut var_layout = <crate::api::database::BridgeLayout>::sse_decode(deserializer);
         let mut var_group = <Option<String>>::sse_decode(deserializer);
         let mut var_date = <Option<String>>::sse_decode(deserializer);
-        let mut var_sort = <Option<crate::api::database::BridgeSort>>::sse_decode(deserializer);
-        let mut var_filter = <Option<crate::api::database::BridgeFilter>>::sse_decode(deserializer);
+        let mut var_sorts = <Vec<crate::api::database::BridgeSort>>::sse_decode(deserializer);
+        let mut var_filters = <Vec<crate::api::database::BridgeFilter>>::sse_decode(deserializer);
         let mut var_folded = <Vec<crate::api::database::BridgeCell>>::sse_decode(deserializer);
         let mut var_totals =
             <Vec<crate::api::database::BridgeFieldTotal>>::sse_decode(deserializer);
@@ -11079,8 +11079,8 @@ impl SseDecode for crate::api::database::BridgeTab {
             layout: var_layout,
             group: var_group,
             date: var_date,
-            sort: var_sort,
-            filter: var_filter,
+            sorts: var_sorts,
+            filters: var_filters,
             folded: var_folded,
             totals: var_totals,
         };
@@ -12258,6 +12258,18 @@ impl SseDecode for Vec<crate::api::workspace::BridgeShown> {
     }
 }
 
+impl SseDecode for Vec<crate::api::database::BridgeSort> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::database::BridgeSort>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::source::BridgeSource> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -12889,17 +12901,6 @@ impl SseDecode for Option<crate::api::role::BridgeRoleSetup> {
             return Some(<crate::api::role::BridgeRoleSetup>::sse_decode(
                 deserializer,
             ));
-        } else {
-            return None;
-        }
-    }
-}
-
-impl SseDecode for Option<crate::api::database::BridgeSort> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        if (<bool>::sse_decode(deserializer)) {
-            return Some(<crate::api::database::BridgeSort>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -16294,8 +16295,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutation {
             self.field_kind.into_into_dart().into_dart(),
             self.color.into_into_dart().into_dart(),
             self.cell.into_into_dart().into_dart(),
-            self.sort.into_into_dart().into_dart(),
-            self.filter.into_into_dart().into_dart(),
+            self.sorts.into_into_dart().into_dart(),
+            self.filters.into_into_dart().into_dart(),
             self.tab.into_into_dart().into_dart(),
             self.tile.into_into_dart().into_dart(),
             self.last_view.into_into_dart().into_dart(),
@@ -16785,8 +16786,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeQuery {
             self.start.into_into_dart().into_dart(),
             self.limit.into_into_dart().into_dart(),
             self.field.into_into_dart().into_dart(),
-            self.sort.into_into_dart().into_dart(),
-            self.filter.into_into_dart().into_dart(),
+            self.sorts.into_into_dart().into_dart(),
+            self.filters.into_into_dart().into_dart(),
             self.within.into_into_dart().into_dart(),
             self.search.into_into_dart().into_dart(),
             self.totals.into_into_dart().into_dart(),
@@ -17653,8 +17654,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeTab {
             self.layout.into_into_dart().into_dart(),
             self.group.into_into_dart().into_dart(),
             self.date.into_into_dart().into_dart(),
-            self.sort.into_into_dart().into_dart(),
-            self.filter.into_into_dart().into_dart(),
+            self.sorts.into_into_dart().into_dart(),
+            self.filters.into_into_dart().into_dart(),
             self.folded.into_into_dart().into_dart(),
             self.totals.into_into_dart().into_dart(),
         ]
@@ -19844,8 +19845,8 @@ impl SseEncode for crate::api::workspace::BridgeMutation {
         <Option<crate::api::database::BridgeFieldKind>>::sse_encode(self.field_kind, serializer);
         <i64>::sse_encode(self.color, serializer);
         <Option<crate::api::database::BridgeCell>>::sse_encode(self.cell, serializer);
-        <Option<crate::api::database::BridgeSort>>::sse_encode(self.sort, serializer);
-        <Option<crate::api::database::BridgeFilter>>::sse_encode(self.filter, serializer);
+        <Vec<crate::api::database::BridgeSort>>::sse_encode(self.sorts, serializer);
+        <Vec<crate::api::database::BridgeFilter>>::sse_encode(self.filters, serializer);
         <Option<String>>::sse_encode(self.tab, serializer);
         <Option<crate::api::workspace::BridgeTile>>::sse_encode(self.tile, serializer);
         <Option<String>>::sse_encode(self.last_view, serializer);
@@ -20176,8 +20177,8 @@ impl SseEncode for crate::api::workspace::BridgeQuery {
         <i64>::sse_encode(self.start, serializer);
         <i64>::sse_encode(self.limit, serializer);
         <Option<String>>::sse_encode(self.field, serializer);
-        <Option<crate::api::database::BridgeSort>>::sse_encode(self.sort, serializer);
-        <Option<crate::api::database::BridgeFilter>>::sse_encode(self.filter, serializer);
+        <Vec<crate::api::database::BridgeSort>>::sse_encode(self.sorts, serializer);
+        <Vec<crate::api::database::BridgeFilter>>::sse_encode(self.filters, serializer);
         <Option<crate::api::database::BridgeFilter>>::sse_encode(self.within, serializer);
         <Option<String>>::sse_encode(self.search, serializer);
         <Vec<crate::api::database::BridgeFieldTotal>>::sse_encode(self.totals, serializer);
@@ -20662,8 +20663,8 @@ impl SseEncode for crate::api::database::BridgeTab {
         <crate::api::database::BridgeLayout>::sse_encode(self.layout, serializer);
         <Option<String>>::sse_encode(self.group, serializer);
         <Option<String>>::sse_encode(self.date, serializer);
-        <Option<crate::api::database::BridgeSort>>::sse_encode(self.sort, serializer);
-        <Option<crate::api::database::BridgeFilter>>::sse_encode(self.filter, serializer);
+        <Vec<crate::api::database::BridgeSort>>::sse_encode(self.sorts, serializer);
+        <Vec<crate::api::database::BridgeFilter>>::sse_encode(self.filters, serializer);
         <Vec<crate::api::database::BridgeCell>>::sse_encode(self.folded, serializer);
         <Vec<crate::api::database::BridgeFieldTotal>>::sse_encode(self.totals, serializer);
     }
@@ -21556,6 +21557,16 @@ impl SseEncode for Vec<crate::api::workspace::BridgeShown> {
     }
 }
 
+impl SseEncode for Vec<crate::api::database::BridgeSort> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::database::BridgeSort>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::source::BridgeSource> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -22052,16 +22063,6 @@ impl SseEncode for Option<crate::api::role::BridgeRoleSetup> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::role::BridgeRoleSetup>::sse_encode(value, serializer);
-        }
-    }
-}
-
-impl SseEncode for Option<crate::api::database::BridgeSort> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.is_some(), serializer);
-        if let Some(value) = self {
-            <crate::api::database::BridgeSort>::sse_encode(value, serializer);
         }
     }
 }

@@ -14,7 +14,8 @@ use super::automation::{BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::BridgeLine;
 use super::chart::BridgeChart;
 use super::database::{
-    BridgeCell, BridgeDatabase, BridgeGroup, BridgeRow, BridgeTab, computed, filter, sort, totals,
+    BridgeCell, BridgeDatabase, BridgeGroup, BridgeRow, BridgeTab, computed, filter, filters,
+    sorts, totals,
 };
 use super::drawing::BridgeDrawing;
 use super::media::BridgeMedia;
@@ -664,9 +665,9 @@ fn row_query(query: &BridgeQuery, start: usize, limit: usize) -> Result<RowQuery
         return Err("the search is too long".into());
     }
     Ok(RowQuery {
-        sort: sort(&query.sort)?,
-        filter: filter(&query.filter)?,
-        within: filter(&query.within)?,
+        sorts: sorts(&query.sorts)?,
+        filters: filters(&query.filters)?,
+        within: query.within.as_ref().map(filter).transpose()?,
         start,
         limit,
         search: query.search.clone(),

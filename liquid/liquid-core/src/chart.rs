@@ -234,8 +234,8 @@ fn table_points<S: Store>(
     uses: &mut Vec<Used>,
 ) -> Result<Vec<ChartPoint>, Error> {
     let all = RowQuery {
-        sort: None,
-        filter: None,
+        sorts: Vec::new(),
+        filters: Vec::new(),
         within: None,
         start: 0,
         limit: usize::MAX,

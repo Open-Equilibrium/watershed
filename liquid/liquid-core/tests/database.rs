@@ -99,13 +99,13 @@ impl Sheet {
             .unwrap_or_default()
     }
 
-    fn set_sort(&mut self, view: &ViewId, sort: Option<Sort>) -> Result<Applied, Error> {
+    fn set_sort(&mut self, view: &ViewId, sorts: Vec<Sort>) -> Result<Applied, Error> {
         let tab = self.tab(view);
         self.edit(Mutation::SetTabSort {
             page: self.page.clone(),
             view: view.clone(),
             tab,
-            sort,
+            sorts,
         })
     }
 
@@ -120,20 +120,20 @@ impl Sheet {
             page: self.page.clone(),
             view: view.clone(),
             tab,
-            filter: Some(Filter {
+            filters: vec![Filter {
                 field: field.clone(),
                 matches,
-            }),
+            }],
         })
     }
 }
 
 fn sorted_by(field: &FieldId, descending: bool) -> RowQuery {
     RowQuery {
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: field.clone(),
             descending,
-        }),
+        }],
         ..all()
     }
 }
@@ -270,6 +270,73 @@ fn a_cell_takes_only_values_of_its_field_s_kind() {
 }
 
 #[test]
+fn rows_sort_by_each_sort_in_turn_and_keep_only_rows_matching_every_filter() {
+    let mut sheet = Sheet::new();
+    let name = sheet.name_field();
+    let amount = sheet.field("Amount", FieldKind::Number);
+    let paid = sheet.field("Paid", FieldKind::Checkbox);
+    for (item, euros, ticked) in [
+        ("Rent", 900.0, true),
+        ("Gift", 50.0, false),
+        ("Food", 50.0, true),
+        ("Bus", 20.0, true),
+    ] {
+        let added = sheet.row(None);
+        sheet.set(&added, &name, Cell::Text(item.into())).unwrap();
+        sheet.set(&added, &amount, Cell::Number(euros)).unwrap();
+        sheet.set(&added, &paid, Cell::Checkbox(ticked)).unwrap();
+    }
+    let names = |cells: Vec<Cell>| -> Vec<String> {
+        cells
+            .into_iter()
+            .map(|cell| match cell {
+                Cell::Text(text) => text,
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    let by_amount_then_name = RowQuery {
+        sorts: vec![
+            Sort {
+                field: amount.clone(),
+                descending: false,
+            },
+            Sort {
+                field: name.clone(),
+                descending: true,
+            },
+        ],
+        ..all()
+    };
+    assert_eq!(
+        names(sheet.cells(&by_amount_then_name, &name)),
+        ["Bus", "Gift", "Food", "Rent"]
+    );
+    let paid_over_thirty = RowQuery {
+        filters: vec![
+            Filter {
+                field: paid.clone(),
+                matches: Match::Is(Cell::Checkbox(true)),
+            },
+            Filter {
+                field: amount.clone(),
+                matches: Match::Above(Cell::Number(30.0)),
+            },
+        ],
+        sorts: vec![Sort {
+            field: amount.clone(),
+            descending: false,
+        }],
+        ..all()
+    };
+    assert_eq!(sheet.rows(&paid_over_thirty).count, 2);
+    assert_eq!(
+        names(sheet.cells(&paid_over_thirty, &name)),
+        ["Food", "Rent"]
+    );
+}
+
+#[test]
 fn rows_sort_and_filter_in_windows() {
     let mut sheet = Sheet::new();
     let name = sheet.name_field();
@@ -320,10 +387,10 @@ fn rows_sort_and_filter_in_windows() {
     assert_eq!(names(sheet.cells(&window, &name)), ["Gift", "Groceries"]);
 
     let filtered = |matches| RowQuery {
-        filter: Some(Filter {
+        filters: vec![Filter {
             field: amount.clone(),
             matches,
-        }),
+        }],
         ..sorted_by(&name, false)
     };
     assert_eq!(names(sheet.cells(&filtered(Match::Empty), &name)), ["Gift"]);
@@ -333,10 +400,10 @@ fn rows_sort_and_filter_in_windows() {
         ["Train"]
     );
     let contains = RowQuery {
-        filter: Some(Filter {
+        filters: vec![Filter {
             field: name.clone(),
             matches: Match::Contains("R".into()),
-        }),
+        }],
         ..sorted_by(&name, false)
     };
     assert_eq!(
@@ -371,10 +438,10 @@ fn removed_rows_and_fields_disappear_and_renames_show() {
     assert_eq!(sheet.ids(&all()), std::slice::from_ref(&second));
     assert_eq!(sheet.rows(&all()).rows[0].cell(&amount), None);
     let filtered = RowQuery {
-        filter: Some(Filter {
+        filters: vec![Filter {
             field: amount.clone(),
             matches: Match::NotEmpty,
-        }),
+        }],
         ..all()
     };
     assert_eq!(
@@ -459,10 +526,10 @@ fn zero_is_one_value_whatever_its_sign() {
     let order = sheet.ids(&sorted);
     assert_eq!(order, [first.clone(), second.clone()]);
     let zero = RowQuery {
-        filter: Some(Filter {
+        filters: vec![Filter {
             field: amount.clone(),
             matches: Match::Is(Cell::Number(-0.0)),
-        }),
+        }],
         ..all()
     };
     assert_eq!(sheet.rows(&zero).count, 2);
@@ -634,12 +701,12 @@ fn a_view_takes_only_a_sort_and_filter_its_table_can_answer() {
     };
     assert_eq!(
         sheet
-            .set_sort(&paragraph.id, Some(on(&amount)))
+            .set_sort(&paragraph.id, vec![on(&amount)])
             .unwrap_err(),
         Error::WrongKind
     );
     assert_eq!(
-        sheet.set_sort(&id, Some(on(&files))).unwrap_err(),
+        sheet.set_sort(&id, vec![on(&files)]).unwrap_err(),
         Error::WrongKind
     );
     let refused = [
@@ -671,10 +738,10 @@ fn an_unticked_filter_finds_boxes_never_ticked() {
     let ticked = sheet.row(None);
     sheet.set(&ticked, &paid, Cell::Checkbox(true)).unwrap();
     let query = RowQuery {
-        filter: Some(Filter {
+        filters: vec![Filter {
             field: paid,
             matches: Match::Is(Cell::Checkbox(false)),
-        }),
+        }],
         ..all()
     };
     let rows = sheet.workspace.rows(&sheet.block, &query).unwrap().rows;

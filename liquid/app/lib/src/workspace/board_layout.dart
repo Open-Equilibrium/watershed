@@ -87,8 +87,8 @@ class _BoardLayoutState extends State<BoardLayout> {
           block: data.block,
           limit: _limits.values.fold(_cardsShown, math.max),
           field: group.id,
-          sort: tab.sort,
-          filter: tab.filter,
+          sorts: tab.sorts,
+          filters: tab.filters,
           search: widget.search,
         ),
       )).groups;
@@ -123,7 +123,7 @@ class _BoardLayoutState extends State<BoardLayout> {
       _write(widget.data.setCell(row.id, group.id, value));
       return;
     }
-    if (widget.tab.sort != null || before == null || before.id == row.id) {
+    if (widget.tab.sorts.isNotEmpty || before == null || before.id == row.id) {
       return;
     }
     final rows = [
@@ -144,19 +144,19 @@ class _BoardLayoutState extends State<BoardLayout> {
 
   Future<void> _add(_Column column) async {
     final value = column.group.value;
-    final filter = widget.tab.filter;
     final cells = {
       if (value.kind != BridgeCellKind.empty &&
           !(value.kind == BridgeCellKind.checkbox && !value.checked))
         widget.group!.id: value,
-      if (filter
-          case BridgeFilter(
-            :final field,
-            value: final shown?,
-            matches: BridgeMatch.is_,
-          )
-          when field != widget.group!.id)
-        field: shown,
+      for (final filter in widget.tab.filters)
+        if (filter
+            case BridgeFilter(
+              :final field,
+              value: final shown?,
+              matches: BridgeMatch.is_,
+            )
+            when field != widget.group!.id)
+          field: shown,
     };
     try {
       final row = await widget.data.addRow(cells);

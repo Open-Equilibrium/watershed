@@ -307,14 +307,14 @@ fn main() {
     );
     summary("the same, per cell set", filled);
     let query = RowQuery {
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: fields[1].clone(),
             descending: true,
-        }),
-        filter: Some(Filter {
+        }],
+        filters: vec![Filter {
             field: fields[3].clone(),
             matches: Match::Is(Cell::Checkbox(true)),
-        }),
+        }],
         within: None,
         start: 0,
         limit: 100,
@@ -332,7 +332,7 @@ fn main() {
         start.elapsed().as_secs_f64() * 1e3
     );
     let first_cards = RowQuery {
-        filter: None,
+        filters: Vec::new(),
         limit: 50,
         ..query
     };

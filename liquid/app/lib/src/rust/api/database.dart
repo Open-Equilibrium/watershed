@@ -9,7 +9,7 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `sort`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
+// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `filters`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `sorts`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCell {
@@ -318,8 +318,8 @@ class BridgeTab {
   final BridgeLayout layout;
   final String? group;
   final String? date;
-  final BridgeSort? sort;
-  final BridgeFilter? filter;
+  final List<BridgeSort> sorts;
+  final List<BridgeFilter> filters;
   final List<BridgeCell> folded;
   final List<BridgeFieldTotal> totals;
 
@@ -329,8 +329,8 @@ class BridgeTab {
     required this.layout,
     this.group,
     this.date,
-    this.sort,
-    this.filter,
+    required this.sorts,
+    required this.filters,
     required this.folded,
     required this.totals,
   });
@@ -342,8 +342,8 @@ class BridgeTab {
       layout.hashCode ^
       group.hashCode ^
       date.hashCode ^
-      sort.hashCode ^
-      filter.hashCode ^
+      sorts.hashCode ^
+      filters.hashCode ^
       folded.hashCode ^
       totals.hashCode;
 
@@ -357,8 +357,8 @@ class BridgeTab {
           layout == other.layout &&
           group == other.group &&
           date == other.date &&
-          sort == other.sort &&
-          filter == other.filter &&
+          sorts == other.sorts &&
+          filters == other.filters &&
           folded == other.folded &&
           totals == other.totals;
 }

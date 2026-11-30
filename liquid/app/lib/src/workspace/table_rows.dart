@@ -11,8 +11,8 @@ import 'workspace_state.dart';
 
 typedef RowsSetup = ({
   BridgeTab tab,
-  BridgeSort? sort,
-  BridgeFilter? filter,
+  List<BridgeSort> sorts,
+  List<BridgeFilter> filters,
   String? search,
   BridgeField? grouped,
 });
@@ -60,7 +60,7 @@ class TableRows extends ChangeNotifier {
 
   Future<void> reread() => _window.reread();
 
-  Future<void> readTotals(BridgeFilter? filter, String? search) async {
+  Future<void> readTotals(List<BridgeFilter> filters, String? search) async {
     final totals = setup().tab.totals;
     final answer = totals.isEmpty
         ? null
@@ -69,7 +69,7 @@ class TableRows extends ChangeNotifier {
               BridgeQueryKind.rows,
               block: block,
               limit: 0,
-              filter: filter,
+              filters: filters,
               search: search,
               totals: totals,
             ),
@@ -91,15 +91,15 @@ class TableRows extends ChangeNotifier {
         block: block,
         start: start,
         limit: limit,
-        sort: current.sort,
-        filter: current.filter,
+        sorts: current.sorts,
+        filters: current.filters,
         search: current.search,
       ),
     );
     if (start == 0) {
       _followed.sync(answer.follows);
-      await readTotals(current.filter, current.search);
-      _allRows = current.filter == null && current.search == null
+      await readTotals(current.filters, current.search);
+      _allRows = current.filters.isEmpty && current.search == null
           ? answer.count
           : (await state.read(
               query(BridgeQueryKind.rows, block: block, limit: 0),
@@ -122,14 +122,14 @@ class TableRows extends ChangeNotifier {
           block: block,
           limit: 0,
           field: grouped.id,
-          filter: current.filter,
+          filters: current.filters,
           search: current.search,
         ),
       )).groups;
       final tab = setup().tab;
-      await readTotals(current.filter, current.search);
+      await readTotals(current.filters, current.search);
       lines = _lines = GroupLines(groups, (value) => folds(tab, value));
-      _allRows = current.filter == null && current.search == null
+      _allRows = current.filters.isEmpty && current.search == null
           ? lines.total
           : (await state.read(
               query(BridgeQueryKind.rows, block: block, limit: 0),
@@ -144,8 +144,8 @@ class TableRows extends ChangeNotifier {
           block: block,
           start: part.start,
           limit: part.count,
-          sort: current.sort,
-          filter: current.filter,
+          sorts: current.sorts,
+          filters: current.filters,
           within: groupFilter(grouped, part.group.value),
           search: current.search,
         ),

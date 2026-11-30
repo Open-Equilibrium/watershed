@@ -15,7 +15,7 @@ void main() {
   final bigCosts = tabOf(
     BridgeLayout.table,
     name: 'Big costs',
-    sort: const BridgeSort(field: 'amount', descending: true),
+    sorts: [const BridgeSort(field: 'amount', descending: true)],
   );
 
   BridgeView view() => kit.fake.views[kit.page]!.firstWhere(

@@ -12,32 +12,32 @@ extension _TableBlockQuery on _TableBlockState {
   }
 
   void _sortBy(BridgeField field) {
-    final sort = _liveSort;
-    _setSort(switch (sort) {
-      final sort? when sort.field == field.id && !sort.descending => BridgeSort(
-        field: field.id,
-        descending: true,
-      ),
-      final sort? when sort.field == field.id => null,
-      _ => BridgeSort(field: field.id, descending: false),
+    final sorts = _liveSorts;
+    final only = sorts.length == 1 ? sorts.first : null;
+    _setSorts(switch (only) {
+      final sort? when sort.field == field.id && !sort.descending => [
+        BridgeSort(field: field.id, descending: true),
+      ],
+      final sort? when sort.field == field.id => const [],
+      _ => [BridgeSort(field: field.id, descending: false)],
     });
   }
 
-  void _setSort(BridgeSort? sort) {
+  void _setSorts(List<BridgeSort> sorts) {
     if (widget.fullPage) {
-      if (sort == _pageSort) return;
-      _update(() => _pageSort = sort);
+      if (listEquals(sorts, _pageSorts)) return;
+      _update(() => _pageSorts = sorts);
       _toTop();
       unawaited(_rows.reread());
       return;
     }
-    if (sort == _tab.sort) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabSort, sort: sort));
+    if (listEquals(sorts, _tab.sorts)) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabSort, sorts: sorts));
   }
 
-  void _setFilter(BridgeFilter? filter) {
-    if (sameFilter(filter, _tab.filter)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabFilter, filter: filter));
+  void _setFilters(List<BridgeFilter> filters) {
+    if (sameFilters(filters, _tab.filters)) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabFilter, filters: filters));
   }
 
   void _setGroup(String? field) {
@@ -53,15 +53,14 @@ extension _TableBlockQuery on _TableBlockState {
   bool _isField(String id) =>
       _database?.fields.any((field) => field.id == id) ?? false;
 
-  BridgeSort? get _liveSort =>
-      switch (widget.fullPage ? _pageSort : _tab.sort) {
-        final sort? when _isField(sort.field) => sort,
-        _ => null,
-      };
-  BridgeFilter? get _liveFilter => switch (_tab.filter) {
-    final filter? when _isField(filter.field) => filter,
-    _ => null,
-  };
+  List<BridgeSort> get _liveSorts => [
+    for (final sort in widget.fullPage ? _pageSorts : _tab.sorts)
+      if (_isField(sort.field)) sort,
+  ];
+  List<BridgeFilter> get _liveFilters => [
+    for (final filter in _tab.filters)
+      if (_isField(filter.field)) filter,
+  ];
 
   Widget _groupControl(BridgeDatabase database) {
     final calendar = _tab.layout == BridgeLayout.calendar;
@@ -114,8 +113,8 @@ extension _TableBlockQuery on _TableBlockState {
 
   Widget _setupLine(
     BridgeDatabase database,
-    BridgeSort? sort,
-    BridgeFilter? filter,
+    List<BridgeSort> sorts,
+    List<BridgeFilter> filters,
     NumberFormat numbers,
     String days,
   ) {
@@ -154,14 +153,18 @@ extension _TableBlockQuery on _TableBlockState {
                           key: const Key('table sort'),
                           icon: LucideIcons.arrowDownUp,
                           label: 'Sort',
-                          value: sort == null ? null : sortLabel(sort),
+                          value: sorts.isEmpty
+                              ? null
+                              : sorts
+                                    .map(sortLabel)
+                                    .whereType<String>()
+                                    .join(', '),
                           onTap: toggle,
                         ),
                         menu: (close) => SortMenu(
                           fields: database.fields,
-                          sort: _liveSort,
-                          onSet: _setSort,
-                          onClose: close,
+                          sorts: sorts,
+                          onSet: _setSorts,
                         ),
                       ),
                     ),
@@ -172,23 +175,25 @@ extension _TableBlockQuery on _TableBlockState {
                         key: const Key('table filter'),
                         icon: LucideIcons.filter,
                         label: 'Filter',
-                        value: filter == null
-                            ? null
-                            : filterLabel(
-                                filter,
-                                database.fields,
-                                numbers,
-                                shownDays(days),
-                              ),
+                        value: switch (filters) {
+                          [] => null,
+                          [final filter] => filterLabel(
+                            filter,
+                            database.fields,
+                            numbers,
+                            shownDays(days),
+                          ),
+                          _ => '${filters.length} filters',
+                        },
                         onTap: filterable.isEmpty ? null : toggle,
                         disabledReason: 'No field can be filtered',
                       ),
                       menu: (close) => FilterMenu(
                         fields: filterable,
-                        filter: _liveFilter,
+                        filters: filters,
                         numbers: numbers,
                         locale: days,
-                        onSet: _setFilter,
+                        onSet: _setFilters,
                         onClose: close,
                       ),
                     ),

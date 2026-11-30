@@ -518,8 +518,8 @@ fn a_run_whose_later_step_fails_leaves_no_row_of_an_earlier_one() {
         .rows(
             &table,
             &crate::RowQuery {
-                sort: None,
-                filter: None,
+                sorts: Vec::new(),
+                filters: Vec::new(),
                 within: None,
                 start: 0,
                 limit: usize::MAX,

@@ -225,28 +225,29 @@ extension _FakeQueries on FakeWorkspace {
       for (final tab in view.tabs)
         changedTab(
           tab,
-          filter: switch (tab.filter) {
-            final filter? => (
-              BridgeFilter(
-                field: filter.field,
-                matches: filter.matches,
-                value: switch (filter.value) {
-                  final value? => BridgeCell(
-                    kind: value.kind,
-                    text: value.text,
-                    number: value.number,
-                    checked: value.checked,
-                    files: [...value.files],
-                  ),
-                  null => null,
-                },
-                until: filter.until,
-              ),
-            ),
-            null => null,
-          },
+          sorts: [for (final sort in tab.sorts) _copiedSort(sort)],
+          filters: [for (final filter in tab.filters) _copiedFilter(filter)],
         ),
     ],
+  );
+
+  BridgeSort _copiedSort(BridgeSort sort) =>
+      BridgeSort(field: sort.field, descending: sort.descending);
+
+  BridgeFilter _copiedFilter(BridgeFilter filter) => BridgeFilter(
+    field: filter.field,
+    matches: filter.matches,
+    value: switch (filter.value) {
+      final value? => BridgeCell(
+        kind: value.kind,
+        text: value.text,
+        number: value.number,
+        checked: value.checked,
+        files: [...value.files],
+      ),
+      null => null,
+    },
+    until: filter.until,
   );
 
   List<BridgeHit> _search(BridgeQuery query) {
@@ -299,8 +300,8 @@ extension _FakeQueries on FakeWorkspace {
         block: query.block,
         start: 0,
         limit: 0,
-        sort: query.sort,
-        filter: query.filter,
+        sorts: query.sorts,
+        filters: query.filters,
         search: query.search,
         totals: const [],
       ),
@@ -391,14 +392,14 @@ extension _FakeQueries on FakeWorkspace {
     );
     final shown = [
       for (final row in rows[query.block] ?? const <BridgeRow>[])
-        if ((query.filter == null || passes(row, query.filter!)) &&
+        if (query.filters.every((filter) => passes(row, filter)) &&
             (query.within == null || passes(row, query.within!)) &&
             (search.isEmpty || found(row)))
           row,
     ];
-    if (query.sort case final sort?) {
-      Comparable<Object?>? key(BridgeRow row) {
-        final cell = cellOf(row, sort.field);
+    if (query.sorts.isNotEmpty) {
+      Comparable<Object?>? key(BridgeRow row, String field) {
+        final cell = cellOf(row, field);
         return cell == null
             ? null
             : (cell.kind == BridgeCellKind.number
@@ -409,14 +410,17 @@ extension _FakeQueries on FakeWorkspace {
 
       final places = {for (final (at, row) in shown.indexed) row.id: at};
       shown.sort((a, b) {
-        final order = switch ((key(a), key(b))) {
-          (null, null) => 0,
-          (null, _) => 1,
-          (_, null) => -1,
-          (final a?, final b?) =>
-            sort.descending ? b.compareTo(a) : a.compareTo(b),
-        };
-        return order != 0 ? order : places[a.id]!.compareTo(places[b.id]!);
+        for (final sort in query.sorts) {
+          final order = switch ((key(a, sort.field), key(b, sort.field))) {
+            (null, null) => 0,
+            (null, _) => 1,
+            (_, null) => -1,
+            (final a?, final b?) =>
+              sort.descending ? b.compareTo(a) : a.compareTo(b),
+          };
+          if (order != 0) return order;
+        }
+        return places[a.id]!.compareTo(places[b.id]!);
       });
     }
     return shown;

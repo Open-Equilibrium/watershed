@@ -298,8 +298,8 @@ class BridgeMutation {
   final BridgeFieldKind? fieldKind;
   final PlatformInt64 color;
   final BridgeCell? cell;
-  final BridgeSort? sort;
-  final BridgeFilter? filter;
+  final List<BridgeSort> sorts;
+  final List<BridgeFilter> filters;
   final String? tab;
   final BridgeTile? tile;
   final String? lastView;
@@ -339,8 +339,8 @@ class BridgeMutation {
     this.fieldKind,
     required this.color,
     this.cell,
-    this.sort,
-    this.filter,
+    required this.sorts,
+    required this.filters,
     this.tab,
     this.tile,
     this.lastView,
@@ -382,8 +382,8 @@ class BridgeMutation {
       fieldKind.hashCode ^
       color.hashCode ^
       cell.hashCode ^
-      sort.hashCode ^
-      filter.hashCode ^
+      sorts.hashCode ^
+      filters.hashCode ^
       tab.hashCode ^
       tile.hashCode ^
       lastView.hashCode ^
@@ -427,8 +427,8 @@ class BridgeMutation {
           fieldKind == other.fieldKind &&
           color == other.color &&
           cell == other.cell &&
-          sort == other.sort &&
-          filter == other.filter &&
+          sorts == other.sorts &&
+          filters == other.filters &&
           tab == other.tab &&
           tile == other.tile &&
           lastView == other.lastView &&
@@ -569,8 +569,8 @@ class BridgeQuery {
   final PlatformInt64 start;
   final PlatformInt64 limit;
   final String? field;
-  final BridgeSort? sort;
-  final BridgeFilter? filter;
+  final List<BridgeSort> sorts;
+  final List<BridgeFilter> filters;
   final BridgeFilter? within;
   final String? search;
   final List<BridgeFieldTotal> totals;
@@ -583,8 +583,8 @@ class BridgeQuery {
     required this.start,
     required this.limit,
     this.field,
-    this.sort,
-    this.filter,
+    required this.sorts,
+    required this.filters,
     this.within,
     this.search,
     required this.totals,
@@ -599,8 +599,8 @@ class BridgeQuery {
       start.hashCode ^
       limit.hashCode ^
       field.hashCode ^
-      sort.hashCode ^
-      filter.hashCode ^
+      sorts.hashCode ^
+      filters.hashCode ^
       within.hashCode ^
       search.hashCode ^
       totals.hashCode;
@@ -617,8 +617,8 @@ class BridgeQuery {
           start == other.start &&
           limit == other.limit &&
           field == other.field &&
-          sort == other.sort &&
-          filter == other.filter &&
+          sorts == other.sorts &&
+          filters == other.filters &&
           within == other.within &&
           search == other.search &&
           totals == other.totals;

@@ -274,10 +274,10 @@ fn a_file_cell_holds_files_of_finished_attachments() {
     apply(&mut workspace, set(Cell::Files(both))).unwrap();
     workspace.close_page(&page);
     let stored = RowQuery {
-        filter: Some(Filter {
+        filters: vec![Filter {
             field: files.clone(),
             matches: Match::NotEmpty,
-        }),
+        }],
         limit: 10,
         ..all()
     };
@@ -325,10 +325,10 @@ fn a_file_cell_holds_files_of_finished_attachments() {
         "no files is an empty cell"
     );
     let no_files = RowQuery {
-        filter: Some(Filter {
+        filters: vec![Filter {
             field: files.clone(),
             matches: Match::Is(Cell::Files(Vec::new())),
-        }),
+        }],
         ..all()
     };
     assert_eq!(

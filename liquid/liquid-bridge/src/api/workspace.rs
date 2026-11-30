@@ -8,7 +8,7 @@ use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartSetup};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
-    BridgeGroup, BridgeLayout, BridgeRow, BridgeSort, BridgeTab, BridgeTotal, filter, sort,
+    BridgeGroup, BridgeLayout, BridgeRow, BridgeSort, BridgeTab, BridgeTotal, filters, sorts,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::media::BridgeMedia;
@@ -155,8 +155,8 @@ pub struct BridgeMutation {
     pub field_kind: Option<BridgeFieldKind>,
     pub color: i64,
     pub cell: Option<BridgeCell>,
-    pub sort: Option<BridgeSort>,
-    pub filter: Option<BridgeFilter>,
+    pub sorts: Vec<BridgeSort>,
+    pub filters: Vec<BridgeFilter>,
     pub tab: Option<String>,
     pub tile: Option<BridgeTile>,
     pub last_view: Option<String>,
@@ -230,8 +230,8 @@ pub struct BridgeQuery {
     pub start: i64,
     pub limit: i64,
     pub field: Option<String>,
-    pub sort: Option<BridgeSort>,
-    pub filter: Option<BridgeFilter>,
+    pub sorts: Vec<BridgeSort>,
+    pub filters: Vec<BridgeFilter>,
     pub within: Option<BridgeFilter>,
     pub search: Option<String>,
     pub totals: Vec<BridgeFieldTotal>,
@@ -634,13 +634,13 @@ impl BridgeMutation {
                 page: page()?,
                 view: view()?,
                 tab: tab()?,
-                sort: sort(&self.sort)?,
+                sorts: sorts(&self.sorts)?,
             },
             BridgeMutationKind::SetTabFilter => Mutation::SetTabFilter {
                 page: page()?,
                 view: view()?,
                 tab: tab()?,
-                filter: filter(&self.filter)?,
+                filters: filters(&self.filters)?,
             },
             BridgeMutationKind::SetTabTotal => Mutation::SetTabTotal {
                 page: page()?,

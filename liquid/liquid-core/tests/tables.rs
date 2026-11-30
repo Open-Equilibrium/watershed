@@ -268,14 +268,14 @@ fn a_table_made_in_tables_belongs_to_its_area_and_a_new_view_may_copy_a_setup() 
 
     let amount = home.field("Amount", FieldKind::Number);
     let setup = TabSetup {
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: amount.clone(),
             descending: true,
-        }),
-        filter: Some(Filter {
+        }],
+        filters: vec![Filter {
             field: amount,
             matches: Match::Is(Cell::Number(5.0)),
-        }),
+        }],
         ..TabSetup::of(Layout::Table)
     };
     home.edit(Mutation::AddTableView {
@@ -313,14 +313,14 @@ fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields(
     let home_option = option(&mut home.workspace, &home.table, &category, "Home");
     let by_amount = TabSetup {
         name: "By amount".into(),
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: amount.clone(),
             descending: true,
-        }),
-        filter: Some(Filter {
+        }],
+        filters: vec![Filter {
             field: amount,
             matches: Match::Is(Cell::Number(5.0)),
-        }),
+        }],
         ..TabSetup::of(Layout::Table)
     };
     let by_category = TabSetup {

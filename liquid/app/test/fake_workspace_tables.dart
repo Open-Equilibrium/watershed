@@ -70,11 +70,11 @@ extension _FakeTables on FakeWorkspace {
             date: mutation.kind == BridgeMutationKind.setTabDate
                 ? (mutation.field,)
                 : null,
-            sort: mutation.kind == BridgeMutationKind.setTabSort
-                ? (mutation.sort,)
+            sorts: mutation.kind == BridgeMutationKind.setTabSort
+                ? mutation.sorts
                 : null,
-            filter: mutation.kind == BridgeMutationKind.setTabFilter
-                ? (mutation.filter,)
+            filters: mutation.kind == BridgeMutationKind.setTabFilter
+                ? mutation.filters
                 : null,
             folded: mutation.kind == BridgeMutationKind.setTabFolded
                 ? mutation.tabs.first.folded
@@ -428,8 +428,8 @@ BridgeTab tabOf(
   String? name,
   String? group,
   String? date,
-  BridgeSort? sort,
-  BridgeFilter? filter,
+  List<BridgeSort> sorts = const [],
+  List<BridgeFilter> filters = const [],
 }) => BridgeTab(
   id: id,
   name:
@@ -442,8 +442,8 @@ BridgeTab tabOf(
   layout: layout,
   group: group,
   date: date,
-  sort: sort,
-  filter: filter,
+  sorts: sorts,
+  filters: filters,
   folded: const [],
   totals: const [],
 );
@@ -485,8 +485,8 @@ BridgeTab changedTab(
   BridgeLayout? layout,
   (String?,)? group,
   (String?,)? date,
-  (BridgeSort?,)? sort,
-  (BridgeFilter?,)? filter,
+  List<BridgeSort>? sorts,
+  List<BridgeFilter>? filters,
   List<BridgeCell>? folded,
   List<BridgeFieldTotal>? totals,
 }) => BridgeTab(
@@ -495,8 +495,8 @@ BridgeTab changedTab(
   layout: layout ?? tab.layout,
   group: group == null ? tab.group : group.$1,
   date: date == null ? tab.date : date.$1,
-  sort: sort == null ? tab.sort : sort.$1,
-  filter: filter == null ? tab.filter : filter.$1,
+  sorts: sorts ?? tab.sorts,
+  filters: filters ?? tab.filters,
   folded: folded ?? tab.folded,
   totals: totals ?? tab.totals,
 );

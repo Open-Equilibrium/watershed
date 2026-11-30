@@ -3,8 +3,8 @@ part of 'table_block.dart';
 extension _TableBlockData on _TableBlockState {
   RowsSetup get _rowsSetup => (
     tab: _tab,
-    sort: widget.fullPage ? _pageSort : _tab.sort,
-    filter: widget.fullPage ? null : _tab.filter,
+    sorts: widget.fullPage ? _pageSorts : _tab.sorts,
+    filters: widget.fullPage ? const <BridgeFilter>[] : _tab.filters,
     search: _search.isEmpty ? null : _search,
     grouped: _grouping,
   );
@@ -12,7 +12,7 @@ extension _TableBlockData on _TableBlockState {
   Future<void> _totalsChanged() async {
     final setup = _rowsSetup;
     try {
-      await _rows.readTotals(setup.filter, setup.search);
+      await _rows.readTotals(setup.filters, setup.search);
     } on Object catch (error) {
       _report(error);
     }
@@ -26,9 +26,9 @@ extension _TableBlockData on _TableBlockState {
     _ => null,
   };
 
-  String _rowCount(NumberFormat format, int count, BridgeFilter? filter) {
+  String _rowCount(NumberFormat format, int count, List<BridgeFilter> filters) {
     final all = _rows.allRows ?? count;
-    return filter == null && _search.isEmpty
+    return filters.isEmpty && _search.isEmpty
         ? '${format.format(count)} ${count == 1 ? 'row' : 'rows'}'
         : '${format.format(count)} of ${format.format(all)} '
               '${all == 1 ? 'row' : 'rows'}';

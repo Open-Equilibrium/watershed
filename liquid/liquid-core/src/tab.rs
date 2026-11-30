@@ -46,8 +46,8 @@ pub struct TabSetup {
     pub layout: Layout,
     pub group: Option<FieldId>,
     pub date: Option<FieldId>,
-    pub sort: Option<Sort>,
-    pub filter: Option<Filter>,
+    pub sorts: Vec<Sort>,
+    pub filters: Vec<Filter>,
     pub folded: Vec<Cell>,
     #[serde(default)]
     pub totals: Vec<crate::FieldTotal>,
@@ -65,8 +65,8 @@ impl TabSetup {
             layout,
             group: None,
             date: None,
-            sort: None,
-            filter: None,
+            sorts: Vec::new(),
+            filters: Vec::new(),
             folded: Vec::new(),
             totals: Vec::new(),
         }
@@ -90,8 +90,8 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
                     layout: Layout::of(entry.get(LAYOUT)),
                     group: entry.get(GROUP).map(FieldId::stored),
                     date: entry.get(DATE).map(FieldId::stored),
-                    sort: stored(entry.get(ROW_SORT)),
-                    filter: stored(entry.get(ROW_FILTER)),
+                    sorts: stored_list(entry.get(ROW_SORT)),
+                    filters: stored_list(entry.get(ROW_FILTER)),
                     folded: stored(entry.get(FOLDED)).unwrap_or_default(),
                     totals: stored(entry.get(TOTALS)).unwrap_or_default(),
                 },
@@ -110,8 +110,8 @@ fn stored_before_tabs(doc: &AutoCommit, view: &ObjId, id: &str) -> Tab {
     Tab {
         id: TabId::stored(id),
         setup: TabSetup {
-            sort: stored(key(ROW_SORT).as_deref()),
-            filter: stored(key(ROW_FILTER).as_deref()),
+            sorts: stored_list(key(ROW_SORT).as_deref()),
+            filters: stored_list(key(ROW_FILTER).as_deref()),
             ..TabSetup::of(Layout::Table)
         },
     }
@@ -154,6 +154,15 @@ fn stored<T: serde::de::DeserializeOwned>(json: Option<&str>) -> Option<T> {
     serde_json::from_str(json?).ok()
 }
 
+fn stored_list<T: serde::de::DeserializeOwned>(json: Option<&str>) -> Vec<T> {
+    let Some(json) = json else {
+        return Vec::new();
+    };
+    serde_json::from_str(json)
+        .or_else(|_| serde_json::from_str(json).map(|one| vec![one]))
+        .unwrap_or_default()
+}
+
 pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSetup {
     let gone = |checked: Result<(), Error>| checked == Err(Error::NotFound);
     let field = |field: &FieldId| crate::database::field_kind(doc, table, field).map(|_| ());
@@ -166,14 +175,18 @@ pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSe
         },
         group,
         date: setup.date.clone().filter(|date| !gone(field(date))),
-        sort: setup
-            .sort
-            .clone()
-            .filter(|sort| !gone(crate::database::check_sort(doc, table, sort))),
-        filter: setup
-            .filter
-            .clone()
-            .filter(|filter| !gone(crate::database::check_filter(doc, table, filter))),
+        sorts: setup
+            .sorts
+            .iter()
+            .filter(|sort| !gone(crate::database::check_sort(doc, table, sort)))
+            .cloned()
+            .collect(),
+        filters: setup
+            .filters
+            .iter()
+            .filter(|filter| !gone(crate::database::check_filter(doc, table, filter)))
+            .cloned()
+            .collect(),
         totals: setup
             .totals
             .iter()
@@ -204,15 +217,21 @@ pub(crate) fn check(
     {
         return Err(Error::WrongKind);
     }
-    if let Some(sort) = &after.sort
-        && !kept(|a, b| a.sort == b.sort)
-    {
-        crate::database::check_sort(doc, table, sort)?;
+    if !kept(|a, b| a.sorts == b.sorts) {
+        if after.sorts.len() > crate::MAX_FIELDS {
+            return Err(Error::TooMany);
+        }
+        for sort in &after.sorts {
+            crate::database::check_sort(doc, table, sort)?;
+        }
     }
-    if let Some(filter) = &after.filter
-        && !kept(|a, b| a.filter == b.filter)
-    {
-        crate::database::check_filter(doc, table, filter)?;
+    if !kept(|a, b| a.filters == b.filters) {
+        if after.filters.len() > crate::MAX_FIELDS {
+            return Err(Error::TooMany);
+        }
+        for filter in &after.filters {
+            crate::database::check_filter(doc, table, filter)?;
+        }
     }
     if !kept(|a, b| a.totals == b.totals) {
         if after.totals.len() > crate::MAX_FIELDS {
@@ -321,8 +340,18 @@ fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 8], Error
         (LAYOUT, Some(setup.layout.key().to_string())),
         (GROUP, id(&setup.group)),
         (DATE, id(&setup.date)),
-        (ROW_SORT, setup.sort.as_ref().map(encode).transpose()?),
-        (ROW_FILTER, setup.filter.as_ref().map(encode).transpose()?),
+        (
+            ROW_SORT,
+            (!setup.sorts.is_empty())
+                .then(|| encode(&setup.sorts))
+                .transpose()?,
+        ),
+        (
+            ROW_FILTER,
+            (!setup.filters.is_empty())
+                .then(|| encode(&setup.filters))
+                .transpose()?,
+        ),
         (
             FOLDED,
             (!setup.folded.is_empty())
@@ -375,8 +404,8 @@ mod tests {
         .unwrap();
         let read = super::read(&doc, &view, "v");
         let legacy = TabSetup {
-            sort: Some(sort.clone()),
-            filter: Some(filter),
+            sorts: vec![sort.clone()],
+            filters: vec![filter],
             ..TabSetup::of(Layout::Table)
         };
         assert_eq!(read.len(), 1);

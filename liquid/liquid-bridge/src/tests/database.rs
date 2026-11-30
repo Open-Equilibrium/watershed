@@ -262,10 +262,10 @@ fn rows_read_in_sorted_windows_and_filter_by_each_match_kind() {
         ["Rent", "groceries", "Gift", "Train"]
     );
     let by_amount = BridgeQuery {
-        sort: Some(BridgeSort {
+        sorts: vec![BridgeSort {
             field: amount.clone(),
             descending: false,
-        }),
+        }],
         ..query(BridgeQueryKind::Rows)
     };
     assert_eq!(
@@ -281,12 +281,12 @@ fn rows_read_in_sorted_windows_and_filter_by_each_match_kind() {
         ["groceries", "Rent"]
     );
     let filtered = |matches: BridgeMatch, field: &str, value: Option<BridgeCell>| BridgeQuery {
-        filter: Some(BridgeFilter {
+        filters: vec![BridgeFilter {
             field: field.into(),
             matches,
             value,
             until: None,
-        }),
+        }],
         ..by_amount.clone()
     };
     assert_eq!(
@@ -381,12 +381,12 @@ fn malformed_database_requests_are_refused() {
         assert_eq!(colored.unwrap_err(), "color is out of range", "{color}");
     }
     let unmatched = expenses.rows(BridgeQuery {
-        filter: Some(BridgeFilter {
+        filters: vec![BridgeFilter {
             field: expenses.name.clone(),
             matches: BridgeMatch::Contains,
             value: None,
             until: None,
-        }),
+        }],
         ..query(BridgeQueryKind::Rows)
     });
     assert_eq!(unmatched.unwrap_err(), "the filter's value is missing");
@@ -513,10 +513,10 @@ fn a_view_s_tabs_cross_the_bridge_with_their_layout_groups_folds_and_remembered_
             after: Some(view.tabs[0].id.clone()),
             tabs: vec![BridgeTab {
                 group: Some(paid.clone()),
-                sort: Some(BridgeSort {
+                sorts: vec![BridgeSort {
                     field: expenses.name.clone(),
                     descending: true,
-                }),
+                }],
                 ..view.tabs[0].clone()
             }],
             ..mutation(BridgeMutationKind::AddTab)
@@ -552,7 +552,7 @@ fn a_view_s_tabs_cross_the_bridge_with_their_layout_groups_folds_and_remembered_
         (
             tabs[1].layout,
             tabs[1].group.as_deref(),
-            tabs[1].sort.is_some()
+            !tabs[1].sorts.is_empty()
         ),
         (BridgeLayout::Board, Some(paid.as_str()), true)
     );
@@ -662,11 +662,11 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
                 layout: BridgeLayout::Table,
                 group: None,
                 date: None,
-                sort: Some(BridgeSort {
+                sorts: vec![BridgeSort {
                     field: expenses.name.clone(),
                     descending: true,
-                }),
-                filter: None,
+                }],
+                filters: Vec::new(),
                 folded: Vec::new(),
                 totals: Vec::new(),
             }],
@@ -689,7 +689,7 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
         (
             shown.block.as_str(),
             shown.title.as_str(),
-            shown.tabs[0].sort.is_some()
+            !shown.tabs[0].sorts.is_empty()
         ),
         (expenses.block.as_str(), "Costs", true)
     );

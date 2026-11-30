@@ -669,8 +669,8 @@ impl<S: Store> Workspace<S> {
             .map(|database| database.fields)
             .unwrap_or_default();
         let query = crate::RowQuery {
-            sort: None,
-            filter: None,
+            sorts: Vec::new(),
+            filters: Vec::new(),
             within: None,
             start: 0,
             limit: usize::MAX,

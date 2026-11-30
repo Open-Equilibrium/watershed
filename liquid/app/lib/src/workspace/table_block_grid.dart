@@ -402,8 +402,13 @@ extension _TableBlockGrid on _TableBlockState {
                               ),
                               const SizedBox(width: WsMetrics.space2),
                               Expanded(child: cellText(fields[index].name)),
-                              if (_liveSort case final sort?
-                                  when sort.field == fields[index].id) ...[
+                              if (_liveSorts
+                                      .where(
+                                        (sort) =>
+                                            sort.field == fields[index].id,
+                                      )
+                                      .firstOrNull
+                                  case final sort?) ...[
                                 const SizedBox(width: WsMetrics.space1),
                                 Icon(
                                   sort.descending

@@ -194,7 +194,7 @@ impl BridgeAutomationSetup {
             conditions: self
                 .conditions
                 .iter()
-                .map(|condition| Ok(filter(&Some(condition.clone()))?.ok_or("no condition")?))
+                .map(filter)
                 .collect::<Result<_, String>>()?,
             steps: self
                 .steps

@@ -51,8 +51,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> filterBy(WidgetTester tester, String field, String value) async {
+  Future<void> openNewFilter(WidgetTester tester) async {
     await tap(tester, filterButton);
+    await tap(tester, menuText('Add a filter'));
+  }
+
+  Future<void> filterBy(WidgetTester tester, String field, String value) async {
+    await openNewFilter(tester);
     await tap(tester, filterField);
     await tap(tester, menuText(field));
     await tap(tester, menuText(value));
@@ -71,7 +76,7 @@ void main() {
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
-        sort: const BridgeSort(field: 'amount', descending: true),
+        sorts: [const BridgeSort(field: 'amount', descending: true)],
       ),
     );
     await tester.pumpAndSettle();
@@ -81,55 +86,95 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, sortButton);
     await tap(tester, menuText('Amount'));
-    expect(
-      view().tabs.first.sort,
-      const BridgeSort(field: 'amount', descending: false),
-    );
+    expect(view().tabs.first.sorts, const [
+      BridgeSort(field: 'amount', descending: false),
+    ]);
     expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
-    await tap(tester, menuText('Descending'));
-    expect(view().tabs.first.sort?.descending, isTrue);
+    await tap(tester, menuText('Amount'));
+    expect(view().tabs.first.sorts.firstOrNull?.descending, isTrue);
     expect(names(tester), ['Rent', 'Electricity', 'Groceries']);
     expect(shows('table sort', 'Amount, descending'), findsOneWidget);
-    await tap(tester, menuText('Delete the sort'));
-    expect(view().tabs.first.sort, isNull);
+    await tap(tester, find.byKey(const Key('remove sort 0')));
+    expect(view().tabs.first.sorts, isEmpty);
     expect(shows('table sort', 'Sort'), findsOneWidget);
+  });
+
+  testWidgets('a second sort breaks ties of the first, in the order added', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(rows)]);
+    await tap(tester, sortButton);
+    await tap(tester, menuText('Category'));
+    await tap(tester, menuText('Amount'));
+    await tap(tester, menuText('Amount'));
+    expect(view().tabs.first.sorts, const [
+      BridgeSort(field: 'category', descending: false),
+      BridgeSort(field: 'amount', descending: true),
+    ]);
+    expect(names(tester), ['Groceries', 'Rent', 'Electricity']);
+    expect(
+      shows('table sort', 'Category, ascending, Amount, descending'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('several filters must all hold, and each one can be removed', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(rows)]);
+    await filterBy(tester, 'Category', 'Home');
+    await tap(tester, menuText('All filters'));
+    await tap(tester, menuText('Add a filter'));
+    await tap(tester, filterField);
+    await tap(tester, menuText('Name').last);
+    await typeValue(tester, 'ren');
+    expect(view().tabs.first.filters, hasLength(2));
+    expect(names(tester), ['Rent']);
+    expect(find.text('2 filters'), findsOneWidget);
+    await tap(tester, menuText('All filters'));
+    await tap(tester, find.byKey(const Key('remove filter 0')));
+    expect(view().tabs.first.filters, hasLength(1));
+    expect(names(tester), ['Rent']);
   });
 
   testWidgets('a filter keeps its rows and says how many pass', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     await filterBy(tester, 'Category', 'Home');
-    expect(view().tabs.first.filter?.field, 'category');
-    expect(view().tabs.first.filter?.matches, BridgeMatch.is_);
-    expect(view().tabs.first.filter?.value?.text, 'home');
+    expect(view().tabs.first.filters.firstOrNull?.field, 'category');
+    expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.is_);
+    expect(view().tabs.first.filters.firstOrNull?.value?.text, 'home');
     expect(names(tester), ['Electricity', 'Rent']);
     expect(find.text('2 of 3 rows'), findsOneWidget);
     expect(find.text('Category is Home'), findsOneWidget);
     await tap(tester, menuText('Delete the filter'));
-    expect(view().tabs.first.filter, isNull);
+    expect(view().tabs.first.filters, isEmpty);
     expect(find.text('3 rows'), findsOneWidget);
   });
 
   testWidgets('text is matched as typed, and written on ⏎', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, filterButton);
+    await openNewFilter(tester);
     expect(
       tester.widget<TextField>(filterValue).focusNode!.hasFocus,
       isTrue,
       reason: 'what is typed goes to the value as the menu opens',
     );
     await typeValue(tester, 'ren');
-    expect(view().tabs.first.filter?.matches, BridgeMatch.contains);
+    expect(
+      view().tabs.first.filters.firstOrNull?.matches,
+      BridgeMatch.contains,
+    );
     expect(names(tester), ['Rent']);
     expect(find.text('Name contains ren'), findsOneWidget);
   });
 
   testWidgets('a number that is none is not written', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, filterButton);
+    await openNewFilter(tester);
     await tap(tester, filterField);
     await tap(tester, menuText('Amount'));
     await typeValue(tester, 'abc');
-    expect(view().tabs.first.filter, isNull);
+    expect(view().tabs.first.filters, isEmpty);
     await typeValue(tester, '96');
     expect(names(tester), ['Electricity']);
   });
@@ -138,12 +183,12 @@ void main() {
     await kit.show(tester, [
       TablePart([...rows, namedRow(4)]),
     ]);
-    await tap(tester, filterButton);
+    await openNewFilter(tester);
     await tap(tester, filterField);
     await tap(tester, menuText('Amount'));
     await tap(tester, filterMatch);
     await tap(tester, menuText('is empty'));
-    expect(view().tabs.first.filter?.matches, BridgeMatch.empty);
+    expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.empty);
     expect(find.text('Row 4'), findsOneWidget);
     expect(find.text('1 of 4 rows'), findsOneWidget);
   });
@@ -152,7 +197,7 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, filterButton);
+    await openNewFilter(tester);
     await typeValue(tester, 'ren');
     await kit.workspace.apply(
       mutation(
@@ -166,7 +211,7 @@ void main() {
     final writes = kit.applied(BridgeMutationKind.setTabFilter).length;
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
-    expect(view().tabs.first.filter, isNull);
+    expect(view().tabs.first.filters, isEmpty);
     expect(kit.applied(BridgeMutationKind.setTabFilter), hasLength(writes));
   });
 
@@ -180,12 +225,14 @@ void main() {
           page: kit.page,
           view: view().id,
           tab: view().tabs.first.id,
-          filter: BridgeFilter(
-            field: 'date',
-            matches: BridgeMatch.between,
-            value: cell(BridgeCellKind.date, text: '2026-10-01'),
-            until: until,
-          ),
+          filters: [
+            BridgeFilter(
+              field: 'date',
+              matches: BridgeMatch.between,
+              value: cell(BridgeCellKind.date, text: '2026-10-01'),
+              until: until,
+            ),
+          ],
         ),
       );
       await range('2026-10-29');
@@ -205,9 +252,9 @@ void main() {
     expect(names(tester), ['Rent', 'Electricity', 'Groceries']);
     expect(shows('table sort', 'Amount, descending'), findsOneWidget);
     await tap(tester, sortButton);
-    expect(menuText('Delete the sort'), findsOneWidget);
+    expect(find.byKey(const Key('remove sort 0')), findsOneWidget);
     await key(tester, LogicalKeyboardKey.escape);
-    expect(menuText('Delete the sort'), findsNothing);
+    expect(find.byKey(const Key('remove sort 0')), findsNothing);
   });
 
   testWidgets('a new row takes the value the filter asks for', (tester) async {
@@ -227,11 +274,13 @@ void main() {
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
-        filter: BridgeFilter(
-          field: 'category',
-          matches: BridgeMatch.isNot,
-          value: cell(BridgeCellKind.select, text: 'home'),
-        ),
+        filters: [
+          BridgeFilter(
+            field: 'category',
+            matches: BridgeMatch.isNot,
+            value: cell(BridgeCellKind.select, text: 'home'),
+          ),
+        ],
       ),
     );
     await tester.pumpAndSettle();
@@ -244,14 +293,14 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, filterButton);
+    await openNewFilter(tester);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(find.textContaining('This is not'), findsNothing);
     await typeValue(tester, 'ren');
-    expect(view().tabs.first.filter, isNotNull);
+    expect(view().tabs.first.filters, isNotEmpty);
     await typeValue(tester, '');
-    expect(view().tabs.first.filter, isNull);
+    expect(view().tabs.first.filters, isEmpty);
   });
 
   testWidgets('deleting a field counts every row, not those shown', (
@@ -270,15 +319,15 @@ void main() {
 
   testWidgets('leaving a change unfinished keeps the filter', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, filterButton);
+    await openNewFilter(tester);
     await tap(tester, filterMatch);
     await tap(tester, menuText('is empty'));
-    expect(view().tabs.first.filter?.matches, BridgeMatch.empty);
+    expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.empty);
     await tap(tester, filterMatch);
     await tap(tester, menuText('contains'));
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
-    expect(view().tabs.first.filter?.matches, BridgeMatch.empty);
+    expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.empty);
   });
 
   testWidgets('a table with no field to filter disables Filter', (

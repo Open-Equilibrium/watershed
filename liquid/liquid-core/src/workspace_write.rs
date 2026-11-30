@@ -320,14 +320,14 @@ impl<S: Store> Workspace<S> {
                 page,
                 view,
                 tab,
-                sort,
-            } => self.write_tab(page, view, tab, |setup| setup.sort.clone_from(sort)),
+                sorts,
+            } => self.write_tab(page, view, tab, |setup| setup.sorts.clone_from(sorts)),
             Mutation::SetTabFilter {
                 page,
                 view,
                 tab,
-                filter,
-            } => self.write_tab(page, view, tab, |setup| setup.filter.clone_from(filter)),
+                filters,
+            } => self.write_tab(page, view, tab, |setup| setup.filters.clone_from(filters)),
             Mutation::SetTabTotal {
                 page,
                 view,

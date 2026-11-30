@@ -100,8 +100,8 @@ class _CalendarLayoutState extends State<CalendarLayout> {
       BridgeQueryKind.rows,
       block: data.block,
       limit: limit,
-      sort: tab.sort,
-      filter: tab.filter,
+      sorts: tab.sorts,
+      filters: tab.filters,
       within: range,
     );
     try {
@@ -151,18 +151,18 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   }
 
   Future<void> _add(String day) async {
-    final filter = widget.tab.filter;
     try {
       final row = await widget.data.addRow({
         widget.date!.id: textValue(BridgeCellKind.date, day),
-        if (filter
-            case BridgeFilter(
-              :final field,
-              value: final shown?,
-              matches: BridgeMatch.is_,
-            )
-            when field != widget.date!.id)
-          field: shown,
+        for (final filter in widget.tab.filters)
+          if (filter
+              case BridgeFilter(
+                :final field,
+                value: final shown?,
+                matches: BridgeMatch.is_,
+              )
+              when field != widget.date!.id)
+            field: shown,
       });
       if (mounted) setState(() => _open = row);
     } on Object {

@@ -28,8 +28,8 @@ fn line(label: &str, formula: &str, style: LineStyle) -> LineSetup {
 
 fn query(totals: Vec<FieldTotal>) -> RowQuery {
     RowQuery {
-        sort: None,
-        filter: None,
+        sorts: Vec::new(),
+        filters: Vec::new(),
         within: None,
         start: 0,
         limit: 10,
@@ -471,10 +471,10 @@ fn a_formula_field_computes_each_row_from_the_row_s_fields() {
         page: page.clone(),
         view: view.id.clone(),
         tab: view.tabs[0].id.clone(),
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: share.clone(),
             descending: false,
-        }),
+        }],
     });
     let row = home.row();
     for (refused, error) in [
@@ -551,7 +551,7 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
             }]
         );
     }
-    let shown_totals = |home: &mut Home, filter: Option<Filter>| {
+    let shown_totals = |home: &mut Home, filters: Vec<Filter>| {
         let all: Vec<_> = totals
             .iter()
             .map(|total| FieldTotal {
@@ -564,7 +564,7 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
             .rows(
                 &table,
                 &RowQuery {
-                    filter,
+                    filters,
                     ..query(all)
                 },
             )
@@ -575,7 +575,7 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        shown_totals(&mut home, None),
+        shown_totals(&mut home, Vec::new()),
         ["1284.5", "642.25", "3", "384.5", "900", "1", "2"]
     );
     let unpaid = Filter {
@@ -583,7 +583,7 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
         matches: Match::Is(Cell::Checkbox(false)),
     };
     assert_eq!(
-        shown_totals(&mut home, Some(unpaid)),
+        shown_totals(&mut home, vec![unpaid]),
         ["384.5", "384.5", "2", "384.5", "384.5", "1", "1"],
         "a filter changes what it counts"
     );

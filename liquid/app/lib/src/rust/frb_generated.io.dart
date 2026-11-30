@@ -351,9 +351,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSchedule dco_decode_box_autoadd_bridge_schedule(dynamic raw);
 
   @protected
-  BridgeSort dco_decode_box_autoadd_bridge_sort(dynamic raw);
-
-  @protected
   BridgeTemplate dco_decode_box_autoadd_bridge_template(dynamic raw);
 
   @protected
@@ -1097,6 +1094,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeShown> dco_decode_list_bridge_shown(dynamic raw);
 
   @protected
+  List<BridgeSort> dco_decode_list_bridge_sort(dynamic raw);
+
+  @protected
   List<BridgeSource> dco_decode_list_bridge_source(dynamic raw);
 
   @protected
@@ -1263,9 +1263,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRoleSetup? dco_decode_opt_box_autoadd_bridge_role_setup(dynamic raw);
-
-  @protected
-  BridgeSort? dco_decode_opt_box_autoadd_bridge_sort(dynamic raw);
 
   @protected
   BridgeTemplate? dco_decode_opt_box_autoadd_bridge_template(dynamic raw);
@@ -1644,9 +1641,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSchedule sse_decode_box_autoadd_bridge_schedule(
     SseDeserializer deserializer,
   );
-
-  @protected
-  BridgeSort sse_decode_box_autoadd_bridge_sort(SseDeserializer deserializer);
 
   @protected
   BridgeTemplate sse_decode_box_autoadd_bridge_template(
@@ -2546,6 +2540,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeShown> sse_decode_list_bridge_shown(SseDeserializer deserializer);
 
   @protected
+  List<BridgeSort> sse_decode_list_bridge_sort(SseDeserializer deserializer);
+
+  @protected
   List<BridgeSource> sse_decode_list_bridge_source(
     SseDeserializer deserializer,
   );
@@ -2772,11 +2769,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRoleSetup? sse_decode_opt_box_autoadd_bridge_role_setup(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeSort? sse_decode_opt_box_autoadd_bridge_sort(
     SseDeserializer deserializer,
   );
 
@@ -3242,12 +3234,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_schedule(
     BridgeSchedule self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_sort(
-    BridgeSort self,
     SseSerializer serializer,
   );
 
@@ -4488,6 +4474,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_sort(
+    List<BridgeSort> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_source(
     List<BridgeSource> self,
     SseSerializer serializer,
@@ -4778,12 +4770,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_role_setup(
     BridgeRoleSetup? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_sort(
-    BridgeSort? self,
     SseSerializer serializer,
   );
 

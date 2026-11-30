@@ -43,17 +43,16 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     final amount = kit.inTable(find.text('Amount'));
     await tap(tester, amount);
-    expect(
-      view().tabs.first.sort,
-      const BridgeSort(field: 'amount', descending: false),
-    );
+    expect(view().tabs.first.sorts, const [
+      BridgeSort(field: 'amount', descending: false),
+    ]);
     expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
     expect(find.byKey(const Key('column sorted')), findsOneWidget);
     await tap(tester, amount);
-    expect(view().tabs.first.sort?.descending, isTrue);
+    expect(view().tabs.first.sorts.firstOrNull?.descending, isTrue);
     expect(names(tester), ['Rent', 'Electricity', 'Groceries']);
     await tap(tester, amount);
-    expect(view().tabs.first.sort, isNull);
+    expect(view().tabs.first.sorts, isEmpty);
     expect(find.byKey(const Key('column sorted')), findsNothing);
   });
 
@@ -67,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(names(tester), ['Electricity', 'Rent']);
     expect(kit.inTable(find.text('2 of 3 rows')), findsOneWidget);
-    expect(view().tabs.first.filter, isNull);
+    expect(view().tabs.first.filters, isEmpty);
     expect(kit.applied(BridgeMutationKind.setTabFilter), isEmpty);
   });
 
