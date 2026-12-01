@@ -34,7 +34,7 @@ flowchart TD
 ### Workspace channel
 
 1. While a Workspace is open, `liquid_bridge` serves one owner-only Unix socket that `liq` calls over: one JSON line per request and per answer, on a socket in a 0700 folder under Liquid's support folder, with its path from `liquid_channel::socket_path`. The socket is 0600, a peer of another user is refused, and closing the Workspace removes it.
-2. Requests, answers and concurrent clients are capped by constants in `liquid-channel`; a refusal names the cap. A call acts as its thread's agent actor and its grant decides what it may do ([SECURITY.md](../../SECURITY.md#liquid-workspace-access--external-agent-edits), ADR-0346).
+2. Requests, answers and concurrent clients are capped by constants in `liquid-channel`; a refusal names the cap. A call acts as its thread's agent actor and its grant decides what it may do ([SECURITY.md](../../SECURITY.md#liquid-workspace-access--external-agent-edits), ADR-0346). A grant a thread requests waits for the person: the Chat shows it as a card, and the bridge's grant calls allow, deny or revoke it (the card patterns are in the [design guidelines](../design/guidelines.md#patterns)).
 3. The channel is optional: a Workspace that cannot serve it still opens, keeps the reason for its status notice and writes it beside the socket as `channel-off`, which `liq` reports as `channel_off`. A thread's profile is kept beside the socket in `threads.json`; an allowed grant with the default expiry ends when a later host listing no longer holds its thread live, archived or deleted.
 
 ### Rendering
