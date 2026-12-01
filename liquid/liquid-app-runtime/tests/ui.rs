@@ -219,6 +219,22 @@ fn a_todo_view_reads_its_rows_runs_an_action_and_shows_its_error() {
 }
 
 #[test]
+fn closing_the_last_view_stops_the_worker_process() {
+    let mut worker = spawn();
+    worker
+        .load("app.ts", app_with(COUNTER))
+        .expect("the App loads");
+    worker.open_view(1, &mut NoHost).expect("the view opens");
+    worker
+        .open_view(2, &mut NoHost)
+        .expect("a second view opens");
+    worker.close_view(1);
+    assert!(worker.pid().is_some(), "a view is still open");
+    worker.close_view(2);
+    assert_eq!(worker.pid(), None, "no view keeps the worker running");
+}
+
+#[test]
 fn an_html_tag_fails_the_render_and_names_its_file_and_line() {
     let ui = "import { Text } from \"liquid:app\";\n\nexport default function View() {\n  return <div>x</div>;\n}\n";
     let mut worker = spawn();

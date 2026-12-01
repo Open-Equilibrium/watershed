@@ -5,7 +5,7 @@ use crate::{
 };
 use serde_json::Value;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     io::{self, BufReader, Write},
     path::{Path, PathBuf},
@@ -44,6 +44,7 @@ pub struct AppWorker {
     process: Option<Process>,
     app: Option<(String, BTreeMap<String, String>)>,
     ready: bool,
+    views: BTreeSet<u64>,
 }
 
 struct Process {
@@ -73,6 +74,7 @@ impl AppWorker {
             process: None,
             app: None,
             ready: false,
+            views: BTreeSet::new(),
         };
         worker.start()?;
         Ok(worker)
@@ -117,7 +119,9 @@ impl AppWorker {
     }
 
     pub fn open_view(&mut self, view: u64, host: &mut dyn Host) -> Result<Value, AppError> {
-        self.request_with(Request::OpenView { view }, host)
+        let tree = self.request_with(Request::OpenView { view }, host)?;
+        self.views.insert(view);
+        Ok(tree)
     }
 
     pub fn view_event(
@@ -165,7 +169,10 @@ impl AppWorker {
     }
 
     pub fn close_view(&mut self, view: u64) {
-        if self.process.is_some() {
+        self.views.remove(&view);
+        if self.views.is_empty() {
+            self.stop();
+        } else if self.process.is_some() {
             let mut budget = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
             let _ = self.exchange(&Request::CloseView { view }, &mut budget);
         }
