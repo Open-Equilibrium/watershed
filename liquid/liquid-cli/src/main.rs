@@ -6,10 +6,15 @@ use std::path::{Path, PathBuf};
 use liquid_channel::{CLIENT_WAIT, Failure, MAX_RESPONSE_BYTES, Request, Response};
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage: liq status | pages | page read|new|import ... | tables | table rows ... | row add|set|rm ... | proposals | history [--mine] [--limit n]";
+const USAGE: &str = "usage: liq status | pages | page read|new|import ... | tables | table rows ... | row add|set|rm ... | proposals | history [--mine] [--limit n] | app new|read|draft|check|press|run ... | help --agent";
 
 fn main() {
-    let response = match run(std::env::args().skip(1).collect()) {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().map(String::as_str).eq(["help", "--agent"]) {
+        print!("{}", liquid_core::agent_reference());
+        std::process::exit(0);
+    }
+    let response = match run(args) {
         Ok(response) => response,
         Err(failure) => Response::from(Err(failure)),
     };
@@ -121,6 +126,7 @@ fn parse(args: &[String]) -> Result<(String, Value), Failure> {
         "page" => return parse_page(rest),
         "table" => return parse_table(rest),
         "row" => return parse_row(rest),
+        "app" => return parse_app(rest),
         _ => return Err(usage(&format!("no command {head}"))),
     };
     Ok((command.to_owned(), args))
@@ -212,6 +218,98 @@ fn one_positional(flags: &Flags, noun: &str) -> Result<String, Failure> {
     }
 }
 
+fn positionals<const N: usize>(flags: &Flags, expected: &str) -> Result<[String; N], Failure> {
+    <[String; N]>::try_from(flags.positional.clone())
+        .map_err(|_| usage(&format!("expected {expected}")))
+}
+
+fn parse_app(rest: &[String]) -> Result<(String, Value), Failure> {
+    let (action, rest) = rest
+        .split_first()
+        .ok_or_else(|| usage("app needs an action"))?;
+    match action.as_str() {
+        "new" => {
+            let [page, name] = positionals(&flags(rest, &[], &[])?, "a Page and a name")?;
+            Ok(("app new".into(), json!({"page": page, "name": name})))
+        }
+        "read" => {
+            let app = one_positional(&flags(rest, &[], &[])?, "an App")?;
+            Ok(("app read".into(), json!({"app": app})))
+        }
+        "check" => {
+            let flags = flags(rest, &[], &["done"])?;
+            let app = one_positional(&flags, "an App")?;
+            Ok((
+                "app check".into(),
+                json!({"app": app, "done": flags.switch("done")}),
+            ))
+        }
+        "press" => {
+            let flags = flags(rest, &["value"], &[])?;
+            let [app, element] = positionals(&flags, "an App and #id")?;
+            Ok((
+                "app press".into(),
+                json!({"app": app, "element": element, "value": flags.one("value")}),
+            ))
+        }
+        "run" => {
+            let flags = flags(rest, &["args"], &[])?;
+            let [app, action] = positionals(&flags, "an App and an action")?;
+            let args = match flags.one("args") {
+                Some(text) => {
+                    serde_json::from_str(text).map_err(|_| usage("--args takes a JSON object"))?
+                }
+                None => json!({}),
+            };
+            Ok((
+                "app run".into(),
+                json!({"app": app, "action": action, "args": args}),
+            ))
+        }
+        "draft" => parse_app_draft(rest),
+        _ => Err(usage(&format!("no app action {action}"))),
+    }
+}
+
+fn parse_app_draft(rest: &[String]) -> Result<(String, Value), Failure> {
+    let (action, rest) = rest
+        .split_first()
+        .ok_or_else(|| usage("app draft needs an action"))?;
+    match action.as_str() {
+        "write" => {
+            let flags = flags(rest, &["file"], &[])?;
+            let [app, path] = positionals(&flags, "an App and a file path")?;
+            let text = match flags.one("file") {
+                Some(file) => std::fs::read_to_string(file)
+                    .map_err(|error| Failure::new("usage", format!("{file}: {error}")))?,
+                None => {
+                    let mut text = String::new();
+                    std::io::stdin()
+                        .read_to_string(&mut text)
+                        .map_err(|error| Failure::new("usage", error.to_string()))?;
+                    text
+                }
+            };
+            Ok((
+                "app draft write".into(),
+                json!({"app": app, "path": path, "text": text}),
+            ))
+        }
+        "rm" => {
+            let [app, path] = positionals(&flags(rest, &[], &[])?, "an App and a file path")?;
+            Ok(("app draft rm".into(), json!({"app": app, "path": path})))
+        }
+        "summary" => {
+            let [app, summary] = positionals(&flags(rest, &[], &[])?, "an App and a line")?;
+            Ok((
+                "app draft summary".into(),
+                json!({"app": app, "summary": summary}),
+            ))
+        }
+        _ => Err(usage(&format!("no app draft action {action}"))),
+    }
+}
+
 fn absolute(path: &str) -> Result<String, Failure> {
     let real: PathBuf = std::fs::canonicalize(path)
         .map_err(|error| Failure::new("usage", format!("{path}: {error}")))?;
@@ -222,10 +320,13 @@ fn absolute(path: &str) -> Result<String, Failure> {
 
 fn send(path: &Path, request: &Request) -> Result<Response, Failure> {
     let mut stream = UnixStream::connect(path).map_err(|_| {
-        Failure::new(
-            "not_running",
-            "Liquid is not running; open the Workspace in Liquid first.",
-        )
+        match std::fs::read_to_string(liquid_channel::off_path(path)) {
+            Ok(reason) => Failure::new("channel_off", reason.trim()),
+            Err(_) => Failure::new(
+                "not_running",
+                "Liquid is not running; open the Workspace in Liquid first.",
+            ),
+        }
     })?;
     stream
         .set_read_timeout(Some(CLIENT_WAIT))

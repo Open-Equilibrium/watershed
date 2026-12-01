@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use liquid_bridge::harness::Host;
 use liquid_core::{
@@ -253,4 +254,240 @@ fn pages_and_imports_go_through_the_channel_and_an_ambiguous_name_lists_its_cand
     );
     assert!(!ok(&home, &["history"]).as_array().unwrap().is_empty());
     assert_eq!(refused(&home, &["frobnicate"])["code"], "usage");
+}
+
+fn liq_for(home: &Path, thread: &str, args: &[&str]) -> (bool, Value) {
+    liq(home, Some(thread), args)
+}
+
+fn ok_with_input(home: &Path, args: &[&str], input: &str) -> Value {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_liq"))
+        .env("HOME", home)
+        .env("T3CODE_THREAD_ID", THREAD)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(output.status.success(), "liq {args:?} failed: {value}");
+    value["result"].clone()
+}
+
+const BROKEN_APP_TS: &str = "import { app } from \"liquid:app\";\nconst x = ;\nexport default app({ tables: {}, queries: {}, actions: {} });\n";
+const APP_TS: &str = r#"import { action, app, query, table, text } from "liquid:app";
+
+const items = table("Items", { name: text() });
+
+export default app({
+  tables: { items },
+  queries: {
+    names: query((db) => db.table(items).list().map((row) => row.fields.name)),
+  },
+  actions: {
+    add: action({ description: "Add an item", args: { name: text() } }, (db, args) => {
+      db.table(items).insert({ name: args.name });
+    }),
+  },
+});
+"#;
+const UI_TSX: &str = r#"import { Button, Heading, Stack, Table, useAction, useQuery } from "liquid:app";
+
+export default function Items() {
+  const names = useQuery("names") ?? [];
+  const add = useAction("add");
+  return (
+    <Stack>
+      <Heading>Items</Heading>
+      <Button label="Add item" onPress={() => add({ name: "New item" })} />
+      <Table columns={["Name"]} rows={names.map((name) => [name])} />
+    </Stack>
+  );
+}
+"#;
+
+fn workspace_with_page(folder: &Folder) -> (PathBuf, Host, AreaId) {
+    let home = folder.0.join("home");
+    let host = Host::open(&home, &folder.0.join("replica")).unwrap();
+    let Created::Area(area) = created(
+        &host,
+        Mutation::CreateArea {
+            name: "Private".into(),
+        },
+    ) else {
+        panic!("an Area")
+    };
+    created(
+        &host,
+        Mutation::CreatePage {
+            area: area.clone(),
+            parent: None,
+            title: "Habits".into(),
+        },
+    );
+    host.remember(THREAD, "scribe");
+    host.apply(Mutation::AllowAgentGrant {
+        thread: THREAD.into(),
+        profile: AgentProfileId::new("scribe"),
+        role: Template::CanEdit.id(),
+        area: None,
+        expires: None,
+    })
+    .unwrap();
+    (home, host, area)
+}
+
+#[test]
+fn an_app_is_built_checked_pressed_and_marked_done_through_liq() {
+    let folder = Folder::new("apps");
+    let (home, _host, _) = workspace_with_page(&folder);
+    let made = ok(&home, &["app", "new", "Habits", "Habit list"]);
+    assert!(made["app"].is_string());
+
+    let broken = folder.0.join("broken.ts");
+    std::fs::write(&broken, BROKEN_APP_TS).unwrap();
+    ok(
+        &home,
+        &[
+            "app",
+            "draft",
+            "write",
+            "Habit list",
+            "app.ts",
+            "--file",
+            broken.to_str().unwrap(),
+        ],
+    );
+    let failed = ok(&home, &["app", "check", "Habit list"]);
+    assert_eq!(failed["built"], false);
+    assert!(
+        failed["errors"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("app.ts:2:")
+    );
+
+    let fixed = folder.0.join("app.ts");
+    std::fs::write(&fixed, APP_TS).unwrap();
+    ok(
+        &home,
+        &[
+            "app",
+            "draft",
+            "write",
+            "Habit list",
+            "app.ts",
+            "--file",
+            fixed.to_str().unwrap(),
+        ],
+    );
+    ok_with_input(
+        &home,
+        &["app", "draft", "write", "Habit list", "ui.tsx"],
+        UI_TSX,
+    );
+    let built = ok(&home, &["app", "check", "Habit list"]);
+    assert_eq!(built["built"], true);
+    let button = built["ui"]
+        .as_str()
+        .unwrap()
+        .lines()
+        .find(|line| line.contains("Button"))
+        .and_then(|line| line.trim_start().strip_prefix('#'))
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap()
+        .to_owned();
+    let pressed = ok(
+        &home,
+        &["app", "press", "Habit list", &format!("#{button}")],
+    );
+    assert!(pressed["ui"].as_str().unwrap().contains("Table 1 rows"));
+
+    ok(&home, &["app", "check", "Habit list", "--done"]);
+    let read = ok(&home, &["app", "read", "Habit list"]);
+    assert_eq!(
+        read["draft"]["check"],
+        "built, 1 actions and 1 clicks passed on test data"
+    );
+    let run = ok(
+        &home,
+        &[
+            "app",
+            "run",
+            "Habit list",
+            "add",
+            "--args",
+            r#"{"name":"Walk"}"#,
+        ],
+    );
+    assert!(run["action"].is_string());
+}
+
+#[test]
+fn help_for_agents_prints_the_reference_without_a_thread() {
+    let folder = Folder::new("help");
+    let output = Command::new(env!("CARGO_BIN_EXE_liq"))
+        .env("HOME", &folder.0)
+        .env_remove("T3CODE_THREAD_ID")
+        .args(["help", "--agent"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("liq app check <app> [--done]"));
+    assert!(text.contains(&liquid_core::app_limits_table()));
+}
+
+#[test]
+fn liq_reports_channel_off_with_the_reason_liquid_recorded() {
+    let folder = Folder::new("channel-off");
+    let home = folder.0.join("home");
+    let socket = liquid_channel::socket_path_in(&home);
+    std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    std::fs::write(
+        liquid_channel::off_path(&socket),
+        "the channel folder is not writable",
+    )
+    .unwrap();
+    let error = refused(&home, &["status"]);
+    assert_eq!(error["code"], "channel_off");
+    assert_eq!(error["error"], "the channel folder is not writable");
+}
+
+#[test]
+fn a_thread_neither_built_in_nor_persistent_asks_as_other_agents() {
+    let folder = Folder::new("other");
+    let (home, host, area) = workspace_with_page(&folder);
+    let other = "thread-other";
+    let (success, value) = liq_for(&home, other, &["status"]);
+    assert!(!success);
+    assert_eq!(value["error"]["code"], "no_grant");
+    host.apply(Mutation::AllowAgentGrant {
+        thread: other.into(),
+        profile: AgentProfileId::new("other-agents"),
+        role: Template::CanEdit.id(),
+        area: Some(area),
+        expires: None,
+    })
+    .unwrap();
+    let (success, value) = liq_for(&home, other, &["status"]);
+    assert!(success, "{value}");
+    assert_eq!(value["result"]["agent"], "other-agents");
+}
+
+#[test]
+fn a_persistent_agents_thread_keeps_its_profile_across_a_restart() {
+    let folder = Folder::new("restart");
+    let (home, host, _) = workspace_with_page(&folder);
+    assert_eq!(ok(&home, &["status"])["agent"], "scribe");
+    drop(host);
+    let _host = Host::open(&home, &folder.0.join("replica")).unwrap();
+    assert_eq!(ok(&home, &["status"])["agent"], "scribe");
 }
