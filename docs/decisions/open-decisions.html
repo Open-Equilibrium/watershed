@@ -164,6 +164,33 @@
         <p><strong>Recommendation:</strong> C, unless B passes clearly more often.</p>
         <p><strong>Acceptance criterion:</strong> an ADR records A, B or C with the spike's numbers.</p>
       </details>
+
+      <details id="d-117" class="decision wide">
+        <summary><h3>D-117 - Which Settings Keep A Value This Liquid Cannot Decode</h3></summary>
+        <p><strong>Status:</strong> Open before M3b item 2's setting rule in <a href="../../PLAN.md">PLAN.md</a> is built. The other items of that rule are built.</p>
+        <p><strong>Why:</strong> A newer Liquid may store a setting this one cannot read. The Settings-page files (shortcuts, agent hosts, diff settings) are rewritten whole on each save, so the next save of an older Liquid overwrites an unreadable shortcut or drops an agent host it cannot read. The replica stores no such setting; Roles are already covered by item 3.</p>
+        <p><strong>Question:</strong> Which settings keep an unreadable value exactly as stored, and what does Settings show for one?</p>
+        <ul>
+          <li><strong>A:</strong> Every Settings-page file keeps unreadable entries as raw JSON and writes them back unchanged; Settings shows a line for each and does not edit it. Pro: one rule for all settings. Con: a change in each settings store, and the value stays hidden until a newer Liquid runs.</li>
+          <li><strong>B:</strong> Only replica-stored settings count, and the Settings files stay as they are. Pro: no change now. Con: item 2 is empty, and an older app still overwrites newer settings.</li>
+          <li><strong>C:</strong> A only for agent hosts, the one store that drops entries. Pro: the smallest change. Con: unreadable shortcuts and diff settings are still overwritten.</li>
+        </ul>
+        <p><strong>Recommendation:</strong> A.</p>
+        <p><strong>Acceptance criterion:</strong> an ADR names the settings that count, and a test proves each one keeps an unreadable value through a save of another setting.</p>
+      </details>
+
+      <details id="d-118" class="decision wide">
+        <summary><h3>D-118 - Purge Over An Action This Liquid Cannot Read</h3></summary>
+        <p><strong>Status:</strong> Open. Until it is decided, a purge refuses while such an Action exists, so the current code stays fail-closed.</p>
+        <p><strong>Why:</strong> An Action written by a newer Liquid can hold text that a purge should delete. This Liquid cannot read it, so it cannot redact it, and History now skips it instead of failing.</p>
+        <p><strong>Question:</strong> Should a purge refuse while an Action this Liquid cannot read exists, or purge what it can read and report the rest?</p>
+        <ul>
+          <li><strong>A:</strong> Refuse, as now. Pro: "deleted for good" stays true. Con: one newer Action blocks every purge in that replica until a newer Liquid or an upgrade reads it.</li>
+          <li><strong>B:</strong> Purge what it can read and tell the person how many Actions it could not check. Pro: purges keep working. Con: deleted text can survive in an Action this Liquid cannot read, and the warning needs a design.</li>
+        </ul>
+        <p><strong>Recommendation:</strong> A, until a newer Liquid can purge such Actions itself.</p>
+        <p><strong>Acceptance criterion:</strong> the maintainer picks A or B; for B, a design for the report is approved and a test shows the count.</p>
+      </details>
     </div>
   </section>
 
