@@ -166,7 +166,14 @@
 
     <section id="apps" class="section"><h2>5. Apps, extensions and MCP</h2><div class="body">
       <h3>App SDK: Workspace-local functionality</h3>
-      <p>A user should be able to ask, “Build an interactive fitness overview over Table X,” and receive a working App Block without knowing runtimes, SDKs, CI, builds or deployment. Liquid AI writes the App through the same reviewed mutation pipeline as a human. How an App draws its UI, stores data, is built and runs is open in <a href="../decisions/open-decisions.html#d-116">D-116</a>.</p>
+      <p>A user should be able to ask, “Build an interactive fitness overview over Table X,” and receive a working App Block without knowing runtimes, SDKs, CI, builds or deployment. Liquid AI writes the App through the same reviewed mutation pipeline as a human. How an App draws its UI is open in <a href="../decisions/open-decisions.html#d-116">D-116</a>.</p>
+      <ul>
+        <li><b>Data (ADR-0336):</b> an App declares its own Tables in code and reads other Tables only through a Connection. Queries are read-only and live. An App action is declared once, with a description and typed arguments, and each call is one Action in History. A change that would drop stored data needs confirmation.</li>
+        <li><b>Code (ADR-0336, ADR-0337):</b> TypeScript and TSX using only the App's own files and the App SDK, with no network in M3b. oxc strips types and JSX inside Liquid, which links the files. Built code lives only in a bounded local cache and is never synced.</li>
+        <li><b>Running (ADR-0337, ADR-0339):</b> QuickJS runs the App in a worker process confined by the operating system, with memory and time limits, with or without a window.</li>
+        <li><b>Self-check (ADR-0337):</b> before a person sees a draft, Liquid AI builds it, runs it headless against test data in a copy and clicks through it, reading the UI as a text list of components and fixing the errors it finds.</li>
+        <li><b>Versions (ADR-0338):</b> Liquid AI edits an App draft while people use the current App version. A person applies a checked draft as the next version through Propose and Apply, and Restore puts an earlier version back in use. Apps are shared only within their Workspace.</li>
+      </ul>
       <ul>
         <li>Simple logic uses formulas/Connections or Automations; complex interactive logic uses an App.</li>
         <li>An App is Workspace-local, synchronizes with its Workspace, inherits History/version recovery and is immediately available to authorized collaborators.</li>
@@ -179,7 +186,7 @@
       <p>Liquid can connect to an external MCP server and map its capabilities into the same typed App actions, Roles and capability checks. The integration may power an App Block or remain headless when no UI is useful. Users see the App/integration and its permissions. Liquid supplies the MCP client boundary; agents call the resulting permitted action through Liquid's CLI/API when that is more compact than MCP discovery.</p>
       <h3>Accepted target: App, Block package and MCP security</h3>
       <ul>
-        <li>App code runs locally in the restricted App Runtime. The first target is isolated JavaScript/TypeScript with declarative UI, explicit capabilities, CPU/memory/time limits, no ambient filesystem/process/environment access and deny-by-default network access. WASM is a later runtime target.</li>
+        <li>App code runs locally in the restricted App Runtime, in an OS-confined worker process (ADR-0339). The first target is isolated JavaScript/TypeScript with declarative UI, explicit capabilities, CPU/memory/time limits, no ambient filesystem/process/environment access and deny-by-default network access. WASM is a later runtime target.</li>
         <li>App state changes and App-driven workspace writes use the mutation pipeline. App code cannot edit another Block merely because a View is nearby; a Connection plus an effective permission is required.</li>
         <li>An App action is capability-scoped and may be invoked by UI, Connection, Automation or agent only when the caller and App both allow it.</li>
         <li>External MCP servers remain outside the App Runtime. Liquid's MCP adapter is the client boundary, validates declared inputs/outputs and maps only granted capabilities to typed App actions. MCP connectivity never grants broader Workspace access.</li>

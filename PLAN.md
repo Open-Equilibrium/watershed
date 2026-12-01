@@ -84,17 +84,43 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 #### M3b — Apps and agent actions
 
-- First decide questions 1–6 of [D-116](docs/decisions/open-decisions.html#d-116), the App SDK's shape, against Lakebed's docs as they stand then; question 7 kept the order (ADR-0334).
-- Before the CLI/API or another version of Liquid writes to a replica: History and the upgrade's reindex skip an action they cannot decode instead of failing (`liquid-storage`), a setting it cannot decode stays as stored, a Role whose grants it cannot decode grants nothing instead of its template's defaults, and an unknown Block keeps its kind's name.
-- Restricted local JavaScript/TypeScript App Runtime with declarative UI, resource limits and explicit capabilities; WASM is a later extension.
-- App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
-- Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
-- Rights and protection for Pages and Sources once something besides their owner can change them, and Roles for agent profiles, with the changes each Role marks as sensitive (ADR-0321).
-- The CLI's and agents' Markdown import (ADR-0328).
-- Reviewing agent changes: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time; an approved mockup comes first.
-- App SDK for AI/user-built Workspace-local Apps, with versioned state, Views and typed App actions.
-- Workspace CLI/API (D-027) exposes compact typed reads, mutation proposals/execution and permitted App actions to agents.
-- Liquid AI, CLI/API, Apps and Meta-Harness integrations use the same Role, capability, mutation and History pipeline.
+Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0336–ADR-0339), except how an App draws its UI ([D-116](docs/decisions/open-decisions.html#d-116)).
+
+1. The UI spike of D-116, B against C; its ADR settles how Apps draw their UI. It runs beside slices 2–5.
+2. Before the CLI/API or another version of Liquid writes to a replica, reads stay forward-compatible:
+   - History and the upgrade's reindex skip an action they cannot decode instead of failing (`liquid-storage`);
+   - a setting Liquid cannot decode stays as stored;
+   - a Role whose grants Liquid cannot decode grants nothing, not its template's defaults;
+   - an unknown Block keeps its kind's name.
+3. The App Runtime (ADR-0337, ADR-0339):
+   - oxc builds an App's own files in memory, after the [dependency check](SECURITY.md#supply-chain) for oxc and rquickjs;
+   - QuickJS runs the code in an OS-confined worker process, with memory and time limits and no file system, process, environment or network access;
+   - errors name the file and line;
+   - built code lives only in a bounded local cache.
+4. App Blocks with data and actions (ADR-0336):
+   - Tables declared in the App's code, and Connections to other Tables;
+   - live read-only queries;
+   - typed App actions, each call one Action in History;
+   - an App actor and an App capability in Roles;
+   - confirmation before a change drops data.
+5. App drafts and versions (ADR-0338): Propose and Apply, Restore, shown in History.
+6. App UI as D-116 decides, after an approved mockup. An App Block opens as a full View and shows through Views on other Pages.
+7. Liquid AI builds and checks Apps (ADR-0337):
+   - it writes a draft, builds it, runs it headless against test data in a copy, reads the UI as a text list of components, clicks through it and fixes what fails;
+   - a compact App reference serves agents;
+   - one table lists every App limit, and an error names the limit it hit.
+8. Rights and protection for Pages and Sources once something besides their owner can change them, and Roles for agent profiles, with the changes each Role marks as sensitive (ADR-0321).
+9. The Workspace CLI/API once [D-027](docs/decisions/open-decisions.html#d-027) is decided:
+   - compact typed reads;
+   - mutation proposals and execution;
+   - permitted App actions;
+   - JSON output;
+   - the CLI's and agents' Markdown import (ADR-0328).
+10. Reviewing agent changes, after an approved mockup: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time.
+11. App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
+12. Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
+
+Throughout, Liquid AI, the CLI/API, Apps and Meta-Harness integrations use the same Role, capability, mutation and History pipeline.
 
 **M3b DoD:** a user can prompt Liquid AI to build an interactive App over connected Block data, use it without build/deploy/CI knowledge, inspect or restore its versions through History, share it within the Workspace and allow an agent to invoke only selected App actions through the CLI/API.
 

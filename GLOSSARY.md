@@ -237,6 +237,8 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **App Runtime** — Liquid's local sandbox for App code and declarative UI. Restricted JavaScript/TypeScript is the first target; WASM is a later extension.
 - **MCP adapter** — Boundary that maps an external MCP server's capabilities into typed, permissioned Liquid App actions. It may support an App Block or a headless integration.
 - **App action** — A typed capability declared by an App, invoked by its UI, a Connection, an Automation or an authorized agent through Liquid's CLI/API.
+- **App draft** — The App code that Liquid AI or a person is editing. People keep using the current App version until a draft is applied (ADR-0338).
+- **App version** — A named point in History holding one applied state of an App's code; the one in use runs for everyone, and Restore puts an earlier one back in use (ADR-0338).
 - **Action** — One recorded Workspace mutation: actor (human/Liquid AI/external agent/Meta-Harness/system), origin (UI/CLI/API/Automation/import/sync), target, operation, before/after-or-patch, permission result, review status, `correlation_id` and revert metadata.
 - **Mutation pipeline** — The single permissioned path (validate → permission check → diff → apply → record Action → emit event) every Workspace write takes, including UI, Liquid AI, CLI/API, Automation, App and sync writes. No hidden write bypasses it. Canonical: [SECURITY.md](SECURITY.md#liquid-workspace-access--external-agent-edits).
 - **Workspace CLI/API** — Liquid's external surface (`liq …` and local API/service) through which agents and integrations discover permitted state and invoke typed reads, mutations and App actions.
