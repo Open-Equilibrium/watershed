@@ -246,8 +246,8 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Read set** — The Tables a query read in its last run; a change that names one of them touches the query (`read_set_touched`).
 - **App kit** — The Liquid components an App's UI is written against in TSX, generic controls and layout plus a Drawing primitive; Flutter draws them (ADR-0344).
 - **App view** — One open App UI: a session in its App's view driver that renders `ui.tsx` as a kit tree and takes its events; closing the view ends the session (ADR-0344).
-- **App draft** — The App code that Liquid AI or a person is editing. People keep using the current App version until a draft is applied (ADR-0338).
-- **App version** — A named point in History holding one applied state of an App's code; the one in use runs for everyone, and Restore puts an earlier one back in use (ADR-0338).
+- **App draft** — An App's own file map beside the files in use, with an optional check and its writer; any edit clears the check, and applying it makes the next App version (ADR-0338).
+- **App version** — A numbered point (v1, v2…) in an App's History where its files were applied; the one in use runs for everyone, and Restore puts an earlier one back in use without copying files (ADR-0338).
 - **Action** — One recorded Workspace mutation: actor (human/Liquid AI/external agent/Meta-Harness/system), origin (UI/CLI/API/Automation/import/sync), target, operation, before/after-or-patch, permission result, review status, `correlation_id` and revert metadata.
 - **Mutation pipeline** — The single permissioned path (validate → permission check → diff → apply → record Action → emit event) every Workspace write takes, including UI, Liquid AI, CLI/API, Automation, App and sync writes. No hidden write bypasses it. Canonical: [SECURITY.md](SECURITY.md#liquid-workspace-access--external-agent-edits).
 - **Workspace CLI/API** — Liquid's external surface (`liq …` and local API/service) through which agents and integrations discover permitted state and invoke typed reads, mutations and App actions.
