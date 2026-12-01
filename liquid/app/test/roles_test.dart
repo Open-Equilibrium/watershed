@@ -146,6 +146,54 @@ void main() {
     expect(name.controller!.text, 'Typed');
   });
 
+  testWidgets('an App is a Role target: Apply runs the Actions ticked, and '
+      'Propose is refused with its reason', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, [
+      const AppPart(
+        'Fitness overview',
+        actions: [
+          BridgeAppAction(name: 'addWorkout', description: 'Adds a workout'),
+          BridgeAppAction(name: 'hello', description: 'Says hi'),
+        ],
+      ),
+    ]);
+    await tap(tester, find.text('Settings'));
+    await tap(tester, find.text('Roles'));
+    await tap(tester, find.text('New Role'));
+    await tap(tester, find.byKey(const Key('token add grant')));
+    await tap(tester, find.text('Fitness overview').last);
+    final grant = lastRole(kit).grants.single;
+    expect(
+      (grant.kind, grant.allows.read, grant.allows.apply),
+      (BridgeTargetKind.app, true, false),
+    );
+    expect(grant.actions, isNull);
+    expect(find.text('Actions'), findsNothing);
+    expect(
+      find.byTooltip('An App takes only Read and Apply'),
+      findsNWidgets(3),
+    );
+    expect(
+      tester
+          .widget<Checkbox>(find.byKey(const Key('allow Propose 0')))
+          .onChanged,
+      isNull,
+    );
+
+    await tap(tester, find.byKey(const Key('allow Apply 0')));
+    expect(lastRole(kit).grants.single.allows.apply, isTrue);
+    expect(find.text('Adds a workout'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('action 0 hello')));
+    expect(lastRole(kit).grants.single.actions, ['addWorkout']);
+    await tap(tester, find.byKey(const Key('action 0 addWorkout')));
+    expect(lastRole(kit).grants.single.actions, isEmpty);
+    await tap(tester, find.byKey(const Key('action 0 hello')));
+    expect(lastRole(kit).grants.single.actions, ['hello']);
+    await tap(tester, find.byKey(const Key('action 0 addWorkout')));
+    expect(lastRole(kit).grants.single.actions, isNull);
+  });
+
   testWidgets('an Automation runs as the Role chosen for it and says what '
       'its Role does not allow', (tester) async {
     final kit = PageKit();

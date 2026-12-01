@@ -166,6 +166,8 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   final automations = <BridgeWorkspaceAutomation>[];
+  final apps = <BridgeAppEntry>[];
+  final appSummaries = <String, BridgeApp>{};
   List<BridgeRan> ranNext = const [];
   final pressed = <(String, String, String)>[];
   final tested = <String>[];

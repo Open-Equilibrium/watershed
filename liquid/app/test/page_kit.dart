@@ -69,6 +69,17 @@ class ChartPart extends Part {
   final List<BridgeChartPoint> points;
 }
 
+class AppPart extends Part {
+  const AppPart(
+    this.name, {
+    this.actions = const [],
+    this.connections = const [],
+  });
+  final String name;
+  final List<BridgeAppAction> actions;
+  final List<BridgeAppConnection> connections;
+}
+
 class UnknownPart extends Part {
   const UnknownPart();
 }
@@ -332,6 +343,28 @@ class PageKit {
           final added = await add(BridgeMutationKind.addChartBlock);
           fake.charts[added.block!] = setup;
           fake.chartPoints[added.block!] = points;
+        case AppPart(:final name, :final actions, :final connections):
+          final views = fake.views[page] ??= [];
+          final id = 'app${fake.apps.length + 1}';
+          final at = after == null
+              ? 0
+              : views.indexWhere((view) => view.id == after) + 1;
+          views.insert(
+            at,
+            BridgeView(
+              id: 'view-$id',
+              block: id,
+              title: name,
+              kind: BridgeBlockKind.app,
+              tabs: const [],
+            ),
+          );
+          fake.apps.add(BridgeAppEntry(id: id, page: page, name: name));
+          fake.appSummaries[id] = BridgeApp(
+            actions: actions,
+            connections: connections,
+          );
+          after = 'view-$id';
         case UnknownPart():
           final views = fake.views[page] ??= [];
           final at = after == null

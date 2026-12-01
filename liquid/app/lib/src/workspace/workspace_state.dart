@@ -70,6 +70,7 @@ BridgeMutation mutation(
   List<String> roles = const [],
   String? template,
   String? source,
+  String? table,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -116,6 +117,7 @@ BridgeMutation mutation(
   roles: roles,
   template: template,
   source: source,
+  table: table,
 );
 
 BridgeQuery query(
@@ -306,6 +308,9 @@ class WorkspaceState {
   final automations = ValueNotifier<List<BridgeWorkspaceAutomation>>(const []);
 
   final roles = ValueNotifier<List<BridgeRole>>(const []);
+
+  final apps = ValueNotifier<List<BridgeAppEntry>>(const []);
+  final _summaries = <String, Future<BridgeApp>>{};
 
   final pageHistory = ValueNotifier<String?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
@@ -799,6 +804,26 @@ class WorkspaceState {
     if (!_disposed) roles.value = answer.roles;
   }
 
+  Future<void> readApps() async {
+    final answer = await read(query(BridgeQueryKind.apps));
+    if (!_disposed) apps.value = answer.apps;
+  }
+
+  Future<BridgeApp> appSummary(BridgeAppEntry app, {bool fresh = false}) {
+    if (fresh) _summaries.remove(app.id);
+    return _summaries.putIfAbsent(app.id, () async {
+      try {
+        final answer = await read(
+          query(BridgeQueryKind.app, page: app.page, block: app.id),
+        );
+        return answer.app!;
+      } on Object {
+        _summaries.remove(app.id);
+        rethrow;
+      }
+    });
+  }
+
   Future<void> _readAutomations() async {
     final answer = await read(query(BridgeQueryKind.automations));
     if (!_disposed) automations.value = answer.automations;
@@ -996,6 +1021,7 @@ class WorkspaceState {
     tables.dispose();
     automations.dispose();
     roles.dispose();
+    apps.dispose();
     pageHistory.dispose();
     history.dispose();
     named.dispose();

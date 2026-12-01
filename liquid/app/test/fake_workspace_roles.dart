@@ -76,6 +76,12 @@ extension _FakeRoles on FakeWorkspace {
         roles.removeWhere((role) => role.id == mutation.role);
         _rolesChanged();
         return _done();
+      case BridgeMutationKind.bindAppConnection:
+        _connect(mutation.block!, mutation.text!, mutation.table);
+        return _done();
+      case BridgeMutationKind.unbindAppConnection:
+        _connect(mutation.block!, mutation.text!, null);
+        return _done();
       case BridgeMutationKind.removeAutomation:
         automations.removeWhere((kept) => kept.id == mutation.automation);
         _automationsChanged();
@@ -83,6 +89,20 @@ extension _FakeRoles on FakeWorkspace {
       default:
         return null;
     }
+  }
+
+  void _connect(String app, String alias, String? table) {
+    final kept = appSummaries[app]!;
+    appSummaries[app] = BridgeApp(
+      actions: kept.actions,
+      connections: [
+        for (final connection in kept.connections)
+          if (connection.alias == alias)
+            BridgeAppConnection(alias: alias, table: table)
+          else
+            connection,
+      ],
+    );
   }
 
   void _rolesChanged() =>

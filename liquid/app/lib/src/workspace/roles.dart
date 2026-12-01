@@ -76,6 +76,12 @@ class _RolesPaneState extends State<RolesPane> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_state.readApps().catchError(_state.readFailed));
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     super.dispose();
@@ -161,7 +167,14 @@ class _RolesPaneState extends State<RolesPane> {
       final table? => table.name.isEmpty ? untitled : table.name,
       null => 'a deleted Table',
     },
+    BridgeTargetKind.app => switch (_appOf(grant.id)) {
+      final app? => app.name.isEmpty ? untitled : app.name,
+      null => 'a deleted App',
+    },
   };
+
+  BridgeAppEntry? _appOf(String? id) =>
+      _state.apps.value.where((app) => app.id == id).firstOrNull;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -170,6 +183,7 @@ class _RolesPaneState extends State<RolesPane> {
       _state.automations,
       _state.tables,
       _state.areas,
+      _state.apps,
     ]),
     builder: (context, _) => _build(context),
   );
@@ -379,6 +393,7 @@ class _RolesPaneState extends State<RolesPane> {
                       kind: grant.kind,
                       id: grant.id,
                       allows: allowing(grant.allows, capability, on),
+                      actions: grant.actions,
                     )
                   : grant,
           ]),
@@ -386,13 +401,33 @@ class _RolesPaneState extends State<RolesPane> {
             for (final (at, grant) in grants.indexed)
               if (at != index) grant,
           ]),
+          below: (index, grant) =>
+              grant.kind == BridgeTargetKind.app && grant.allows.apply
+              ? _AppActions(
+                  state: _state,
+                  app: _appOf(grant.id),
+                  index: index,
+                  grant: grant,
+                  onChanged: (actions) => setGrants([
+                    for (final (at, kept) in grants.indexed)
+                      at == index
+                          ? BridgeGrant(
+                              kind: kept.kind,
+                              id: kept.id,
+                              allows: kept.allows,
+                              actions: actions,
+                            )
+                          : kept,
+                  ]),
+                )
+              : null,
         ),
         if (!fixed)
           Align(
             alignment: Alignment.centerLeft,
             child: Token(
               name: 'add grant',
-              label: 'Add an area or Table',
+              label: 'Add an area, Table or App',
               add: true,
               choices: [
                 if (!grants.any(
@@ -433,6 +468,20 @@ class _RolesPaneState extends State<RolesPane> {
                         BridgeGrant(
                           kind: BridgeTargetKind.table,
                           id: table.id,
+                          allows: _read,
+                        ),
+                      ]),
+                    ),
+                for (final app in _state.apps.value)
+                  if (!grants.any((grant) => grant.id == app.id))
+                    (
+                      app.name.isEmpty ? untitled : app.name,
+                      false,
+                      () => setGrants([
+                        ...grants,
+                        BridgeGrant(
+                          kind: BridgeTargetKind.app,
+                          id: app.id,
                           allows: _read,
                         ),
                       ]),
@@ -520,6 +569,7 @@ class _Grid extends StatelessWidget {
     required this.protected,
     required this.onAllow,
     required this.onRemove,
+    required this.below,
   });
 
   final List<BridgeGrant> grants;
@@ -528,6 +578,7 @@ class _Grid extends StatelessWidget {
   final bool Function(BridgeGrant) protected;
   final void Function(int index, String capability, bool on) onAllow;
   final ValueChanged<int> onRemove;
+  final Widget? Function(int index, BridgeGrant grant) below;
 
   @override
   Widget build(BuildContext context) {
@@ -548,6 +599,23 @@ class _Grid extends StatelessWidget {
         ],
       ),
     );
+    Widget box(int index, BridgeGrant grant, String capability) {
+      final limited =
+          grant.kind == BridgeTargetKind.app &&
+          capability != 'Read' &&
+          capability != 'Apply';
+      final check = Checkbox(
+        key: Key('allow $capability $index'),
+        value: allowed(grant.allows, capability),
+        onChanged: fixed || limited
+            ? null
+            : (on) => onAllow(index, capability, on ?? false),
+      );
+      return limited
+          ? Tooltip(message: 'An App takes only Read and Apply', child: check)
+          : check;
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -559,14 +627,16 @@ class _Grid extends StatelessWidget {
               child: Text(capability, style: head),
             ),
         ]),
-        for (final (index, grant) in grants.indexed)
+        for (final (index, grant) in grants.indexed) ...[
           row([
             Row(
               children: [
                 Icon(
-                  grant.kind == BridgeTargetKind.table
-                      ? LucideIcons.table
-                      : LucideIcons.folder,
+                  switch (grant.kind) {
+                    BridgeTargetKind.table => LucideIcons.table,
+                    BridgeTargetKind.app => LucideIcons.appWindow,
+                    _ => LucideIcons.folder,
+                  },
                   size: 14,
                   color: ws.textFaint,
                 ),
@@ -585,13 +655,7 @@ class _Grid extends StatelessWidget {
               ],
             ),
             for (final capability in capabilities)
-              Checkbox(
-                key: Key('allow $capability $index'),
-                value: allowed(grant.allows, capability),
-                onChanged: fixed
-                    ? null
-                    : (on) => onAllow(index, capability, on ?? false),
-              ),
+              box(index, grant, capability),
             if (!fixed)
               LiquidIconButton(
                 key: Key('remove grant $index'),
@@ -600,7 +664,93 @@ class _Grid extends StatelessWidget {
                 onPressed: () => onRemove(index),
               ),
           ]),
+          ?below(index, grant),
+        ],
       ],
+    );
+  }
+}
+
+class _AppActions extends StatelessWidget {
+  const _AppActions({
+    required this.state,
+    required this.app,
+    required this.index,
+    required this.grant,
+    required this.onChanged,
+  });
+
+  final WorkspaceState state;
+  final BridgeAppEntry? app;
+  final int index;
+  final BridgeGrant grant;
+  final ValueChanged<List<String>?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final entry = app;
+    if (entry == null) return const SizedBox.shrink();
+    return FutureBuilder<BridgeApp>(
+      future: state.appSummary(entry),
+      builder: (context, snapshot) {
+        final summary = snapshot.data;
+        if (summary == null) {
+          return Padding(
+            padding: const EdgeInsets.only(left: WsMetrics.space6),
+            child: Text(
+              snapshot.hasError
+                  ? 'Liquid could not read the actions of this App.'
+                  : 'Loading…',
+              style: faint,
+            ),
+          );
+        }
+        final names = [for (final action in summary.actions) action.name];
+        final granted = grant.actions;
+        return Padding(
+          padding: const EdgeInsets.only(
+            left: WsMetrics.space6,
+            bottom: WsMetrics.space2,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Actions', style: faint),
+              if (names.isEmpty) Text('No actions yet', style: faint),
+              for (final action in summary.actions)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(action.name),
+                          Text(action.description, style: faint),
+                        ],
+                      ),
+                    ),
+                    Checkbox(
+                      key: Key('action $index ${action.name}'),
+                      value: granted == null || granted.contains(action.name),
+                      onChanged: (on) {
+                        bool checked(String name) => name == action.name
+                            ? on ?? false
+                            : granted == null || granted.contains(name);
+                        final kept = [
+                          for (final name in names)
+                            if (checked(name)) name,
+                        ];
+                        onChanged(kept.length == names.length ? null : kept);
+                      },
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
