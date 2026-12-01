@@ -1065,7 +1065,7 @@ impl Inner {
     pub(crate) fn notify(&mut self, changed: &[Changed]) {
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
-            if let Changed::Block(_, block) = change
+            if let Changed::Block(_, block) | Changed::App(block) = change
                 && let Some(driver) = self.views.get(block)
             {
                 let _ = driver.send(ViewMsg::Changed);
@@ -1168,9 +1168,11 @@ impl Inner {
 
     pub(crate) fn release_unfollowed(&mut self) {
         let subscriptions = &self.subscriptions;
+        let views = &self.views;
         self.workspace.retain_loaded(|document| match document {
             Document::Page(page) => subscriptions.follows(page),
             Document::Table(table) => subscriptions.follows_table(table),
+            Document::App(block) => subscriptions.follows_app(block) || views.contains_key(block),
             _ => true,
         });
     }

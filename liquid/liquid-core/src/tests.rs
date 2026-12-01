@@ -2001,10 +2001,10 @@ fn two_replicas_that_each_apply_a_draft_keep_both_versions_numbered_by_history()
     let (_, page) = new_page(&mut workspace);
     let (app, _, _) = app_with_worker(&mut workspace, &page);
     let source = "import { app, query, action } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: { ping: query(() => 1) }, actions: {} });\n";
-    let base = saved(&mut workspace, &Document::Page(page.clone()));
+    let base = saved(&mut workspace, &Document::App(app.clone()));
     let mut replicas = Vec::new();
     for (summary, text) in [("Says one", "one"), ("Says two", "two")] {
-        replica_of(&mut workspace, &Document::Page(page.clone()), &base);
+        replica_of(&mut workspace, &Document::App(app.clone()), &base);
         let edited = source.replace("() => 1", &format!("() => \"{text}\""));
         for mutation in [
             Mutation::SetAppDraftFile {
@@ -2027,12 +2027,12 @@ fn two_replicas_that_each_apply_a_draft_keep_both_versions_numbered_by_history()
         ] {
             apply(&mut workspace, mutation).unwrap();
         }
-        replicas.push(saved(&mut workspace, &Document::Page(page.clone())));
+        replicas.push(saved(&mut workspace, &Document::App(app.clone())));
     }
     let both = merged(&replicas[0], &replicas[1]);
     workspace
         .docs
-        .get_mut(&Document::Page(page.clone()))
+        .get_mut(&Document::App(app.clone()))
         .unwrap()
         .doc = both;
     let (_, versions) = workspace.app_state(&page, &app).unwrap();

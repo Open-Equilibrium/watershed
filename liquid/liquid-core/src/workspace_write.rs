@@ -36,6 +36,12 @@ impl<S: Store> Workspace<S> {
                 entry,
                 files,
             } => self.write_create_app(page, after.as_ref(), entry, files),
+            Mutation::AddAppView {
+                page,
+                after,
+                app,
+                title,
+            } => self.write_add_app_view(page, after.as_ref(), app, title),
             Mutation::SetAppDraftFile {
                 page,
                 block,

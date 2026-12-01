@@ -69,6 +69,7 @@ pub enum BridgeMutationKind {
     AddDatabaseBlock,
     CreateTable,
     AddTableView,
+    AddAppView,
     DuplicateTable,
     RenameView,
     SetViewTable,
@@ -635,6 +636,7 @@ pub enum BridgeResourceKind {
     Tables,
     Table,
     Apps,
+    App,
     Automations,
     Roles,
 }
@@ -1078,6 +1080,12 @@ impl BridgeMutation {
                 title: text()?,
                 tabs: tabs()?,
             },
+            BridgeMutationKind::AddAppView => Mutation::AddAppView {
+                page: page()?,
+                after: optional_id(&self.after, ViewId::parse, "after")?,
+                app: block()?,
+                title: text()?,
+            },
             BridgeMutationKind::RenameView => Mutation::RenameView {
                 page: page()?,
                 view: id(&self.view, ViewId::parse, "view")?,
@@ -1292,7 +1300,7 @@ impl BridgeResource {
             | BridgeResourceKind::Apps
             | BridgeResourceKind::Automations
             | BridgeResourceKind::Roles => (None, None, None),
-            BridgeResourceKind::Table => (None, None, block()?),
+            BridgeResourceKind::Table | BridgeResourceKind::App => (None, None, block()?),
         };
         Ok(Self {
             kind: self.kind,
@@ -1340,6 +1348,7 @@ impl BridgeResource {
                 None,
                 Some(block.to_string()),
             ),
+            Changed::App(block) => (BridgeResourceKind::App, None, None, Some(block.to_string())),
         };
         Self {
             kind,
@@ -1370,6 +1379,12 @@ impl BridgeResource {
 
     pub(crate) fn table(&self) -> Option<&str> {
         (self.kind == BridgeResourceKind::Table)
+            .then_some(self.block.as_deref())
+            .flatten()
+    }
+
+    pub(crate) fn app(&self) -> Option<&str> {
+        (self.kind == BridgeResourceKind::App)
             .then_some(self.block.as_deref())
             .flatten()
     }

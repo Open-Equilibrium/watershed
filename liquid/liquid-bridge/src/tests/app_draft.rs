@@ -126,9 +126,8 @@ fn a_draft_written_through_the_core_reaches_the_app_block_subscribers() {
         .watch(
             1,
             BridgeResource {
-                page: Some(page.clone()),
                 block: Some(app.clone()),
-                ..resource(BridgeResourceKind::Block)
+                ..resource(BridgeResourceKind::App)
             },
             move |change| {
                 sink.lock().unwrap().push(change.seq);

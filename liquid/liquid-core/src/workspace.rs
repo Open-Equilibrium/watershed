@@ -88,6 +88,10 @@ impl Written {
         )
     }
 
+    pub(crate) fn app(block: &BlockId) -> Self {
+        Self::new(Document::App(block.clone()), Changed::App(block.clone()))
+    }
+
     pub(crate) fn also(mut self, documents: Vec<Document>) -> Self {
         self.touched.extend(documents);
         self.touched.sort_by_key(Document::key);

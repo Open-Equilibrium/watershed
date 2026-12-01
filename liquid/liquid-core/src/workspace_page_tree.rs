@@ -34,13 +34,23 @@ impl<S: Store> Workspace<S> {
             let views = self.views(id, 0, usize::MAX)?;
             let mut connections = Vec::new();
             for view in &views {
-                if view.kind == BlockKind::Database {
-                    self.table_view_removed(&view.block, &view.id, &mut written)?;
-                } else {
-                    connections.extend(connection::of_block(self.page_doc(id)?, id, &view.block));
-                }
-                if view.kind == BlockKind::App && !apps.contains(&view.block) {
-                    apps.push(view.block.clone());
+                match view.kind {
+                    BlockKind::Database => {
+                        self.table_view_removed(&view.block, &view.id, &mut written)?;
+                    }
+                    BlockKind::App => {
+                        let (touched, changed, last) = self.remove_view(id, &view.id)?;
+                        written.touched.extend(touched);
+                        written.changed.extend(changed);
+                        apps.extend(last);
+                    }
+                    _ => {
+                        connections.extend(connection::of_block(
+                            self.page_doc(id)?,
+                            id,
+                            &view.block,
+                        ));
+                    }
                 }
             }
             let (touched, changed) = connection::disconnect(self, connections)?;

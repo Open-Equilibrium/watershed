@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
+use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
 
 use crate::app::{ENTRY, check_files, check_size, put_files, read_files};
 use crate::model;
@@ -9,9 +9,7 @@ use crate::revision_restore::has_all;
 use crate::store::Store;
 use crate::text_diff;
 use crate::workspace::{Workspace, Written};
-use crate::{
-    Action, ActionId, Actor, BlockId, BlockKind, Created, Document, Error, Mutation, PageId,
-};
+use crate::{Action, ActionId, Actor, BlockId, Created, Document, Error, Mutation, PageId};
 
 pub const MAX_SUMMARY_BYTES: usize = 200;
 
@@ -179,8 +177,9 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<(Option<AppDraft>, Vec<AppVersion>), Error> {
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         let in_use = model::string(doc, &app, IN_USE);
         let draft = match model::child(doc, &app, DRAFT) {
             Some(draft) => {
@@ -224,15 +223,16 @@ impl<S: Store> Workspace<S> {
         if path.is_empty() {
             return Err(Error::App("a file needs a name".into()));
         }
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         let draft = draft_of(doc, &app)?;
         let mut files = read_files(doc, &draft)?;
         files.insert(path.to_owned(), text.to_owned());
         check_size(&files)?;
         put_files(doc, &draft, &files)?;
         clear_check(doc, &draft)?;
-        Ok(Written::block(page, block))
+        Ok(Written::app(block))
     }
 
     pub(crate) fn write_remove_app_draft_file(
@@ -241,8 +241,9 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         path: &str,
     ) -> Result<Written, Error> {
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         let draft = model::child(doc, &app, DRAFT).ok_or(Error::NoChange)?;
         let mut files = read_files(doc, &draft)?;
         if files.remove(path).is_none() {
@@ -250,7 +251,7 @@ impl<S: Store> Workspace<S> {
         }
         put_files(doc, &draft, &files)?;
         clear_check(doc, &draft)?;
-        Ok(Written::block(page, block))
+        Ok(Written::app(block))
     }
 
     pub(crate) fn write_app_draft_check(
@@ -260,12 +261,13 @@ impl<S: Store> Workspace<S> {
         summary: &str,
     ) -> Result<Written, Error> {
         let summary = one_line(summary)?;
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         let draft = model::child(doc, &app, DRAFT)
             .ok_or_else(|| Error::App("the App has no draft to check".into()))?;
         doc.put(&draft, CHECK, summary)?;
-        Ok(Written::block(page, block))
+        Ok(Written::app(block))
     }
 
     pub(crate) fn write_discard_app_draft(
@@ -273,13 +275,14 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<Written, Error> {
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         if model::child(doc, &app, DRAFT).is_none() {
             return Err(Error::NoChange);
         }
         doc.delete(&app, DRAFT)?;
-        Ok(Written::block(page, block))
+        Ok(Written::app(block))
     }
 
     pub(crate) fn write_app_draft_summary(
@@ -289,12 +292,13 @@ impl<S: Store> Workspace<S> {
         summary: &str,
     ) -> Result<Written, Error> {
         let summary = one_line(summary)?;
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         let draft = model::child(doc, &app, DRAFT)
             .ok_or_else(|| Error::App("the App has no draft to summarize".into()))?;
         doc.put(&draft, SUMMARY, summary)?;
-        Ok(Written::block(page, block))
+        Ok(Written::app(block))
     }
 
     pub(crate) fn write_apply_app_draft(
@@ -304,15 +308,17 @@ impl<S: Store> Workspace<S> {
         number: u32,
         confirm: bool,
     ) -> Result<Written, Error> {
-        let area = self.area_of(page)?;
+        let area = self.app_area(block)?;
         let stored = {
-            let doc = self.page_doc(page)?;
-            let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+            self.app_on(page, block)?;
+            let doc = self.app_doc(block)?;
+            let app = ROOT;
             stored_versions(doc, &app)
         };
         let next = u32::try_from(self.numbered(stored)?.len() + 1).map_err(|_| Error::TooMany)?;
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         let draft = model::child(doc, &app, DRAFT)
             .ok_or_else(|| Error::App("the App has no draft to apply".into()))?;
         let files = read_files(doc, &draft)?;
@@ -322,7 +328,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::App(format!("the next version is v{next}")));
         }
         let (_, declaration) = self.open_app(&entry, files)?;
-        let mut written = Written::block(page, block);
+        let mut written = Written::app(block);
         written.absorb(self.reconcile_app(block, &area, &declaration, confirm)?);
         Ok(written)
     }
@@ -334,19 +340,21 @@ impl<S: Store> Workspace<S> {
         number: u32,
         confirm: bool,
     ) -> Result<Written, Error> {
-        let area = self.area_of(page)?;
+        let area = self.app_area(block)?;
         let (action, entry, files) = self.version_files(page, block, number)?;
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         if model::string(doc, &app, IN_USE).as_deref() == Some(action.to_string().as_str()) {
             return Err(Error::NoChange);
         }
         let (_, declaration) = self.open_app(&entry, files.clone())?;
-        let doc = self.page_doc(page)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         doc.put(&app, ENTRY, entry.as_str())?;
         put_files(doc, &app, &files)?;
         doc.put(&app, IN_USE, action.to_string())?;
-        let mut written = Written::block(page, block);
+        let mut written = Written::app(block);
         written.absorb(self.reconcile_app(block, &area, &declaration, confirm)?);
         Ok(written)
     }
@@ -358,8 +366,9 @@ impl<S: Store> Workspace<S> {
         number: u32,
     ) -> Result<(ActionId, String, BTreeMap<String, String>), Error> {
         let stored = {
-            let doc = self.page_doc(page)?;
-            let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+            self.app_on(page, block)?;
+            let doc = self.app_doc(block)?;
+            let app = ROOT;
             stored_versions(doc, &app)
         };
         let action = self
@@ -368,7 +377,7 @@ impl<S: Store> Workspace<S> {
             .find(|version| version.number == number)
             .map(|version| version.action)
             .ok_or_else(|| Error::App(format!("the App has no version v{number}")))?;
-        let shown = Document::Page(page.clone());
+        let shown = Document::App(block.clone());
         let target = self
             .heads_at(std::slice::from_ref(&shown), &action)?
             .into_iter()
@@ -380,11 +389,10 @@ impl<S: Store> Workspace<S> {
             return Err(Error::Purged);
         }
         let then = doc.fork_at(&target)?;
-        let app = model::of_kind(&then, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
         Ok((
             action,
-            model::string(&then, &app, ENTRY).unwrap_or_default(),
-            read_files(&then, &app)?,
+            model::string(&then, &ROOT, ENTRY).unwrap_or_default(),
+            read_files(&then, &ROOT)?,
         ))
     }
 
@@ -396,16 +404,24 @@ impl<S: Store> Workspace<S> {
         actor: &Actor,
     ) -> Result<(), Error> {
         match mutation {
-            Mutation::CreateApp { page, .. } => {
+            Mutation::CreateApp { .. } => {
                 let Some(Created::Block { block, .. }) = created else {
                     return Err(Error::NotFound);
                 };
-                self.record_version(page, block, action, FIRST)
+                self.record_version(block, action, FIRST)
             }
+            Mutation::CopyBlock { .. } => match created {
+                Some(Created::Block { block, .. })
+                    if self.docs.contains_key(&Document::App(block.clone())) =>
+                {
+                    self.record_version(block, action, FIRST)
+                }
+                _ => Ok(()),
+            },
             Mutation::ApplyAppDraft { page, block, .. } => {
-                let doc = self.page_doc(page)?;
-                let app =
-                    model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+                self.app_on(page, block)?;
+                let doc = self.app_doc(block)?;
+                let app = ROOT;
                 let draft = model::child(doc, &app, DRAFT).ok_or(Error::NotFound)?;
                 let files = read_files(doc, &draft)?;
                 let summary = match model::string(doc, &draft, SUMMARY) {
@@ -414,15 +430,15 @@ impl<S: Store> Workspace<S> {
                 };
                 put_files(doc, &app, &files)?;
                 doc.delete(&app, DRAFT)?;
-                self.record_version(page, block, action, &summary)
+                self.record_version(block, action, &summary)
             }
             Mutation::SetAppDraftFile { page, block, .. }
             | Mutation::RemoveAppDraftFile { page, block, .. }
             | Mutation::SetAppDraftCheck { page, block, .. }
             | Mutation::SetAppDraftSummary { page, block, .. } => {
-                let doc = self.page_doc(page)?;
-                let app =
-                    model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+                self.app_on(page, block)?;
+                let doc = self.app_doc(block)?;
+                let app = ROOT;
                 if let Some(draft) = model::child(doc, &app, DRAFT) {
                     doc.put(&draft, AUTHOR, actor_label(actor))?;
                 }
@@ -434,13 +450,12 @@ impl<S: Store> Workspace<S> {
 
     fn record_version(
         &mut self,
-        page: &PageId,
         block: &BlockId,
         action: &ActionId,
         summary: &str,
     ) -> Result<(), Error> {
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        let doc = self.app_doc(block)?;
+        let app = ROOT;
         let versions = match model::child(doc, &app, VERSIONS) {
             Some(versions) => versions,
             None => doc.put_object(&app, VERSIONS, ObjType::Map)?,

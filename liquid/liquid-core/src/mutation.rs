@@ -418,6 +418,12 @@ pub enum Mutation {
         entry: String,
         files: BTreeMap<String, String>,
     },
+    AddAppView {
+        page: PageId,
+        after: Option<ViewId>,
+        app: BlockId,
+        title: String,
+    },
     SetAppDraftFile {
         page: PageId,
         block: BlockId,
@@ -727,6 +733,7 @@ pub enum Changed {
     Tables,
     Apps,
     Table(BlockId),
+    App(BlockId),
     Automations,
     Roles,
 }

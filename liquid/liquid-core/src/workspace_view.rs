@@ -3,7 +3,7 @@ use automerge::{AutoCommit, ReadDoc};
 
 use crate::connection;
 use crate::model::{
-    self, BLOCK, BLOCKS, GRID_COLUMNS, NAME, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
+    self, APP, BLOCK, BLOCKS, GRID_COLUMNS, NAME, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
 };
 use crate::order::Order;
 use crate::store::Store;
@@ -158,7 +158,8 @@ impl<S: Store> Workspace<S> {
         let table = model::string(doc, &entry, TABLE).map(|table| BlockId::stored(&table));
         let app = order
             .view(view)
-            .is_some_and(|shown| shown.kind == BlockKind::App);
+            .filter(|shown| shown.kind == BlockKind::App)
+            .map(|shown| shown.block.clone());
         doc.put(&entry, TITLE, title)?;
         order.set_title(view, title);
         let mut written = Written::views(page);
@@ -169,8 +170,8 @@ impl<S: Store> Workspace<S> {
             written.touched.extend(named.touched);
             written.changed.extend(named.changed);
         }
-        if app {
-            written.absorb(self.register_apps(page)?);
+        if let Some(app) = app {
+            written.absorb(self.rename_app(&app, title)?);
         }
         Ok(written)
     }
@@ -218,9 +219,14 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    fn remove_view(&mut self, page: &PageId, view: &ViewId) -> Result<Removed, Error> {
+    pub(crate) fn remove_view(&mut self, page: &PageId, view: &ViewId) -> Result<Removed, Error> {
         let (doc, order) = self.page(page)?;
         let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
+        if let Some(app) = model::string(doc, &entry, APP) {
+            model::mark_deleted(doc, &entry)?;
+            order.remove(view);
+            return self.remove_app_view(page, view, &BlockId::stored(&app));
+        }
         if let Some(table) = model::string(doc, &entry, TABLE) {
             model::mark_deleted(doc, &entry)?;
             order.remove(view);
@@ -262,6 +268,32 @@ impl<S: Store> Workspace<S> {
         let (touched, linked) = connection::disconnect(self, connections)?;
         changed.extend(linked);
         Ok((touched, changed, app.then_some(block)))
+    }
+
+    fn remove_app_view(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        app: &BlockId,
+    ) -> Result<Removed, Error> {
+        let shown = self.app_doc(app)?;
+        if let Some(entry) = model::live(shown, VIEWS, view.as_str()) {
+            model::mark_deleted(shown, &entry)?;
+        }
+        let left = self.app_views(app)?;
+        let mut touched = vec![Document::Page(page.clone()), Document::App(app.clone())];
+        let mut changed = vec![Changed::App(app.clone())];
+        if left.is_empty() {
+            return Ok((touched, changed, Some(app.clone())));
+        }
+        if let Some((_, next)) = left.first() {
+            let registry = self.repoint_app(app, page, next)?;
+            if !registry.touched.is_empty() {
+                touched.push(Document::Workspace);
+                changed.extend(registry.changed);
+            }
+        }
+        Ok((touched, changed, None))
     }
 
     pub(crate) fn write_tile(

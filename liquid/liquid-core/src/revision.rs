@@ -375,6 +375,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreateArea { name } => format!("Created the area {}", quoted(name)),
                 Mutation::RenameArea { name, .. } => format!("Renamed an area to {}", quoted(name)),
                 Mutation::CreateApp { .. } => "Created an App".into(),
+                Mutation::AddAppView { .. } => "Added an App View".into(),
                 Mutation::SetAppDraftFile { .. }
                 | Mutation::RemoveAppDraftFile { .. }
                 | Mutation::SetAppDraftSummary { .. } => "Changed an App draft".into(),
@@ -607,6 +608,9 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn page_documents(&mut self, page: &PageId) -> Result<Vec<Document>, Error> {
         let mut documents = vec![Document::Page(page.clone())];
         for view in self.views(page, 0, usize::MAX)? {
+            if view.kind == BlockKind::App {
+                documents.push(Document::App(view.block.clone()));
+            }
             for table in self.view_tables(view.kind, &view.block)? {
                 let table = Document::Table(table);
                 if !documents.contains(&table) {
@@ -694,7 +698,7 @@ impl<S: Store> Workspace<S> {
                     ids.extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
                 }
                 Document::Table(table) => ids.extend(self.row_keys(table)?),
-                Document::Source(_) => {}
+                Document::App(_) | Document::Source(_) => {}
                 Document::Workspace => {
                     for table in self.tables()? {
                         ids.push((crate::Found::Table, table.id.to_string()));
@@ -786,6 +790,7 @@ impl<S: Store> Workspace<S> {
                     index.extend(self.page_text(page)?);
                 }
             }
+            Document::App(app) => changed.push(Changed::App(app.clone())),
             Document::Table(table) => {
                 changed.push(Changed::Tables);
                 changed.push(Changed::Table(table.clone()));

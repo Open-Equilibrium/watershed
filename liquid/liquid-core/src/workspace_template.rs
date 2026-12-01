@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, Value};
 
-use crate::model::{self, BLOCK, BLOCKS, ICON, PAGE, PAGES, PARENT, SORT, TEMPLATE, TITLE, VIEWS};
+use crate::model::{
+    self, APP, BLOCK, BLOCKS, ICON, PAGE, PAGES, PARENT, SORT, TEMPLATE, TITLE, VIEWS,
+};
 use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -154,6 +156,14 @@ impl<S: Store> Workspace<S> {
         if shown.kind == BlockKind::Database {
             return Err(Error::WrongKind);
         }
+        if shown.kind == BlockKind::App {
+            let title = if shown.title.is_empty() {
+                String::new()
+            } else {
+                format!("{} copy", shown.title)
+            };
+            return self.write_duplicate_app(page, after, &shown.block, &title);
+        }
         let mut written = Written::views(page);
         let made = self.copy_listed(
             &from,
@@ -173,7 +183,7 @@ impl<S: Store> Workspace<S> {
                 order.set_title(view, &copied);
             }
         }
-        written.absorb(self.register_apps(page)?);
+        written.absorb(self.register_page_apps(page)?);
         written.created = made.first().map(|(block, view)| Created::Block {
             block: block.clone(),
             view: view.clone(),
@@ -195,13 +205,14 @@ impl<S: Store> Workspace<S> {
         let mut ids: Vec<(String, String)> = vec![(from.to_string(), to.to_string())];
         let mut blocks: HashMap<BlockId, BlockId> = HashMap::new();
         let mut tables = Vec::new();
+        let mut apps = Vec::new();
         let mut copied = Vec::new();
         let mut made_views = Vec::new();
         let mut connections = Vec::new();
         {
             let (doc, order) = self.page(to)?;
             for view in &views {
-                let block = if view.kind == BlockKind::Database {
+                let block = if matches!(view.kind, BlockKind::Database | BlockKind::App) {
                     view.block.clone()
                 } else if let Some(made) = blocks.get(&view.block) {
                     made.clone()
@@ -220,9 +231,11 @@ impl<S: Store> Workspace<S> {
                 let made = add_view(doc, order, sort, &block, view.kind.clone())?;
                 let entry = model::live(source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
                 let target = model::live(doc, VIEWS, made.as_str()).ok_or(Error::NotFound)?;
-                copy_fields(source, &entry, doc, &target, &[BLOCK, SORT])?;
+                copy_fields(source, &entry, doc, &target, &[BLOCK, APP, SORT])?;
                 if view.kind == BlockKind::Database {
                     tables.push((block.clone(), made.clone()));
+                } else if view.kind == BlockKind::App {
+                    apps.push((block.clone(), made.clone()));
                 }
                 made_views.push((block, made.clone()));
                 after = Some(made);
@@ -249,9 +262,15 @@ impl<S: Store> Workspace<S> {
             written.touched.push(Document::Table(table.clone()));
             written.changed.push(Changed::Table(table));
         }
+        for (app, view) in apps {
+            let doc = self.app_doc(&app)?;
+            model::insert(doc, VIEWS, view.as_str(), &[(PAGE, to.as_str())])?;
+            written.touched.push(Document::App(app.clone()));
+            written.changed.push(Changed::App(app));
+        }
         written.touched.push(Document::Page(to.clone()));
         written.changed.push(Changed::Views(to.clone()));
-        written.absorb(self.register_apps(to)?);
+        written.absorb(self.register_page_apps(to)?);
         Ok(made_views)
     }
 }
@@ -280,7 +299,11 @@ fn copy_fields(
     Ok(())
 }
 
-fn remap(doc: &mut AutoCommit, obj: &ObjId, ids: &[(String, String)]) -> Result<(), Error> {
+pub(crate) fn remap(
+    doc: &mut AutoCommit,
+    obj: &ObjId,
+    ids: &[(String, String)],
+) -> Result<(), Error> {
     let swap = |text: &str| {
         ids.iter().fold(text.to_string(), |text, (old, new)| {
             text.replace(old.as_str(), new)

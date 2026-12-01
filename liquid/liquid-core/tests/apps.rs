@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 use common::*;
 use liquid_app_runtime::{Confinement, MAX_WRITES_PER_CALL};
 use liquid_core::{
-    Actor, Allows, AppCall, AppRuntime, AreaId, AutomationSetup, BlockId, Changed, Created,
-    EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId, Permission,
-    PersonId, Place, Request, RoleId, RoleSetup, Step, Target, Trigger, ViewId, read_set_touched,
+    Actor, Allows, AppCall, AppRuntime, AreaId, AutomationSetup, BlockId, BlockKind, Changed,
+    Created, EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId,
+    Permission, PersonId, Place, Request, RoleId, RoleSetup, Step, Target, Trigger, ViewId,
+    read_set_touched,
 };
 use serde_json::{Value, json};
 
@@ -388,6 +389,190 @@ fn deleting_a_page_deletes_its_apps_tables_and_undo_restores_both() {
     assert_eq!(
         query_value(&mut workspace, &page, &app, "open"),
         json!(["Run"])
+    );
+}
+
+#[test]
+fn a_view_of_an_app_on_another_page_shows_the_same_app_and_either_view_changes_its_data() {
+    let (mut workspace, area, page) = app_workspace();
+    let other = common::page(&mut workspace, &area, "Other");
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let Created::Block { block, view } = created(
+        &mut workspace,
+        Mutation::AddAppView {
+            page: other.clone(),
+            after: None,
+            app: app.clone(),
+            title: "Habits".into(),
+        },
+    ) else {
+        panic!("a View of the App")
+    };
+    assert_eq!(block, app);
+    assert!(
+        workspace
+            .views(&other, 0, usize::MAX)
+            .unwrap()
+            .iter()
+            .any(|shown| shown.id == view && shown.block == app && shown.kind == BlockKind::App)
+    );
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+    workspace
+        .run_action(
+            &other,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Swim"}),
+        )
+        .unwrap();
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run", "Swim"])
+    );
+    assert_eq!(
+        query_value(&mut workspace, &other, &app, "open"),
+        json!(["Run", "Swim"])
+    );
+}
+
+#[test]
+fn the_last_view_of_an_app_deletes_it_with_its_tables_and_undo_restores_both() {
+    let (mut workspace, area, page) = app_workspace();
+    let other = common::page(&mut workspace, &area, "Other");
+    let (app, view) = create_app(&mut workspace, &page, HABITS);
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+    let Created::Block {
+        view: shown_on_other,
+        ..
+    } = created(
+        &mut workspace,
+        Mutation::AddAppView {
+            page: other.clone(),
+            after: None,
+            app: app.clone(),
+            title: "Habits".into(),
+        },
+    )
+    else {
+        panic!("a View of the App")
+    };
+    apply(
+        &mut workspace,
+        Mutation::RemoveView {
+            page: page.clone(),
+            view,
+        },
+    )
+    .unwrap();
+    assert!(table_id_of(&mut workspace, "Habits").is_some());
+    assert_eq!(
+        query_value(&mut workspace, &other, &app, "open"),
+        json!(["Run"])
+    );
+
+    apply(
+        &mut workspace,
+        Mutation::RemoveView {
+            page: other.clone(),
+            view: shown_on_other,
+        },
+    )
+    .unwrap();
+    assert!(table_id_of(&mut workspace, "Habits").is_none());
+    assert!(workspace.apps().unwrap().is_empty());
+
+    workspace
+        .undo(&owner())
+        .unwrap()
+        .expect("the deletion is undoable");
+    assert!(table_id_of(&mut workspace, "Habits").is_some());
+    assert_eq!(
+        query_value(&mut workspace, &other, &app, "open"),
+        json!(["Run"])
+    );
+    assert_eq!(workspace.apps().unwrap().len(), 1);
+}
+
+#[test]
+fn duplicating_an_app_block_copies_its_files_and_its_tables_into_a_new_app() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, view) = create_app(&mut workspace, &page, HABITS);
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+    let shown = workspace.views(&page, 0, usize::MAX).unwrap()[0].id.clone();
+    let Created::Block { block: copy, .. } = created(
+        &mut workspace,
+        Mutation::CopyBlock {
+            page: page.clone(),
+            after: Some(view),
+            source: page.clone(),
+            view: shown,
+        },
+    ) else {
+        panic!("a copied App Block")
+    };
+    assert_ne!(copy, app);
+    assert_eq!(
+        workspace.app(&page, &copy).unwrap().files,
+        workspace.app(&page, &app).unwrap().files
+    );
+    assert_eq!(
+        query_value(&mut workspace, &page, &copy, "open"),
+        json!(["Run"])
+    );
+    workspace
+        .run_action(
+            &page,
+            &copy,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Swim"}),
+        )
+        .unwrap();
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run"])
+    );
+    assert_eq!(
+        query_value(&mut workspace, &page, &copy, "open"),
+        json!(["Run", "Swim"])
+    );
+    assert_eq!(
+        workspace
+            .tables()
+            .unwrap()
+            .iter()
+            .filter(|table| table.name == "Habits")
+            .count(),
+        2
+    );
+    assert_eq!(
+        versions_of(&mut workspace, &page, &copy),
+        [(1, "First version".to_owned(), true)]
     );
 }
 
@@ -1230,9 +1415,9 @@ fn restoring_a_page_restores_the_tables_its_apps_deleted_with_it() {
 }
 
 #[test]
-fn a_copied_page_lists_the_copy_of_its_app() {
+fn a_copied_page_shows_the_same_app_as_a_copied_table_view_shows_the_same_table() {
     let (mut workspace, _, page) = app_workspace();
-    create_app(&mut workspace, &page, HABITS);
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
     let Some(Created::Page(copy)) = apply(
         &mut workspace,
         Mutation::DuplicatePage {
@@ -1245,7 +1430,25 @@ fn a_copied_page_lists_the_copy_of_its_app() {
     else {
         panic!("a copied Page")
     };
-    let listed = workspace.apps().unwrap();
-    assert_eq!(listed.len(), 2);
-    assert_eq!(listed.iter().filter(|app| app.page == copy).count(), 1);
+    assert_eq!(workspace.apps().unwrap().len(), 1);
+    assert!(
+        workspace
+            .views(&copy, 0, usize::MAX)
+            .unwrap()
+            .iter()
+            .any(|view| view.block == app && view.kind == BlockKind::App)
+    );
+    workspace
+        .run_action(
+            &copy,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run"])
+    );
 }

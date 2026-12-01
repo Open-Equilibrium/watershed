@@ -57,6 +57,7 @@ pub enum Document {
     Area(AreaId),
     Page(PageId),
     Table(BlockId),
+    App(BlockId),
     Source(SourceId),
 }
 
@@ -67,6 +68,7 @@ impl Document {
             Self::Area(area) => format!("area/{area}"),
             Self::Page(page) => format!("page/{page}"),
             Self::Table(table) => format!("table/{table}"),
+            Self::App(app) => format!("app/{app}"),
             Self::Source(source) => format!("source/{source}"),
         }
     }

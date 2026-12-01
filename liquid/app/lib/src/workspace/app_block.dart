@@ -49,11 +49,7 @@ class _AppBlockState extends State<AppBlock> {
     )..open();
     _changes = follow(
       widget.views.state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: widget.views.page,
-        block: widget.view.block,
-      ),
+      BridgeResource(kind: BridgeResourceKind.app, block: widget.view.block),
     ).skip(1).listen((_) => unawaited(_load(fresh: true)));
     unawaited(_load());
   }

@@ -2,7 +2,7 @@ use automerge::AutoCommit;
 use automerge::transaction::Transactable;
 
 use crate::model::{
-    self, AREAS, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, PAGES, PARENT, SORT, TEXT, TITLE, VIEWS,
+    self, APP, AREAS, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, PAGES, PARENT, SORT, TEXT, TITLE, VIEWS,
 };
 use crate::order::Order;
 use crate::store::Store;
@@ -20,11 +20,12 @@ pub(crate) fn add_view(
     kind: BlockKind,
 ) -> Result<ViewId, Error> {
     let view = ViewId::new()?;
+    let field = if kind == BlockKind::App { APP } else { BLOCK };
     model::insert(
         doc,
         VIEWS,
         view.as_str(),
-        &[(BLOCK, block.as_str()), (SORT, &sort)],
+        &[(field, block.as_str()), (SORT, &sort)],
     )?;
     let placed = View {
         id: view.clone(),

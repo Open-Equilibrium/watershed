@@ -295,6 +295,7 @@ impl Subscriptions {
                 matches!(query.run, Run::Running { .. })
                     || read_set_touched(&query.reads, changed)
                     || changed.contains(&Changed::Block(query.page.clone(), query.block.clone()))
+                    || changed.contains(&Changed::App(query.block.clone()))
             })
             .map(|(subscription, _)| *subscription)
             .collect()
@@ -318,7 +319,10 @@ impl Subscriptions {
     }
 
     pub(crate) fn follows_app(&self, block: &BlockId) -> bool {
-        self.queries.values().any(|query| query.block == *block)
+        self.open
+            .values()
+            .any(|(other, _)| other.app() == Some(block.as_str()))
+            || self.queries.values().any(|query| query.block == *block)
     }
 
     #[cfg(test)]

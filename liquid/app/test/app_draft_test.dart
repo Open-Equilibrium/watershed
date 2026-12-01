@@ -105,11 +105,7 @@ void main() {
         versions: _versions,
       );
       kit.fake.announce(
-        BridgeResource(
-          kind: BridgeResourceKind.block,
-          page: kit.page,
-          block: block,
-        ),
+        BridgeResource(kind: BridgeResourceKind.app, block: block),
       );
       await tester.pumpAndSettle();
 

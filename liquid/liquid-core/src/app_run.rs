@@ -56,7 +56,8 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
     ) -> Result<(), Error> {
         self.check_call(call)?;
-        let area = self.area_of(page)?;
+        self.app_on(page, block)?;
+        let area = self.app_area(block)?;
         if self.app_allows(&call.permission, &area, block, None)?.read {
             Ok(())
         } else {
@@ -76,7 +77,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<QueryLease, Error> {
         self.check_call(call)?;
         let app = self.app(page, block)?;
-        let area = self.area_of(page)?;
+        let area = self.app_area(block)?;
         if !self.app_allows(&call.permission, &area, block, None)?.read {
             return Err(Error::App(format!(
                 "the caller's Role does not allow reading the App for {query}"
@@ -157,7 +158,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<ActionRun, Error> {
         self.check_call(call)?;
         let app = self.app(page, block)?;
-        let area = self.area_of(page)?;
+        let area = self.app_area(block)?;
         let (value, pending) = self.hosting(block, &app, |workspace, hosted| {
             let declared = hosted
                 .declaration

@@ -31,6 +31,7 @@ pub(crate) const SIZE: &str = "size";
 pub(crate) const TABLES: &str = "tables";
 pub(crate) const APPS: &str = "apps";
 pub(crate) const TABLE: &str = "table";
+pub(crate) const APP: &str = "app";
 pub(crate) const AREA: &str = "area";
 pub(crate) const PAGE: &str = "page";
 pub(crate) const ICON: &str = "icon";

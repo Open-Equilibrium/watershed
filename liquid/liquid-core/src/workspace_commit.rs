@@ -62,12 +62,19 @@ impl<S: Store> Workspace<S> {
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
+        for (document, doc) in &written.new {
+            self.docs
+                .insert(document.clone(), Loaded::new(doc.clone(), 0));
+        }
         if let Err(error) = self.stamp_app(
             &request.mutation,
             written.created.as_ref(),
             &id,
             &request.actor,
         ) {
+            for (document, _) in &written.new {
+                self.docs.remove(document);
+            }
             self.rollback();
             return Err(error);
         }
@@ -80,10 +87,6 @@ impl<S: Store> Workspace<S> {
             });
         if unchanged {
             return Err(Error::NoChange);
-        }
-        for (document, doc) in &written.new {
-            self.docs
-                .insert(document.clone(), Loaded::new(doc.clone(), 0));
         }
         let index = match self.index_writes(&request.mutation, &written, leaving) {
             Ok(index) => index,
@@ -105,7 +108,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
         };
-        self.record(action, &written.touched, written.new, index)?;
+        self.record(action, &written.touched, Vec::new(), index)?;
         let ran = match fired {
             Some((trigger, row)) => self.run_triggered(&trigger, &row, Some(&id)),
             None => Vec::new(),

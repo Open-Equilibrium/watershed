@@ -8,20 +8,20 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::app_draft::{AppDraft, AppVersion};
-use crate::model::{self, APPS, BLOCKS, KIND, NAME, PAGE, TABLES};
+use crate::model::{self, APP, APPS, AREA, NAME, PAGE, SORT, TABLES, TITLE, VIEWS};
 use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    Actor, BlockId, BlockKind, Changed, Created, Document, Error, FieldKind, MAX_FIELDS, Origin,
-    PageId, Permission, ViewId,
+    Actor, AreaId, BlockId, BlockKind, Changed, Created, Document, Error, FieldKind, MAX_FIELDS,
+    Origin, PageId, Permission, View, ViewId,
 };
 
 pub const MAX_APP_BYTES: usize = 1024 * 1024;
 
 pub(crate) const ENTRY: &str = "entry";
 const FILES: &str = "files";
-const CONNECTIONS: &str = "connections";
+pub(crate) const CONNECTIONS: &str = "connections";
 pub(crate) const OWNING_APP: &str = "app";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -291,7 +291,7 @@ pub(crate) fn read_files(doc: &AutoCommit, app: &ObjId) -> Result<BTreeMap<Strin
     Ok(files)
 }
 
-fn read_connections(doc: &AutoCommit, app: &ObjId) -> BTreeMap<String, BlockId> {
+pub(crate) fn read_connections(doc: &AutoCommit, app: &ObjId) -> BTreeMap<String, BlockId> {
     let Some(map) = model::child(doc, app, CONNECTIONS) else {
         return BTreeMap::new();
     };
@@ -305,12 +305,12 @@ fn read_connections(doc: &AutoCommit, app: &ObjId) -> BTreeMap<String, BlockId> 
 
 impl<S: Store> Workspace<S> {
     pub fn app(&mut self, page: &PageId, block: &BlockId) -> Result<AppBlock, Error> {
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
         Ok(AppBlock {
-            entry: model::string(doc, &app, ENTRY).unwrap_or_default(),
-            files: read_files(doc, &app)?,
-            connections: read_connections(doc, &app),
+            entry: model::string(doc, &ROOT, ENTRY).unwrap_or_default(),
+            files: read_files(doc, &ROOT)?,
+            connections: read_connections(doc, &ROOT),
         })
     }
 
@@ -363,62 +363,114 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    pub(crate) fn register_apps(&mut self, page: &PageId) -> Result<Written, Error> {
-        let shown: Vec<(BlockId, String)> = {
-            let views = Order::read(self.page_doc(page)?).window(0, usize::MAX);
-            let mut shown: Vec<(BlockId, String)> = Vec::new();
-            for view in views {
-                if view.kind == BlockKind::App && !shown.iter().any(|(id, _)| *id == view.block) {
-                    shown.push((view.block, view.title));
-                }
-            }
-            shown
+    pub(crate) fn app_doc(&mut self, block: &BlockId) -> Result<&mut AutoCommit, Error> {
+        self.doc(&Document::App(block.clone()))
+    }
+
+    pub(crate) fn app_on(&mut self, page: &PageId, block: &BlockId) -> Result<(), Error> {
+        let shown = self.views(page, 0, usize::MAX)?;
+        if shown
+            .iter()
+            .any(|view| view.kind == BlockKind::App && view.block == *block)
+        {
+            Ok(())
+        } else {
+            Err(Error::NotFound)
+        }
+    }
+
+    pub(crate) fn app_area(&mut self, block: &BlockId) -> Result<AreaId, Error> {
+        let doc = self.app_doc(block)?;
+        let area = model::string(doc, &ROOT, AREA).ok_or(Error::NotFound)?;
+        Ok(AreaId::stored(&area))
+    }
+
+    pub(crate) fn app_views(&mut self, app: &BlockId) -> Result<Vec<(ViewId, PageId)>, Error> {
+        let doc = self.app_doc(app)?;
+        let Some(views) = model::child(doc, &ROOT, VIEWS) else {
+            return Ok(Vec::new());
         };
+        Ok(model::sorted_in(doc, &views)
+            .into_iter()
+            .map(|entry| {
+                (
+                    ViewId::stored(&entry.id),
+                    PageId::stored(entry.get(PAGE).unwrap_or_default()),
+                )
+            })
+            .collect())
+    }
+
+    pub(crate) fn register_app(
+        &mut self,
+        app: &BlockId,
+        page: &PageId,
+        name: &str,
+    ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
         let map = match model::child(doc, &ROOT, APPS) {
             Some(map) => map,
-            None if shown.is_empty() => return Ok(Written::default()),
             None => doc.put_object(ROOT, APPS, ObjType::Map)?,
         };
-        let mut changed = false;
-        for (block, name) in &shown {
-            match model::live_in(doc, &map, block.as_str()) {
-                Some(entry) => {
-                    if model::string(doc, &entry, PAGE).as_deref() != Some(page.as_str()) {
-                        doc.put(&entry, PAGE, page.as_str())?;
-                        changed = true;
-                    }
-                    if model::string(doc, &entry, NAME).as_deref() != Some(name.as_str()) {
-                        doc.put(&entry, NAME, name.as_str())?;
-                        changed = true;
-                    }
-                }
-                None => {
-                    model::insert_in(
-                        doc,
-                        &map,
-                        block.as_str(),
-                        &[(PAGE, page.as_str()), (NAME, name.as_str())],
-                    )?;
-                    changed = true;
-                }
-            }
+        if model::live_in(doc, &map, app.as_str()).is_some() {
+            return Ok(Written::default());
         }
-        for entry in model::sorted_in(doc, &map) {
-            let listed = shown.iter().any(|(block, _)| block.as_str() == entry.id);
-            if !listed
-                && entry.get(PAGE) == Some(page.as_str())
-                && let Some(obj) = model::live_in(doc, &map, &entry.id)
-            {
-                model::mark_deleted(doc, &obj)?;
-                changed = true;
-            }
+        model::insert_in(
+            doc,
+            &map,
+            app.as_str(),
+            &[(PAGE, page.as_str()), (NAME, name)],
+        )?;
+        Ok(Written::new(Document::Workspace, Changed::Apps))
+    }
+
+    pub(crate) fn register_page_apps(&mut self, page: &PageId) -> Result<Written, Error> {
+        let shown: Vec<(BlockId, String)> = Order::read(self.page_doc(page)?)
+            .window(0, usize::MAX)
+            .into_iter()
+            .filter(|view| view.kind == BlockKind::App)
+            .map(|view| (view.block, view.title))
+            .collect();
+        let mut written = Written::default();
+        for (app, name) in shown {
+            written.absorb(self.register_app(&app, page, &name)?);
         }
-        Ok(if changed {
-            Written::new(Document::Workspace, Changed::Apps)
-        } else {
-            Written::default()
-        })
+        Ok(written)
+    }
+
+    pub(crate) fn rename_app(&mut self, app: &BlockId, name: &str) -> Result<Written, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let Some(map) = model::child(doc, &ROOT, APPS) else {
+            return Ok(Written::default());
+        };
+        let Some(entry) = model::live_in(doc, &map, app.as_str()) else {
+            return Ok(Written::default());
+        };
+        if model::string(doc, &entry, NAME).as_deref() == Some(name) {
+            return Ok(Written::default());
+        }
+        doc.put(&entry, NAME, name)?;
+        Ok(Written::new(Document::Workspace, Changed::Apps))
+    }
+
+    pub(crate) fn repoint_app(
+        &mut self,
+        app: &BlockId,
+        from: &PageId,
+        to: &PageId,
+    ) -> Result<Written, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let Some(map) = model::child(doc, &ROOT, APPS) else {
+            return Ok(Written::default());
+        };
+        let Some(entry) = model::live_in(doc, &map, app.as_str()) else {
+            return Ok(Written::default());
+        };
+        if model::string(doc, &entry, PAGE).as_deref() != Some(from.as_str()) {
+            return Ok(Written::default());
+        }
+        doc.put(&entry, PAGE, to.as_str())?;
+        Ok(Written::new(Document::Workspace, Changed::Apps))
     }
 
     pub(crate) fn unregister_app(&mut self, app: &BlockId) -> Result<Written, Error> {
@@ -475,6 +527,41 @@ impl<S: Store> Workspace<S> {
         Ok((worker, Declaration::read(report.declaration)?))
     }
 
+    pub(crate) fn place_app_view(
+        &mut self,
+        page: &PageId,
+        after: Option<&ViewId>,
+        app: &BlockId,
+        view: &ViewId,
+        title: &str,
+    ) -> Result<Written, Error> {
+        let (doc, order) = self.page(page)?;
+        let key = order.key_after(after)?;
+        model::insert(
+            doc,
+            VIEWS,
+            view.as_str(),
+            &[(APP, app.as_str()), (TITLE, title), (SORT, &key)],
+        )?;
+        order.insert(
+            key,
+            View {
+                id: view.clone(),
+                block: app.clone(),
+                title: title.to_string(),
+                kind: BlockKind::App,
+                tabs: Vec::new(),
+                tile: None,
+            },
+        );
+        let mut written = Written::views(page);
+        written.created = Some(Created::Block {
+            block: app.clone(),
+            view: view.clone(),
+        });
+        Ok(written)
+    }
+
     pub(crate) fn write_create_app(
         &mut self,
         page: &PageId,
@@ -485,22 +572,37 @@ impl<S: Store> Workspace<S> {
         check_files(entry, files)?;
         let area = self.area_of(page)?;
         let (_, declaration) = self.open_app(entry, files.clone())?;
-        let mut written = self.add_block(page, after, BlockKind::App, |doc, block| {
-            let app = model::insert(
-                doc,
-                BLOCKS,
-                block.as_str(),
-                &[(KIND, "app"), (ENTRY, entry)],
-            )?;
-            put_files(doc, &app, files)
-        })?;
-        let block = match &written.created {
-            Some(Created::Block { block, .. }) => block.clone(),
-            _ => return Err(Error::NotFound),
-        };
-        let declared = self.reconcile_app(&block, &area, &declaration, false)?;
-        written.absorb(declared);
-        written.absorb(self.register_apps(page)?);
+        let app = BlockId::new()?;
+        let view = ViewId::new()?;
+        let mut doc = model::document(&self.device);
+        model::create_maps(&mut doc, &[VIEWS])?;
+        doc.put(ROOT, ENTRY, entry)?;
+        doc.put(ROOT, AREA, area.as_str())?;
+        put_files(&mut doc, &ROOT, files)?;
+        model::insert(&mut doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
+        let mut written = self.place_app_view(page, after, &app, &view, "")?;
+        written.new.push((Document::App(app.clone()), doc));
+        written.touched.push(Document::App(app.clone()));
+        written.changed.push(Changed::App(app.clone()));
+        written.absorb(self.reconcile_app(&app, &area, &declaration, false)?);
+        written.absorb(self.register_app(&app, page, "")?);
+        Ok(written)
+    }
+
+    pub(crate) fn write_add_app_view(
+        &mut self,
+        page: &PageId,
+        after: Option<&ViewId>,
+        app: &BlockId,
+        title: &str,
+    ) -> Result<Written, Error> {
+        let view = ViewId::new()?;
+        let doc = self.app_doc(app)?;
+        model::insert(doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
+        let mut written = self.place_app_view(page, after, app, &view, title)?;
+        written.touched.push(Document::App(app.clone()));
+        written.changed.push(Changed::App(app.clone()));
+        written.absorb(self.register_app(app, page, title)?);
         Ok(written)
     }
 
@@ -527,14 +629,13 @@ impl<S: Store> Workspace<S> {
                 )))
             }
         })?;
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
-        let map = match model::child(doc, &app, CONNECTIONS) {
+        let doc = self.app_doc(block)?;
+        let map = match model::child(doc, &ROOT, CONNECTIONS) {
             Some(map) => map,
-            None => doc.put_object(&app, CONNECTIONS, ObjType::Map)?,
+            None => doc.put_object(ROOT, CONNECTIONS, ObjType::Map)?,
         };
         doc.put(&map, alias, table.as_str())?;
-        Ok(Written::block(page, block))
+        Ok(Written::app(block))
     }
 
     pub(crate) fn write_unbind_app_connection(
@@ -543,23 +644,24 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         alias: &str,
     ) -> Result<Written, Error> {
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
-        let map = model::child(doc, &app, CONNECTIONS).ok_or(Error::NoChange)?;
+        self.app_on(page, block)?;
+        let doc = self.app_doc(block)?;
+        let map = model::child(doc, &ROOT, CONNECTIONS).ok_or(Error::NoChange)?;
         if model::string(doc, &map, alias).is_none() {
             return Err(Error::NoChange);
         }
         doc.delete(&map, alias)?;
-        Ok(Written::block(page, block))
+        Ok(Written::app(block))
     }
 
     pub(crate) fn release_absent_apps(&mut self) {
         let docs = &self.docs;
         self.app_hosts.retain(|block, _| {
-            docs.iter().any(|(document, loaded)| {
-                matches!(document, Document::Page(_))
-                    && model::of_kind(&loaded.doc, block.as_str(), BlockKind::App).is_some()
-            })
+            docs.get(&Document::App(block.clone()))
+                .is_some_and(|loaded| {
+                    model::child(&loaded.doc, &ROOT, VIEWS)
+                        .is_some_and(|views| !model::sorted_in(&loaded.doc, &views).is_empty())
+                })
         });
     }
 

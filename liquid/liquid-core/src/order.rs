@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use automerge::AutoCommit;
 
-use crate::model::{self, BLOCK, BLOCKS, KIND, TABLE, TILE, TITLE, VIEWS};
+use crate::model::{self, APP, BLOCK, BLOCKS, KIND, TABLE, TILE, TITLE, VIEWS};
 use crate::{BlockId, BlockKind, Error, Place, Tab, Tile, View, ViewId};
 
 struct Placed {
@@ -34,9 +34,12 @@ impl Order {
                         }
                         (table, BlockKind::Database)
                     }
-                    None => entry
-                        .get(BLOCK)
-                        .and_then(|block| Some((block, blocks.get(block)?.clone())))?,
+                    None => match entry.get(APP) {
+                        Some(app) => (app, BlockKind::App),
+                        None => entry
+                            .get(BLOCK)
+                            .and_then(|block| Some((block, blocks.get(block)?.clone())))?,
+                    },
                 };
                 Some(Placed {
                     sort: entry.sort().unwrap_or_default().to_string(),

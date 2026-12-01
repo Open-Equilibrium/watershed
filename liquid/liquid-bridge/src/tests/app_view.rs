@@ -453,3 +453,26 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     });
     workspace.close_app_view(5);
 }
+
+#[test]
+fn a_copied_page_shows_the_same_app_through_its_own_view() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-other-page");
+    let copy = workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            ..mutation(BridgeMutationKind::DuplicatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let shown = workspace
+        .query(super::workspace::query_on(
+            &copy,
+            &app,
+            crate::api::workspace::BridgeQueryKind::App,
+        ))
+        .unwrap()
+        .app
+        .unwrap();
+    assert_eq!(shown.versions.len(), 1);
+}

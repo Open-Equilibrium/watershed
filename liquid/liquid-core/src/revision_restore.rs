@@ -250,7 +250,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for page in &pages {
-            workspace_changed |= !self.register_apps(page)?.touched.is_empty();
+            workspace_changed |= !self.register_page_apps(page)?.touched.is_empty();
         }
         let revived = self.revive_app_tables(&pages)?;
         for table in &revived {
