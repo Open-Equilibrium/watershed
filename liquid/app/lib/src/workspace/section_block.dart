@@ -879,6 +879,7 @@ class SectionBlockState extends State<SectionBlock> {
       onLink: _openLink,
       onFormula: _formulaAt,
       onValue: _editFormula,
+      onReport: _state.report,
       onExtend: _extend,
       onDragOut: _dragged,
     );

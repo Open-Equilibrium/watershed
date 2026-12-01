@@ -43,6 +43,7 @@ const mathShortcut = r'$$';
 
 typedef Selection = ({Pos base, Pos extent});
 typedef Composing = ({int para, int at, String text});
+typedef _Anchor = ({String from, int fromAt, String to, int toAt, String text});
 
 abstract final class SectionMarkdown {
   static String Function(List<BridgeParagraph> paragraphs) write = (
@@ -73,6 +74,7 @@ class SectionEditor extends StatefulWidget {
     this.onLink,
     this.onFormula,
     this.onValue,
+    this.onReport,
     this.onExtend,
     this.onDragOut,
     this.placeholder,
@@ -89,6 +91,7 @@ class SectionEditor extends StatefulWidget {
   final void Function(String url)? onLink;
   final void Function(Pos at, Rect rect)? onFormula;
   final void Function(ValueRun run, Rect rect)? onValue;
+  final void Function(String problem)? onReport;
   final void Function(int by)? onExtend;
   final bool Function(Offset global)? onDragOut;
   final String? placeholder;
@@ -562,6 +565,36 @@ class SectionEditorState extends State<SectionEditor>
     select((para: run.para, offset: run.start + title.length));
   }
 
+  _Anchor _anchor(Pos a, Pos b) => (
+    from: model.paras[a.para].id,
+    fromAt: a.offset,
+    to: model.paras[b.para].id,
+    toAt: b.offset,
+    text: _between(a, b),
+  );
+
+  String _between(Pos a, Pos b) => a.para == b.para
+      ? model.paras[a.para].text.substring(a.offset, b.offset)
+      : [
+          model.paras[a.para].text.substring(a.offset),
+          for (var i = a.para + 1; i < b.para; i++) model.paras[i].text,
+          model.paras[b.para].text.substring(0, b.offset),
+        ].join('\n');
+
+  (Pos, Pos)? _resolve(_Anchor anchor) {
+    final from = model.paras.indexWhere((para) => para.id == anchor.from);
+    final to = model.paras.indexWhere((para) => para.id == anchor.to);
+    if (from < 0 || to < 0) return null;
+    final a = (para: from, offset: anchor.fromAt);
+    final b = (para: to, offset: anchor.toAt);
+    if (compare(a, b) > 0 ||
+        a.offset > model.paras[from].text.length ||
+        b.offset > model.paras[to].text.length) {
+      return null;
+    }
+    return _between(a, b) == anchor.text ? (a, b) : null;
+  }
+
   Future<void> editLink([LinkRun? run]) async {
     hovered.value = null;
     run ??= collapsed
@@ -572,14 +605,35 @@ class SectionEditorState extends State<SectionEditor>
         : null;
     final para = run == null ? null : model.paras[run.para];
     final (a, b) = ordered;
+    final _Anchor? kept = run != null
+        ? _anchor(
+            (para: run.para, offset: run.start),
+            (para: run.para, offset: run.end),
+          )
+        : collapsed
+        ? null
+        : _anchor(a, b);
     final choice = await showLinkDialog(
       context,
       title: run == null ? null : para!.text.substring(run.start, run.end),
       url: run?.url ?? '',
     );
     if (choice == null || !mounted) return;
-    if (run != null) return setLink(run, choice);
-    select(a, b);
+    final span = kept == null ? null : _resolve(kept);
+    if (kept != null && span == null) {
+      return widget.onReport?.call(
+        'The text changed while the dialog was open; the link was not set.',
+      );
+    }
+    if (run != null && span != null) {
+      return setLink((
+        para: span.$1.para,
+        start: span.$1.offset,
+        end: span.$2.offset,
+        url: run.url,
+      ), choice);
+    }
+    select(span?.$1 ?? a, span?.$2 ?? b);
     pasteLink(choice.url);
     focus.requestFocus();
   }

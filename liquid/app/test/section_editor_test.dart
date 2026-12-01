@@ -34,6 +34,7 @@ class Section {
   var joined = 0;
   final left = <int>[];
   final opened = <String>[];
+  final reported = <String>[];
 
   List<String> get texts => [for (final para in model.paras) para.text];
 
@@ -51,6 +52,7 @@ class Section {
             },
             onLeave: (by, _) => left.add(by),
             onLink: opened.add,
+            onReport: reported.add,
           ),
         ),
       ),
@@ -408,6 +410,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(section.texts, ['Guide']);
     expect(linkAt(section, 0), isNull);
+    await mouse.removePointer();
+  });
+
+  const changed =
+      'The text changed while the dialog was open; the link was not set.';
+
+  testWidgets(
+    'a link for a selection whose text changed meanwhile is not set',
+    (tester) async {
+      final section = Section([paragraph('Read the plan')]);
+      final editor = await section.pump(tester);
+      editor.select((para: 0, offset: 9), (para: 0, offset: 13));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      await tester.pumpAndSettle();
+      section.model.load([
+        BridgeParagraph(
+          id: 'Read the plan',
+          style: BridgeTextStyle.paragraph,
+          indent: 0,
+          runs: [BridgeRun(text: 'Read the whole plan', marks: [])],
+        ),
+      ]);
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
+      await tester.tap(find.text('Add link').last);
+      await tester.pumpAndSettle();
+      expect(section.texts, ['Read the whole plan']);
+      expect(linkAt(section, 9), isNull);
+      expect(linkAt(section, 13), isNull);
+      expect(section.reported, [changed]);
+    },
+  );
+
+  testWidgets('an edited link whose text changed meanwhile is not changed', (
+    tester,
+  ) async {
+    final section = Section([
+      paragraph(
+        'Docs',
+        marks: [BridgeMark(kind: BridgeMarkKind.link, url: 'https://a.dev')],
+      ),
+    ]);
+    await section.pump(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    section.model.load([
+      BridgeParagraph(
+        id: 'Docs',
+        style: BridgeTextStyle.paragraph,
+        indent: 0,
+        runs: [
+          BridgeRun(
+            text: 'Notes and more',
+            marks: [
+              BridgeMark(kind: BridgeMarkKind.link, url: 'https://a.dev'),
+            ],
+          ),
+        ],
+      ),
+    ]);
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('link title')), 'Guide');
+    await tester.enterText(
+      find.byKey(const Key('link address')),
+      'https://b.dev',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(section.texts, ['Notes and more']);
+    expect(linkAt(section, 0)?.url, 'https://a.dev');
+    expect(section.reported, [changed]);
     await mouse.removePointer();
   });
 
