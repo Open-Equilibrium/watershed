@@ -243,6 +243,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **App declaration** — The tables, queries and actions that an App's default export declares; Liquid reads it when it loads the App and reconciles the App-owned Tables with it.
 - **App-owned Table** — A Table an App declares: its App Block marks it, area and Page rights do not reach it, and deleting the App Block deletes it.
 - **Read set** — The Tables a query read in its last run; a change that names one of them touches the query (`read_set_touched`).
+- **App kit** — The Liquid components an App's UI is written against in TSX, generic controls and layout plus a Drawing primitive; Flutter draws them (ADR-0344).
 - **App draft** — The App code that Liquid AI or a person is editing. People keep using the current App version until a draft is applied (ADR-0338).
 - **App version** — A named point in History holding one applied state of an App's code; the one in use runs for everyone, and Restore puts an earlier one back in use (ADR-0338).
 - **Action** — One recorded Workspace mutation: actor (human/Liquid AI/external agent/Meta-Harness/system), origin (UI/CLI/API/Automation/import/sync), target, operation, before/after-or-patch, permission result, review status, `correlation_id` and revert metadata.

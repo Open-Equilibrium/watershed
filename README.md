@@ -120,7 +120,7 @@ Each topic's canonical home; other files link there.
 | Liquid sync, replicas and areas | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#sync) |
 | Roles and grants | [SECURITY.md](SECURITY.md#liquid-workspace-access--external-agent-edits); target: [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#agent-grants) |
 | Liquid Pages, Blocks and Tables | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#model) |
-| Apps, App SDK, Block SDK and MCP adapter | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#apps); open: [D-116](docs/decisions/open-decisions.html#d-116) |
+| Apps, App SDK, Block SDK and MCP adapter | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#apps) |
 | App Runtime: build, confined worker, host channel and limits | [client architecture](docs/concept/liquid-client-architecture.md#app-code); code: [liquid-app-runtime](liquid/liquid-app-runtime/Cargo.toml) |
 | History and Workspace CLI/API | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#history) |
 | Liquid client architecture | [docs/concept/liquid-client-architecture.md](docs/concept/liquid-client-architecture.md) |

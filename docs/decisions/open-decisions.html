@@ -137,47 +137,7 @@
         <p><strong>Recommendation:</strong> B, if the cross-area overview is still missing.</p>
       </details>
 
-      <details id="d-116" class="decision wide">
-        <summary><h3>D-116 - How An App Draws Its UI</h3></summary>
-        <p><strong>Status:</strong> Open until the spike below has run. The App SDK's other questions are decided: data and code (ADR-0336), build, runtime and self-check (ADR-0337), versions and sharing (ADR-0338), and the worker process (ADR-0339).</p>
-        <p><strong>Why:</strong> an App is only useful if Liquid AI writes a working one, checks it itself and fixes what it finds before a person sees it (ADR-0337). <a href="https://lakebed.dev/agents.md">Lakebed</a> (reread 2026-12-01) has agents write Preact and Tailwind for the browser. The UI format decides how often agent-built Apps work on the first try, what Liquid must secure and how Liquid AI can click through an App.</p>
-        <p><strong>Options:</strong></p>
-        <ul>
-          <li><strong>A: Liquid's own declarative UI format, drawn by Flutter.</strong> Pro: one design system, no browser engine, runs headless. Con: no model has seen the format, and Liquid maintains a UI language. Left out of the spike.</li>
-          <li><strong>B: Preact and Tailwind in a sandboxed WebView, as Lakebed does.</strong> Pro: models write it well. Con: the WebView needs a bridge to Workspace data, which the built-in browser of ADR-0236 has not. Flutter's WebView covers macOS and Android only, so Windows and Linux need separate plugins. Liquid's look and accessibility still need a component kit, and Liquid AI clicks through the App by automating a browser.</li>
-          <li><strong>C: TSX with Preact-style hooks against a Liquid component kit, run by QuickJS and drawn by Flutter</strong>, as React Native and Shopify's Remote DOM do. Pro: the syntax models know, one design system, no browser engine, runs headless, and Liquid AI reads the UI as a text list of components. Con: only kit components, no HTML or CSS.</li>
-        </ul>
-        <p><strong>Spike (approved 2026-12-01):</strong> three fixed prompts:</p>
-        <ul>
-          <li>a fitness overview over a Table, with a chart and a filter;</li>
-          <li>a habit tracker whose form calls an App action;</li>
-          <li>a board whose action moves cards.</li>
-        </ul>
-        <p>Each prompt is built five times in B and five in C by Haiku 5.5 at xhigh effort, from the same one-page reference and type definitions, against a mock SDK. C's components are drawn as HTML, not Flutter. Each run counts whether the first try type-checks and passes a scripted click-through, how many fix rounds it needs (at most 3) and how much code it has. The runs take about 3M tokens and Node only. The spike code is thrown away, and the results go into the ADR.</p>
-        <p><strong>Recommendation:</strong> C, unless B passes clearly more often.</p>
-        <p><strong>Acceptance criterion:</strong> an ADR records A, B or C with the spike's numbers.</p>
-      </details>
 
-      <details id="d-117" class="decision wide">
-        <summary><h3>D-117 - Defaults Of The First App Core</h3></summary>
-        <p><strong>Status:</strong> Open. The App core (ADR-0336, ADR-0343) is built with the defaults below. The bridge and the Settings UI build on them, so each one needs a decision first.</p>
-        <p><strong>Why:</strong> the ADRs decide what an App may do, not how the core represents a few things or where a rule starts. Each default is the smallest reading of those ADRs. Changing one later touches the App core only.</p>
-        <p><strong>Defaults and options:</strong></p>
-        <ul>
-          <li><strong>Connections:</strong> an App Block holds a set of Table ids, changed by one mutation, and App code reaches a connected Table by its name. Option: a Connection object with its own id and a name the person binds.</li>
-          <li><strong>Own Tables:</strong> an App's Tables are found by their declared names, and a call that finds one name twice is refused. Option: a stable key per declared Table, so a rename keeps its data.</li>
-          <li><strong>Protection:</strong> App-owned Tables are protected, so area and Page rights do not reach them. Option: unprotected, like ordinary Tables.</li>
-          <li><strong>Inheritance:</strong> an Area or Workspace grant reaches App queries (Read) and actions (Apply), as it reaches Tables. Option: App grants only.</li>
-          <li><strong>Reads in actions:</strong> an action reads only with Read on the App, as a query does. Option: Apply alone is enough.</li>
-          <li><strong>Dropping data:</strong> a declaration change refuses a removed field or option holding a value, and a removed Table holding rows, unless confirmed. A kind change converts in place without asking. Option: any removal asks.</li>
-          <li><strong>Renames:</strong> a declared Table or field is matched by name, so a rename drops the old one (refused while it holds data) and adds a new one.</li>
-          <li><strong>Writes inside an action:</strong> later reads in the same action see its earlier writes, and its writes start no Automation, since Automations start on a person's change. Option: reads see committed data only, and Automations follow Apps.</li>
-          <li><strong>Caps:</strong> per call, 5,000 rows and 4 MiB read, and 500 writes and 1 MiB written; a query page holds 100 rows by default and 500 at most; an App holds 1 MiB of files.</li>
-          <li><strong>Link fields:</strong> a link field names only the App's own Tables.</li>
-        </ul>
-        <p><strong>Recommendation:</strong> keep the defaults. Decide Protection and Inheritance first, since they decide who may run actions.</p>
-        <p><strong>Acceptance criterion:</strong> each default is marked kept or changed, and every change is recorded in the ADR log before the bridge calls build on it.</p>
-      </details>
 
 
     </div>
