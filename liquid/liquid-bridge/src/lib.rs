@@ -5,6 +5,7 @@ mod channel;
 mod convert;
 #[allow(clippy::unwrap_used)]
 mod frb_generated;
+#[cfg(feature = "test-harness")]
 #[doc(hidden)]
 pub mod harness;
 mod keys;

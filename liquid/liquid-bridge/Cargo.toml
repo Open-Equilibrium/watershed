@@ -26,8 +26,12 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 
+[features]
+# Test-only helpers for the liq end-to-end tests; the app never enables it.
+test-harness = []
+
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)', 'cfg(feature, values("test-harness"))'] }
 
 # Crate-specific lints cannot be combined with `lints.workspace = true`.
 [lints.clippy]

@@ -3,10 +3,14 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
-use liquid_channel::{MAX_REQUEST_BYTES, Response};
+use liquid_channel::{MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response};
+use liquid_core::{Actor, AgentProfileId, Mutation, Origin, Request, Template};
+use serde_json::json;
 
 use super::workspace::{Folder, Memory};
-use crate::api::replica::LiquidWorkspace;
+use crate::api::replica::{LiquidWorkspace, state_of};
+use crate::channel::answer;
+use crate::threads;
 
 fn short(name: &str) -> Folder {
     let dir = std::path::PathBuf::from("/tmp").join(format!("lqb-{name}-{}", std::process::id()));
@@ -64,7 +68,7 @@ fn an_oversize_request_is_refused_naming_the_cap() {
 }
 
 #[test]
-fn a_thread_the_app_never_started_is_refused_over_the_channel() {
+fn a_thread_the_app_never_started_asks_over_the_channel_as_other_agents() {
     let folder = short("unknown");
     let path = liquid_channel::socket_path_in(&folder.0);
     let mut workspace =
@@ -76,4 +80,102 @@ fn a_thread_the_app_never_started_is_refused_over_the_channel() {
         br#"{"thread":"ghost","command":"status","args":null}"#,
     );
     assert_eq!(refused.error.unwrap().code, "no_grant");
+    let grants = state_of(&workspace.inner)
+        .unwrap()
+        .workspace
+        .agent_grants()
+        .unwrap();
+    assert_eq!(grants[0].profile, AgentProfileId::new("other-agents"));
+}
+
+#[test]
+fn the_channel_serves_at_most_max_clients_at_once_and_names_the_cap() {
+    let folder = short("busy");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
+            .unwrap();
+    workspace.serve(&path).unwrap();
+    let idle: Vec<UnixStream> = (0..MAX_CLIENTS)
+        .map(|_| UnixStream::connect(&path).unwrap())
+        .collect();
+    let error = ask(&path, br#"{"thread":"t","command":"status","args":null}"#)
+        .error
+        .unwrap();
+    assert_eq!(error.code, "busy");
+    assert_eq!(error.limit, Some(MAX_CLIENTS as u64));
+    drop(idle);
+}
+
+#[test]
+fn an_answer_over_the_cap_is_replaced_by_a_too_large_failure_naming_the_cap() {
+    let (near, far) = UnixStream::pair().unwrap();
+    answer(&near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
+    let mut line = String::new();
+    BufReader::new(far).read_line(&mut line).unwrap();
+    let error = serde_json::from_str::<Response>(&line)
+        .unwrap()
+        .error
+        .unwrap();
+    assert_eq!(error.code, "too_large");
+    assert_eq!(error.limit, Some(MAX_RESPONSE_BYTES as u64));
+}
+
+#[test]
+fn a_workspace_stays_open_with_the_channel_off_and_keeps_the_reason() {
+    let folder = short("off");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut serving =
+        LiquidWorkspace::open_at(&folder.0.join("first"), &Memory::default(), no_runtime).unwrap();
+    serving.serve(&path).unwrap();
+    let mut off =
+        LiquidWorkspace::open_at(&folder.0.join("second"), &Memory::default(), no_runtime).unwrap();
+    off.serve_or_note(Ok(path.clone()));
+    let reason = off.channel_notice().unwrap();
+    assert!(reason.contains("another Liquid session serves the channel"));
+    assert_eq!(
+        std::fs::read_to_string(liquid_channel::off_path(&path)).unwrap(),
+        reason
+    );
+}
+
+#[test]
+fn a_grant_ends_when_a_later_host_listing_no_longer_holds_its_thread() {
+    let folder = short("ended");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
+            .unwrap();
+    workspace.serve(&path).unwrap();
+    let scribe = AgentProfileId::new("scribe");
+    for thread in ["gone", "kept"] {
+        let mut inner = state_of(&workspace.inner).unwrap();
+        let owner = inner.workspace.owner().clone();
+        inner
+            .workspace
+            .apply(Request {
+                actor: Actor::Person(owner),
+                origin: Origin::Ui,
+                mutation: Mutation::AllowAgentGrant {
+                    thread: thread.into(),
+                    profile: scribe.clone(),
+                    role: Template::CanEdit.id(),
+                    area: None,
+                    expires: None,
+                },
+            })
+            .unwrap();
+        threads::remember(&threads::folder_of(&path), thread, "scribe").unwrap();
+    }
+    threads::observe(threads::now_ms() + 1_000, vec!["kept".into()]);
+    let ended = ask(
+        &path,
+        br#"{"thread":"gone","command":"status","args":null}"#,
+    );
+    assert_eq!(ended.error.unwrap().code, "no_grant");
+    let kept = ask(
+        &path,
+        br#"{"thread":"kept","command":"status","args":null}"#,
+    );
+    assert!(kept.ok);
 }

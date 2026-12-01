@@ -21,7 +21,7 @@ use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
 use crate::stream::{self, attach, attach_results, until_ended};
-use crate::threads::{self, PROJECT_PROFILE};
+use crate::threads;
 
 const LINEAGE_SETTLE: Duration = Duration::from_millis(250);
 
@@ -170,7 +170,17 @@ impl AgentHost {
     }
 
     pub fn threads(&self) -> Result<Vec<BridgeHostThread>, String> {
-        Ok(run(self.host.threads())?
+        let at = threads::now_ms();
+        let listed = run(self.host.threads())?;
+        threads::observe(
+            at,
+            listed
+                .iter()
+                .filter(|listed| !listed.thread.archived)
+                .map(|listed| listed.thread.id.clone())
+                .collect(),
+        );
+        Ok(listed
             .into_iter()
             .map(|listed| BridgeHostThread {
                 root: listed.root,
@@ -214,7 +224,6 @@ impl AgentProject {
             permissions: permissions_of(permissions),
             message_id: None,
         }))?;
-        threads::remember(thread.id(), PROJECT_PROFILE);
         Ok(AgentSession::new(thread, self.root.clone()))
     }
 

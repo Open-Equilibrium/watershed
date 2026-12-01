@@ -45,6 +45,7 @@ pub struct LiquidWorkspace {
     pub(crate) inner: Arc<Mutex<Inner>>,
     pub(crate) read_only: bool,
     pub(crate) channel: Option<Channel>,
+    pub(crate) channel_notice: Option<String>,
 }
 
 struct ReplicaLock(File);
@@ -201,7 +202,7 @@ impl LiquidWorkspace {
         let dir = Path::new(&dir);
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let mut workspace = Self::open_with(dir, &Keychain)?;
-        workspace.serve(&liquid_channel::socket_path()?)?;
+        workspace.serve_or_note(liquid_channel::socket_path());
         Ok(workspace)
     }
 
@@ -210,7 +211,26 @@ impl LiquidWorkspace {
             inner,
             read_only: false,
             channel: None,
+            channel_notice: None,
         }
+    }
+
+    pub(crate) fn serve_or_note(&mut self, path: Result<std::path::PathBuf, String>) {
+        let reason = match path {
+            Ok(path) => match self.serve(&path) {
+                Ok(()) => return,
+                Err(reason) => {
+                    let _ = std::fs::write(liquid_channel::off_path(&path), &reason);
+                    reason
+                }
+            },
+            Err(reason) => reason,
+        };
+        self.channel_notice = Some(reason);
+    }
+
+    pub fn channel_notice(&self) -> Option<String> {
+        self.channel_notice.clone()
     }
 
     pub fn missing_file(dir: String) -> Result<Option<String>, String> {
@@ -304,6 +324,7 @@ impl LiquidWorkspace {
             })),
             read_only: false,
             channel: None,
+            channel_notice: None,
         })
     }
 
@@ -323,6 +344,7 @@ impl LiquidWorkspace {
             })),
             read_only: true,
             channel: None,
+            channel_notice: None,
         })
     }
 

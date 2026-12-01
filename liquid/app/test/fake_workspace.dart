@@ -72,6 +72,11 @@ class FakeWorkspace implements LiquidWorkspace {
   @override
   bool isDisposed = false;
 
+  String? offReason;
+
+  @override
+  Future<String?> channelNotice() async => offReason;
+
   @override
   void dispose() => isDisposed = true;
   String name = '';

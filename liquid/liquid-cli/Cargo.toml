@@ -17,8 +17,8 @@ workspace = true
 
 [dependencies]
 liquid-channel.workspace = true
+liquid-core.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-liquid-core.workspace = true
-liquid_bridge = { path = "../liquid-bridge", version = "0.0.0" }
+liquid_bridge = { path = "../liquid-bridge", version = "0.0.0", features = ["test-harness"] }

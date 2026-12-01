@@ -20,7 +20,7 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_as`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close`, `complete_rerun`, `confirm_query`, `follow_query`, `has_data`, `installed_app_runtime`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `read`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `shared`, `sidecar`, `state_of`, `state`, `stop_runner`, `take_lock`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_as`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close`, `complete_rerun`, `confirm_query`, `follow_query`, `has_data`, `installed_app_runtime`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `read`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `serve_or_note`, `shared`, `sidecar`, `state_of`, `state`, `stop_runner`, `take_lock`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`, `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref_mut`, `deref`, `drop`, `drop`
 
@@ -47,6 +47,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
   Future<String> approve({required String proposal});
+
+  Future<String?> channelNotice();
 
   Future<void> close({required PlatformInt64 subscription});
 

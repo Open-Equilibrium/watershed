@@ -6,7 +6,7 @@ import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 import 'package:liquid/src/workspace/history_dialog.dart' show actorName;
-import 'package:liquid/src/workspace/roles.dart' show builtInAgent;
+import 'package:liquid/src/workspace/roles.dart' show builtInAgent, otherAgents;
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'automations_test.dart' show buttonFields, flagLarge;
@@ -314,10 +314,24 @@ void main() {
     await tap(tester, find.text('Roles'));
     expect(find.text('Agents'), findsOneWidget);
     expect(find.text('Liquid AI'), findsOneWidget);
-    await tap(tester, find.byKey(const Key('token agent role')));
+    await tap(tester, find.byKey(const Key('token agent role')).first);
     await tap(tester, find.text('Can view').last);
     final assigned = kit.applied(BridgeMutationKind.setAgentRole).single;
     expect((assigned.agent, assigned.role), (builtInAgent, canView));
+  });
+
+  testWidgets('other agents take a Role under Agents, as the built-in agent does', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await showBudget(tester, kit);
+    await tap(tester, find.text('Settings'));
+    await tap(tester, find.text('Roles'));
+    expect(find.text('Other agents'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('token agent role')).last);
+    await tap(tester, find.text('Can view').last);
+    final assigned = kit.applied(BridgeMutationKind.setAgentRole).single;
+    expect((assigned.agent, assigned.role), (otherAgents, canView));
   });
 
   testWidgets('a Page is protected from its menu, which names what it keeps', (

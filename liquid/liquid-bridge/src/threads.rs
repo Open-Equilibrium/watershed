@@ -1,45 +1,72 @@
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Mutex, OnceLock};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use liquid_channel::MAX_REMEMBERED_THREADS;
 use liquid_core::AgentProfileId;
 
-pub(crate) const PROJECT_PROFILE: &str = "project";
+const FILE: &str = "threads.json";
 
-#[derive(Default)]
-struct Started {
-    profiles: HashMap<String, String>,
-    order: VecDeque<String>,
+static LISTING: Mutex<Option<(i64, Vec<String>)>> = Mutex::new(None);
+
+pub(crate) fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
 }
 
-fn started() -> &'static Mutex<Started> {
-    static STARTED: OnceLock<Mutex<Started>> = OnceLock::new();
-    STARTED.get_or_init(Mutex::default)
+fn stored(folder: &Path) -> Vec<(String, String)> {
+    std::fs::read(folder.join(FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
 }
 
-pub(crate) fn remember(thread: &str, profile: &str) {
-    let Ok(mut started) = started().lock() else {
-        return;
-    };
-    if started
-        .profiles
-        .insert(thread.to_owned(), profile.to_owned())
-        .is_some()
-    {
-        return;
+pub(crate) fn remember(folder: &Path, thread: &str, profile: &str) -> Result<(), String> {
+    let mut known = stored(folder);
+    known.retain(|(stored, _)| stored != thread);
+    known.push((thread.to_owned(), profile.to_owned()));
+    let excess = known.len().saturating_sub(MAX_REMEMBERED_THREADS);
+    known.drain(..excess);
+    std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    let temp = folder.join(format!("{FILE}.tmp"));
+    let bytes = serde_json::to_vec(&known).map_err(|error| error.to_string())?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&temp)
+        .and_then(|mut file| file.write_all(&bytes))
+        .and_then(|()| std::fs::rename(&temp, folder.join(FILE)))
+        .map_err(|error| error.to_string())
+}
+
+pub(crate) fn folder() -> Result<PathBuf, String> {
+    Ok(folder_of(&liquid_channel::socket_path()?))
+}
+
+pub(crate) fn folder_of(socket: &Path) -> PathBuf {
+    socket.parent().map_or_else(PathBuf::new, Path::to_path_buf)
+}
+
+pub(crate) fn profile_of(folder: &Path, thread: &str) -> Option<AgentProfileId> {
+    stored(folder)
+        .into_iter()
+        .rev()
+        .find(|(known, _)| known == thread)
+        .map(|(_, profile)| AgentProfileId::new(profile))
+}
+
+pub(crate) fn observe(at: i64, live: Vec<String>) {
+    if let Ok(mut listing) = LISTING.lock() {
+        *listing = Some((at, live));
     }
-    started.order.push_back(thread.to_owned());
-    while started.order.len() > MAX_REMEMBERED_THREADS {
-        if let Some(oldest) = started.order.pop_front() {
-            started.profiles.remove(&oldest);
-        }
-    }
 }
 
-pub(crate) fn profile_of(thread: &str) -> Option<AgentProfileId> {
-    let started = started().lock().ok()?;
-    started
-        .profiles
-        .get(thread)
-        .map(|profile| AgentProfileId::new(profile.as_str()))
+pub(crate) fn listing() -> Option<(i64, Vec<String>)> {
+    LISTING.lock().ok()?.clone()
 }

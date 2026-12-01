@@ -17,9 +17,14 @@ pub const HISTORY_MAX: usize = 200;
 const SUPPORT_DIR: &str = "Library/Application Support/Liquid";
 const SOCKET_DIR: &str = "cli";
 const SOCKET_FILE: &str = "channel.sock";
+const OFF_FILE: &str = "channel-off";
 
 pub fn socket_path_in(home: &Path) -> PathBuf {
     home.join(SUPPORT_DIR).join(SOCKET_DIR).join(SOCKET_FILE)
+}
+
+pub fn off_path(socket: &Path) -> PathBuf {
+    socket.with_file_name(OFF_FILE)
 }
 
 pub fn socket_path() -> Result<PathBuf, String> {

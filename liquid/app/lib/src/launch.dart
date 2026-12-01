@@ -223,5 +223,6 @@ Future<(WorkspaceState, String?)> startWorkspace(
   } on Object catch (error) {
     return (state, 'The Workspace did not load: $error');
   }
-  return (state, null);
+  final channel = await workspace.channelNotice();
+  return (state, channel == null ? null : 'The Workspace channel is off: $channel');
 }

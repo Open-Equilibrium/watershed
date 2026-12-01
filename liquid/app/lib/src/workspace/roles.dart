@@ -20,6 +20,8 @@ const capabilities = ['Read', 'Propose', 'Apply', 'Approve', 'Manage'];
 
 const builtInAgent = 'liquid-ai';
 
+const otherAgents = 'other-agents';
+
 const sensitiveNames = {
   BridgeSensitive.deletion: 'Deleting',
   BridgeSensitive.permission: 'Permissions',
@@ -354,6 +356,12 @@ class _RolesPaneState extends State<RolesPane> {
                       state: _state,
                       agent: builtInAgent,
                       name: 'Liquid AI',
+                    ),
+                    const SizedBox(height: WsMetrics.space2),
+                    _AgentRow(
+                      state: _state,
+                      agent: otherAgents,
+                      name: 'Other agents',
                     ),
                   ],
                 ),

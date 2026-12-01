@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
+    off_path,
 };
 use liquid_core::Actor;
 use serde_json::Value;
@@ -30,6 +31,7 @@ impl Channel {
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
             .map_err(|error| error.to_string())?;
+        let _ = std::fs::remove_file(off_path(path));
         if path.exists() {
             if UnixStream::connect(path).is_ok() {
                 return Err("another Liquid session serves the channel".into());
@@ -43,9 +45,10 @@ impl Channel {
             .set_nonblocking(true)
             .map_err(|error| error.to_string())?;
         let stop = Arc::new(AtomicBool::new(false));
+        let folder = folder.to_path_buf();
         let accept = {
             let stop = Arc::clone(&stop);
-            std::thread::spawn(move || accept_loop(listener, state, stop))
+            std::thread::spawn(move || accept_loop(listener, state, stop, folder))
         };
         Ok(Self {
             path: path.to_path_buf(),
@@ -65,7 +68,12 @@ impl Drop for Channel {
     }
 }
 
-fn accept_loop(listener: UnixListener, state: Weak<Mutex<Inner>>, stop: Arc<AtomicBool>) {
+fn accept_loop(
+    listener: UnixListener,
+    state: Weak<Mutex<Inner>>,
+    stop: Arc<AtomicBool>,
+    folder: PathBuf,
+) {
     let clients = Arc::new(AtomicUsize::new(0));
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
@@ -83,8 +91,9 @@ fn accept_loop(listener: UnixListener, state: Weak<Mutex<Inner>>, stop: Arc<Atom
                 }
                 let state = state.clone();
                 let clients = Arc::clone(&clients);
+                let folder = folder.clone();
                 std::thread::spawn(move || {
-                    serve(&stream, &state);
+                    serve(&stream, &state, &folder);
                     clients.fetch_sub(1, Ordering::SeqCst);
                 });
             }
@@ -93,11 +102,11 @@ fn accept_loop(listener: UnixListener, state: Weak<Mutex<Inner>>, stop: Arc<Atom
     }
 }
 
-fn serve(stream: &UnixStream, state: &Weak<Mutex<Inner>>) {
+fn serve(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(CLIENT_WAIT));
     let outcome = if owner_only(stream) {
-        call(stream, state)
+        call(stream, state, folder)
     } else {
         Err(Failure::new(
             "forbidden",
@@ -141,7 +150,7 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
     (result == 0).then_some(uid)
 }
 
-fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>) -> Result<Value, Failure> {
+fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Result<Value, Failure> {
     let line = read_line(stream)?;
     let request: Request = serde_json::from_slice(&line).map_err(|error| {
         Failure::new(
@@ -153,11 +162,15 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>) -> Result<Value, Failur
         .upgrade()
         .ok_or_else(|| Failure::new("closed", "The Workspace is closed."))?;
     let workspace = LiquidWorkspace::shared(shared);
-    let profile = threads::profile_of(&request.thread);
-    let actor: Actor = state_of(&workspace.inner)
-        .map_err(|error| Failure::new("stopped", error))?
+    let profile = threads::profile_of(folder, &request.thread);
+    let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
+    if let Some((at, live)) = threads::listing() {
+        inner.workspace.end_ended_agent_grants(at, &live)?;
+    }
+    let actor: Actor = inner
         .workspace
         .agent_actor(&request.thread, profile.as_ref())?;
+    drop(inner);
     if request.command == "page import" {
         return workspace.import_for(actor, &request.args);
     }
@@ -190,7 +203,7 @@ fn read_line(stream: &UnixStream) -> Result<Vec<u8>, Failure> {
     Ok(line)
 }
 
-fn answer(stream: &UnixStream, outcome: &Result<Value, Failure>) -> std::io::Result<()> {
+pub(crate) fn answer(stream: &UnixStream, outcome: &Result<Value, Failure>) -> std::io::Result<()> {
     let response = Response::from(outcome.clone());
     let mut bytes = serde_json::to_vec(&response).unwrap_or_default();
     if bytes.len() + 1 > MAX_RESPONSE_BYTES {

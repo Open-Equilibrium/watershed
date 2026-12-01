@@ -82,7 +82,7 @@ impl AgentHost {
             instructions: String::new(),
             request: Some(request),
         }))?;
-        threads::remember(&created.thread, &created.id);
+        threads::remember(&threads::folder()?, &created.thread, &created.id)?;
         Ok(agent(created))
     }
 
