@@ -108,6 +108,7 @@ impl AppWorker {
         let mut command = sandbox::command(&self.program, self.confinement)?;
         command
             .env_clear()
+            .current_dir("/")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
