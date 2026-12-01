@@ -433,6 +433,39 @@ pub(crate) fn set_value(
     mark(doc, text, run.start, run.end, &value)
 }
 
+pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
+    let mut legacy = Vec::new();
+    for found in doc.marks(text)?.iter() {
+        if found.name() != "value" || TextMark::of(found.name(), found.value()).is_some() {
+            continue;
+        }
+        if let ScalarValue::Str(formula) = found.value() {
+            legacy.push((found.start, found.end, formula.to_string()));
+        }
+    }
+    if legacy.is_empty() {
+        return Ok(false);
+    }
+    let whole: Vec<u16> = doc.text(text)?.encode_utf16().collect();
+    for (start, end, formula) in legacy.into_iter().rev() {
+        let shown = whole
+            .get(start..end)
+            .map(String::from_utf16_lossy)
+            .unwrap_or_default();
+        unmark(doc, text, start, end, "value")?;
+        let delete = isize::try_from(end - start).map_err(|_| Error::OutOfRange)?;
+        doc.splice_text(text, start, delete, VALUE)?;
+        mark(
+            doc,
+            text,
+            start,
+            start + 1,
+            &TextMark::Value { formula, shown },
+        )?;
+    }
+    Ok(true)
+}
+
 pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
     Ok(paragraphs(doc, text)?
         .iter()

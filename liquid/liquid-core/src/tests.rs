@@ -1187,6 +1187,92 @@ fn deleting_a_table_takes_its_formula_readers_of_a_chart_and_undo_restores_them(
 }
 
 #[test]
+fn a_section_value_stored_as_marked_text_opens_as_one_character_per_value() {
+    use automerge::ScalarValue;
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::transaction::Transactable;
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let Created::Block { block, .. } = created(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Spent: 1284.5 and 3".into(),
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let mut store = workspace.into_store();
+    let mut doc = crate::model::load(
+        &store
+            .chunks(&Document::Page(page.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    let text = crate::model::section_object(&doc, block.as_str()).unwrap();
+    for (start, end, formula) in [(8, 14, "1284.5"), (19, 20, "3")] {
+        doc.mark(
+            &text,
+            Mark::new(
+                "value".to_owned(),
+                ScalarValue::Str(formula.into()),
+                start,
+                end,
+            ),
+            ExpandMark::None,
+        )
+        .unwrap();
+    }
+    let legacy = MemoryStore::holding(vec![
+        (
+            Document::Workspace,
+            store.chunks(&Document::Workspace).unwrap().concat(),
+        ),
+        (
+            Document::Area(area.clone()),
+            store
+                .chunks(&Document::Area(area.clone()))
+                .unwrap()
+                .concat(),
+        ),
+        (Document::Page(page.clone()), doc.save()),
+    ]);
+
+    let values = |workspace: &mut Workspace<MemoryStore>| {
+        let paragraphs = workspace.section(&page, &block).unwrap().unwrap();
+        assert_eq!(paragraphs[0].text(), "Spent: 1284.5 and 3");
+        paragraphs[0]
+            .runs
+            .iter()
+            .filter(|run| run.text == "\u{fffc}")
+            .map(|run| run.marks.clone())
+            .collect::<Vec<_>>()
+    };
+    let expected = vec![
+        vec![crate::TextMark::Value {
+            formula: "1284.5".into(),
+            shown: "1284.5".into(),
+        }],
+        vec![crate::TextMark::Value {
+            formula: "3".into(),
+            shown: "3".into(),
+        }],
+    ];
+    let mut opened = Workspace::open(legacy).unwrap();
+    assert_eq!(values(&mut opened), expected);
+    let mut reopened = Workspace::open(opened.into_store()).unwrap();
+    assert_eq!(
+        values(&mut reopened),
+        expected,
+        "stored as one character each"
+    );
+}
+
+#[test]
 fn a_replica_in_the_old_source_layout_moves_each_source_into_its_own_document_once() {
     use automerge::ObjType;
     use automerge::transaction::Transactable;

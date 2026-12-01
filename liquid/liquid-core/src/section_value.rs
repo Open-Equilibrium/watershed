@@ -4,10 +4,10 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
 
 use crate::calculation::{self, Used, used_key, used_of};
-use crate::model;
+use crate::model::{self, BLOCKS};
 use crate::order::Order;
 use crate::section::{self, ValueRun};
-use crate::store::Store;
+use crate::store::{Store, Write};
 use crate::workspace::Workspace;
 use crate::{BlockId, BlockKind, Changed, Document, Error, PageId};
 
@@ -206,6 +206,40 @@ impl<S: Store> Workspace<S> {
         }
         workspace.delete(&map, known.as_str())?;
         Ok(true)
+    }
+
+    pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
+        let mut writes = Vec::new();
+        let mut complete = true;
+        for area in self.areas()? {
+            for page in self.pages(&area.id)? {
+                let Ok(doc) = self.page_doc(&page.id) else {
+                    complete = false;
+                    continue;
+                };
+                let mut changed = false;
+                if let Some(blocks) = model::child(doc, &ROOT, BLOCKS) {
+                    let ids: Vec<String> = doc
+                        .map_range(&blocks, ..)
+                        .map(|item| item.key.to_string())
+                        .collect();
+                    for id in ids {
+                        if let Some(text) = model::section_object(doc, &id) {
+                            changed |= section::migrate_values(doc, &text)?;
+                        }
+                    }
+                }
+                if changed {
+                    writes.push(Write::Replace {
+                        document: Document::Page(page.id.clone()),
+                        snapshot: doc.save(),
+                    });
+                }
+                self.close_page(&page.id);
+            }
+        }
+        self.store.migrate(&writes)?;
+        Ok(complete)
     }
 
     pub(crate) fn refresh_section_values(
