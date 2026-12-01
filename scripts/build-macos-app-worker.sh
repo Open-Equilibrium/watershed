@@ -24,7 +24,7 @@ fi
 
 if [ "${CODE_SIGNING_ALLOWED:-YES}" = YES ]; then
     identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"
-    set -- --force --sign "$identity"
+    set -- --force --sign "$identity" --identifier "${PRODUCT_BUNDLE_IDENTIFIER:-org.openequilibrium.liquid}.app-worker"
     if [ "${ENABLE_HARDENED_RUNTIME:-NO}" = YES ]; then set -- "$@" --options runtime; fi
     if [ "$identity" != - ]; then set -- "$@" --timestamp; fi
     eval "set -- \"\$@\" ${OTHER_CODE_SIGN_FLAGS:-}"
