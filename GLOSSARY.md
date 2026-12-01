@@ -239,6 +239,10 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Confinement** — The operating-system restriction a host declares for an App worker before sending it App code: Seatbelt on macOS. `unconfined-for-tests` is a named test path, never a product mode.
 - **MCP adapter** — Boundary that maps an external MCP server's capabilities into typed, permissioned Liquid App actions. It may support an App Block or a headless integration.
 - **App action** — A typed capability declared by an App, invoked by its UI, a Connection, an Automation or an authorized agent through Liquid's CLI/API.
+- **App host** — Liquid's side of an App worker's channel: it answers the App's reads, refuses what the caller may not do and applies an action's writes as one Action; `liquid-core` implements it ([client architecture](docs/concept/liquid-client-architecture.md#app-code)).
+- **App declaration** — The tables, queries and actions that an App's default export declares; Liquid reads it when it loads the App and reconciles the App-owned Tables with it.
+- **App-owned Table** — A Table an App declares: its App Block marks it, area and Page rights do not reach it, and deleting the App Block deletes it.
+- **Read set** — The Tables a query read in its last run; a change that names one of them touches the query (`read_set_touched`).
 - **App draft** — The App code that Liquid AI or a person is editing. People keep using the current App version until a draft is applied (ADR-0338).
 - **App version** — A named point in History holding one applied state of an App's code; the one in use runs for everyone, and Restore puts an earlier one back in use (ADR-0338).
 - **Action** — One recorded Workspace mutation: actor (human/Liquid AI/external agent/Meta-Harness/system), origin (UI/CLI/API/Automation/import/sync), target, operation, before/after-or-patch, permission result, review status, `correlation_id` and revert metadata.

@@ -158,6 +158,27 @@
         <p><strong>Acceptance criterion:</strong> an ADR records A, B or C with the spike's numbers.</p>
       </details>
 
+      <details id="d-117" class="decision wide">
+        <summary><h3>D-117 - Defaults Of The First App Core</h3></summary>
+        <p><strong>Status:</strong> Open. The App core (ADR-0336, ADR-0343) is built with the defaults below. The bridge and the Settings UI build on them, so each one needs a decision first.</p>
+        <p><strong>Why:</strong> the ADRs decide what an App may do, not how the core represents a few things or where a rule starts. Each default is the smallest reading of those ADRs. Changing one later touches the App core only.</p>
+        <p><strong>Defaults and options:</strong></p>
+        <ul>
+          <li><strong>Connections:</strong> an App Block holds a set of Table ids, changed by one mutation, and App code reaches a connected Table by its name. Option: a Connection object with its own id and a name the person binds.</li>
+          <li><strong>Own Tables:</strong> an App's Tables are found by their declared names, and a call that finds one name twice is refused. Option: a stable key per declared Table, so a rename keeps its data.</li>
+          <li><strong>Protection:</strong> App-owned Tables are protected, so area and Page rights do not reach them. Option: unprotected, like ordinary Tables.</li>
+          <li><strong>Inheritance:</strong> an Area or Workspace grant reaches App queries (Read) and actions (Apply), as it reaches Tables. Option: App grants only.</li>
+          <li><strong>Reads in actions:</strong> an action reads only with Read on the App, as a query does. Option: Apply alone is enough.</li>
+          <li><strong>Dropping data:</strong> a declaration change refuses a removed field or option holding a value, and a removed Table holding rows, unless confirmed. A kind change converts in place without asking. Option: any removal asks.</li>
+          <li><strong>Renames:</strong> a declared Table or field is matched by name, so a rename drops the old one (refused while it holds data) and adds a new one.</li>
+          <li><strong>Writes inside an action:</strong> later reads in the same action see its earlier writes, and its writes start no Automation, since Automations start on a person's change. Option: reads see committed data only, and Automations follow Apps.</li>
+          <li><strong>Caps:</strong> per call, 5,000 rows and 4 MiB read, and 500 writes and 1 MiB written; a query page holds 100 rows by default and 500 at most; an App holds 1 MiB of files.</li>
+          <li><strong>Link fields:</strong> a link field names only the App's own Tables.</li>
+        </ul>
+        <p><strong>Recommendation:</strong> keep the defaults. Decide Protection and Inheritance first, since they decide who may run actions.</p>
+        <p><strong>Acceptance criterion:</strong> each default is marked kept or changed, and every change is recorded in the ADR log before the bridge calls build on it.</p>
+      </details>
+
 
     </div>
   </section>

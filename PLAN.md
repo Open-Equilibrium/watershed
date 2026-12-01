@@ -90,12 +90,7 @@ Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0
 2. The App Runtime's remaining confinement and packaging (ADR-0339, ADR-0340):
    - the `liquid-app-worker` ships inside the macOS app;
    - Linux and Windows confinement come with their Liquid clients.
-3. App Blocks with data and actions (ADR-0336):
-   - Tables declared in the App's code, and Connections to other Tables;
-   - live read-only queries;
-   - typed App actions, each call one Action in History;
-   - an App actor and an App capability in Roles;
-   - confirmation before a change drops data.
+3. App Blocks with data and actions (ADR-0336): the Rust core is built. Open: the bridge and the Settings UI for Connections and App grants, which the bridge hides for now (D-117), and rerunning queries when a Table in their read set changes.
 4. App drafts and versions (ADR-0338): Propose and Apply, Restore, shown in History.
 5. App UI as D-116 decides, after an approved mockup. An App Block opens as a full View and shows through Views on other Pages.
 6. Liquid AI builds and checks Apps (ADR-0337):
