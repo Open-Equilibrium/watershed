@@ -87,7 +87,6 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0336–ADR-0345).
 
 1. The App Runtime's remaining confinement and packaging (ADR-0339, ADR-0340):
-   - the `liquid-app-worker` ships inside the macOS app;
    - Linux and Windows confinement come with their Liquid clients.
 2. App Blocks with data and actions (ADR-0336): the Rust core is built. Open: the bridge and the Settings UI for Connections and App grants, which the bridge hides for now, and rerunning queries when a Table in their read set changes.
 3. App drafts and versions (ADR-0338): Propose and Apply, Restore, shown in History.

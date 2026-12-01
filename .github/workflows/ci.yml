@@ -599,6 +599,10 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter build macos --debug
 
+      - name: Check the Liquid app worker
+        if: matrix.os == 'xcode-27'
+        run: node scripts/run-python.mjs -m unittest discover -s tests -p test_macos_app_worker.py
+
       - name: Run the Liquid macOS app tests
         if: matrix.os == 'xcode-27'
         working-directory: liquid/app
