@@ -40,10 +40,14 @@ pub enum Operation {
     Proposed {
         proposal: ProposalId,
         description: String,
+        #[serde(default)]
+        targets: Vec<String>,
     },
     Denied {
         proposal: ProposalId,
         description: String,
+        #[serde(default)]
+        targets: Vec<String>,
     },
 }
 

@@ -82,6 +82,32 @@ fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
     Ok(())
 }
 
+fn is_id(text: &str) -> bool {
+    text.len() == 32
+        && text
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn collect(value: &serde_json::Value, found: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(text) if is_id(text) => found.push(text.clone()),
+        serde_json::Value::Array(items) => items.iter().for_each(|item| collect(item, found)),
+        serde_json::Value::Object(fields) => {
+            fields.values().for_each(|field| collect(field, found));
+        }
+        _ => {}
+    }
+}
+
+pub(crate) fn mentioned(mutation: &Mutation) -> Vec<String> {
+    let mut found = Vec::new();
+    if let Ok(value) = serde_json::to_value(mutation) {
+        collect(&value, &mut found);
+    }
+    found
+}
+
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -134,6 +160,7 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Proposed {
                 proposal: proposal.id.clone(),
                 description,
+                targets: mentioned(&proposal.mutation),
             },
             changes: Vec::new(),
             heads: Vec::new(),
@@ -155,6 +182,28 @@ impl<S: Store> Workspace<S> {
         let entry = model::live_in(doc, &map, id.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
         Ok(Written::new(Document::Workspace, Changed::Proposals))
+    }
+
+    pub(crate) fn forget_about(&mut self, ids: &[&str]) -> Result<bool, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let Some(map) = model::child(doc, &ROOT, PROPOSALS) else {
+            return Ok(false);
+        };
+        let stale: Vec<String> = model::sorted_in(doc, &map)
+            .into_iter()
+            .filter(|listed| {
+                listed
+                    .get(MUTATION)
+                    .is_some_and(|json| ids.iter().any(|id| json.contains(id)))
+            })
+            .map(|listed| listed.id)
+            .collect();
+        for id in &stale {
+            if let Some(entry) = model::live_in(doc, &map, id) {
+                model::mark_deleted(doc, &entry)?;
+            }
+        }
+        Ok(!stale.is_empty())
     }
 
     fn authorize(
@@ -213,6 +262,7 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Denied {
                 proposal: proposal.clone(),
                 description: stored.description,
+                targets: mentioned(&stored.mutation),
             },
             changes: Vec::new(),
             heads: Vec::new(),

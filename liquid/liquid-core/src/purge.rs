@@ -22,6 +22,8 @@ fn kind(operation: &Operation) -> String {
             .ok()
             .and_then(|value| value.as_object()?.keys().next().cloned())
             .unwrap_or_default(),
+        Operation::Proposed { .. } => "Proposed".into(),
+        Operation::Denied { .. } => "Denied".into(),
         _ => String::new(),
     }
 }
@@ -32,22 +34,33 @@ enum Mention<'a> {
     Page(&'a str),
 }
 
-fn mentions(operation: &Operation, mention: Mention) -> bool {
-    let Operation::Mutation(mutation) = operation else {
-        return false;
-    };
-    match mention {
-        Mention::Anywhere(id) => {
-            serde_json::to_string(mutation).is_ok_and(|text| text.contains(id))
+impl<'a> Mention<'a> {
+    fn id(self) -> &'a str {
+        match self {
+            Self::Anywhere(id) | Self::Page(id) => id,
         }
-        Mention::Page(id) => serde_json::to_value(mutation).is_ok_and(|value| {
-            value
-                .as_object()
-                .and_then(|fields| fields.values().next())
-                .and_then(|fields| fields.get("page"))
-                .and_then(|page| page.as_str())
-                == Some(id)
-        }),
+    }
+}
+
+fn mentions(operation: &Operation, mention: Mention) -> bool {
+    match operation {
+        Operation::Mutation(mutation) => match mention {
+            Mention::Anywhere(id) => {
+                serde_json::to_string(mutation).is_ok_and(|text| text.contains(id))
+            }
+            Mention::Page(id) => serde_json::to_value(mutation).is_ok_and(|value| {
+                value
+                    .as_object()
+                    .and_then(|fields| fields.values().next())
+                    .and_then(|fields| fields.get("page"))
+                    .and_then(|page| page.as_str())
+                    == Some(id)
+            }),
+        },
+        Operation::Proposed { targets, .. } | Operation::Denied { targets, .. } => {
+            targets.iter().any(|target| target == mention.id())
+        }
+        _ => false,
     }
 }
 
@@ -72,6 +85,11 @@ fn redacted(
         action
             .changes
             .retain(|(document, _)| !gone.contains(document));
+    }
+    if matches!(
+        action.operation,
+        Operation::Mutation(_) | Operation::Proposed { .. } | Operation::Denied { .. }
+    ) {
         action.operation = Operation::Purged {
             kind: kind(&action.operation),
         };
@@ -312,6 +330,10 @@ impl<S: Store> Workspace<S> {
             ));
         }
         let mut recorded = Recorded::default();
+        let vanished = match target {
+            Purge::Page(page) => self.area_of(page).is_err(),
+            _ => removed,
+        };
         let mut marks = match target {
             Purge::Table(table) if removed => vec![Mention::Anywhere(table.as_str())],
             Purge::App(app) => std::iter::once(app.as_str())
@@ -326,11 +348,14 @@ impl<S: Store> Workspace<S> {
                 .iter()
                 .map(|source| Mention::Anywhere(source.as_str())),
         );
+        let ids: Vec<&str> = marks.iter().map(|mark| mark.id()).collect();
+        let proposals = vanished && self.forget_about(&ids)?;
         let scanned = match target {
             Purge::Table(_) if !removed => Some(vec![document.clone()]),
             Purge::Page(page) if sources.is_empty() => {
                 let mut scanned = vec![document.clone()];
                 scanned.extend(self.any_page(page).map(|(area, _)| Document::Area(area)));
+                scanned.push(Document::Workspace);
                 Some(scanned)
             }
             _ => None,
@@ -416,6 +441,10 @@ impl<S: Store> Workspace<S> {
         let mut index = Vec::new();
         if let Purge::Page(page) = target {
             index.extend(self.unindexed_page(page)?);
+        }
+        if proposals {
+            touched.push(Document::Workspace);
+            changed.push(Changed::Proposals);
         }
         let shown: Vec<Document> = action
             .changes

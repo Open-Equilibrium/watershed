@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, Created, Error, Grant,
-    Mutation, Operation, Origin, PageId, Permission, PersonId, Place, Proposal, ProposalId,
+    Mutation, Operation, Origin, PageId, Permission, PersonId, Place, Proposal, ProposalId, Purge,
     Request, RoleId, RoleSetup, Sensitive, Target, Template,
 };
 use std::path::PathBuf;
@@ -642,4 +642,68 @@ fn a_copy_or_placement_of_a_table_needs_read_on_it() {
         }
     ));
     assert_eq!(office.proposals().len(), 0);
+}
+
+#[test]
+fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_it() {
+    let mut office = Office::new();
+    let area = office.area.clone();
+    let suggester = office.role(
+        "Suggester",
+        vec![Grant {
+            target: Target::Area(area),
+            allows: SUGGEST,
+        }],
+        &Sensitive::ALL,
+    );
+    office.assign("scribe", &suggester).unwrap();
+    let scribe = agent("scribe");
+    let (page, expenses) = (office.page.clone(), office.expenses.clone());
+    office.proposed(
+        &scribe,
+        Mutation::RenamePage {
+            page: page.clone(),
+            title: "Plans".into(),
+        },
+    );
+    let denied = office.proposed(&scribe, Mutation::DeletePage { page: page.clone() });
+    office
+        .workspace
+        .deny(&owner(), &Permission::Owner, &denied)
+        .unwrap();
+    let row = office.proposed(
+        &scribe,
+        Mutation::AddRow {
+            block: expenses.clone(),
+            place: Place::Last,
+        },
+    );
+    office
+        .edit(Mutation::DeletePage { page: page.clone() })
+        .unwrap();
+    office
+        .workspace
+        .purge(&owner(), &Purge::Page(page))
+        .unwrap();
+    let listed: Vec<ProposalId> = office.proposals().into_iter().map(|kept| kept.id).collect();
+    assert_eq!(listed, [row]);
+
+    office
+        .edit(Mutation::DeleteTable {
+            block: expenses.clone(),
+        })
+        .unwrap();
+    office
+        .workspace
+        .purge(&owner(), &Purge::Table(expenses))
+        .unwrap();
+    assert!(office.proposals().is_empty());
+    let history = office.workspace.history(None, 100).unwrap();
+    assert!(
+        history.iter().all(|action| !matches!(
+            action.operation,
+            Operation::Proposed { .. } | Operation::Denied { .. }
+        )),
+        "no purged proposal keeps its title in History"
+    );
 }

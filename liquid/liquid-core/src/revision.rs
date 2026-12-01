@@ -119,6 +119,7 @@ fn purged_title(kind: &str) -> &'static str {
         "AddSource" | "RenameSource" | "RemoveSource" | "MoveSource" => "Changed a Source",
         "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
         | "SetOption" | "RemoveOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
+        "Proposed" | "Denied" => "Proposal",
         _ => "Changed a Block",
     }
 }
