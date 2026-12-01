@@ -173,6 +173,7 @@ impl<S: Store> Workspace<S> {
                 order.set_title(view, &copied);
             }
         }
+        written.absorb(self.register_apps(page)?);
         written.created = made.first().map(|(block, view)| Created::Block {
             block: block.clone(),
             view: view.clone(),
@@ -250,6 +251,7 @@ impl<S: Store> Workspace<S> {
         }
         written.touched.push(Document::Page(to.clone()));
         written.changed.push(Changed::Views(to.clone()));
+        written.absorb(self.register_apps(to)?);
         Ok(made_views)
     }
 }

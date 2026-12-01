@@ -156,6 +156,9 @@ impl<S: Store> Workspace<S> {
         let (doc, order) = self.page(page)?;
         let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
         let table = model::string(doc, &entry, TABLE).map(|table| BlockId::stored(&table));
+        let app = order
+            .view(view)
+            .is_some_and(|shown| shown.kind == BlockKind::App);
         doc.put(&entry, TITLE, title)?;
         order.set_title(view, title);
         let mut written = Written::views(page);
@@ -165,6 +168,9 @@ impl<S: Store> Workspace<S> {
             let named = self.write_table_field(&table, NAME, title)?;
             written.touched.extend(named.touched);
             written.changed.extend(named.changed);
+        }
+        if app {
+            written.absorb(self.register_apps(page)?);
         }
         Ok(written)
     }

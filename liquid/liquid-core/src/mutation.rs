@@ -699,6 +699,7 @@ pub enum Changed {
     Views(PageId),
     Block(PageId, BlockId),
     Tables,
+    Apps,
     Table(BlockId),
     Automations,
     Roles,

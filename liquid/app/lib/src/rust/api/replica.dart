@@ -20,7 +20,7 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime`, `apply_core`, `change_maybe`, `change`, `has_data`, `missing_with`, `notify`, `open_lock`, `open_with`, `read`, `release_unfollowed`, `reported`, `row_query`, `sidecar`, `state`, `take_lock`, `version`, `watch`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_core`, `change_maybe`, `change`, `has_data`, `installed_app_runtime`, `missing_with`, `notify`, `open_at`, `open_lock`, `open_with`, `read`, `release_unfollowed`, `reported`, `row_query`, `sidecar`, `state`, `take_lock`, `version`, `watch`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 

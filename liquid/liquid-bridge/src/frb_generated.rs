@@ -11085,8 +11085,9 @@ impl SseDecode for crate::api::workspace::BridgeResourceKind {
             4 => crate::api::workspace::BridgeResourceKind::Block,
             5 => crate::api::workspace::BridgeResourceKind::Tables,
             6 => crate::api::workspace::BridgeResourceKind::Table,
-            7 => crate::api::workspace::BridgeResourceKind::Automations,
-            8 => crate::api::workspace::BridgeResourceKind::Roles,
+            7 => crate::api::workspace::BridgeResourceKind::Apps,
+            8 => crate::api::workspace::BridgeResourceKind::Automations,
+            9 => crate::api::workspace::BridgeResourceKind::Roles,
             _ => unreachable!("Invalid variant for BridgeResourceKind: {}", inner),
         };
     }
@@ -17968,8 +17969,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeResourceKind
             Self::Block => 4.into_dart(),
             Self::Tables => 5.into_dart(),
             Self::Table => 6.into_dart(),
-            Self::Automations => 7.into_dart(),
-            Self::Roles => 8.into_dart(),
+            Self::Apps => 7.into_dart(),
+            Self::Automations => 8.into_dart(),
+            Self::Roles => 9.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -21440,8 +21442,9 @@ impl SseEncode for crate::api::workspace::BridgeResourceKind {
                 crate::api::workspace::BridgeResourceKind::Block => 4,
                 crate::api::workspace::BridgeResourceKind::Tables => 5,
                 crate::api::workspace::BridgeResourceKind::Table => 6,
-                crate::api::workspace::BridgeResourceKind::Automations => 7,
-                crate::api::workspace::BridgeResourceKind::Roles => 8,
+                crate::api::workspace::BridgeResourceKind::Apps => 7,
+                crate::api::workspace::BridgeResourceKind::Automations => 8,
+                crate::api::workspace::BridgeResourceKind::Roles => 9,
                 _ => {
                     unimplemented!("");
                 }

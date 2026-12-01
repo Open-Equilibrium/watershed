@@ -231,20 +231,25 @@ impl<S: Store> Workspace<S> {
         if touched.is_empty() {
             return Err(Error::NoChange);
         }
-        let mut relinked = false;
+        let mut workspace_changed = false;
+        let mut pages = Vec::new();
         for document in &touched {
             match document {
-                Document::Page(_) => {
+                Document::Page(page) => {
                     section::migrate_page(self.doc(document)?)?;
+                    pages.push(page.clone());
                 }
                 Document::Table(table) => {
                     self.relink_table(table)?;
-                    relinked = true;
+                    workspace_changed = true;
                 }
                 _ => {}
             }
         }
-        if relinked {
+        for page in &pages {
+            workspace_changed |= !self.register_apps(page)?.touched.is_empty();
+        }
+        if workspace_changed {
             touched.push(Document::Workspace);
         }
         let connections = self.restored_connections(&touched)?;

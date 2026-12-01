@@ -713,6 +713,8 @@ class FakeWorkspace implements LiquidWorkspace {
     if (isDisposed) throw StateError('RustArc used after disposed');
   }
 
+  void announce(BridgeResource resource) => _changed(resource);
+
   void _changed(BridgeResource resource) {
     final tree = _treeOf(resource);
     final seq = _seqs[tree] = (_seqs[tree] ?? 0) + 1;

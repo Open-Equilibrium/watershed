@@ -850,6 +850,7 @@ enum BridgeResourceKind {
   block,
   tables,
   table,
+  apps,
   automations,
   roles,
 }

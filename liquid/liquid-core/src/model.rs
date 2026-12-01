@@ -29,6 +29,7 @@ pub(crate) const TYPE: &str = "type";
 pub(crate) const ATTACHMENT: &str = "attachment";
 pub(crate) const SIZE: &str = "size";
 pub(crate) const TABLES: &str = "tables";
+pub(crate) const APPS: &str = "apps";
 pub(crate) const TABLE: &str = "table";
 pub(crate) const AREA: &str = "area";
 pub(crate) const PAGE: &str = "page";

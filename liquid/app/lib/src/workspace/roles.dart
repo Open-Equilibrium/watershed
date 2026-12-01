@@ -76,12 +76,6 @@ class _RolesPaneState extends State<RolesPane> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_state.readApps().catchError(_state.readFailed));
-  }
-
-  @override
   void dispose() {
     _name.dispose();
     super.dispose();

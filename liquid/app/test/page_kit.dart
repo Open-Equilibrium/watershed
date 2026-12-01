@@ -360,6 +360,7 @@ class PageKit {
             ),
           );
           fake.apps.add(BridgeAppEntry(id: id, page: page, name: name));
+          fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
           fake.appSummaries[id] = BridgeApp(
             actions: actions,
             connections: connections,

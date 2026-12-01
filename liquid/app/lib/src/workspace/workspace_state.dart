@@ -658,6 +658,10 @@ class WorkspaceState {
     _listen(const BridgeResource(kind: BridgeResourceKind.areas), areas);
     final tables = _Reread(_readTables);
     _listen(const BridgeResource(kind: BridgeResourceKind.tables), tables);
+    _listen(
+      const BridgeResource(kind: BridgeResourceKind.apps),
+      _Reread(readApps),
+    );
     final automations = _Reread(_readAutomations);
     _listen(
       const BridgeResource(kind: BridgeResourceKind.automations),

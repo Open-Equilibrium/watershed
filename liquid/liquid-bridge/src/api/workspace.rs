@@ -524,6 +524,7 @@ pub enum BridgeResourceKind {
     Block,
     Tables,
     Table,
+    Apps,
     Automations,
     Roles,
 }
@@ -1141,6 +1142,7 @@ impl BridgeResource {
             BridgeResourceKind::Views => (None, page()?, None),
             BridgeResourceKind::Block => (None, page()?, block()?),
             BridgeResourceKind::Tables
+            | BridgeResourceKind::Apps
             | BridgeResourceKind::Automations
             | BridgeResourceKind::Roles => (None, None, None),
             BridgeResourceKind::Table => (None, None, block()?),
@@ -1182,6 +1184,7 @@ impl BridgeResource {
                 Some(block.to_string()),
             ),
             Changed::Tables => (BridgeResourceKind::Tables, None, None, None),
+            Changed::Apps => (BridgeResourceKind::Apps, None, None, None),
             Changed::Automations => (BridgeResourceKind::Automations, None, None, None),
             Changed::Roles => (BridgeResourceKind::Roles, None, None, None),
             Changed::Table(block) => (

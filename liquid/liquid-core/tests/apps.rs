@@ -796,3 +796,116 @@ fn a_connection_alias_may_not_name_one_of_the_apps_tables() {
     ));
     assert!(message.contains("Habits"), "{message}");
 }
+
+fn listed_names(workspace: &mut Workspace) -> Vec<String> {
+    workspace
+        .apps()
+        .unwrap()
+        .into_iter()
+        .map(|app| app.name)
+        .collect()
+}
+
+#[test]
+fn apps_are_listed_without_loading_their_pages() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    workspace.close_page(&page);
+    let listed = workspace.apps().unwrap();
+    assert_eq!(
+        (listed.len(), &listed[0].id, &listed[0].page),
+        (1, &app, &page)
+    );
+    assert!(
+        !workspace.is_loaded(&page),
+        "listing the Apps loads no Page"
+    );
+}
+
+#[test]
+fn the_app_listing_follows_a_rename_a_deletion_and_undo() {
+    let (mut workspace, _, page) = app_workspace();
+    let (_, view) = create_app(&mut workspace, &page, HABITS);
+    apply(
+        &mut workspace,
+        Mutation::RenameView {
+            page: page.clone(),
+            view: view.clone(),
+            title: "Habit tracker".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(listed_names(&mut workspace), ["Habit tracker"]);
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page: page.clone(),
+            first: view.clone(),
+            last: view,
+        },
+    )
+    .unwrap();
+    assert!(listed_names(&mut workspace).is_empty());
+    workspace
+        .undo(&owner())
+        .unwrap()
+        .expect("the deletion is undoable");
+    assert_eq!(listed_names(&mut workspace), ["Habit tracker"]);
+}
+
+#[test]
+fn restoring_a_page_restores_its_apps_in_the_listing() {
+    let (mut workspace, _, page) = app_workspace();
+    let created = apply(
+        &mut workspace,
+        Mutation::CreateApp {
+            page: page.clone(),
+            after: None,
+            entry: "app.ts".into(),
+            files: sources(HABITS),
+        },
+    )
+    .unwrap();
+    let Some(Created::Block { view, .. }) = created.created else {
+        panic!("an App Block")
+    };
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page: page.clone(),
+            first: view.clone(),
+            last: view,
+        },
+    )
+    .unwrap();
+    assert!(workspace.apps().unwrap().is_empty());
+    workspace
+        .restore(&owner(), &page, &created.action)
+        .expect("the Page restores");
+    let listed = workspace.apps().unwrap();
+    assert_eq!(
+        listed.iter().map(|app| &app.page).collect::<Vec<_>>(),
+        [&page]
+    );
+}
+
+#[test]
+fn a_copied_page_lists_the_copy_of_its_app() {
+    let (mut workspace, _, page) = app_workspace();
+    create_app(&mut workspace, &page, HABITS);
+    let Some(Created::Page(copy)) = apply(
+        &mut workspace,
+        Mutation::DuplicatePage {
+            page: page.clone(),
+            template: false,
+        },
+    )
+    .unwrap()
+    .created
+    else {
+        panic!("a copied Page")
+    };
+    let listed = workspace.apps().unwrap();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed.iter().filter(|app| app.page == copy).count(), 1);
+}

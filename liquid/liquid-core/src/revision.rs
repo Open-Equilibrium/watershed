@@ -733,6 +733,7 @@ impl<S: Store> Workspace<S> {
                     Changed::Workspace,
                     Changed::Areas,
                     Changed::Tables,
+                    Changed::Apps,
                     Changed::Automations,
                     Changed::Roles,
                 ]);

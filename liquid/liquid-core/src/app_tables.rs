@@ -90,6 +90,7 @@ impl<S: Store> Workspace<S> {
         for (table, _) in self.owned_tables(app)? {
             written.absorb(self.write_delete_table(&table)?);
         }
+        written.absorb(self.unregister_app(app)?);
         Ok(written)
     }
 

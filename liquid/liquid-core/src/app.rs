@@ -2,12 +2,13 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ValueRef};
+use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ValueRef};
 use liquid_app_runtime::{AppError, AppWorker, Confinement};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::model::{self, BLOCKS, KIND, TABLES};
+use crate::model::{self, APPS, BLOCKS, KIND, NAME, PAGE, TABLES};
+use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
@@ -333,22 +334,85 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn apps(&mut self) -> Result<Vec<AppEntry>, Error> {
-        let mut found: Vec<AppEntry> = Vec::new();
-        for area in self.areas()? {
-            for page in self.pages(&area.id)? {
-                for view in self.views(&page.id, 0, usize::MAX)? {
-                    if view.kind == BlockKind::App && !found.iter().any(|app| app.id == view.block)
-                    {
-                        found.push(AppEntry {
-                            id: view.block,
-                            page: page.id.clone(),
-                            name: view.title,
-                        });
+        let doc = self.doc(&Document::Workspace)?;
+        Ok(model::sorted(doc, APPS)
+            .into_iter()
+            .map(|entry| AppEntry {
+                id: BlockId::stored(&entry.id),
+                page: PageId::stored(entry.get(PAGE).unwrap_or_default()),
+                name: entry.get(NAME).unwrap_or_default().to_owned(),
+            })
+            .collect())
+    }
+
+    pub(crate) fn register_apps(&mut self, page: &PageId) -> Result<Written, Error> {
+        let shown: Vec<(BlockId, String)> = {
+            let views = Order::read(self.page_doc(page)?).window(0, usize::MAX);
+            let mut shown: Vec<(BlockId, String)> = Vec::new();
+            for view in views {
+                if view.kind == BlockKind::App && !shown.iter().any(|(id, _)| *id == view.block) {
+                    shown.push((view.block, view.title));
+                }
+            }
+            shown
+        };
+        let doc = self.doc(&Document::Workspace)?;
+        let map = match model::child(doc, &ROOT, APPS) {
+            Some(map) => map,
+            None if shown.is_empty() => return Ok(Written::default()),
+            None => doc.put_object(ROOT, APPS, ObjType::Map)?,
+        };
+        let mut changed = false;
+        for (block, name) in &shown {
+            match model::live_in(doc, &map, block.as_str()) {
+                Some(entry) => {
+                    if model::string(doc, &entry, PAGE).as_deref() != Some(page.as_str()) {
+                        doc.put(&entry, PAGE, page.as_str())?;
+                        changed = true;
                     }
+                    if model::string(doc, &entry, NAME).as_deref() != Some(name.as_str()) {
+                        doc.put(&entry, NAME, name.as_str())?;
+                        changed = true;
+                    }
+                }
+                None => {
+                    model::insert_in(
+                        doc,
+                        &map,
+                        block.as_str(),
+                        &[(PAGE, page.as_str()), (NAME, name.as_str())],
+                    )?;
+                    changed = true;
                 }
             }
         }
-        Ok(found)
+        for entry in model::sorted_in(doc, &map) {
+            let listed = shown.iter().any(|(block, _)| block.as_str() == entry.id);
+            if !listed
+                && entry.get(PAGE) == Some(page.as_str())
+                && let Some(obj) = model::live_in(doc, &map, &entry.id)
+            {
+                model::mark_deleted(doc, &obj)?;
+                changed = true;
+            }
+        }
+        Ok(if changed {
+            Written::new(Document::Workspace, Changed::Apps)
+        } else {
+            Written::default()
+        })
+    }
+
+    pub(crate) fn unregister_app(&mut self, app: &BlockId) -> Result<Written, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let Some(map) = model::child(doc, &ROOT, APPS) else {
+            return Ok(Written::default());
+        };
+        let Some(entry) = model::live_in(doc, &map, app.as_str()) else {
+            return Ok(Written::default());
+        };
+        model::mark_deleted(doc, &entry)?;
+        Ok(Written::new(Document::Workspace, Changed::Apps))
     }
 
     pub(crate) fn hosting<T>(
@@ -418,6 +482,7 @@ impl<S: Store> Workspace<S> {
         };
         let declared = self.reconcile_app(&block, &area, &declaration, false)?;
         written.absorb(declared);
+        written.absorb(self.register_apps(page)?);
         Ok(written)
     }
 

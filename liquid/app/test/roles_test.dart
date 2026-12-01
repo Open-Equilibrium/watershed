@@ -194,6 +194,26 @@ void main() {
     expect(lastRole(kit).grants.single.actions, isNull);
   });
 
+  testWidgets(
+    'an App created while Roles is open is offered as a Role target',
+    (tester) async {
+      final kit = PageKit();
+      await showBudget(tester, kit);
+      await tap(tester, find.text('Settings'));
+      await tap(tester, find.text('Roles'));
+      await tap(tester, find.text('New Role'));
+      kit.fake.apps.add(
+        BridgeAppEntry(id: 'app1', page: kit.page, name: 'Fitness overview'),
+      );
+      kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('token add grant')));
+      await tap(tester, find.text('Fitness overview').last);
+      final grant = lastRole(kit).grants.single;
+      expect((grant.kind, grant.id), (BridgeTargetKind.app, 'app1'));
+    },
+  );
+
   testWidgets('an Automation runs as the Role chosen for it and says what '
       'its Role does not allow', (tester) async {
     final kit = PageKit();

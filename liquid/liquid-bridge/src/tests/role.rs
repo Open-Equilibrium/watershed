@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::Confinement;
 use liquid_core::{Actor, AppRuntime, Error, Mutation, Origin, PageId, Request};
@@ -15,7 +16,7 @@ use crate::api::role::{
 };
 use crate::api::workspace::{
     BridgeApp, BridgeAppAction, BridgeAppConnection, BridgeAppEntry, BridgeMutation,
-    BridgeMutationKind, BridgeQuery, BridgeQueryKind,
+    BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource, BridgeResourceKind,
 };
 
 const EDIT: BridgeAllows = BridgeAllows {
@@ -329,6 +330,64 @@ fn the_bridge_opens_a_workspace_whose_app_worker_is_seatbelt_confined() {
         .unwrap();
     assert_eq!(runtime.confinement, Confinement::Seatbelt);
     assert!(runtime.program.ends_with("liquid-app-worker"));
+}
+
+#[test]
+fn an_app_change_notifies_the_apps_resource() {
+    let (_folder, workspace) = open("apps-notify");
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Private".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    let page = workspace
+        .apply(BridgeMutation {
+            area: Some(area),
+            text: Some("Fitness".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    workspace
+        .watch(
+            1,
+            BridgeResource {
+                kind: BridgeResourceKind::Apps,
+                area: None,
+                page: None,
+                block: None,
+            },
+            move |change| {
+                sink.lock().unwrap().push(change.seq);
+                true
+            },
+        )
+        .unwrap();
+    let created = workspace
+        .apply_core(Mutation::CreateApp {
+            page: PageId::parse(&page).unwrap(),
+            after: None,
+            entry: "app.ts".into(),
+            files: BTreeMap::from([("app.ts".to_owned(), APP.to_owned())]),
+        })
+        .unwrap();
+    workspace
+        .apply_core(Mutation::RenameView {
+            page: PageId::parse(&page).unwrap(),
+            view: liquid_core::ViewId::parse(&created.view.unwrap()).unwrap(),
+            title: "Fitness overview".into(),
+        })
+        .unwrap();
+    assert_eq!(*seen.lock().unwrap(), [0, 1, 2]);
 }
 
 #[test]
