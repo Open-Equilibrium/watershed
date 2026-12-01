@@ -60,12 +60,8 @@ class _AppConnectionsDialogState extends State<_AppConnectionsDialog> {
     final ws = context.ws;
     return ActionDialog(
       title: 'Connections',
-      actions: [
-        PrimaryButton(
-          label: 'Done',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ],
+      dismiss: 'Done',
+      actions: const [],
       children: [
         FutureBuilder<BridgeApp>(
           future: _summary,

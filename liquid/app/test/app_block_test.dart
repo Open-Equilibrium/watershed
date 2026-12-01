@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
@@ -40,6 +41,14 @@ void main() {
     final dialog = find.byType(ActionDialog);
     expect(find.text('Connections'), findsOneWidget);
     expect(
+      find.descendant(of: dialog, matching: find.text('Cancel')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: dialog, matching: find.text('Done')),
+      findsOneWidget,
+    );
+    expect(
       find.descendant(of: dialog, matching: find.text('Not connected')),
       findsOneWidget,
     );
@@ -67,6 +76,9 @@ void main() {
       find.descendant(of: dialog, matching: find.text('Not connected')),
       findsOneWidget,
     );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
     await mouse.removePointer();
   });
 }
