@@ -23,6 +23,7 @@ import 'page_delete.dart';
 import 'media_block.dart';
 import 'arrange_bar.dart';
 import 'arrange_layout.dart' show arrangedWidth;
+import 'app_block.dart';
 import 'arranged_page.dart';
 import 'block_handle.dart';
 import 'page_views.dart';
@@ -330,7 +331,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
             ),
             BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
             BridgeBlockKind.math => MathBlock(views: _views, view: view),
-            _ => const _Placeholder(),
+            BridgeBlockKind.app => AppBlock(views: _views, view: view),
+            _ => const BlockPlaceholder(),
           },
           wide: wide,
           flow: flow,
@@ -678,39 +680,6 @@ class _RenderFloor extends RenderProxyBox {
     onHeight(natural);
     size = constraints.constrain(
       Size(width, math.max(natural, math.min(_floor, constraints.maxHeight))),
-    );
-  }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      height: 40,
-      margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-      ),
-      child: Row(
-        children: [
-          Icon(LucideIcons.puzzle, size: 16, color: ws.textFaint),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              'This Block needs a newer version of Liquid.',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: ws.textMuted),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -198,6 +198,7 @@ class _FlowSlotState extends State<FlowSlot> {
     BridgeBlockKind.calculation => 'Calculation',
     BridgeBlockKind.chart => 'Chart',
     BridgeBlockKind.math => 'Math',
+    BridgeBlockKind.app => 'App',
     _ => 'Block',
   };
 
@@ -380,6 +381,46 @@ class _FlowSlotState extends State<FlowSlot> {
             child: slot,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class BlockPlaceholder extends StatelessWidget {
+  const BlockPlaceholder({
+    super.key,
+    this.text = 'This Block needs a newer version of Liquid.',
+    this.icon = LucideIcons.puzzle,
+  });
+
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Container(
+      height: 40,
+      margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+      decoration: BoxDecoration(
+        color: ws.subtle,
+        border: Border.all(color: ws.border),
+        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: ws.textFaint),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: ws.textMuted),
+            ),
+          ),
+        ],
       ),
     );
   }
