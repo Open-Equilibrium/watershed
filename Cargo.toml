@@ -5,6 +5,7 @@ members = [
     "flow-agent/flow-agent-cli",
     "flow-agent/flow-agent-core",
     "flow-agent/flow-agent-executor",
+    "liquid/liquid-app-runtime",
     "liquid/liquid-bridge",
     "liquid/liquid-core",
     "liquid/liquid-storage",
@@ -32,10 +33,21 @@ flow-agent-core = { path = "flow-agent/flow-agent-core", version = "0.0.0" }
 flutter_rust_bridge = "=2.13.0"
 getrandom = { version = "=0.4.3", default-features = false, features = ["std"] }
 keyring = "=4.2.0"
+liquid-app-runtime = { path = "liquid/liquid-app-runtime", version = "0.0.0" }
 liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }
 liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
 noyalib = { version = "=0.0.63", default-features = false, features = ["std"] }
+oxc_allocator = "=0.161.0"
+oxc_codegen = "=0.161.0"
+oxc_diagnostics = "=0.161.0"
+oxc_parser = "=0.161.0"
+oxc_semantic = "=0.161.0"
+oxc_sourcemap = "=10.0.1"
+oxc_span = "=0.161.0"
+oxc_syntax = "=0.161.0"
+oxc_transformer = "=0.161.0"
+rquickjs = { version = "=0.15.0", default-features = false, features = ["loader", "std"] }
 proto = { path = "proto/proto", version = "0.0.0" }
 # Markdown import and export (ADR-0328); wiki links stay off (RUSTSEC-2026-0414, RUSTSEC-2026-0433).
 pulldown-cmark = { version = "=0.13.6", default-features = false }
