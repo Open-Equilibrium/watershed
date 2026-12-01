@@ -4,9 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, Created, Error, Grant,
-    Mutation, Operation, Origin, PageId, Permission, PersonId, Place, Proposal, ProposalId, Purge,
-    Request, RoleId, RoleSetup, Sensitive, Target, Template,
+    Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, ChartKind, ChartSetup,
+    ChartSource, ChartValue, Created, Error, FieldKind, Grant, Mutation, Operation, Origin, PageId,
+    Permission, PersonId, Place, Proposal, ProposalId, Purge, Request, RoleId, RoleSetup,
+    Sensitive, Target, Template,
 };
 use std::path::PathBuf;
 
@@ -705,5 +706,112 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
             Operation::Proposed { .. } | Operation::Denied { .. }
         )),
         "no purged proposal keeps its title in History"
+    );
+}
+
+#[test]
+fn an_agent_cannot_write_a_formula_or_chart_that_reads_a_table_it_cannot_read() {
+    let mut office = Office::new();
+    let archive = area(&mut office.workspace, "Archive");
+    let secret = table(&mut office.workspace, &archive, "Secret");
+    let Created::Field(amount) = created(
+        &mut office.workspace,
+        Mutation::AddField {
+            block: secret.clone(),
+            place: Place::Last,
+            name: "Amount".into(),
+            kind: FieldKind::Number,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let (area, page, expenses) = (
+        office.area.clone(),
+        office.page.clone(),
+        office.expenses.clone(),
+    );
+    let editor = office.role(
+        "Editor",
+        vec![Grant {
+            target: Target::Area(area),
+            allows: EDIT,
+        }],
+        &Sensitive::ALL,
+    );
+    office.assign("scribe", &editor).unwrap();
+    let scribe = agent("scribe");
+    let Created::Field(total) = office
+        .edit(Mutation::AddField {
+            block: expenses.clone(),
+            place: Place::Last,
+            name: "Total".into(),
+            kind: FieldKind::Formula,
+        })
+        .unwrap()
+        .created
+        .unwrap()
+    else {
+        panic!("a Field")
+    };
+    let refused = Error::Denied {
+        capability: Capability::Read,
+        table: "Secret".into(),
+    };
+    let formula = |text: String| Mutation::SetFieldFormula {
+        block: expenses.clone(),
+        field: total.clone(),
+        formula: text,
+    };
+    assert_eq!(
+        office
+            .act(&scribe, formula(format!("SUM({{{}.{}}})", secret, amount)))
+            .unwrap_err(),
+        refused
+    );
+
+    let Created::Block { block: chart, .. } = office
+        .edit(Mutation::AddChartBlock {
+            page: page.clone(),
+            after: None,
+        })
+        .unwrap()
+        .created
+        .unwrap()
+    else {
+        panic!("a Chart Block")
+    };
+    let setup = ChartSetup {
+        kind: ChartKind::Bar,
+        source: Some(ChartSource::Table(secret)),
+        group: None,
+        value: ChartValue::Count,
+    };
+    assert_eq!(
+        office
+            .act(
+                &scribe,
+                Mutation::SetChart {
+                    page: page.clone(),
+                    block: chart.clone(),
+                    setup: setup.clone(),
+                },
+            )
+            .unwrap_err(),
+        refused
+    );
+
+    office
+        .edit(Mutation::SetChart {
+            page: page.clone(),
+            block: chart.clone(),
+            setup,
+        })
+        .unwrap();
+    assert_eq!(
+        office
+            .act(&scribe, formula(format!("SUM({{{}.{}}})", page, chart)))
+            .unwrap_err(),
+        refused,
+        "a formula that reads a Chart over the Table reads the Table"
     );
 }

@@ -1,13 +1,16 @@
+use std::collections::HashSet;
+
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT};
 
+use crate::formula::Formula;
 use crate::model::{self, NAME};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    Actor, AgentProfileId, Capability, Changed, Document, Error, Mutation, Permission, RoleId,
-    Sensitive, Template, Workspace,
+    Actor, AgentProfileId, BlockId, Capability, Changed, ChartSource, Document, Error, Mutation,
+    PageId, Permission, RoleId, Sensitive, Template, Workspace, calculation, chart,
 };
 
 const AGENTS: &str = "agents";
@@ -172,6 +175,132 @@ pub(crate) fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
     })
 }
 
+impl<S: Store> Workspace<S> {
+    pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<BlockId>, Error> {
+        let mut found = Vec::new();
+        let mut pending = Vec::new();
+        match mutation {
+            Mutation::SetFieldFormula { formula, .. } => pending.push(formula.clone()),
+            Mutation::AddLine { line, .. } => pending.push(line.formula.clone()),
+            Mutation::SetLine { setup, .. } => pending.push(setup.formula.clone()),
+            Mutation::SetChart { setup, .. } => {
+                if let Some(source) = setup.source.clone() {
+                    self.chart_reads(source, &mut HashSet::new(), &mut pending, &mut found)?;
+                }
+            }
+            Mutation::BindAppConnection { table, .. }
+            | Mutation::SetFieldLink {
+                table: Some(table), ..
+            } => found.push(table.clone()),
+            _ => {}
+        }
+        self.formula_reads(&mut pending, &mut found)?;
+        Ok(found)
+    }
+
+    fn formula_reads(
+        &mut self,
+        pending: &mut Vec<String>,
+        found: &mut Vec<BlockId>,
+    ) -> Result<(), Error> {
+        let mut seen = HashSet::new();
+        while let Some(text) = pending.pop() {
+            let Ok(parsed) = Formula::parse(&text) else {
+                continue;
+            };
+            let refs: Vec<Vec<String>> = parsed
+                .references()
+                .map(|reference| reference.ids().to_vec())
+                .collect();
+            for (link, _) in parsed.links() {
+                let [table, link] = refs[*link].as_slice() else {
+                    continue;
+                };
+                let Some(table) = BlockId::parse(table) else {
+                    continue;
+                };
+                let Some(database) = self.database(&table)? else {
+                    continue;
+                };
+                if let Some(target) = database
+                    .fields
+                    .iter()
+                    .find(|field| field.id.as_str() == link)
+                    .and_then(|field| field.link.clone())
+                {
+                    found.push(target);
+                }
+            }
+            for ids in &refs {
+                match ids.as_slice() {
+                    [first, second] => {
+                        let chart = PageId::parse(first).zip(BlockId::parse(second));
+                        match chart {
+                            Some((page, block)) if self.page(&page).is_ok() => {
+                                let (doc, _) = self.page(&page)?;
+                                let source =
+                                    chart::stored(doc, &block).and_then(|setup| setup.source);
+                                if let Some(source) = source {
+                                    self.chart_reads(source, &mut seen, pending, found)?;
+                                }
+                            }
+                            _ => {
+                                let Some(table) = BlockId::parse(first) else {
+                                    continue;
+                                };
+                                if self.table_name(&table)?.is_some() {
+                                    found.push(table);
+                                }
+                            }
+                        }
+                    }
+                    [page, block, _] => {
+                        if let (Some(page), Some(block)) =
+                            (PageId::parse(page), BlockId::parse(block))
+                        {
+                            self.calculation_reads(&page, &block, &mut seen, pending)?;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn chart_reads(
+        &mut self,
+        source: ChartSource,
+        seen: &mut HashSet<String>,
+        pending: &mut Vec<String>,
+        found: &mut Vec<BlockId>,
+    ) -> Result<(), Error> {
+        match source {
+            ChartSource::Table(table) => found.push(table),
+            ChartSource::Calculation { page, block } => {
+                self.calculation_reads(&page, &block, seen, pending)?;
+            }
+            ChartSource::Source(_) => {}
+        }
+        Ok(())
+    }
+
+    fn calculation_reads(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        seen: &mut HashSet<String>,
+        pending: &mut Vec<String>,
+    ) -> Result<(), Error> {
+        if !seen.insert(format!("{page}/{block}")) {
+            return Ok(());
+        }
+        let (doc, _) = self.page(page)?;
+        pending.extend(calculation::formulas(doc, block));
+        Ok(())
+    }
+}
+
 fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
     match model::child(doc, &ROOT, AGENTS) {
         Some(map) => Ok(map),
@@ -244,6 +373,15 @@ impl<S: Store> Workspace<S> {
                 capability: Capability::Read,
                 table: self.scope_name(&copied)?,
             });
+        }
+        for table in self.derived_reads(mutation)? {
+            let scope = Scope::Table(table);
+            if !self.scope_allows(role, &scope)?.read {
+                return Err(Error::Denied {
+                    capability: Capability::Read,
+                    table: self.scope_name(&scope)?,
+                });
+            }
         }
         let sensitive = match sensitive_kind(mutation) {
             Some(kind) => self.role(role)?.setup.sensitive.contains(&kind),
