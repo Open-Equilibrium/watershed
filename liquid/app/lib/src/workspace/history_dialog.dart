@@ -48,6 +48,7 @@ String originName(BridgeOrigin origin) => switch (origin) {
   BridgeOrigin.app => 'App',
   BridgeOrigin.api => 'API',
   BridgeOrigin.automation => 'Automation',
+  BridgeOrigin.cli => 'CLI',
 };
 
 class HistoryDialog extends StatefulWidget {
@@ -520,6 +521,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
           BridgeOrigin.app => 'in the app',
           BridgeOrigin.api => 'through the API',
           BridgeOrigin.automation => 'as an Automation',
+          BridgeOrigin.cli => 'from the CLI',
         }}',
       ),
       (

@@ -12,7 +12,7 @@ use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, Capability, Changed, Created, Document, Error, Mutation,
-    Operation, Origin, Permission, ProposalId, RoleId, Sensitive, Workspace,
+    Operation, Origin, Permission, ProposalId, Sensitive, Workspace,
 };
 
 const PROPOSALS: &str = "proposals";
@@ -154,7 +154,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         actor: Actor,
         origin: Origin,
-        role: &RoleId,
+        permission: Permission,
         mutation: Mutation,
     ) -> Result<Applied, Error> {
         let titles = self.page_titles()?;
@@ -179,7 +179,7 @@ impl<S: Store> Workspace<S> {
             id: id.clone(),
             actor,
             origin,
-            permission: Permission::Role(role.clone()),
+            permission,
             operation: Operation::Proposed {
                 proposal: proposal.id.clone(),
                 description,
@@ -236,9 +236,9 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
     ) -> Result<(), Error> {
         self.permit(approver)?;
-        if let Permission::Role(role) = by {
+        if !matches!(by, Permission::Owner) {
             let scope = scope_of(mutation).ok_or(Error::NotAllowed)?;
-            if !self.scope_allows(role, &scope)?.approve {
+            if !self.permission_allows(by, &scope)?.approve {
                 return Err(Error::Denied {
                     capability: Capability::Approve,
                     table: self.scope_name(&scope)?,

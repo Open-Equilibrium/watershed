@@ -64,6 +64,7 @@ fn agent(profile: &str) -> Actor {
     Actor::Agent {
         profile: AgentProfileId::new(profile),
         for_person: PersonId::new("benni"),
+        thread: format!("thread-{profile}"),
     }
 }
 
@@ -168,12 +169,24 @@ impl Office {
     fn proposals(&mut self) -> Vec<Proposal> {
         self.workspace.proposals().unwrap()
     }
+
+    fn trusted(&mut self, profile: &str) -> Actor {
+        self.edit(Mutation::AllowAgentGrant {
+            thread: format!("thread-{profile}"),
+            profile: AgentProfileId::new(profile),
+            role: Template::CanManage.id(),
+            area: None,
+            expires: None,
+        })
+        .unwrap();
+        agent(profile)
+    }
 }
 
 #[test]
 fn an_agent_without_an_assignment_adds_a_row_as_can_edit_and_history_names_it() {
     let mut office = Office::new();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     let expenses = office.expenses.clone();
     office
         .act(
@@ -187,13 +200,16 @@ fn an_agent_without_an_assignment_adds_a_row_as_can_edit_and_history_names_it() 
     assert_eq!(office.rows(), 1);
     let newest = office.workspace.history(None, 1).unwrap().remove(0);
     assert_eq!(newest.actor, scribe);
-    assert_eq!(newest.permission, Permission::Role(Template::CanEdit.id()));
+    assert!(matches!(
+        &newest.permission,
+        Permission::Agent { role, area: None, .. } if *role == Template::CanEdit.id()
+    ));
 }
 
 #[test]
 fn an_agent_deleting_a_page_proposes_and_approval_deletes_it_and_undo_restores_it() {
     let mut office = Office::new();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     let page = office.page.clone();
     let proposal = office.proposed(&scribe, Mutation::DeletePage { page });
     assert!(office.has_page(), "a proposal deletes nothing");
@@ -217,7 +233,7 @@ fn an_agent_deleting_a_page_proposes_and_approval_deletes_it_and_undo_restores_i
 #[test]
 fn denying_a_proposal_removes_it_and_history_records_who_denied_it() {
     let mut office = Office::new();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     let page = office.page.clone();
     let proposal = office.proposed(&scribe, Mutation::DeletePage { page });
     office
@@ -245,7 +261,7 @@ fn a_role_that_may_only_propose_turns_a_row_edit_into_a_proposal_and_a_reader_is
         &Sensitive::ALL,
     );
     office.assign("scribe", &suggester).unwrap();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     let add_row = || Mutation::AddRow {
         block: expenses.clone(),
         place: Place::Last,
@@ -279,6 +295,7 @@ fn an_agent_never_exceeds_the_person_it_acts_for() {
     let stranger = Actor::Agent {
         profile: AgentProfileId::new("rogue"),
         for_person: PersonId::new("someone-else"),
+        thread: "thread-rogue".into(),
     };
     office.assign("rogue", &Template::CanManage.id()).unwrap();
     let page = office.page.clone();
@@ -309,7 +326,7 @@ fn a_roles_sensitive_set_decides_which_deletions_wait_for_approval() {
         &[],
     );
     office.assign("scribe", &editor).unwrap();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     let spare = page(&mut office.workspace, &area, "Spare");
     let applied = office
         .act(&scribe, Mutation::DeletePage { page: spare })
@@ -338,7 +355,7 @@ fn a_roles_sensitive_set_decides_which_deletions_wait_for_approval() {
 #[test]
 fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
     let mut office = Office::new();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     let page = office.page.clone();
     office.proposed(
         &scribe,
@@ -387,7 +404,7 @@ fn an_area_grant_does_not_reach_a_protected_page_but_a_grant_naming_it_does() {
         &Sensitive::ALL,
     );
     office.assign("scribe", &editor).unwrap();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     office
         .edit(Mutation::ProtectPage {
             page: page.clone(),
@@ -450,6 +467,7 @@ fn a_source_grant_is_read_only_and_a_protected_source_takes_its_rights_from_gran
     let path = folder.0.join("bank-export.csv");
     std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
     let mut office = Office::new();
+    let scribe = office.trusted("scribe");
     let area = office.area.clone();
     let Created::Source(source) = office
         .workspace
@@ -508,7 +526,7 @@ fn a_source_grant_is_read_only_and_a_protected_source_takes_its_rights_from_gran
     );
     let refused = office
         .act(
-            &agent("scribe"),
+            &scribe,
             Mutation::RenameSource {
                 source,
                 name: "Renamed".into(),
@@ -527,11 +545,9 @@ fn a_source_grant_is_read_only_and_a_protected_source_takes_its_rights_from_gran
 #[test]
 fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposal() {
     let mut office = Office::new();
+    let scribe = office.trusted("scribe");
     let page = office.page.clone();
-    let proposal = office.proposed(
-        &agent("scribe"),
-        Mutation::DeletePage { page: page.clone() },
-    );
+    let proposal = office.proposed(&scribe, Mutation::DeletePage { page: page.clone() });
     office.edit(Mutation::DeletePage { page }).unwrap();
     let refused = office
         .workspace
@@ -547,8 +563,9 @@ fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposa
 #[test]
 fn deciding_a_proposal_twice_says_it_was_already_decided() {
     let mut office = Office::new();
+    let scribe = office.trusted("scribe");
     let page = office.page.clone();
-    let proposal = office.proposed(&agent("scribe"), Mutation::DeletePage { page });
+    let proposal = office.proposed(&scribe, Mutation::DeletePage { page });
     office
         .workspace
         .deny(&owner(), &Permission::Owner, &proposal)
@@ -566,8 +583,9 @@ fn deciding_a_proposal_twice_says_it_was_already_decided() {
 #[test]
 fn a_role_without_approve_cannot_approve_and_one_with_it_can() {
     let mut office = Office::new();
+    let scribe = office.trusted("scribe");
     let page = office.page.clone();
-    let proposal = office.proposed(&agent("scribe"), Mutation::DeletePage { page });
+    let proposal = office.proposed(&scribe, Mutation::DeletePage { page });
     let refused = office
         .workspace
         .approve(
@@ -628,7 +646,7 @@ fn a_copy_or_placement_of_a_table_needs_read_on_it() {
         &Sensitive::ALL,
     );
     office.assign("scribe", &editor).unwrap();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     let refused = office
         .act(
             &scribe,
@@ -683,7 +701,7 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
         &Sensitive::ALL,
     );
     office.assign("scribe", &suggester).unwrap();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     let (page, expenses) = (office.page.clone(), office.expenses.clone());
     office.proposed(
         &scribe,
@@ -764,7 +782,7 @@ fn an_agent_cannot_write_a_formula_or_chart_that_reads_a_table_it_cannot_read() 
         &Sensitive::ALL,
     );
     office.assign("scribe", &editor).unwrap();
-    let scribe = agent("scribe");
+    let scribe = office.trusted("scribe");
     let Created::Field(total) = office
         .edit(Mutation::AddField {
             block: expenses.clone(),

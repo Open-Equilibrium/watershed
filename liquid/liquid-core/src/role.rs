@@ -70,6 +70,16 @@ impl Allows {
         }
     }
 
+    pub(crate) fn both(self, other: Self) -> Self {
+        Self {
+            read: self.read && other.read,
+            propose: self.propose && other.propose,
+            apply: self.apply && other.apply,
+            approve: self.approve && other.approve,
+            manage: self.manage && other.manage,
+        }
+    }
+
     pub fn allows(&self, capability: Capability) -> bool {
         match capability {
             Capability::Read => self.read,
@@ -436,9 +446,31 @@ impl<S: Store> Workspace<S> {
         app: &BlockId,
         action: Option<&str>,
     ) -> Result<Allows, Error> {
-        let Permission::Role(role) = permission else {
-            return Ok(Allows::ALL);
-        };
+        match permission {
+            Permission::Owner => Ok(Allows::ALL),
+            Permission::Role(role) => self.role_app_allows(role, area, app, action),
+            Permission::Agent {
+                role,
+                grant_role,
+                area: only,
+            } => {
+                if only.as_ref().is_some_and(|only| only != area) {
+                    return Ok(Allows::default());
+                }
+                Ok(self
+                    .role_app_allows(role, area, app, action)?
+                    .both(self.role_app_allows(grant_role, area, app, action)?))
+            }
+        }
+    }
+
+    fn role_app_allows(
+        &mut self,
+        role: &RoleId,
+        area: &AreaId,
+        app: &BlockId,
+        action: Option<&str>,
+    ) -> Result<Allows, Error> {
         let role = self.role(role)?;
         if role.template == Some(Template::CanManage) && role.readable {
             return Ok(Allows::ALL);

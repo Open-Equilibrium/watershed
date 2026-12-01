@@ -709,6 +709,7 @@ pub(crate) fn follows(uses: &[liquid_core::Used]) -> Vec<BridgeResource> {
 
 pub(crate) fn message(error: Error) -> String {
     match error {
+        Error::NoGrant => "Allow this thread in Liquid's Chat first.".into(),
         Error::NotAllowed => "not allowed".into(),
         Error::NotFound => "not found".into(),
         Error::OutOfRange => "text position out of range".into(),

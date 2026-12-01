@@ -14,6 +14,7 @@ pub enum Actor {
     Agent {
         profile: AgentProfileId,
         for_person: PersonId,
+        thread: String,
     },
     App {
         app: BlockId,
@@ -26,6 +27,7 @@ pub enum Origin {
     Ui,
     Api,
     Automation,
+    Cli,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -664,6 +666,23 @@ pub enum Mutation {
     UnprotectSource {
         source: crate::SourceId,
     },
+    RequestAgentGrant {
+        thread: String,
+        profile: AgentProfileId,
+    },
+    AllowAgentGrant {
+        thread: String,
+        profile: AgentProfileId,
+        role: crate::RoleId,
+        area: Option<AreaId>,
+        expires: Option<i64>,
+    },
+    DenyAgentGrant {
+        thread: String,
+    },
+    RevokeAgentGrant {
+        thread: String,
+    },
 }
 
 fn unread(files: BTreeMap<String, String>) -> BTreeMap<String, String> {
@@ -795,6 +814,7 @@ pub enum Error {
     App(String),
     Changed,
     Conflict,
+    NoGrant,
     Purged,
     Random,
     Refused(String),

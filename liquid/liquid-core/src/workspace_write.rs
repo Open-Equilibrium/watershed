@@ -1,6 +1,7 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
+use crate::agent_grant::GrantState;
 use crate::model::{ICON, NAME};
 use crate::role::Scope;
 use crate::store::Store;
@@ -551,6 +552,22 @@ impl<S: Store> Workspace<S> {
             }
             Mutation::UnprotectSource { source } => {
                 self.write_unprotect(&Scope::Source(source.clone()))
+            }
+            Mutation::RequestAgentGrant { thread, profile } => {
+                self.write_request_agent_grant(thread, profile)
+            }
+            Mutation::AllowAgentGrant {
+                thread,
+                profile,
+                role,
+                area,
+                expires,
+            } => self.write_allow_agent_grant(thread, profile, role, area.as_ref(), *expires),
+            Mutation::DenyAgentGrant { thread } => {
+                self.write_agent_grant_state(thread, GrantState::Denied)
+            }
+            Mutation::RevokeAgentGrant { thread } => {
+                self.write_agent_grant_state(thread, GrantState::Revoked)
             }
         }
     }

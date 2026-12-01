@@ -1,0 +1,16 @@
+[package]
+name = "liquid-channel"
+description = "The wire contract of Liquid's local Workspace channel that the liq CLI speaks (ADR-0346): socket path, caps and JSON lines."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

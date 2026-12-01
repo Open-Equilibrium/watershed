@@ -591,6 +591,10 @@ impl<S: Store> Workspace<S> {
                 }
                 Mutation::ProtectSource { .. } => "Protected a Source".into(),
                 Mutation::UnprotectSource { .. } => "Stopped protecting a Source".into(),
+                Mutation::RequestAgentGrant { .. } => "Asked for an agent thread's access".into(),
+                Mutation::AllowAgentGrant { .. } => "Allowed an agent thread".into(),
+                Mutation::DenyAgentGrant { .. } => "Denied an agent thread's access".into(),
+                Mutation::RevokeAgentGrant { .. } => "Revoked an agent thread's access".into(),
             },
         }
     }

@@ -54,10 +54,10 @@ fn is_oversized(document: &Document, loaded: &Loaded) -> bool {
 impl<S: Store> Workspace<S> {
     pub fn apply(&mut self, request: Request) -> Result<Applied, Error> {
         let permission = self.authority(&request.actor)?;
-        if let Permission::Role(role) = &permission
-            && self.gate(role, &request.mutation)? == Gate::Propose
+        if !matches!(permission, Permission::Owner)
+            && self.gate(&permission, &request.mutation)? == Gate::Propose
         {
-            return self.propose(request.actor, request.origin, role, request.mutation);
+            return self.propose(request.actor, request.origin, permission, request.mutation);
         }
         self.commit(Turn {
             actor: request.actor,

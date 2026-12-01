@@ -67,6 +67,7 @@ pub fn actor_label(actor: &Actor) -> String {
         Actor::Agent {
             profile,
             for_person,
+            ..
         } => format!("{profile} for {}", for_person.as_str()),
         Actor::App { .. } => "an App".to_owned(),
     }

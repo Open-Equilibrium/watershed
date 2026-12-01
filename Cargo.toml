@@ -7,6 +7,7 @@ members = [
     "flow-agent/flow-agent-executor",
     "liquid/liquid-app-runtime",
     "liquid/liquid-bridge",
+    "liquid/liquid-channel",
     "liquid/liquid-core",
     "liquid/liquid-storage",
     "meta-harness/meta-harness-cli",
@@ -34,6 +35,7 @@ flutter_rust_bridge = "=2.13.0"
 getrandom = { version = "=0.4.3", default-features = false, features = ["std"] }
 keyring = "=4.2.0"
 liquid-app-runtime = { path = "liquid/liquid-app-runtime", version = "0.0.0" }
+liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }
 liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }
 liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }

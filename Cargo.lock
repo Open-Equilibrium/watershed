@@ -1672,6 +1672,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "liquid-channel"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "liquid-core"
 version = "0.0.0"
 dependencies = [
@@ -1679,6 +1687,7 @@ dependencies = [
  "encoding_rs",
  "getrandom 0.4.3",
  "liquid-app-runtime",
+ "liquid-channel",
  "pulldown-cmark",
  "serde",
  "serde_json",

@@ -176,7 +176,24 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides_and_history_names_
     let scribe = Actor::Agent {
         profile: AgentProfileId::new("scribe"),
         for_person: liquid_core::PersonId::new(person.clone()),
+        thread: "thread-scribe".into(),
     };
+    workspace
+        .with_core(|core| {
+            core.apply(Request {
+                actor: Actor::Person(liquid_core::PersonId::new(person.clone())),
+                origin: Origin::Ui,
+                mutation: Mutation::AllowAgentGrant {
+                    thread: "thread-scribe".into(),
+                    profile: AgentProfileId::new("scribe"),
+                    role: liquid_core::Template::CanManage.id(),
+                    area: None,
+                    expires: None,
+                },
+            })
+        })
+        .unwrap()
+        .unwrap();
     let can_view = template(&workspace, BridgeTemplate::CanView);
     let can_edit = template(&workspace, BridgeTemplate::CanEdit);
     workspace

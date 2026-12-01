@@ -5,12 +5,12 @@ use automerge::{AutoCommit, ObjId, ObjType, ROOT};
 
 use crate::formula::Formula;
 use crate::model::{self, NAME};
-use crate::role::Scope;
+use crate::role::{Allows, Scope};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    Actor, AgentProfileId, BlockId, Capability, Changed, ChartSource, Document, Error, Mutation,
-    PageId, Permission, RoleId, Sensitive, Template, Workspace, calculation, chart,
+    Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartSource, Document, Error,
+    Mutation, PageId, Permission, RoleId, Sensitive, Template, Workspace, calculation, chart,
 };
 
 const AGENTS: &str = "agents";
@@ -131,7 +131,11 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::ApplyAppDraft { .. }
         | Mutation::RestoreAppVersion { .. }
         | Mutation::BindAppConnection { .. }
-        | Mutation::UnbindAppConnection { .. } => return None,
+        | Mutation::UnbindAppConnection { .. }
+        | Mutation::RequestAgentGrant { .. }
+        | Mutation::AllowAgentGrant { .. }
+        | Mutation::DenyAgentGrant { .. }
+        | Mutation::RevokeAgentGrant { .. } => return None,
     })
 }
 
@@ -360,14 +364,79 @@ impl<S: Store> Workspace<S> {
             Actor::Agent {
                 profile,
                 for_person,
-            } if *for_person == *self.owner() => Ok(Permission::Role(self.agent_role(profile)?)),
+                thread,
+            } if *for_person == *self.owner() => {
+                let grant = self
+                    .live_agent_grant(thread)?
+                    .filter(|grant| grant.profile == *profile)
+                    .ok_or(Error::NoGrant)?;
+                Ok(Permission::Agent {
+                    role: self.agent_role(profile)?,
+                    grant_role: grant.role.ok_or(Error::NoGrant)?,
+                    area: grant.area,
+                })
+            }
             _ => self.permit(actor),
         }
     }
 
-    pub(crate) fn gate(&mut self, role: &RoleId, mutation: &Mutation) -> Result<Gate, Error> {
+    pub(crate) fn permission_allows(
+        &mut self,
+        permission: &Permission,
+        scope: &Scope,
+    ) -> Result<Allows, Error> {
+        match permission {
+            Permission::Owner => Ok(Allows::ALL),
+            Permission::Role(role) => self.scope_allows(role, scope),
+            Permission::Agent {
+                role,
+                grant_role,
+                area,
+            } => {
+                if let Some(area) = area
+                    && self.scope_area(scope)?.as_ref() != Some(area)
+                {
+                    return Ok(Allows::default());
+                }
+                Ok(self
+                    .scope_allows(role, scope)?
+                    .both(self.scope_allows(grant_role, scope)?))
+            }
+        }
+    }
+
+    fn scope_area(&mut self, scope: &Scope) -> Result<Option<AreaId>, Error> {
+        Ok(match scope {
+            Scope::Workspace => None,
+            Scope::Area(area) => Some(area.clone()),
+            Scope::Page(page) => Some(self.area_of(page)?),
+            Scope::Table(table) => {
+                let doc = self.doc(&Document::Workspace)?;
+                let entry =
+                    model::live(doc, model::TABLES, table.as_str()).ok_or(Error::NotFound)?;
+                Some(AreaId::stored(
+                    &model::string(doc, &entry, model::AREA).unwrap_or_default(),
+                ))
+            }
+            Scope::Source(source) => Some(self.area_of_source(source)?),
+        })
+    }
+
+    fn sensitive_in(&mut self, permission: &Permission, kind: Sensitive) -> Result<bool, Error> {
+        let role = match permission {
+            Permission::Owner => return Ok(false),
+            Permission::Role(role) | Permission::Agent { role, .. } => role,
+        };
+        Ok(self.role(role)?.setup.sensitive.contains(&kind))
+    }
+
+    pub(crate) fn gate(
+        &mut self,
+        permission: &Permission,
+        mutation: &Mutation,
+    ) -> Result<Gate, Error> {
         let scope = scope_of(mutation).ok_or(Error::NotAllowed)?;
-        let allows = self.scope_allows(role, &scope)?;
+        let allows = self.permission_allows(permission, &scope)?;
         if !allows.apply && !allows.propose {
             return Err(Error::Denied {
                 capability: Capability::Apply,
@@ -375,7 +444,7 @@ impl<S: Store> Workspace<S> {
             });
         }
         if let Some(copied) = copied_scope(mutation)
-            && !self.scope_allows(role, &copied)?.read
+            && !self.permission_allows(permission, &copied)?.read
         {
             return Err(Error::Denied {
                 capability: Capability::Read,
@@ -384,7 +453,7 @@ impl<S: Store> Workspace<S> {
         }
         for table in self.derived_reads(mutation)? {
             let scope = Scope::Table(table);
-            if !self.scope_allows(role, &scope)?.read {
+            if !self.permission_allows(permission, &scope)?.read {
                 return Err(Error::Denied {
                     capability: Capability::Read,
                     table: self.scope_name(&scope)?,
@@ -392,7 +461,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let sensitive = match sensitive_kind(mutation) {
-            Some(kind) => self.role(role)?.setup.sensitive.contains(&kind),
+            Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
         };
         Ok(if allows.apply && !sensitive {

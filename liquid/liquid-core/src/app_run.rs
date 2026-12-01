@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::database::Database;
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
+use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_commit::trigger;
@@ -205,7 +206,7 @@ impl<S: Store> Workspace<S> {
             (_, Actor::App { .. }) => Err(Error::NotAllowed),
             (Permission::Owner, Actor::Person(person)) if *person == *self.owner() => Ok(()),
             (Permission::Owner, _) => Err(Error::NotAllowed),
-            (Permission::Role(_), _) => Ok(()),
+            (Permission::Role(_) | Permission::Agent { .. }, _) => Ok(()),
         }
     }
 
@@ -413,10 +414,8 @@ impl<'a, S: Store> Access<'a, S> {
     }
 
     fn table_allows(&mut self, table: &BlockId) -> Result<Allows, Error> {
-        match &self.permission {
-            Permission::Owner => Ok(Allows::ALL),
-            Permission::Role(role) => self.workspace.allows(role, table),
-        }
+        self.workspace
+            .permission_allows(&self.permission, &Scope::Table(table.clone()))
     }
 
     fn name_of(&mut self, table: &BlockId) -> Result<String, Error> {

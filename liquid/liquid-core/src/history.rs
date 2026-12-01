@@ -9,6 +9,11 @@ use crate::{
 pub enum Permission {
     Owner,
     Role(crate::RoleId),
+    Agent {
+        role: crate::RoleId,
+        grant_role: crate::RoleId,
+        area: Option<crate::AreaId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

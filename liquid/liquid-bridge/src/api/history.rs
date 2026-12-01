@@ -25,6 +25,7 @@ pub enum BridgeOrigin {
     App,
     Api,
     Automation,
+    Cli,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +110,7 @@ impl BridgeActor {
             Actor::Agent {
                 profile,
                 for_person,
+                ..
             } => Self {
                 kind: BridgeActorKind::Agent,
                 id: profile.to_string(),
@@ -125,6 +127,7 @@ impl BridgeOrigin {
             Origin::Ui => Self::App,
             Origin::Api => Self::Api,
             Origin::Automation => Self::Automation,
+            Origin::Cli => Self::Cli,
         }
     }
 
@@ -133,8 +136,16 @@ impl BridgeOrigin {
             Self::App => Origin::Ui,
             Self::Api => Origin::Api,
             Self::Automation => Origin::Automation,
+            Self::Cli => Origin::Cli,
         }
     }
+}
+
+fn role_name(roles: &[liquid_core::Role], role: &liquid_core::RoleId) -> String {
+    roles
+        .iter()
+        .find(|kept| kept.id == *role)
+        .map_or_else(|| "a deleted Role".into(), |kept| kept.setup.name.clone())
 }
 
 fn ids(texts: &[String]) -> Result<Vec<ActionId>, String> {
@@ -185,10 +196,14 @@ impl LiquidWorkspace {
                 origin: BridgeOrigin::of(&entry.origin),
                 allowed_by: match &entry.permission {
                     Permission::Owner => "Can manage".into(),
-                    Permission::Role(role) => roles
-                        .iter()
-                        .find(|kept| kept.id == *role)
-                        .map_or_else(|| "a deleted Role".into(), |kept| kept.setup.name.clone()),
+                    Permission::Role(role) => role_name(&roles, role),
+                    Permission::Agent {
+                        role, grant_role, ..
+                    } => format!(
+                        "{} and {}",
+                        role_name(&roles, role),
+                        role_name(&roles, grant_role)
+                    ),
                 },
                 title: entry.title,
                 page: entry.page.map(|page| page.to_string()),

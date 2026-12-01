@@ -1,0 +1,738 @@
+use liquid_channel::{Failure, HISTORY_DEFAULT, HISTORY_MAX, ROWS_DEFAULT, ROWS_MAX};
+use serde_json::{Value, json};
+
+use crate::agent::Gate;
+use crate::agent_grant::GrantState;
+use crate::database::{Database, Field};
+use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
+use crate::role::Scope;
+use crate::store::Store;
+use crate::workspace::Written;
+use crate::workspace_commit::Turn;
+use crate::{
+    Actor, AgentProfileId, Applied, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error,
+    FieldId, FieldKind, Mutation, Origin, PageId, Permission, Place, Request, Row, RowId,
+    Workspace,
+};
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::NoGrant => no_grant(),
+            Error::NotAllowed => Failure::new("not_allowed", "Liquid does not allow that."),
+            Error::NotFound => {
+                Failure::new("not_found", "Liquid found nothing with that id or name.")
+            }
+            Error::Denied { capability, table } => Failure::new(
+                "denied",
+                format!("The agent's Role does not allow {capability} on {table}."),
+            ),
+            Error::Refused(message) => Failure::new("refused", message),
+            Error::NoChange => Failure::new("no_change", "Nothing would change."),
+            Error::Conflict | Error::Changed => {
+                Failure::new("conflict", "A later change got there first.")
+            }
+            Error::TooMany | Error::TooLong | Error::TooLarge => {
+                Failure::new("limit", "Liquid refused it: a limit is reached.")
+            }
+            other => Failure::new(
+                "failed",
+                format!("Liquid could not apply the change: {other:?}"),
+            ),
+        }
+    }
+}
+
+fn no_grant() -> Failure {
+    Failure::new("no_grant", "Allow this thread in Liquid's Chat first.")
+}
+
+fn origin_name(origin: &Origin) -> &'static str {
+    match origin {
+        Origin::Ui => "app",
+        Origin::Api => "api",
+        Origin::Automation => "automation",
+        Origin::Cli => "cli",
+    }
+}
+
+fn text<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str)
+}
+
+fn required<'a>(args: &'a Value, key: &str) -> Result<&'a str, Failure> {
+    text(args, key).ok_or_else(|| Failure::new("usage", format!("The argument {key} is missing.")))
+}
+
+fn strings(args: &Value, key: &str) -> Result<Vec<String>, Failure> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| Failure::new("usage", format!("{key} takes text")))
+            })
+            .collect(),
+        Some(_) => Err(Failure::new("usage", format!("{key} takes a list of text"))),
+    }
+}
+
+fn split(pair: &str, separator: char) -> Result<(&str, &str), Failure> {
+    pair.split_once(separator)
+        .ok_or_else(|| Failure::new("usage", format!("{pair} is not {separator}-separated")))
+}
+
+fn pick(given: &str, noun: &str, found: &[(String, String)]) -> Result<String, Failure> {
+    if let Some((id, _)) = found.iter().find(|(id, _)| id == given) {
+        return Ok(id.clone());
+    }
+    let named: Vec<&String> = found
+        .iter()
+        .filter(|(_, name)| name == given)
+        .map(|(id, _)| id)
+        .collect();
+    match named.as_slice() {
+        [only] => Ok((*only).clone()),
+        [] => Err(Failure::new(
+            "not_found",
+            format!("No {noun} with the id or name {given}."),
+        )),
+        many => Err(Failure::new(
+            "ambiguous",
+            format!(
+                "More than one {noun} is named {given}: {}.",
+                many.iter()
+                    .map(|id| id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )),
+    }
+}
+
+fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
+    let wrong = || {
+        Failure::new(
+            "bad_value",
+            format!("{text} is no value for {}.", field.name),
+        )
+    };
+    Ok(match field.kind {
+        FieldKind::Text => Cell::Text(text.to_owned()),
+        FieldKind::Date => Cell::Date(text.to_owned()),
+        FieldKind::Number => Cell::Number(text.parse::<f64>().map_err(|_| wrong())?),
+        FieldKind::Checkbox => Cell::Checkbox(match text {
+            "true" => true,
+            "false" => false,
+            _ => return Err(wrong()),
+        }),
+        FieldKind::Select => {
+            let option = field
+                .options
+                .iter()
+                .find(|option| option.name == text)
+                .ok_or_else(wrong)?;
+            Cell::Select(option.id.clone())
+        }
+        _ => {
+            return Err(Failure::new(
+                "unsupported",
+                format!("The field {} cannot be set from the CLI.", field.name),
+            ));
+        }
+    })
+}
+
+fn cell_json(field: &Field, cell: &Cell) -> Value {
+    match cell {
+        Cell::Empty => Value::Null,
+        Cell::Text(text) | Cell::Date(text) => json!(text),
+        Cell::Number(number) => json!(number),
+        Cell::Checkbox(checked) => json!(checked),
+        Cell::Select(option) => field
+            .options
+            .iter()
+            .find(|known| known.id == *option)
+            .map_or(Value::Null, |known| json!(known.name)),
+        Cell::Files(files) => json!(
+            files
+                .iter()
+                .map(|file| file.name.clone())
+                .collect::<Vec<_>>()
+        ),
+        Cell::Links(rows) => json!(rows.iter().map(ToString::to_string).collect::<Vec<_>>()),
+    }
+}
+
+fn computed_json(value: &crate::Value) -> Value {
+    match value {
+        crate::Value::Blank => Value::Null,
+        crate::Value::Number(number) => json!(number),
+        crate::Value::Text(text) => json!(text),
+        crate::Value::Bool(flag) => json!(flag),
+        crate::Value::Error(_) => json!("error"),
+    }
+}
+
+fn row_json(database: &Database, row: &Row) -> Value {
+    let name = |id: &FieldId| {
+        database
+            .fields
+            .iter()
+            .find(|field| field.id == *id)
+            .map(|field| field.name.clone())
+    };
+    let mut cells = serde_json::Map::new();
+    for (id, cell) in &row.cells {
+        if let (Some(field), Some(label)) = (
+            database.fields.iter().find(|field| field.id == *id),
+            name(id),
+        ) {
+            cells.insert(label, cell_json(field, cell));
+        }
+    }
+    for (id, value) in &row.computed {
+        if let Some(label) = name(id) {
+            cells.insert(label, computed_json(value));
+        }
+    }
+    json!({"id": row.id.to_string(), "cells": cells})
+}
+
+impl<S: Store> Workspace<S> {
+    pub fn agent_actor(
+        &mut self,
+        thread: &str,
+        profile: Option<&AgentProfileId>,
+    ) -> Result<Actor, Failure> {
+        let profile = profile
+            .ok_or_else(|| Failure::new("unknown_thread", "Liquid does not know this thread."))?;
+        let actor = Actor::Agent {
+            profile: profile.clone(),
+            for_person: self.owner().clone(),
+            thread: thread.to_owned(),
+        };
+        match self.authority(&actor) {
+            Ok(_) => Ok(actor),
+            Err(Error::NoGrant) => {
+                self.request_agent_grant(&actor)?;
+                Err(no_grant())
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn request_agent_grant(&mut self, actor: &Actor) -> Result<(), Failure> {
+        let Actor::Agent {
+            profile, thread, ..
+        } = actor
+        else {
+            return Ok(());
+        };
+        if self
+            .agent_grant(thread)?
+            .is_some_and(|grant| grant.state == GrantState::Requested)
+        {
+            return Ok(());
+        }
+        let permission = Permission::Role(self.agent_role(profile)?);
+        let mutation = Mutation::RequestAgentGrant {
+            thread: thread.clone(),
+            profile: profile.clone(),
+        };
+        self.commit(Turn {
+            actor: actor.clone(),
+            origin: Origin::Cli,
+            permission,
+            approver: None,
+            mutation,
+            prelude: Written::default(),
+        })?;
+        Ok(())
+    }
+
+    pub fn cli(
+        &mut self,
+        actor: Actor,
+        command: &str,
+        args: Value,
+    ) -> Result<(Value, Vec<Changed>), Failure> {
+        let permission = self.authority(&actor)?;
+        let mut changed = Vec::new();
+        let answer = match command {
+            "status" => self.status(&actor)?,
+            "pages" => self.pages_listed(&permission)?,
+            "page read" => self.page_read(&permission, &args)?,
+            "page new" => self.page_new(&actor, &permission, &args, &mut changed)?,
+            "tables" => self.tables_listed(&permission)?,
+            "table rows" => self.table_listed_rows(&permission, &args)?,
+            "row add" => self.row_add(&actor, &permission, &args, &mut changed)?,
+            "row set" => self.row_set(&actor, &permission, &args, &mut changed)?,
+            "row rm" => self.row_rm(&actor, &permission, &args, &mut changed)?,
+            "proposals" => self.proposals_of(&actor)?,
+            "history" => self.history_listed(&actor, &permission, &args)?,
+            other => {
+                return Err(Failure::new(
+                    "unknown_command",
+                    format!("liq has no command named {other}."),
+                ));
+            }
+        };
+        Ok((answer, changed))
+    }
+
+    pub fn import_target(
+        &mut self,
+        actor: &Actor,
+        under: Option<&str>,
+    ) -> Result<(AreaId, Option<PageId>), Failure> {
+        let permission = self.authority(actor)?;
+        self.placement(&permission, under)
+    }
+
+    fn status(&mut self, actor: &Actor) -> Result<Value, Failure> {
+        let Actor::Agent {
+            profile,
+            for_person,
+            thread,
+        } = actor
+        else {
+            return Err(Failure::new("not_allowed", "Liquid does not allow that."));
+        };
+        let grant = self.live_agent_grant(thread)?.ok_or_else(no_grant)?;
+        let role = match &grant.role {
+            Some(role) => self.role(role)?.setup.name,
+            None => String::new(),
+        };
+        let area = match &grant.area {
+            Some(area) => self
+                .areas()?
+                .into_iter()
+                .find(|known| known.id == *area)
+                .map(|known| known.name),
+            None => None,
+        };
+        let (workspace, _) = self.name_and_icon()?;
+        Ok(json!({
+            "workspace": workspace,
+            "agent": profile.as_str(),
+            "person": for_person.as_str(),
+            "role": role,
+            "area": area,
+            "expires": grant.expires,
+        }))
+    }
+
+    fn readable_pages(
+        &mut self,
+        permission: &Permission,
+    ) -> Result<Vec<(PageId, String)>, Failure> {
+        let mut found = Vec::new();
+        for area in self.areas()? {
+            for page in self.pages(&area.id)? {
+                if self
+                    .permission_allows(permission, &Scope::Page(page.id.clone()))?
+                    .read
+                {
+                    found.push((page.id, page.title));
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    fn pages_listed(&mut self, permission: &Permission) -> Result<Value, Failure> {
+        let mut listed = Vec::new();
+        for area in self.areas()? {
+            for page in self.pages(&area.id)? {
+                if self
+                    .permission_allows(permission, &Scope::Page(page.id.clone()))?
+                    .read
+                {
+                    listed.push(json!({
+                        "id": page.id.to_string(),
+                        "title": page.title,
+                        "parent": page.parent.map(|parent| parent.to_string()),
+                        "area": area.id.to_string(),
+                    }));
+                }
+            }
+        }
+        Ok(Value::Array(listed))
+    }
+
+    fn page_id(&mut self, permission: &Permission, given: &str) -> Result<PageId, Failure> {
+        let found: Vec<(String, String)> = self
+            .readable_pages(permission)?
+            .into_iter()
+            .map(|(id, title)| (id.to_string(), title))
+            .collect();
+        let chosen = pick(given, "Page", &found)?;
+        PageId::parse(&chosen).ok_or_else(|| Failure::new("not_found", "No such Page."))
+    }
+
+    fn page_read(&mut self, permission: &Permission, args: &Value) -> Result<Value, Failure> {
+        let page = self.page_id(permission, required(args, "page")?)?;
+        let export = self.export_markdown(&page, false)?;
+        let markdown = export
+            .files
+            .into_iter()
+            .next()
+            .map(|file| file.text)
+            .unwrap_or_default();
+        Ok(json!({"page": page.to_string(), "markdown": markdown}))
+    }
+
+    fn page_new(
+        &mut self,
+        actor: &Actor,
+        permission: &Permission,
+        args: &Value,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Value, Failure> {
+        let title = required(args, "title")?.to_owned();
+        let (area, parent) = self.placement(permission, text(args, "under"))?;
+        let applied = self.write_as(
+            actor,
+            Mutation::CreatePage {
+                area,
+                parent,
+                title,
+            },
+            changed,
+        )?;
+        Ok(match applied.created {
+            Some(Created::Page(page)) => {
+                json!({"action": applied.action.to_string(), "page": page.to_string()})
+            }
+            _ => answer(&applied),
+        })
+    }
+
+    pub(crate) fn placement(
+        &mut self,
+        permission: &Permission,
+        under: Option<&str>,
+    ) -> Result<(AreaId, Option<PageId>), Failure> {
+        match under {
+            Some(given) => {
+                let page = self.page_id(permission, given)?;
+                Ok((self.area_of(&page)?, Some(page)))
+            }
+            None => {
+                let area =
+                    self.areas()?.into_iter().next().ok_or_else(|| {
+                        Failure::new("no_area", "Create an area in Liquid first.")
+                    })?;
+                Ok((area.id, None))
+            }
+        }
+    }
+
+    fn tables_listed(&mut self, permission: &Permission) -> Result<Value, Failure> {
+        let mut listed = Vec::new();
+        for table in self.tables()? {
+            if self
+                .permission_allows(permission, &Scope::Table(table.id.clone()))?
+                .read
+            {
+                listed.push(json!({
+                    "id": table.id.to_string(),
+                    "name": table.name,
+                    "area": table.area.to_string(),
+                }));
+            }
+        }
+        Ok(Value::Array(listed))
+    }
+
+    fn table_id(&mut self, permission: &Permission, given: &str) -> Result<BlockId, Failure> {
+        let mut found = Vec::new();
+        for table in self.tables()? {
+            if self
+                .permission_allows(permission, &Scope::Table(table.id.clone()))?
+                .read
+            {
+                found.push((table.id.to_string(), table.name));
+            }
+        }
+        let chosen = pick(given, "Table", &found)?;
+        BlockId::parse(&chosen).ok_or_else(|| Failure::new("not_found", "No such Table."))
+    }
+
+    fn table_listed_rows(
+        &mut self,
+        permission: &Permission,
+        args: &Value,
+    ) -> Result<Value, Failure> {
+        let table = self.table_id(permission, required(args, "table")?)?;
+        let database = self
+            .database(&table)?
+            .ok_or_else(|| Failure::new("not_found", "No such Table."))?;
+        let limit = match args.get("limit").and_then(Value::as_u64) {
+            Some(limit) if limit as usize > ROWS_MAX => {
+                return Err(Failure::limit(
+                    "limit",
+                    format!("A page holds at most {ROWS_MAX} rows."),
+                    ROWS_MAX,
+                    Some("table rows"),
+                ));
+            }
+            Some(limit) => limit as usize,
+            None => ROWS_DEFAULT,
+        };
+        let start = match text(args, "cursor") {
+            Some(cursor) => cursor
+                .parse::<usize>()
+                .map_err(|_| Failure::new("usage", "The cursor is not one from table rows."))?,
+            None => 0,
+        };
+        let mut filters = Vec::new();
+        for pair in strings(args, "where")? {
+            let (name, value) = split(&pair, '=')?;
+            let field = field_named(&database, name)?;
+            filters.push(Filter {
+                field: field.id.clone(),
+                matches: Match::Is(cell_of(field, value)?),
+            });
+        }
+        let mut sorts = Vec::new();
+        for spec in strings(args, "sort")? {
+            let (name, descending) = match spec.split_once(':') {
+                Some((name, "desc")) => (name.to_owned(), true),
+                Some((name, _)) => (name.to_owned(), false),
+                None => (spec.clone(), false),
+            };
+            sorts.push(Sort {
+                field: field_named(&database, &name)?.id.clone(),
+                descending,
+            });
+        }
+        let query = RowQuery {
+            sorts,
+            filters,
+            unit: GroupUnit::default(),
+            within: None,
+            start,
+            limit,
+            search: None,
+            totals: Vec::new(),
+        };
+        let page = self.rows(&table, &query)?;
+        let next = start + page.rows.len();
+        let cursor = (next < page.count).then(|| next.to_string());
+        Ok(json!({
+            "rows": page.rows.iter().map(|row| row_json(&database, row)).collect::<Vec<_>>(),
+            "count": page.count,
+            "cursor": cursor,
+        }))
+    }
+
+    fn row_add(
+        &mut self,
+        actor: &Actor,
+        permission: &Permission,
+        args: &Value,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Value, Failure> {
+        let table = self.table_id(permission, required(args, "table")?)?;
+        let database = self
+            .database(&table)?
+            .ok_or_else(|| Failure::new("not_found", "No such Table."))?;
+        let cells = set_cells(&database, args)?;
+        let add = Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+        };
+        if !cells.is_empty() && self.gate(permission, &add)? == Gate::Propose {
+            return Err(Failure::new(
+                "refused",
+                "This thread's Role only proposes rows, so a row cannot be added with values here.",
+            ));
+        }
+        let added = self.write_as(actor, add, changed)?;
+        let row = match &added.created {
+            Some(Created::Row(row)) => row.clone(),
+            _ => return Ok(answer(&added)),
+        };
+        let mut last = answer(&added);
+        for (field, value) in cells {
+            let set = self.write_as(
+                actor,
+                Mutation::SetCell {
+                    block: table.clone(),
+                    row: row.clone(),
+                    field,
+                    value,
+                },
+                changed,
+            )?;
+            last = answer(&set);
+        }
+        Ok(with_row(last, &row))
+    }
+
+    fn row_set(
+        &mut self,
+        actor: &Actor,
+        permission: &Permission,
+        args: &Value,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Value, Failure> {
+        let table = self.table_id(permission, required(args, "table")?)?;
+        let row = RowId::parse(required(args, "row")?)
+            .ok_or_else(|| Failure::new("not_found", "No row with that id."))?;
+        let database = self
+            .database(&table)?
+            .ok_or_else(|| Failure::new("not_found", "No such Table."))?;
+        let mut last = Value::Null;
+        for (field, value) in set_cells(&database, args)? {
+            let applied = self.write_as(
+                actor,
+                Mutation::SetCell {
+                    block: table.clone(),
+                    row: row.clone(),
+                    field,
+                    value,
+                },
+                changed,
+            )?;
+            let proposed = applied.created.is_some();
+            last = answer(&applied);
+            if proposed {
+                break;
+            }
+        }
+        Ok(last)
+    }
+
+    fn row_rm(
+        &mut self,
+        actor: &Actor,
+        permission: &Permission,
+        args: &Value,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Value, Failure> {
+        let table = self.table_id(permission, required(args, "table")?)?;
+        let row = RowId::parse(required(args, "row")?)
+            .ok_or_else(|| Failure::new("not_found", "No row with that id."))?;
+        let applied = self.write_as(actor, Mutation::RemoveRow { block: table, row }, changed)?;
+        Ok(answer(&applied))
+    }
+
+    fn write_as(
+        &mut self,
+        actor: &Actor,
+        mutation: Mutation,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Applied, Failure> {
+        let applied = self.apply(Request {
+            actor: actor.clone(),
+            origin: Origin::Cli,
+            mutation,
+        })?;
+        changed.extend(applied.changed.iter().cloned());
+        Ok(applied)
+    }
+
+    fn proposals_of(&mut self, actor: &Actor) -> Result<Value, Failure> {
+        let listed: Vec<Value> = self
+            .proposals()?
+            .into_iter()
+            .filter(|proposal| proposal.actor == *actor)
+            .map(|proposal| {
+                json!({
+                    "id": proposal.id.to_string(),
+                    "description": proposal.description,
+                    "at": proposal.at,
+                })
+            })
+            .collect();
+        Ok(Value::Array(listed))
+    }
+
+    fn history_listed(
+        &mut self,
+        actor: &Actor,
+        permission: &Permission,
+        args: &Value,
+    ) -> Result<Value, Failure> {
+        let mine = args.get("mine").and_then(Value::as_bool).unwrap_or(false);
+        if !mine && !self.permission_allows(permission, &Scope::Workspace)?.read {
+            return Err(Failure::new(
+                "denied",
+                "The agent's Role does not allow reading the whole History; use --mine.",
+            ));
+        }
+        let limit = match args.get("limit").and_then(Value::as_u64) {
+            Some(limit) if limit as usize > HISTORY_MAX => {
+                return Err(Failure::limit(
+                    "limit",
+                    format!("History lists at most {HISTORY_MAX} entries."),
+                    HISTORY_MAX,
+                    Some("history"),
+                ));
+            }
+            Some(limit) => limit as usize,
+            None => HISTORY_DEFAULT,
+        };
+        let query = EntryQuery {
+            page: None,
+            actor: mine.then(|| actor.clone()),
+            origin: None,
+            before: None,
+            block: None,
+            limit,
+        };
+        let entries = self.entries(&query)?.entries;
+        Ok(Value::Array(
+            entries
+                .into_iter()
+                .map(|entry| {
+                    json!({
+                        "at": entry.at,
+                        "actor": crate::actor_label(&entry.actor),
+                        "origin": origin_name(&entry.origin),
+                        "title": entry.title,
+                        "actions": entry.actions.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                    })
+                })
+                .collect(),
+        ))
+    }
+}
+
+fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
+    database
+        .fields
+        .iter()
+        .find(|field| field.id.as_str() == name || field.name == name)
+        .ok_or_else(|| Failure::new("not_found", format!("No field named {name}.")))
+}
+
+fn set_cells(database: &Database, args: &Value) -> Result<Vec<(FieldId, Cell)>, Failure> {
+    strings(args, "set")?
+        .iter()
+        .map(|pair| {
+            let (name, value) = split(pair, '=')?;
+            let field = field_named(database, name)?;
+            Ok((field.id.clone(), cell_of(field, value)?))
+        })
+        .collect()
+}
+
+fn answer(applied: &Applied) -> Value {
+    match &applied.created {
+        Some(Created::Proposal(proposal)) => json!({"proposal": proposal.to_string()}),
+        _ => json!({"action": applied.action.to_string()}),
+    }
+}
+
+fn with_row(mut value: Value, row: &RowId) -> Value {
+    if let Some(object) = value.as_object_mut() {
+        object.insert("row".into(), json!(row.to_string()));
+    }
+    value
+}

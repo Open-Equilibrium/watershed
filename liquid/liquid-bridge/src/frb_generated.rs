@@ -11384,6 +11384,7 @@ impl SseDecode for crate::api::history::BridgeOrigin {
             0 => crate::api::history::BridgeOrigin::App,
             1 => crate::api::history::BridgeOrigin::Api,
             2 => crate::api::history::BridgeOrigin::Automation,
+            3 => crate::api::history::BridgeOrigin::Cli,
             _ => unreachable!("Invalid variant for BridgeOrigin: {}", inner),
         };
     }
@@ -18531,6 +18532,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeOrigin {
             Self::App => 0.into_dart(),
             Self::Api => 1.into_dart(),
             Self::Automation => 2.into_dart(),
+            Self::Cli => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -22431,6 +22433,7 @@ impl SseEncode for crate::api::history::BridgeOrigin {
                 crate::api::history::BridgeOrigin::App => 0,
                 crate::api::history::BridgeOrigin::Api => 1,
                 crate::api::history::BridgeOrigin::Automation => 2,
+                crate::api::history::BridgeOrigin::Cli => 3,
                 _ => {
                     unimplemented!("");
                 }

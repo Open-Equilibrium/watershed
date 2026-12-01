@@ -675,7 +675,7 @@ fn an_app_holds_at_most_one_mebibyte_of_files() {
 fn role_of(call: &AppCall) -> RoleId {
     match &call.permission {
         Permission::Role(role) => role.clone(),
-        Permission::Owner => panic!("a Role"),
+        Permission::Owner | Permission::Agent { .. } => panic!("a Role"),
     }
 }
 

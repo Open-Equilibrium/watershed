@@ -1,0 +1,96 @@
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const MAX_REQUEST_BYTES: usize = 256 * 1024;
+pub const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_CLIENTS: usize = 4;
+pub const CLIENT_WAIT: Duration = Duration::from_secs(10);
+pub const MAX_REMEMBERED_THREADS: usize = 10_000;
+pub const ROWS_DEFAULT: usize = 50;
+pub const ROWS_MAX: usize = 200;
+pub const HISTORY_DEFAULT: usize = 20;
+pub const HISTORY_MAX: usize = 200;
+
+const SUPPORT_DIR: &str = "Library/Application Support/Liquid";
+const SOCKET_DIR: &str = "cli";
+const SOCKET_FILE: &str = "channel.sock";
+
+pub fn socket_path_in(home: &Path) -> PathBuf {
+    home.join(SUPPORT_DIR).join(SOCKET_DIR).join(SOCKET_FILE)
+}
+
+pub fn socket_path() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    Ok(socket_path_in(Path::new(&home)))
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Request {
+    pub thread: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Value,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Failure {
+    pub code: String,
+    pub error: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+}
+
+impl Failure {
+    pub fn new(code: &str, error: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            error: error.into(),
+            limit: None,
+            command: None,
+        }
+    }
+
+    pub fn limit(
+        code: &str,
+        error: impl Into<String>,
+        limit: usize,
+        command: Option<&str>,
+    ) -> Self {
+        Self {
+            limit: u64::try_from(limit).ok(),
+            command: command.map(Into::into),
+            ..Self::new(code, error)
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Response {
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<Failure>,
+}
+
+impl From<Result<Value, Failure>> for Response {
+    fn from(outcome: Result<Value, Failure>) -> Self {
+        match outcome {
+            Ok(result) => Self {
+                ok: true,
+                result: Some(result),
+                error: None,
+            },
+            Err(error) => Self {
+                ok: false,
+                result: None,
+                error: Some(error),
+            },
+        }
+    }
+}
