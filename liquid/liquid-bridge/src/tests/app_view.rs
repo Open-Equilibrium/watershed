@@ -126,8 +126,6 @@ fn tree_of(seen: &Seen) -> Option<Value> {
     serde_json::from_str(last).ok()
 }
 
-/// Waits until the newest tree meets the condition, confirming each result so the
-/// view keeps streaming, as the Dart side does.
 fn wait_for(
     workspace: &LiquidWorkspace,
     view: i64,

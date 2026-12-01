@@ -152,7 +152,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> sendAppEvent({
     required PlatformInt64 view,
-    required PlatformInt64 handler,
+    required PlatformInt64 handlerId,
     required String value,
   });
 

@@ -844,7 +844,7 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiReplicaLiquidWorkspaceSendAppEvent({
     required LiquidWorkspace that,
     required PlatformInt64 view,
-    required PlatformInt64 handler,
+    required PlatformInt64 handlerId,
     required String value,
   });
 
@@ -6566,7 +6566,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<void> crateApiReplicaLiquidWorkspaceSendAppEvent({
     required LiquidWorkspace that,
     required PlatformInt64 view,
-    required PlatformInt64 handler,
+    required PlatformInt64 handlerId,
     required String value,
   }) {
     return handler.executeNormal(
@@ -6578,7 +6578,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_i_64(view, serializer);
-          sse_encode_i_64(handler, serializer);
+          sse_encode_i_64(handlerId, serializer);
           sse_encode_String(value, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -6592,7 +6592,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceSendAppEventConstMeta,
-        argValues: [that, view, handler, value],
+        argValues: [that, view, handlerId, value],
         apiImpl: this,
       ),
     );
@@ -6601,7 +6601,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspaceSendAppEventConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_send_app_event",
-        argNames: ["that", "view", "handler", "value"],
+        argNames: ["that", "view", "handlerId", "value"],
       );
 
   @override
@@ -21935,12 +21935,12 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
 
   Future<void> sendAppEvent({
     required PlatformInt64 view,
-    required PlatformInt64 handler,
+    required PlatformInt64 handlerId,
     required String value,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceSendAppEvent(
     that: this,
     view: view,
-    handler: handler,
+    handlerId: handlerId,
     value: value,
   );
 

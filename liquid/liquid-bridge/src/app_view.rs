@@ -212,7 +212,6 @@ impl Driver {
         Ok(worker)
     }
 
-    /// Applies each watched result at once, so the query may send the next one.
     fn acknowledge(&mut self, view: i64, slot: u64) {
         let Some(state) = self.views.get_mut(&view) else {
             return;

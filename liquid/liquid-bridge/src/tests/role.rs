@@ -642,9 +642,6 @@ fn delivered(seen: &Seen) -> usize {
     seen.lock().unwrap().len()
 }
 
-/// Lets every rerun finish, then confirms what each consumer has applied,
-/// until no more results arrive: a consumer that applies results keeps the
-/// stream moving, as Dart does.
 fn sync(workspace: &LiquidWorkspace, subscriptions: &[(i64, &Seen)]) {
     let total = |subscriptions: &[(i64, &Seen)]| {
         subscriptions

@@ -30,8 +30,6 @@ enum Run {
     Running { again: bool },
 }
 
-/// Delivers results to one consumer, newest first: one result may be unconfirmed at a time,
-/// and newer results replace a waiting one. A result equal to the last one sent is not sent.
 pub(crate) struct Latest {
     deliver: Results,
     credit: Credit,

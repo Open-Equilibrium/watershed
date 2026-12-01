@@ -7699,7 +7699,7 @@ fn wire__crate__api__replica__LiquidWorkspace_send_app_event_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
             >>::sse_decode(&mut deserializer);
             let api_view = <i64>::sse_decode(&mut deserializer);
-            let api_handler = <i64>::sse_decode(&mut deserializer);
+            let api_handler_id = <i64>::sse_decode(&mut deserializer);
             let api_value = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -7721,7 +7721,7 @@ fn wire__crate__api__replica__LiquidWorkspace_send_app_event_impl(
                     let output_ok = crate::api::replica::LiquidWorkspace::send_app_event(
                         &*api_that_guard,
                         api_view,
-                        api_handler,
+                        api_handler_id,
                         api_value,
                     )?;
                     std::result::Result::Ok(output_ok)

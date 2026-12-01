@@ -55,8 +55,6 @@ pub(crate) fn state_of(shared: &Arc<Mutex<Inner>>) -> Result<State<'_>, String> 
     })
 }
 
-/// Workspace state behind its lock. Dropping a guard starts the App query
-/// reruns that its changes queued, after the lock is released.
 pub(crate) struct State<'a> {
     guard: Option<MutexGuard<'a, Inner>>,
     shared: &'a Arc<Mutex<Inner>>,
@@ -894,9 +892,9 @@ impl LiquidWorkspace {
         )
     }
 
-    pub fn send_app_event(&self, view: i64, handler: i64, value: String) -> Result<(), String> {
+    pub fn send_app_event(&self, view: i64, handler_id: i64, value: String) -> Result<(), String> {
         let value: Value = serde_json::from_str(&value).map_err(|error| error.to_string())?;
-        let handler = u64::try_from(handler).map_err(|error| error.to_string())?;
+        let handler = u64::try_from(handler_id).map_err(|error| error.to_string())?;
         let mut inner = self.state()?;
         let block = inner
             .view_owner
