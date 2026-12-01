@@ -9,9 +9,9 @@ use common::*;
 use liquid_app_runtime::{Confinement, MAX_WRITES_PER_CALL};
 use liquid_core::{
     Actor, Allows, AppCall, AppRuntime, AreaId, AutomationSetup, BlockId, BlockKind, Changed,
-    Created, EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId,
-    Permission, PersonId, Place, Request, RoleId, RoleSetup, Step, Target, Trigger, ViewId,
-    read_set_touched,
+    Created, Document, EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin,
+    PageId, Permission, PersonId, Place, Purge, Request, RoleId, RoleSetup, Step, Store, Target,
+    Trigger, ViewId, read_set_touched,
 };
 use serde_json::{Value, json};
 
@@ -508,6 +508,51 @@ fn the_last_view_of_an_app_deletes_it_with_its_tables_and_undo_restores_both() {
         json!(["Run"])
     );
     assert_eq!(workspace.apps().unwrap().len(), 1);
+}
+
+#[test]
+fn deleting_an_app_for_good_leaves_nothing_of_it_in_the_store() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, view) = create_app(&mut workspace, &page, HABITS);
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Zebra"}),
+        )
+        .unwrap();
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "notes.ts",
+        "export const note = \"pelican\";\n",
+    );
+    apply_draft(&mut workspace, &page, &app, 2, "Adds notes", false).unwrap();
+    let habits = table_id(&mut workspace, "Habits");
+    assert_eq!(
+        workspace
+            .purge(&owner(), &Purge::App(app.clone()))
+            .unwrap_err(),
+        Error::NotFound
+    );
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page,
+            first: view.clone(),
+            last: view,
+        },
+    )
+    .unwrap();
+    workspace.purge(&owner(), &Purge::App(app.clone())).unwrap();
+    let mut store = workspace.into_store();
+    assert!(store.chunks(&Document::App(app)).unwrap().is_empty());
+    assert!(store.chunks(&Document::Table(habits)).unwrap().is_empty());
+    let kept = serde_json::to_string(&store.history(None, 100).unwrap()).unwrap();
+    assert!(!kept.contains("Zebra") && !kept.contains("pelican"));
 }
 
 #[test]

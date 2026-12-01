@@ -49,6 +49,7 @@ pub enum Purge {
     Page(PageId),
     Table(BlockId),
     Source(SourceId),
+    App(BlockId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

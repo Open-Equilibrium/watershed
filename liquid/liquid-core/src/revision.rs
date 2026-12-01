@@ -330,6 +330,9 @@ impl<S: Store> Workspace<S> {
             Operation::Purge {
                 target: Purge::Source(_),
             } => "Deleted a Source for good".into(),
+            Operation::Purge {
+                target: Purge::App(_),
+            } => "Deleted an App for good".into(),
             Operation::Restore { page: target, .. } => {
                 format!("Restored a version of {}", page(target))
             }
