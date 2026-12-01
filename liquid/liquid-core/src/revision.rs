@@ -376,7 +376,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::RenameArea { name, .. } => format!("Renamed an area to {}", quoted(name)),
                 Mutation::CreateApp { .. } => "Created an App".into(),
                 Mutation::SetAppFiles { .. } => "Changed an App's files".into(),
-                Mutation::SetAppConnections { .. } => "Changed an App's Tables".into(),
+                Mutation::BindAppConnection { .. } | Mutation::UnbindAppConnection { .. } => {
+                    "Changed an App's connections".into()
+                }
                 Mutation::RenameWorkspace { .. } | Mutation::SetWorkspaceIcon { .. } => {
                     "Renamed the Workspace".into()
                 }

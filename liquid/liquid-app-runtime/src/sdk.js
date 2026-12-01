@@ -23,6 +23,7 @@ export const button = () => field("button", {});
 export const select = (options) => field("select", { options: [...options] });
 export const formula = (expression) => field("formula", { formula: expression });
 export const link = (target) => field("link", { table: target.name });
+export const connection = () => ({ kind: "connection" });
 
 export function table(name, fields) {
   return { name, fields };
@@ -69,6 +70,7 @@ export function app(spec) {
       name: declared.name,
       fields: described(declared.fields),
     })),
+    connections: Object.keys(spec.connections ?? {}),
     queries: Object.keys(queries),
     actions: Object.entries(spec.actions ?? {}).map(([name, declared]) => ({
       name,

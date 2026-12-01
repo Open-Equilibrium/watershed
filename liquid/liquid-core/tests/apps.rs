@@ -14,21 +14,22 @@ use liquid_core::{
 };
 use serde_json::{Value, json};
 
-const HABITS: &str = r#"import { app, query, action, table, text, checkbox } from "liquid:app";
+const HABITS: &str = r#"import { app, query, action, table, text, checkbox, connection } from "liquid:app";
 
 const habits = table("Habits", { name: text(), done: checkbox() });
 
 export default app({
   tables: { habits },
+  connections: { tasks: connection() },
   queries: {
     open: query((db) => db.table(habits).list({ filter: { done: false }, sort: { field: "name" } }).map((row) => row.fields.name)),
-    peek: query((db) => db.table("Tasks").list().length),
+    peek: query((db) => db.table("tasks").list().length),
     write: query((db) => { db.table(habits).insert({ name: "x", done: false }); return 1; }),
     names: query((db) => db.table(habits).list().map((row) => Object.keys(row.fields))),
   },
   actions: {
     addHabit: action({ description: "Add a habit", args: { name: text() } }, (db, args) => { db.table(habits).insert({ name: args.name, done: false }); return "added"; }),
-    addTask: action({ description: "Add a task", args: { title: text() } }, (db, args) => { db.table("Tasks").insert({ title: args.title }); return "task"; }),
+    addTask: action({ description: "Add a task", args: { title: text() } }, (db, args) => { db.table("tasks").insert({ title: args.title }); return "task"; }),
     fill: action({ description: "Add too many habits", args: {} }, (db) => { for (let i = 0; i < 501; i++) db.table(habits).insert({ name: "h", done: false }); return 0; }),
     hello: action({ description: "Say hi", args: {} }, () => "hi"),
   },
@@ -271,13 +272,14 @@ fn a_query_reads_only_connected_tables_and_an_action_writes_a_connected_table_on
     let (tasks, _) = table(&mut workspace, &page, "Tasks");
     field(&mut workspace, &tasks, "title", FieldKind::Text);
     let message = app_error(workspace.run_query(&page, &app, &owner_call(), "peek"));
-    assert!(message.contains("not connected"), "{message}");
+    assert!(message.contains("tasks"), "{message}");
     apply(
         &mut workspace,
-        Mutation::SetAppConnections {
+        Mutation::BindAppConnection {
             page: page.clone(),
             block: app.clone(),
-            tables: vec![tasks.clone()],
+            alias: "tasks".into(),
+            table: tasks.clone(),
         },
     )
     .unwrap();
@@ -626,4 +628,77 @@ fn an_action_a_person_runs_starts_the_automations_of_its_change_and_an_automatio
         .unwrap()
         .last;
     assert!(chained_runs.is_none());
+}
+
+const CONNECTED: &str = r#"import { app, query, connection } from "liquid:app";
+
+export default app({
+  connections: { workouts: connection() },
+  queries: {
+    count: query((db) => db.table("workouts").list().length),
+  },
+  actions: {},
+});
+"#;
+
+#[test]
+fn an_app_reaches_a_connected_table_by_its_alias_and_a_rename_keeps_the_binding() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, CONNECTED);
+    let (workouts, _) = table(&mut workspace, &page, "Workouts");
+    apply(
+        &mut workspace,
+        Mutation::AddRow {
+            block: workouts.clone(),
+            place: Place::Last,
+        },
+    )
+    .unwrap();
+    let message = app_error(workspace.run_query(&page, &app, &owner_call(), "count"));
+    assert!(message.contains("workouts"), "{message}");
+
+    apply(
+        &mut workspace,
+        Mutation::BindAppConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "workouts".into(),
+            table: workouts.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(query_value(&mut workspace, &page, &app, "count"), json!(1));
+    apply(
+        &mut workspace,
+        Mutation::RenameDatabase {
+            block: workouts,
+            name: "Sessions".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(query_value(&mut workspace, &page, &app, "count"), json!(1));
+
+    let sessions = table_id(&mut workspace, "Sessions");
+    let unknown = apply(
+        &mut workspace,
+        Mutation::BindAppConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "tasks".into(),
+            table: sessions,
+        },
+    );
+    assert!(app_error(unknown).contains("tasks"));
+
+    apply(
+        &mut workspace,
+        Mutation::UnbindAppConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "workouts".into(),
+        },
+    )
+    .unwrap();
+    let message = app_error(workspace.run_query(&page, &app, &owner_call(), "count"));
+    assert!(message.contains("workouts"), "{message}");
 }

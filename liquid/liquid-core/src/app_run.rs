@@ -2,7 +2,7 @@ use automerge::transaction::Transactable;
 use liquid_app_runtime::{AppError, AppErrorKind, Host};
 use serde_json::{Map, Value, json};
 
-use crate::app::{AppBlock, AppCall, app_error, validate_args};
+use crate::app::{AppBlock, AppCall, Declaration, app_error, validate_args};
 use crate::database::Database;
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::store::Store;
@@ -49,7 +49,14 @@ impl<S: Store> Workspace<S> {
                 "the caller's Role does not allow reading the App for {query}"
             )));
         }
-        let mut access = Access::new(self, call, area, block, &app, None)?;
+        let mut access = Access::new(
+            self,
+            call,
+            area,
+            block,
+            connections_of(&declaration, &app),
+            None,
+        )?;
         let value = worker
             .call_with(&format!("queries.{query}"), &[], &mut access)
             .map_err(app_error)?;
@@ -85,7 +92,14 @@ impl<S: Store> Workspace<S> {
             )));
         }
         validate_args(&declared.args, &args)?;
-        let mut access = Access::new(self, call, area, block, &app, Some(action.to_owned()))?;
+        let mut access = Access::new(
+            self,
+            call,
+            area,
+            block,
+            connections_of(&declaration, &app),
+            Some(action.to_owned()),
+        )?;
         let outcome = worker.call_with(&format!("actions.{action}"), &[args], &mut access);
         let pending = access.into_pending();
         let value = match outcome {
@@ -179,11 +193,19 @@ struct Pending {
     fired: Vec<(Trigger, RowId)>,
 }
 
+fn connections_of(declaration: &Declaration, app: &AppBlock) -> Vec<(String, Option<BlockId>)> {
+    declaration
+        .connections
+        .iter()
+        .map(|alias| (alias.clone(), app.connections.get(alias).cloned()))
+        .collect()
+}
+
 pub(crate) struct Access<'a, S: Store> {
     workspace: &'a mut Workspace<S>,
     permission: Permission,
     owned: Vec<(BlockId, String)>,
-    connected: Vec<(BlockId, String)>,
+    connections: Vec<(String, Option<BlockId>)>,
     read: bool,
     action: Option<String>,
     reads: Vec<BlockId>,
@@ -199,16 +221,10 @@ impl<'a, S: Store> Access<'a, S> {
         call: &AppCall,
         area: AreaId,
         app: &BlockId,
-        block: &AppBlock,
+        connections: Vec<(String, Option<BlockId>)>,
         action: Option<String>,
     ) -> Result<Self, Error> {
         let owned = workspace.owned_tables(app)?;
-        let mut connected = Vec::new();
-        for table in &block.connections {
-            if let Some(name) = workspace.table_name(table)? {
-                connected.push((table.clone(), name));
-            }
-        }
         let read = workspace
             .app_allows(&call.permission, &area, app, action.as_deref())?
             .read;
@@ -216,7 +232,7 @@ impl<'a, S: Store> Access<'a, S> {
             workspace,
             permission: call.permission.clone(),
             owned,
-            connected,
+            connections,
             read,
             action,
             reads: Vec::new(),
@@ -237,26 +253,16 @@ impl<'a, S: Store> Access<'a, S> {
     }
 
     fn resolve(&self, name: &str) -> Result<(BlockId, bool), Error> {
-        let owned: Vec<&BlockId> = self
-            .owned
-            .iter()
-            .filter(|(_, known)| known == name)
-            .map(|(table, _)| table)
-            .collect();
-        let connected: Vec<&BlockId> = self
-            .connected
-            .iter()
-            .filter(|(_, known)| known == name)
-            .map(|(table, _)| table)
-            .collect();
-        match (owned.as_slice(), connected.as_slice()) {
-            ([table], []) => Ok(((*table).clone(), true)),
-            ([], [table]) => Ok(((*table).clone(), false)),
-            ([], []) => Err(Error::App(format!(
-                "the App is not connected to a Table named {name}"
+        if let Some((table, _)) = self.owned.iter().find(|(_, known)| known == name) {
+            return Ok((table.clone(), true));
+        }
+        match self.connections.iter().find(|(alias, _)| alias == name) {
+            Some((_, Some(table))) => Ok((table.clone(), false)),
+            Some((alias, None)) => Err(Error::App(format!(
+                "the connection {alias} is not bound to a Table"
             ))),
-            _ => Err(Error::App(format!(
-                "two Tables named {name} are reachable from the App; disconnect one"
+            None => Err(Error::App(format!(
+                "the App is not connected to a Table named {name}"
             ))),
         }
     }

@@ -426,10 +426,16 @@ pub enum Mutation {
         #[serde(default)]
         confirm: bool,
     },
-    SetAppConnections {
+    BindAppConnection {
         page: PageId,
         block: BlockId,
-        tables: Vec<BlockId>,
+        alias: String,
+        table: BlockId,
+    },
+    UnbindAppConnection {
+        page: PageId,
+        block: BlockId,
+        alias: String,
     },
     AddDatabaseBlock {
         page: PageId,

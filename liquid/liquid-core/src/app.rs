@@ -26,7 +26,7 @@ pub(crate) const OWNING_APP: &str = "app";
 pub struct AppBlock {
     pub entry: String,
     pub files: BTreeMap<String, String>,
-    pub connections: Vec<BlockId>,
+    pub connections: BTreeMap<String, BlockId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +51,8 @@ pub fn read_set_touched(reads: &[BlockId], changed: &[Changed]) -> bool {
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Declaration {
     pub tables: Vec<DeclaredTable>,
+    #[serde(default)]
+    pub connections: Vec<String>,
     pub queries: Vec<String>,
     pub actions: Vec<DeclaredAction>,
 }
@@ -115,6 +117,15 @@ impl Declaration {
                     )));
                 }
             }
+        }
+        if let Some(alias) = self
+            .connections
+            .iter()
+            .find(|alias| tables.contains(alias.as_str()))
+        {
+            return Err(Error::App(format!(
+                "{alias} names both a Table and a connection of this App"
+            )));
         }
         for action in &self.actions {
             for arg in &action.args {
@@ -238,12 +249,15 @@ fn read_files(doc: &AutoCommit, app: &ObjId) -> Result<BTreeMap<String, String>,
     Ok(files)
 }
 
-fn read_connections(doc: &AutoCommit, app: &ObjId) -> Vec<BlockId> {
+fn read_connections(doc: &AutoCommit, app: &ObjId) -> BTreeMap<String, BlockId> {
     let Some(map) = model::child(doc, app, CONNECTIONS) else {
-        return Vec::new();
+        return BTreeMap::new();
     };
     doc.map_range(&map, ..)
-        .map(|item| BlockId::stored(&item.key))
+        .filter_map(|item| {
+            let table = model::string(doc, &map, &item.key)?;
+            Some((item.key.to_string(), BlockId::stored(&table)))
+        })
         .collect()
 }
 
@@ -322,14 +336,20 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    pub(crate) fn write_set_app_connections(
+    pub(crate) fn write_bind_app_connection(
         &mut self,
         page: &PageId,
         block: &BlockId,
-        tables: &[BlockId],
+        alias: &str,
+        table: &BlockId,
     ) -> Result<Written, Error> {
-        for table in tables {
-            self.table_doc(table)?;
+        self.table_doc(table)?;
+        let app = self.app(page, block)?;
+        let (_, declaration) = self.open_app(&app.entry, app.files)?;
+        if !declaration.connections.iter().any(|known| known == alias) {
+            return Err(Error::App(format!(
+                "the App declares no connection named {alias}"
+            )));
         }
         let doc = self.page_doc(page)?;
         let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
@@ -337,16 +357,23 @@ impl<S: Store> Workspace<S> {
             Some(map) => map,
             None => doc.put_object(&app, CONNECTIONS, ObjType::Map)?,
         };
-        let stored: Vec<String> = doc
-            .map_range(&map, ..)
-            .map(|item| item.key.to_string())
-            .collect();
-        for key in stored {
-            doc.delete(&map, key.as_str())?;
+        doc.put(&map, alias, table.as_str())?;
+        Ok(Written::block(page, block))
+    }
+
+    pub(crate) fn write_unbind_app_connection(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        alias: &str,
+    ) -> Result<Written, Error> {
+        let doc = self.page_doc(page)?;
+        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        let map = model::child(doc, &app, CONNECTIONS).ok_or(Error::NoChange)?;
+        if model::string(doc, &map, alias).is_none() {
+            return Err(Error::NoChange);
         }
-        for table in tables {
-            doc.put(&map, table.as_str(), true)?;
-        }
+        doc.delete(&map, alias)?;
         Ok(Written::block(page, block))
     }
 

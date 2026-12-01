@@ -43,11 +43,15 @@ impl<S: Store> Workspace<S> {
                 files,
                 confirm,
             } => self.write_set_app_files(page, block, entry, files, *confirm),
-            Mutation::SetAppConnections {
+            Mutation::BindAppConnection {
                 page,
                 block,
-                tables,
-            } => self.write_set_app_connections(page, block, tables),
+                alias,
+                table,
+            } => self.write_bind_app_connection(page, block, alias, table),
+            Mutation::UnbindAppConnection { page, block, alias } => {
+                self.write_unbind_app_connection(page, block, alias)
+            }
             Mutation::RenameWorkspace { name } => self.write_workspace(NAME, name),
             Mutation::SetWorkspaceIcon { icon } => self.write_workspace(ICON, checked_icon(icon)?),
             Mutation::CreatePage {

@@ -242,6 +242,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **App host** — Liquid's side of an App worker's channel: it answers the App's reads, refuses what the caller may not do and applies an action's writes as one Action; `liquid-core` implements it ([client architecture](docs/concept/liquid-client-architecture.md#app-code)).
 - **App declaration** — The tables, queries and actions that an App's default export declares; Liquid reads it when it loads the App and reconciles the App-owned Tables with it.
 - **App-owned Table** — A Table an App declares: its App Block marks it, area grants reach it as they reach any Table, and deleting the App Block deletes it (ADR-0343, ADR-0345).
+- **Connection alias** — The name an App's declaration gives a Table it reaches through a Connection; its App Block binds the alias to the Table's id, so renaming the Table keeps the binding (ADR-0345).
 - **Read set** — The Tables a query read in its last run; a change that names one of them touches the query (`read_set_touched`).
 - **App kit** — The Liquid components an App's UI is written against in TSX, generic controls and layout plus a Drawing primitive; Flutter draws them (ADR-0344).
 - **App draft** — The App code that Liquid AI or a person is editing. People keep using the current App version until a draft is applied (ADR-0338).
