@@ -154,27 +154,38 @@ pub struct Role {
     pub id: RoleId,
     pub setup: RoleSetup,
     pub template: Option<Template>,
+    readable: bool,
 }
 
-fn stored(doc: &AutoCommit, map: &ObjId, role: &str) -> Option<RoleSetup> {
+fn stored(doc: &AutoCommit, map: &ObjId, role: &str) -> Option<(RoleSetup, bool)> {
     let entry = model::live_in(doc, map, role)?;
-    Some(RoleSetup {
-        name: model::string(doc, &entry, NAME)?,
-        grants: serde_json::from_str(&model::string(doc, &entry, GRANTS)?).ok()?,
-    })
+    let grants: Option<Vec<Grant>> =
+        model::string(doc, &entry, GRANTS).and_then(|json| serde_json::from_str(&json).ok());
+    let readable = grants.is_some();
+    Some((
+        RoleSetup {
+            name: model::string(doc, &entry, NAME)?,
+            grants: grants.unwrap_or_default(),
+        },
+        readable,
+    ))
 }
 
 pub(crate) fn read(doc: &AutoCommit) -> Vec<Role> {
     let map = model::child(doc, &ROOT, ROLES);
     let mut roles: Vec<Role> = Template::ALL
         .into_iter()
-        .map(|template| Role {
-            id: template.id(),
-            setup: map
+        .map(|template| {
+            let (setup, readable) = map
                 .as_ref()
                 .and_then(|map| stored(doc, map, template.id().as_str()))
-                .unwrap_or_else(|| template.setup()),
-            template: Some(template),
+                .unwrap_or_else(|| (template.setup(), true));
+            Role {
+                id: template.id(),
+                setup,
+                template: Some(template),
+                readable,
+            }
         })
         .collect();
     if let Some(map) = map {
@@ -183,11 +194,12 @@ pub(crate) fn read(doc: &AutoCommit) -> Vec<Role> {
             if Template::of(&id).is_some() {
                 continue;
             }
-            if let Some(setup) = stored(doc, &map, &listed.id) {
+            if let Some((setup, readable)) = stored(doc, &map, &listed.id) {
                 roles.push(Role {
                     id,
                     setup,
                     template: None,
+                    readable,
                 });
             }
         }
@@ -249,7 +261,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn allows(&mut self, role: &RoleId, table: &BlockId) -> Result<Allows, Error> {
         let role = self.role(role)?;
-        if role.template == Some(Template::CanManage) {
+        if role.template == Some(Template::CanManage) && role.readable {
             return Ok(Allows::ALL);
         }
         let doc = self.doc(&Document::Workspace)?;
@@ -280,7 +292,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn allows_area(&mut self, role: &RoleId, area: &AreaId) -> Result<Allows, Error> {
         let role = self.role(role)?;
-        if role.template == Some(Template::CanManage) {
+        if role.template == Some(Template::CanManage) && role.readable {
             return Ok(Allows::ALL);
         }
         Ok(inherited(&role, area))

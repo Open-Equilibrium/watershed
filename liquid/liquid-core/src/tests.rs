@@ -10,6 +10,7 @@ use crate::{
     Mutation, Origin, PageId, PersonId, Place, Request, RowId, SectionEdit, Store, ViewId,
     Workspace, Write,
 };
+use crate::{Allows, Grant, RoleId, RoleSetup, Target, Template};
 
 fn changes(doc: &mut AutoCommit) -> Vec<(automerge::ChangeHash, Option<Header>)> {
     doc.get_changes(&[])
@@ -1760,4 +1761,66 @@ fn an_undo_that_brings_back_a_section_value_in_its_old_form_migrates_it_and_foll
         text_of(&mut workspace, &old.page, &old.section).as_deref(),
         Some("Spent: 50 total")
     );
+}
+
+fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name: &str) {
+    let doc = workspace.doc(&Document::Workspace).unwrap();
+    let roles = crate::model::child(doc, &ROOT, "roles").unwrap();
+    crate::model::insert_in(
+        doc,
+        &roles,
+        role.as_str(),
+        &[("name", name), ("grants", "not a list")],
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_role_whose_grants_cannot_be_decoded_grants_nothing() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let Created::Role(writer) = created(
+        &mut workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Writer".into(),
+                grants: vec![Grant {
+                    target: Target::Workspace,
+                    allows: Allows {
+                        read: true,
+                        apply: true,
+                        ..Allows::default()
+                    },
+                }],
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    let templates = [
+        (Template::CanManage, "Can manage"),
+        (Template::CanEdit, "Can edit"),
+        (Template::CanView, "Can view"),
+    ];
+    for (template, name) in templates {
+        unreadable_grants(&mut workspace, &template.id(), name);
+    }
+    unreadable_grants(&mut workspace, &writer, "Writer");
+
+    let listed = workspace.roles().unwrap();
+    for role in templates
+        .map(|(template, _)| template.id())
+        .into_iter()
+        .chain([writer])
+    {
+        let found = listed
+            .iter()
+            .find(|found| found.id == role)
+            .expect("the Role is still listed");
+        assert!(found.setup.grants.is_empty());
+        assert_eq!(
+            workspace.allows_area(&role, &area).unwrap(),
+            Allows::default()
+        );
+    }
 }
