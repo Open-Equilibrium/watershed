@@ -106,6 +106,8 @@ impl<S: Store> Workspace<S> {
             }
             RevertKind::Undo | RevertKind::Revert => actions.to_vec(),
         };
+        let affected: Vec<ActionId> = replayed.iter().map(|action| action.id.clone()).collect();
+        self.readable_after(&affected)?;
         for (document, hash) in actions.iter().flat_map(|action| &action.changes) {
             let doc = self.doc(document).map_err(|_| Error::Purged)?;
             let change = doc.get_change_by_hash(hash).ok_or(Error::Purged)?;

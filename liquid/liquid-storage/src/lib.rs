@@ -401,6 +401,37 @@ impl Store for Sqlite {
         history_page(&self.connection, documents, before, limit, true)
     }
 
+    fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error> {
+        if actions.is_empty() {
+            return Ok(false);
+        }
+        let marks = vec!["?"; actions.len()].join(", ");
+        let oldest: Option<i64> = self
+            .connection
+            .query_row(
+                &format!("SELECT min(seq) FROM actions WHERE id IN ({marks})"),
+                rusqlite::params_from_iter(actions.iter().map(ActionId::as_str)),
+                |row| row.get(0),
+            )
+            .map_err(failed)?;
+        let Some(oldest) = oldest else {
+            return Ok(false);
+        };
+        let mut query = self
+            .connection
+            .prepare("SELECT record FROM actions WHERE seq > ?1 ORDER BY seq")
+            .map_err(failed)?;
+        let records = query
+            .query_map([oldest], |row| row.get::<_, String>(0))
+            .map_err(failed)?;
+        for record in records {
+            if serde_json::from_str::<Action>(&record.map_err(failed)?).is_err() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {
         let index = i64::try_from(index).map_err(failed)?;
         self.connection

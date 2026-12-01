@@ -189,6 +189,7 @@ impl<S: Store> Workspace<S> {
         to: &ActionId,
     ) -> Result<Applied, Error> {
         self.permit(actor)?;
+        self.readable_after(std::slice::from_ref(to))?;
         let documents = self.page_documents_at(page, to)?;
         let mut targets = Vec::new();
         for (document, target) in self.heads_at(&documents, to)? {

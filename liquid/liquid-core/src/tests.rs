@@ -158,6 +158,10 @@ impl Store for Flaky {
         }
     }
 
+    fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error> {
+        self.inner.unreadable_after(actions)
+    }
+
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {
         if self.failing {
             return Err(Error::Storage("disk full".into()));

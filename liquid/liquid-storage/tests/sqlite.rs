@@ -904,3 +904,43 @@ fn a_purge_refuses_while_an_action_this_liquid_cannot_decode_is_kept() {
         Err(Error::Storage(_))
     ));
 }
+
+#[test]
+fn undo_revert_and_restore_refuse_while_a_change_from_a_newer_liquid_lies_after_their_point() {
+    let scratch = Scratch::new("undecodable-undo");
+    let (mut workspace, page, block) = lisbon(&scratch.db());
+    let before = ids(workspace.history(None, 1).unwrap())[0].clone();
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: page.clone(),
+            block,
+            edits: vec![SectionEdit::Splice {
+                at: 1,
+                delete: 0,
+                insert: "hunter2 ".into(),
+            }],
+        },
+    );
+    let edit = ids(workspace.history(None, 1).unwrap())[0].clone();
+    apply(
+        &mut workspace,
+        Mutation::CreateArea {
+            name: "Porto".into(),
+        },
+    );
+    let newer = ids(workspace.history(None, 1).unwrap())[0].clone();
+    drop(workspace);
+    a_newer_action(&keyed(&scratch.db()), &newer);
+
+    let mut workspace = Workspace::open(Sqlite::open(&scratch.db(), &KEY).unwrap()).unwrap();
+    assert!(matches!(workspace.undo(&owner()), Err(Error::Storage(_))));
+    assert!(matches!(
+        workspace.revert(&owner(), std::slice::from_ref(&edit)),
+        Err(Error::Storage(_))
+    ));
+    assert!(matches!(
+        workspace.restore(&owner(), &page, &before),
+        Err(Error::Storage(_))
+    ));
+}

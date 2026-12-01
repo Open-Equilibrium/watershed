@@ -59,6 +59,10 @@ impl Store for Replica {
         each!(self, store => store.history_strict(documents, before, limit))
     }
 
+    fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error> {
+        each!(self, store => store.unreadable_after(actions))
+    }
+
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {
         each!(self, store => store.put_part(upload, index, bytes))
     }

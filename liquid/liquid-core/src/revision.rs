@@ -599,6 +599,15 @@ impl<S: Store> Workspace<S> {
         Ok(documents)
     }
 
+    pub(crate) fn readable_after(&mut self, actions: &[ActionId]) -> Result<(), Error> {
+        if self.store.unreadable_after(actions)? {
+            return Err(Error::Storage(
+                "a change from a newer Liquid lies after this point".into(),
+            ));
+        }
+        Ok(())
+    }
+
     pub(crate) fn reaching(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
         let mut all: Vec<Action> = Vec::new();
         let mut missing: HashSet<&ActionId> = ids.iter().collect();
