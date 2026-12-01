@@ -733,24 +733,22 @@ class FakeWorkspace implements LiquidWorkspace {
 
   final appSources = <String, (String, Map<String, String>)>{};
   bool appViewsAnswer = true;
-  final appViews = <int, StreamController<String>>{};
+  final appViews = <int, StreamController<BridgeAppView>>{};
   final appEvents = <(int, int, String)>[];
   final appConfirms = <(int, int)>[];
 
   @override
-  Stream<String> openAppView({
+  Stream<BridgeAppView> openAppView({
     required int view,
     required String page,
     required String block,
     String? role,
   }) {
     _live();
-    final controller = StreamController<String>();
+    final controller = StreamController<BridgeAppView>();
     appViews[view] = controller;
     if (appViewsAnswer) {
-      controller.add(
-        jsonEncode({'type': 'Stack', 'props': {}, 'children': []}),
-      );
+      controller.add(appTree({'type': 'Stack', 'props': {}, 'children': []}));
     }
     return controller.stream;
   }
@@ -782,3 +780,12 @@ class FakeWorkspace implements LiquidWorkspace {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+BridgeAppView appTree(Object tree) =>
+    BridgeAppView(kind: BridgeAppViewKind.tree, text: jsonEncode(tree));
+
+BridgeAppView appRefused(String message) =>
+    BridgeAppView(kind: BridgeAppViewKind.refused, text: message);
+
+BridgeAppView appCrashed(String message) =>
+    BridgeAppView(kind: BridgeAppViewKind.crashed, text: message);

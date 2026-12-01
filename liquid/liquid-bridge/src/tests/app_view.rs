@@ -10,6 +10,7 @@ use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
+use crate::subscriptions::ViewOutcome;
 
 const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
 
@@ -62,9 +63,31 @@ const READ_ONLY: BridgeAllows = BridgeAllows {
     manage: false,
 };
 
-type Seen = Arc<Mutex<Vec<Result<String, String>>>>;
+const UNCAUGHT_UI: &str = r#"import { Stack, Text, Button, useAction } from "liquid:app";
+
+export default function Uncaught() {
+  const addTask = useAction("addTask");
+  return (
+    <Stack>
+      <Text>Ready</Text>
+      <Button onPress={async () => { await addTask({ title: "x" }); }}>Add</Button>
+    </Stack>
+  );
+}
+"#;
+
+const BROKEN_UI: &str = r#"export default function Broken() {
+  throw new Error("the render broke");
+}
+"#;
+
+type Seen = Arc<Mutex<Vec<ViewOutcome>>>;
 
 fn todo_fixture(name: &str) -> (Folder, LiquidWorkspace, String, String) {
+    app_with_ui(name, TODO_UI)
+}
+
+fn app_with_ui(name: &str, ui: &str) -> (Folder, LiquidWorkspace, String, String) {
     let (folder, workspace) = open(name);
     workspace
         .with_core(|core| core.set_app_runtime(test_app_runtime()))
@@ -93,7 +116,7 @@ fn todo_fixture(name: &str) -> (Folder, LiquidWorkspace, String, String) {
             entry: "app.ts".into(),
             files: BTreeMap::from([
                 ("app.ts".to_owned(), TODO_APP.to_owned()),
-                ("ui.tsx".to_owned(), TODO_UI.to_owned()),
+                ("ui.tsx".to_owned(), ui.to_owned()),
             ]),
         })
         .unwrap()
@@ -122,8 +145,22 @@ fn watch(
 
 fn tree_of(seen: &Seen) -> Option<Value> {
     let seen = seen.lock().unwrap();
-    let last = seen.iter().rev().find_map(|item| item.as_ref().ok())?;
+    let last = seen.iter().rev().find_map(|item| match item {
+        ViewOutcome::Tree(text) => Some(text),
+        _ => None,
+    })?;
     serde_json::from_str(last).ok()
+}
+
+fn outcome_where(seen: &Seen, condition: impl Fn(&ViewOutcome) -> bool) -> ViewOutcome {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Some(found) = seen.lock().unwrap().iter().find(|item| condition(item)) {
+            return found.clone();
+        }
+        assert!(Instant::now() < deadline, "the expected outcome never came");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn wait_for(
@@ -245,10 +282,55 @@ fn the_code_view_lists_the_files_of_the_app() {
 }
 
 fn first_error(seen: &Seen) -> Option<String> {
-    seen.lock()
+    seen.lock().unwrap().iter().find_map(|item| match item {
+        ViewOutcome::Refused(message) | ViewOutcome::Crashed(message) => Some(message.clone()),
+        ViewOutcome::Tree(_) => None,
+    })
+}
+
+#[test]
+fn an_uncaught_refusal_in_a_view_is_a_refusal_and_the_view_keeps_its_tree() {
+    let (_folder, workspace, page, app) = app_with_ui("app-view-refusal", UNCAUGHT_UI);
+    let reader = workspace
+        .apply(BridgeMutation {
+            role_setup: Some(BridgeRoleSetup {
+                name: "Reader".into(),
+                grants: vec![BridgeGrant {
+                    kind: BridgeTargetKind::App,
+                    id: Some(app.clone()),
+                    allows: READ_ONLY,
+                    actions: None,
+                }],
+            }),
+            ..mutation(BridgeMutationKind::CreateRole)
+        })
         .unwrap()
-        .iter()
-        .find_map(|item| item.as_ref().err().cloned())
+        .role
+        .unwrap();
+    let seen = watch(&workspace, 6, &page, &app, Some(reader));
+    let tree = wait_for(&workspace, 6, &seen, |tree| shows_text(tree, "Ready"));
+    workspace
+        .send_app_event(6, handler(&tree, "Button", "onPress"), "null".into())
+        .unwrap();
+    let refusal = outcome_where(&seen, |item| matches!(item, ViewOutcome::Refused(_)));
+    assert!(
+        matches!(&refusal, ViewOutcome::Refused(message) if message.contains("does not allow running addTask")),
+        "{refusal:?}"
+    );
+    assert!(shows_text(&tree_of(&seen).unwrap(), "Ready"));
+    workspace.close_app_view(6);
+}
+
+#[test]
+fn a_render_that_throws_is_a_crash_that_names_its_message() {
+    let (_folder, workspace, page, app) = app_with_ui("app-view-crash", BROKEN_UI);
+    let seen = watch(&workspace, 7, &page, &app, None);
+    let crash = outcome_where(&seen, |item| matches!(item, ViewOutcome::Crashed(_)));
+    assert!(
+        matches!(&crash, ViewOutcome::Crashed(message) if message.contains("the render broke")),
+        "{crash:?}"
+    );
+    workspace.close_app_view(7);
 }
 
 #[test]

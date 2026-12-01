@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import '../rust/api/replica.dart';
+import '../rust/api/workspace.dart';
 import '../theme/tokens.g.dart';
 
 typedef AppSend = void Function(int handler, Object? value);
@@ -59,7 +60,7 @@ class AppView extends ChangeNotifier {
 
   Map<String, Object?>? tree;
   String? error;
-  StreamSubscription<String>? _stream;
+  StreamSubscription<BridgeAppView>? _stream;
   int _received = 0;
 
   void open() {
@@ -76,23 +77,31 @@ class AppView extends ChangeNotifier {
     ),
   );
 
-  void _arrived(String text) {
+  void _arrived(BridgeAppView event) {
     _received++;
-    tree = jsonDecode(text) as Map<String, Object?>;
-    error = null;
     unawaited(_workspace.confirmAppView(view: view, applied: _received));
-    notifyListeners();
+    switch (event.kind) {
+      case BridgeAppViewKind.tree:
+        tree = jsonDecode(event.text) as Map<String, Object?>;
+        error = null;
+        notifyListeners();
+      case BridgeAppViewKind.refused when tree != null:
+        refused(event.text);
+      case BridgeAppViewKind.refused || BridgeAppViewKind.crashed:
+        _crash(event.text);
+    }
   }
 
   void _failed(Object failure) {
     _received++;
     unawaited(_workspace.confirmAppView(view: view, applied: _received));
-    if (tree == null) {
-      error = '$failure';
-      notifyListeners();
-    } else {
-      refused('$failure');
-    }
+    _crash('$failure');
+  }
+
+  void _crash(String message) {
+    tree = null;
+    error = message;
+    notifyListeners();
   }
 
   @override

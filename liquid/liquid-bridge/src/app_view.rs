@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::api::replica::{Inner, STOPPED, State, state_of};
 use crate::api::workspace::message;
-use crate::subscriptions::{AppQuery, Latest, Results};
+use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
 
 const IDLE_CHECK: Duration = Duration::from_millis(250);
 
@@ -22,7 +22,7 @@ pub(crate) enum ViewMsg {
         page: PageId,
         block: BlockId,
         call: AppCall,
-        deliver: Results,
+        deliver: Delivery<ViewOutcome>,
     },
     Event {
         view: i64,
@@ -71,13 +71,23 @@ struct ViewState {
     page: PageId,
     block: BlockId,
     call: AppCall,
-    latest: Latest,
+    latest: Latest<ViewOutcome>,
     watches: HashMap<u64, i64>,
     received: HashMap<u64, u64>,
+    refused: Option<String>,
+}
+
+impl ViewState {
+    fn failure(&mut self, error: AppError) -> ViewOutcome {
+        match self.refused.take() {
+            Some(refusal) => ViewOutcome::Refused(refusal),
+            None => ViewOutcome::Crashed(error.message().to_owned()),
+        }
+    }
 }
 
 enum Turn {
-    Answered(Result<Value, String>),
+    Answered(Result<Value, ViewOutcome>),
     Reloaded,
 }
 
@@ -114,6 +124,7 @@ impl Driver {
                         latest: Latest::new(deliver),
                         watches: HashMap::new(),
                         received: HashMap::new(),
+                        refused: None,
                     },
                 );
                 self.act(view, |worker, host| worker.open_view(view as u64, host));
@@ -149,9 +160,12 @@ impl Driver {
                             worker.view_push(view as u64, slot, value, host)
                         });
                     }
-                    Err(error) => self.act(view, |worker, host| {
-                        worker.view_fail(view as u64, slot, &error, host)
-                    }),
+                    Err(error) => {
+                        let text = error.clone();
+                        self.act_with(view, Some(error), |worker, host| {
+                            worker.view_fail(view as u64, slot, &text, host)
+                        });
+                    }
                 }
             }
             ViewMsg::Confirm { view, applied } => {
@@ -173,7 +187,16 @@ impl Driver {
         view: i64,
         run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
     ) {
-        match self.session(view, run) {
+        self.act_with(view, None, run);
+    }
+
+    fn act_with(
+        &mut self,
+        view: i64,
+        refused: Option<String>,
+        run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
+    ) {
+        match self.session(view, refused, run) {
             Turn::Answered(outcome) => self.emit(view, outcome),
             Turn::Reloaded => self.reopen_all(),
         }
@@ -182,7 +205,7 @@ impl Driver {
     fn refresh(&mut self) {
         let views: Vec<i64> = self.views.keys().copied().collect();
         for view in views {
-            if let Turn::Reloaded = self.session(view, |_, _| Ok(Value::Null)) {
+            if let Turn::Reloaded = self.session(view, None, |_, _| Ok(Value::Null)) {
                 self.reopen_all();
                 return;
             }
@@ -193,9 +216,9 @@ impl Driver {
         let views: Vec<i64> = self.views.keys().copied().collect();
         for view in views {
             self.release_watches(view);
-            if let Turn::Answered(outcome) =
-                self.session(view, |worker, host| worker.open_view(view as u64, host))
-            {
+            if let Turn::Answered(outcome) = self.session(view, None, |worker, host| {
+                worker.open_view(view as u64, host)
+            }) {
                 self.emit(view, outcome);
             }
         }
@@ -204,16 +227,18 @@ impl Driver {
     fn session(
         &mut self,
         view: i64,
+        refused: Option<String>,
         run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
     ) -> Turn {
         let Some(shared) = self.shared.upgrade() else {
-            return Turn::Answered(Err(STOPPED.to_owned()));
+            return Turn::Answered(Err(ViewOutcome::Crashed(STOPPED.to_owned())));
         };
         let Some(mut state) = self.views.remove(&view) else {
-            return Turn::Answered(Err("the App view is not open".into()));
+            return Turn::Answered(Err(ViewOutcome::Crashed("the App view is not open".into())));
         };
+        state.refused = refused;
         let turn = match worker_for(&shared, &state, self.worker.take()) {
-            Err(error) => Turn::Answered(Err(error)),
+            Err(failure) => Turn::Answered(Err(failure)),
             Ok((worker, true)) => {
                 self.worker = Some(worker);
                 Turn::Reloaded
@@ -226,10 +251,10 @@ impl Driver {
                         view,
                         state: &mut state,
                     };
-                    run(&mut worker, &mut host).map_err(|error| error.message().to_owned())
+                    run(&mut worker, &mut host)
                 };
                 self.worker = Some(worker);
-                Turn::Answered(outcome)
+                Turn::Answered(outcome.map_err(|error| state.failure(error)))
             }
         };
         self.views.insert(view, state);
@@ -253,11 +278,15 @@ impl Driver {
         }
     }
 
-    fn emit(&mut self, view: i64, outcome: Result<Value, String>) {
+    fn emit(&mut self, view: i64, outcome: Result<Value, ViewOutcome>) {
         let Some(state) = self.views.get_mut(&view) else {
             return;
         };
-        let kept = state.latest.offer(outcome.map(|tree| tree.to_string()));
+        let outcome = match outcome {
+            Ok(tree) => ViewOutcome::Tree(tree.to_string()),
+            Err(failure) => failure,
+        };
+        let kept = state.latest.offer(outcome);
         if !kept {
             self.close(view);
         }
@@ -301,31 +330,34 @@ fn worker_for(
     shared: &Arc<Mutex<Inner>>,
     state: &ViewState,
     worker: Option<AppWorker>,
-) -> Result<(AppWorker, bool), String> {
+) -> Result<(AppWorker, bool), ViewOutcome> {
     let (app, runtime) = {
-        let mut inner = state_of(shared)?;
+        let mut inner = state_of(shared).map_err(ViewOutcome::Crashed)?;
         inner
             .workspace
             .check_app_read(&state.call, &state.page, &state.block)
-            .map_err(message)?;
+            .map_err(|error| ViewOutcome::Refused(message(error)))?;
         let app = inner
             .workspace
             .app(&state.page, &state.block)
-            .map_err(message)?;
-        let runtime = inner.workspace.app_runtime().map_err(message)?;
+            .map_err(|error| ViewOutcome::Crashed(message(error)))?;
+        let runtime = inner
+            .workspace
+            .app_runtime()
+            .map_err(|error| ViewOutcome::Crashed(message(error)))?;
         (app, runtime)
     };
     let mut worker = match worker {
         Some(worker) => worker,
         None => AppWorker::spawn(&runtime.program, runtime.confinement)
-            .map_err(|error| error.message().to_owned())?,
+            .map_err(|error| ViewOutcome::Crashed(error.message().to_owned()))?,
     };
     if worker.loads(&app.entry, &app.files) {
         return Ok((worker, false));
     }
     worker
         .load(&app.entry, app.files)
-        .map_err(|error| error.message().to_owned())?;
+        .map_err(|error| ViewOutcome::Crashed(error.message().to_owned()))?;
     Ok((worker, true))
 }
 
@@ -389,7 +421,11 @@ impl ViewHost<'_, '_> {
         let args = request["args"].clone();
         let mut inner =
             state_of(self.shared).map_err(|error| AppError::new(AppErrorKind::Worker, error))?;
-        run_view_action(&mut inner, self.state, &action, args)
+        let run = run_view_action(&mut inner, self.state, &action, args);
+        if let Err(error) = &run {
+            self.state.refused = Some(error.message().to_owned());
+        }
+        run
     }
 }
 

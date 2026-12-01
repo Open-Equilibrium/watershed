@@ -6821,10 +6821,10 @@ fn wire__crate__api__replica__LiquidWorkspace_open_app_view_impl(
             let api_page = <String>::sse_decode(&mut deserializer);
             let api_block = <String>::sse_decode(&mut deserializer);
             let api_role = <Option<String>>::sse_decode(&mut deserializer);
-            let api_sink =
-                <StreamSink<String, flutter_rust_bridge::for_generated::SseCodec>>::sse_decode(
-                    &mut deserializer,
-                );
+            let api_sink = <StreamSink<
+                crate::api::workspace::BridgeAppView,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -8807,6 +8807,19 @@ impl SseDecode for StreamSink<String, flutter_rust_bridge::for_generated::SseCod
 
 impl SseDecode
     for StreamSink<
+        crate::api::workspace::BridgeAppView,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
+    }
+}
+
+impl SseDecode
+    for StreamSink<
         crate::api::workspace::BridgeChange,
         flutter_rust_bridge::for_generated::SseCodec,
     >
@@ -9182,6 +9195,31 @@ impl SseDecode for crate::api::workspace::BridgeAppEntry {
             id: var_id,
             page: var_page,
             name: var_name,
+        };
+    }
+}
+
+impl SseDecode for crate::api::workspace::BridgeAppView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::workspace::BridgeAppViewKind>::sse_decode(deserializer);
+        let mut var_text = <String>::sse_decode(deserializer);
+        return crate::api::workspace::BridgeAppView {
+            kind: var_kind,
+            text: var_text,
+        };
+    }
+}
+
+impl SseDecode for crate::api::workspace::BridgeAppViewKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::workspace::BridgeAppViewKind::Tree,
+            1 => crate::api::workspace::BridgeAppViewKind::Refused,
+            2 => crate::api::workspace::BridgeAppViewKind::Crashed,
+            _ => unreachable!("Invalid variant for BridgeAppViewKind: {}", inner),
         };
     }
 }
@@ -15330,6 +15368,49 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppEntry>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeAppView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppView>
+    for crate::api::workspace::BridgeAppView
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeAppView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppViewKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Tree => 0.into_dart(),
+            Self::Refused => 1.into_dart(),
+            Self::Crashed => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeAppViewKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppViewKind>
+    for crate::api::workspace::BridgeAppViewKind
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeAppViewKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeApplied {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -19839,6 +19920,18 @@ impl SseEncode for StreamSink<String, flutter_rust_bridge::for_generated::SseCod
 
 impl SseEncode
     for StreamSink<
+        crate::api::workspace::BridgeAppView,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
+    }
+}
+
+impl SseEncode
+    for StreamSink<
         crate::api::workspace::BridgeChange,
         flutter_rust_bridge::for_generated::SseCodec,
     >
@@ -20111,6 +20204,31 @@ impl SseEncode for crate::api::workspace::BridgeAppEntry {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.page, serializer);
         <String>::sse_encode(self.name, serializer);
+    }
+}
+
+impl SseEncode for crate::api::workspace::BridgeAppView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::workspace::BridgeAppViewKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.text, serializer);
+    }
+}
+
+impl SseEncode for crate::api::workspace::BridgeAppViewKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::workspace::BridgeAppViewKind::Tree => 0,
+                crate::api::workspace::BridgeAppViewKind::Refused => 1,
+                crate::api::workspace::BridgeAppViewKind::Crashed => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

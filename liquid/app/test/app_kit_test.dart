@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
@@ -8,6 +6,7 @@ import 'package:liquid/src/workspace/app_drawing.dart';
 import 'package:liquid/src/workspace/app_kit.dart';
 import 'package:liquid/src/workspace/app_page.dart';
 
+import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -98,7 +97,7 @@ void main() {
     final kit = PageKit();
     await kit.show(tester, [const AppPart('Fitness overview')]);
     final view = kit.fake.appViews.keys.single;
-    kit.fake.appViews[view]!.add(jsonEncode(kitTree));
+    kit.fake.appViews[view]!.add(appTree(kitTree));
     await tester.pumpAndSettle();
 
     final appKit = find.byType(AppKit);
@@ -152,7 +151,7 @@ void main() {
     final kit = PageKit();
     await kit.show(tester, [const AppPart('Fitness overview')]);
     final view = kit.fake.appViews.keys.single;
-    kit.fake.appViews[view]!.add(jsonEncode(kitTree));
+    kit.fake.appViews[view]!.add(appTree(kitTree));
     await tester.pumpAndSettle();
 
     expect(find.bySemanticsLabel('Trend'), findsOneWidget);
@@ -173,7 +172,7 @@ void main() {
     await tester.pump(WsMetrics.motionPanel);
     expect(find.text('Loading…'), findsOneWidget);
 
-    kit.fake.appViews[view]!.addError('the App has no export named tree');
+    kit.fake.appViews[view]!.add(appCrashed('the App has no export named tree'));
     await tester.pumpAndSettle();
     expect(find.text('This App could not run.'), findsOneWidget);
     expect(find.text('“the App has no export named tree”'), findsOneWidget);
@@ -185,9 +184,9 @@ void main() {
     final kit = PageKit(statusBar: true);
     await kit.show(tester, [const AppPart('Fitness overview')]);
     final view = kit.fake.appViews.keys.single;
-    kit.fake.appViews[view]!.add(jsonEncode(kitTree));
-    kit.fake.appViews[view]!.addError(
-      "the caller's Role does not allow running addTask",
+    kit.fake.appViews[view]!.add(appTree(kitTree));
+    kit.fake.appViews[view]!.add(
+      appRefused("the caller's Role does not allow running addTask"),
     );
     await tester.pumpAndSettle();
 
@@ -199,13 +198,29 @@ void main() {
     expect(find.text('Total 642 min'), findsOneWidget);
   });
 
+  testWidgets('a crash after a tree replaces the App in place', (tester) async {
+    final kit = PageKit(statusBar: true);
+    await kit.show(tester, [const AppPart('Fitness overview')]);
+    final view = kit.fake.appViews.keys.single;
+    kit.fake.appViews[view]!.add(appTree(kitTree));
+    await tester.pumpAndSettle();
+    expect(find.text('Total 642 min'), findsOneWidget);
+
+    kit.fake.appViews[view]!.add(appCrashed('the render broke'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This App could not run.'), findsOneWidget);
+    expect(find.text('“the render broke”'), findsOneWidget);
+    expect(find.text('Total 642 min'), findsNothing);
+  });
+
   testWidgets(
     'Open as page shows the App and its Code, which lists the files',
     (tester) async {
       final kit = PageKit();
       await kit.show(tester, [const AppPart('Fitness overview')]);
       final view = kit.fake.appViews.keys.single;
-      kit.fake.appViews[view]!.add(jsonEncode(kitTree));
+      kit.fake.appViews[view]!.add(appTree(kitTree));
       final block = kit.fake.views[kit.page]!.last;
       kit.fake.appSources[block.block] = (
         'app.ts',
@@ -227,7 +242,7 @@ void main() {
       final open = kit.workspace.open.value;
       expect(open?.app, block.block);
       expect(open?.title, 'Fitness overview');
-      kit.fake.appViews[kit.fake.appViews.keys.last]!.add(jsonEncode(kitTree));
+      kit.fake.appViews[kit.fake.appViews.keys.last]!.add(appTree(kitTree));
       await tester.pumpAndSettle();
 
       final header = find.byKey(const Key('app-header'));

@@ -745,7 +745,7 @@ abstract class RustLibApi extends BaseApi {
     required String dir,
   });
 
-  Stream<String> crateApiReplicaLiquidWorkspaceOpenAppView({
+  Stream<BridgeAppView> crateApiReplicaLiquidWorkspaceOpenAppView({
     required LiquidWorkspace that,
     required PlatformInt64 view,
     required String page,
@@ -5916,14 +5916,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "LiquidWorkspace_open", argNames: ["dir"]);
 
   @override
-  Stream<String> crateApiReplicaLiquidWorkspaceOpenAppView({
+  Stream<BridgeAppView> crateApiReplicaLiquidWorkspaceOpenAppView({
     required LiquidWorkspace that,
     required PlatformInt64 view,
     required String page,
     required String block,
     String? role,
   }) {
-    final sink = RustStreamSink<String>();
+    final sink = RustStreamSink<BridgeAppView>();
     unawaited(
       handler.executeNormal(
         NormalTask(
@@ -5937,7 +5937,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             sse_encode_String(page, serializer);
             sse_encode_String(block, serializer);
             sse_encode_opt_String(role, serializer);
-            sse_encode_StreamSink_String_Sse(sink, serializer);
+            sse_encode_StreamSink_bridge_app_view_Sse(sink, serializer);
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
@@ -7578,6 +7578,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<BridgeAppView> dco_decode_StreamSink_bridge_app_view_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   RustStreamSink<BridgeChange> dco_decode_StreamSink_bridge_change_Sse(
     dynamic raw,
   ) {
@@ -8138,6 +8146,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       page: dco_decode_String(arr[1]),
       name: dco_decode_String(arr[2]),
     );
+  }
+
+  @protected
+  BridgeAppView dco_decode_bridge_app_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeAppView(
+      kind: dco_decode_bridge_app_view_kind(arr[0]),
+      text: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  BridgeAppViewKind dco_decode_bridge_app_view_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeAppViewKind.values[raw as int];
   }
 
   @protected
@@ -11486,6 +11512,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<BridgeAppView> sse_decode_StreamSink_bridge_app_view_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   RustStreamSink<BridgeChange> sse_decode_StreamSink_bridge_change_Sse(
     SseDeserializer deserializer,
   ) {
@@ -12150,6 +12184,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_page = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
     return BridgeAppEntry(id: var_id, page: var_page, name: var_name);
+  }
+
+  @protected
+  BridgeAppView sse_decode_bridge_app_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_bridge_app_view_kind(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    return BridgeAppView(kind: var_kind, text: var_text);
+  }
+
+  @protected
+  BridgeAppViewKind sse_decode_bridge_app_view_kind(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeAppViewKind.values[inner];
   }
 
   @protected
@@ -16678,6 +16729,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_StreamSink_bridge_app_view_Sse(
+    RustStreamSink<BridgeAppView> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bridge_app_view,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_StreamSink_bridge_change_Sse(
     RustStreamSink<BridgeChange> self,
     SseSerializer serializer,
@@ -17405,6 +17473,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.page, serializer);
     sse_encode_String(self.name, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_app_view(
+    BridgeAppView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_app_view_kind(self.kind, serializer);
+    sse_encode_String(self.text, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_app_view_kind(
+    BridgeAppViewKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -21814,7 +21901,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     after: after,
   );
 
-  Stream<String> openAppView({
+  Stream<BridgeAppView> openAppView({
     required PlatformInt64 view,
     required String page,
     required String block,

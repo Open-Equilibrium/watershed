@@ -16,6 +16,8 @@ use super::media::BridgeMedia;
 use super::role::{BridgeRole, BridgeRoleAllows, BridgeRoleSetup, role_id};
 use super::section::{BridgeParagraph, BridgeSectionEdit};
 
+use crate::subscriptions::ViewOutcome;
+
 pub const MAX_WINDOW: i64 = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -389,6 +391,30 @@ impl BridgeView {
             tabs: view.tabs.iter().map(BridgeTab::of).collect(),
             tile: view.tile.map(BridgeTile::of),
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeAppViewKind {
+    Tree,
+    Refused,
+    Crashed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppView {
+    pub kind: BridgeAppViewKind,
+    pub text: String,
+}
+
+impl BridgeAppView {
+    pub(crate) fn of(outcome: ViewOutcome) -> Self {
+        let (kind, text) = match outcome {
+            ViewOutcome::Tree(text) => (BridgeAppViewKind::Tree, text),
+            ViewOutcome::Refused(text) => (BridgeAppViewKind::Refused, text),
+            ViewOutcome::Crashed(text) => (BridgeAppViewKind::Crashed, text),
+        };
+        Self { kind, text }
     }
 }
 

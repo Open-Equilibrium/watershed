@@ -202,6 +202,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<BridgeAppView> dco_decode_StreamSink_bridge_app_view_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<BridgeChange> dco_decode_StreamSink_bridge_change_Sse(
     dynamic raw,
   );
@@ -430,6 +435,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAppEntry dco_decode_bridge_app_entry(dynamic raw);
+
+  @protected
+  BridgeAppView dco_decode_bridge_app_view(dynamic raw);
+
+  @protected
+  BridgeAppViewKind dco_decode_bridge_app_view_kind(dynamic raw);
 
   @protected
   BridgeApplied dco_decode_bridge_applied(dynamic raw);
@@ -1529,6 +1540,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<BridgeAppView> sse_decode_StreamSink_bridge_app_view_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<BridgeChange> sse_decode_StreamSink_bridge_change_Sse(
     SseDeserializer deserializer,
   );
@@ -1831,6 +1847,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAppEntry sse_decode_bridge_app_entry(SseDeserializer deserializer);
+
+  @protected
+  BridgeAppView sse_decode_bridge_app_view(SseDeserializer deserializer);
+
+  @protected
+  BridgeAppViewKind sse_decode_bridge_app_view_kind(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeApplied sse_decode_bridge_applied(SseDeserializer deserializer);
@@ -3191,6 +3215,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_bridge_app_view_Sse(
+    RustStreamSink<BridgeAppView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_bridge_change_Sse(
     RustStreamSink<BridgeChange> self,
     SseSerializer serializer,
@@ -3580,6 +3610,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_app_entry(
     BridgeAppEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_app_view(BridgeAppView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_app_view_kind(
+    BridgeAppViewKind self,
     SseSerializer serializer,
   );
 

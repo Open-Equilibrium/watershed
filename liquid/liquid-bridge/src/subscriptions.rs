@@ -8,9 +8,18 @@ use crate::stream::Credit;
 
 type Deliver = Box<dyn FnMut(BridgeChange) -> bool + Send>;
 
-pub(crate) type Results = Box<dyn FnMut(Result<String, String>) -> bool + Send>;
+pub(crate) type Delivery<T> = Box<dyn FnMut(T) -> bool + Send>;
+
+pub(crate) type Results = Delivery<Outcome>;
 
 type Outcome = Result<String, String>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ViewOutcome {
+    Tree(String),
+    Refused(String),
+    Crashed(String),
+}
 
 const WINDOW: u64 = 1;
 
@@ -30,16 +39,16 @@ enum Run {
     Running { again: bool },
 }
 
-pub(crate) struct Latest {
-    deliver: Results,
+pub(crate) struct Latest<T> {
+    deliver: Delivery<T>,
     credit: Credit,
     sent: u64,
-    sent_value: Option<Outcome>,
-    pending: Option<Outcome>,
+    sent_value: Option<T>,
+    pending: Option<T>,
 }
 
-impl Latest {
-    pub(crate) fn new(deliver: Results) -> Self {
+impl<T: Clone + PartialEq> Latest<T> {
+    pub(crate) fn new(deliver: Delivery<T>) -> Self {
         Self {
             deliver,
             credit: Credit::default(),
@@ -49,7 +58,7 @@ impl Latest {
         }
     }
 
-    pub(crate) fn offer(&mut self, outcome: Outcome) -> bool {
+    pub(crate) fn offer(&mut self, outcome: T) -> bool {
         self.pending = (self.sent_value.as_ref() != Some(&outcome)).then_some(outcome);
         self.flush()
     }
@@ -79,7 +88,7 @@ pub(crate) struct AppQuery {
     pub(crate) args: Value,
     pub(crate) call: AppCall,
     pub(crate) reads: Vec<BlockId>,
-    latest: Latest,
+    latest: Latest<Outcome>,
     run: Run,
 }
 

@@ -29,14 +29,14 @@ use super::media::BridgeMedia;
 use super::role::{BridgeAllows, BridgeRole, BridgeRoleAllows};
 use super::section::BridgeParagraph;
 use super::workspace::{
-    BridgeAnswer, BridgeApp, BridgeAppEntry, BridgeApplied, BridgeArea, BridgeChange,
-    BridgeDependent, BridgeFound, BridgeHit, BridgeMutation, BridgePage, BridgeQuery,
+    BridgeAnswer, BridgeApp, BridgeAppEntry, BridgeAppView, BridgeApplied, BridgeArea,
+    BridgeChange, BridgeDependent, BridgeFound, BridgeHit, BridgeMutation, BridgePage, BridgeQuery,
     BridgeQueryKind, BridgeResource, BridgeShown, BridgeTable, BridgeView, follows, id, message,
     window,
 };
 use crate::frb_generated::StreamSink;
 use crate::keys::{DATABASE_FILE, Keychain, Keys, held_key, random_hex, replica_key};
-use crate::subscriptions::{AppQuery, Rerun, Subscriptions};
+use crate::subscriptions::{AppQuery, Rerun, Subscriptions, ViewOutcome};
 use serde_json::{Value, json};
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -851,10 +851,12 @@ impl LiquidWorkspace {
         page: String,
         block: String,
         role: Option<String>,
-        sink: StreamSink<String>,
+        sink: StreamSink<BridgeAppView>,
     ) -> Result<(), String> {
-        attach_results(sink, |deliver| {
-            self.watch_app_view(view, page, block, role, deliver)
+        attach_results(sink, |mut deliver| {
+            self.watch_app_view(view, page, block, role, move |outcome| {
+                deliver(Ok(BridgeAppView::of(outcome)))
+            })
         })
     }
 
@@ -865,7 +867,7 @@ impl LiquidWorkspace {
         page: String,
         block: String,
         role: Option<String>,
-        deliver: impl FnMut(Result<String, String>) -> bool + Send + 'static,
+        deliver: impl FnMut(ViewOutcome) -> bool + Send + 'static,
     ) -> Result<(), String> {
         let page = id(&Some(page), PageId::parse, "page")?;
         let block = id(&Some(block), BlockId::parse, "block")?;

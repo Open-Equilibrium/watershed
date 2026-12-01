@@ -97,7 +97,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   static Future<LiquidWorkspace> open({required String dir}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(dir: dir);
 
-  Stream<String> openAppView({
+  Stream<BridgeAppView> openAppView({
     required PlatformInt64 view,
     required String page,
     required String block,
