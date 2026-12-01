@@ -586,3 +586,29 @@ fn app_new_is_one_action_that_names_the_app() {
     assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
     assert_eq!(workspace.apps().unwrap()[0].name, "Habits");
 }
+
+#[test]
+fn a_draft_names_the_thread_that_last_wrote_it_and_a_person_write_clears_it() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block) = app_block(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
+    let thread = |workspace: &mut Workspace| {
+        workspace
+            .app_summary(&page, &block)
+            .unwrap()
+            .draft
+            .unwrap()
+            .thread
+    };
+    assert_eq!(thread(&mut workspace), Some(THREAD.to_owned()));
+    workspace
+        .apply(person(Mutation::SetAppDraftFile {
+            page: page.clone(),
+            block: block.clone(),
+            path: "ui.tsx".into(),
+            text: UI_TSX.into(),
+        }))
+        .unwrap();
+    assert_eq!(thread(&mut workspace), None);
+}

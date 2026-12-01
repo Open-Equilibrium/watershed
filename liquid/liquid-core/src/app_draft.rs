@@ -16,6 +16,7 @@ pub const MAX_SUMMARY_BYTES: usize = 200;
 const DRAFT: &str = "draft";
 const CHECK: &str = "check";
 const AUTHOR: &str = "author";
+const THREAD: &str = "thread";
 const VERSIONS: &str = "versions";
 const SUMMARY: &str = "summary";
 const IN_USE: &str = "version";
@@ -27,6 +28,7 @@ pub struct AppDraft {
     pub summary: Option<String>,
     pub check: Option<String>,
     pub author: String,
+    pub thread: Option<String>,
     pub changes: Vec<DraftChange>,
 }
 
@@ -192,6 +194,7 @@ impl<S: Store> Workspace<S> {
                     summary: model::string(doc, &draft, SUMMARY),
                     check: model::string(doc, &draft, CHECK),
                     author: model::string(doc, &draft, AUTHOR).unwrap_or_default(),
+                    thread: model::string(doc, &draft, THREAD).filter(|thread| !thread.is_empty()),
                 })
             }
             None => None,
@@ -448,6 +451,11 @@ impl<S: Store> Workspace<S> {
                 let app = ROOT;
                 if let Some(draft) = model::child(doc, &app, DRAFT) {
                     doc.put(&draft, AUTHOR, actor_label(actor))?;
+                    let thread = match actor {
+                        Actor::Agent { thread, .. } => thread.as_str(),
+                        _ => "",
+                    };
+                    doc.put(&draft, THREAD, thread)?;
                 }
                 Ok(())
             }
