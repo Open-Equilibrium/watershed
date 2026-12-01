@@ -476,8 +476,10 @@ fn app_grants_summaries_and_connections_cross_the_bridge() {
         alias: "workouts".into(),
         table: None,
     };
+    let mut current = summary(&workspace);
+    let versions = std::mem::take(&mut current.versions);
     assert_eq!(
-        summary(&workspace),
+        current,
         BridgeApp {
             actions: vec![
                 BridgeAppAction {
@@ -490,7 +492,16 @@ fn app_grants_summaries_and_connections_cross_the_bridge() {
                 },
             ],
             connections: vec![unbound.clone()],
+            draft: None,
+            versions: Vec::new(),
         }
+    );
+    assert_eq!(
+        versions
+            .iter()
+            .map(|version| (version.number, version.summary.as_str(), version.in_use))
+            .collect::<Vec<_>>(),
+        [(1, "First version", true)]
     );
     let bind = |alias: &str, table: Option<String>| BridgeMutation {
         page: Some(page.clone()),

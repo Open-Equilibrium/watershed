@@ -12,7 +12,7 @@ use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetK
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
 use crate::subscriptions::ViewOutcome;
 
-const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
+pub(super) const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
 
 const items = table("Items", { title: text() });
 
@@ -30,7 +30,7 @@ export default app({
 });
 "#;
 
-const TODO_UI: &str = r#"import { Stack, Text, Button, TextField, useAction, useQuery, useState } from "liquid:app";
+pub(super) const TODO_UI: &str = r#"import { Stack, Text, Button, TextField, useAction, useQuery, useState } from "liquid:app";
 
 export default function Todos() {
   const rows = useQuery("open", {});
@@ -83,7 +83,7 @@ const BROKEN_UI: &str = r#"export default function Broken() {
 
 type Seen = Arc<Mutex<Vec<ViewOutcome>>>;
 
-fn todo_fixture(name: &str) -> (Folder, LiquidWorkspace, String, String) {
+pub(super) fn todo_fixture(name: &str) -> (Folder, LiquidWorkspace, String, String) {
     app_with_ui(name, TODO_UI)
 }
 

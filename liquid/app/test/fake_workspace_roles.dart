@@ -95,6 +95,8 @@ extension _FakeRoles on FakeWorkspace {
     final kept = appSummaries[app]!;
     appSummaries[app] = BridgeApp(
       actions: kept.actions,
+      draft: null,
+      versions: const [],
       connections: [
         for (final connection in kept.connections)
           if (connection.alias == alias)

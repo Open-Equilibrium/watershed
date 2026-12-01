@@ -9154,9 +9154,15 @@ impl SseDecode for crate::api::workspace::BridgeApp {
             <Vec<crate::api::workspace::BridgeAppAction>>::sse_decode(deserializer);
         let mut var_connections =
             <Vec<crate::api::workspace::BridgeAppConnection>>::sse_decode(deserializer);
+        let mut var_draft =
+            <Option<crate::api::workspace::BridgeAppDraft>>::sse_decode(deserializer);
+        let mut var_versions =
+            <Vec<crate::api::workspace::BridgeAppVersion>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeApp {
             actions: var_actions,
             connections: var_connections,
+            draft: var_draft,
+            versions: var_versions,
         };
     }
 }
@@ -9173,6 +9179,33 @@ impl SseDecode for crate::api::workspace::BridgeAppAction {
     }
 }
 
+impl SseDecode for crate::api::workspace::BridgeAppChange {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::workspace::BridgeAppChangeKind>::sse_decode(deserializer);
+        let mut var_patch = <String>::sse_decode(deserializer);
+        return crate::api::workspace::BridgeAppChange {
+            path: var_path,
+            kind: var_kind,
+            patch: var_patch,
+        };
+    }
+}
+
+impl SseDecode for crate::api::workspace::BridgeAppChangeKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::workspace::BridgeAppChangeKind::Added,
+            1 => crate::api::workspace::BridgeAppChangeKind::Changed,
+            2 => crate::api::workspace::BridgeAppChangeKind::Removed,
+            _ => unreachable!("Invalid variant for BridgeAppChangeKind: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::workspace::BridgeAppConnection {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -9181,6 +9214,23 @@ impl SseDecode for crate::api::workspace::BridgeAppConnection {
         return crate::api::workspace::BridgeAppConnection {
             alias: var_alias,
             table: var_table,
+        };
+    }
+}
+
+impl SseDecode for crate::api::workspace::BridgeAppDraft {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_files = <Vec<crate::api::workspace::BridgeAppFile>>::sse_decode(deserializer);
+        let mut var_check = <Option<String>>::sse_decode(deserializer);
+        let mut var_author = <String>::sse_decode(deserializer);
+        let mut var_changes =
+            <Vec<crate::api::workspace::BridgeAppChange>>::sse_decode(deserializer);
+        return crate::api::workspace::BridgeAppDraft {
+            files: var_files,
+            check: var_check,
+            author: var_author,
+            changes: var_changes,
         };
     }
 }
@@ -9195,6 +9245,38 @@ impl SseDecode for crate::api::workspace::BridgeAppEntry {
             id: var_id,
             page: var_page,
             name: var_name,
+        };
+    }
+}
+
+impl SseDecode for crate::api::workspace::BridgeAppFile {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_text = <String>::sse_decode(deserializer);
+        return crate::api::workspace::BridgeAppFile {
+            path: var_path,
+            text: var_text,
+        };
+    }
+}
+
+impl SseDecode for crate::api::workspace::BridgeAppVersion {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_number = <i64>::sse_decode(deserializer);
+        let mut var_action = <String>::sse_decode(deserializer);
+        let mut var_at = <i64>::sse_decode(deserializer);
+        let mut var_author = <String>::sse_decode(deserializer);
+        let mut var_summary = <String>::sse_decode(deserializer);
+        let mut var_inUse = <bool>::sse_decode(deserializer);
+        return crate::api::workspace::BridgeAppVersion {
+            number: var_number,
+            action: var_action,
+            at: var_at,
+            author: var_author,
+            summary: var_summary,
+            in_use: var_inUse,
         };
     }
 }
@@ -10918,6 +11000,9 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
         let mut var_automationSetup =
             <Option<crate::api::automation::BridgeAutomationSetup>>::sse_decode(deserializer);
         let mut var_on_ = <bool>::sse_decode(deserializer);
+        let mut var_path = <Option<String>>::sse_decode(deserializer);
+        let mut var_version = <i64>::sse_decode(deserializer);
+        let mut var_confirm = <bool>::sse_decode(deserializer);
         let mut var_role = <Option<String>>::sse_decode(deserializer);
         let mut var_roleSetup =
             <Option<crate::api::role::BridgeRoleSetup>>::sse_decode(deserializer);
@@ -10966,6 +11051,9 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             automation: var_automation,
             automation_setup: var_automationSetup,
             on: var_on_,
+            path: var_path,
+            version: var_version,
+            confirm: var_confirm,
             role: var_role,
             role_setup: var_roleSetup,
             roles: var_roles,
@@ -11068,6 +11156,12 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
             84 => crate::api::workspace::BridgeMutationKind::CopyBlock,
             85 => crate::api::workspace::BridgeMutationKind::BindAppConnection,
             86 => crate::api::workspace::BridgeMutationKind::UnbindAppConnection,
+            87 => crate::api::workspace::BridgeMutationKind::SetAppDraftFile,
+            88 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile,
+            89 => crate::api::workspace::BridgeMutationKind::SetAppDraftCheck,
+            90 => crate::api::workspace::BridgeMutationKind::DiscardAppDraft,
+            91 => crate::api::workspace::BridgeMutationKind::ApplyAppDraft,
+            92 => crate::api::workspace::BridgeMutationKind::RestoreAppVersion,
             _ => unreachable!("Invalid variant for BridgeMutationKind: {}", inner),
         };
     }
@@ -12525,6 +12619,20 @@ impl SseDecode for Vec<crate::api::workspace::BridgeAppAction> {
     }
 }
 
+impl SseDecode for Vec<crate::api::workspace::BridgeAppChange> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::workspace::BridgeAppChange>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::workspace::BridgeAppConnection> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -12546,6 +12654,34 @@ impl SseDecode for Vec<crate::api::workspace::BridgeAppEntry> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::workspace::BridgeAppEntry>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::workspace::BridgeAppFile> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::workspace::BridgeAppFile>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::workspace::BridgeAppVersion> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::workspace::BridgeAppVersion>::sse_decode(
                 deserializer,
             ));
         }
@@ -13614,6 +13750,19 @@ impl SseDecode for Option<crate::api::workspace::BridgeApp> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::workspace::BridgeApp>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::workspace::BridgeAppDraft> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::workspace::BridgeAppDraft>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -15288,6 +15437,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeApp {
         [
             self.actions.into_into_dart().into_dart(),
             self.connections.into_into_dart().into_dart(),
+            self.draft.into_into_dart().into_dart(),
+            self.versions.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -15325,6 +15476,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppAction>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppChange {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.patch.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeAppChange
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppChange>
+    for crate::api::workspace::BridgeAppChange
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeAppChange {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppChangeKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Added => 0.into_dart(),
+            Self::Changed => 1.into_dart(),
+            Self::Removed => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeAppChangeKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppChangeKind>
+    for crate::api::workspace::BridgeAppChangeKind
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeAppChangeKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppConnection {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -15342,6 +15537,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppConnectio
     for crate::api::workspace::BridgeAppConnection
 {
     fn into_into_dart(self) -> crate::api::workspace::BridgeAppConnection {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppDraft {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.files.into_into_dart().into_dart(),
+            self.check.into_into_dart().into_dart(),
+            self.author.into_into_dart().into_dart(),
+            self.changes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeAppDraft
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppDraft>
+    for crate::api::workspace::BridgeAppDraft
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeAppDraft {
         self
     }
 }
@@ -15364,6 +15582,52 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppEntry>
     for crate::api::workspace::BridgeAppEntry
 {
     fn into_into_dart(self) -> crate::api::workspace::BridgeAppEntry {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppFile {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeAppFile
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppFile>
+    for crate::api::workspace::BridgeAppFile
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeAppFile {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppVersion {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.number.into_into_dart().into_dart(),
+            self.action.into_into_dart().into_dart(),
+            self.at.into_into_dart().into_dart(),
+            self.author.into_into_dart().into_dart(),
+            self.summary.into_into_dart().into_dart(),
+            self.in_use.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeAppVersion
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppVersion>
+    for crate::api::workspace::BridgeAppVersion
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeAppVersion {
         self
     }
 }
@@ -17737,6 +18001,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutation {
             self.automation.into_into_dart().into_dart(),
             self.automation_setup.into_into_dart().into_dart(),
             self.on.into_into_dart().into_dart(),
+            self.path.into_into_dart().into_dart(),
+            self.version.into_into_dart().into_dart(),
+            self.confirm.into_into_dart().into_dart(),
             self.role.into_into_dart().into_dart(),
             self.role_setup.into_into_dart().into_dart(),
             self.roles.into_into_dart().into_dart(),
@@ -17849,6 +18116,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutationKind
             Self::CopyBlock => 84.into_dart(),
             Self::BindAppConnection => 85.into_dart(),
             Self::UnbindAppConnection => 86.into_dart(),
+            Self::SetAppDraftFile => 87.into_dart(),
+            Self::RemoveAppDraftFile => 88.into_dart(),
+            Self::SetAppDraftCheck => 89.into_dart(),
+            Self::DiscardAppDraft => 90.into_dart(),
+            Self::ApplyAppDraft => 91.into_dart(),
+            Self::RestoreAppVersion => 92.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -20179,6 +20452,8 @@ impl SseEncode for crate::api::workspace::BridgeApp {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::workspace::BridgeAppAction>>::sse_encode(self.actions, serializer);
         <Vec<crate::api::workspace::BridgeAppConnection>>::sse_encode(self.connections, serializer);
+        <Option<crate::api::workspace::BridgeAppDraft>>::sse_encode(self.draft, serializer);
+        <Vec<crate::api::workspace::BridgeAppVersion>>::sse_encode(self.versions, serializer);
     }
 }
 
@@ -20190,11 +20465,47 @@ impl SseEncode for crate::api::workspace::BridgeAppAction {
     }
 }
 
+impl SseEncode for crate::api::workspace::BridgeAppChange {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <crate::api::workspace::BridgeAppChangeKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.patch, serializer);
+    }
+}
+
+impl SseEncode for crate::api::workspace::BridgeAppChangeKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::workspace::BridgeAppChangeKind::Added => 0,
+                crate::api::workspace::BridgeAppChangeKind::Changed => 1,
+                crate::api::workspace::BridgeAppChangeKind::Removed => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::workspace::BridgeAppConnection {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.alias, serializer);
         <Option<String>>::sse_encode(self.table, serializer);
+    }
+}
+
+impl SseEncode for crate::api::workspace::BridgeAppDraft {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::workspace::BridgeAppFile>>::sse_encode(self.files, serializer);
+        <Option<String>>::sse_encode(self.check, serializer);
+        <String>::sse_encode(self.author, serializer);
+        <Vec<crate::api::workspace::BridgeAppChange>>::sse_encode(self.changes, serializer);
     }
 }
 
@@ -20204,6 +20515,26 @@ impl SseEncode for crate::api::workspace::BridgeAppEntry {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.page, serializer);
         <String>::sse_encode(self.name, serializer);
+    }
+}
+
+impl SseEncode for crate::api::workspace::BridgeAppFile {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <String>::sse_encode(self.text, serializer);
+    }
+}
+
+impl SseEncode for crate::api::workspace::BridgeAppVersion {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.number, serializer);
+        <String>::sse_encode(self.action, serializer);
+        <i64>::sse_encode(self.at, serializer);
+        <String>::sse_encode(self.author, serializer);
+        <String>::sse_encode(self.summary, serializer);
+        <bool>::sse_encode(self.in_use, serializer);
     }
 }
 
@@ -21559,6 +21890,9 @@ impl SseEncode for crate::api::workspace::BridgeMutation {
             serializer,
         );
         <bool>::sse_encode(self.on, serializer);
+        <Option<String>>::sse_encode(self.path, serializer);
+        <i64>::sse_encode(self.version, serializer);
+        <bool>::sse_encode(self.confirm, serializer);
         <Option<String>>::sse_encode(self.role, serializer);
         <Option<crate::api::role::BridgeRoleSetup>>::sse_encode(self.role_setup, serializer);
         <Vec<String>>::sse_encode(self.roles, serializer);
@@ -21660,6 +21994,12 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
                 crate::api::workspace::BridgeMutationKind::CopyBlock => 84,
                 crate::api::workspace::BridgeMutationKind::BindAppConnection => 85,
                 crate::api::workspace::BridgeMutationKind::UnbindAppConnection => 86,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftFile => 87,
+                crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile => 88,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftCheck => 89,
+                crate::api::workspace::BridgeMutationKind::DiscardAppDraft => 90,
+                crate::api::workspace::BridgeMutationKind::ApplyAppDraft => 91,
+                crate::api::workspace::BridgeMutationKind::RestoreAppVersion => 92,
                 _ => {
                     unimplemented!("");
                 }
@@ -22814,6 +23154,16 @@ impl SseEncode for Vec<crate::api::workspace::BridgeAppAction> {
     }
 }
 
+impl SseEncode for Vec<crate::api::workspace::BridgeAppChange> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::workspace::BridgeAppChange>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::workspace::BridgeAppConnection> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -22830,6 +23180,26 @@ impl SseEncode for Vec<crate::api::workspace::BridgeAppEntry> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::workspace::BridgeAppEntry>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::workspace::BridgeAppFile> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::workspace::BridgeAppFile>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::workspace::BridgeAppVersion> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::workspace::BridgeAppVersion>::sse_encode(item, serializer);
         }
     }
 }
@@ -23630,6 +24000,16 @@ impl SseEncode for Option<crate::api::workspace::BridgeApp> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::workspace::BridgeApp>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::workspace::BridgeAppDraft> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::workspace::BridgeAppDraft>::sse_encode(value, serializer);
         }
     }
 }

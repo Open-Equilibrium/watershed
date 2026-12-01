@@ -109,6 +109,12 @@ pub enum BridgeMutationKind {
     CopyBlock,
     BindAppConnection,
     UnbindAppConnection,
+    SetAppDraftFile,
+    RemoveAppDraftFile,
+    SetAppDraftCheck,
+    DiscardAppDraft,
+    ApplyAppDraft,
+    RestoreAppVersion,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,6 +208,9 @@ pub struct BridgeMutation {
     pub automation: Option<String>,
     pub automation_setup: Option<BridgeAutomationSetup>,
     pub on: bool,
+    pub path: Option<String>,
+    pub version: i64,
+    pub confirm: bool,
     pub role: Option<String>,
     pub role_setup: Option<BridgeRoleSetup>,
     pub roles: Vec<String>,
@@ -418,6 +427,44 @@ impl BridgeAppView {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeAppChangeKind {
+    Added,
+    Changed,
+    Removed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppFile {
+    pub path: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppChange {
+    pub path: String,
+    pub kind: BridgeAppChangeKind,
+    pub patch: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppDraft {
+    pub files: Vec<BridgeAppFile>,
+    pub check: Option<String>,
+    pub author: String,
+    pub changes: Vec<BridgeAppChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppVersion {
+    pub number: i64,
+    pub action: String,
+    pub at: i64,
+    pub author: String,
+    pub summary: String,
+    pub in_use: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAppEntry {
     pub id: String,
@@ -441,11 +488,47 @@ pub struct BridgeAppConnection {
 pub struct BridgeApp {
     pub actions: Vec<BridgeAppAction>,
     pub connections: Vec<BridgeAppConnection>,
+    pub draft: Option<BridgeAppDraft>,
+    pub versions: Vec<BridgeAppVersion>,
 }
 
 impl BridgeApp {
     pub(crate) fn of(summary: liquid_core::AppSummary) -> Self {
         Self {
+            draft: summary.draft.map(|draft| BridgeAppDraft {
+                files: draft
+                    .files
+                    .into_iter()
+                    .map(|(path, text)| BridgeAppFile { path, text })
+                    .collect(),
+                check: draft.check,
+                author: draft.author,
+                changes: draft
+                    .changes
+                    .into_iter()
+                    .map(|change| BridgeAppChange {
+                        path: change.path,
+                        kind: match change.kind {
+                            liquid_core::ChangeKind::Added => BridgeAppChangeKind::Added,
+                            liquid_core::ChangeKind::Changed => BridgeAppChangeKind::Changed,
+                            liquid_core::ChangeKind::Removed => BridgeAppChangeKind::Removed,
+                        },
+                        patch: change.patch,
+                    })
+                    .collect(),
+            }),
+            versions: summary
+                .versions
+                .into_iter()
+                .map(|version| BridgeAppVersion {
+                    number: i64::from(version.number),
+                    action: version.action.to_string(),
+                    at: version.at,
+                    author: version.author,
+                    summary: version.summary,
+                    in_use: version.in_use,
+                })
+                .collect(),
             actions: summary
                 .actions
                 .into_iter()
@@ -1132,6 +1215,39 @@ impl BridgeMutation {
                 page: page()?,
                 block: block()?,
                 alias: text()?,
+            },
+            BridgeMutationKind::SetAppDraftFile => Mutation::SetAppDraftFile {
+                page: page()?,
+                block: block()?,
+                path: self.path.clone().ok_or("path is missing")?,
+                text: text()?,
+            },
+            BridgeMutationKind::RemoveAppDraftFile => Mutation::RemoveAppDraftFile {
+                page: page()?,
+                block: block()?,
+                path: self.path.clone().ok_or("path is missing")?,
+            },
+            BridgeMutationKind::SetAppDraftCheck => Mutation::SetAppDraftCheck {
+                page: page()?,
+                block: block()?,
+                summary: text()?,
+            },
+            BridgeMutationKind::DiscardAppDraft => Mutation::DiscardAppDraft {
+                page: page()?,
+                block: block()?,
+            },
+            BridgeMutationKind::ApplyAppDraft => Mutation::ApplyAppDraft {
+                page: page()?,
+                block: block()?,
+                number: u32::try_from(self.version).map_err(|error| error.to_string())?,
+                summary: text()?,
+                confirm: self.confirm,
+            },
+            BridgeMutationKind::RestoreAppVersion => Mutation::RestoreAppVersion {
+                page: page()?,
+                block: block()?,
+                number: u32::try_from(self.version).map_err(|error| error.to_string())?,
+                confirm: self.confirm,
             },
             BridgeMutationKind::CreateRole => Mutation::CreateRole {
                 setup: self.role_setup()?,

@@ -369,6 +369,8 @@ class PageKit {
           fake.appSummaries[id] = BridgeApp(
             actions: actions,
             connections: connections,
+            draft: null,
+            versions: const [],
           );
           after = 'view-$id';
         case UnknownPart():
