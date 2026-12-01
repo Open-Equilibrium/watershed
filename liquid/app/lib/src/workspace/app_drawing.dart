@@ -108,6 +108,11 @@ class _Shape {
   Color colour(WsPalette ws, Color fallback) =>
       toneOf(ws, props['color'], fallback);
 
+  Color? paint(WsPalette ws, String name) =>
+      props[name] == null ? null : toneOf(ws, props[name], ws.text);
+
+  bool get fillsByDefault => kind == 'Rect' || kind == 'Circle';
+
   TextPainter text(WsPalette ws) => TextPainter(
     text: TextSpan(
       text: props['text'] as String? ?? '',
@@ -257,37 +262,52 @@ class _DrawingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     for (final shape in shapes) {
-      final fill = Paint()..color = shape.colour(ws, ws.data1);
-      final stroke = Paint()
-        ..color = fill.color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = WsMetrics.focusWidth;
+      final given = shape.paint(ws, 'fill');
+      final outline = shape.paint(ws, 'stroke');
+      final none = given == null && outline == null;
+      final fill = given ?? (none && shape.fillsByDefault ? ws.data1 : null);
+      final stroke =
+          outline ?? (none && !shape.fillsByDefault ? ws.data1 : null);
+      final fillPaint = fill == null ? null : (Paint()..color = fill);
+      final strokePaint = stroke == null
+          ? null
+          : (Paint()
+              ..color = stroke
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = WsMetrics.focusWidth);
       switch (shape.kind) {
         case 'Rect':
-          canvas.drawRect(
-            Rect.fromLTWH(
-              shape.number('x') * scale,
-              shape.number('y') * scale,
-              shape.number('width') * scale,
-              shape.number('height') * scale,
-            ),
-            fill,
+          final rect = Rect.fromLTWH(
+            shape.number('x') * scale,
+            shape.number('y') * scale,
+            shape.number('width') * scale,
+            shape.number('height') * scale,
           );
+          if (fillPaint != null) canvas.drawRect(rect, fillPaint);
+          if (strokePaint != null) canvas.drawRect(rect, strokePaint);
         case 'Circle':
-          canvas.drawCircle(
-            shape.point('cx', 'cy') * scale,
-            shape.number('r') * scale,
-            fill,
-          );
+          final centre = shape.point('cx', 'cy') * scale;
+          final radius = shape.number('r') * scale;
+          if (fillPaint != null) canvas.drawCircle(centre, radius, fillPaint);
+          if (strokePaint != null) {
+            canvas.drawCircle(centre, radius, strokePaint);
+          }
         case 'Line':
-          canvas.drawLine(
-            shape.point('x1', 'y1') * scale,
-            shape.point('x2', 'y2') * scale,
-            stroke,
-          );
+          if (strokePaint != null) {
+            canvas.drawLine(
+              shape.point('x1', 'y1') * scale,
+              shape.point('x2', 'y2') * scale,
+              strokePaint,
+            );
+          }
         case 'Path':
           for (final (points, closed) in shape.subpaths) {
-            canvas.drawPath(_polyline(points, scale, closed), stroke);
+            if (fillPaint != null) {
+              canvas.drawPath(_polyline(points, scale, true), fillPaint);
+            }
+            if (strokePaint != null) {
+              canvas.drawPath(_polyline(points, scale, closed), strokePaint);
+            }
           }
         default:
           shape.text(ws).paint(canvas, shape.point('x', 'y') * scale);

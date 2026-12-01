@@ -74,7 +74,7 @@ final kitTree = el(
           'y': 0,
           'width': 50,
           'height': 50,
-          'color': 'data1',
+          'fill': 'data1',
           'onPress': handler(8),
         }),
         el('Line', {
@@ -83,7 +83,7 @@ final kitTree = el(
           'x2': 100,
           'y2': 50,
           'label': 'Trend',
-          'color': 'danger',
+          'stroke': 'danger',
           'onPress': handler(10),
         }),
       ],

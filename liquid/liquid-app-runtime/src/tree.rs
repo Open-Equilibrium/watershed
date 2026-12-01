@@ -165,14 +165,36 @@ fn path(kind: &str, props: &Value, (width, height): Drawing) -> Result<(), AppEr
 }
 
 fn colour(kind: &str, props: &Value) -> Result<(), AppError> {
-    match props.get("color") {
-        None => Ok(()),
-        Some(Value::String(name)) if COLOURS.contains(&name.as_str()) => Ok(()),
-        Some(_) => Err(run(format!(
-            "{kind}: color must be a token name: {}",
-            COLOURS.join(", ")
-        ))),
+    let (allowed, drawn): (&[&str], bool) = match kind {
+        "Rect" | "Circle" | "Path" => (&["fill", "stroke"], true),
+        "Line" => (&["stroke"], true),
+        "Label" => (&["color"], true),
+        _ => (&["color"], false),
+    };
+    for name in ["color", "fill", "stroke"] {
+        let Some(value) = props.get(name) else {
+            continue;
+        };
+        if !allowed.contains(&name) {
+            if drawn {
+                return Err(run(format!(
+                    "{kind}: {name} is not a {kind} prop; use {}",
+                    allowed.join(" and ")
+                )));
+            }
+            continue;
+        }
+        match value {
+            Value::String(token) if COLOURS.contains(&token.as_str()) => {}
+            _ => {
+                return Err(run(format!(
+                    "{kind}: {name} must be a token name: {}",
+                    COLOURS.join(", ")
+                )));
+            }
+        }
     }
+    Ok(())
 }
 
 fn number(kind: &str, props: &Value, name: &str) -> Result<f64, AppError> {

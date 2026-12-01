@@ -13,6 +13,13 @@ interface Labelled {
 interface Coloured {
   color?: ColorToken;
 }
+interface Painted {
+  fill?: ColorToken;
+  stroke?: ColorToken;
+}
+interface Stroked {
+  stroke?: ColorToken;
+}
 interface Layout extends Labelled {
   children?: Child;
 }
@@ -35,10 +42,10 @@ export declare function Table(props: Labelled & {
   onRowPress?: (index: number) => void;
 }): Element;
 export declare function Drawing(props: { width: number; height: number; children?: Child }): Element;
-export declare function Rect(props: Labelled & Coloured & { x: number; y: number; width: number; height: number; onPress?: () => void }): Element;
-export declare function Circle(props: Labelled & Coloured & { cx: number; cy: number; r: number; onPress?: () => void }): Element;
-export declare function Line(props: Labelled & Coloured & { x1: number; y1: number; x2: number; y2: number; onPress?: () => void }): Element;
-export declare function Path(props: Labelled & Coloured & { d: string; onPress?: () => void }): Element;
+export declare function Rect(props: Labelled & Painted & { x: number; y: number; width: number; height: number; onPress?: () => void }): Element;
+export declare function Circle(props: Labelled & Painted & { cx: number; cy: number; r: number; onPress?: () => void }): Element;
+export declare function Line(props: Labelled & Stroked & { x1: number; y1: number; x2: number; y2: number; onPress?: () => void }): Element;
+export declare function Path(props: Labelled & Painted & { d: string; onPress?: () => void }): Element;
 export declare function Label(props: Labelled & Coloured & { x: number; y: number; text: string; onPress?: () => void }): Element;
 
 export declare function useState<T>(initial: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void];
