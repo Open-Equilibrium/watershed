@@ -67,7 +67,7 @@ if (process.env.GITHUB_EVENT_NAME !== "workflow_dispatch") {
     selected = new Set(paths.filter((path) => !DOCUMENTATION.test(path)).flatMap(owners));
   }
 }
-const packages = selected.has("flow_agent") ? "--workspace" : "-p meta-harness-cli -p meta-harness-core -p liquid_bridge -p liquid-core -p liquid-storage";
+const packages = selected.has("flow_agent") ? "--workspace" : "-p meta-harness-cli -p meta-harness-core -p liquid_bridge -p liquid-core -p liquid-storage -p liquid-app-runtime";
 const outputs = [
   `docs=${docs}`,
   `product=${selected.size > 0}`,
