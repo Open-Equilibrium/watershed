@@ -87,7 +87,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0336–ADR-0345).
 
 1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
-2. App Blocks with data and actions (ADR-0336): the Rust core is built. Open: the bridge and the Settings UI for Connections and App grants, which the bridge hides for now, and rerunning queries when a Table in their read set changes.
+2. App Blocks with data and actions (ADR-0336): open, rerunning queries when a Table in their read set changes.
 3. App drafts and versions (ADR-0338): Propose and Apply, Restore, shown in History.
 4. App UI in TSX against the App kit, drawn by Flutter (ADR-0344), after a mockup. An App Block opens as a full View and shows through Views on other Pages.
 5. Liquid AI builds and checks Apps (ADR-0337):
