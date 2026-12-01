@@ -885,6 +885,7 @@ class WorkspaceState {
             title: title,
             icon: known.icon,
             template: known.template,
+            protected: known.protected,
           )
         else
           known,

@@ -2,6 +2,7 @@ use automerge::ROOT;
 use automerge::transaction::Transactable;
 
 use crate::model::{ICON, NAME};
+use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
@@ -534,8 +535,23 @@ impl<S: Store> Workspace<S> {
             Mutation::CreateRole { setup } => self.write_create_role(setup),
             Mutation::SetRole { role, setup } => self.write_set_role(role, setup),
             Mutation::RemoveRole { role } => self.write_remove_role(role),
-            Mutation::ProtectTable { table, roles } => self.write_protect(table, roles),
-            Mutation::UnprotectTable { table } => self.write_unprotect(table),
+            Mutation::SetAgentRole { agent, role } => self.write_set_agent_role(agent, role),
+            Mutation::ProtectTable { table, roles } => {
+                self.write_protect(&Scope::Table(table.clone()), roles)
+            }
+            Mutation::UnprotectTable { table } => {
+                self.write_unprotect(&Scope::Table(table.clone()))
+            }
+            Mutation::ProtectPage { page, roles } => {
+                self.write_protect(&Scope::Page(page.clone()), roles)
+            }
+            Mutation::UnprotectPage { page } => self.write_unprotect(&Scope::Page(page.clone())),
+            Mutation::ProtectSource { source, roles } => {
+                self.write_protect(&Scope::Source(source.clone()), roles)
+            }
+            Mutation::UnprotectSource { source } => {
+                self.write_unprotect(&Scope::Source(source.clone()))
+            }
         }
     }
 

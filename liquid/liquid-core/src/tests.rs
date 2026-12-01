@@ -10,7 +10,7 @@ use crate::{
     Mutation, Origin, PageId, PersonId, Place, Request, RowId, SectionEdit, Store, ViewId,
     Workspace, Write,
 };
-use crate::{Allows, Grant, RoleId, RoleSetup, Target, Template};
+use crate::{Allows, Grant, RoleId, RoleSetup, Sensitive, Target, Template};
 
 fn changes(doc: &mut AutoCommit) -> Vec<(automerge::ChangeHash, Option<Header>)> {
     doc.get_changes(&[])
@@ -1796,6 +1796,7 @@ fn a_role_whose_grants_cannot_be_decoded_grants_nothing() {
                         ..Allows::default()
                     },
                 }],
+                sensitive: Sensitive::ALL.into(),
             },
         },
     ) else {

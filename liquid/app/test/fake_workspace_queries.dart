@@ -73,6 +73,8 @@ extension _FakeQueries on FakeWorkspace {
     }) => BridgeAnswer(
       apps: apps,
       app: app,
+      proposals: const [],
+      agentRoles: const [],
       dependents: dependents,
       formulas: formulas,
       areas: areas,
@@ -220,6 +222,8 @@ extension _FakeQueries on FakeWorkspace {
       ),
       BridgeQueryKind.roles => answer(count: roles.length, roles: [...roles]),
       BridgeQueryKind.apps => answer(apps: [...apps]),
+      BridgeQueryKind.proposals => answer(),
+      BridgeQueryKind.agentRoles => answer(),
       BridgeQueryKind.app => answer(app: appSummaries[query.block]),
       BridgeQueryKind.allows => answer(
         allows: [

@@ -258,6 +258,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            approver: None,
         };
         self.record(record, &touched, Vec::new(), index)?;
         let mut ran = Vec::new();

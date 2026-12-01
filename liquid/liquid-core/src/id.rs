@@ -60,6 +60,7 @@ ids! {
     LineId,
     AutomationId,
     RoleId,
+    ProposalId,
     SourceId,
     ParagraphId,
     #[derive(Default)]
@@ -77,5 +78,25 @@ impl PersonId {
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct AgentProfileId(String);
+
+impl AgentProfileId {
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for AgentProfileId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
     }
 }

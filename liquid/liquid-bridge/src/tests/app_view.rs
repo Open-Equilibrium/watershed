@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use liquid_core::{BlockId, Mutation, PageId};
 use serde_json::{Value, json};
 
-use super::role::test_app_runtime;
+use super::role::{every_kind, test_app_runtime};
 use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
@@ -250,6 +250,7 @@ fn a_viewer_whose_role_only_reads_gets_the_refusal_of_its_action() {
         .apply(BridgeMutation {
             role_setup: Some(BridgeRoleSetup {
                 name: "Reader".into(),
+                sensitive: every_kind(),
                 grants: vec![BridgeGrant {
                     kind: BridgeTargetKind::App,
                     id: Some(app.clone()),
@@ -295,6 +296,7 @@ fn an_uncaught_refusal_in_a_view_is_a_refusal_and_the_view_keeps_its_tree() {
         .apply(BridgeMutation {
             role_setup: Some(BridgeRoleSetup {
                 name: "Reader".into(),
+                sensitive: every_kind(),
                 grants: vec![BridgeGrant {
                     kind: BridgeTargetKind::App,
                     id: Some(app.clone()),
@@ -340,6 +342,7 @@ fn a_view_is_refused_for_a_role_that_cannot_read_the_app() {
         .apply(BridgeMutation {
             role_setup: Some(BridgeRoleSetup {
                 name: "Outsider".into(),
+                sensitive: every_kind(),
                 grants: Vec::new(),
             }),
             ..mutation(BridgeMutationKind::CreateRole)

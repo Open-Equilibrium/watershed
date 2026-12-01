@@ -43,6 +43,7 @@ pub struct SourceEntry {
     pub parent: Option<PageId>,
     pub name: String,
     pub kind: SourceKind,
+    pub protected: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -437,6 +438,7 @@ impl<S: Store> Workspace<S> {
                     parent: entry.get(PARENT).map(PageId::stored),
                     name,
                     kind,
+                    protected: entry.get(crate::role::PROTECTED) == Some("true"),
                 })
             })
             .collect()

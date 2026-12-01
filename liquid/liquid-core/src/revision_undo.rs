@@ -150,6 +150,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            approver: None,
         };
         let message = header(&action);
         let mut documents = Vec::new();
@@ -296,9 +297,10 @@ impl<S: Store> Workspace<S> {
                 {
                     undone.extend(reverted.iter().cloned());
                 }
-                let by = match &action.actor {
-                    Actor::App { caller, .. } => caller.as_ref(),
-                    other => other,
+                let by = match (&action.approver, &action.actor) {
+                    (Some(approver), _) => approver,
+                    (None, Actor::App { caller, .. }) => caller.as_ref(),
+                    (None, other) => other,
                 };
                 if by != actor || action.origin != Origin::Ui {
                     continue;

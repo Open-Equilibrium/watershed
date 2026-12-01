@@ -308,7 +308,9 @@ fn a_removed_source_deleted_for_good_crosses_the_bridge_without_its_name() {
             .any(|entry| entry.deleted_source.as_deref() == Some(source.as_str()))
     );
 
-    workspace.purge(None, None, Some(source.clone())).unwrap();
+    workspace
+        .purge(None, None, Some(source.clone()), None)
+        .unwrap();
 
     let history = format!("{:?}", workspace.history(query()).unwrap());
     assert!(!history.contains("bank-export.csv"));

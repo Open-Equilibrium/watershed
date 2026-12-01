@@ -116,7 +116,11 @@ void main() {
       mutation(
         BridgeMutationKind.setRole,
         role: role,
-        roleSetup: const BridgeRoleSetup(name: 'Renamed elsewhere', grants: []),
+        roleSetup: const BridgeRoleSetup(
+        name: 'Renamed elsewhere',
+        grants: [],
+        sensitive: BridgeSensitive.values,
+      ),
       ),
     );
     await tester.pumpAndSettle();
@@ -138,7 +142,11 @@ void main() {
       mutation(
         BridgeMutationKind.setRole,
         role: role,
-        roleSetup: const BridgeRoleSetup(name: 'Renamed elsewhere', grants: []),
+        roleSetup: const BridgeRoleSetup(
+        name: 'Renamed elsewhere',
+        grants: [],
+        sensitive: BridgeSensitive.values,
+      ),
       ),
     );
     await tester.pumpAndSettle();

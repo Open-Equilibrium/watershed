@@ -18,6 +18,7 @@ pub struct BridgeSource {
     pub parent: Option<String>,
     pub name: String,
     pub kind: BridgeSourceKind,
+    pub protected: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +94,7 @@ impl BridgeSource {
             id: entry.id.to_string(),
             parent: entry.parent.map(|parent| parent.to_string()),
             name: entry.name,
+            protected: entry.protected,
             kind: match entry.kind {
                 SourceKind::File => BridgeSourceKind::File,
                 SourceKind::Folder => BridgeSourceKind::Folder,

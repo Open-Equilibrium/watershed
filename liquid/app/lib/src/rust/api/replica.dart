@@ -46,6 +46,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
+  Future<String> approve({required String proposal});
+
   Future<void> close({required PlatformInt64 subscription});
 
   Future<void> closeAppView({required PlatformInt64 view});
@@ -59,6 +61,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required PlatformInt64 view,
     required PlatformInt64 applied,
   });
+
+  Future<String> deny({required String proposal});
 
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
@@ -112,7 +116,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<LiquidWorkspace> preview({required String page, required String to});
 
-  Future<void> purge({String? page, String? table, String? source});
+  Future<void> purge({
+    String? page,
+    String? table,
+    String? source,
+    String? app,
+  });
 
   Future<BridgeAnswer> query({required BridgeQuery query});
 

@@ -9,6 +9,7 @@ import 'calculation.dart';
 import 'chart.dart';
 import 'database.dart';
 import 'drawing.dart';
+import 'history.dart';
 import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -17,8 +18,8 @@ import 'role.dart';
 import 'section.dart';
 import 'source.dart';
 
-// These functions are ignored because they are not marked as `pub`: `app`, `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `tree`, `units`, `window`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These functions are ignored because they are not marked as `pub`: `app`, `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `tree`, `units`, `window`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAnswer {
   final List<BridgeComputed> formulas;
@@ -49,6 +50,8 @@ class BridgeAnswer {
   final List<BridgeDependent> dependents;
   final List<BridgeAppEntry> apps;
   final BridgeApp? app;
+  final List<BridgeProposal> proposals;
+  final List<BridgeAgentRole> agentRoles;
 
   const BridgeAnswer({
     required this.formulas,
@@ -79,6 +82,8 @@ class BridgeAnswer {
     required this.dependents,
     required this.apps,
     this.app,
+    required this.proposals,
+    required this.agentRoles,
   });
 
   @override
@@ -110,7 +115,9 @@ class BridgeAnswer {
       allows.hashCode ^
       dependents.hashCode ^
       apps.hashCode ^
-      app.hashCode;
+      app.hashCode ^
+      proposals.hashCode ^
+      agentRoles.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -144,7 +151,9 @@ class BridgeAnswer {
           allows == other.allows &&
           dependents == other.dependents &&
           apps == other.apps &&
-          app == other.app;
+          app == other.app &&
+          proposals == other.proposals &&
+          agentRoles == other.agentRoles;
 }
 
 class BridgeApp {
@@ -594,6 +603,7 @@ class BridgeMutation {
   final String? template;
   final String? source;
   final String? table;
+  final String? agent;
 
   const BridgeMutation({
     required this.kind,
@@ -645,6 +655,7 @@ class BridgeMutation {
     this.template,
     this.source,
     this.table,
+    this.agent,
   });
 
   @override
@@ -697,7 +708,8 @@ class BridgeMutation {
       roles.hashCode ^
       template.hashCode ^
       source.hashCode ^
-      table.hashCode;
+      table.hashCode ^
+      agent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -752,7 +764,8 @@ class BridgeMutation {
           roles == other.roles &&
           template == other.template &&
           source == other.source &&
-          table == other.table;
+          table == other.table &&
+          agent == other.agent;
 }
 
 enum BridgeMutationKind {
@@ -835,6 +848,11 @@ enum BridgeMutationKind {
   removeRole,
   protectTable,
   unprotectTable,
+  protectPage,
+  unprotectPage,
+  protectSource,
+  unprotectSource,
+  setAgentRole,
   pasteMarkdown,
   duplicatePage,
   createPageFrom,
@@ -859,6 +877,7 @@ class BridgePage {
   final String title;
   final String icon;
   final bool template;
+  final bool protected;
 
   const BridgePage({
     required this.id,
@@ -866,6 +885,7 @@ class BridgePage {
     required this.title,
     required this.icon,
     required this.template,
+    required this.protected,
   });
 
   @override
@@ -874,7 +894,8 @@ class BridgePage {
       parent.hashCode ^
       title.hashCode ^
       icon.hashCode ^
-      template.hashCode;
+      template.hashCode ^
+      protected.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -885,7 +906,36 @@ class BridgePage {
           parent == other.parent &&
           title == other.title &&
           icon == other.icon &&
-          template == other.template;
+          template == other.template &&
+          protected == other.protected;
+}
+
+class BridgeProposal {
+  final String id;
+  final BridgeActor actor;
+  final PlatformInt64 at;
+  final String description;
+
+  const BridgeProposal({
+    required this.id,
+    required this.actor,
+    required this.at,
+    required this.description,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ actor.hashCode ^ at.hashCode ^ description.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeProposal &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          actor == other.actor &&
+          at == other.at &&
+          description == other.description;
 }
 
 class BridgeQuery {
@@ -981,6 +1031,8 @@ enum BridgeQueryKind {
   tableDependents,
   app,
   apps,
+  proposals,
+  agentRoles,
 }
 
 class BridgeResource {
@@ -1018,6 +1070,7 @@ enum BridgeResourceKind {
   app,
   automations,
   roles,
+  proposals,
 }
 
 class BridgeShown {

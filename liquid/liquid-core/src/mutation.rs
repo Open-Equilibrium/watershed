@@ -3,15 +3,22 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
-    ActionId, AreaId, AttachmentId, AutomationId, AutomationSetup, BlockId, FieldId, Layout,
-    OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
+    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, AutomationSetup, BlockId,
+    FieldId, Layout, OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Actor {
     Person(PersonId),
     Automation(AutomationId),
-    App { app: BlockId, caller: Box<Actor> },
+    Agent {
+        profile: AgentProfileId,
+        for_person: PersonId,
+    },
+    App {
+        app: BlockId,
+        caller: Box<Actor>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -632,12 +639,30 @@ pub enum Mutation {
     RemoveRole {
         role: crate::RoleId,
     },
+    SetAgentRole {
+        agent: AgentProfileId,
+        role: crate::RoleId,
+    },
     ProtectTable {
         table: BlockId,
         roles: Vec<crate::RoleId>,
     },
     UnprotectTable {
         table: BlockId,
+    },
+    ProtectPage {
+        page: PageId,
+        roles: Vec<crate::RoleId>,
+    },
+    UnprotectPage {
+        page: PageId,
+    },
+    ProtectSource {
+        source: crate::SourceId,
+        roles: Vec<crate::RoleId>,
+    },
+    UnprotectSource {
+        source: crate::SourceId,
     },
 }
 
@@ -720,6 +745,7 @@ pub enum Created {
     Automation(AutomationId),
     Role(crate::RoleId),
     Source(crate::SourceId),
+    Proposal(crate::ProposalId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -736,6 +762,7 @@ pub enum Changed {
     App(BlockId),
     Automations,
     Roles,
+    Proposals,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

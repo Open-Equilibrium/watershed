@@ -101,6 +101,7 @@ pub(super) fn open(name: &str) -> (Folder, LiquidWorkspace) {
 pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
     BridgeMutation {
         kind,
+        agent: None,
         area: None,
         page: None,
         parent: None,

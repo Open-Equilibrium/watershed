@@ -1,3 +1,4 @@
+mod agent;
 mod app;
 mod app_draft;
 mod app_run;
@@ -19,6 +20,7 @@ mod model;
 mod mutation;
 mod order;
 mod patch;
+mod proposal;
 mod purge;
 mod revision;
 mod revision_changes;
@@ -83,8 +85,8 @@ pub use formula::{
 };
 pub use history::{Action, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
-    ActionId, AreaId, AutomationId, BlockId, ElementId, FieldId, LineId, OptionId, PageId,
-    ParagraphId, PersonId, RoleId, RowId, SourceId, TabId, ViewId,
+    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, ElementId, FieldId, LineId, OptionId,
+    PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SourceId, TabId, ViewId,
 };
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, copy as markdown_of, images as markdown_images,
@@ -97,11 +99,12 @@ pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Mutation, Origin, Place, Request,
     TextStyle,
 };
+pub use proposal::Proposal;
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
 pub use role::{
-    Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Target,
-    Template,
+    Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
+    Target, Template,
 };
 pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,

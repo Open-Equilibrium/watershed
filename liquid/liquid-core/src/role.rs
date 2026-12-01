@@ -4,13 +4,17 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, AREA, NAME, SORT, TABLES};
+use crate::model::{self, AREA, NAME, PAGES, SORT, TABLES};
+use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Written;
-use crate::{AreaId, BlockId, Changed, Document, Error, Permission, RoleId, Workspace};
+use crate::{
+    AreaId, BlockId, Changed, Document, Error, PageId, Permission, RoleId, SourceId, Workspace,
+};
 
 const ROLES: &str = "roles";
 const GRANTS: &str = "grants";
+const SENSITIVE: &str = "sensitive";
 pub(crate) const PROTECTED: &str = "protected";
 
 pub const MAX_ROLES: usize = 100;
@@ -82,10 +86,33 @@ pub enum Target {
     Workspace,
     Area(AreaId),
     Table(BlockId),
+    Page(PageId),
+    Source(SourceId),
     App {
         app: BlockId,
         actions: Option<Vec<String>>,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Sensitive {
+    Deletion,
+    Permission,
+    Grant,
+    Automation,
+}
+
+impl Sensitive {
+    pub const ALL: [Self; 4] = [
+        Self::Deletion,
+        Self::Permission,
+        Self::Grant,
+        Self::Automation,
+    ];
+}
+
+fn every_sensitive() -> Vec<Sensitive> {
+    Sensitive::ALL.into()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +125,8 @@ pub struct Grant {
 pub struct RoleSetup {
     pub name: String,
     pub grants: Vec<Grant>,
+    #[serde(default = "every_sensitive")]
+    pub sensitive: Vec<Sensitive>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,6 +178,7 @@ impl Template {
                 target: Target::Workspace,
                 allows,
             }],
+            sensitive: Sensitive::ALL.into(),
         }
     }
 }
@@ -166,10 +196,14 @@ fn stored(doc: &AutoCommit, map: &ObjId, role: &str) -> Option<(RoleSetup, bool)
     let grants: Option<Vec<Grant>> =
         model::string(doc, &entry, GRANTS).and_then(|json| serde_json::from_str(&json).ok());
     let readable = grants.is_some();
+    let sensitive = model::string(doc, &entry, SENSITIVE)
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_else(every_sensitive);
     Some((
         RoleSetup {
             name: model::string(doc, &entry, NAME)?,
             grants: grants.unwrap_or_default(),
+            sensitive,
         },
         readable,
     ))
@@ -221,6 +255,7 @@ fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
 fn put(doc: &mut AutoCommit, role: &RoleId, setup: &RoleSetup) -> Result<(), Error> {
     let map = top(doc)?;
     let grants = serde_json::to_string(&setup.grants).map_err(|_| Error::WrongKind)?;
+    let sensitive = serde_json::to_string(&setup.sensitive).map_err(|_| Error::WrongKind)?;
     let entry = match model::live_in(doc, &map, role.as_str()) {
         Some(entry) => entry,
         None => {
@@ -232,11 +267,60 @@ fn put(doc: &mut AutoCommit, role: &RoleId, setup: &RoleSetup) -> Result<(), Err
     };
     doc.put(&entry, NAME, setup.name.as_str())?;
     doc.put(&entry, GRANTS, grants)?;
+    doc.put(&entry, SENSITIVE, sensitive)?;
     Ok(())
 }
 
 fn written() -> Written {
     Written::new(Document::Workspace, Changed::Roles)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Workspace,
+    Area(AreaId),
+    Page(PageId),
+    Table(BlockId),
+    Source(SourceId),
+}
+
+impl Scope {
+    pub(crate) fn target(&self) -> Target {
+        match self {
+            Self::Workspace => Target::Workspace,
+            Self::Area(area) => Target::Area(area.clone()),
+            Self::Page(page) => Target::Page(page.clone()),
+            Self::Table(table) => Target::Table(table.clone()),
+            Self::Source(source) => Target::Source(source.clone()),
+        }
+    }
+}
+
+fn manages(role: &Role) -> bool {
+    role.template == Some(Template::CanManage) && role.readable
+}
+
+fn protected_in(doc: &AutoCommit, map: &str, id: &str) -> bool {
+    model::entry(doc, map, id).is_some_and(|entry| entry.get(PROTECTED) == Some("true"))
+}
+
+fn guarded(role: &Role, area: &AreaId, own: &Target, protected: bool) -> Allows {
+    let inherited = inherited(role, area);
+    let own = role
+        .setup
+        .grants
+        .iter()
+        .filter(|grant| grant.target == *own)
+        .fold(Allows::default(), |all, grant| all.with(grant.allows));
+    if protected {
+        Allows {
+            read: inherited.read,
+            ..Allows::default()
+        }
+        .with(own)
+    } else {
+        inherited.with(own)
+    }
 }
 
 fn inherited(role: &Role, area: &AreaId) -> Allows {
@@ -246,7 +330,7 @@ fn inherited(role: &Role, area: &AreaId) -> Allows {
         .filter(|grant| match &grant.target {
             Target::Workspace => true,
             Target::Area(granted) => granted == area,
-            Target::Table(_) | Target::App { .. } => false,
+            Target::Table(_) | Target::Page(_) | Target::Source(_) | Target::App { .. } => false,
         })
         .fold(Allows::default(), |all, grant| all.with(grant.allows))
 }
@@ -265,7 +349,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn allows(&mut self, role: &RoleId, table: &BlockId) -> Result<Allows, Error> {
         let role = self.role(role)?;
-        if role.template == Some(Template::CanManage) && role.readable {
+        if manages(&role) {
             return Ok(Allows::ALL);
         }
         let doc = self.doc(&Document::Workspace)?;
@@ -276,22 +360,65 @@ impl<S: Store> Workspace<S> {
             Some((automerge::Value::Scalar(value), _))
                 if value.as_ref() == &automerge::ScalarValue::Boolean(true)
         );
-        let inherited = inherited(&role, &area);
-        let own = role
-            .setup
-            .grants
-            .iter()
-            .filter(|grant| grant.target == Target::Table(table.clone()))
-            .fold(Allows::default(), |all, grant| all.with(grant.allows));
-        Ok(if protected {
-            Allows {
-                read: inherited.read,
-                ..Allows::default()
+        Ok(guarded(
+            &role,
+            &area,
+            &Target::Table(table.clone()),
+            protected,
+        ))
+    }
+
+    pub fn allows_page(&mut self, role: &RoleId, page: &PageId) -> Result<Allows, Error> {
+        let role = self.role(role)?;
+        if manages(&role) {
+            return Ok(Allows::ALL);
+        }
+        let area = self.area_of(page)?;
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let protected = protected_in(doc, PAGES, page.as_str());
+        Ok(guarded(
+            &role,
+            &area,
+            &Target::Page(page.clone()),
+            protected,
+        ))
+    }
+
+    pub fn allows_source(&mut self, role: &RoleId, source: &SourceId) -> Result<Allows, Error> {
+        let role = self.role(role)?;
+        if manages(&role) {
+            return Ok(Allows::ALL);
+        }
+        let area = self.area_of_source(source)?;
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let protected = protected_in(doc, SOURCES, source.as_str());
+        Ok(guarded(
+            &role,
+            &area,
+            &Target::Source(source.clone()),
+            protected,
+        ))
+    }
+
+    pub(crate) fn scope_allows(&mut self, role: &RoleId, scope: &Scope) -> Result<Allows, Error> {
+        match scope {
+            Scope::Workspace => {
+                let role = self.role(role)?;
+                if manages(&role) {
+                    return Ok(Allows::ALL);
+                }
+                Ok(role
+                    .setup
+                    .grants
+                    .iter()
+                    .filter(|grant| grant.target == Target::Workspace)
+                    .fold(Allows::default(), |all, grant| all.with(grant.allows)))
             }
-            .with(own)
-        } else {
-            inherited.with(own)
-        })
+            Scope::Area(area) => self.allows_area(role, area),
+            Scope::Page(page) => self.allows_page(role, page),
+            Scope::Table(table) => self.allows(role, table),
+            Scope::Source(source) => self.allows_source(role, source),
+        }
     }
 
     pub fn allows_area(&mut self, role: &RoleId, area: &AreaId) -> Result<Allows, Error> {
@@ -365,6 +492,19 @@ impl<S: Store> Workspace<S> {
                 Target::Table(table) => {
                     self.table_doc(table)?;
                 }
+                Target::Page(page) => {
+                    self.area_of(page)?;
+                }
+                Target::Source(source) => {
+                    self.area_of_source(source)?;
+                    let read_only = Allows {
+                        read: true,
+                        ..Allows::default()
+                    };
+                    if grant.allows != read_only && grant.allows != Allows::default() {
+                        return Err(Error::WrongKind);
+                    }
+                }
                 Target::App { .. } => {}
             }
         }
@@ -403,6 +543,10 @@ impl<S: Store> Workspace<S> {
                 .automations()?
                 .iter()
                 .any(|automation| automation.role == *role)
+            || self
+                .agent_roles()?
+                .iter()
+                .any(|(_, assigned)| assigned == role)
         {
             return Err(Error::NotAllowed);
         }
@@ -416,16 +560,16 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_protect(
         &mut self,
-        table: &BlockId,
+        scope: &Scope,
         kept: &[RoleId],
     ) -> Result<Written, Error> {
-        self.table_doc(table)?;
+        let own = scope.target();
         for role in self.roles()? {
             let others = role
                 .setup
                 .grants
                 .iter()
-                .filter(|grant| grant.target != Target::Table(table.clone()))
+                .filter(|grant| grant.target != own)
                 .count();
             if kept.contains(&role.id)
                 && role.template != Some(Template::CanManage)
@@ -434,14 +578,14 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::TooMany);
             }
         }
-        self.set_protected(table, false)?;
+        self.set_protected(scope, false)?;
         let mut snapshots = Vec::new();
         for role in self.roles()? {
             if role.template == Some(Template::CanManage) {
                 continue;
             }
             let allows = if kept.contains(&role.id) {
-                Some(self.allows(&role.id, table)?)
+                Some(self.scope_allows(&role.id, scope)?)
             } else {
                 None
             };
@@ -452,7 +596,6 @@ impl<S: Store> Workspace<S> {
         }
         let doc = self.doc(&Document::Workspace)?;
         for (role, allows) in snapshots {
-            let own = Target::Table(table.clone());
             let had = role.setup.grants.iter().any(|grant| grant.target == own);
             if allows.is_none() && !had {
                 continue;
@@ -461,31 +604,53 @@ impl<S: Store> Workspace<S> {
             setup.grants.retain(|grant| grant.target != own);
             if let Some(allows) = allows {
                 setup.grants.push(Grant {
-                    target: own,
+                    target: own.clone(),
                     allows,
                 });
             }
             put(doc, &role.id, &setup)?;
         }
-        self.set_protected(table, true)?;
-        let mut written = written();
-        written.changed.push(Changed::Tables);
+        let mut written = self.set_protected(scope, true)?;
+        written.touched.push(Document::Workspace);
+        written.changed.push(Changed::Roles);
         Ok(written)
     }
 
-    pub(crate) fn write_unprotect(&mut self, table: &BlockId) -> Result<Written, Error> {
-        self.table_doc(table)?;
-        self.set_protected(table, false)?;
-        let mut written = written();
-        written.changed.push(Changed::Tables);
-        Ok(written)
+    pub(crate) fn write_unprotect(&mut self, scope: &Scope) -> Result<Written, Error> {
+        self.set_protected(scope, false)
     }
 
-    pub(crate) fn set_protected(&mut self, table: &BlockId, protected: bool) -> Result<(), Error> {
-        let doc = self.doc(&Document::Workspace)?;
-        let entry = model::live(doc, TABLES, table.as_str()).ok_or(Error::NotFound)?;
-        doc.put(&entry, PROTECTED, protected)?;
-        Ok(())
+    fn set_protected(&mut self, scope: &Scope, protected: bool) -> Result<Written, Error> {
+        match scope {
+            Scope::Table(table) => {
+                let doc = self.doc(&Document::Workspace)?;
+                let entry = model::live(doc, TABLES, table.as_str()).ok_or(Error::NotFound)?;
+                doc.put(&entry, PROTECTED, protected)?;
+                Ok(Written::new(Document::Workspace, Changed::Tables))
+            }
+            Scope::Page(page) => {
+                let area = self.area_of(page)?;
+                let doc = self.doc(&Document::Area(area.clone()))?;
+                let entry = model::live(doc, PAGES, page.as_str()).ok_or(Error::NotFound)?;
+                doc.put(&entry, PROTECTED, protected)?;
+                Ok(Written::new(
+                    Document::Area(area.clone()),
+                    Changed::Pages(area),
+                ))
+            }
+            Scope::Source(source) => {
+                let area = self.area_of_source(source)?;
+                let doc = self.doc(&Document::Area(area.clone()))?;
+                let map = model::child(doc, &ROOT, SOURCES).ok_or(Error::NotFound)?;
+                let entry = model::live_in(doc, &map, source.as_str()).ok_or(Error::NotFound)?;
+                doc.put(&entry, PROTECTED, protected)?;
+                Ok(Written::new(
+                    Document::Area(area.clone()),
+                    Changed::Pages(area),
+                ))
+            }
+            Scope::Workspace | Scope::Area(_) => Err(Error::NotAllowed),
+        }
     }
 
     pub(crate) fn table_left_roles(

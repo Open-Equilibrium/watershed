@@ -56,6 +56,7 @@ BridgeRole _templateRole(
   setup: BridgeRoleSetup(
     name: name,
     grants: [BridgeGrant(kind: BridgeTargetKind.workspace, allows: allows)],
+    sensitive: BridgeSensitive.values,
   ),
 );
 
@@ -281,8 +282,12 @@ class FakeWorkspace implements LiquidWorkspace {
   final purged = <(String?, String?, String?)>[];
 
   @override
-  Future<void> purge({String? page, String? table, String? source}) async =>
-      purged.add((page, table, source));
+  Future<void> purge({
+    String? app,
+    String? page,
+    String? table,
+    String? source,
+  }) async => purged.add((page, table, source));
 
   final marksAt = <String, BridgeVersionMarks>{};
 
@@ -564,6 +569,7 @@ class FakeWorkspace implements LiquidWorkspace {
         parent: parent,
         name: path.split('/').last,
         kind: folder ? BridgeSourceKind.folder : BridgeSourceKind.file,
+        protected: false,
       ),
     ];
     sourcePaths[id] = path;
@@ -592,6 +598,7 @@ class FakeWorkspace implements LiquidWorkspace {
                 parent: known.parent,
                 name: name,
                 kind: known.kind,
+                protected: known.protected,
               )
             : known,
     ];
@@ -623,6 +630,7 @@ class FakeWorkspace implements LiquidWorkspace {
       parent: parent,
       name: moved.name,
       kind: moved.kind,
+      protected: moved.protected,
     );
     if (after == null) {
       listed.add(placed);

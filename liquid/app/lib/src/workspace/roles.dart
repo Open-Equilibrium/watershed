@@ -118,7 +118,14 @@ class _RolesPaneState extends State<RolesPane> {
   void _rename(BridgeRole role, String name) {
     final latest = _latest(role);
     if (name == latest.name) return;
-    _write(role, BridgeRoleSetup(name: name, grants: latest.grants));
+    _write(
+      role,
+      BridgeRoleSetup(
+        name: name,
+        grants: latest.grants,
+        sensitive: latest.sensitive,
+      ),
+    );
   }
 
   Future<void> _create() async {
@@ -126,7 +133,11 @@ class _RolesPaneState extends State<RolesPane> {
       final created = await _state.apply(
         mutation(
           BridgeMutationKind.createRole,
-          roleSetup: const BridgeRoleSetup(name: 'New Role', grants: []),
+          roleSetup: const BridgeRoleSetup(
+            name: 'New Role',
+            grants: [],
+            sensitive: BridgeSensitive.values,
+          ),
         ),
       );
       if (mounted) setState(() => _chosen = created.role);
@@ -161,6 +172,8 @@ class _RolesPaneState extends State<RolesPane> {
       final table? => table.name.isEmpty ? untitled : table.name,
       null => 'a deleted Table',
     },
+    BridgeTargetKind.page => 'a Page',
+    BridgeTargetKind.source => 'a Source',
     BridgeTargetKind.app => switch (_appOf(grant.id)) {
       final app? => app.name.isEmpty ? untitled : app.name,
       null => 'a deleted App',
@@ -272,7 +285,14 @@ class _RolesPaneState extends State<RolesPane> {
         if (automation.role != role.id) automation,
     ];
     void setGrants(List<BridgeGrant> grants) =>
-        _write(role, BridgeRoleSetup(name: latest.name, grants: grants));
+        _write(
+          role,
+          BridgeRoleSetup(
+            name: latest.name,
+            grants: grants,
+            sensitive: latest.sensitive,
+          ),
+        );
     final muted = TextStyle(color: ws.textMuted);
     Widget label(String text) =>
         SizedBox(width: 110, child: Text(text, style: muted));

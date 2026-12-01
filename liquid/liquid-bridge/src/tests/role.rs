@@ -12,12 +12,21 @@ use crate::api::automation::{
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind};
 use crate::api::replica::{LiquidWorkspace, app_runtime_beside};
 use crate::api::role::{
-    BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind, BridgeTemplate,
+    BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind, BridgeTemplate,
 };
 use crate::api::workspace::{
     BridgeApp, BridgeAppAction, BridgeAppConnection, BridgeAppEntry, BridgeMutation,
     BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource, BridgeResourceKind,
 };
+
+pub(super) fn every_kind() -> Vec<BridgeSensitive> {
+    vec![
+        BridgeSensitive::Deletion,
+        BridgeSensitive::Permission,
+        BridgeSensitive::Grant,
+        BridgeSensitive::Automation,
+    ]
+}
 
 const EDIT: BridgeAllows = BridgeAllows {
     read: true,
@@ -73,6 +82,7 @@ fn roles_protection_and_refused_runs_cross_the_bridge() {
     );
     let setup = BridgeRoleSetup {
         name: "Budget editor".into(),
+        sensitive: every_kind(),
         grants: vec![BridgeGrant {
             kind: BridgeTargetKind::Area,
             id: Some(area.clone()),
@@ -539,6 +549,7 @@ fn app_grants_summaries_and_connections_cross_the_bridge() {
     };
     let setup = BridgeRoleSetup {
         name: "Coach".into(),
+        sensitive: every_kind(),
         grants: vec![grant.clone()],
     };
     let coach = workspace
@@ -552,6 +563,7 @@ fn app_grants_summaries_and_connections_cross_the_bridge() {
     assert_eq!(role_setup(&workspace, &coach), setup);
     let every_action = BridgeRoleSetup {
         name: "Coach".into(),
+        sensitive: every_kind(),
         grants: vec![BridgeGrant {
             actions: None,
             ..grant

@@ -64,6 +64,10 @@ pub fn actor_label(actor: &Actor) -> String {
     match actor {
         Actor::Person(person) => person.as_str().to_owned(),
         Actor::Automation(_) => "an Automation".to_owned(),
+        Actor::Agent {
+            profile,
+            for_person,
+        } => format!("{profile} for {}", for_person.as_str()),
         Actor::App { .. } => "an App".to_owned(),
     }
 }

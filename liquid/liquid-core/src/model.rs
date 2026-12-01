@@ -74,6 +74,7 @@ pub struct PageEntry {
     pub title: String,
     pub icon: String,
     pub template: bool,
+    pub protected: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -335,6 +336,7 @@ fn page_of(entry: &Entry) -> PageEntry {
         title: entry.get(TITLE).unwrap_or_default().to_string(),
         icon: entry.get(ICON).unwrap_or_default().to_string(),
         template: entry.get(TEMPLATE) == Some("true"),
+        protected: entry.get(crate::role::PROTECTED) == Some("true"),
     }
 }
 

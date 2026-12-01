@@ -39,6 +39,7 @@ String actorName(WorkspaceState state, BridgeActor actor) =>
                 ?.setup
                 .name ??
             'An Automation',
+      BridgeActorKind.agent => '${actor.id} for ${actor.person ?? ''}',
     };
 
 String originName(BridgeOrigin origin) => switch (origin) {

@@ -3,12 +3,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ReadDoc};
 
+use crate::agent::Gate;
 use crate::store::{Commit, Store, Write};
-use crate::workspace::{Loaded, Recorded, Workspace, header};
+use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
-    Action, ActionId, Applied, Created, Document, Error, IndexWrite, Mutation, Operation, Request,
-    RowId,
+    Action, ActionId, Actor, Applied, Created, Document, Error, IndexWrite, Mutation, Operation,
+    Origin, Permission, Request, RowId,
 };
+
+pub(crate) struct Turn {
+    pub(crate) actor: Actor,
+    pub(crate) origin: Origin,
+    pub(crate) permission: Permission,
+    pub(crate) approver: Option<Actor>,
+    pub(crate) mutation: Mutation,
+    pub(crate) prelude: Written,
+}
 
 const COMPACT_AFTER: usize = 1_000;
 pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
@@ -43,16 +53,41 @@ fn is_oversized(document: &Document, loaded: &Loaded) -> bool {
 
 impl<S: Store> Workspace<S> {
     pub fn apply(&mut self, request: Request) -> Result<Applied, Error> {
-        let permission = self.permit(&request.actor)?;
+        let permission = self.authority(&request.actor)?;
+        if let Permission::Role(role) = &permission
+            && self.gate(role, &request.mutation)? == Gate::Propose
+        {
+            return self.propose(request.actor, request.origin, role, request.mutation);
+        }
+        self.commit(Turn {
+            actor: request.actor,
+            origin: request.origin,
+            permission,
+            approver: None,
+            mutation: request.mutation,
+            prelude: Written::default(),
+        })
+    }
+
+    pub(crate) fn commit(&mut self, turn: Turn) -> Result<Applied, Error> {
+        let Turn {
+            actor,
+            origin,
+            permission,
+            approver,
+            mutation,
+            prelude,
+        } = turn;
         let id = ActionId::new()?;
-        let leaving = self.leaving(&request.mutation);
-        let mut written = match self.write(&request.mutation) {
+        let leaving = self.leaving(&mutation);
+        let mut written = match self.write(&mutation) {
             Ok(written) => written,
             Err(error) => {
                 self.rollback();
                 return Err(error);
             }
         };
+        written.absorb(prelude);
         match self.refresh_section_values(&mut written.touched, Some(&written.changed)) {
             Ok(changed) => written.changed.extend(changed),
             Err(error) => {
@@ -66,19 +101,14 @@ impl<S: Store> Workspace<S> {
             self.docs
                 .insert(document.clone(), Loaded::new(doc.clone(), 0));
         }
-        if let Err(error) = self.stamp_app(
-            &request.mutation,
-            written.created.as_ref(),
-            &id,
-            &request.actor,
-        ) {
+        if let Err(error) = self.stamp_app(&mutation, written.created.as_ref(), &id, &actor) {
             for (document, _) in &written.new {
                 self.docs.remove(document);
             }
             self.rollback();
             return Err(error);
         }
-        let fired = trigger(&request.mutation, written.created.as_ref());
+        let fired = trigger(&mutation, written.created.as_ref());
         let unchanged = written.new.is_empty()
             && written.touched.iter().all(|document| {
                 self.docs
@@ -88,7 +118,7 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Err(Error::NoChange);
         }
-        let index = match self.index_writes(&request.mutation, &written, leaving) {
+        let index = match self.index_writes(&mutation, &written, leaving) {
             Ok(index) => index,
             Err(error) => {
                 for (document, _) in &written.new {
@@ -100,13 +130,14 @@ impl<S: Store> Workspace<S> {
         };
         let action = Action {
             id: id.clone(),
-            actor: request.actor,
-            origin: request.origin,
+            actor,
+            origin,
             permission,
-            operation: Operation::Mutation(request.mutation.recorded()),
+            operation: Operation::Mutation(mutation.recorded()),
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            approver,
         };
         self.record(action, &written.touched, Vec::new(), index)?;
         let ran = match fired {

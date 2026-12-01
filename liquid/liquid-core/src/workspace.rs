@@ -139,6 +139,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            approver: None,
         };
         this.record(
             action,

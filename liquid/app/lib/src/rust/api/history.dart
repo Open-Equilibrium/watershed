@@ -13,11 +13,12 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 class BridgeActor {
   final BridgeActorKind kind;
   final String id;
+  final String? person;
 
-  const BridgeActor({required this.kind, required this.id});
+  const BridgeActor({required this.kind, required this.id, this.person});
 
   @override
-  int get hashCode => kind.hashCode ^ id.hashCode;
+  int get hashCode => kind.hashCode ^ id.hashCode ^ person.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -25,15 +26,17 @@ class BridgeActor {
       other is BridgeActor &&
           runtimeType == other.runtimeType &&
           kind == other.kind &&
-          id == other.id;
+          id == other.id &&
+          person == other.person;
 }
 
-enum BridgeActorKind { person, automation }
+enum BridgeActorKind { person, automation, agent }
 
 class BridgeEntry {
   final List<String> actions;
   final PlatformInt64 at;
   final BridgeActor actor;
+  final BridgeActor? approver;
   final BridgeOrigin origin;
   final String allowedBy;
   final String title;
@@ -49,6 +52,7 @@ class BridgeEntry {
     required this.actions,
     required this.at,
     required this.actor,
+    this.approver,
     required this.origin,
     required this.allowedBy,
     required this.title,
@@ -66,6 +70,7 @@ class BridgeEntry {
       actions.hashCode ^
       at.hashCode ^
       actor.hashCode ^
+      approver.hashCode ^
       origin.hashCode ^
       allowedBy.hashCode ^
       title.hashCode ^
@@ -85,6 +90,7 @@ class BridgeEntry {
           actions == other.actions &&
           at == other.at &&
           actor == other.actor &&
+          approver == other.approver &&
           origin == other.origin &&
           allowedBy == other.allowedBy &&
           title == other.title &&

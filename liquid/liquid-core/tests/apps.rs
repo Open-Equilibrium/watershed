@@ -10,8 +10,8 @@ use liquid_app_runtime::{Confinement, MAX_WRITES_PER_CALL};
 use liquid_core::{
     Actor, Allows, AppCall, AppRuntime, AreaId, AutomationSetup, BlockId, BlockKind, Changed,
     Created, Document, EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin,
-    PageId, Permission, PersonId, Place, Purge, Request, RoleId, RoleSetup, Step, Store, Target,
-    Trigger, ViewId, read_set_touched,
+    PageId, Permission, PersonId, Place, Purge, Request, RoleId, RoleSetup, Sensitive, Step, Store,
+    Target, Trigger, ViewId, read_set_touched,
 };
 use serde_json::{Value, json};
 
@@ -114,6 +114,7 @@ fn role_call(workspace: &mut Workspace, grants: Vec<Grant>) -> AppCall {
             setup: RoleSetup {
                 name: "Maria's role".into(),
                 grants,
+                sensitive: Sensitive::ALL.into(),
             },
         },
     ) else {

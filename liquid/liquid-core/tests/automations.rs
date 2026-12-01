@@ -7,7 +7,8 @@ use liquid_core::{
     Actor, Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
     Cell, CellInput, Changed, Created, Error, FieldId, FieldKind, Filter, Grant,
     MAX_AUTOMATION_TEXT, MAX_CONDITIONS, Match, Mutation, Operation, OptionId, Origin, PageId,
-    PersonId, Place, Request, RoleId, RoleSetup, RowId, Step, Target, Template, Trigger, Value,
+    PersonId, Place, Request, RoleId, RoleSetup, RowId, Sensitive, Step, Target, Template, Trigger,
+    Value,
 };
 
 fn setup(name: &str, trigger: Trigger, steps: Vec<Step>) -> AutomationSetup {
@@ -1203,6 +1204,7 @@ fn writer(budget: &mut Budget, grants: Vec<Grant>) -> RoleId {
     let setup = RoleSetup {
         name: "Page writer".into(),
         grants,
+        sensitive: Sensitive::ALL.into(),
     };
     match budget.edit(Mutation::CreateRole { setup }).unwrap().created {
         Some(Created::Role(role)) => role,

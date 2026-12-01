@@ -1,7 +1,9 @@
 use automerge::ChangeHash;
 use serde::{Deserialize, Serialize};
 
-use crate::{ActionId, Actor, AreaId, AutomationId, BlockId, Mutation, Origin, PageId, SourceId};
+use crate::{
+    ActionId, Actor, AreaId, AutomationId, BlockId, Mutation, Origin, PageId, ProposalId, SourceId,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Permission {
@@ -34,6 +36,14 @@ pub enum Operation {
     App {
         app: BlockId,
         action: String,
+    },
+    Proposed {
+        proposal: ProposalId,
+        description: String,
+    },
+    Denied {
+        proposal: ProposalId,
+        description: String,
     },
 }
 
@@ -87,6 +97,8 @@ pub struct Action {
     pub heads: Vec<(Document, Vec<ChangeHash>)>,
     #[serde(default)]
     pub at: i64,
+    #[serde(default)]
+    pub approver: Option<Actor>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]

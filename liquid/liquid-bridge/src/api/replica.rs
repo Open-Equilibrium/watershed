@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use liquid_app_runtime::Confinement;
 use liquid_core::{
     Actor, AppCall, AppRuntime, Applied, AreaId, AutomationId, BlockId, Changed, Created, Document,
-    Error, FieldId, Found, GroupUnit, Mutation, Origin, PageId, Permission, PersonId, Ran, Request,
-    RoleId, RowId, RowQuery, Workspace,
+    Error, FieldId, Found, GroupUnit, Mutation, Origin, PageId, Permission, PersonId, ProposalId,
+    Ran, Request, RoleId, RowId, RowQuery, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -26,13 +26,13 @@ use super::database::{
 };
 use super::drawing::BridgeDrawing;
 use super::media::BridgeMedia;
-use super::role::{BridgeAllows, BridgeRole, BridgeRoleAllows};
+use super::role::{BridgeAgentRole, BridgeAllows, BridgeRole, BridgeRoleAllows};
 use super::section::BridgeParagraph;
 use super::workspace::{
     BridgeAnswer, BridgeApp, BridgeAppEntry, BridgeAppView, BridgeApplied, BridgeArea,
-    BridgeChange, BridgeDependent, BridgeFound, BridgeHit, BridgeMutation, BridgePage, BridgeQuery,
-    BridgeQueryKind, BridgeResource, BridgeShown, BridgeTable, BridgeView, follows, id, message,
-    window,
+    BridgeChange, BridgeDependent, BridgeFound, BridgeHit, BridgeMutation, BridgePage,
+    BridgeProposal, BridgeQuery, BridgeQueryKind, BridgeResource, BridgeShown, BridgeTable,
+    BridgeView, follows, id, message, window,
 };
 use crate::frb_generated::StreamSink;
 use crate::keys::{DATABASE_FILE, Keychain, Keys, held_key, random_hex, replica_key};
@@ -414,7 +414,7 @@ impl LiquidWorkspace {
                 answer.automation = Some(automation.to_string());
             }
             Some(Created::Role(role)) => answer.role = Some(role.to_string()),
-            Some(Created::Source(_)) => {}
+            Some(Created::Source(_) | Created::Proposal(_)) => {}
             Some(Created::Elements(elements)) => {
                 answer.elements = elements.iter().map(ToString::to_string).collect();
             }
@@ -449,6 +449,18 @@ impl LiquidWorkspace {
         Ok(inner.reported(ran)?.remove(0))
     }
 
+    pub fn approve(&self, proposal: String) -> Result<String, String> {
+        let proposal = id(&Some(proposal), ProposalId::parse, "proposal")?;
+        self.change(|workspace, actor| workspace.approve(actor, &Permission::Owner, &proposal))
+            .map_err(message)
+    }
+
+    pub fn deny(&self, proposal: String) -> Result<String, String> {
+        let proposal = id(&Some(proposal), ProposalId::parse, "proposal")?;
+        self.change(|workspace, actor| workspace.deny(actor, &Permission::Owner, &proposal))
+            .map_err(message)
+    }
+
     pub fn remembered(&self, key: String) -> Result<Option<String>, String> {
         self.state()?.workspace.remembered(&key).map_err(message)
     }
@@ -479,6 +491,8 @@ impl LiquidWorkspace {
             dependents: Vec::new(),
             apps: Vec::new(),
             app: None,
+            proposals: Vec::new(),
+            agent_roles: Vec::new(),
             formulas: Vec::new(),
             areas: Vec::new(),
             pages: Vec::new(),
@@ -545,6 +559,7 @@ impl LiquidWorkspace {
                         title: page.title,
                         icon: page.icon,
                         template: page.template,
+                        protected: page.protected,
                     })
                     .collect();
             }
@@ -736,6 +751,25 @@ impl LiquidWorkspace {
                     .skip(start)
                     .take(limit)
                     .map(BridgeRole::of)
+                    .collect();
+            }
+            BridgeQueryKind::Proposals => {
+                answer.proposals = workspace
+                    .proposals()
+                    .map_err(message)?
+                    .into_iter()
+                    .map(BridgeProposal::of)
+                    .collect();
+            }
+            BridgeQueryKind::AgentRoles => {
+                answer.agent_roles = workspace
+                    .agent_roles()
+                    .map_err(message)?
+                    .into_iter()
+                    .map(|(agent, role)| BridgeAgentRole {
+                        agent: agent.to_string(),
+                        role: role.to_string(),
+                    })
                     .collect();
             }
             BridgeQueryKind::Formulas => {

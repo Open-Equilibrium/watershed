@@ -1,6 +1,7 @@
 use liquid_core::{
-    AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Dependent, Error, FieldId,
-    LineId, Mutation, OptionId, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
+    AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Dependent,
+    Error, FieldId, LineId, Mutation, OptionId, PageId, Place, Proposal, RowId, SourceId, TabId,
+    TextStyle, Tile, ViewId,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -12,8 +13,9 @@ use super::database::{
     BridgeTab, BridgeTotal, filters, optional_fields, sorts,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
+use super::history::BridgeActor;
 use super::media::BridgeMedia;
-use super::role::{BridgeRole, BridgeRoleAllows, BridgeRoleSetup, role_id};
+use super::role::{BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, role_id};
 use super::section::{BridgeParagraph, BridgeSectionEdit};
 
 use crate::subscriptions::ViewOutcome;
@@ -101,6 +103,11 @@ pub enum BridgeMutationKind {
     RemoveRole,
     ProtectTable,
     UnprotectTable,
+    ProtectPage,
+    UnprotectPage,
+    ProtectSource,
+    UnprotectSource,
+    SetAgentRole,
     PasteMarkdown,
     DuplicatePage,
     CreatePageFrom,
@@ -219,6 +226,7 @@ pub struct BridgeMutation {
     pub template: Option<String>,
     pub source: Option<String>,
     pub table: Option<String>,
+    pub agent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -266,6 +274,8 @@ pub enum BridgeQueryKind {
     TableDependents,
     App,
     Apps,
+    Proposals,
+    AgentRoles,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -326,6 +336,26 @@ pub struct BridgePage {
     pub title: String,
     pub icon: String,
     pub template: bool,
+    pub protected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProposal {
+    pub id: String,
+    pub actor: BridgeActor,
+    pub at: i64,
+    pub description: String,
+}
+
+impl BridgeProposal {
+    pub(crate) fn of(proposal: Proposal) -> Self {
+        Self {
+            id: proposal.id.to_string(),
+            actor: BridgeActor::of(&proposal.actor),
+            at: proposal.at,
+            description: proposal.description,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -624,6 +654,8 @@ pub struct BridgeAnswer {
     pub dependents: Vec<BridgeDependent>,
     pub apps: Vec<BridgeAppEntry>,
     pub app: Option<BridgeApp>,
+    pub proposals: Vec<BridgeProposal>,
+    pub agent_roles: Vec<BridgeAgentRole>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -639,6 +671,7 @@ pub enum BridgeResourceKind {
     App,
     Automations,
     Roles,
+    Proposals,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1281,6 +1314,30 @@ impl BridgeMutation {
                     .collect::<Result<_, _>>()?,
             },
             BridgeMutationKind::UnprotectTable => Mutation::UnprotectTable { table: block()? },
+            BridgeMutationKind::ProtectPage => Mutation::ProtectPage {
+                page: page()?,
+                roles: self
+                    .roles
+                    .iter()
+                    .map(|role| role_id(&Some(role.clone())))
+                    .collect::<Result<_, _>>()?,
+            },
+            BridgeMutationKind::UnprotectPage => Mutation::UnprotectPage { page: page()? },
+            BridgeMutationKind::ProtectSource => Mutation::ProtectSource {
+                source: id(&self.source, SourceId::parse, "source")?,
+                roles: self
+                    .roles
+                    .iter()
+                    .map(|role| role_id(&Some(role.clone())))
+                    .collect::<Result<_, _>>()?,
+            },
+            BridgeMutationKind::UnprotectSource => Mutation::UnprotectSource {
+                source: id(&self.source, SourceId::parse, "source")?,
+            },
+            BridgeMutationKind::SetAgentRole => Mutation::SetAgentRole {
+                agent: AgentProfileId::new(self.agent.clone().ok_or("agent is missing")?),
+                role: role_id(&self.role)?,
+            },
         })
     }
 }
@@ -1299,7 +1356,8 @@ impl BridgeResource {
             BridgeResourceKind::Tables
             | BridgeResourceKind::Apps
             | BridgeResourceKind::Automations
-            | BridgeResourceKind::Roles => (None, None, None),
+            | BridgeResourceKind::Roles
+            | BridgeResourceKind::Proposals => (None, None, None),
             BridgeResourceKind::Table | BridgeResourceKind::App => (None, None, block()?),
         };
         Ok(Self {
@@ -1342,6 +1400,7 @@ impl BridgeResource {
             Changed::Apps => (BridgeResourceKind::Apps, None, None, None),
             Changed::Automations => (BridgeResourceKind::Automations, None, None, None),
             Changed::Roles => (BridgeResourceKind::Roles, None, None, None),
+            Changed::Proposals => (BridgeResourceKind::Proposals, None, None, None),
             Changed::Table(block) => (
                 BridgeResourceKind::Table,
                 None,

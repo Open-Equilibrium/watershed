@@ -89,17 +89,23 @@ class BridgeSource {
   final String? parent;
   final String name;
   final BridgeSourceKind kind;
+  final bool protected;
 
   const BridgeSource({
     required this.id,
     this.parent,
     required this.name,
     required this.kind,
+    required this.protected,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ parent.hashCode ^ name.hashCode ^ kind.hashCode;
+      id.hashCode ^
+      parent.hashCode ^
+      name.hashCode ^
+      kind.hashCode ^
+      protected.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -109,7 +115,8 @@ class BridgeSource {
           id == other.id &&
           parent == other.parent &&
           name == other.name &&
-          kind == other.kind;
+          kind == other.kind &&
+          protected == other.protected;
 }
 
 class BridgeSourceFile {

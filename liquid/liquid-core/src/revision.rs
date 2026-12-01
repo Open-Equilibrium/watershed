@@ -29,6 +29,7 @@ pub struct Entry {
     pub actions: Vec<ActionId>,
     pub at: i64,
     pub actor: Actor,
+    pub approver: Option<Actor>,
     pub origin: Origin,
     pub permission: Permission,
     pub title: String,
@@ -234,9 +235,10 @@ impl<S: Store> Workspace<S> {
                 actions: vec![action.id.clone()],
                 at: action.at,
                 actor: action.actor.clone(),
+                approver: action.approver.clone(),
                 origin: action.origin.clone(),
                 permission: action.permission.clone(),
-                title: self.title(&action, &titles, &known),
+                title: self.title(&action.operation, &titles, &known),
                 page: page_of(&action),
                 undone: undone.contains(&action.id),
                 revertable: revertable(&action)
@@ -294,7 +296,7 @@ impl<S: Store> Workspace<S> {
                         .iter()
                         .map(|action| (action.id.clone(), action.clone()))
                         .collect();
-                    let title = self.title(action, &titles, &known);
+                    let title = self.title(&action.operation, &titles, &known);
                     return Ok(Some((action.id.clone(), title)));
                 }
             }
@@ -302,9 +304,9 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
-    fn title(
+    pub(crate) fn title(
         &mut self,
-        action: &Action,
+        operation: &Operation,
         titles: &HashMap<PageId, String>,
         known: &HashMap<ActionId, Action>,
     ) -> String {
@@ -313,7 +315,9 @@ impl<S: Store> Workspace<S> {
             Some(name) => quoted(&name),
             None => "a deleted Table".into(),
         };
-        match &action.operation {
+        match operation {
+            Operation::Proposed { description, .. } => format!("Proposed: {description}"),
+            Operation::Denied { description, .. } => format!("Denied: {description}"),
             Operation::CreateWorkspace => "Created the Workspace".into(),
             Operation::Purged { kind } => {
                 format!("{} · content deleted for good", purged_title(kind))
@@ -366,7 +370,7 @@ impl<S: Store> Workspace<S> {
                 }
                 let what = first.map_or_else(
                     || "a change".into(),
-                    |first| self.title(&first, titles, known),
+                    |first| self.title(&first.operation, titles, known),
                 );
                 match kind {
                     RevertKind::Revert => format!("Reverted: {what}"),
@@ -575,11 +579,22 @@ impl<S: Store> Workspace<S> {
                 Mutation::UnprotectTable { table: protected } => {
                     format!("Stopped protecting {}", table(self, protected))
                 }
+                Mutation::SetAgentRole { .. } => "Changed an agent's Role".into(),
+                Mutation::ProtectPage {
+                    page: protected, ..
+                } => {
+                    format!("Protected {}", page(protected))
+                }
+                Mutation::UnprotectPage { page: protected } => {
+                    format!("Stopped protecting {}", page(protected))
+                }
+                Mutation::ProtectSource { .. } => "Protected a Source".into(),
+                Mutation::UnprotectSource { .. } => "Stopped protecting a Source".into(),
             },
         }
     }
 
-    fn page_titles(&mut self) -> Result<HashMap<PageId, String>, Error> {
+    pub(crate) fn page_titles(&mut self) -> Result<HashMap<PageId, String>, Error> {
         let mut titles = HashMap::new();
         for area in self.areas()? {
             for page in self.pages(&area.id)? {
@@ -761,6 +776,7 @@ impl<S: Store> Workspace<S> {
                     Changed::Apps,
                     Changed::Automations,
                     Changed::Roles,
+                    Changed::Proposals,
                 ]);
                 for table in self.tables()? {
                     index.push(table_entry(&table.id, Some(&table.name)));

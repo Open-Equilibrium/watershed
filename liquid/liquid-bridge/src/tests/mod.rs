@@ -12,6 +12,7 @@ mod hosts;
 mod markdown;
 mod media;
 mod moves;
+mod proposals;
 mod record;
 mod role;
 mod session;

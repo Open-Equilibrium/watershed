@@ -1,4 +1,7 @@
-use liquid_core::{Allows, AreaId, BlockId, Grant, Role, RoleId, RoleSetup, Target, Template};
+use liquid_core::{
+    Allows, AreaId, BlockId, Grant, PageId, Role, RoleId, RoleSetup, Sensitive, SourceId, Target,
+    Template,
+};
 
 use super::workspace::id;
 
@@ -16,7 +19,17 @@ pub enum BridgeTargetKind {
     Workspace,
     Area,
     Table,
+    Page,
+    Source,
     App,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSensitive {
+    Deletion,
+    Permission,
+    Grant,
+    Automation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +44,7 @@ pub struct BridgeGrant {
 pub struct BridgeRoleSetup {
     pub name: String,
     pub grants: Vec<BridgeGrant>,
+    pub sensitive: Vec<BridgeSensitive>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +65,32 @@ pub struct BridgeRole {
 pub struct BridgeRoleAllows {
     pub role: String,
     pub allows: BridgeAllows,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAgentRole {
+    pub agent: String,
+    pub role: String,
+}
+
+impl BridgeSensitive {
+    fn of(kind: Sensitive) -> Self {
+        match kind {
+            Sensitive::Deletion => Self::Deletion,
+            Sensitive::Permission => Self::Permission,
+            Sensitive::Grant => Self::Grant,
+            Sensitive::Automation => Self::Automation,
+        }
+    }
+
+    fn to_core(self) -> Sensitive {
+        match self {
+            Self::Deletion => Sensitive::Deletion,
+            Self::Permission => Sensitive::Permission,
+            Self::Grant => Sensitive::Grant,
+            Self::Automation => Sensitive::Automation,
+        }
+    }
 }
 
 impl BridgeAllows {
@@ -78,6 +118,11 @@ impl BridgeAllows {
 impl BridgeRoleSetup {
     fn of(setup: RoleSetup) -> Self {
         Self {
+            sensitive: setup
+                .sensitive
+                .into_iter()
+                .map(BridgeSensitive::of)
+                .collect(),
             name: setup.name,
             grants: setup
                 .grants
@@ -90,6 +135,12 @@ impl BridgeRoleSetup {
                         }
                         Target::Table(table) => {
                             (BridgeTargetKind::Table, Some(table.to_string()), None)
+                        }
+                        Target::Page(page) => {
+                            (BridgeTargetKind::Page, Some(page.to_string()), None)
+                        }
+                        Target::Source(source) => {
+                            (BridgeTargetKind::Source, Some(source.to_string()), None)
                         }
                         Target::App { app, actions } => {
                             (BridgeTargetKind::App, Some(app.to_string()), actions)
@@ -109,6 +160,7 @@ impl BridgeRoleSetup {
     pub(crate) fn to_core(&self) -> Result<RoleSetup, String> {
         Ok(RoleSetup {
             name: self.name.clone(),
+            sensitive: self.sensitive.iter().map(|kind| kind.to_core()).collect(),
             grants: self
                 .grants
                 .iter()
@@ -121,6 +173,12 @@ impl BridgeRoleSetup {
                             }
                             BridgeTargetKind::Table => {
                                 Target::Table(id(&grant.id, BlockId::parse, "table")?)
+                            }
+                            BridgeTargetKind::Page => {
+                                Target::Page(id(&grant.id, PageId::parse, "page")?)
+                            }
+                            BridgeTargetKind::Source => {
+                                Target::Source(id(&grant.id, SourceId::parse, "source")?)
                             }
                             BridgeTargetKind::App => Target::App {
                                 app: id(&grant.id, BlockId::parse, "app")?,

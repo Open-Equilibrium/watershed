@@ -253,6 +253,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  BridgeActor dco_decode_box_autoadd_bridge_actor(dynamic raw);
+
+  @protected
   BridgeAgentMove dco_decode_box_autoadd_bridge_agent_move(dynamic raw);
 
   @protected
@@ -417,6 +420,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAgentMove dco_decode_bridge_agent_move(dynamic raw);
+
+  @protected
+  BridgeAgentRole dco_decode_bridge_agent_role(dynamic raw);
 
   @protected
   BridgeAllows dco_decode_bridge_allows(dynamic raw);
@@ -794,6 +800,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions dco_decode_bridge_permissions(dynamic raw);
 
   @protected
+  BridgeProposal dco_decode_bridge_proposal(dynamic raw);
+
+  @protected
   BridgeProvider dco_decode_bridge_provider(dynamic raw);
 
   @protected
@@ -875,6 +884,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSectionEditKind dco_decode_bridge_section_edit_kind(dynamic raw);
+
+  @protected
+  BridgeSensitive dco_decode_bridge_sensitive(dynamic raw);
 
   @protected
   BridgeShape dco_decode_bridge_shape(dynamic raw);
@@ -1010,6 +1022,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeAgentChange> dco_decode_list_bridge_agent_change(dynamic raw);
+
+  @protected
+  List<BridgeAgentRole> dco_decode_list_bridge_agent_role(dynamic raw);
 
   @protected
   List<BridgeAppAction> dco_decode_list_bridge_app_action(dynamic raw);
@@ -1152,6 +1167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgePasted> dco_decode_list_bridge_pasted(dynamic raw);
 
   @protected
+  List<BridgeProposal> dco_decode_list_bridge_proposal(dynamic raw);
+
+  @protected
   List<BridgeProvider> dco_decode_list_bridge_provider(dynamic raw);
 
   @protected
@@ -1193,6 +1211,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeSectionEdit> dco_decode_list_bridge_section_edit(dynamic raw);
+
+  @protected
+  List<BridgeSensitive> dco_decode_list_bridge_sensitive(dynamic raw);
 
   @protected
   List<BridgeShown> dco_decode_list_bridge_shown(dynamic raw);
@@ -1274,6 +1295,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
+  BridgeActor? dco_decode_opt_box_autoadd_bridge_actor(dynamic raw);
 
   @protected
   BridgeAgentMove? dco_decode_opt_box_autoadd_bridge_agent_move(dynamic raw);
@@ -1625,6 +1649,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  BridgeActor sse_decode_box_autoadd_bridge_actor(SseDeserializer deserializer);
+
+  @protected
   BridgeAgentMove sse_decode_box_autoadd_bridge_agent_move(
     SseDeserializer deserializer,
   );
@@ -1859,6 +1886,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAgentMove sse_decode_bridge_agent_move(SseDeserializer deserializer);
+
+  @protected
+  BridgeAgentRole sse_decode_bridge_agent_role(SseDeserializer deserializer);
 
   @protected
   BridgeAllows sse_decode_bridge_allows(SseDeserializer deserializer);
@@ -2294,6 +2324,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions sse_decode_bridge_permissions(SseDeserializer deserializer);
 
   @protected
+  BridgeProposal sse_decode_bridge_proposal(SseDeserializer deserializer);
+
+  @protected
   BridgeProvider sse_decode_bridge_provider(SseDeserializer deserializer);
 
   @protected
@@ -2389,6 +2422,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSectionEditKind sse_decode_bridge_section_edit_kind(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeSensitive sse_decode_bridge_sensitive(SseDeserializer deserializer);
 
   @protected
   BridgeShape sse_decode_bridge_shape(SseDeserializer deserializer);
@@ -2542,6 +2578,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeAgentChange> sse_decode_list_bridge_agent_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeAgentRole> sse_decode_list_bridge_agent_role(
     SseDeserializer deserializer,
   );
 
@@ -2752,6 +2793,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeProposal> sse_decode_list_bridge_proposal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeProvider> sse_decode_list_bridge_provider(
     SseDeserializer deserializer,
   );
@@ -2803,6 +2849,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeSectionEdit> sse_decode_list_bridge_section_edit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeSensitive> sse_decode_list_bridge_sensitive(
     SseDeserializer deserializer,
   );
 
@@ -2900,6 +2951,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  BridgeActor? sse_decode_opt_box_autoadd_bridge_actor(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeAgentMove? sse_decode_opt_box_autoadd_bridge_agent_move(
@@ -3350,6 +3406,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_bridge_actor(
+    BridgeActor self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_agent_move(
     BridgeAgentMove self,
     SseSerializer serializer,
@@ -3658,6 +3720,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_agent_move(
     BridgeAgentMove self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_agent_role(
+    BridgeAgentRole self,
     SseSerializer serializer,
   );
 
@@ -4262,6 +4330,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_proposal(
+    BridgeProposal self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_provider(
     BridgeProvider self,
     SseSerializer serializer,
@@ -4390,6 +4464,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_section_edit_kind(
     BridgeSectionEditKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_sensitive(
+    BridgeSensitive self,
     SseSerializer serializer,
   );
 
@@ -4603,6 +4683,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_agent_change(
     List<BridgeAgentChange> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_agent_role(
+    List<BridgeAgentRole> self,
     SseSerializer serializer,
   );
 
@@ -4883,6 +4969,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_proposal(
+    List<BridgeProposal> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_provider(
     List<BridgeProvider> self,
     SseSerializer serializer,
@@ -4957,6 +5049,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_section_edit(
     List<BridgeSectionEdit> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_sensitive(
+    List<BridgeSensitive> self,
     SseSerializer serializer,
   );
 
@@ -5097,6 +5195,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_actor(
+    BridgeActor? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_bridge_agent_move(
