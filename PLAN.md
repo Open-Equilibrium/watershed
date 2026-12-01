@@ -88,17 +88,17 @@ Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0
 
 1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
 2. App Blocks show through Views on other Pages, as Tables do (ADR-0344's App UI is built).
-3. Liquid AI builds and checks Apps (ADR-0337):
-   - it writes a draft, builds it, runs it headless against test data in a copy, reads the UI as a text list of components, clicks through it and fixes what fails;
-   - a compact App reference serves agents;
-   - one table lists every App limit, and an error names the limit it hit.
-4. Rights and protection for Pages and Sources once something besides their owner can change them, and Roles for agent profiles, with the changes each Role marks as sensitive (ADR-0321).
-5. The Workspace CLI/API, small typed commands per resource (ADR-0341):
+3. Rights and protection for Pages and Sources once something besides their owner can change them, and Roles for agent profiles, with the changes each Role marks as sensitive (ADR-0321).
+4. The Workspace CLI/API, small typed commands per resource (ADR-0341), reached through the running Liquid app with per-thread grants (ADR-0346):
    - compact typed reads;
    - mutation proposals and execution;
    - permitted App actions;
    - JSON output;
    - the CLI's and agents' Markdown import (ADR-0328).
+5. Liquid AI builds and checks Apps (ADR-0337):
+   - it writes a draft, builds it, runs it headless against test data in a copy, reads the UI as a text list of components, clicks through it and fixes what fails;
+   - a compact App reference serves agents;
+   - one table lists every App limit, and an error names the limit it hit.
 6. Reviewing agent changes, after an approved mockup: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time.
 7. App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
 8. Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
