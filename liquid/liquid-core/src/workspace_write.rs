@@ -280,7 +280,9 @@ impl<S: Store> Workspace<S> {
                 let mut written = table_changed(block, None);
                 self.field_removed(block, field, &mut written)?;
                 database::remove_field(self.table_doc(block)?, block, field)?;
-                Ok(written)
+                let targets = database::link_targets(self.table_doc(block)?, block)?;
+                crate::link_index::relink(self.doc(&Document::Workspace)?, block, &targets)?;
+                Ok(written.also(vec![Document::Workspace]))
             }
             Mutation::AddOption {
                 block,

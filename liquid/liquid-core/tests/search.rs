@@ -524,3 +524,105 @@ fn a_deleted_page_s_media_names_leave_search_until_undo_and_for_good_after_purge
     home.workspace.purge(&owner(), &Purge::Page(trip)).unwrap();
     assert!(home.ids("agreement", Found::Media).is_empty());
 }
+
+#[test]
+fn renaming_a_row_nothing_links_to_loads_no_other_table() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let (trips, _) = table(&mut home.workspace, &trip, "Trips");
+    let trip_name = name_field(&mut home.workspace, &trips);
+    let lisbon = row(&mut home.workspace, &trips);
+    set_cell(
+        &mut home.workspace,
+        &trips,
+        &lisbon,
+        &trip_name,
+        Cell::Text("Lisbon".into()),
+    );
+    let (packing, _) = table(&mut home.workspace, &trip, "Packing");
+    let item = name_field(&mut home.workspace, &packing);
+    let shirts = row(&mut home.workspace, &packing);
+    set_cell(
+        &mut home.workspace,
+        &packing,
+        &shirts,
+        &item,
+        Cell::Text("Shirts".into()),
+    );
+    home.workspace.retain_loaded(|_| false);
+
+    home.edit(Mutation::SetCell {
+        block: trips.clone(),
+        row: lisbon.clone(),
+        field: trip_name,
+        value: Cell::Text("Porto".into()),
+    })
+    .unwrap();
+    assert!(!home.workspace.is_table_loaded(&packing));
+    assert_eq!(home.ids("porto", Found::Row), [row_key(&trips, &lisbon)]);
+}
+
+#[test]
+fn renaming_a_row_refreshes_the_rows_that_link_to_it_and_no_others() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let (trips, _) = table(&mut home.workspace, &trip, "Trips");
+    let trip_name = name_field(&mut home.workspace, &trips);
+    let lisbon = row(&mut home.workspace, &trips);
+    set_cell(
+        &mut home.workspace,
+        &trips,
+        &lisbon,
+        &trip_name,
+        Cell::Text("Lisbon".into()),
+    );
+    let porto = row(&mut home.workspace, &trips);
+    set_cell(
+        &mut home.workspace,
+        &trips,
+        &porto,
+        &trip_name,
+        Cell::Text("Porto".into()),
+    );
+    let (expenses, _) = table(&mut home.workspace, &trip, "Expenses");
+    let link = field(&mut home.workspace, &expenses, "Trip", FieldKind::Link);
+    home.edit(Mutation::SetFieldLink {
+        block: expenses.clone(),
+        field: link.clone(),
+        table: Some(trips.clone()),
+    })
+    .unwrap();
+    let dinner = row(&mut home.workspace, &expenses);
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &dinner,
+        &link,
+        Cell::Links(vec![lisbon.clone()]),
+    );
+    let taxi = row(&mut home.workspace, &expenses);
+    set_cell(
+        &mut home.workspace,
+        &expenses,
+        &taxi,
+        &link,
+        Cell::Links(vec![porto.clone()]),
+    );
+
+    home.edit(Mutation::SetCell {
+        block: trips.clone(),
+        row: lisbon.clone(),
+        field: trip_name,
+        value: Cell::Text("Lisboa".into()),
+    })
+    .unwrap();
+    assert_same(
+        home.ids("lisboa", Found::Row),
+        [row_key(&trips, &lisbon), row_key(&expenses, &dinner)],
+    );
+    assert_same(
+        home.ids("porto", Found::Row),
+        [row_key(&trips, &porto), row_key(&expenses, &taxi)],
+    );
+    assert!(home.ids("lisbon", Found::Row).is_empty());
+}

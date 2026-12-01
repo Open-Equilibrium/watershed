@@ -144,6 +144,7 @@ impl<S: Store> Workspace<S> {
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
+        this.migrate_links().ok();
         this.ensure_index().ok();
         Ok(this)
     }
@@ -175,6 +176,10 @@ impl<S: Store> Workspace<S> {
 
     pub fn is_loaded(&self, page: &PageId) -> bool {
         self.docs.contains_key(&Document::Page(page.clone()))
+    }
+
+    pub fn is_table_loaded(&self, table: &BlockId) -> bool {
+        self.docs.contains_key(&Document::Table(table.clone()))
     }
 
     pub fn close_page(&mut self, page: &PageId) {

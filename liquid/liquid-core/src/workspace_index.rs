@@ -223,19 +223,40 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn link_dependents(&mut self, table: &BlockId) -> Result<Vec<BlockId>, Error> {
-        let mut found = Vec::new();
-        for entry in self.tables()? {
-            let linking = self.database(&entry.id)?.is_some_and(|database| {
-                database
-                    .fields
-                    .iter()
-                    .any(|field| field.link.as_ref() == Some(table))
-            });
-            if linking {
-                found.push(entry.id);
-            }
-        }
-        Ok(found)
+        Ok(crate::link_index::linkers(
+            self.doc(&Document::Workspace)?,
+            table,
+        ))
+    }
+
+    fn linking_rows(
+        &mut self,
+        linker: &BlockId,
+        target: &BlockId,
+        changed: Option<&[RowId]>,
+    ) -> Result<Vec<RowId>, Error> {
+        let Some(database) = self.database(linker)? else {
+            return Ok(Vec::new());
+        };
+        let fields: Vec<&str> = database
+            .fields
+            .iter()
+            .filter(|field| field.link.as_ref() == Some(target))
+            .map(|field| field.id.as_str())
+            .collect();
+        let (_, index) = self.table_index(linker)?;
+        Ok(index
+            .entries()
+            .filter(|(_, cells)| {
+                fields.iter().any(|field| match cells.get(*field) {
+                    Some(Cell::Links(linked)) => {
+                        changed.is_none_or(|changed| linked.iter().any(|row| changed.contains(row)))
+                    }
+                    _ => false,
+                })
+            })
+            .map(|(row, _)| row.clone())
+            .collect())
     }
 
     fn text_writes(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<IndexWrite>, Error> {
@@ -293,7 +314,7 @@ impl<S: Store> Workspace<S> {
         let mut blocks: Vec<(PageId, BlockId)> = leaving.into_iter().collect();
         let mut tables: Vec<BlockId> = Vec::new();
         let mut whole: Vec<BlockId> = Vec::new();
-        let mut renamed: Vec<BlockId> = Vec::new();
+        let mut named: Vec<(BlockId, Option<RowId>)> = Vec::new();
         let mut cells: Vec<(BlockId, RowId, FieldId)> = Vec::new();
         let mut rows: Vec<(BlockId, RowId)> = Vec::new();
         match (mutation, &written.created) {
@@ -369,7 +390,7 @@ impl<S: Store> Workspace<S> {
             (Mutation::MoveRow { .. }, _) => {}
             (Mutation::RemoveRow { block, row }, _) => {
                 rows.push((block.clone(), row.clone()));
-                renamed.push(block.clone());
+                named.push((block.clone(), Some(row.clone())));
             }
             (
                 Mutation::RenameField { block, .. }
@@ -380,27 +401,41 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetFieldLink { block, .. },
                 _,
             ) => whole.push(block.clone()),
-            (Mutation::DeleteTable { block }, _) => renamed.push(block.clone()),
+            (Mutation::DeleteTable { block }, _) => named.push((block.clone(), None)),
             _ => {}
         }
         for (table, row, field) in cells {
             if self.first_field(&table)?.as_ref() == Some(&field) {
-                renamed.push(table.clone());
+                named.push((table.clone(), Some(row.clone())));
             }
             rows.push((table, row));
         }
         let mut dependents = Vec::new();
-        for table in renamed.iter().chain(&whole) {
+        for table in &whole {
             dependents.extend(self.link_dependents(table)?);
         }
         whole.extend(dependents);
         whole.sort();
         whole.dedup();
+        for (table, row) in &named {
+            for linker in self.link_dependents(table)? {
+                if whole.contains(&linker) {
+                    continue;
+                }
+                let changed = row.clone().map(|row| vec![row]);
+                let linking = self.linking_rows(&linker, table, changed.as_deref())?;
+                rows.extend(linking.into_iter().map(|row| (linker.clone(), row)));
+            }
+        }
         rows.retain(|(table, _)| !whole.contains(table));
         let mut by_table: Vec<(BlockId, Vec<RowId>)> = Vec::new();
         for (table, row) in rows {
             match by_table.iter_mut().find(|(known, _)| *known == table) {
-                Some((_, ids)) => ids.push(row),
+                Some((_, ids)) => {
+                    if !ids.contains(&row) {
+                        ids.push(row);
+                    }
+                }
                 None => by_table.push((table, vec![row])),
             }
         }

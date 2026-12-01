@@ -8,6 +8,7 @@ mod drawing;
 mod formula;
 mod history;
 mod id;
+mod link_index;
 mod markdown;
 mod model;
 mod mutation;

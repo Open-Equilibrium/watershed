@@ -8,7 +8,7 @@ use crate::workspace_index::{removed, row_key};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document, Error, FieldId,
     FieldKind, Formula, Found, Layout, Media, PageId, Place, RowId, TabSetup, ViewId, calculation,
-    chart, connection, database, tab,
+    chart, connection, database, link_index, tab,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -170,6 +170,11 @@ impl<S: Store> Workspace<S> {
         }
         let fields = database::read(&doc, &table)?.map_or_else(Vec::new, |read| read.fields);
         let (touched, changed) = connection::connect(self, connection::of_table(&table, &fields))?;
+        let targets: Vec<BlockId> = fields
+            .iter()
+            .filter_map(|field| field.link.clone())
+            .collect();
+        link_index::relink(self.doc(&Document::Workspace)?, &table, &targets)?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.touched.push(Document::Table(table.clone()));
         written.touched.extend(touched);
@@ -199,6 +204,7 @@ impl<S: Store> Workspace<S> {
         let workspace = self.doc(&Document::Workspace)?;
         let entry = model::live(workspace, TABLES, table.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(workspace, &entry)?;
+        link_index::relink(workspace, table, &[])?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.changed.push(Changed::Table(table.clone()));
         written.index.extend(
@@ -295,7 +301,9 @@ impl<S: Store> Workspace<S> {
             self.table_doc(target)?;
         }
         database::set_link(self.table_doc(block)?, block, field, table)?;
-        Ok(table_changed(block, None))
+        let targets = database::link_targets(self.table_doc(block)?, block)?;
+        link_index::relink(self.doc(&Document::Workspace)?, block, &targets)?;
+        Ok(table_changed(block, None).also(vec![Document::Workspace]))
     }
 }
 

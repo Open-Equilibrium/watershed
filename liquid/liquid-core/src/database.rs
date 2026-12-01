@@ -732,6 +732,15 @@ pub(crate) fn link_target(
     Ok(model::string(doc, &entry, LINK).map(|table| BlockId::stored(&table)))
 }
 
+pub(crate) fn link_targets(doc: &AutoCommit, block: &BlockId) -> Result<Vec<BlockId>, Error> {
+    let block_entry = entry(doc, block)?;
+    let fields = map(doc, &block_entry, FIELDS)?;
+    Ok(model::sorted_in(doc, &fields)
+        .iter()
+        .filter_map(|field| field.get(LINK).map(BlockId::stored))
+        .collect())
+}
+
 pub(crate) fn set_link(
     doc: &mut AutoCommit,
     block: &BlockId,
