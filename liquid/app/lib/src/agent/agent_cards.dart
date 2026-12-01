@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
+import '../workspace/app_draft.dart';
 import '../workspace/workspace_state.dart';
 import 'agent_card_frame.dart';
+import 'draft_card.dart';
 import 'grant_card.dart';
 import 'proposal_card.dart';
 
@@ -27,6 +29,19 @@ class AgentCards {
 
   List<Widget> of(String? thread) => [
     if (thread != null) ...[
+      for (final MapEntry(key: id, value: summary)
+          in workspace.agentWork.drafts.value.entries)
+        if (summary.draft case final draft?
+            when draft.thread == thread && draft.check != null)
+          if (workspace.apps.value.where((app) => app.id == id).firstOrNull
+              case final app?)
+            DraftCard(
+              key: ValueKey('draft $id'),
+              workspace: workspace,
+              app: app,
+              draft: draft,
+              next: nextAppVersion(summary.versions),
+            ),
       for (final grant in workspace.agentWork.grants.value)
         if (grant.thread == thread && grant.state != BridgeGrantState.revoked)
           GrantCard(

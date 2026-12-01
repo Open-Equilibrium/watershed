@@ -858,7 +858,9 @@ class WorkspaceState {
 
   Future<void> readApps() async {
     final answer = await read(query(BridgeQueryKind.apps));
-    if (!_disposed) apps.value = answer.apps;
+    if (_disposed) return;
+    apps.value = answer.apps;
+    agentWork.watchApps(answer.apps);
   }
 
   Future<BridgeApp> appSummary(BridgeAppEntry app, {bool fresh = false}) {

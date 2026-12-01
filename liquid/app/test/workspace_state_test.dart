@@ -162,6 +162,7 @@ void main() {
       const BridgeResource(kind: BridgeResourceKind.automations),
       const BridgeResource(kind: BridgeResourceKind.roles),
       const BridgeResource(kind: BridgeResourceKind.workspace),
+      const BridgeResource(kind: BridgeResourceKind.proposals),
       BridgeResource(
         kind: BridgeResourceKind.pages,
         area: fake.areas.single.id,

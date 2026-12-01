@@ -133,9 +133,7 @@ class _AppBlockState extends State<AppBlock> {
     final draft = summary?.draft;
     final versions = summary?.versions ?? const <BridgeAppVersion>[];
     final inUse = versions.where((version) => version.inUse).firstOrNull;
-    final next = versions.fold(0, (last, version) {
-      return version.number > last ? version.number : last;
-    });
+    final next = nextAppVersion(versions);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -177,7 +175,7 @@ class _AppBlockState extends State<AppBlock> {
             padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
             child: AppDraftRow(
               draft: draft,
-              next: next + 1,
+              next: next,
               onReview: () => widget.views.state.open.value = OpenPage.app(
                 widget.views.page,
                 widget.view.block,
@@ -202,7 +200,7 @@ class _AppBlockState extends State<AppBlock> {
                     page: widget.views.page,
                     block: widget.view.block,
                     draft: draft,
-                    version: next + 1,
+                    version: next,
                   ),
                 ),
               ),

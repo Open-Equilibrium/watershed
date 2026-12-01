@@ -13,6 +13,13 @@ import 'workspace_state.dart';
 String draftWriter(BridgeAppDraft draft) =>
     draft.author.isEmpty ? 'Liquid AI' : draft.author;
 
+int nextAppVersion(List<BridgeAppVersion> versions) =>
+    1 +
+    versions.fold(
+      0,
+      (last, version) => version.number > last ? version.number : last,
+    );
+
 bool _drops(String error) => error.contains('confirm it to apply');
 
 Future<String?> _sent(WorkspaceState state, BridgeMutation change) async {
@@ -147,6 +154,7 @@ Future<void> restoreVersion(
 class AppDraftRow extends StatelessWidget {
   const AppDraftRow({
     super.key,
+    this.title,
     required this.draft,
     required this.next,
     required this.onReview,
@@ -154,6 +162,7 @@ class AppDraftRow extends StatelessWidget {
     required this.onApply,
   });
 
+  final String? title;
   final BridgeAppDraft draft;
   final int next;
   final VoidCallback onReview;
@@ -164,7 +173,7 @@ class AppDraftRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final check = draft.check;
-    final who = 'Draft by ${draftWriter(draft)}';
+    final who = title ?? 'Draft by ${draftWriter(draft)}';
     return Container(
       key: const Key('app draft'),
       padding: const EdgeInsets.symmetric(

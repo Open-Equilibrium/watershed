@@ -41,10 +41,35 @@ BridgeProposal _proposal(String id, String thread, String description) =>
       description: description,
     );
 
+const _habits = BridgeAppEntry(id: 'app-habits', page: 'page-1', name: 'Habits');
+
+BridgeApp _checkedDraft(String thread) => BridgeApp(
+  actions: const [],
+  connections: const [],
+  draft: BridgeAppDraft(
+    files: const [],
+    check: 'built, 3 actions and 5 clicks passed on test data',
+    author: 'scribe for Benedikt',
+    thread: thread,
+    changes: const [],
+  ),
+  versions: const [
+    BridgeAppVersion(
+      number: 1,
+      action: 'first',
+      at: 0,
+      author: 'Benedikt',
+      summary: 'First version',
+      inUse: true,
+    ),
+  ],
+);
+
 Future<PageKit> _chat(
   WidgetTester tester, {
   List<BridgeAgentGrant> grants = const [],
   List<BridgeProposal> proposals = const [],
+  Map<String, BridgeApp> drafts = const {},
 }) async {
   final host = FakeAgentHost(session: FakeSession(id: 'thread-scribe'))
     ..agentList = [agentOf('scribe', thread: 'thread-scribe')]
@@ -63,7 +88,13 @@ Future<PageKit> _chat(
       kit.fake
         ..areas.add(_lisbon)
         ..agentGrants = grants
-        ..proposals = proposals;
+        ..proposals = proposals
+        ..apps.addAll(drafts.isEmpty ? const [] : const [_habits])
+        ..appSummaries.addAll(drafts)
+        ..appSources['app-habits'] = (
+          'app.ts',
+          {'app.ts': 'export default 1;', 'ui.tsx': 'Old line\n'},
+        );
     },
   );
   return kit;
@@ -185,5 +216,58 @@ void main() {
 
     expect(kit.fake.proposalDenied, ['proposal-1']);
     expectOne(find.text('Denied · Delete the Page “Lisbon”'));
+  });
+
+  testWidgets('a checked draft that this thread wrote shows in its Chat, and Review changes opens the App on its Code', (
+    tester,
+  ) async {
+    final kit = await _chat(
+      tester,
+      drafts: {'app-habits': _checkedDraft('thread-scribe')},
+    );
+
+    expectOne(find.text('Draft of Habits · checked'));
+    expectOne(find.text('built, 3 actions and 5 clicks passed on test data'));
+
+    await tap(tester, find.text('Review changes'));
+
+    expect(kit.workspace.open.value?.app, 'app-habits');
+    expect(kit.workspace.open.value?.review, isTrue);
+  });
+
+  testWidgets('Discard asks in the shared dialog, and Apply as v2 applies the draft as the next version', (
+    tester,
+  ) async {
+    final kit = await _chat(
+      tester,
+      drafts: {'app-habits': _checkedDraft('thread-scribe')},
+    );
+
+    await tap(tester, find.text('Discard'));
+    expectOne(find.text('Discard the draft?'));
+    expect(
+      kit.fake.applied.map((change) => change.kind),
+      isNot(contains(BridgeMutationKind.discardAppDraft)),
+    );
+    await tap(tester, find.widgetWithText(DangerButton, 'Discard draft'));
+    expect(
+      kit.fake.applied.map((change) => change.kind),
+      contains(BridgeMutationKind.discardAppDraft),
+    );
+
+    await tap(tester, find.text('Apply as v2'));
+    expect(kit.fake.applied.last.kind, BridgeMutationKind.applyAppDraft);
+    expect(kit.fake.applied.last.version, 2);
+  });
+
+  testWidgets('a draft another thread wrote does not show in this Chat', (
+    tester,
+  ) async {
+    await _chat(
+      tester,
+      drafts: {'app-habits': _checkedDraft('thread-other')},
+    );
+
+    expectNone(find.text('Draft of Habits · checked'));
   });
 }
