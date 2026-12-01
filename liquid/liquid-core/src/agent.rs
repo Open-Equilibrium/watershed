@@ -16,6 +16,8 @@ use crate::{
 const AGENTS: &str = "agents";
 const ROLE: &str = "role";
 
+pub const LIQUID_AI: &str = "liquid-ai";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Gate {
     Apply,
@@ -311,16 +313,22 @@ fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
 impl<S: Store> Workspace<S> {
     pub fn agent_roles(&mut self) -> Result<Vec<(AgentProfileId, RoleId)>, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let Some(map) = model::child(doc, &ROOT, AGENTS) else {
-            return Ok(Vec::new());
-        };
-        Ok(model::sorted_in(doc, &map)
-            .into_iter()
-            .filter_map(|listed| {
-                let role = RoleId::stored(listed.get(ROLE)?);
-                Some((AgentProfileId::new(listed.id), role))
-            })
-            .collect())
+        let mut listed: Vec<(AgentProfileId, RoleId)> = model::child(doc, &ROOT, AGENTS)
+            .map_or_else(Vec::new, |map| {
+                model::sorted_in(doc, &map)
+                    .into_iter()
+                    .filter_map(|entry| {
+                        let role = RoleId::stored(entry.get(ROLE)?);
+                        Some((AgentProfileId::new(entry.id), role))
+                    })
+                    .collect()
+            });
+        let built_in = AgentProfileId::new(LIQUID_AI);
+        if !listed.iter().any(|(profile, _)| *profile == built_in) {
+            let role = self.agent_role(&built_in)?;
+            listed.push((built_in, role));
+        }
+        Ok(listed)
     }
 
     pub(crate) fn agent_role(&mut self, profile: &AgentProfileId) -> Result<RoleId, Error> {

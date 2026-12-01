@@ -38,6 +38,7 @@ mod text_diff;
 mod total;
 mod workspace;
 mod workspace_commit;
+pub use agent::LIQUID_AI;
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_markdown;

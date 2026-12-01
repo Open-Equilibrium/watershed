@@ -5,9 +5,9 @@ mod common;
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, ChartKind, ChartSetup,
-    ChartSource, ChartValue, Created, Error, FieldKind, Grant, Mutation, Operation, Origin, PageId,
-    Permission, PersonId, Place, Proposal, ProposalId, Purge, Request, RoleId, RoleSetup,
-    Sensitive, Target, Template,
+    ChartSource, ChartValue, Created, Error, FieldKind, Grant, LIQUID_AI, Mutation, Operation,
+    Origin, PageId, Permission, PersonId, Place, Proposal, ProposalId, Purge, Request, RoleId,
+    RoleSetup, Sensitive, Target, Template,
 };
 use std::path::PathBuf;
 
@@ -366,7 +366,10 @@ fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
     );
     assert_eq!(office.proposals().len(), 3);
     assert_eq!(office.workspace.roles().unwrap().len(), 3);
-    assert!(office.workspace.agent_roles().unwrap().is_empty());
+    assert_eq!(
+        office.workspace.agent_roles().unwrap(),
+        [(AgentProfileId::new(LIQUID_AI), Template::CanEdit.id())]
+    );
     assert!(!office.page_protected());
 }
 
@@ -539,6 +542,25 @@ fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposa
         Error::Refused("The Page this change deletes no longer exists.".into())
     );
     assert_eq!(office.proposals().len(), 1);
+}
+
+#[test]
+fn deciding_a_proposal_twice_says_it_was_already_decided() {
+    let mut office = Office::new();
+    let page = office.page.clone();
+    let proposal = office.proposed(&agent("scribe"), Mutation::DeletePage { page });
+    office
+        .workspace
+        .deny(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+    let refused = office
+        .workspace
+        .approve(&owner(), &Permission::Owner, &proposal)
+        .unwrap_err();
+    assert_eq!(
+        refused,
+        Error::Refused("That proposal was already approved or denied.".into())
+    );
 }
 
 #[test]
@@ -820,25 +842,6 @@ fn an_agent_cannot_write_a_formula_or_chart_that_reads_a_table_it_cannot_read() 
 }
 
 #[test]
-fn deciding_a_proposal_twice_says_it_was_already_decided() {
-    let mut office = Office::new();
-    let page = office.page.clone();
-    let proposal = office.proposed(&agent("scribe"), Mutation::DeletePage { page });
-    office
-        .workspace
-        .deny(&owner(), &Permission::Owner, &proposal)
-        .unwrap();
-    let refused = office
-        .workspace
-        .approve(&owner(), &Permission::Owner, &proposal)
-        .unwrap_err();
-    assert_eq!(
-        refused,
-        Error::Refused("That proposal was already approved or denied.".into())
-    );
-}
-
-#[test]
 fn deleting_a_page_or_source_drops_the_grants_naming_it_and_undo_restores_them() {
     let folder = Folder::new("grants");
     let path = folder.0.join("bank-export.csv");
@@ -903,4 +906,19 @@ fn deleting_a_page_or_source_drops_the_grants_naming_it_and_undo_restores_them()
     );
     office.workspace.undo(&owner()).unwrap();
     assert_eq!(grants(&mut office).len(), 2);
+}
+
+#[test]
+fn the_built_in_agent_is_listed_with_the_role_it_acts_as() {
+    let mut office = Office::new();
+    let built_in = AgentProfileId::new(LIQUID_AI);
+    assert_eq!(
+        office.workspace.agent_roles().unwrap(),
+        [(built_in.clone(), Template::CanEdit.id())]
+    );
+    office.assign(LIQUID_AI, &Template::CanView.id()).unwrap();
+    assert_eq!(
+        office.workspace.agent_roles().unwrap(),
+        [(built_in, Template::CanView.id())]
+    );
 }

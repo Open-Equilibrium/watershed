@@ -191,10 +191,16 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides_and_history_names_
             .query(query(BridgeQueryKind::AgentRoles))
             .unwrap()
             .agent_roles,
-        [BridgeAgentRole {
-            agent: "scribe".into(),
-            role: can_view,
-        }]
+        [
+            BridgeAgentRole {
+                agent: "scribe".into(),
+                role: can_view,
+            },
+            BridgeAgentRole {
+                agent: "liquid-ai".into(),
+                role: template(&workspace, BridgeTemplate::CanEdit),
+            },
+        ]
     );
     workspace
         .apply(BridgeMutation {
