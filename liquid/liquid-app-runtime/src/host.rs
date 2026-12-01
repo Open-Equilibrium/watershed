@@ -6,6 +6,7 @@ use crate::{
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
+    ffi::OsStr,
     io::{self, BufReader, Write},
     path::{Path, PathBuf},
     process::{Child, Stdio},
@@ -13,6 +14,8 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+const WORKER: &str = "liquid-app-worker";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadReport {
@@ -338,6 +341,36 @@ impl AppWorker {
     }
 }
 
+pub fn worker_program(executable: &Path) -> Result<PathBuf, AppError> {
+    let directory = executable.parent().unwrap_or(Path::new(""));
+    if in_app_bundle(directory) {
+        let worker = directory.join(WORKER);
+        return if worker.is_file() {
+            Ok(worker)
+        } else {
+            Err(AppError::new(
+                AppErrorKind::Worker,
+                format!(
+                    "the App worker is missing from the app bundle: {}",
+                    worker.display()
+                ),
+            ))
+        };
+    }
+    let profile = match directory.file_name() {
+        Some(name) if name == OsStr::new("deps") => directory.parent().unwrap_or(directory),
+        _ => directory,
+    };
+    Ok(profile.join(WORKER))
+}
+
+fn in_app_bundle(directory: &Path) -> bool {
+    let contents = directory.parent();
+    directory.file_name() == Some(OsStr::new("MacOS"))
+        && contents.and_then(Path::file_name) == Some(OsStr::new("Contents"))
+        && contents.and_then(Path::parent).and_then(Path::extension) == Some(OsStr::new("app"))
+}
+
 fn unexpected() -> AppError {
     AppError::new(
         AppErrorKind::Worker,
@@ -356,5 +389,74 @@ fn frame_error(error: io::Error) -> AppError {
             AppErrorKind::Worker,
             format!("the App worker's output is unreadable: {error}"),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::worker_program;
+    use crate::AppErrorKind;
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+    };
+
+    fn fresh_root(name: &str) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("liquid-app-locate-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("the root is created");
+        root
+    }
+
+    fn touch(path: &Path) {
+        fs::create_dir_all(path.parent().expect("a parent")).expect("the folder is created");
+        fs::write(path, b"worker").expect("the file is written");
+    }
+
+    #[test]
+    fn a_running_app_finds_its_worker_beside_it_in_its_bundle() {
+        let root = fresh_root("bundle");
+        let macos = root.join("Liquid.app/Contents/MacOS");
+        touch(&macos.join("liquid-app-worker"));
+        let found = worker_program(&macos.join("Liquid")).expect("the bundled worker is found");
+        fs::remove_dir_all(&root).expect("the root is removed");
+        assert_eq!(found, macos.join("liquid-app-worker"));
+    }
+
+    #[test]
+    fn a_bundle_without_its_worker_is_refused_and_no_dev_worker_is_used() {
+        let root = fresh_root("missing");
+        let macos = root.join("Liquid.app/Contents/MacOS");
+        touch(&macos.join("Liquid"));
+        touch(&root.join("target/debug/liquid-app-worker"));
+        let error = worker_program(&macos.join("Liquid")).expect_err("the worker is missing");
+        fs::remove_dir_all(&root).expect("the root is removed");
+        assert_eq!(error.kind(), AppErrorKind::Worker);
+    }
+
+    #[test]
+    fn a_test_or_dev_executable_finds_the_cargo_worker_of_its_profile() {
+        let root = fresh_root("dev");
+        let debug = root.join("target/debug");
+        let cases = [
+            (
+                debug.join("deps/liquid_core-1a2b"),
+                debug.join("liquid-app-worker"),
+            ),
+            (debug.join("liquid"), debug.join("liquid-app-worker")),
+            (
+                root.join("MacOS/liquid"),
+                root.join("MacOS/liquid-app-worker"),
+            ),
+        ];
+        let found: Vec<PathBuf> = cases
+            .iter()
+            .map(|(executable, _)| worker_program(executable).expect("a dev worker path"))
+            .collect();
+        fs::remove_dir_all(&root).expect("the root is removed");
+        for ((_, expected), found) in cases.iter().zip(found) {
+            assert_eq!(&found, expected);
+        }
     }
 }

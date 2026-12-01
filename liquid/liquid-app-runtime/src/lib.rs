@@ -12,7 +12,7 @@ mod worker;
 
 pub use cache::BuildCache;
 pub use error::{AppError, AppErrorKind};
-pub use host::{AppWorker, Host, LoadReport, NoHost};
+pub use host::{AppWorker, Host, LoadReport, NoHost, worker_program};
 pub use limits::*;
 pub use sandbox::{Confinement, SEATBELT_PROFILE};
 pub use transform::{Built, Import};
