@@ -626,3 +626,57 @@ fn renaming_a_row_refreshes_the_rows_that_link_to_it_and_no_others() {
     );
     assert!(home.ids("lisbon", Found::Row).is_empty());
 }
+
+#[test]
+fn restoring_a_link_field_makes_a_rename_refresh_the_rows_that_link_to_it() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let (places, _) = table(&mut home.workspace, &trip, "Places");
+    let place_name = name_field(&mut home.workspace, &places);
+    let lisbon = row(&mut home.workspace, &places);
+    set_cell(
+        &mut home.workspace,
+        &places,
+        &lisbon,
+        &place_name,
+        Cell::Text("Lisbon".into()),
+    );
+    let (trips, _) = table(&mut home.workspace, &trip, "Trips");
+    let link = field(&mut home.workspace, &trips, "Place", FieldKind::Link);
+    home.edit(Mutation::SetFieldLink {
+        block: trips.clone(),
+        field: link.clone(),
+        table: Some(places.clone()),
+    })
+    .unwrap();
+    let day = row(&mut home.workspace, &trips);
+    let linked = apply(
+        &mut home.workspace,
+        Mutation::SetCell {
+            block: trips.clone(),
+            row: day.clone(),
+            field: link.clone(),
+            value: Cell::Links(vec![lisbon.clone()]),
+        },
+    )
+    .unwrap()
+    .action;
+    home.edit(Mutation::RemoveField {
+        block: trips.clone(),
+        field: link,
+    })
+    .unwrap();
+    home.workspace.restore(&owner(), &trip, &linked).unwrap();
+
+    home.edit(Mutation::SetCell {
+        block: places.clone(),
+        row: lisbon.clone(),
+        field: place_name,
+        value: Cell::Text("Porto".into()),
+    })
+    .unwrap();
+    assert_same(
+        home.ids("porto", Found::Row),
+        [row_key(&places, &lisbon), row_key(&trips, &day)],
+    );
+}

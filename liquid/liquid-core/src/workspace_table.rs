@@ -301,8 +301,7 @@ impl<S: Store> Workspace<S> {
             self.table_doc(target)?;
         }
         database::set_link(self.table_doc(block)?, block, field, table)?;
-        let targets = database::link_targets(self.table_doc(block)?, block)?;
-        link_index::relink(self.doc(&Document::Workspace)?, block, &targets)?;
+        self.relink_table(block)?;
         Ok(table_changed(block, None).also(vec![Document::Workspace]))
     }
 }

@@ -60,6 +60,15 @@ pub(crate) fn relink(
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn relink_table(&mut self, table: &BlockId) -> Result<(), Error> {
+        let targets = if self.table_name(table)?.is_some() {
+            database::link_targets(self.doc(&Document::Table(table.clone()))?, table)?
+        } else {
+            Vec::new()
+        };
+        relink(self.doc(&Document::Workspace)?, table, &targets)
+    }
+
     pub(crate) fn migrate_links(&mut self) -> Result<(), Error> {
         if model::child(self.doc(&Document::Workspace)?, &ROOT, LINKERS).is_some() {
             return Ok(());

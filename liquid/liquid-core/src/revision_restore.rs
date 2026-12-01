@@ -230,6 +230,16 @@ impl<S: Store> Workspace<S> {
         if touched.is_empty() {
             return Err(Error::NoChange);
         }
+        let mut relinked = false;
+        for document in &touched {
+            if let Document::Table(table) = document {
+                self.relink_table(table)?;
+                relinked = true;
+            }
+        }
+        if relinked {
+            touched.push(Document::Workspace);
+        }
         let connections = self.restored_connections(&touched)?;
         let (linked, mut linked_changes) = connection::connect(self, connections)?;
         touched.extend(linked);

@@ -1441,3 +1441,65 @@ fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
     workspace.migrate_links().unwrap();
     assert_eq!(workspace.link_dependents(&places).unwrap(), [trips]);
 }
+
+#[test]
+fn restoring_a_table_deleted_since_lists_it_as_linking_nowhere() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: places, .. } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page: page.clone(),
+            after: None,
+            name: "Places".into(),
+            layout: Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Block { block: trips, .. } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page: page.clone(),
+            after: None,
+            name: "Trips".into(),
+            layout: Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(link) = created(
+        &mut workspace,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "Place".into(),
+            kind: FieldKind::Link,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let linked = apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: link,
+            table: Some(places.clone()),
+        },
+    )
+    .unwrap()
+    .action;
+    created(
+        &mut workspace,
+        Mutation::AddRow {
+            block: trips.clone(),
+            place: Place::Last,
+        },
+    );
+    apply(&mut workspace, Mutation::DeleteTable { block: trips }).unwrap();
+
+    workspace
+        .restore(&Actor::Person(PersonId::new("benni")), &page, &linked)
+        .unwrap();
+    assert!(workspace.link_dependents(&places).unwrap().is_empty());
+}
