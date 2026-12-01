@@ -363,7 +363,7 @@ impl<S: Store> Workspace<S> {
                 kind,
                 value,
             } => self.write_set_first_cell(block, row, field, *kind, value),
-            Mutation::RemoveView { page, view } => self.write_remove_view(page, view),
+            Mutation::RemoveView { page, view } => self.write_remove_views(page, view, view),
             Mutation::RemoveViews { page, first, last } => {
                 self.write_remove_views(page, first, last)
             }

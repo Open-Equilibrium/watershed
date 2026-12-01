@@ -529,6 +529,55 @@ fn a_run_of_blocks_is_removed_as_one_action_and_one_undo_brings_it_back() {
 }
 
 #[test]
+fn a_run_that_starts_at_a_section_keeps_the_section_below_it() {
+    let (mut workspace, _, trip) = private_page("Lisbon");
+    let (_, plan) = section(&mut workspace, &trip, None, "Plan");
+    let (_, board) = common::block(
+        &mut workspace,
+        Mutation::AddWhiteboardBlock {
+            page: trip.clone(),
+            after: Some(plan.clone()),
+        },
+    );
+    section(&mut workspace, &trip, Some(&board), "Ideas");
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page: trip.clone(),
+            first: plan,
+            last: board,
+        },
+    )
+    .unwrap();
+    assert_eq!(sections(&mut workspace, &trip), [vec!["Ideas"]]);
+}
+
+#[test]
+fn a_run_inside_sections_joins_the_sections_around_it_once() {
+    let (mut workspace, _, trip) = private_page("Lisbon");
+    let (_, intro) = section(&mut workspace, &trip, None, "Intro");
+    let (_, plan) = section(&mut workspace, &trip, Some(&intro), "Plan");
+    let (_, board) = common::block(
+        &mut workspace,
+        Mutation::AddWhiteboardBlock {
+            page: trip.clone(),
+            after: Some(plan.clone()),
+        },
+    );
+    section(&mut workspace, &trip, Some(&board), "Ideas");
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page: trip.clone(),
+            first: plan,
+            last: board,
+        },
+    )
+    .unwrap();
+    assert_eq!(sections(&mut workspace, &trip), [vec!["Intro", "Ideas"]]);
+}
+
+#[test]
 fn undo_brings_back_marks_and_a_joined_paragraph_with_its_id_and_style() {
     let (mut workspace, _, trip) = private_page("Lisbon");
     let (plan, _) = section(&mut workspace, &trip, None, "Plan\nIdeas");
