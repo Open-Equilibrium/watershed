@@ -267,6 +267,20 @@ void main() {
     expect(chat.kit.fake.applied.last.version, 2);
   });
 
+  testWidgets('a checked draft that this thread writes while its Chat is open appears there', (
+    tester,
+  ) async {
+    final chat = await _chat(tester);
+
+    chat.kit.fake
+      ..apps.add(_habits)
+      ..appSummaries['app-habits'] = _checkedDraft('thread-scribe')
+      ..announce(const BridgeResource(kind: BridgeResourceKind.apps));
+    await tester.pumpAndSettle();
+
+    expectOne(find.text('Draft of Habits · checked'));
+  });
+
   testWidgets('a draft another thread wrote does not show in this Chat', (
     tester,
   ) async {

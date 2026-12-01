@@ -32,6 +32,8 @@ class AgentCards {
   Listenable get changes => Listenable.merge([
     workspace.agentWork.grants,
     workspace.agentWork.proposals,
+    workspace.agentWork.drafts,
+    workspace.apps,
     decided,
   ]);
 
