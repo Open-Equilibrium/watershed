@@ -806,6 +806,7 @@ class _AgentShellState extends State<AgentShell> {
                     );
                     return SessionCardArea(
                       state: state,
+                      workspace: widget.workspace,
                       settings: _cardSettings,
                       visibility: _card,
                       diffSettings: _diffSettings,

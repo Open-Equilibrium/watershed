@@ -7,6 +7,7 @@ import '../diff/turn_scope.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/workspace_state.dart';
 import 'session_card.dart';
 import 'session_card_layout.dart';
 import 'session_card_settings.dart';
@@ -81,10 +82,12 @@ class SessionCardArea extends StatelessWidget {
     required this.onChanges,
     required this.onDismiss,
     required this.child,
+    this.workspace,
     this.diff,
   });
 
   final SessionState state;
+  final WorkspaceState? workspace;
   final SessionCardSettingsController settings;
   final CardVisibility visibility;
 
@@ -131,6 +134,7 @@ class SessionCardArea extends StatelessWidget {
       skipTraversal: true,
       child: SessionCard(
         state: state,
+        workspace: workspace,
         settings: settings,
         onChanges: onChanges,
         beside: visibility.beside,

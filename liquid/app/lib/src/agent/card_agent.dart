@@ -6,10 +6,13 @@ import 'package:flutter/material.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../rust/api/session.dart';
+import '../rust/api/workspace.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/roles.dart' show agentRoleOf;
+import '../workspace/workspace_state.dart';
 import 'agent_dialogs.dart';
 import 'session_card_rows.dart';
 
@@ -24,11 +27,13 @@ class AgentSection extends StatefulWidget {
   const AgentSection({
     super.key,
     required this.state,
+    this.workspace,
     required this.hosted,
     required this.divided,
   });
 
   final SessionState state;
+  final WorkspaceState? workspace;
   final HostAgent hosted;
   final bool divided;
 
@@ -135,6 +140,32 @@ class _AgentSectionState extends State<AgentSection> {
           ],
           onSelect: (model) => unawaited(agents.setModel(model)),
         ),
+        if (widget.workspace case final workspace?)
+          ListenableBuilder(
+            listenable: Listenable.merge([
+              workspace.roles,
+              workspace.agentRoles,
+            ]),
+            builder: (context, _) => _Choice<String>(
+              label: 'Workspace Role',
+              value: workspace.roleName(agentRoleOf(workspace, agent.id)),
+              options: [
+                for (final role in workspace.roles.value)
+                  (role.id, role.setup.name),
+              ],
+              onSelect: (role) => unawaited(
+                workspace
+                    .apply(
+                      mutation(
+                        BridgeMutationKind.setAgentRole,
+                        agent: agent.id,
+                        role: role,
+                      ),
+                    )
+                    .then<void>((_) {}, onError: (Object _) {}),
+              ),
+            ),
+          ),
         _Choice<BridgePermissions>(
           label: 'Permissions',
           value: permissionNames[agent.permissions] ?? '',

@@ -76,6 +76,19 @@ extension _FakeRoles on FakeWorkspace {
         roles.removeWhere((role) => role.id == mutation.role);
         _rolesChanged();
         return _done();
+      case BridgeMutationKind.setAgentRole:
+        agentRoles = [
+          for (final kept in agentRoles)
+            if (kept.agent != mutation.agent) kept,
+          BridgeAgentRole(agent: mutation.agent!, role: mutation.role!),
+        ];
+        _rolesChanged();
+        return _done();
+      case BridgeMutationKind.protectPage:
+      case BridgeMutationKind.unprotectPage:
+      case BridgeMutationKind.protectSource:
+      case BridgeMutationKind.unprotectSource:
+        return _done();
       case BridgeMutationKind.bindAppConnection:
         _connect(mutation.block!, mutation.text!, mutation.table);
         return _done();

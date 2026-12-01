@@ -87,7 +87,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0336–ADR-0345).
 
 1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
-2. Settings UI for Page and Source rights, agent profile Roles and each Role's sensitive changes (ADR-0321); the Chat approval card comes with the CLI slice in step 3 (ADR-0346).
+2. The Chat approval card comes with the CLI slice (ADR-0346).
 3. The Workspace CLI/API, small typed commands per resource (ADR-0341), reached through the running Liquid app with per-thread grants (ADR-0346):
    - compact typed reads;
    - mutation proposals and execution;

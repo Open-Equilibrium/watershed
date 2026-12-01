@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../text.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/role.dart';
+import '../rust/api/source.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -16,6 +17,71 @@ import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
 
 const capabilities = ['Read', 'Propose', 'Apply', 'Approve', 'Manage'];
+
+const builtInAgent = 'liquid-ai';
+
+const sensitiveNames = {
+  BridgeSensitive.deletion: 'Deleting',
+  BridgeSensitive.permission: 'Permissions',
+  BridgeSensitive.grant: 'Grants',
+  BridgeSensitive.automation: 'Automations',
+};
+
+bool pageProtected(WorkspaceState state, String page) =>
+    [for (final area in state.areas.value) ...state.pages(area.id).value]
+        .where((known) => known.id == page)
+        .firstOrNull
+        ?.protected ??
+    false;
+
+bool sourceProtected(WorkspaceState state, String source) =>
+    [for (final area in state.areas.value) ...state.sources(area.id).value]
+        .where((known) => known.id == source)
+        .firstOrNull
+        ?.protected ??
+    false;
+
+Future<void> setProtection(
+  WorkspaceState state, {
+  String? page,
+  String? source,
+  required bool on,
+}) {
+  final kind = page != null ? BridgeTargetKind.page : BridgeTargetKind.source;
+  final id = page ?? source!;
+  final roles = [
+    for (final role in state.roles.value)
+      if (role.setup.grants.any(
+        (grant) => grant.kind == kind && grant.id == id,
+      ))
+        role.id,
+  ];
+  final change = switch ((page, on)) {
+    (final page?, true) => mutation(
+      BridgeMutationKind.protectPage,
+      page: page,
+      roles: roles,
+    ),
+    (final page?, false) => mutation(
+      BridgeMutationKind.unprotectPage,
+      page: page,
+    ),
+    (_, true) => mutation(
+      BridgeMutationKind.protectSource,
+      source: id,
+      roles: roles,
+    ),
+    _ => mutation(BridgeMutationKind.unprotectSource, source: id),
+  };
+  return state.apply(change).then<void>((_) {}, onError: (Object _) {});
+}
+
+String agentRoleOf(WorkspaceState state, String agent) =>
+    state.agentRoles.value
+        .where((known) => known.agent == agent)
+        .firstOrNull
+        ?.role ??
+    canEditRole(state);
 
 bool allowed(BridgeAllows allows, String capability) => switch (capability) {
   'Read' => allows.read,
@@ -172,8 +238,14 @@ class _RolesPaneState extends State<RolesPane> {
       final table? => table.name.isEmpty ? untitled : table.name,
       null => 'a deleted Table',
     },
-    BridgeTargetKind.page => 'a Page',
-    BridgeTargetKind.source => 'a Source',
+    BridgeTargetKind.page => switch (_pageOf(grant.id)) {
+      final page? => page.title.isEmpty ? untitled : page.title,
+      null => 'a deleted Page',
+    },
+    BridgeTargetKind.source => switch (_sourceOf(grant.id)) {
+      final source? => source.name.isEmpty ? untitled : source.name,
+      null => 'a deleted Source',
+    },
     BridgeTargetKind.app => switch (_appOf(grant.id)) {
       final app? => app.name.isEmpty ? untitled : app.name,
       null => 'a deleted App',
@@ -183,10 +255,25 @@ class _RolesPaneState extends State<RolesPane> {
   BridgeAppEntry? _appOf(String? id) =>
       _state.apps.value.where((app) => app.id == id).firstOrNull;
 
+  List<BridgePage> get _pages => [
+    for (final area in _state.areas.value) ..._state.pages(area.id).value,
+  ];
+
+  List<BridgeSource> get _sources => [
+    for (final area in _state.areas.value) ..._state.sources(area.id).value,
+  ];
+
+  BridgePage? _pageOf(String? id) =>
+      _pages.where((page) => page.id == id).firstOrNull;
+
+  BridgeSource? _sourceOf(String? id) =>
+      _sources.where((source) => source.id == id).firstOrNull;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       _state.roles,
+      _state.agentRoles,
       _state.automations,
       _state.tables,
       _state.areas,
@@ -254,6 +341,20 @@ class _RolesPaneState extends State<RolesPane> {
                             .length,
                         onTap: () => setState(() => _chosen = listed.id),
                       ),
+                    const SizedBox(height: WsMetrics.space5),
+                    Text(
+                      'Agents',
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsSmall,
+                        color: ws.textFaint,
+                      ),
+                    ),
+                    const SizedBox(height: WsMetrics.space2),
+                    _AgentRow(
+                      state: _state,
+                      agent: builtInAgent,
+                      name: 'Liquid AI',
+                    ),
                   ],
                 ),
               ),
@@ -284,15 +385,25 @@ class _RolesPaneState extends State<RolesPane> {
       for (final automation in automations)
         if (automation.role != role.id) automation,
     ];
-    void setGrants(List<BridgeGrant> grants) =>
-        _write(
-          role,
-          BridgeRoleSetup(
-            name: latest.name,
-            grants: grants,
-            sensitive: latest.sensitive,
-          ),
-        );
+    void setGrants(List<BridgeGrant> grants) => _write(
+      role,
+      BridgeRoleSetup(
+        name: latest.name,
+        grants: grants,
+        sensitive: latest.sensitive,
+      ),
+    );
+    void setSensitive(BridgeSensitive kind, bool on) => _write(
+      role,
+      BridgeRoleSetup(
+        name: latest.name,
+        grants: grants,
+        sensitive: [
+          for (final each in BridgeSensitive.values)
+            if (each == kind ? on : latest.sensitive.contains(each)) each,
+        ],
+      ),
+    );
     final muted = TextStyle(color: ws.textMuted);
     Widget label(String text) =>
         SizedBox(width: 110, child: Text(text, style: muted));
@@ -395,11 +506,14 @@ class _RolesPaneState extends State<RolesPane> {
           grants: grants,
           fixed: fixed,
           target: _target,
-          protected: (grant) =>
-              grant.kind == BridgeTargetKind.table &&
-              _state.tables.value.any(
-                (table) => table.id == grant.id && table.protected,
-              ),
+          protected: (grant) => switch (grant.kind) {
+            BridgeTargetKind.table => _state.tables.value.any(
+              (table) => table.id == grant.id && table.protected,
+            ),
+            BridgeTargetKind.page => _pageOf(grant.id)?.protected ?? false,
+            BridgeTargetKind.source => _sourceOf(grant.id)?.protected ?? false,
+            _ => false,
+          },
           onAllow: (index, capability, on) => setGrants([
             for (final (at, grant) in grants.indexed)
               at == index
@@ -441,7 +555,7 @@ class _RolesPaneState extends State<RolesPane> {
             alignment: Alignment.centerLeft,
             child: Token(
               name: 'add grant',
-              label: 'Add an area, Table or App',
+              label: 'Add an area, Page, Source, Table or App',
               add: true,
               choices: [
                 if (!grants.any(
@@ -468,6 +582,34 @@ class _RolesPaneState extends State<RolesPane> {
                         BridgeGrant(
                           kind: BridgeTargetKind.area,
                           id: area.id,
+                          allows: _read,
+                        ),
+                      ]),
+                    ),
+                for (final page in _pages)
+                  if (!grants.any((grant) => grant.id == page.id))
+                    (
+                      page.title.isEmpty ? untitled : page.title,
+                      false,
+                      () => setGrants([
+                        ...grants,
+                        BridgeGrant(
+                          kind: BridgeTargetKind.page,
+                          id: page.id,
+                          allows: _read,
+                        ),
+                      ]),
+                    ),
+                for (final source in _sources)
+                  if (!grants.any((grant) => grant.id == source.id))
+                    (
+                      source.name.isEmpty ? untitled : source.name,
+                      false,
+                      () => setGrants([
+                        ...grants,
+                        BridgeGrant(
+                          kind: BridgeTargetKind.source,
+                          id: source.id,
                           allows: _read,
                         ),
                       ]),
@@ -503,6 +645,46 @@ class _RolesPaneState extends State<RolesPane> {
               ],
             ),
           ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            label('Sensitive changes'),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: WsMetrics.space4,
+                    runSpacing: WsMetrics.space2,
+                    children: [
+                      for (final kind in BridgeSensitive.values)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              key: Key('sensitive ${kind.name}'),
+                              value: latest.sensitive.contains(kind),
+                              onChanged: fixed
+                                  ? null
+                                  : (on) => setSensitive(kind, on ?? false),
+                            ),
+                            Text(sensitiveNames[kind]!),
+                          ],
+                        ),
+                    ],
+                  ),
+                  Text(
+                    'An agent’s sensitive change waits for your approval.',
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsSmall,
+                      color: ws.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         Text(
           fixed
               ? 'Can manage holds every capability, and the person who made '
@@ -520,6 +702,55 @@ class _RolesPaneState extends State<RolesPane> {
 String canEditRole(WorkspaceState state) => state.roles.value
     .firstWhere((role) => role.template == BridgeTemplate.canEdit)
     .id;
+
+class _AgentRow extends StatelessWidget {
+  const _AgentRow({
+    required this.state,
+    required this.agent,
+    required this.name,
+  });
+
+  final WorkspaceState state;
+  final String agent;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([state.agentRoles, state.roles]),
+    builder: (context, _) {
+      final current = agentRoleOf(state, agent);
+      return Row(
+        children: [
+          Expanded(
+            child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          Token(
+            name: 'agent role',
+            label: state.roleName(current),
+            choices: [
+              for (final listed in state.roles.value)
+                (
+                  listed.setup.name,
+                  listed.id == current,
+                  () => unawaited(
+                    state
+                        .apply(
+                          mutation(
+                            BridgeMutationKind.setAgentRole,
+                            agent: agent,
+                            role: listed.id,
+                          ),
+                        )
+                        .then<void>((_) {}, onError: (Object _) {}),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+}
 
 class _RoleRow extends StatelessWidget {
   const _RoleRow({
@@ -614,18 +845,22 @@ class _Grid extends StatelessWidget {
       ),
     );
     Widget box(int index, BridgeGrant grant, String capability) {
-      final limited =
+      final app =
           grant.kind == BridgeTargetKind.app &&
           capability != 'Read' &&
           capability != 'Apply';
+      final source =
+          grant.kind == BridgeTargetKind.source && capability != 'Read';
       final check = Checkbox(
         key: Key('allow $capability $index'),
         value: allowed(grant.allows, capability),
-        onChanged: fixed || limited
+        onChanged: fixed || app || source
             ? null
             : (on) => onAllow(index, capability, on ?? false),
       );
-      return limited
+      return source
+          ? Tooltip(message: 'Sources are read-only', child: check)
+          : app
           ? Tooltip(message: 'An App takes only Read and Apply', child: check)
           : check;
     }
@@ -648,6 +883,7 @@ class _Grid extends StatelessWidget {
                 Icon(
                   switch (grant.kind) {
                     BridgeTargetKind.table => LucideIcons.table,
+                    BridgeTargetKind.page => LucideIcons.fileText,
                     BridgeTargetKind.app => LucideIcons.appWindow,
                     _ => LucideIcons.folder,
                   },

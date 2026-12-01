@@ -10,6 +10,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/history.dart' show BridgeVersionMarks;
 import '../rust/api/workspace.dart';
+import 'roles.dart' show pageProtected, setProtection;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -810,6 +811,24 @@ class _Breadcrumb extends StatelessWidget {
                     label: 'Export as Markdown…',
                     onTap: () =>
                         choose(() => exportMarkdown(context, state, open.page)),
+                  ),
+                  MenuRow.custom(
+                    key: const Key('protect page'),
+                    leading: Icon(LucideIcons.lock, size: WsMetrics.iconSm),
+                    checked: pageProtected(state, open.page),
+                    onTap: () => choose(
+                      () => unawaited(
+                        setProtection(
+                          state,
+                          page: open.page,
+                          on: !pageProtected(state, open.page),
+                        ),
+                      ),
+                    ),
+                    child: const Tooltip(
+                      message: 'Area grants give only Read; only grants naming it give more',
+                      child: Text('Protected'),
+                    ),
                   ),
                   const MenuDivider(),
                   MenuRow(

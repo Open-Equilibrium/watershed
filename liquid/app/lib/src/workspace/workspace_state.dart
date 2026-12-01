@@ -69,6 +69,7 @@ BridgeMutation mutation(
   int version = 0,
   bool confirm = false,
   String? role,
+  String? agent,
   BridgeRoleSetup? roleSetup,
   List<String> roles = const [],
   String? template,
@@ -119,6 +120,7 @@ BridgeMutation mutation(
   version: version,
   confirm: confirm,
   role: role,
+  agent: agent,
   roleSetup: roleSetup,
   roles: roles,
   template: template,
@@ -337,6 +339,8 @@ class WorkspaceState {
   final automations = ValueNotifier<List<BridgeWorkspaceAutomation>>(const []);
 
   final roles = ValueNotifier<List<BridgeRole>>(const []);
+
+  final agentRoles = ValueNotifier<List<BridgeAgentRole>>(const []);
 
   final apps = ValueNotifier<List<BridgeAppEntry>>(const []);
   final _summaries = <String, Future<BridgeApp>>{};
@@ -840,7 +844,11 @@ class WorkspaceState {
 
   Future<void> _readRoles() async {
     final answer = await read(query(BridgeQueryKind.roles));
-    if (!_disposed) roles.value = answer.roles;
+    final agents = await read(query(BridgeQueryKind.agentRoles));
+    if (!_disposed) {
+      roles.value = answer.roles;
+      agentRoles.value = agents.agentRoles;
+    }
   }
 
   Future<void> readApps() async {
@@ -1061,6 +1069,7 @@ class WorkspaceState {
     tables.dispose();
     automations.dispose();
     roles.dispose();
+    agentRoles.dispose();
     apps.dispose();
     pageHistory.dispose();
     history.dispose();

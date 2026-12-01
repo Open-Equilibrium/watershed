@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
+import 'roles.dart' show builtInAgent;
 import 'explorer.dart' show untitled;
 import 'page_icon.dart';
 import 'workspace_state.dart';
@@ -39,7 +40,8 @@ String actorName(WorkspaceState state, BridgeActor actor) =>
                 ?.setup
                 .name ??
             'An Automation',
-      BridgeActorKind.agent => '${actor.id} for ${actor.person ?? ''}',
+      BridgeActorKind.agent =>
+        '${actor.id == builtInAgent ? 'Liquid AI' : 'An agent'} for You',
     };
 
 String originName(BridgeOrigin origin) => switch (origin) {

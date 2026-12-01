@@ -11,6 +11,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/workspace_state.dart';
 import 'agent_dialogs.dart';
 import 'branch_menu.dart';
 import 'card_agent.dart';
@@ -35,10 +36,12 @@ class SessionCard extends StatefulWidget {
     required this.onChanges,
     required this.beside,
     required this.onOutsidePress,
+    this.workspace,
   });
 
   final SessionState state;
   final SessionCardSettingsController settings;
+  final WorkspaceState? workspace;
 
   final ValueChanged<DiffScope> onChanges;
 
@@ -231,8 +234,12 @@ class _SessionCardState extends State<SessionCard> {
     }
     if (agent != null) {
       add(
-        (divided) =>
-            AgentSection(state: state, hosted: agent, divided: divided),
+        (divided) => AgentSection(
+          state: state,
+          workspace: widget.workspace,
+          hosted: agent,
+          divided: divided,
+        ),
       );
     }
     if (full && showAutomations && (automations.isNotEmpty || agent != null)) {

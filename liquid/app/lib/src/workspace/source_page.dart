@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import 'explorer.dart' show untitled;
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/source.dart';
 import '../rust/api/workspace.dart';
@@ -19,7 +20,7 @@ import 'source_listing.dart';
 import 'source_pdf.dart';
 import 'source_table.dart';
 import 'stored_name.dart';
-import 'table_view_parts.dart' show MoreMenu;
+import 'roles.dart' show setProtection, sourceProtected;
 import 'workspace_state.dart';
 
 abstract final class SourceOpener {
@@ -354,22 +355,51 @@ class _SourcePageState extends State<SourcePage> {
               label: Platform.isMacOS ? 'Show in Finder' : 'Show in folder',
               onPressed: () => unawaited(_reveal(path)),
             ),
-          MoreMenu(
+          MenuButton<VoidCallback>(
             key: const Key('source actions'),
-            items: [
-              (
-                LucideIcons.file,
-                entry?.kind == BridgeSourceKind.folder
+            tooltip: 'More actions',
+            icon: LucideIcons.ellipsis,
+            onSelected: (run) => run(),
+            entries: (choose) => [
+              MenuRow.custom(
+                key: const Key('protect source'),
+                leading: Icon(LucideIcons.lock, size: WsMetrics.iconSm),
+                checked: sourceProtected(_state, _source),
+                onTap: () => choose(
+                  () => unawaited(
+                    setProtection(
+                      _state,
+                      source: _source,
+                      on: !sourceProtected(_state, _source),
+                    ),
+                  ),
+                ),
+                child: const Tooltip(
+                  message: 'Area grants give only Read; only grants naming it give more',
+                  child: Text('Protected'),
+                ),
+              ),
+              MenuRow(
+                icon: LucideIcons.file,
+                label: entry?.kind == BridgeSourceKind.folder
                     ? 'Choose folder…'
                     : 'Choose file…',
-                () => unawaited(
-                  _state.locateSource(
-                    _source,
-                    folder: entry?.kind == BridgeSourceKind.folder,
+                onTap: () => choose(
+                  () => unawaited(
+                    _state.locateSource(
+                      _source,
+                      folder: entry?.kind == BridgeSourceKind.folder,
+                    ),
                   ),
                 ),
               ),
-              (LucideIcons.trash, 'Remove Source…', () => unawaited(_remove())),
+              const MenuDivider(),
+              MenuRow(
+                icon: LucideIcons.trash,
+                label: 'Remove Source…',
+                danger: true,
+                onTap: () => choose(() => unawaited(_remove())),
+              ),
             ],
           ),
         ],
