@@ -11,8 +11,8 @@ use crate::model::{self, BLOCKS, KIND, TABLES};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    Actor, BlockId, BlockKind, Changed, Created, Error, FieldKind, MAX_FIELDS, Origin, PageId,
-    Permission, ViewId,
+    Actor, BlockId, BlockKind, Changed, Created, Document, Error, FieldKind, MAX_FIELDS, Origin,
+    PageId, Permission, ViewId,
 };
 
 pub const MAX_APP_BYTES: usize = 1024 * 1024;
@@ -418,6 +418,16 @@ impl<S: Store> Workspace<S> {
         }
         doc.delete(&map, alias)?;
         Ok(Written::block(page, block))
+    }
+
+    pub(crate) fn release_absent_apps(&mut self) {
+        let docs = &self.docs;
+        self.app_hosts.retain(|block, _| {
+            docs.iter().any(|(document, loaded)| {
+                matches!(document, Document::Page(_))
+                    && model::of_kind(&loaded.doc, block.as_str(), BlockKind::App).is_some()
+            })
+        });
     }
 
     pub(crate) fn owned_tables(&mut self, app: &BlockId) -> Result<Vec<(BlockId, String)>, Error> {

@@ -1975,8 +1975,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     );
 }
 
-#[test]
-fn an_app_keeps_one_worker_process_across_calls_and_releases_it_when_its_block_goes() {
+fn app_runtime_workspace() -> Workspace<MemoryStore> {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let program = std::env::current_exe()
         .unwrap()
@@ -1993,28 +1992,52 @@ fn an_app_keeps_one_worker_process_across_calls_and_releases_it_when_its_block_g
         program,
         confinement,
     });
-    let (_, page) = new_page(&mut workspace);
+    workspace
+}
+
+fn owner_call() -> crate::AppCall {
+    crate::AppCall {
+        actor: Actor::Person(PersonId::new("benni")),
+        permission: crate::Permission::Owner,
+        origin: Origin::Ui,
+    }
+}
+
+fn app_with_worker<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+) -> (BlockId, ActionId, ViewId) {
     let source = "import { app, query } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: { ping: query(() => 1) }, actions: {} });\n";
     let files = std::collections::BTreeMap::from([("app.ts".to_owned(), source.to_owned())]);
-    let Created::Block { block: app, view } = created(
-        &mut workspace,
+    let applied = apply(
+        workspace,
         Mutation::CreateApp {
             page: page.clone(),
             after: None,
             entry: "app.ts".into(),
             files,
         },
-    ) else {
+    )
+    .unwrap();
+    let Some(Created::Block { block, view }) = applied.created else {
         panic!("an App Block")
     };
-    let call = crate::AppCall {
-        actor: Actor::Person(PersonId::new("benni")),
-        permission: crate::Permission::Owner,
-        origin: Origin::Ui,
-    };
-    workspace.run_query(&page, &app, &call, "ping").unwrap();
+    workspace
+        .run_query(page, &block, &owner_call(), "ping")
+        .unwrap();
+    assert!(workspace.app_hosts.contains_key(&block));
+    (block, applied.action, view)
+}
+
+#[test]
+fn an_app_keeps_one_worker_process_across_calls_and_releases_it_when_its_block_goes() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, view) = app_with_worker(&mut workspace, &page);
     let pid = workspace.app_hosts[&app].worker.pid();
-    workspace.run_query(&page, &app, &call, "ping").unwrap();
+    workspace
+        .run_query(&page, &app, &owner_call(), "ping")
+        .unwrap();
     assert_eq!(workspace.app_hosts[&app].worker.pid(), pid);
     apply(
         &mut workspace,
@@ -2026,4 +2049,26 @@ fn an_app_keeps_one_worker_process_across_calls_and_releases_it_when_its_block_g
     )
     .unwrap();
     assert!(!workspace.app_hosts.contains_key(&app));
+}
+
+#[test]
+fn an_app_worker_is_released_when_its_page_is_deleted() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, _) = app_with_worker(&mut workspace, &page);
+    apply(&mut workspace, Mutation::DeletePage { page }).unwrap();
+    assert!(!workspace.app_hosts.contains_key(&app));
+}
+
+#[test]
+fn an_app_worker_is_released_when_undo_or_revert_removes_its_block() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let actor = Actor::Person(PersonId::new("benni"));
+    let (undone, _, _) = app_with_worker(&mut workspace, &page);
+    workspace.undo(&actor).unwrap();
+    assert!(!workspace.app_hosts.contains_key(&undone));
+    let (reverted, action, _) = app_with_worker(&mut workspace, &page);
+    workspace.revert(&actor, &[action]).unwrap();
+    assert!(!workspace.app_hosts.contains_key(&reverted));
 }

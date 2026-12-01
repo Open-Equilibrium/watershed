@@ -143,6 +143,7 @@ impl<S: Store> Workspace<S> {
         for (document, doc) in new {
             self.docs.insert(document, Loaded::new(doc, 0));
         }
+        self.release_absent_apps();
         let message = header(&action);
         let time = elapsed.as_secs() as i64;
         let mut writes = recorded.writes;
