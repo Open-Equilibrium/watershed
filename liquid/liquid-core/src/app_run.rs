@@ -7,10 +7,11 @@ use crate::database::Database;
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
+use crate::workspace_commit::trigger;
 use crate::{
     Action, ActionId, Actor, Allows, Applied, AreaId, BlockId, Capability, Cell, Changed, Created,
     Document, Error, Field, FieldId, FieldKind, IndexWrite, Mutation, Operation, OptionId, PageId,
-    Permission, Place, Row, RowId,
+    Permission, Place, Row, RowId, Trigger,
 };
 
 pub const APP_PAGE_ROWS: usize = 100;
@@ -86,7 +87,7 @@ impl<S: Store> Workspace<S> {
         validate_args(&declared.args, &args)?;
         let mut access = Access::new(self, call, area, block, &app, Some(action.to_owned()))?;
         let outcome = worker.call_with(&format!("actions.{action}"), &[args], &mut access);
-        let (touched, changed, index) = access.into_pending();
+        let pending = access.into_pending();
         let value = match outcome {
             Ok(value) => value,
             Err(error) => {
@@ -94,7 +95,7 @@ impl<S: Store> Workspace<S> {
                 return Err(app_error(error));
             }
         };
-        let applied = self.commit_app_action(call, block, action, touched, changed, index)?;
+        let applied = self.commit_app_action(call, block, action, pending)?;
         Ok(ActionRun { value, applied })
     }
 
@@ -112,10 +113,14 @@ impl<S: Store> Workspace<S> {
         call: &AppCall,
         block: &BlockId,
         action: &str,
-        mut touched: Vec<Document>,
-        mut changed: Vec<Changed>,
-        index: Vec<IndexWrite>,
+        pending: Pending,
     ) -> Result<Option<Applied>, Error> {
+        let Pending {
+            mut touched,
+            mut changed,
+            index,
+            fired,
+        } = pending;
         touched.sort_by_key(Document::key);
         touched.dedup();
         let unchanged = touched.iter().all(|document| {
@@ -154,13 +159,24 @@ impl<S: Store> Workspace<S> {
             at: 0,
         };
         self.record(record, &touched, Vec::new(), index)?;
+        let mut ran = Vec::new();
+        for (trigger, row) in &fired {
+            ran.extend(self.run_triggered(trigger, row, Some(&id)));
+        }
         Ok(Some(Applied {
             action: id,
             created: None,
             changed,
-            ran: Vec::new(),
+            ran,
         }))
     }
+}
+
+struct Pending {
+    touched: Vec<Document>,
+    changed: Vec<Changed>,
+    index: Vec<IndexWrite>,
+    fired: Vec<(Trigger, RowId)>,
 }
 
 pub(crate) struct Access<'a, S: Store> {
@@ -174,6 +190,7 @@ pub(crate) struct Access<'a, S: Store> {
     touched: Vec<Document>,
     changed: Vec<Changed>,
     index: Vec<IndexWrite>,
+    fired: Vec<(Trigger, RowId)>,
 }
 
 impl<'a, S: Store> Access<'a, S> {
@@ -206,11 +223,17 @@ impl<'a, S: Store> Access<'a, S> {
             touched: Vec::new(),
             changed: Vec::new(),
             index: Vec::new(),
+            fired: Vec::new(),
         })
     }
 
-    fn into_pending(self) -> (Vec<Document>, Vec<Changed>, Vec<IndexWrite>) {
-        (self.touched, self.changed, self.index)
+    fn into_pending(self) -> Pending {
+        Pending {
+            touched: self.touched,
+            changed: self.changed,
+            index: self.index,
+            fired: self.fired,
+        }
     }
 
     fn resolve(&self, name: &str) -> Result<(BlockId, bool), Error> {
@@ -411,6 +434,8 @@ impl<'a, S: Store> Access<'a, S> {
     fn mutate(&mut self, mutation: Mutation) -> Result<Option<Created>, Error> {
         let written: Written = self.workspace.write(&mutation)?;
         let index = self.workspace.index_writes(&mutation, &written, None)?;
+        self.fired
+            .extend(trigger(&mutation, written.created.as_ref()));
         self.touched.extend(written.touched);
         self.changed.extend(written.changed);
         self.index.extend(index);

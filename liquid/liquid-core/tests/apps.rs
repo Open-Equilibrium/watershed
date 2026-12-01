@@ -562,3 +562,68 @@ fn an_app_table_follows_area_grants_and_an_app_grant_writes_it_only_through_an_a
         .unwrap();
     assert_eq!(workspace.rows(&habits, &all()).unwrap().rows.len(), 2);
 }
+
+#[test]
+fn an_action_a_person_runs_starts_the_automations_of_its_change_and_an_automation_run_starts_none()
+{
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let habits = table_id(&mut workspace, "Habits");
+    let (tasks, _) = table(&mut workspace, &page, "Tasks");
+    created(
+        &mut workspace,
+        Mutation::CreateAutomation {
+            setup: Box::new(AutomationSetup {
+                name: "Mirror".into(),
+                trigger: Some(Trigger::RowAdded(habits.clone())),
+                conditions: Vec::new(),
+                steps: vec![Step::AddRow {
+                    table: tasks.clone(),
+                    cells: Vec::new(),
+                }],
+            }),
+        },
+    );
+    let Created::Automation(chained) = created(
+        &mut workspace,
+        Mutation::CreateAutomation {
+            setup: Box::new(AutomationSetup {
+                name: "Chained".into(),
+                trigger: Some(Trigger::RowAdded(tasks.clone())),
+                conditions: Vec::new(),
+                steps: vec![Step::Notify {
+                    message: "chained".into(),
+                }],
+            }),
+        },
+    ) else {
+        panic!("an Automation")
+    };
+
+    let applied = workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap()
+        .applied
+        .expect("the action changed data");
+    assert_eq!(applied.ran.len(), 1);
+    assert!(
+        applied.ran[0].outcome.is_ok(),
+        "{:?}",
+        applied.ran[0].outcome
+    );
+    assert_eq!(workspace.rows(&tasks, &all()).unwrap().rows.len(), 1);
+    let chained_runs = workspace
+        .automations()
+        .unwrap()
+        .into_iter()
+        .find(|automation| automation.id == chained)
+        .unwrap()
+        .last;
+    assert!(chained_runs.is_none());
+}

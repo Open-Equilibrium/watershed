@@ -13,7 +13,10 @@ use crate::{
 const COMPACT_AFTER: usize = 1_000;
 pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
 
-fn trigger(mutation: &Mutation, created: Option<&Created>) -> Option<(crate::Trigger, RowId)> {
+pub(crate) fn trigger(
+    mutation: &Mutation,
+    created: Option<&Created>,
+) -> Option<(crate::Trigger, RowId)> {
     match (mutation, created) {
         (Mutation::AddRow { block, .. }, Some(Created::Row(row))) => {
             Some((crate::Trigger::RowAdded(block.clone()), row.clone()))
