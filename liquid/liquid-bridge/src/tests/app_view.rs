@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use liquid_core::{Mutation, PageId};
+use liquid_core::{BlockId, Mutation, PageId};
 use serde_json::{Value, json};
 
 use super::role::test_app_runtime;
@@ -242,4 +242,78 @@ fn the_code_view_lists_the_files_of_the_app() {
     let listed: Value = serde_json::from_str(&workspace.app_files(page, app).unwrap()).unwrap();
     assert_eq!(listed["entry"], "app.ts");
     assert_eq!(listed["files"]["ui.tsx"], TODO_UI);
+}
+
+fn first_error(seen: &Seen) -> Option<String> {
+    seen.lock()
+        .unwrap()
+        .iter()
+        .find_map(|item| item.as_ref().err().cloned())
+}
+
+#[test]
+fn a_view_is_refused_for_a_role_that_cannot_read_the_app() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-no-read");
+    let outsider = workspace
+        .apply(BridgeMutation {
+            role_setup: Some(BridgeRoleSetup {
+                name: "Outsider".into(),
+                grants: Vec::new(),
+            }),
+            ..mutation(BridgeMutationKind::CreateRole)
+        })
+        .unwrap()
+        .role
+        .unwrap();
+    let seen = watch(&workspace, 4, &page, &app, Some(outsider));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let refusal = loop {
+        if let Some(error) = first_error(&seen) {
+            break error;
+        }
+        assert!(Instant::now() < deadline, "the view was never refused");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert!(
+        refusal.contains("does not allow reading the App"),
+        "{refusal}"
+    );
+    workspace.close_app_view(4);
+}
+
+#[test]
+fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-reopen");
+    let seen = watch(&workspace, 5, &page, &app, None);
+    wait_for(&workspace, 5, &seen, |tree| !shows_text(tree, "Loading"));
+
+    let ui = TODO_UI.replace("Add</Button>", "Save</Button>");
+    workspace
+        .apply_core(Mutation::SetAppFiles {
+            page: PageId::parse(&page).unwrap(),
+            block: BlockId::parse(&app).unwrap(),
+            entry: "app.ts".into(),
+            files: BTreeMap::from([
+                ("app.ts".to_owned(), TODO_APP.to_owned()),
+                ("ui.tsx".to_owned(), ui),
+            ]),
+            confirm: false,
+        })
+        .unwrap();
+    let tree = wait_for(&workspace, 5, &seen, |tree| {
+        shows_text(tree, "Save") && !shows_text(tree, "Loading")
+    });
+    assert_eq!(first_error(&seen), None, "the view failed on the change");
+
+    workspace
+        .send_app_event(
+            5,
+            handler(&tree, "TextField", "onChange"),
+            json!("Walk").to_string(),
+        )
+        .unwrap();
+    wait_for(&workspace, 5, &seen, |tree| {
+        field_value(tree) == Some("Walk")
+    });
+    workspace.close_app_view(5);
 }

@@ -31,6 +31,7 @@ pub(crate) enum ViewMsg {
     },
     Push {
         view: i64,
+        subscription: i64,
         slot: u64,
         outcome: Result<String, String>,
     },
@@ -41,6 +42,7 @@ pub(crate) enum ViewMsg {
     Close {
         view: i64,
     },
+    Changed,
 }
 
 pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> Sender<ViewMsg> {
@@ -72,6 +74,11 @@ struct ViewState {
     latest: Latest,
     watches: HashMap<u64, i64>,
     received: HashMap<u64, u64>,
+}
+
+enum Turn {
+    Answered(Result<Value, String>),
+    Reloaded,
 }
 
 impl Driver {
@@ -109,38 +116,43 @@ impl Driver {
                         received: HashMap::new(),
                     },
                 );
-                let outcome =
-                    self.session(view, |worker, host| worker.open_view(view as u64, host));
-                self.emit(view, outcome);
+                self.act(view, |worker, host| worker.open_view(view as u64, host));
             }
             ViewMsg::Event {
                 view,
                 handler,
                 value,
             } => {
-                let outcome = self.session(view, |worker, host| {
+                self.act(view, |worker, host| {
                     worker.view_event(view as u64, handler, value, host)
                 });
-                self.emit(view, outcome);
             }
             ViewMsg::Push {
                 view,
+                subscription,
                 slot,
                 outcome,
             } => {
-                let outcome = match outcome {
+                if self
+                    .views
+                    .get(&view)
+                    .and_then(|state| state.watches.get(&slot))
+                    != Some(&subscription)
+                {
+                    return;
+                }
+                self.acknowledge(view, slot);
+                match outcome {
                     Ok(text) => {
                         let value = serde_json::from_str(&text).unwrap_or(Value::Null);
-                        self.session(view, |worker, host| {
+                        self.act(view, |worker, host| {
                             worker.view_push(view as u64, slot, value, host)
-                        })
+                        });
                     }
-                    Err(error) => self.session(view, |worker, host| {
+                    Err(error) => self.act(view, |worker, host| {
                         worker.view_fail(view as u64, slot, &error, host)
                     }),
-                };
-                self.emit(view, outcome);
-                self.acknowledge(view, slot);
+                }
             }
             ViewMsg::Confirm { view, applied } => {
                 let kept = self
@@ -151,7 +163,41 @@ impl Driver {
                     self.close(view);
                 }
             }
+            ViewMsg::Changed => self.refresh(),
             ViewMsg::Close { view } => self.close(view),
+        }
+    }
+
+    fn act(
+        &mut self,
+        view: i64,
+        run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
+    ) {
+        match self.session(view, run) {
+            Turn::Answered(outcome) => self.emit(view, outcome),
+            Turn::Reloaded => self.reopen_all(),
+        }
+    }
+
+    fn refresh(&mut self) {
+        let views: Vec<i64> = self.views.keys().copied().collect();
+        for view in views {
+            if let Turn::Reloaded = self.session(view, |_, _| Ok(Value::Null)) {
+                self.reopen_all();
+                return;
+            }
+        }
+    }
+
+    fn reopen_all(&mut self) {
+        let views: Vec<i64> = self.views.keys().copied().collect();
+        for view in views {
+            self.release_watches(view);
+            if let Turn::Answered(outcome) =
+                self.session(view, |worker, host| worker.open_view(view as u64, host))
+            {
+                self.emit(view, outcome);
+            }
         }
     }
 
@@ -159,57 +205,35 @@ impl Driver {
         &mut self,
         view: i64,
         run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
-    ) -> Result<Value, String> {
-        let shared = self.shared.upgrade().ok_or_else(|| STOPPED.to_owned())?;
+    ) -> Turn {
+        let Some(shared) = self.shared.upgrade() else {
+            return Turn::Answered(Err(STOPPED.to_owned()));
+        };
         let Some(mut state) = self.views.remove(&view) else {
-            return Err("the App view is not open".into());
+            return Turn::Answered(Err("the App view is not open".into()));
         };
-        let outcome = self.worker_for(&shared, &state).and_then(|mut worker| {
-            let outcome = {
-                let mut host = ViewHost {
-                    shared: &shared,
-                    sender: &self.sender,
-                    view,
-                    state: &mut state,
+        let turn = match worker_for(&shared, &state, self.worker.take()) {
+            Err(error) => Turn::Answered(Err(error)),
+            Ok((worker, true)) => {
+                self.worker = Some(worker);
+                Turn::Reloaded
+            }
+            Ok((mut worker, false)) => {
+                let outcome = {
+                    let mut host = ViewHost {
+                        shared: &shared,
+                        sender: &self.sender,
+                        view,
+                        state: &mut state,
+                    };
+                    run(&mut worker, &mut host).map_err(|error| error.message().to_owned())
                 };
-                run(&mut worker, &mut host).map_err(|error| error.message().to_owned())
-            };
-            self.worker = Some(worker);
-            outcome
-        });
+                self.worker = Some(worker);
+                Turn::Answered(outcome)
+            }
+        };
         self.views.insert(view, state);
-        outcome
-    }
-
-    fn worker_for(
-        &mut self,
-        shared: &Arc<Mutex<Inner>>,
-        state: &ViewState,
-    ) -> Result<AppWorker, String> {
-        let (app, runtime) = {
-            let mut inner = state_of(shared)?;
-            inner
-                .workspace
-                .check_app_read(&state.call, &state.page, &state.block)
-                .map_err(message)?;
-            let app = inner
-                .workspace
-                .app(&state.page, &state.block)
-                .map_err(message)?;
-            let runtime = inner.workspace.app_runtime().map_err(message)?;
-            (app, runtime)
-        };
-        let mut worker = match self.worker.take() {
-            Some(worker) => worker,
-            None => AppWorker::spawn(&runtime.program, runtime.confinement)
-                .map_err(|error| error.message().to_owned())?,
-        };
-        if !worker.loads(&app.entry, &app.files) {
-            worker
-                .load(&app.entry, app.files)
-                .map_err(|error| error.message().to_owned())?;
-        }
-        Ok(worker)
+        turn
     }
 
     fn acknowledge(&mut self, view: i64, slot: u64) {
@@ -239,18 +263,31 @@ impl Driver {
         }
     }
 
-    fn close(&mut self, view: i64) {
-        let Some(state) = self.views.remove(&view) else {
-            return;
+    fn release_watches(&mut self, view: i64) {
+        let subscriptions: Vec<i64> = match self.views.get_mut(&view) {
+            Some(state) => {
+                state.received.clear();
+                state
+                    .watches
+                    .drain()
+                    .map(|(_, subscription)| subscription)
+                    .collect()
+            }
+            None => return,
         };
         if let Some(shared) = self.shared.upgrade()
             && let Ok(mut inner) = state_of(&shared)
         {
-            for subscription in state.watches.values() {
-                inner.close(*subscription);
+            for subscription in subscriptions {
+                inner.close(subscription);
             }
             inner.release_unfollowed();
         }
+    }
+
+    fn close(&mut self, view: i64) {
+        self.release_watches(view);
+        self.views.remove(&view);
         if let Some(worker) = self.worker.as_mut() {
             worker.close_view(view as u64);
         }
@@ -258,6 +295,38 @@ impl Driver {
             self.worker = None;
         }
     }
+}
+
+fn worker_for(
+    shared: &Arc<Mutex<Inner>>,
+    state: &ViewState,
+    worker: Option<AppWorker>,
+) -> Result<(AppWorker, bool), String> {
+    let (app, runtime) = {
+        let mut inner = state_of(shared)?;
+        inner
+            .workspace
+            .check_app_read(&state.call, &state.page, &state.block)
+            .map_err(message)?;
+        let app = inner
+            .workspace
+            .app(&state.page, &state.block)
+            .map_err(message)?;
+        let runtime = inner.workspace.app_runtime().map_err(message)?;
+        (app, runtime)
+    };
+    let mut worker = match worker {
+        Some(worker) => worker,
+        None => AppWorker::spawn(&runtime.program, runtime.confinement)
+            .map_err(|error| error.message().to_owned())?,
+    };
+    if worker.loads(&app.entry, &app.files) {
+        return Ok((worker, false));
+    }
+    worker
+        .load(&app.entry, app.files)
+        .map_err(|error| error.message().to_owned())?;
+    Ok((worker, true))
 }
 
 struct ViewHost<'a, 'b> {
@@ -284,6 +353,7 @@ impl ViewHost<'_, '_> {
             sender
                 .send(ViewMsg::Push {
                     view,
+                    subscription,
                     slot,
                     outcome,
                 })

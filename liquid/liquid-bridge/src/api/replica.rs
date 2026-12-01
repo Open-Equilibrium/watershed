@@ -1063,6 +1063,11 @@ impl Inner {
     pub(crate) fn notify(&mut self, changed: &[Changed]) {
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
+            if let Changed::Block(_, block) = change
+                && let Some(driver) = self.views.get(block)
+            {
+                let _ = driver.send(ViewMsg::Changed);
+            }
         }
         let due = self.subscriptions.due(changed);
         self.subscriptions.schedule(&due);
