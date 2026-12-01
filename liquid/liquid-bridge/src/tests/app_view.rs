@@ -364,6 +364,42 @@ fn a_view_is_refused_for_a_role_that_cannot_read_the_app() {
 }
 
 #[test]
+fn an_open_view_keeps_the_files_in_use_while_a_draft_exists() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-draft");
+    let seen = watch(&workspace, 8, &page, &app, None);
+    wait_for(&workspace, 8, &seen, |tree| !shows_text(tree, "Loading"));
+    let shown = seen.lock().unwrap().len();
+
+    let ui = TODO_UI.replace("Add</Button>", "Save</Button>");
+    workspace
+        .apply_core(Mutation::SetAppDraftFile {
+            page: PageId::parse(&page).unwrap(),
+            block: BlockId::parse(&app).unwrap(),
+            path: "ui.tsx".into(),
+            text: ui,
+        })
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        shown,
+        "the draft reopened the view"
+    );
+
+    workspace
+        .apply_core(Mutation::ApplyAppDraft {
+            page: PageId::parse(&page).unwrap(),
+            block: BlockId::parse(&app).unwrap(),
+            number: 2,
+            summary: "Saves instead of adds".into(),
+            confirm: false,
+        })
+        .unwrap();
+    wait_for(&workspace, 8, &seen, |tree| shows_text(tree, "Save"));
+    workspace.close_app_view(8);
+}
+
+#[test]
 fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-reopen");
     let seen = watch(&workspace, 5, &page, &app, None);
