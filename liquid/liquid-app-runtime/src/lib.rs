@@ -8,6 +8,7 @@ mod protocol;
 mod sandbox;
 mod sdk;
 mod transform;
+mod tree;
 mod worker;
 
 pub use cache::BuildCache;

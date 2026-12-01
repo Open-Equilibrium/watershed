@@ -271,3 +271,80 @@ fn a_view_over_the_node_cap_is_refused_and_the_cap_is_named() {
         "{error}"
     );
 }
+
+fn view_returning(body: &str) -> BTreeMap<String, String> {
+    let mut ui = String::from(
+        "import { Stack, Text, Drawing, Rect, Circle, Line, Path, Label } from \"liquid:app\";\n\nexport default function View() {\n  return ",
+    );
+    ui.push_str(body);
+    ui.push_str(";\n}\n");
+    app_with(&ui)
+}
+
+#[test]
+fn bad_drawing_props_and_colours_fail_the_render_and_name_the_shape() {
+    let cases = [
+        (
+            "<Drawing width={100} height={50}><Rect x={0} y={0} width={20} /></Drawing>",
+            "Rect",
+        ),
+        (
+            "<Drawing width={100} height={50}><Rect x={90} y={0} width={20} height={10} /></Drawing>",
+            "Rect",
+        ),
+        (
+            "<Drawing width={100} height={50}><Circle cx={10} cy={10} r={-3} /></Drawing>",
+            "Circle",
+        ),
+        (
+            "<Drawing width={100} height={50}><Line x1={NaN} y1={0} x2={10} y2={10} /></Drawing>",
+            "Line",
+        ),
+        (
+            "<Drawing width={100} height={50}><Label x={5} y={5} /></Drawing>",
+            "Label",
+        ),
+        (
+            "<Drawing width={100} height={50}><Path d=\"Q 1 2\" /></Drawing>",
+            "Path",
+        ),
+        (
+            "<Drawing width={0} height={50}><Rect x={0} y={0} width={1} height={1} /></Drawing>",
+            "Drawing",
+        ),
+        (
+            "<Drawing width={100} height={50}><Stack><Text>x</Text></Stack></Drawing>",
+            "Stack",
+        ),
+        ("<Rect x={0} y={0} width={5} height={5} />", "Rect"),
+        ("<Text color=\"#ff0000\">x</Text>", "Text"),
+        (
+            "<Drawing width={100} height={50}><Rect x={0} y={0} width={5} height={5} color=\"red\" /></Drawing>",
+            "Rect",
+        ),
+    ];
+    for (body, shape) in cases {
+        let mut worker = spawn();
+        worker
+            .load("app.ts", view_returning(body))
+            .expect("the App loads");
+        let error = worker
+            .open_view(1, &mut NoHost)
+            .expect_err(&format!("the render of {body} is refused"));
+        assert_eq!(error.kind(), AppErrorKind::Run, "{body}: {error}");
+        assert!(error.message().contains(shape), "{body}: {error}");
+    }
+}
+
+#[test]
+fn shapes_and_text_take_the_token_colours_and_render() {
+    let body = "<Stack><Text color=\"text\">a</Text><Drawing width={100} height={50}><Rect x={0} y={0} width={100} height={50} color=\"data1\" onPress={() => {}} /><Circle cx={50} cy={25} r={25} color=\"success\" /><Line x1={0} y1={0} x2={100} y2={50} color=\"danger\" /><Path d=\"M 0 0 L 10 10 Z\" color=\"warning\" /><Label x={5} y={5} text=\"hi\" color=\"textMuted\" /></Drawing></Stack>";
+    let mut worker = spawn();
+    worker
+        .load("app.ts", view_returning(body))
+        .expect("the App loads");
+    let tree = worker
+        .open_view(1, &mut NoHost)
+        .expect("token colours render");
+    assert_eq!(find_node(&tree, "Text").unwrap()["props"]["color"], "text");
+}

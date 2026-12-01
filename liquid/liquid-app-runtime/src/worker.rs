@@ -1,12 +1,11 @@
 use crate::{
-    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_REQUEST_BYTES, MAX_VIEW_BYTES,
-    MAX_VIEW_NODES,
+    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_REQUEST_BYTES,
     bridge::Channel,
     cache::{self, BuildCache},
     engine::{Engine, Modules, ViewCall},
     protocol::{Request, Response},
     sdk::SDK_MODULE,
-    transform,
+    transform, tree,
 };
 use serde_json::Value;
 use std::{
@@ -238,18 +237,7 @@ impl Session {
     fn finish_view(&mut self, outcome: Result<Value, AppError>) -> Result<Value, AppError> {
         self.channel.borrow_mut().take_refusal();
         let tree = outcome?;
-        if count_nodes(&tree) > MAX_VIEW_NODES {
-            return Err(AppError::new(
-                AppErrorKind::Limit,
-                format!("the App view has more than {MAX_VIEW_NODES} nodes"),
-            ));
-        }
-        if tree.to_string().len() > MAX_VIEW_BYTES {
-            return Err(AppError::new(
-                AppErrorKind::Limit,
-                format!("the App view is over {MAX_VIEW_BYTES} bytes"),
-            ));
-        }
+        tree::check(&tree)?;
         Ok(tree)
     }
 
@@ -271,14 +259,4 @@ impl Session {
             None => outcome,
         }
     }
-}
-
-fn count_nodes(tree: &Value) -> usize {
-    1 + tree["children"].as_array().map_or(0, |children| {
-        children
-            .iter()
-            .filter(|child| child.is_object())
-            .map(count_nodes)
-            .sum()
-    })
 }

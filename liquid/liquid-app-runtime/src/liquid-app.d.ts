@@ -5,8 +5,13 @@ export interface Element {
   children: Child[];
 }
 
+export type ColorToken = "text" | "textMuted" | "accent" | "success" | "warning" | "danger" | "data1" | "data2" | "data3";
+
 interface Labelled {
   label?: string;
+}
+interface Coloured {
+  color?: ColorToken;
 }
 interface Layout extends Labelled {
   children?: Child;
@@ -16,7 +21,7 @@ export declare function Stack(props: Layout & { gap?: number }): Element;
 export declare function Row(props: Layout & { gap?: number }): Element;
 export declare function Card(props: Layout): Element;
 export declare function Heading(props: Layout): Element;
-export declare function Text(props: Layout): Element;
+export declare function Text(props: Layout & Coloured): Element;
 export declare function Button(props: Layout & { onPress?: () => void | Promise<void> }): Element;
 export declare function TextField(props: Labelled & { value: string; onChange?: (value: string) => void }): Element;
 export declare function NumberField(props: Labelled & { value: number; onChange?: (value: number) => void }): Element;
@@ -30,11 +35,11 @@ export declare function Table(props: Labelled & {
   onRowPress?: (index: number) => void;
 }): Element;
 export declare function Drawing(props: { width: number; height: number; children?: Child }): Element;
-export declare function Rect(props: Labelled & { x: number; y: number; width: number; height: number; onPress?: () => void }): Element;
-export declare function Circle(props: Labelled & { cx: number; cy: number; r: number; onPress?: () => void }): Element;
-export declare function Line(props: Labelled & { x1: number; y1: number; x2: number; y2: number; onPress?: () => void }): Element;
-export declare function Path(props: Labelled & { d: string; onPress?: () => void }): Element;
-export declare function Label(props: Labelled & { x: number; y: number; text: string; onPress?: () => void }): Element;
+export declare function Rect(props: Labelled & Coloured & { x: number; y: number; width: number; height: number; onPress?: () => void }): Element;
+export declare function Circle(props: Labelled & Coloured & { cx: number; cy: number; r: number; onPress?: () => void }): Element;
+export declare function Line(props: Labelled & Coloured & { x1: number; y1: number; x2: number; y2: number; onPress?: () => void }): Element;
+export declare function Path(props: Labelled & Coloured & { d: string; onPress?: () => void }): Element;
+export declare function Label(props: Labelled & Coloured & { x: number; y: number; text: string; onPress?: () => void }): Element;
 
 export declare function useState<T>(initial: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void];
 export declare function useQuery<T = unknown>(name: string, args?: Record<string, unknown>): T | undefined;
