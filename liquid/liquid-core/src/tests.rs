@@ -621,6 +621,7 @@ fn a_run_whose_later_step_fails_leaves_no_row_of_an_earlier_one() {
         Mutation::AddRow {
             block: table.clone(),
             place: crate::Place::Last,
+            cells: Vec::new(),
         },
     )
     .unwrap()
@@ -753,6 +754,7 @@ fn a_replica_without_its_index_finds_its_table_rows_once_opened() {
         Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a row")
@@ -1512,6 +1514,7 @@ fn restoring_a_table_deleted_since_lists_it_as_linking_nowhere() {
         Mutation::AddRow {
             block: trips.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     );
     apply(&mut workspace, Mutation::DeleteTable { block: trips }).unwrap();
@@ -1568,6 +1571,7 @@ fn old_form() -> OldForm {
         Mutation::AddRow {
             block: expenses.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a row")

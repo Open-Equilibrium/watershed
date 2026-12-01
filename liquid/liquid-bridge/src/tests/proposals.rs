@@ -217,6 +217,10 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides_and_history_names_
                 agent: "liquid-ai".into(),
                 role: template(&workspace, BridgeTemplate::CanEdit),
             },
+            BridgeAgentRole {
+                agent: "other-agents".into(),
+                role: template(&workspace, BridgeTemplate::CanEdit),
+            },
         ]
     );
     workspace

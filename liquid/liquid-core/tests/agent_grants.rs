@@ -6,7 +6,8 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AreaId, BlockId, Created, Error, FieldKind, Grant, GrantState,
-    Mutation, Origin, PersonId, Place, Request, RoleId, RoleSetup, Target, Template, actor_label,
+    Mutation, OTHER_AGENTS, Origin, PersonId, Place, Request, RoleId, RoleSetup, Sensitive, Target,
+    Template, actor_label,
 };
 use serde_json::{Value, json};
 
@@ -80,11 +81,26 @@ fn titles(value: &Value) -> Vec<String> {
 }
 
 #[test]
-fn a_thread_the_app_never_started_is_refused_and_gets_no_request() {
+fn a_thread_neither_built_in_nor_persistent_asks_as_other_agents_with_its_own_role() {
     let (mut workspace, _, _) = private_page("Budget");
     let failure = workspace.agent_actor("ghost", None).unwrap_err();
-    assert_eq!(failure.code, "unknown_thread");
-    assert!(workspace.agent_grants().unwrap().is_empty());
+    assert_eq!(failure.code, "no_grant");
+    let grants = workspace.agent_grants().unwrap();
+    assert_eq!(grants[0].profile, AgentProfileId::new(OTHER_AGENTS));
+    let roles = workspace.agent_roles().unwrap();
+    assert!(roles.contains(&(AgentProfileId::new(OTHER_AGENTS), Template::CanEdit.id())));
+    workspace
+        .apply(person(Mutation::SetAgentRole {
+            agent: AgentProfileId::new(OTHER_AGENTS),
+            role: Template::CanView.id(),
+        }))
+        .unwrap();
+    assert!(
+        workspace
+            .agent_roles()
+            .unwrap()
+            .contains(&(AgentProfileId::new(OTHER_AGENTS), Template::CanView.id()))
+    );
 }
 
 #[test]
@@ -207,6 +223,7 @@ fn a_sensitive_change_from_a_thread_waits_as_a_proposal_only_that_thread_lists()
         Mutation::AddRow {
             block: expenses.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a Row")
@@ -315,4 +332,161 @@ fn a_role_that_only_proposes_rows_refuses_a_row_with_values_and_proposes_an_empt
     )
     .unwrap();
     assert!(proposed["proposal"].is_string());
+}
+
+fn role_with(workspace: &mut Workspace, sensitive: Vec<Sensitive>) -> RoleId {
+    let setup = RoleSetup {
+        name: "Editor".into(),
+        grants: vec![Grant {
+            target: Target::Workspace,
+            allows: Allows {
+                read: true,
+                apply: true,
+                ..Allows::default()
+            },
+        }],
+        sensitive,
+    };
+    let Created::Role(role) = created(workspace, Mutation::CreateRole { setup }) else {
+        panic!("a Role")
+    };
+    role
+}
+
+#[test]
+fn a_change_waits_when_the_profile_role_or_the_grant_role_marks_it_sensitive() {
+    let (mut workspace, area, _) = private_page("Budget");
+    let expenses = table(&mut workspace, &area, "Expenses");
+    let plain = role_with(&mut workspace, Vec::new());
+    let marked = role_with(&mut workspace, vec![Sensitive::Deletion]);
+    let cases = [
+        (plain.clone(), plain.clone(), false),
+        (marked.clone(), plain.clone(), true),
+        (plain.clone(), marked.clone(), true),
+    ];
+    for (index, (profile_role, grant_role, waits)) in cases.into_iter().enumerate() {
+        workspace
+            .apply(person(Mutation::SetAgentRole {
+                agent: AgentProfileId::new("scribe"),
+                role: profile_role,
+            }))
+            .unwrap();
+        let thread = format!("t{index}");
+        allow(&mut workspace, &thread, grant_role, None, None);
+        let removed = row(&mut workspace, &expenses);
+        let answer = call(
+            &mut workspace,
+            &thread,
+            "row rm",
+            json!({"table": "Expenses", "row": removed.to_string()}),
+        )
+        .unwrap();
+        assert_eq!(answer.get("proposal").is_some(), waits, "case {index}");
+    }
+}
+
+#[test]
+fn a_denied_thread_gets_no_new_request_and_is_told_it_was_denied() {
+    let (mut workspace, _, _) = private_page("Budget");
+    assert_eq!(
+        call(&mut workspace, "t1", "status", json!({}))
+            .unwrap_err()
+            .code,
+        "no_grant"
+    );
+    workspace
+        .apply(person(Mutation::DenyAgentGrant {
+            thread: "t1".into(),
+        }))
+        .unwrap();
+    let failure = call(&mut workspace, "t1", "status", json!({})).unwrap_err();
+    assert_eq!(failure.code, "denied");
+    assert_eq!(failure.error, "The person denied this thread.");
+    let grants = workspace.agent_grants().unwrap();
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants[0].state, GrantState::Denied);
+}
+
+#[test]
+fn row_add_and_row_set_with_several_fields_make_one_action_each() {
+    let (mut workspace, area, _) = private_page("Budget");
+    let expenses = table(&mut workspace, &area, "Expenses");
+    field(&mut workspace, &expenses, "Amount", FieldKind::Number);
+    field(&mut workspace, &expenses, "Note", FieldKind::Text);
+    allow(&mut workspace, "t1", Template::CanEdit.id(), None, None);
+    let before = workspace.history(None, 200).unwrap().len();
+    let added = call(
+        &mut workspace,
+        "t1",
+        "row add",
+        json!({"table": "Expenses", "set": ["Amount=12", "Note=lunch"]}),
+    )
+    .unwrap();
+    assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
+    let before = workspace.history(None, 200).unwrap().len();
+    call(
+        &mut workspace,
+        "t1",
+        "row set",
+        json!({"table": "Expenses", "row": added["row"], "set": ["Amount=13", "Note=dinner"]}),
+    )
+    .unwrap();
+    assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
+    let listed = call(
+        &mut workspace,
+        "t1",
+        "table rows",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap();
+    assert_eq!(listed["rows"][0]["cells"]["Amount"], 13.0);
+    assert_eq!(listed["rows"][0]["cells"]["Note"], "dinner");
+}
+
+#[test]
+fn a_first_page_without_under_makes_the_private_area_as_the_ui_does() {
+    let mut workspace = workspace();
+    allow(&mut workspace, "t1", Template::CanManage.id(), None, None);
+    let answer = call(&mut workspace, "t1", "page new", json!({"title": "Notes"})).unwrap();
+    let areas = workspace.areas().unwrap();
+    assert_eq!(areas.len(), 1);
+    assert_eq!(areas[0].name, "Private");
+    let pages = call(&mut workspace, "t1", "pages", json!({})).unwrap();
+    assert_eq!(titles(&pages), ["Notes"]);
+    assert_eq!(pages[0]["id"], answer["page"]);
+}
+
+#[test]
+fn a_grant_with_the_default_expiry_ends_when_its_thread_is_archived_or_gone() {
+    let (mut workspace, _, _) = private_page("Budget");
+    let before = now_ms();
+    for thread in ["kept", "gone", "archived"] {
+        allow(&mut workspace, thread, Template::CanEdit.id(), None, None);
+    }
+    allow(
+        &mut workspace,
+        "timed",
+        Template::CanEdit.id(),
+        None,
+        Some(now_ms() + 3_600_000),
+    );
+    assert!(
+        workspace
+            .end_ended_agent_grants(before, &["kept".to_owned()])
+            .unwrap()
+            .is_empty()
+    );
+    let listed = now_ms() + 1_000;
+    let live = ["kept".to_owned()];
+    let mut ended = workspace.end_ended_agent_grants(listed, &live).unwrap();
+    ended.sort();
+    assert_eq!(ended, ["archived", "gone"]);
+    assert!(call(&mut workspace, "kept", "pages", json!({})).is_ok());
+    assert!(call(&mut workspace, "timed", "pages", json!({})).is_ok());
+    assert_eq!(
+        call(&mut workspace, "gone", "pages", json!({}))
+            .unwrap_err()
+            .code,
+        "no_grant"
+    );
 }

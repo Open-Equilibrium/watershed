@@ -6,7 +6,10 @@ use automerge::{AutoCommit, ObjType, ROOT};
 use crate::model::{self, Entry};
 use crate::store::Store;
 use crate::workspace::Written;
-use crate::{AgentProfileId, AreaId, Changed, Document, Error, RoleId, Workspace};
+use crate::{
+    Actor, AgentProfileId, AreaId, Changed, Document, Error, Mutation, Origin, Request, RoleId,
+    Workspace,
+};
 
 const GRANTS: &str = "agent_grants";
 const PROFILE: &str = "profile";
@@ -14,6 +17,7 @@ const ROLE: &str = "role";
 const AREA: &str = "area";
 const EXPIRES: &str = "expires";
 const STATE: &str = "state";
+const ALLOWED: &str = "allowed";
 
 pub const MAX_AGENT_GRANTS: usize = 1_000;
 
@@ -53,6 +57,7 @@ pub struct AgentGrant {
     pub role: Option<RoleId>,
     pub area: Option<AreaId>,
     pub expires: Option<i64>,
+    pub allowed: Option<i64>,
     pub state: GrantState,
 }
 
@@ -64,6 +69,7 @@ fn read(entry: &Entry) -> Option<AgentGrant> {
         role: text(ROLE).map(RoleId::stored),
         area: text(AREA).map(AreaId::stored),
         expires: text(EXPIRES).and_then(|text| text.parse().ok()),
+        allowed: text(ALLOWED).and_then(|text| text.parse().ok()),
         state: GrantState::of(entry.get(STATE)?)?,
     })
 }
@@ -93,6 +99,35 @@ impl<S: Store> Workspace<S> {
                     .collect()
             }),
         )
+    }
+
+    pub fn end_ended_agent_grants(
+        &mut self,
+        listed_at: i64,
+        live: &[String],
+    ) -> Result<Vec<String>, Error> {
+        let ended: Vec<String> = self
+            .agent_grants()?
+            .into_iter()
+            .filter(|grant| {
+                grant.state == GrantState::Allowed
+                    && grant.expires.is_none()
+                    && grant.allowed.is_some_and(|at| at < listed_at)
+                    && !live.contains(&grant.thread)
+            })
+            .map(|grant| grant.thread)
+            .collect();
+        let owner = self.owner().clone();
+        for thread in &ended {
+            self.apply(Request {
+                actor: Actor::Person(owner.clone()),
+                origin: Origin::Ui,
+                mutation: Mutation::RevokeAgentGrant {
+                    thread: thread.clone(),
+                },
+            })?;
+        }
+        Ok(ended)
     }
 
     pub(crate) fn agent_grant(&mut self, thread: &str) -> Result<Option<AgentGrant>, Error> {
@@ -167,6 +202,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NotFound);
         }
         let expires = expires.map(|at| at.to_string()).unwrap_or_default();
+        let allowed = now_ms().to_string();
         self.write_agent_grant(
             thread,
             true,
@@ -175,6 +211,7 @@ impl<S: Store> Workspace<S> {
                 (ROLE, role.as_str()),
                 (AREA, area.map_or("", AreaId::as_str)),
                 (EXPIRES, expires.as_str()),
+                (ALLOWED, allowed.as_str()),
                 (STATE, GrantState::Allowed.name()),
             ],
         )

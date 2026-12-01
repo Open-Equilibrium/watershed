@@ -38,14 +38,25 @@ impl<S: Store> Workspace<S> {
         call: &AppCall,
         query: &str,
     ) -> Result<QueryRun, Error> {
-        let mut lease = self.lease_query(page, block, call, query, Value::Null)?;
+        self.run_query_with(page, block, call, query, Value::Null)
+    }
+
+    pub fn run_query_with(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        call: &AppCall,
+        query: &str,
+        args: Value,
+    ) -> Result<QueryRun, Error> {
+        let mut lease = self.lease_query(page, block, call, query, args.clone())?;
         let mut worker = lease.prepare()?;
         let outcome = {
             let mut host = Leased {
                 workspace: self,
                 lease: &mut lease,
             };
-            worker.call_with(&format!("queries.{query}"), &[], &mut host)
+            worker.call_with(&format!("queries.{query}"), &[args], &mut host)
         };
         self.finish_query(lease, Some(worker), outcome)
     }
@@ -539,6 +550,7 @@ impl<'a, S: Store> Access<'a, S> {
         let row = match self.mutate(Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         })? {
             Some(Created::Row(row)) => row,
             _ => return Err(Error::NotFound),

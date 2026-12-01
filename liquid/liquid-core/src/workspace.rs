@@ -28,6 +28,7 @@ pub struct Workspace<S: Store> {
     pub(crate) reading_charts: Vec<(PageId, BlockId)>,
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
+    pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
 }
 
 pub(crate) struct Loaded {
@@ -129,6 +130,7 @@ impl<S: Store> Workspace<S> {
             reading_charts: Vec::new(),
             app_runtime: None,
             app_hosts: HashMap::new(),
+            checks: HashMap::new(),
         };
         let action = Action {
             id: ActionId::new()?,
@@ -160,6 +162,7 @@ impl<S: Store> Workspace<S> {
             reading_charts: Vec::new(),
             app_runtime: None,
             app_hosts: HashMap::new(),
+            checks: HashMap::new(),
         };
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;

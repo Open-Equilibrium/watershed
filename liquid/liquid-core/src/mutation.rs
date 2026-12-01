@@ -588,6 +588,8 @@ pub enum Mutation {
         block: BlockId,
         #[serde(alias = "after", deserialize_with = "stored_place")]
         place: Place<RowId>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cells: Vec<(FieldId, Cell)>,
     },
     RemoveRow {
         block: BlockId,
@@ -605,6 +607,11 @@ pub enum Mutation {
         row: RowId,
         field: FieldId,
         value: Cell,
+    },
+    SetCells {
+        block: BlockId,
+        row: RowId,
+        cells: Vec<(FieldId, Cell)>,
     },
     SetFirstCell {
         block: BlockId,

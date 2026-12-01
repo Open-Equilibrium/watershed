@@ -370,8 +370,30 @@ impl<S: Store> Workspace<S> {
                 tables.push(table.clone());
                 whole.push(table.clone());
             }
-            (Mutation::AddRow { block, .. }, Some(Created::Row(row))) => {
+            (
+                Mutation::AddRow {
+                    block, cells: set, ..
+                },
+                Some(Created::Row(row)),
+            ) => {
                 rows.push((block.clone(), row.clone()));
+                cells.extend(
+                    set.iter()
+                        .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
+                );
+            }
+            (
+                Mutation::SetCells {
+                    block,
+                    row,
+                    cells: set,
+                },
+                _,
+            ) => {
+                cells.extend(
+                    set.iter()
+                        .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
+                );
             }
             (
                 Mutation::SetCell {

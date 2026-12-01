@@ -75,5 +75,5 @@ fn a_thread_the_app_never_started_is_refused_over_the_channel() {
         &path,
         br#"{"thread":"ghost","command":"status","args":null}"#,
     );
-    assert_eq!(refused.error.unwrap().code, "unknown_thread");
+    assert_eq!(refused.error.unwrap().code, "no_grant");
 }

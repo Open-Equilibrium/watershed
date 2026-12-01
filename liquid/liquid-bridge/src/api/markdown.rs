@@ -278,11 +278,14 @@ impl LiquidWorkspace {
             })
             .collect::<Result<Vec<String>, Failure>>()?;
         let under = args.get("under").and_then(Value::as_str);
+        let mut changed = Vec::new();
         let (area, parent) = {
             let mut inner = self
                 .state()
                 .map_err(|error| Failure::new("stopped", error))?;
-            inner.workspace.import_target(&actor, under)?
+            let target = inner.workspace.import_target(&actor, under, &mut changed);
+            inner.notify(&changed);
+            target?
         };
         let applied = self
             .import(actor, Origin::Cli, area, parent, &paths)

@@ -5,9 +5,9 @@ mod common;
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, ChartKind, ChartSetup,
-    ChartSource, ChartValue, Created, Error, FieldKind, Grant, LIQUID_AI, Mutation, Operation,
-    Origin, PageId, Permission, PersonId, Place, Proposal, ProposalId, Purge, Request, RoleId,
-    RoleSetup, Sensitive, Target, Template,
+    ChartSource, ChartValue, Created, Error, FieldKind, Grant, LIQUID_AI, Mutation, OTHER_AGENTS,
+    Operation, Origin, PageId, Permission, PersonId, Place, Proposal, ProposalId, Purge, Request,
+    RoleId, RoleSetup, Sensitive, Target, Template,
 };
 use std::path::PathBuf;
 
@@ -194,6 +194,7 @@ fn an_agent_without_an_assignment_adds_a_row_as_can_edit_and_history_names_it() 
             Mutation::AddRow {
                 block: expenses,
                 place: Place::Last,
+                cells: Vec::new(),
             },
         )
         .unwrap();
@@ -265,6 +266,7 @@ fn a_role_that_may_only_propose_turns_a_row_edit_into_a_proposal_and_a_reader_is
     let add_row = || Mutation::AddRow {
         block: expenses.clone(),
         place: Place::Last,
+        cells: Vec::new(),
     };
     office.proposed(&scribe, add_row());
     assert_eq!(office.rows(), 0);
@@ -326,7 +328,24 @@ fn a_roles_sensitive_set_decides_which_deletions_wait_for_approval() {
         &[],
     );
     office.assign("scribe", &editor).unwrap();
-    let scribe = office.trusted("scribe");
+    let neutral = office.role(
+        "Neutral",
+        vec![Grant {
+            target: Target::Area(area.clone()),
+            allows: EDIT,
+        }],
+        &[],
+    );
+    office
+        .edit(Mutation::AllowAgentGrant {
+            thread: "thread-scribe".into(),
+            profile: AgentProfileId::new("scribe"),
+            role: neutral,
+            area: None,
+            expires: None,
+        })
+        .unwrap();
+    let scribe = agent("scribe");
     let spare = page(&mut office.workspace, &area, "Spare");
     let applied = office
         .act(&scribe, Mutation::DeletePage { page: spare })
@@ -385,7 +404,10 @@ fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
     assert_eq!(office.workspace.roles().unwrap().len(), 3);
     assert_eq!(
         office.workspace.agent_roles().unwrap(),
-        [(AgentProfileId::new(LIQUID_AI), Template::CanEdit.id())]
+        [
+            (AgentProfileId::new(LIQUID_AI), Template::CanEdit.id()),
+            (AgentProfileId::new(OTHER_AGENTS), Template::CanEdit.id()),
+        ]
     );
     assert!(!office.page_protected());
 }
@@ -720,6 +742,7 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
         Mutation::AddRow {
             block: expenses.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     );
     office
@@ -932,11 +955,17 @@ fn the_built_in_agent_is_listed_with_the_role_it_acts_as() {
     let built_in = AgentProfileId::new(LIQUID_AI);
     assert_eq!(
         office.workspace.agent_roles().unwrap(),
-        [(built_in.clone(), Template::CanEdit.id())]
+        [
+            (built_in.clone(), Template::CanEdit.id()),
+            (AgentProfileId::new(OTHER_AGENTS), Template::CanEdit.id()),
+        ]
     );
     office.assign(LIQUID_AI, &Template::CanView.id()).unwrap();
     assert_eq!(
         office.workspace.agent_roles().unwrap(),
-        [(built_in, Template::CanView.id())]
+        [
+            (built_in, Template::CanView.id()),
+            (AgentProfileId::new(OTHER_AGENTS), Template::CanEdit.id()),
+        ]
     );
 }

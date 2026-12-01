@@ -48,6 +48,7 @@ impl Sheet {
             Mutation::AddRow {
                 block: self.block.clone(),
                 place,
+                cells: Vec::new(),
             },
         ) else {
             panic!("a row")
@@ -470,6 +471,7 @@ fn a_database_takes_no_text_writes() {
         .edit(Mutation::AddRow {
             block: sheet.block.clone(),
             place: Place::First,
+            cells: Vec::new(),
         })
         .unwrap();
     assert_eq!(applied.changed, [Changed::Table(sheet.block.clone())]);
@@ -644,6 +646,7 @@ fn actions_stored_before_places_still_read() {
             Mutation::AddRow {
                 block: block.clone(),
                 place: Place::Last,
+                cells: Vec::new(),
             },
             "AddRow",
             after,
@@ -653,6 +656,7 @@ fn actions_stored_before_places_still_read() {
             Mutation::AddRow {
                 block: block.clone(),
                 place,
+                cells: Vec::new(),
             }
         );
     }

@@ -520,6 +520,7 @@ impl<S: Store> Workspace<S> {
                 &Mutation::AddRow {
                     block: table.clone(),
                     place: Place::Last,
+                    cells: Vec::new(),
                 },
                 written,
             )?

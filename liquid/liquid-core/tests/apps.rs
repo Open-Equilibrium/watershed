@@ -734,6 +734,7 @@ fn an_app_table_follows_area_grants_and_an_app_grant_writes_it_only_through_an_a
         Mutation::AddRow {
             block: tasks,
             place: Place::Last,
+            cells: Vec::new(),
         },
     )
     .unwrap()
@@ -833,6 +834,7 @@ fn an_app_reaches_a_connected_table_by_its_alias_and_a_rename_keeps_the_binding(
         Mutation::AddRow {
             block: workouts.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     )
     .unwrap();

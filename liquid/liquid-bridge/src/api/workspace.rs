@@ -1206,6 +1206,7 @@ impl BridgeMutation {
             BridgeMutationKind::AddRow => Mutation::AddRow {
                 block: block()?,
                 place: self.place(RowId::parse)?,
+                cells: Vec::new(),
             },
             BridgeMutationKind::RemoveRow => Mutation::RemoveRow {
                 block: block()?,

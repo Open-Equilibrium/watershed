@@ -104,6 +104,7 @@ impl Budget {
         self.edit(Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         })
         .unwrap()
     }
@@ -546,6 +547,7 @@ fn no_one_writes_as_an_automation_from_outside() {
         mutation: Mutation::AddRow {
             block: budget.expenses.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     });
     assert_eq!(forged.unwrap_err(), Error::NotAllowed);

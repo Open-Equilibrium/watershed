@@ -169,6 +169,7 @@ pub fn row(workspace: &mut Workspace, table: &BlockId) -> RowId {
         Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a row")

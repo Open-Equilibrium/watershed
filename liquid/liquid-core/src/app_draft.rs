@@ -24,6 +24,7 @@ const FIRST: &str = "First version";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppDraft {
     pub files: BTreeMap<String, String>,
+    pub summary: Option<String>,
     pub check: Option<String>,
     pub author: String,
     pub changes: Vec<DraftChange>,
@@ -188,6 +189,7 @@ impl<S: Store> Workspace<S> {
                 Some(AppDraft {
                     changes: changes(&current, &files),
                     files,
+                    summary: model::string(doc, &draft, SUMMARY),
                     check: model::string(doc, &draft, CHECK),
                     author: model::string(doc, &draft, AUTHOR).unwrap_or_default(),
                 })
@@ -220,6 +222,7 @@ impl<S: Store> Workspace<S> {
         path: &str,
         text: &str,
     ) -> Result<Written, Error> {
+        self.end_checks(block);
         if path.is_empty() {
             return Err(Error::App("a file needs a name".into()));
         }
@@ -241,6 +244,7 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         path: &str,
     ) -> Result<Written, Error> {
+        self.end_checks(block);
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
         let app = ROOT;
@@ -275,6 +279,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<Written, Error> {
+        self.end_checks(block);
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
         let app = ROOT;
@@ -308,6 +313,7 @@ impl<S: Store> Workspace<S> {
         number: u32,
         confirm: bool,
     ) -> Result<Written, Error> {
+        self.end_checks(block);
         let area = self.app_area(block)?;
         let stored = {
             self.app_on(page, block)?;
@@ -340,6 +346,7 @@ impl<S: Store> Workspace<S> {
         number: u32,
         confirm: bool,
     ) -> Result<Written, Error> {
+        self.end_checks(block);
         let area = self.app_area(block)?;
         let (action, entry, files) = self.version_files(page, block, number)?;
         self.app_on(page, block)?;

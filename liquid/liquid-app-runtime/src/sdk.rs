@@ -42,3 +42,4 @@ pub const SDK_EXPORTS: &[&str] = &[
     "Label",
 ];
 pub const SDK_SOURCE: &str = include_str!("sdk.js");
+pub const SDK_DECLARATIONS: &str = include_str!("liquid-app.d.ts");

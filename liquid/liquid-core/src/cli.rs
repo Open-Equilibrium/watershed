@@ -1,7 +1,7 @@
 use liquid_channel::{Failure, HISTORY_DEFAULT, HISTORY_MAX, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Value, json};
 
-use crate::agent::Gate;
+use crate::agent::{Gate, OTHER_AGENTS};
 use crate::agent_grant::GrantState;
 use crate::database::{Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
@@ -14,6 +14,8 @@ use crate::{
     FieldId, FieldKind, Mutation, Origin, PageId, Permission, Place, Request, Row, RowId,
     Workspace,
 };
+
+const PRIVATE_AREA: &str = "Private";
 
 impl From<Error> for Failure {
     fn from(error: Error) -> Self {
@@ -28,6 +30,7 @@ impl From<Error> for Failure {
                 format!("The agent's Role does not allow {capability} on {table}."),
             ),
             Error::Refused(message) => Failure::new("refused", message),
+            Error::App(message) => Failure::new("app", message),
             Error::NoChange => Failure::new("no_change", "Nothing would change."),
             Error::Conflict | Error::Changed => {
                 Failure::new("conflict", "A later change got there first.")
@@ -60,7 +63,7 @@ fn text<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
 }
 
-fn required<'a>(args: &'a Value, key: &str) -> Result<&'a str, Failure> {
+pub(crate) fn required<'a>(args: &'a Value, key: &str) -> Result<&'a str, Failure> {
     text(args, key).ok_or_else(|| Failure::new("usage", format!("The argument {key} is missing.")))
 }
 
@@ -84,7 +87,7 @@ fn split(pair: &str, separator: char) -> Result<(&str, &str), Failure> {
         .ok_or_else(|| Failure::new("usage", format!("{pair} is not {separator}-separated")))
 }
 
-fn pick(given: &str, noun: &str, found: &[(String, String)]) -> Result<String, Failure> {
+pub(crate) fn pick(given: &str, noun: &str, found: &[(String, String)]) -> Result<String, Failure> {
     if let Some((id, _)) = found.iter().find(|(id, _)| id == given) {
         return Ok(id.clone());
     }
@@ -208,9 +211,10 @@ impl<S: Store> Workspace<S> {
         profile: Option<&AgentProfileId>,
     ) -> Result<Actor, Failure> {
         let profile = profile
-            .ok_or_else(|| Failure::new("unknown_thread", "Liquid does not know this thread."))?;
+            .cloned()
+            .unwrap_or_else(|| AgentProfileId::new(OTHER_AGENTS));
         let actor = Actor::Agent {
-            profile: profile.clone(),
+            profile,
             for_person: self.owner().clone(),
             thread: thread.to_owned(),
         };
@@ -231,11 +235,12 @@ impl<S: Store> Workspace<S> {
         else {
             return Ok(());
         };
-        if self
-            .agent_grant(thread)?
-            .is_some_and(|grant| grant.state == GrantState::Requested)
-        {
-            return Ok(());
+        match self.agent_grant(thread)?.map(|grant| grant.state) {
+            Some(GrantState::Requested) => return Ok(()),
+            Some(GrantState::Denied) => {
+                return Err(Failure::new("denied", "The person denied this thread."));
+            }
+            _ => {}
         }
         let permission = Permission::Role(self.agent_role(profile)?);
         let mutation = Mutation::RequestAgentGrant {
@@ -273,6 +278,16 @@ impl<S: Store> Workspace<S> {
             "row rm" => self.row_rm(&actor, &permission, &args, &mut changed)?,
             "proposals" => self.proposals_of(&actor)?,
             "history" => self.history_listed(&actor, &permission, &args)?,
+            "app new" => self.app_new(&actor, &permission, &args, &mut changed)?,
+            "app read" => self.app_read(&permission, &args)?,
+            "app draft write" => self.app_draft_write(&actor, &permission, &args, &mut changed)?,
+            "app draft rm" => self.app_draft_rm(&actor, &permission, &args, &mut changed)?,
+            "app draft summary" => {
+                self.app_draft_summary(&actor, &permission, &args, &mut changed)?
+            }
+            "app check" => self.app_check(&actor, &permission, &args, &mut changed)?,
+            "app press" => self.app_press(&actor, &permission, &args)?,
+            "app run" => self.app_run(&actor, &permission, &args, &mut changed)?,
             other => {
                 return Err(Failure::new(
                     "unknown_command",
@@ -287,9 +302,10 @@ impl<S: Store> Workspace<S> {
         &mut self,
         actor: &Actor,
         under: Option<&str>,
+        changed: &mut Vec<Changed>,
     ) -> Result<(AreaId, Option<PageId>), Failure> {
         let permission = self.authority(actor)?;
-        self.placement(&permission, under)
+        self.placement(actor, &permission, under, changed)
     }
 
     fn status(&mut self, actor: &Actor) -> Result<Value, Failure> {
@@ -363,7 +379,11 @@ impl<S: Store> Workspace<S> {
         Ok(Value::Array(listed))
     }
 
-    fn page_id(&mut self, permission: &Permission, given: &str) -> Result<PageId, Failure> {
+    pub(crate) fn page_id(
+        &mut self,
+        permission: &Permission,
+        given: &str,
+    ) -> Result<PageId, Failure> {
         let found: Vec<(String, String)> = self
             .readable_pages(permission)?
             .into_iter()
@@ -393,7 +413,7 @@ impl<S: Store> Workspace<S> {
         changed: &mut Vec<Changed>,
     ) -> Result<Value, Failure> {
         let title = required(args, "title")?.to_owned();
-        let (area, parent) = self.placement(permission, text(args, "under"))?;
+        let (area, parent) = self.placement(actor, permission, text(args, "under"), changed)?;
         let applied = self.write_as(
             actor,
             Mutation::CreatePage {
@@ -413,8 +433,10 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn placement(
         &mut self,
+        actor: &Actor,
         permission: &Permission,
         under: Option<&str>,
+        changed: &mut Vec<Changed>,
     ) -> Result<(AreaId, Option<PageId>), Failure> {
         match under {
             Some(given) => {
@@ -422,11 +444,20 @@ impl<S: Store> Workspace<S> {
                 Ok((self.area_of(&page)?, Some(page)))
             }
             None => {
-                let area =
-                    self.areas()?.into_iter().next().ok_or_else(|| {
-                        Failure::new("no_area", "Create an area in Liquid first.")
-                    })?;
-                Ok((area.id, None))
+                if let Some(area) = self.areas()?.into_iter().next() {
+                    return Ok((area.id, None));
+                }
+                let applied = self.write_as(
+                    actor,
+                    Mutation::CreateArea {
+                        name: PRIVATE_AREA.into(),
+                    },
+                    changed,
+                )?;
+                match applied.created {
+                    Some(Created::Area(area)) => Ok((area, None)),
+                    _ => Err(Failure::new("failed", "Liquid could not make an area.")),
+                }
             }
         }
     }
@@ -545,33 +576,21 @@ impl<S: Store> Workspace<S> {
         let add = Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
+            cells,
         };
-        if !cells.is_empty() && self.gate(permission, &add)? == Gate::Propose {
+        if matches!(&add, Mutation::AddRow { cells, .. } if !cells.is_empty())
+            && self.gate(permission, &add)? == Gate::Propose
+        {
             return Err(Failure::new(
                 "refused",
                 "This thread's Role only proposes rows, so a row cannot be added with values here.",
             ));
         }
         let added = self.write_as(actor, add, changed)?;
-        let row = match &added.created {
-            Some(Created::Row(row)) => row.clone(),
-            _ => return Ok(answer(&added)),
-        };
-        let mut last = answer(&added);
-        for (field, value) in cells {
-            let set = self.write_as(
-                actor,
-                Mutation::SetCell {
-                    block: table.clone(),
-                    row: row.clone(),
-                    field,
-                    value,
-                },
-                changed,
-            )?;
-            last = answer(&set);
-        }
-        Ok(with_row(last, &row))
+        Ok(match &added.created {
+            Some(Created::Row(row)) => with_row(answer(&added), row),
+            _ => answer(&added),
+        })
     }
 
     fn row_set(
@@ -587,25 +606,20 @@ impl<S: Store> Workspace<S> {
         let database = self
             .database(&table)?
             .ok_or_else(|| Failure::new("not_found", "No such Table."))?;
-        let mut last = Value::Null;
-        for (field, value) in set_cells(&database, args)? {
-            let applied = self.write_as(
-                actor,
-                Mutation::SetCell {
-                    block: table.clone(),
-                    row: row.clone(),
-                    field,
-                    value,
-                },
-                changed,
-            )?;
-            let proposed = applied.created.is_some();
-            last = answer(&applied);
-            if proposed {
-                break;
-            }
+        let cells = set_cells(&database, args)?;
+        if cells.is_empty() {
+            return Ok(Value::Null);
         }
-        Ok(last)
+        let applied = self.write_as(
+            actor,
+            Mutation::SetCells {
+                block: table,
+                row,
+                cells,
+            },
+            changed,
+        )?;
+        Ok(answer(&applied))
     }
 
     fn row_rm(
@@ -622,7 +636,7 @@ impl<S: Store> Workspace<S> {
         Ok(answer(&applied))
     }
 
-    fn write_as(
+    pub(crate) fn write_as(
         &mut self,
         actor: &Actor,
         mutation: Mutation,
@@ -723,7 +737,7 @@ fn set_cells(database: &Database, args: &Value) -> Result<Vec<(FieldId, Cell)>, 
         .collect()
 }
 
-fn answer(applied: &Applied) -> Value {
+pub(crate) fn answer(applied: &Applied) -> Value {
     match &applied.created {
         Some(Created::Proposal(proposal)) => json!({"proposal": proposal.to_string()}),
         _ => json!({"action": applied.action.to_string()}),

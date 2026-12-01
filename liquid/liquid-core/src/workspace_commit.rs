@@ -7,8 +7,8 @@ use crate::agent::Gate;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
-    Action, ActionId, Actor, Applied, Created, Document, Error, IndexWrite, Mutation, Operation,
-    Origin, Permission, Request, RowId,
+    Action, ActionId, Actor, Applied, BlockId, Cell, Created, Document, Error, FieldId, IndexWrite,
+    Mutation, Operation, Origin, Permission, Request, RowId,
 };
 
 pub(crate) struct Turn {
@@ -26,11 +26,25 @@ pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
 pub(crate) fn trigger(
     mutation: &Mutation,
     created: Option<&Created>,
-) -> Option<(crate::Trigger, RowId)> {
+) -> Vec<(crate::Trigger, RowId)> {
+    let changed = |block: &BlockId, row: &RowId, cells: &[(FieldId, Cell)]| {
+        cells
+            .iter()
+            .map(|(field, _)| {
+                (
+                    crate::Trigger::FieldChanged(block.clone(), field.clone()),
+                    row.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
     match (mutation, created) {
-        (Mutation::AddRow { block, .. }, Some(Created::Row(row))) => {
-            Some((crate::Trigger::RowAdded(block.clone()), row.clone()))
+        (Mutation::AddRow { block, cells, .. }, Some(Created::Row(row))) => {
+            let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
+            fired.extend(changed(block, row, cells));
+            fired
         }
+        (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (
             Mutation::SetCell {
                 block, row, field, ..
@@ -39,11 +53,11 @@ pub(crate) fn trigger(
                 block, row, field, ..
             },
             _,
-        ) => Some((
+        ) => vec![(
             crate::Trigger::FieldChanged(block.clone(), field.clone()),
             row.clone(),
-        )),
-        _ => None,
+        )],
+        _ => Vec::new(),
     }
 }
 
@@ -140,10 +154,10 @@ impl<S: Store> Workspace<S> {
             approver,
         };
         self.record(action, &written.touched, Vec::new(), index)?;
-        let ran = match fired {
-            Some((trigger, row)) => self.run_triggered(&trigger, &row, Some(&id)),
-            None => Vec::new(),
-        };
+        let mut ran = Vec::new();
+        for (trigger, row) in &fired {
+            ran.extend(self.run_triggered(trigger, row, Some(&id)));
+        }
         Ok(Applied {
             action: id,
             created: written.created,

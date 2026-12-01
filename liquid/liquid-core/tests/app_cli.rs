@@ -1,0 +1,473 @@
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use common::*;
+use liquid_app_runtime::Confinement;
+use liquid_channel::Failure;
+use liquid_core::{
+    Actor, AgentProfileId, Allows, AppRuntime, AreaId, BlockId, Created, Error, Grant, Mutation,
+    Origin, PageId, Permission, Request, RoleId, RoleSetup, Sensitive, Target, Template,
+};
+use serde_json::{Value, json};
+
+const APP_TS: &str = r#"import { action, app, query, table, text } from "liquid:app";
+
+const items = table("Items", { name: text() });
+
+export default app({
+  tables: { items },
+  queries: {
+    names: query((db) => db.table(items).list().map((row) => row.fields.name)),
+  },
+  actions: {
+    add: action({ description: "Add an item", args: { name: text() } }, (db, args) => {
+      db.table(items).insert({ name: args.name });
+    }),
+    other: action({ description: "Do nothing", args: {} }, () => 0),
+  },
+});
+"#;
+
+const UI_TSX: &str = r#"import { Button, Heading, Stack, Table, useAction, useQuery } from "liquid:app";
+
+export default function Items() {
+  const names = useQuery("names") ?? [];
+  const add = useAction("add");
+  return (
+    <Stack>
+      <Heading>Items</Heading>
+      <Button label="Add item" onPress={() => add({ name: "New item" })} />
+      <Table columns={["Name"]} rows={names.map((name) => [name])} />
+    </Stack>
+  );
+}
+"#;
+
+const BROKEN_APP_TS: &str = "import { app } from \"liquid:app\";\nconst x = ;\nexport default app({ tables: {}, queries: {}, actions: {} });\n";
+
+const THREAD: &str = "thread-app";
+
+fn worker_program() -> PathBuf {
+    let exe = std::env::current_exe().expect("the test executable");
+    let program = exe
+        .parent()
+        .and_then(Path::parent)
+        .expect("the target directory")
+        .join("liquid-app-worker");
+    assert!(
+        program.exists(),
+        "build the App worker first: cargo build -p liquid-app-runtime"
+    );
+    program
+}
+
+fn confinement() -> Confinement {
+    if cfg!(target_os = "macos") {
+        Confinement::Seatbelt
+    } else {
+        Confinement::UnconfinedForTests
+    }
+}
+
+fn workspace_with_app_runtime() -> (Workspace, AreaId, PageId) {
+    let (mut workspace, area, page) = private_page("Habits");
+    workspace.set_app_runtime(AppRuntime {
+        program: worker_program(),
+        confinement: confinement(),
+    });
+    (workspace, area, page)
+}
+
+fn person(mutation: Mutation) -> Request {
+    Request {
+        actor: owner(),
+        origin: Origin::Ui,
+        mutation,
+    }
+}
+
+fn allow(workspace: &mut Workspace, thread: &str, role: RoleId) {
+    workspace
+        .apply(person(Mutation::AllowAgentGrant {
+            thread: thread.into(),
+            profile: AgentProfileId::new("scribe"),
+            role,
+            area: None,
+            expires: None,
+        }))
+        .unwrap();
+}
+
+fn agent(workspace: &mut Workspace, thread: &str) -> Actor {
+    allow(workspace, thread, Template::CanManage.id());
+    workspace
+        .agent_actor(thread, Some(&AgentProfileId::new("scribe")))
+        .unwrap()
+}
+
+fn run(
+    workspace: &mut Workspace,
+    actor: &Actor,
+    command: &str,
+    args: Value,
+) -> Result<Value, Failure> {
+    workspace
+        .cli(actor.clone(), command, args)
+        .map(|(value, _)| value)
+}
+
+fn new_app(workspace: &mut Workspace, actor: &Actor) -> String {
+    run(
+        workspace,
+        actor,
+        "app new",
+        json!({"page": "Habits", "name": "Habits"}),
+    )
+    .unwrap()["app"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn write(
+    workspace: &mut Workspace,
+    actor: &Actor,
+    path: &str,
+    text: &str,
+) -> Result<Value, Failure> {
+    run(
+        workspace,
+        actor,
+        "app draft write",
+        json!({"app": "Habits", "path": path, "text": text}),
+    )
+}
+
+fn names(workspace: &mut Workspace, page: &PageId, block: &BlockId) -> Vec<Value> {
+    let call = liquid_core::AppCall {
+        actor: owner(),
+        permission: Permission::Owner,
+        origin: Origin::Ui,
+    };
+    workspace
+        .run_query(page, block, &call, "names")
+        .unwrap()
+        .value
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn app_block(workspace: &mut Workspace, actor: &Actor) -> (PageId, BlockId) {
+    let id = new_app(workspace, actor);
+    let block = BlockId::parse(&id).unwrap();
+    let page = workspace.apps().unwrap()[0].page.clone();
+    (page, block)
+}
+
+fn text_list(check: &Value) -> String {
+    check["ui"].as_str().unwrap().to_owned()
+}
+
+fn button_id(check: &Value) -> u64 {
+    text_list(check)
+        .lines()
+        .find(|line| line.contains("Button"))
+        .and_then(|line| line.trim_start().strip_prefix('#'))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|id| id.parse().ok())
+        .unwrap()
+}
+
+#[test]
+fn app_new_makes_a_working_app_with_one_table_one_action_and_one_button() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block) = app_block(&mut workspace, &actor);
+    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
+    assert_eq!(read["files"].as_object().unwrap().len(), 2);
+    assert!(read["files"]["ui.tsx"].as_str().unwrap().contains("Button"));
+    assert_eq!(read["declaration"]["tables"].as_array().unwrap().len(), 1);
+    assert_eq!(read["declaration"]["actions"].as_array().unwrap().len(), 1);
+    assert_eq!(read["versions"][0]["summary"], "First version");
+    assert!(read["draft"].is_null());
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    assert_eq!(check["built"], true);
+    assert!(check["errors"].as_array().unwrap().is_empty());
+    assert!(text_list(&check).contains("Button \"Add item\""));
+    assert!(text_list(&check).contains("Table 0 rows"));
+    assert!(names(&mut workspace, &page, &block).is_empty());
+}
+
+#[test]
+fn a_draft_with_a_build_error_names_the_file_and_line_and_done_refuses() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", BROKEN_APP_TS).unwrap();
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    assert_eq!(check["built"], false);
+    let error = check["errors"][0].as_str().unwrap();
+    assert!(error.starts_with("app.ts:2:"), "{error}");
+    let refused = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits", "done": true}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "check_failed");
+    assert!(refused.error.contains("app.ts:2:"));
+}
+
+#[test]
+fn a_press_runs_on_test_data_in_a_copy_and_done_records_a_clean_check() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block) = app_block(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
+    write(&mut workspace, &actor, "ui.tsx", UI_TSX).unwrap();
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    assert!(check["errors"].as_array().unwrap().is_empty());
+    let pressed = run(
+        &mut workspace,
+        &actor,
+        "app press",
+        json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
+    )
+    .unwrap();
+    assert!(text_list(&pressed).contains("Table 1 rows"), "{pressed}");
+    assert!(names(&mut workspace, &page, &block).is_empty());
+
+    run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits", "done": true}),
+    )
+    .unwrap();
+    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
+    assert_eq!(
+        read["draft"]["check"],
+        "built, 1 actions and 1 clicks passed on test data"
+    );
+}
+
+#[test]
+fn a_draft_edit_ends_the_check_session() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &actor);
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    write(&mut workspace, &actor, "ui.tsx", UI_TSX).unwrap();
+    let refused = run(
+        &mut workspace,
+        &actor,
+        "app press",
+        json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "no_check");
+}
+
+#[test]
+fn done_refuses_after_a_runtime_error_in_the_check_and_records_no_check() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &actor);
+    let failing = APP_TS.replace(
+        "    other: action({ description: \"Do nothing\", args: {} }, () => 0),",
+        "    other: action({ description: \"Fail\", args: {} }, () => { throw new Error(\"boom\"); }),",
+    );
+    let failing_ui = UI_TSX
+        .replace("useAction(\"add\")", "useAction(\"other\")")
+        .replace("add({ name: \"New item\" })", "add({})");
+    write(&mut workspace, &actor, "app.ts", &failing).unwrap();
+    write(&mut workspace, &actor, "ui.tsx", &failing_ui).unwrap();
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    let pressed = run(
+        &mut workspace,
+        &actor,
+        "app press",
+        json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
+    )
+    .unwrap();
+    assert!(pressed["errors"][0].as_str().unwrap().contains("boom"));
+    let refused = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits", "done": true}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "check_failed");
+    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
+    assert!(read["draft"]["check"].is_null());
+}
+
+#[test]
+fn run_applies_for_real_and_an_apply_grant_narrowed_to_one_action_refuses_the_others() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block) = app_block(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
+    run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    let profile_role = role(
+        &mut workspace,
+        vec![Grant {
+            target: Target::Workspace,
+            allows: Allows {
+                read: true,
+                apply: true,
+                ..Allows::default()
+            },
+        }],
+    );
+    let grant_role = role(
+        &mut workspace,
+        vec![Grant {
+            target: Target::App {
+                app: block.clone(),
+                actions: Some(vec!["add".into()]),
+            },
+            allows: Allows {
+                read: true,
+                apply: true,
+                ..Allows::default()
+            },
+        }],
+    );
+    workspace
+        .apply(person(Mutation::SetAgentRole {
+            agent: AgentProfileId::new("scribe"),
+            role: profile_role,
+        }))
+        .unwrap();
+    workspace
+        .apply(person(Mutation::RequestAgentGrant {
+            thread: "thread-narrow".into(),
+            profile: AgentProfileId::new("scribe"),
+        }))
+        .unwrap();
+    allow(&mut workspace, "thread-narrow", grant_role);
+    let narrow = workspace
+        .agent_actor("thread-narrow", Some(&AgentProfileId::new("scribe")))
+        .unwrap();
+    let applied = run(
+        &mut workspace,
+        &narrow,
+        "app run",
+        json!({"app": "Habits", "action": "add", "args": {"name": "Walk"}}),
+    )
+    .unwrap();
+    assert!(applied["action"].is_string());
+    assert_eq!(names(&mut workspace, &page, &block), [json!("Walk")]);
+    let refused = run(
+        &mut workspace,
+        &narrow,
+        "app run",
+        json!({"app": "Habits", "action": "other", "args": {}}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "app");
+}
+
+fn role(workspace: &mut Workspace, grants: Vec<Grant>) -> RoleId {
+    let setup = RoleSetup {
+        name: "Narrow".into(),
+        grants,
+        sensitive: Sensitive::ALL.into(),
+    };
+    let Created::Role(role) = created(workspace, Mutation::CreateRole { setup }) else {
+        panic!("a Role")
+    };
+    role
+}
+
+#[test]
+fn an_agent_never_applies_a_draft_and_a_draft_edit_is_one_action() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let (_, block) = app_block(&mut workspace, &actor);
+    let page = workspace.apps().unwrap()[0].page.clone();
+    let refused = workspace
+        .apply(Request {
+            actor: actor.clone(),
+            origin: Origin::Cli,
+            mutation: Mutation::ApplyAppDraft {
+                page,
+                block,
+                number: 2,
+                confirm: true,
+            },
+        })
+        .unwrap_err();
+    assert_eq!(refused, Error::NotAllowed);
+    let before = workspace.history(None, 200).unwrap().len();
+    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
+    assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
+}
+
+#[test]
+fn a_role_without_apply_on_the_app_cannot_write_its_draft() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &actor);
+    let reader = role(
+        &mut workspace,
+        vec![Grant {
+            target: Target::Workspace,
+            allows: Allows {
+                read: true,
+                ..Allows::default()
+            },
+        }],
+    );
+    workspace
+        .apply(person(Mutation::SetAgentRole {
+            agent: AgentProfileId::new("scribe"),
+            role: reader,
+        }))
+        .unwrap();
+    let refused = write(&mut workspace, &actor, "app.ts", APP_TS).unwrap_err();
+    assert_eq!(refused.code, "app");
+}

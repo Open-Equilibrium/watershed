@@ -383,10 +383,25 @@ impl<S: Store> Workspace<S> {
                 database::set_format(self.table_doc(block)?, block, field, format)?;
                 Ok(table_changed(block, None))
             }
-            Mutation::AddRow { block, place } => {
+            Mutation::AddRow {
+                block,
+                place,
+                cells,
+            } => {
                 let (doc, index) = self.table_index(block)?;
                 let row = database::add_row(doc, index, block, place.as_ref())?;
-                Ok(table_changed(block, Some(Created::Row(row))))
+                let mut written = table_changed(block, Some(Created::Row(row.clone())));
+                for (field, value) in cells {
+                    written.absorb(self.write_set_cell(block, &row, field, value)?);
+                }
+                Ok(written)
+            }
+            Mutation::SetCells { block, row, cells } => {
+                let mut written = table_changed(block, None);
+                for (field, value) in cells {
+                    written.absorb(self.write_set_cell(block, row, field, value)?);
+                }
+                Ok(written)
             }
             Mutation::MoveRow {
                 block,

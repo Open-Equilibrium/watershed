@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ValueRef};
 use liquid_app_runtime::{AppError, AppWorker, Confinement};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::app_draft::{AppDraft, AppVersion};
@@ -35,6 +35,7 @@ pub struct AppBlock {
 pub struct AppSummary {
     pub actions: Vec<AppAction>,
     pub connections: Vec<AppConnection>,
+    pub declaration: Value,
     pub draft: Option<AppDraft>,
     pub versions: Vec<AppVersion>,
 }
@@ -84,7 +85,7 @@ pub fn read_set_touched(reads: &[BlockId], changed: &[Changed]) -> bool {
         .any(|change| matches!(change, Changed::Table(table) if reads.contains(table)))
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct Declaration {
     pub tables: Vec<DeclaredTable>,
     #[serde(default)]
@@ -93,13 +94,13 @@ pub(crate) struct Declaration {
     pub actions: Vec<DeclaredAction>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct DeclaredTable {
     pub name: String,
     pub fields: Vec<DeclaredField>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct DeclaredField {
     pub name: String,
     pub kind: String,
@@ -111,7 +112,7 @@ pub(crate) struct DeclaredField {
     pub table: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct DeclaredAction {
     pub name: String,
     #[serde(default)]
@@ -319,6 +320,7 @@ impl<S: Store> Workspace<S> {
         let (draft, versions) = self.app_state(page, block)?;
         self.hosting(block, &app, |_, hosted| {
             Ok(AppSummary {
+                declaration: serde_json::to_value(&hosted.declaration).unwrap_or(Value::Null),
                 draft,
                 versions,
                 actions: hosted

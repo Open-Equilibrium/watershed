@@ -18,6 +18,8 @@ const ROLE: &str = "role";
 
 pub const LIQUID_AI: &str = "liquid-ai";
 
+pub const OTHER_AGENTS: &str = "other-agents";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Gate {
     Apply,
@@ -65,6 +67,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RemoveRow { block: table, .. }
         | Mutation::MoveRow { block: table, .. }
         | Mutation::SetCell { block: table, .. }
+        | Mutation::SetCells { block: table, .. }
         | Mutation::SetFirstCell { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
@@ -327,10 +330,11 @@ impl<S: Store> Workspace<S> {
                     })
                     .collect()
             });
-        let built_in = AgentProfileId::new(LIQUID_AI);
-        if !listed.iter().any(|(profile, _)| *profile == built_in) {
-            let role = self.agent_role(&built_in)?;
-            listed.push((built_in, role));
+        for profile in [LIQUID_AI, OTHER_AGENTS].map(AgentProfileId::new) {
+            if !listed.iter().any(|(known, _)| *known == profile) {
+                let role = self.agent_role(&profile)?;
+                listed.push((profile, role));
+            }
         }
         Ok(listed)
     }
@@ -423,11 +427,19 @@ impl<S: Store> Workspace<S> {
     }
 
     fn sensitive_in(&mut self, permission: &Permission, kind: Sensitive) -> Result<bool, Error> {
-        let role = match permission {
+        let roles: Vec<&RoleId> = match permission {
             Permission::Owner => return Ok(false),
-            Permission::Role(role) | Permission::Agent { role, .. } => role,
+            Permission::Role(role) => vec![role],
+            Permission::Agent {
+                role, grant_role, ..
+            } => vec![role, grant_role],
         };
-        Ok(self.role(role)?.setup.sensitive.contains(&kind))
+        for role in roles {
+            if self.role(role)?.setup.sensitive.contains(&kind) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub(crate) fn gate(
@@ -435,7 +447,9 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         mutation: &Mutation,
     ) -> Result<Gate, Error> {
-        let scope = scope_of(mutation).ok_or(Error::NotAllowed)?;
+        let Some(scope) = scope_of(mutation) else {
+            return self.app_gate(permission, mutation);
+        };
         let allows = self.permission_allows(permission, &scope)?;
         if !allows.apply && !allows.propose {
             return Err(Error::Denied {
@@ -469,6 +483,32 @@ impl<S: Store> Workspace<S> {
         } else {
             Gate::Propose
         })
+    }
+
+    fn app_gate(&mut self, permission: &Permission, mutation: &Mutation) -> Result<Gate, Error> {
+        let allowed = match mutation {
+            Mutation::CreateApp { page, .. } => {
+                let area = self.area_of(page)?;
+                self.permission_allows(permission, &Scope::Area(area))?
+                    .apply
+            }
+            Mutation::SetAppDraftFile { block, .. }
+            | Mutation::RemoveAppDraftFile { block, .. }
+            | Mutation::SetAppDraftCheck { block, .. }
+            | Mutation::SetAppDraftSummary { block, .. }
+            | Mutation::DiscardAppDraft { block, .. } => {
+                let area = self.app_area(block)?;
+                self.app_allows(permission, &area, block, None)?.apply
+            }
+            _ => return Err(Error::NotAllowed),
+        };
+        if allowed {
+            Ok(Gate::Apply)
+        } else {
+            Err(Error::App(
+                "the caller's Role does not allow changing that App".into(),
+            ))
+        }
     }
 
     pub(crate) fn scope_name(&mut self, scope: &Scope) -> Result<String, Error> {

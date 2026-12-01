@@ -1,0 +1,164 @@
+use liquid_app_runtime::{
+    BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
+    MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, MAX_VIEW_BYTES, MAX_VIEW_NODES,
+    MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS,
+    STACK_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
+};
+
+use crate::database::MAX_FIELDS;
+use crate::{APP_PAGE_ROWS, MAX_APP_BYTES, MAX_APP_PAGE_ROWS, MAX_SUMMARY_BYTES};
+
+pub const COMMANDS: &[(&str, &str)] = &[
+    ("status", "liq status"),
+    ("pages", "liq pages"),
+    ("page read", "liq page read <page>"),
+    ("page new", "liq page new <title> [--under <page>]"),
+    (
+        "page import",
+        "liq page import <file-or-folder>... [--under <page>]",
+    ),
+    ("tables", "liq tables"),
+    (
+        "table rows",
+        "liq table rows <table> [--where field=value] [--sort field[:desc]] [--limit n] [--cursor c]",
+    ),
+    ("row add", "liq row add <table> [--set field=value]..."),
+    (
+        "row set",
+        "liq row set <table> <row> [--set field=value]...",
+    ),
+    ("row rm", "liq row rm <table> <row>"),
+    ("proposals", "liq proposals"),
+    ("history", "liq history [--mine] [--limit n]"),
+    ("app new", "liq app new <page> <name>"),
+    ("app read", "liq app read <app>"),
+    (
+        "app draft write",
+        "liq app draft write <app> <path> [--file <file>]",
+    ),
+    ("app draft rm", "liq app draft rm <app> <path>"),
+    (
+        "app draft summary",
+        "liq app draft summary <app> <one line>",
+    ),
+    ("app check", "liq app check <app> [--done]"),
+    ("app press", "liq app press <app> #<id> [--value <value>]"),
+    ("app run", "liq app run <app> <action> [--args <json>]"),
+];
+
+const WORKFLOW: &str = "\
+Build an App as a draft; a person reviews and applies it in Liquid. Agents never apply a draft.
+1. Write each file: liq app draft write <app> <path> --file <file> (or pipe the text on stdin).
+2. liq app check <app>: builds the draft, runs it on test data in a copy and lists the UI with #ids.
+3. Fix every error it reports, then press through the UI: liq app press <app> #<id> [--value v].
+4. When a check runs clean: liq app check <app> --done.
+5. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
+Every command prints one JSON line; a failure carries a code, the message and, for a limit, its value.
+";
+
+pub fn app_limits() -> Vec<(&'static str, u64, &'static str)> {
+    vec![
+        (
+            "MAX_APP_BYTES",
+            MAX_APP_BYTES as u64,
+            "bytes of all files of one App",
+        ),
+        ("MAX_FIELDS", MAX_FIELDS as u64, "fields of one App Table"),
+        (
+            "MAX_SUMMARY_BYTES",
+            MAX_SUMMARY_BYTES as u64,
+            "bytes of a draft summary",
+        ),
+        (
+            "APP_PAGE_ROWS",
+            APP_PAGE_ROWS as u64,
+            "rows of one view page",
+        ),
+        (
+            "MAX_APP_PAGE_ROWS",
+            MAX_APP_PAGE_ROWS as u64,
+            "rows one page may ask for",
+        ),
+        (
+            "CPU_TIME_LIMIT_MS",
+            CPU_TIME_LIMIT_MS,
+            "CPU milliseconds of one call",
+        ),
+        (
+            "WALL_CLOCK_LIMIT_MS",
+            WALL_CLOCK_LIMIT_MS,
+            "wall-clock milliseconds of one call",
+        ),
+        (
+            "MEMORY_LIMIT_BYTES",
+            MEMORY_LIMIT_BYTES as u64,
+            "memory of one App worker",
+        ),
+        (
+            "STACK_LIMIT_BYTES",
+            STACK_LIMIT_BYTES as u64,
+            "stack of one App worker",
+        ),
+        (
+            "MAX_REQUEST_BYTES",
+            MAX_REQUEST_BYTES as u64,
+            "bytes of one request to the worker",
+        ),
+        (
+            "MAX_RESPONSE_BYTES",
+            MAX_RESPONSE_BYTES as u64,
+            "bytes of one answer from the worker",
+        ),
+        (
+            "BUILD_CACHE_BYTES",
+            BUILD_CACHE_BYTES as u64,
+            "bytes of built code kept in memory",
+        ),
+        (
+            "MAX_READ_ROWS_PER_CALL",
+            MAX_READ_ROWS_PER_CALL as u64,
+            "rows one call may read",
+        ),
+        (
+            "MAX_READ_BYTES_PER_CALL",
+            MAX_READ_BYTES_PER_CALL as u64,
+            "bytes one call may read",
+        ),
+        (
+            "MAX_WRITES_PER_CALL",
+            MAX_WRITES_PER_CALL as u64,
+            "writes one call may make",
+        ),
+        (
+            "MAX_WRITE_BYTES_PER_CALL",
+            MAX_WRITE_BYTES_PER_CALL as u64,
+            "bytes one call may write",
+        ),
+        (
+            "MAX_VIEW_NODES",
+            MAX_VIEW_NODES as u64,
+            "elements of one view",
+        ),
+        ("MAX_VIEW_BYTES", MAX_VIEW_BYTES as u64, "bytes of one view"),
+    ]
+}
+
+pub fn app_limits_table() -> String {
+    let mut table = String::from("| Constant | Value | Meaning |\n|---|---|---|\n");
+    for (name, value, meaning) in app_limits() {
+        table.push_str(&format!("| `{name}` | {value} | {meaning} |\n"));
+    }
+    table
+}
+
+pub fn agent_reference() -> String {
+    let mut text = format!("{WORKFLOW}\nCommands:\n");
+    for (_, usage) in COMMANDS {
+        text.push_str(&format!("  {usage}\n"));
+    }
+    text.push_str("\nApp SDK (app.ts and ui.tsx import from liquid:app):\n");
+    text.push_str(SDK_DECLARATIONS);
+    text.push_str("\nApp limits:\n\n");
+    text.push_str(&app_limits_table());
+    text
+}

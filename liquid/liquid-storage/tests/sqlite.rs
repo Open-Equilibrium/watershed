@@ -244,6 +244,7 @@ fn history_keeps_a_number_cell_exactly() {
     let row = Mutation::AddRow {
         block: block.clone(),
         place: Place::Last,
+        cells: Vec::new(),
     };
     let Some(Created::Row(row)) = apply(&mut workspace, row) else {
         panic!("a row")
@@ -789,6 +790,7 @@ fn a_long_row_is_found_by_a_snippet_of_its_cells_as_text_is() {
         Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a row")

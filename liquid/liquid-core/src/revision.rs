@@ -115,7 +115,7 @@ fn quoted(name: &str) -> String {
 fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
-        "SetCell" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
+        "SetCell" | "SetCells" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
         "AddSource" | "RenameSource" | "RemoveSource" | "MoveSource" => "Changed a Source",
         "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
         | "SetOption" | "RemoveOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
@@ -548,6 +548,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::MoveRow { block, .. } => format!("Moved a row of {}", table(self, block)),
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(self, block))
+                }
+                Mutation::SetCells { block, .. } => {
+                    format!("Changed cells of {}", table(self, block))
                 }
                 Mutation::CreateAutomation { setup } => {
                     format!("Created the Automation {}", quoted(&setup.name))

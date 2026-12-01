@@ -154,6 +154,7 @@ impl Budget {
         self.edit(Mutation::AddRow {
             block: self.expenses.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         })
         .unwrap()
     }
