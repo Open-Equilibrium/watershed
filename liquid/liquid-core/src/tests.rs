@@ -145,6 +145,18 @@ impl Store for Flaky {
         self.inner.history_of(documents, before, limit)
     }
 
+    fn history_strict(
+        &mut self,
+        documents: Option<&[Document]>,
+        before: Option<&ActionId>,
+        limit: usize,
+    ) -> Result<Vec<Action>, Error> {
+        match documents {
+            None => self.inner.history(before, limit),
+            Some(documents) => self.history_of(documents, before, limit),
+        }
+    }
+
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {
         if self.failing {
             return Err(Error::Storage("disk full".into()));

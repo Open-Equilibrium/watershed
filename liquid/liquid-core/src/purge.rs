@@ -356,10 +356,9 @@ impl<S: Store> Workspace<S> {
         let mut redact: Vec<Action> = Vec::new();
         let mut before: Option<ActionId> = None;
         loop {
-            let listed = match &scanned {
-                None => self.store.history(before.as_ref(), PAGE)?,
-                Some(scanned) => self.store.history_of(scanned, before.as_ref(), PAGE)?,
-            };
+            let listed = self
+                .store
+                .history_strict(scanned.as_deref(), before.as_ref(), PAGE)?;
             let Some(last) = listed.last() else {
                 break;
             };

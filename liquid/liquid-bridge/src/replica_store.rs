@@ -50,6 +50,15 @@ impl Store for Replica {
         each!(self, store => store.history_of(documents, before, limit))
     }
 
+    fn history_strict(
+        &mut self,
+        documents: Option<&[Document]>,
+        before: Option<&ActionId>,
+        limit: usize,
+    ) -> Result<Vec<Action>, Error> {
+        each!(self, store => store.history_strict(documents, before, limit))
+    }
+
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {
         each!(self, store => store.put_part(upload, index, bytes))
     }
