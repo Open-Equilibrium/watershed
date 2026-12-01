@@ -164,6 +164,10 @@ impl<S: Store> Workspace<S> {
         Ok(this)
     }
 
+    pub fn app_runtime(&self) -> Option<&AppRuntime> {
+        self.app_runtime.as_ref()
+    }
+
     pub fn set_app_runtime(&mut self, runtime: AppRuntime) {
         self.app_runtime = Some(runtime);
     }

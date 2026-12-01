@@ -46,7 +46,10 @@ mod workspace_template;
 mod workspace_view;
 mod workspace_write;
 
-pub use app::{AppBlock, AppCall, AppRuntime, MAX_APP_BYTES, read_set_touched};
+pub use app::{
+    AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, MAX_APP_BYTES,
+    read_set_touched,
+};
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryRun};
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{

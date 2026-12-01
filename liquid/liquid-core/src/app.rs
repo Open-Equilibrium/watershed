@@ -30,6 +30,31 @@ pub struct AppBlock {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppSummary {
+    pub actions: Vec<AppAction>,
+    pub connections: Vec<AppConnection>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppAction {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppConnection {
+    pub alias: String,
+    pub table: Option<BlockId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppEntry {
+    pub id: BlockId,
+    pub page: PageId,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppRuntime {
     pub program: PathBuf,
     pub confinement: Confinement,
@@ -83,6 +108,8 @@ pub(crate) struct DeclaredField {
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct DeclaredAction {
     pub name: String,
+    #[serde(default)]
+    pub description: String,
     pub args: Vec<DeclaredField>,
 }
 
@@ -275,6 +302,51 @@ impl<S: Store> Workspace<S> {
             files: read_files(doc, &app)?,
             connections: read_connections(doc, &app),
         })
+    }
+
+    pub fn app_summary(&mut self, page: &PageId, block: &BlockId) -> Result<AppSummary, Error> {
+        let app = self.app(page, block)?;
+        self.hosting(block, &app, |_, hosted| {
+            Ok(AppSummary {
+                actions: hosted
+                    .declaration
+                    .actions
+                    .iter()
+                    .map(|action| AppAction {
+                        name: action.name.clone(),
+                        description: action.description.clone(),
+                    })
+                    .collect(),
+                connections: hosted
+                    .declaration
+                    .connections
+                    .iter()
+                    .map(|alias| AppConnection {
+                        alias: alias.clone(),
+                        table: app.connections.get(alias).cloned(),
+                    })
+                    .collect(),
+            })
+        })
+    }
+
+    pub fn apps(&mut self) -> Result<Vec<AppEntry>, Error> {
+        let mut found: Vec<AppEntry> = Vec::new();
+        for area in self.areas()? {
+            for page in self.pages(&area.id)? {
+                for view in self.views(&page.id, 0, usize::MAX)? {
+                    if view.kind == BlockKind::App && !found.iter().any(|app| app.id == view.block)
+                    {
+                        found.push(AppEntry {
+                            id: view.block,
+                            page: page.id.clone(),
+                            name: view.title,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(found)
     }
 
     pub(crate) fn hosting<T>(
