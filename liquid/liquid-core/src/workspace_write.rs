@@ -35,9 +35,10 @@ impl<S: Store> Workspace<S> {
             Mutation::CreateApp {
                 page,
                 after,
+                name,
                 entry,
                 files,
-            } => self.write_create_app(page, after.as_ref(), entry, files),
+            } => self.write_create_app(page, after.as_ref(), name, entry, files),
             Mutation::AddAppView {
                 page,
                 after,

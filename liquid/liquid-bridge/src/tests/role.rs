@@ -306,6 +306,7 @@ fn a_missing_app_worker_fails_only_app_use() {
                 mutation: Mutation::CreateApp {
                     page: PageId::parse(&page).unwrap(),
                     after: None,
+                    name: String::new(),
                     entry: "app.ts".into(),
                     files: BTreeMap::from([("app.ts".to_owned(), APP.to_owned())]),
                 },
@@ -386,6 +387,7 @@ fn an_app_change_notifies_the_apps_resource() {
         .apply_core(Mutation::CreateApp {
             page: PageId::parse(&page).unwrap(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: BTreeMap::from([("app.ts".to_owned(), APP.to_owned())]),
         })
@@ -441,6 +443,7 @@ fn app_grants_summaries_and_connections_cross_the_bridge() {
                     mutation: Mutation::CreateApp {
                         page: PageId::parse(&page).unwrap(),
                         after: None,
+                        name: String::new(),
                         entry: "app.ts".into(),
                         files: BTreeMap::from([("app.ts".to_owned(), APP.to_owned())]),
                     },
@@ -714,6 +717,7 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
         .apply_core(Mutation::CreateApp {
             page: PageId::parse(&page).unwrap(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: BTreeMap::from([("app.ts".to_owned(), LIVE.to_owned())]),
         })
@@ -818,6 +822,7 @@ fn a_live_query_reruns_when_its_app_block_gets_new_files() {
         .apply_core(Mutation::CreateApp {
             page: PageId::parse(&page).unwrap(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: BTreeMap::from([("app.ts".to_owned(), LIVE.to_owned())]),
         })
@@ -1003,6 +1008,7 @@ fn live_fixture_with(
         .apply_core(Mutation::CreateApp {
             page: PageId::parse(&page).unwrap(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: BTreeMap::from([("app.ts".to_owned(), source.to_owned())]),
         })

@@ -104,24 +104,43 @@ impl<S: Store> Workspace<S> {
             Mutation::CreateApp {
                 page: page.clone(),
                 after: None,
+                name: name.clone(),
                 entry: ENTRY.into(),
                 files,
             },
             changed,
         )?;
-        let Some(Created::Block { block, view }) = made.created else {
+        let Some(Created::Block { block, .. }) = made.created else {
             return Err(Failure::new("failed", "Liquid could not make the App."));
         };
-        self.write_as(
-            actor,
-            Mutation::RenameView {
-                page: page.clone(),
-                view,
-                title: name.clone(),
-            },
-            changed,
-        )?;
         Ok(json!({"app": block.to_string(), "page": page.to_string(), "name": name}))
+    }
+
+    pub(crate) fn apps_listed(&mut self, permission: &Permission) -> Result<Value, Failure> {
+        let mut listed = Vec::new();
+        for app in self.apps()? {
+            let area = self.app_area(&app.id)?;
+            if !self.app_allows(permission, &area, &app.id, None)?.read {
+                continue;
+            }
+            let (draft, versions) = self.app_state(&app.page, &app.id)?;
+            let state = match draft {
+                None => "none",
+                Some(draft) if draft.check.is_some() => "checked",
+                Some(_) => "unchecked",
+            };
+            let version = versions
+                .iter()
+                .find(|version| version.in_use)
+                .map(|version| version.number);
+            listed.push(json!({
+                "id": app.id.to_string(),
+                "name": app.name,
+                "version": version,
+                "draft": state,
+            }));
+        }
+        Ok(Value::Array(listed))
     }
 
     pub(crate) fn app_read(

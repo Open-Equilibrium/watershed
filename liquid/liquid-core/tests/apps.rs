@@ -93,6 +93,7 @@ fn create_app(workspace: &mut Workspace, page: &PageId, source: &str) -> (BlockI
         Mutation::CreateApp {
             page: page.clone(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: sources(source),
         },
@@ -664,6 +665,7 @@ fn an_app_holds_at_most_one_mebibyte_of_files() {
         Mutation::CreateApp {
             page: page.clone(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: sources(&oversize),
         },
@@ -1329,6 +1331,7 @@ fn a_connection_alias_may_not_name_one_of_the_apps_tables() {
         Mutation::CreateApp {
             page: page.clone(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: sources(&source),
         },
@@ -1400,6 +1403,7 @@ fn restoring_a_page_restores_its_apps_in_the_listing() {
         Mutation::CreateApp {
             page: page.clone(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: sources(HABITS),
         },

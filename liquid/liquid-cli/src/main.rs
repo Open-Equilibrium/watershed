@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use liquid_channel::{CLIENT_WAIT, Failure, MAX_RESPONSE_BYTES, Request, Response};
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage: liq status | pages | page read|new|import ... | tables | table rows ... | row add|set|rm ... | proposals | history [--mine] [--limit n] | app new|read|draft|check|press|run ... | help --agent";
+const USAGE: &str = "usage: liq status | pages | page read|new|import ... | tables | table rows ... | row add|set|rm ... | proposals | history [--mine] [--limit n] | apps | app new|read|draft|check|press|run ... | help --agent";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -115,6 +115,7 @@ fn parse(args: &[String]) -> Result<(String, Value), Failure> {
         "status" => ("status", json!({})),
         "pages" => ("pages", json!({})),
         "tables" => ("tables", json!({})),
+        "apps" => ("apps", json!({})),
         "proposals" => ("proposals", json!({})),
         "history" => {
             let flags = flags(rest, &["limit"], &["mine"])?;

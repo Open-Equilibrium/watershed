@@ -424,6 +424,7 @@ pub enum Mutation {
     CreateApp {
         page: PageId,
         after: Option<ViewId>,
+        name: String,
         entry: String,
         files: BTreeMap<String, String>,
     },
@@ -728,11 +729,13 @@ impl Mutation {
             Self::CreateApp {
                 page,
                 after,
+                name,
                 entry,
                 files,
             } => Self::CreateApp {
                 page,
                 after,
+                name,
                 entry,
                 files: unread(files),
             },

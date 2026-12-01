@@ -30,6 +30,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("row rm", "liq row rm <table> <row>"),
     ("proposals", "liq proposals"),
     ("history", "liq history [--mine] [--limit n]"),
+    ("apps", "liq apps"),
     ("app new", "liq app new <page> <name>"),
     ("app read", "liq app read <app>"),
     (

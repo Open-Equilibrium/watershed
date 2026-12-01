@@ -278,6 +278,7 @@ impl<S: Store> Workspace<S> {
             "row rm" => self.row_rm(&actor, &permission, &args, &mut changed)?,
             "proposals" => self.proposals_of(&actor)?,
             "history" => self.history_listed(&actor, &permission, &args)?,
+            "apps" => self.apps_listed(&permission)?,
             "app new" => self.app_new(&actor, &permission, &args, &mut changed)?,
             "app read" => self.app_read(&permission, &args)?,
             "app draft write" => self.app_draft_write(&actor, &permission, &args, &mut changed)?,

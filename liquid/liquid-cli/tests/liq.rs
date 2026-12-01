@@ -350,6 +350,9 @@ fn an_app_is_built_checked_pressed_and_marked_done_through_liq() {
     let (home, _host, _) = workspace_with_page(&folder);
     let made = ok(&home, &["app", "new", "Habits", "Habit list"]);
     assert!(made["app"].is_string());
+    let listed = ok(&home, &["apps"]);
+    assert_eq!(listed[0]["name"], "Habit list");
+    assert_eq!(listed[0]["draft"], "none");
 
     let broken = folder.0.join("broken.ts");
     std::fs::write(&broken, BROKEN_APP_TS).unwrap();

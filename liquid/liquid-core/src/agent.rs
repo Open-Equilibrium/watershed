@@ -184,6 +184,10 @@ pub(crate) fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
     })
 }
 
+fn app_denied() -> Error {
+    Error::App("the caller's Role does not allow changing that App".into())
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<BlockId>, Error> {
         let mut found = Vec::new();
@@ -487,16 +491,18 @@ impl<S: Store> Workspace<S> {
 
     fn app_gate(&mut self, permission: &Permission, mutation: &Mutation) -> Result<Gate, Error> {
         let allowed = match mutation {
+            Mutation::SetAppDraftFile { block, .. }
+            | Mutation::RemoveAppDraftFile { block, .. }
+            | Mutation::SetAppDraftCheck { block, .. }
+            | Mutation::SetAppDraftSummary { block, .. } => {
+                return self.draft_gate(permission, block);
+            }
             Mutation::CreateApp { page, .. } => {
                 let area = self.area_of(page)?;
                 self.permission_allows(permission, &Scope::Area(area))?
                     .apply
             }
-            Mutation::SetAppDraftFile { block, .. }
-            | Mutation::RemoveAppDraftFile { block, .. }
-            | Mutation::SetAppDraftCheck { block, .. }
-            | Mutation::SetAppDraftSummary { block, .. }
-            | Mutation::DiscardAppDraft { block, .. } => {
+            Mutation::DiscardAppDraft { block, .. } => {
                 let area = self.app_area(block)?;
                 self.app_allows(permission, &area, block, None)?.apply
             }
@@ -505,10 +511,28 @@ impl<S: Store> Workspace<S> {
         if allowed {
             Ok(Gate::Apply)
         } else {
-            Err(Error::App(
-                "the caller's Role does not allow changing that App".into(),
-            ))
+            Err(app_denied())
         }
+    }
+
+    fn draft_gate(&mut self, permission: &Permission, block: &BlockId) -> Result<Gate, Error> {
+        let mut scopes = vec![Scope::Area(self.app_area(block)?)];
+        scopes.extend(
+            self.app_views(block)?
+                .into_iter()
+                .map(|(_, page)| Scope::Page(page)),
+        );
+        let mut gate = None;
+        for scope in &scopes {
+            let allows = self.permission_allows(permission, scope)?;
+            if allows.apply {
+                return Ok(Gate::Apply);
+            }
+            if allows.propose {
+                gate = Some(Gate::Propose);
+            }
+        }
+        gate.ok_or_else(app_denied)
     }
 
     pub(crate) fn scope_name(&mut self, scope: &Scope) -> Result<String, Error> {

@@ -568,6 +568,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         after: Option<&ViewId>,
+        name: &str,
         entry: &str,
         files: &BTreeMap<String, String>,
     ) -> Result<Written, Error> {
@@ -582,12 +583,12 @@ impl<S: Store> Workspace<S> {
         doc.put(ROOT, AREA, area.as_str())?;
         put_files(&mut doc, &ROOT, files)?;
         model::insert(&mut doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
-        let mut written = self.place_app_view(page, after, &app, &view, "")?;
+        let mut written = self.place_app_view(page, after, &app, &view, name)?;
         written.new.push((Document::App(app.clone()), doc));
         written.touched.push(Document::App(app.clone()));
         written.changed.push(Changed::App(app.clone()));
         written.absorb(self.reconcile_app(&app, &area, &declaration, false)?);
-        written.absorb(self.register_app(&app, page, "")?);
+        written.absorb(self.register_app(&app, page, name)?);
         Ok(written)
     }
 

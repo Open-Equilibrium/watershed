@@ -2155,6 +2155,7 @@ fn app_with_worker<S: Store>(
         Mutation::CreateApp {
             page: page.clone(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files,
         },
@@ -2251,6 +2252,7 @@ fn duplicating_an_app_points_its_tables_links_and_connections_at_the_copies() {
         Mutation::CreateApp {
             page: page.clone(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: std::collections::BTreeMap::from([("app.ts".to_owned(), LINKED.to_owned())]),
         },

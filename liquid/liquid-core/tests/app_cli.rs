@@ -471,3 +471,118 @@ fn a_role_without_apply_on_the_app_cannot_write_its_draft() {
     let refused = write(&mut workspace, &actor, "app.ts", APP_TS).unwrap_err();
     assert_eq!(refused.code, "app");
 }
+
+fn grant(target: Target, allows: Allows) -> Grant {
+    Grant { target, allows }
+}
+
+fn set_agent_role(workspace: &mut Workspace, grants: Vec<Grant>) {
+    let reader = role(workspace, grants);
+    workspace
+        .apply(person(Mutation::SetAgentRole {
+            agent: AgentProfileId::new("scribe"),
+            role: reader,
+        }))
+        .unwrap();
+}
+
+#[test]
+fn a_draft_write_needs_propose_or_apply_on_the_app_area_or_a_page_naming_the_app() {
+    let (mut workspace, area, page) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let app = BlockId::parse(&new_app(&mut workspace, &actor)).unwrap();
+    let reads = Allows {
+        read: true,
+        ..Allows::default()
+    };
+    let cases = [
+        (vec![grant(Target::Area(area.clone()), reads)], None),
+        (
+            vec![
+                grant(Target::Area(area.clone()), reads),
+                grant(
+                    Target::App {
+                        app: app.clone(),
+                        actions: None,
+                    },
+                    Allows {
+                        apply: true,
+                        ..Allows::default()
+                    },
+                ),
+            ],
+            None,
+        ),
+        (
+            vec![grant(
+                Target::Area(area.clone()),
+                Allows {
+                    propose: true,
+                    ..reads
+                },
+            )],
+            Some("proposal"),
+        ),
+        (
+            vec![
+                grant(Target::Area(area.clone()), reads),
+                grant(
+                    Target::Page(page.clone()),
+                    Allows {
+                        apply: true,
+                        ..Allows::default()
+                    },
+                ),
+            ],
+            Some("action"),
+        ),
+    ];
+    for (grants, outcome) in cases {
+        set_agent_role(&mut workspace, grants);
+        let written = write(&mut workspace, &actor, "app.ts", APP_TS);
+        match outcome {
+            Some(key) => assert!(written.unwrap().get(key).is_some()),
+            None => assert_eq!(written.unwrap_err().code, "app"),
+        }
+    }
+}
+
+#[test]
+fn apps_lists_each_app_with_its_version_and_draft_state() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let id = new_app(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
+    write(&mut workspace, &actor, "ui.tsx", UI_TSX).unwrap();
+    let listed = run(&mut workspace, &actor, "apps", json!({})).unwrap();
+    assert_eq!(
+        listed,
+        json!([{"id": id, "name": "Habits", "version": 1, "draft": "unchecked"}])
+    );
+    run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits", "done": false}),
+    )
+    .unwrap();
+    run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits", "done": true}),
+    )
+    .unwrap();
+    let listed = run(&mut workspace, &actor, "apps", json!({})).unwrap();
+    assert_eq!(listed[0]["draft"], "checked");
+}
+
+#[test]
+fn app_new_is_one_action_that_names_the_app() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let before = workspace.history(None, 200).unwrap().len();
+    new_app(&mut workspace, &actor);
+    assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
+    assert_eq!(workspace.apps().unwrap()[0].name, "Habits");
+}

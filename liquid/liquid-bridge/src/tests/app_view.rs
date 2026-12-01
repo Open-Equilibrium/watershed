@@ -113,6 +113,7 @@ fn app_with_ui(name: &str, ui: &str) -> (Folder, LiquidWorkspace, String, String
         .apply_core(Mutation::CreateApp {
             page: PageId::parse(&page).unwrap(),
             after: None,
+            name: String::new(),
             entry: "app.ts".into(),
             files: BTreeMap::from([
                 ("app.ts".to_owned(), TODO_APP.to_owned()),

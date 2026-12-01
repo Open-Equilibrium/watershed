@@ -328,6 +328,7 @@ fn a_deleted_app_is_purged_for_good_through_the_bridge() {
                 mutation: Mutation::CreateApp {
                     page: PageId::parse(&page).unwrap(),
                     after: None,
+                    name: String::new(),
                     entry: "app.ts".into(),
                     files: BTreeMap::from([("app.ts".to_owned(), APP.to_owned())]),
                 },
