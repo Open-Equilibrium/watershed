@@ -163,6 +163,17 @@ class _StatusBarState extends State<StatusBar> {
                   ),
                 ),
               ],
+              if (notice?.open case final open?) ...[
+                const SizedBox(width: WsMetrics.space3),
+                InkWell(
+                  key: const Key('status open'),
+                  onTap: open,
+                  child: Text(
+                    'Open',
+                    style: text.copyWith(color: context.ws.accent),
+                  ),
+                ),
+              ],
               const SizedBox(width: WsMetrics.space6),
               Text(
                 '${formatTokens(totals.input)} in · ${formatTokens(totals.output)} out',

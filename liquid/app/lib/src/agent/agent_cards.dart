@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../rust/api/workspace.dart';
+import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../workspace/app_draft.dart';
 import '../workspace/workspace_state.dart';
@@ -12,12 +15,19 @@ import 'proposal_card.dart';
 typedef ProposalDecision = ({String thread, String description, bool allowed});
 
 class AgentCards {
-  AgentCards({required this.state, required this.workspace});
+  AgentCards({required this.state, required this.workspace}) {
+    _seen = _pending().keys.toSet();
+    workspace.agentWork.grants.addListener(_announce);
+    workspace.agentWork.proposals.addListener(_announce);
+    workspace.agentWork.drafts.addListener(_announce);
+  }
 
   final SessionState state;
   final WorkspaceState workspace;
 
   final decided = ValueNotifier<Map<String, ProposalDecision>>(const {});
+
+  Set<String> _seen = const {};
 
   Listenable get changes => Listenable.merge([
     workspace.agentWork.grants,
@@ -25,23 +35,15 @@ class AgentCards {
     decided,
   ]);
 
-  void dispose() => decided.dispose();
+  void dispose() {
+    workspace.agentWork.grants.removeListener(_announce);
+    workspace.agentWork.proposals.removeListener(_announce);
+    workspace.agentWork.drafts.removeListener(_announce);
+    decided.dispose();
+  }
 
   List<Widget> of(String? thread) => [
     if (thread != null) ...[
-      for (final MapEntry(key: id, value: summary)
-          in workspace.agentWork.drafts.value.entries)
-        if (summary.draft case final draft?
-            when draft.thread == thread && draft.check != null)
-          if (workspace.apps.value.where((app) => app.id == id).firstOrNull
-              case final app?)
-            DraftCard(
-              key: ValueKey('draft $id'),
-              workspace: workspace,
-              app: app,
-              draft: draft,
-              next: nextAppVersion(summary.versions),
-            ),
       for (final grant in workspace.agentWork.grants.value)
         if (grant.thread == thread && grant.state != BridgeGrantState.revoked)
           GrantCard(
@@ -59,6 +61,7 @@ class AgentCards {
             proposal: proposal,
             name: nameOf(thread),
           ),
+      for (final draft in _drafts(thread)) draft,
       for (final MapEntry(:key, :value) in decided.value.entries)
         if (value.thread == thread)
           CardLine(
@@ -68,8 +71,86 @@ class AgentCards {
     ],
   ];
 
-  String nameOf(String thread) =>
-      state.agents.ofThread(thread, state.sessionAddress)?.name ?? 'The agent';
+  Iterable<Widget> _drafts(String thread) sync* {
+    for (final MapEntry(key: id, value: summary)
+        in workspace.agentWork.drafts.value.entries) {
+      if (summary.draft case final draft?
+          when draft.thread == thread && draft.check != null) {
+        if (_appNamed(id) case final app?) {
+          yield DraftCard(
+            key: ValueKey('draft $id'),
+            workspace: workspace,
+            app: app,
+            draft: draft,
+            next: nextAppVersion(summary.versions),
+          );
+        }
+      }
+    }
+  }
+
+  BridgeAppEntry? _appNamed(String id) =>
+      workspace.apps.value.where((app) => app.id == id).firstOrNull;
+
+  HostAgent? _hostedOf(String thread) => state.agents.list.value
+      .where((hosted) => hosted.agent.threads.contains(thread))
+      .firstOrNull;
+
+  String nameOf(String thread) => _hostedOf(thread)?.name ?? 'The agent';
+
+  Map<String, (String, String)> _pending() => {
+    for (final grant in workspace.agentWork.grants.value)
+      if (grant.state == BridgeGrantState.requested)
+        'grant ${grant.thread}': (
+          grant.thread,
+          '${nameOf(grant.thread)} wants to work in your Workspace',
+        ),
+    for (final proposal in workspace.agentWork.proposals.value)
+      if (proposal.thread case final thread?)
+        'proposal ${proposal.id}': (
+          thread,
+          '${nameOf(thread)} proposes a change',
+        ),
+    for (final MapEntry(key: id, value: summary)
+        in workspace.agentWork.drafts.value.entries)
+      if (summary.draft case BridgeAppDraft(
+        thread: final thread?,
+        check: final _?,
+      ))
+        if (_appNamed(id) case final app?)
+          'draft $id': (
+            thread,
+            '${nameOf(thread)} has a checked draft of ${app.name}',
+          ),
+  };
+
+  void _announce() {
+    final now = _pending();
+    final fresh = [
+      for (final entry in now.entries)
+        if (!_seen.contains(entry.key)) entry.value,
+    ];
+    _seen = now.keys.toSet();
+    for (final (thread, text) in fresh) {
+      if (!_visible(thread)) _notify(thread, text);
+    }
+  }
+
+  bool _visible(String thread) =>
+      state.session?.id == thread && workspace.open.value == null;
+
+  void _notify(String thread, String text) {
+    final hosted = _hostedOf(thread);
+    if (hosted == null) return;
+    state.notify(
+      NoticeLevel.info,
+      text,
+      open: () {
+        workspace.open.value = null;
+        unawaited(state.agents.show(hosted, thread));
+      },
+    );
+  }
 
   Future<void> allow(
     BridgeAgentGrant grant, {
