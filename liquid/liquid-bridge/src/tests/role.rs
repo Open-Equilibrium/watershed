@@ -2,14 +2,14 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{Actor, AppRuntime, Mutation, Origin, PageId, Request};
+use liquid_core::{Actor, AppRuntime, Error, Mutation, Origin, PageId, Request};
 
-use super::workspace::{mutation, open, query};
+use super::workspace::{Folder, Memory, mutation, open, query};
 use crate::api::automation::{
     BridgeAutomationSetup, BridgeStep, BridgeStepKind, BridgeTrigger, BridgeTriggerKind,
 };
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind};
-use crate::api::replica::LiquidWorkspace;
+use crate::api::replica::{LiquidWorkspace, app_runtime_beside};
 use crate::api::role::{
     BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind, BridgeTemplate,
 };
@@ -262,10 +262,69 @@ fn role_setup(workspace: &LiquidWorkspace, role: &str) -> BridgeRoleSetup {
 }
 
 #[test]
+fn a_missing_app_worker_fails_only_app_use() {
+    let folder = Folder::new("missing-worker");
+    let executable = folder.0.join("Liquid.app/Contents/MacOS/Liquid");
+    let workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), move || {
+            app_runtime_beside(&executable)
+        })
+        .expect("the Workspace opens without its App worker");
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Private".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    let page = workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Fitness".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let created = workspace
+        .with_core(|core| {
+            core.apply(Request {
+                actor: Actor::Person(core.owner().clone()),
+                origin: Origin::Ui,
+                mutation: Mutation::CreateApp {
+                    page: PageId::parse(&page).unwrap(),
+                    after: None,
+                    entry: "app.ts".into(),
+                    files: BTreeMap::from([("app.ts".to_owned(), APP.to_owned())]),
+                },
+            })
+        })
+        .unwrap();
+    let expected = if cfg!(target_os = "macos") {
+        "the App worker is missing from the app"
+    } else {
+        "Apps need macOS for now"
+    };
+    assert!(
+        matches!(&created, Err(Error::App(text)) if text == expected),
+        "an App needs its worker: {created:?}"
+    );
+    workspace
+        .apply(BridgeMutation {
+            area: Some(area),
+            text: Some("Expenses".into()),
+            ..mutation(BridgeMutationKind::CreateTable)
+        })
+        .expect("the rest of the Workspace still works");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn the_bridge_opens_a_workspace_whose_app_worker_is_seatbelt_confined() {
     let (_folder, workspace) = open("app-runtime");
     let runtime = workspace
-        .with_core(|core| core.app_runtime().cloned())
+        .with_core(|core| core.app_runtime())
         .unwrap()
         .unwrap();
     assert_eq!(runtime.confinement, Confinement::Seatbelt);

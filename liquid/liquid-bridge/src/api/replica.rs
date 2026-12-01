@@ -106,10 +106,19 @@ fn take_lock(lock: &File) -> Result<(), String> {
     }
 }
 
-fn app_runtime() -> Result<AppRuntime, String> {
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let program = liquid_app_runtime::worker_program(&executable)
-        .map_err(|error| error.message().to_owned())?;
+fn installed_app_runtime() -> Result<AppRuntime, Error> {
+    let executable = std::env::current_exe().map_err(|error| Error::App(error.to_string()))?;
+    app_runtime_beside(&executable)
+}
+
+pub(crate) fn app_runtime_beside(executable: &Path) -> Result<AppRuntime, Error> {
+    if !cfg!(target_os = "macos") {
+        return Err(Error::App("Apps need macOS for now".into()));
+    }
+    let program = liquid_app_runtime::worker_program(executable)
+        .ok()
+        .filter(|program| program.is_file())
+        .ok_or_else(|| Error::App("the App worker is missing from the app".into()))?;
     Ok(AppRuntime {
         program,
         confinement: Confinement::Seatbelt,
@@ -195,6 +204,15 @@ impl LiquidWorkspace {
 
     #[flutter_rust_bridge::frb(ignore)]
     pub(crate) fn open_with(dir: &Path, keys: &dyn Keys) -> Result<LiquidWorkspace, String> {
+        Self::open_at(dir, keys, installed_app_runtime)
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn open_at(
+        dir: &Path,
+        keys: &dyn Keys,
+        runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
+    ) -> Result<LiquidWorkspace, String> {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let lock = open_lock(&dir.join("replica.lock"))?;
         take_lock(&lock)?;
@@ -209,7 +227,7 @@ impl LiquidWorkspace {
             }
             Err(error) => return Err(message(error)),
         };
-        workspace.set_app_runtime(app_runtime()?);
+        workspace.set_app_runtime_source(runtime);
         Ok(Self {
             inner: Mutex::new(Inner {
                 workspace,
@@ -224,7 +242,7 @@ impl LiquidWorkspace {
     pub(crate) fn version(documents: Vec<(Document, Vec<u8>)>) -> Result<LiquidWorkspace, String> {
         let store = Replica::Version(liquid_core::MemoryStore::holding(documents));
         let mut workspace = Workspace::open(store).map_err(message)?;
-        workspace.set_app_runtime(app_runtime()?);
+        workspace.set_app_runtime_source(installed_app_runtime);
         Ok(Self {
             inner: Mutex::new(Inner {
                 workspace,

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
 
-use crate::app::{AppRuntime, Hosted};
+use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::history::Header;
 use crate::id::random_bytes;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
@@ -26,7 +26,7 @@ pub struct Workspace<S: Store> {
     owner: PersonId,
     pub(crate) docs: HashMap<Document, Loaded>,
     pub(crate) reading_charts: Vec<(PageId, BlockId)>,
-    pub(crate) app_runtime: Option<AppRuntime>,
+    pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
 }
 
@@ -164,12 +164,23 @@ impl<S: Store> Workspace<S> {
         Ok(this)
     }
 
-    pub fn app_runtime(&self) -> Option<&AppRuntime> {
-        self.app_runtime.as_ref()
+    pub fn app_runtime(&self) -> Result<AppRuntime, Error> {
+        let source = self
+            .app_runtime
+            .as_ref()
+            .ok_or_else(|| Error::App("the App runtime is not configured".into()))?;
+        source()
     }
 
     pub fn set_app_runtime(&mut self, runtime: AppRuntime) {
-        self.app_runtime = Some(runtime);
+        self.set_app_runtime_source(move || Ok(runtime.clone()));
+    }
+
+    pub fn set_app_runtime_source(
+        &mut self,
+        source: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
+    ) {
+        self.app_runtime = Some(Box::new(source));
     }
 
     pub fn into_store(self) -> S {

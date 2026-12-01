@@ -60,6 +60,8 @@ pub struct AppRuntime {
     pub confinement: Confinement,
 }
 
+pub(crate) type AppRuntimeSource = Box<dyn Fn() -> Result<AppRuntime, Error> + Send + Sync>;
+
 pub(crate) struct Hosted {
     pub(crate) worker: AppWorker,
     pub(crate) declaration: Declaration,
@@ -384,10 +386,7 @@ impl<S: Store> Workspace<S> {
         entry: &str,
         files: BTreeMap<String, String>,
     ) -> Result<(AppWorker, Declaration), Error> {
-        let runtime = self
-            .app_runtime
-            .as_ref()
-            .ok_or_else(|| Error::App("the App runtime is not configured".into()))?;
+        let runtime = self.app_runtime()?;
         let mut worker =
             AppWorker::spawn(&runtime.program, runtime.confinement).map_err(app_error)?;
         let report = worker.load(entry, files).map_err(app_error)?;
