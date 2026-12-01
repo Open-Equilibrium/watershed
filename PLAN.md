@@ -116,6 +116,7 @@ Throughout, Liquid AI, the CLI/API, Apps and Meta-Harness integrations use the s
 - An optional headless replica receives only explicitly enabled Workspaces and exposes the same Role/mutation boundary to Automations, schedules and agents on its host while user devices are offline.
 - Sync applies received actions through the same permissioned mutation/History pipeline. A merge that changes a Table or Page recalculates the Section values that read it (ADR-0315).
 - Sync, headless replicas and Meta-Harness remain separate logical roles even when one hosted deployment co-locates them.
+- Two replicas that apply different App drafts concurrently must not merge their code character by character; decide how before sync (ADR-0338).
 
 **M3c DoD:** laptop, phone and an opted-in headless replica converge through the Sync Server; disconnecting any replica never blocks its local work; reconnection resumes without silent loss; a server agent can act only within its Workspace and Role.
 
