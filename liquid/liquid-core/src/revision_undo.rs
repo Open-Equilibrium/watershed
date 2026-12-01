@@ -7,8 +7,8 @@ use crate::revision::{HISTORY_BATCH, revertable, together};
 use crate::store::Store;
 use crate::workspace::{Recorded, Workspace, header};
 use crate::{
-    Action, ActionId, Actor, Applied, Document, Error, Operation, Origin, Permission, RevertKind,
-    patch, section,
+    Action, ActionId, Actor, Applied, BlockId, Document, Error, Operation, Origin, PageId,
+    Permission, RevertKind, patch, section,
 };
 
 enum Visit {
@@ -173,6 +173,7 @@ impl<S: Store> Workspace<S> {
         documents: &mut Vec<Document>,
     ) -> Result<Recorded, Error> {
         let mut recorded = Recorded::default();
+        let mut sections: Vec<(PageId, BlockId)> = Vec::new();
         for (document, hashes) in steps {
             let doc = self.doc(&document)?;
             let (Some(&newest), Some(&oldest)) = (hashes.first(), hashes.last()) else {
@@ -228,11 +229,26 @@ impl<S: Store> Workspace<S> {
                 patch::apply(&mut fork, &mut ids, patches)?;
                 commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }
-            if let Document::Page(_) = document {
-                section::migrate_page(&mut fork)?;
+            if let Document::Page(page) = &document {
+                for block in section::migrate_page(&mut fork)? {
+                    sections.push((page.clone(), block));
+                }
                 commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }
             doc.merge(&mut fork)?;
+        }
+        let mut registered = false;
+        for (page, block) in &sections {
+            registered |= self.register_section(page, block)?;
+        }
+        if registered {
+            commit_step(
+                self.doc(&Document::Workspace)?,
+                message,
+                &Document::Workspace,
+                documents,
+                &mut recorded,
+            )?;
         }
         if recorded.merged.is_empty() {
             return Err(Error::NoChange);

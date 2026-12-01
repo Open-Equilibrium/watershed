@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::model::{self, BLOCKS, STYLE, TEXT};
-use crate::{Error, ParagraphId, TextStyle};
+use crate::{BlockId, Error, ParagraphId, TextStyle};
 
 const ID: &str = "id";
 const INDENT: &str = "indent";
@@ -487,21 +487,23 @@ pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool,
     Ok(true)
 }
 
-pub(crate) fn migrate_page(doc: &mut AutoCommit) -> Result<bool, Error> {
+pub(crate) fn migrate_page(doc: &mut AutoCommit) -> Result<Vec<BlockId>, Error> {
     let Some(blocks) = model::child(doc, &ROOT, BLOCKS) else {
-        return Ok(false);
+        return Ok(Vec::new());
     };
     let ids: Vec<String> = doc
         .map_range(&blocks, ..)
         .map(|item| item.key.to_string())
         .collect();
-    let mut changed = false;
+    let mut migrated = Vec::new();
     for id in ids {
-        if let Some(text) = model::section_object(doc, &id) {
-            changed |= migrate_values(doc, &text)?;
+        if let Some(text) = model::section_object(doc, &id)
+            && migrate_values(doc, &text)?
+        {
+            migrated.push(BlockId::stored(&id));
         }
     }
-    Ok(changed)
+    Ok(migrated)
 }
 
 pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {

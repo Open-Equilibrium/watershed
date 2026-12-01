@@ -208,8 +208,33 @@ impl<S: Store> Workspace<S> {
         Ok(true)
     }
 
+    fn evaluate_runs(&mut self, runs: &[ValueRun]) -> (Vec<String>, BTreeSet<Used>) {
+        let mut reads = BTreeSet::new();
+        let mut texts = Vec::with_capacity(runs.len());
+        for run in runs {
+            let (value, run_reads) = calculation::evaluate_uses(self, &run.formula);
+            reads.extend(run_reads);
+            texts.push(shown(value.to_string()));
+        }
+        (texts, reads)
+    }
+
+    pub(crate) fn register_section(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<bool, Error> {
+        let runs = self.page_runs(page, block)?;
+        if runs.is_empty() {
+            return self.unregister(page, block);
+        }
+        let (_, reads) = self.evaluate_runs(&runs);
+        self.register(page, block, &reads)
+    }
+
     pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
         let mut writes = Vec::new();
+        let mut registry_changed = false;
         let mut complete = true;
         for area in self.areas()? {
             for page in self.pages(&area.id)? {
@@ -217,14 +242,24 @@ impl<S: Store> Workspace<S> {
                     complete = false;
                     continue;
                 };
-                if section::migrate_page(doc)? {
+                let migrated = section::migrate_page(doc)?;
+                if !migrated.is_empty() {
                     writes.push(Write::Replace {
                         document: Document::Page(page.id.clone()),
                         snapshot: doc.save(),
                     });
                 }
+                for block in &migrated {
+                    registry_changed |= self.register_section(&page.id, block)?;
+                }
                 self.close_page(&page.id);
             }
+        }
+        if registry_changed {
+            writes.push(Write::Replace {
+                document: Document::Workspace,
+                snapshot: self.doc(&Document::Workspace)?.save(),
+            });
         }
         self.store.migrate(&writes)?;
         Ok(complete)
@@ -248,13 +283,7 @@ impl<S: Store> Workspace<S> {
             }
             #[cfg(test)]
             RECALCULATED.with(|count| count.set(count.get() + 1));
-            let mut reads = BTreeSet::new();
-            let mut texts = Vec::with_capacity(runs.len());
-            for run in &runs {
-                let (value, run_reads) = calculation::evaluate_uses(self, &run.formula);
-                reads.extend(run_reads);
-                texts.push(shown(value.to_string()));
-            }
+            let (texts, reads) = self.evaluate_runs(&runs);
             let doc = self.doc(&Document::Page(page.clone()))?;
             let object = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
             let mut edited = false;
