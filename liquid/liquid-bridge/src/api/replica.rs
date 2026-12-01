@@ -14,6 +14,7 @@ use liquid_core::{
 use liquid_storage::Sqlite;
 
 use crate::app_view::{self, ViewMsg};
+use crate::channel::Channel;
 use crate::replica_store::Replica;
 use crate::stream::attach_results;
 
@@ -41,8 +42,9 @@ use serde_json::{Value, json};
 
 #[flutter_rust_bridge::frb(opaque)]
 pub struct LiquidWorkspace {
-    inner: Arc<Mutex<Inner>>,
+    pub(crate) inner: Arc<Mutex<Inner>>,
     pub(crate) read_only: bool,
+    pub(crate) channel: Option<Channel>,
 }
 
 struct ReplicaLock(File);
@@ -198,7 +200,17 @@ impl LiquidWorkspace {
     pub fn open(dir: String) -> Result<LiquidWorkspace, String> {
         let dir = Path::new(&dir);
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-        Self::open_with(dir, &Keychain)
+        let mut workspace = Self::open_with(dir, &Keychain)?;
+        workspace.serve(&liquid_channel::socket_path()?)?;
+        Ok(workspace)
+    }
+
+    pub(crate) fn shared(inner: Arc<Mutex<Inner>>) -> Self {
+        Self {
+            inner,
+            read_only: false,
+            channel: None,
+        }
     }
 
     pub fn missing_file(dir: String) -> Result<Option<String>, String> {
@@ -291,6 +303,7 @@ impl LiquidWorkspace {
                 _lock: Some(ReplicaLock(lock)),
             })),
             read_only: false,
+            channel: None,
         })
     }
 
@@ -309,6 +322,7 @@ impl LiquidWorkspace {
                 _lock: None,
             })),
             read_only: true,
+            channel: None,
         })
     }
 
@@ -356,14 +370,24 @@ impl LiquidWorkspace {
 
     #[flutter_rust_bridge::frb(ignore)]
     pub(crate) fn apply_core(&self, mutation: Mutation) -> Result<BridgeApplied, String> {
+        let actor = Actor::Person(self.state()?.workspace.owner().clone());
+        self.apply_as(actor, Origin::Ui, mutation)
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn apply_as(
+        &self,
+        actor: Actor,
+        origin: Origin,
+        mutation: Mutation,
+    ) -> Result<BridgeApplied, String> {
         if self.read_only {
             return Err("a version is read-only".into());
         }
         let mut inner = self.state()?;
-        let actor = Actor::Person(inner.workspace.owner().clone());
         let result = inner.workspace.apply(Request {
             actor,
-            origin: Origin::Ui,
+            origin,
             mutation,
         });
         let applied = match result {

@@ -2,15 +2,17 @@ use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use liquid_channel::Failure;
 use liquid_core::{
-    AreaId, AttachmentId, MarkdownFile, MarkdownImage, MarkdownItem, MarkdownLine, Media, Mutation,
-    PageId, ViewId, markdown_images, markdown_of as copied, pasted_markdown as pasted,
-    resolve_markdown_path,
+    Actor, AreaId, AttachmentId, MarkdownFile, MarkdownImage, MarkdownItem, MarkdownLine, Media,
+    Mutation, Origin, PageId, ViewId, markdown_images, markdown_of as copied,
+    pasted_markdown as pasted, resolve_markdown_path,
 };
+use serde_json::{Value, json};
 
 use super::replica::LiquidWorkspace;
 use super::section::{BridgeParagraph, BridgeRun};
-use super::workspace::{BridgeBlockKind, BridgeTextStyle, message};
+use super::workspace::{BridgeApplied, BridgeBlockKind, BridgeTextStyle, message};
 
 const MAX_FILES: usize = 10_000;
 const MAX_TEXT: u64 = 64 << 20;
@@ -257,10 +259,49 @@ impl LiquidWorkspace {
         let parent = parent
             .map(|parent| PageId::parse(&parent).ok_or("parent is no page id"))
             .transpose()?;
+        let actor = Actor::Person(self.state()?.workspace.owner().clone());
+        self.import(actor, Origin::Ui, area, parent, &paths)?
+            .page
+            .ok_or_else(|| "the import made no Page".into())
+    }
+
+    pub(crate) fn import_for(&self, actor: Actor, args: &Value) -> Result<Value, Failure> {
+        let paths = args
+            .get("paths")
+            .and_then(Value::as_array)
+            .ok_or_else(|| Failure::new("usage", "The argument paths is missing."))?
+            .iter()
+            .map(|path| {
+                path.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| Failure::new("usage", "paths takes file paths"))
+            })
+            .collect::<Result<Vec<String>, Failure>>()?;
+        let under = args.get("under").and_then(Value::as_str);
+        let (area, parent) = {
+            let mut inner = self
+                .state()
+                .map_err(|error| Failure::new("stopped", error))?;
+            inner.workspace.import_target(&actor, under)?
+        };
+        let applied = self
+            .import(actor, Origin::Cli, area, parent, &paths)
+            .map_err(|error| Failure::new("refused", error))?;
+        Ok(json!({"action": applied.action, "page": applied.page}))
+    }
+
+    fn import(
+        &self,
+        actor: Actor,
+        origin: Origin,
+        area: AreaId,
+        parent: Option<PageId>,
+        paths: &[String],
+    ) -> Result<BridgeApplied, String> {
         if self.read_only {
             return Err("a version is read-only".into());
         }
-        let found = chosen(&paths)?;
+        let found = chosen(paths)?;
         let mut left = MAX_TEXT;
         let mut files = Vec::new();
         let mut wanted: Vec<(String, PathBuf, &Path)> = Vec::new();
@@ -308,21 +349,23 @@ impl LiquidWorkspace {
             .iter()
             .map(|image| image.media.attachment.clone())
             .collect();
-        let applied = self.apply_core(Mutation::ImportMarkdown {
-            area,
-            parent,
-            files,
-            images,
-        });
+        let applied = self.apply_as(
+            actor,
+            origin,
+            Mutation::ImportMarkdown {
+                area,
+                parent,
+                files,
+                images,
+            },
+        );
         if applied.is_err()
             && !copied.is_empty()
             && let Ok(mut inner) = self.state()
         {
             let _ = inner.workspace.forget_unused(copied);
         }
-        applied?
-            .page
-            .ok_or_else(|| "the import made no Page".into())
+        applied
     }
 
     fn image(&self, image: &Image) -> Result<Option<Media>, String> {

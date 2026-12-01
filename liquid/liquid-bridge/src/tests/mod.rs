@@ -3,6 +3,7 @@ mod app_draft;
 mod app_view;
 mod automation;
 mod calculation;
+mod channel;
 mod convert;
 mod database;
 mod details;

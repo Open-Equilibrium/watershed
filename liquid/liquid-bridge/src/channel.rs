@@ -1,0 +1,214 @@
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use liquid_channel::{
+    CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
+};
+use liquid_core::Actor;
+use serde_json::Value;
+
+use crate::api::replica::{Inner, LiquidWorkspace, state_of};
+use crate::threads;
+
+pub(crate) struct Channel {
+    path: PathBuf,
+    stop: Arc<AtomicBool>,
+    accept: Option<JoinHandle<()>>,
+}
+
+impl Channel {
+    pub(crate) fn start(path: &Path, state: Weak<Mutex<Inner>>) -> Result<Self, String> {
+        let folder = path
+            .parent()
+            .ok_or_else(|| "the channel path has no folder".to_string())?;
+        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
+            .map_err(|error| error.to_string())?;
+        if path.exists() {
+            if UnixStream::connect(path).is_ok() {
+                return Err("another Liquid session serves the channel".into());
+            }
+            std::fs::remove_file(path).map_err(|error| error.to_string())?;
+        }
+        let listener = UnixListener::bind(path).map_err(|error| error.to_string())?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+            .map_err(|error| error.to_string())?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|error| error.to_string())?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let accept = {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || accept_loop(listener, state, stop))
+        };
+        Ok(Self {
+            path: path.to_path_buf(),
+            stop,
+            accept: Some(accept),
+        })
+    }
+}
+
+impl Drop for Channel {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(accept) = self.accept.take() {
+            let _ = accept.join();
+        }
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn accept_loop(listener: UnixListener, state: Weak<Mutex<Inner>>, stop: Arc<AtomicBool>) {
+    let clients = Arc::new(AtomicUsize::new(0));
+    while !stop.load(Ordering::SeqCst) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                if clients.fetch_add(1, Ordering::SeqCst) >= MAX_CLIENTS {
+                    clients.fetch_sub(1, Ordering::SeqCst);
+                    let busy = Failure::limit(
+                        "busy",
+                        format!("The channel serves at most {MAX_CLIENTS} clients at once."),
+                        MAX_CLIENTS,
+                        None,
+                    );
+                    let _ = answer(&stream, &Err(busy));
+                    continue;
+                }
+                let state = state.clone();
+                let clients = Arc::clone(&clients);
+                std::thread::spawn(move || {
+                    serve(&stream, &state);
+                    clients.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
+
+fn serve(stream: &UnixStream, state: &Weak<Mutex<Inner>>) {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(CLIENT_WAIT));
+    let outcome = if owner_only(stream) {
+        call(stream, state)
+    } else {
+        Err(Failure::new(
+            "forbidden",
+            "Only the account that runs Liquid may use the channel.",
+        ))
+    };
+    let _ = answer(stream, &outcome);
+}
+
+fn owner_only(stream: &UnixStream) -> bool {
+    peer_uid(stream).is_some_and(|uid| uid == rustix::process::getuid().as_raw())
+}
+
+#[cfg(target_os = "linux")]
+fn peer_uid(stream: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    let mut credentials = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
+    let mut length = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let result = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&mut credentials as *mut libc::ucred).cast(),
+            &mut length,
+        )
+    };
+    (result == 0).then_some(credentials.uid)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn peer_uid(stream: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    let mut uid: libc::uid_t = 0;
+    let mut gid: libc::gid_t = 0;
+    let result = unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
+    (result == 0).then_some(uid)
+}
+
+fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>) -> Result<Value, Failure> {
+    let line = read_line(stream)?;
+    let request: Request = serde_json::from_slice(&line).map_err(|error| {
+        Failure::new(
+            "bad_request",
+            format!("The request is no JSON object: {error}."),
+        )
+    })?;
+    let shared = state
+        .upgrade()
+        .ok_or_else(|| Failure::new("closed", "The Workspace is closed."))?;
+    let workspace = LiquidWorkspace::shared(shared);
+    let profile = threads::profile_of(&request.thread);
+    let actor: Actor = state_of(&workspace.inner)
+        .map_err(|error| Failure::new("stopped", error))?
+        .workspace
+        .agent_actor(&request.thread, profile.as_ref())?;
+    if request.command == "page import" {
+        return workspace.import_for(actor, &request.args);
+    }
+    let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
+    let (value, changed) = inner.workspace.cli(actor, &request.command, request.args)?;
+    inner.notify(&changed);
+    inner.release_unfollowed();
+    Ok(value)
+}
+
+fn read_line(stream: &UnixStream) -> Result<Vec<u8>, Failure> {
+    let too_large = || {
+        Failure::limit(
+            "too_large",
+            format!("A request is at most {MAX_REQUEST_BYTES} bytes."),
+            MAX_REQUEST_BYTES,
+            None,
+        )
+    };
+    let mut line = Vec::new();
+    BufReader::new(Read::take(stream, MAX_REQUEST_BYTES as u64 + 1))
+        .read_until(b'\n', &mut line)
+        .map_err(|error| Failure::new("bad_request", error.to_string()))?;
+    if line.last() == Some(&b'\n') {
+        line.pop();
+    }
+    if line.len() > MAX_REQUEST_BYTES {
+        return Err(too_large());
+    }
+    Ok(line)
+}
+
+fn answer(stream: &UnixStream, outcome: &Result<Value, Failure>) -> std::io::Result<()> {
+    let response = Response::from(outcome.clone());
+    let mut bytes = serde_json::to_vec(&response).unwrap_or_default();
+    if bytes.len() + 1 > MAX_RESPONSE_BYTES {
+        bytes = serde_json::to_vec(&Response::from(Err(Failure::limit(
+            "too_large",
+            format!("An answer is at most {MAX_RESPONSE_BYTES} bytes."),
+            MAX_RESPONSE_BYTES,
+            None,
+        ))))
+        .unwrap_or_default();
+    }
+    bytes.push(b'\n');
+    (&*stream).write_all(&bytes)
+}
+
+impl LiquidWorkspace {
+    pub(crate) fn serve(&mut self, path: &Path) -> Result<(), String> {
+        self.channel = Some(Channel::start(path, Arc::downgrade(&self.inner))?);
+        Ok(())
+    }
+}

@@ -6,6 +6,7 @@ use meta_harness_core::{
 use crate::api::details::{BridgeAutomation, BridgeSchedule, BridgeScheduleKind};
 use crate::api::session::{AgentHost, BridgeModelChoice, BridgePermissions, run};
 use crate::convert;
+use crate::threads;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAgent {
@@ -73,15 +74,16 @@ impl AgentHost {
         permissions: BridgePermissions,
         request: String,
     ) -> Result<BridgeAgent, String> {
-        run(self.host.agent_create(NewAgent {
+        let created = run(self.host.agent_create(NewAgent {
             name: None,
             root,
             model: convert::to_model_choice(model)?,
             permissions: permissions_of(permissions),
             instructions: String::new(),
             request: Some(request),
-        }))
-        .map(agent)
+        }))?;
+        threads::remember(&created.thread, &created.id);
+        Ok(agent(created))
     }
 
     pub fn agent_remove(&self, name: String) -> Result<String, String> {

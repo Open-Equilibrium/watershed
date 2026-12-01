@@ -21,6 +21,7 @@ use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
 use crate::stream::{self, attach, attach_results, until_ended};
+use crate::threads::{self, PROJECT_PROFILE};
 
 const LINEAGE_SETTLE: Duration = Duration::from_millis(250);
 
@@ -213,6 +214,7 @@ impl AgentProject {
             permissions: permissions_of(permissions),
             message_id: None,
         }))?;
+        threads::remember(thread.id(), PROJECT_PROFILE);
         Ok(AgentSession::new(thread, self.root.clone()))
     }
 
