@@ -649,7 +649,11 @@ class WorkspaceState {
 
   Future<void> get settled => _applied;
 
-  Future<BridgeApplied> apply(BridgeMutation change, {EditChain? chain}) {
+  Future<BridgeApplied> apply(
+    BridgeMutation change, {
+    EditChain? chain,
+    bool Function(Object error)? shouldReport,
+  }) {
     final shown = _applied
         .then((_) => _applyIn(chain, change))
         .then(
@@ -659,7 +663,9 @@ class WorkspaceState {
             return applied;
           },
           onError: (Object error) {
-            report('Liquid did not save this change: $error');
+            if (shouldReport?.call(error) ?? true) {
+              report('Liquid did not save this change: $error');
+            }
             throw error;
           },
         );

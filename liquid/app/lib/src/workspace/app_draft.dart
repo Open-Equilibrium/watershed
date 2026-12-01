@@ -17,7 +17,7 @@ bool _drops(String error) => error.contains('confirm it to apply');
 
 Future<String?> _sent(WorkspaceState state, BridgeMutation change) async {
   try {
-    await state.apply(change);
+    await state.apply(change, shouldReport: (error) => !_drops('$error'));
     return null;
   } on Object catch (error) {
     return '$error';
@@ -241,6 +241,7 @@ class AppVersionsView extends StatefulWidget {
 
 class _AppVersionsViewState extends State<AppVersionsView> {
   int? _hovered;
+  int? _focused;
 
   @override
   Widget build(BuildContext context) {
@@ -272,61 +273,75 @@ class _AppVersionsViewState extends State<AppVersionsView> {
           MouseRegion(
             onEnter: (_) => setState(() => _hovered = index),
             onExit: (_) => setState(() => _hovered = null),
-            child: Container(
-              height: WsMetrics.rowNav,
-              color: _hovered == index ? ws.hover : null,
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 80,
-                    child: Text(
-                      'v${version.number}',
-                      style: TextStyle(fontWeight: WsMetrics.fwMedium),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 140,
-                    child: Text(
-                      version.at == 0
-                          ? ''
-                          : DateFormat.MMMd(locale).add_Hm().format(
-                              DateTime.fromMillisecondsSinceEpoch(version.at),
-                            ),
-                      style: muted,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 192,
-                    child: Text(
-                      version.author,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      version.summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (version.inUse)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: WsMetrics.space2,
+            child: Focus(
+              onFocusChange: (focused) => setState(() {
+                if (focused) {
+                  _focused = index;
+                } else if (_focused == index) {
+                  _focused = null;
+                }
+              }),
+              child: Container(
+                height: WsMetrics.rowNav,
+                color: _hovered == index || _focused == index ? ws.hover : null,
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 80,
+                      child: Text(
+                        'v${version.number}',
+                        style: TextStyle(fontWeight: WsMetrics.fwMedium),
                       ),
-                      decoration: BoxDecoration(
-                        color: ws.accentSubtle,
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-                      ),
-                      child: Text('In use', style: TextStyle(color: ws.accent)),
-                    )
-                  else if (_hovered == index)
-                    SecondaryButton(
-                      label: 'Restore',
-                      onPressed: () => widget.onRestore(version),
                     ),
-                ],
+                    SizedBox(
+                      width: 140,
+                      child: Text(
+                        version.at == 0
+                            ? ''
+                            : DateFormat.MMMd(locale).add_Hm().format(
+                                DateTime.fromMillisecondsSinceEpoch(version.at),
+                              ),
+                        style: muted,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 192,
+                      child: Text(
+                        version.author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        version.summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (version.inUse)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: WsMetrics.space2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ws.accentSubtle,
+                          borderRadius: BorderRadius.circular(
+                            WsMetrics.radiusSm,
+                          ),
+                        ),
+                        child: Text(
+                          'In use',
+                          style: TextStyle(color: ws.accent),
+                        ),
+                      )
+                    else if (_hovered == index || _focused == index)
+                      SecondaryButton(
+                        label: 'Restore',
+                        onPressed: () => widget.onRestore(version),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

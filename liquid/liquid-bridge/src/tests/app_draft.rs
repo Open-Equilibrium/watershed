@@ -1,9 +1,13 @@
+use std::sync::{Arc, Mutex};
+
 use super::app_view::TODO_UI;
 use super::app_view::todo_fixture;
-use super::workspace::{mutation, query_on};
+use super::workspace::{mutation, query_on, resource};
 use crate::api::workspace::{
     BridgeApp, BridgeAppChangeKind, BridgeMutation, BridgeMutationKind, BridgeQueryKind,
+    BridgeResource, BridgeResourceKind,
 };
+use liquid_core::{BlockId, Mutation, PageId};
 
 fn summary(workspace: &crate::api::replica::LiquidWorkspace, page: &str, app: &str) -> BridgeApp {
     workspace
@@ -111,4 +115,39 @@ fn a_draft_and_its_versions_round_trip_through_the_bridge() {
         .apply(on(BridgeMutationKind::DiscardAppDraft))
         .unwrap();
     assert!(summary(&workspace, &page, &app).draft.is_none());
+}
+
+#[test]
+fn a_draft_written_through_the_core_reaches_the_app_block_subscribers() {
+    let (_folder, workspace, page, app) = todo_fixture("app-draft-live");
+    let seen: Arc<Mutex<Vec<i64>>> = Arc::default();
+    let sink = seen.clone();
+    workspace
+        .watch(
+            1,
+            BridgeResource {
+                page: Some(page.clone()),
+                block: Some(app.clone()),
+                ..resource(BridgeResourceKind::Block)
+            },
+            move |change| {
+                sink.lock().unwrap().push(change.seq);
+                true
+            },
+        )
+        .unwrap();
+    let before = seen.lock().unwrap().len();
+
+    workspace
+        .apply_core(Mutation::SetAppDraftFile {
+            page: PageId::parse(&page).unwrap(),
+            block: BlockId::parse(&app).unwrap(),
+            path: "ui.tsx".into(),
+            text: TODO_UI.replace("Add</Button>", "Save</Button>"),
+        })
+        .unwrap();
+
+    let after = seen.lock().unwrap().clone();
+    assert!(after.len() > before, "{after:?}");
+    assert!(after.last().is_some_and(|seq| *seq > 0), "{after:?}");
 }

@@ -13,6 +13,7 @@ import 'app_draft.dart';
 import 'app_kit.dart';
 import 'app_view.dart';
 import 'page_views.dart';
+import 'follow.dart';
 import 'workspace_state.dart';
 
 class AppBlock extends StatefulWidget {
@@ -27,6 +28,7 @@ class AppBlock extends StatefulWidget {
 
 class _AppBlockState extends State<AppBlock> {
   late final AppView _app;
+  late final StreamSubscription<BridgeChange> _changes;
   BridgeApp? _summary;
 
   BridgeAppEntry get _entry => BridgeAppEntry(
@@ -45,6 +47,14 @@ class _AppBlockState extends State<AppBlock> {
       block: widget.view.block,
       refused: widget.views.state.report,
     )..open();
+    _changes = follow(
+      widget.views.state.workspace,
+      BridgeResource(
+        kind: BridgeResourceKind.block,
+        page: widget.views.page,
+        block: widget.view.block,
+      ),
+    ).skip(1).listen((_) => unawaited(_load(fresh: true)));
     unawaited(_load());
   }
 
@@ -64,6 +74,7 @@ class _AppBlockState extends State<AppBlock> {
 
   @override
   void dispose() {
+    unawaited(_changes.cancel());
     _app.dispose();
     if (widget.views.blockRows[widget.view.id] == _rows) {
       widget.views.blockRows.remove(widget.view.id);

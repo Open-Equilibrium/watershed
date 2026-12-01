@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/app_draft.dart';
 
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
@@ -87,6 +88,35 @@ void main() {
     expect(find.text('v2'), findsOneWidget);
   });
 
+  testWidgets(
+    'a draft written elsewhere shows on the App Block as it changes',
+    (tester) async {
+      final kit = PageKit();
+      await kit.show(tester, [
+        const AppPart('Fitness overview', versions: _versions),
+      ]);
+      final block = kit.fake.views[kit.page]!.last.block;
+      expect(find.text('Apply as v3'), findsNothing);
+
+      kit.fake.appSummaries[block] = BridgeApp(
+        actions: const [],
+        connections: const [],
+        draft: _draft,
+        versions: _versions,
+      );
+      kit.fake.announce(
+        BridgeResource(
+          kind: BridgeResourceKind.block,
+          page: kit.page,
+          block: block,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Apply as v3'), findsOneWidget);
+    },
+  );
+
   testWidgets('Apply as v3 applies the draft as the next version', (
     tester,
   ) async {
@@ -160,6 +190,37 @@ void main() {
     expect(applied.kind, BridgeMutationKind.restoreAppVersion);
     expect(applied.version, 1);
     expect(applied.confirm, isFalse);
+  });
+
+  testWidgets('a refused drop asks in its dialog and shows no status notice', (
+    tester,
+  ) async {
+    final kit = PageKit(statusBar: true);
+    await kit.show(tester, [
+      const AppPart('Fitness overview', draft: _draft, versions: _versions),
+    ]);
+    kit.fake.refuse = 'this change would drop the Table Habits with its rows; confirm it to apply';
+
+    await tap(tester, find.text('Apply as v3'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Apply as v3?'), findsOneWidget);
+    expect(
+      find.textContaining('Liquid did not save this change'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Restore shows when a version row has keyboard focus', (
+    tester,
+  ) async {
+    await _openDraft(tester);
+    await _openVersions(tester);
+    expect(find.text('Restore'), findsNothing);
+
+    await tabTo(tester, find.byType(AppVersionsView));
+
+    expect(find.text('Restore'), findsOneWidget);
   });
 
   testWidgets('a restore that would drop data waits for confirmation', (
