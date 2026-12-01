@@ -1,5 +1,3 @@
-// Types for the App kit, `liquid:app`. Runtime values are plain JSON-serializable props; handlers are functions.
-
 export type Child = Element | string | number | boolean | null | undefined | Child[];
 export interface Element {
   type: unknown;
