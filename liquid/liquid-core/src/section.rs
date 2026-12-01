@@ -2,6 +2,7 @@ use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Span, Value, hydrate};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::model::{self, STYLE, TEXT};
 use crate::{Error, ParagraphId, TextStyle};
@@ -10,6 +11,13 @@ const ID: &str = "id";
 const INDENT: &str = "indent";
 pub(crate) const MAX_INDENT: u8 = 6;
 const MARKS: [&str; 5] = ["bold", "italic", "strike", "code", "link"];
+pub(crate) const VALUE: &str = "\u{fffc}";
+
+#[derive(Deserialize)]
+struct Stored {
+    f: String,
+    v: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TextMark {
@@ -18,7 +26,7 @@ pub enum TextMark {
     Strike,
     Code,
     Link(String),
-    Value(String),
+    Value { formula: String, shown: String },
 }
 
 impl TextMark {
@@ -29,14 +37,16 @@ impl TextMark {
             Self::Strike => "strike",
             Self::Code => "code",
             Self::Link(_) => "link",
-            Self::Value(_) => "value",
+            Self::Value { .. } => "value",
         }
     }
 
     fn value(&self) -> ScalarValue {
         match self {
             Self::Link(url) => ScalarValue::Str(url.as_str().into()),
-            Self::Value(formula) => ScalarValue::Str(formula.as_str().into()),
+            Self::Value { formula, shown } => {
+                ScalarValue::Str(json!({"f": formula, "v": shown}).to_string().into())
+            }
             _ => ScalarValue::Boolean(true),
         }
     }
@@ -48,7 +58,14 @@ impl TextMark {
             ("strike", ScalarValue::Boolean(true)) => Some(Self::Strike),
             ("code", ScalarValue::Boolean(true)) => Some(Self::Code),
             ("link", ScalarValue::Str(url)) => Some(Self::Link(url.to_string())),
-            ("value", ScalarValue::Str(formula)) => Some(Self::Value(formula.to_string())),
+            ("value", ScalarValue::Str(stored)) => {
+                serde_json::from_str::<Stored>(stored)
+                    .ok()
+                    .map(|stored| Self::Value {
+                        formula: stored.f,
+                        shown: stored.v,
+                    })
+            }
             _ => None,
         }
     }
@@ -127,7 +144,20 @@ pub struct Paragraph {
 
 impl Paragraph {
     pub fn text(&self) -> String {
-        self.runs.iter().map(|run| run.text.as_str()).collect()
+        self.runs
+            .iter()
+            .map(|run| shown_text(&run.text, &run.marks))
+            .collect()
+    }
+}
+
+pub(crate) fn shown_text(text: &str, marks: &[TextMark]) -> String {
+    match marks.iter().find_map(|mark| match mark {
+        TextMark::Value { shown, .. } => Some(shown),
+        _ => None,
+    }) {
+        Some(shown) => text.replace(VALUE, shown),
+        None => text.to_string(),
     }
 }
 
@@ -307,7 +337,7 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
                 }
                 for found in marks
                     .iter()
-                    .filter(|found| matches!(found, TextMark::Value(_)))
+                    .filter(|found| matches!(found, TextMark::Value { .. }))
                 {
                     mark(doc, text, *at, end, found)?;
                 }
@@ -372,23 +402,19 @@ pub(crate) struct ValueRun {
 }
 
 pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>, Error> {
-    let whole: Vec<u16> = doc.text(text)?.encode_utf16().collect();
-    let mut runs = Vec::new();
-    for found in doc.marks(text)?.iter() {
-        let Some(TextMark::Value(formula)) = TextMark::of(found.name(), found.value()) else {
-            continue;
-        };
-        let stored = whole
-            .get(found.start..found.end)
-            .map(String::from_utf16_lossy)
-            .unwrap_or_default();
-        runs.push(ValueRun {
-            start: found.start,
-            end: found.end,
-            formula,
-            stored,
-        });
-    }
+    let mut runs: Vec<ValueRun> = doc
+        .marks(text)?
+        .iter()
+        .filter_map(|found| match TextMark::of(found.name(), found.value()) {
+            Some(TextMark::Value { formula, shown }) => Some(ValueRun {
+                start: found.start,
+                end: found.end,
+                formula,
+                stored: shown,
+            }),
+            _ => None,
+        })
+        .collect();
     runs.sort_by_key(|run| run.start);
     Ok(runs)
 }
@@ -400,26 +426,19 @@ pub(crate) fn set_value(
     shown: &str,
 ) -> Result<(), Error> {
     unmark(doc, text, run.start, run.end, "value")?;
-    let delete = isize::try_from(run.end - run.start).map_err(|_| Error::OutOfRange)?;
-    doc.splice_text(text, run.start, delete, shown)?;
-    let end = run.start + width(shown);
-    if end > run.start {
-        mark(
-            doc,
-            text,
-            run.start,
-            end,
-            &TextMark::Value(run.formula.clone()),
-        )?;
-    }
-    Ok(())
+    let value = TextMark::Value {
+        formula: run.formula.clone(),
+        shown: shown.into(),
+    };
+    mark(doc, text, run.start, run.end, &value)
 }
 
 pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
-    let whole = doc.text(text)?;
-    let mut lines = whole.split('\u{fffc}');
-    lines.next();
-    Ok(lines.collect::<Vec<_>>().join("\n"))
+    Ok(paragraphs(doc, text)?
+        .iter()
+        .map(Paragraph::text)
+        .collect::<Vec<_>>()
+        .join("\n"))
 }
 
 pub(crate) fn write_lines(
@@ -597,7 +616,7 @@ pub(crate) fn exact(
     }
     for kept in marks
         .iter()
-        .filter(|mark| matches!(mark, TextMark::Value(_)))
+        .filter(|mark| matches!(mark, TextMark::Value { .. }))
     {
         mark(doc, text, start, end, kept)?;
     }

@@ -74,13 +74,6 @@ fn cut(doc: &mut AutoCommit, text: &ObjId, from: usize) -> Result<(), Error> {
     Ok(())
 }
 
-fn units(doc: &AutoCommit, text: &ObjId, start: usize, end: usize) -> Result<String, Error> {
-    let all: Vec<u16> = doc.text(text)?.encode_utf16().collect();
-    Ok(String::from_utf16_lossy(
-        &all[start.min(all.len())..end.min(all.len())],
-    ))
-}
-
 pub(crate) fn join(
     doc: &mut AutoCommit,
     order: &mut Order,
@@ -178,8 +171,11 @@ impl<S: Store> Workspace<S> {
                     &text,
                     &SectionEdit::Insert {
                         at: *at,
-                        text: shown,
-                        marks: vec![TextMark::Value(formula.clone())],
+                        text: section::VALUE.into(),
+                        marks: vec![TextMark::Value {
+                            formula: formula.clone(),
+                            shown,
+                        }],
                     },
                 )?,
                 (edit, _) => section::edit(doc, &text, edit)?,
@@ -250,7 +246,14 @@ impl<S: Store> Workspace<S> {
         }
         let end = section::paragraph_end(doc, &text, at);
         let length = doc.length(&text);
-        let line = units(doc, &text, at + 1, end)?;
+        let index = (0..at)
+            .filter(|unit| section::is_marker(doc, &text, *unit))
+            .count();
+        let line = section::paragraphs(doc, &text)?
+            .into_iter()
+            .nth(index)
+            .ok_or(Error::NotFound)?
+            .text();
         let (block, made, content) = new_block(doc, order, Some(view), kind)?;
         doc.splice_text(&content, 0, 0, &line)?;
         if end < length {

@@ -236,7 +236,7 @@ impl<S: Store> Workspace<S> {
             let doc = self.doc(&Document::Page(page.clone()))?;
             let object = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
             let mut edited = false;
-            for (run, shown_text) in runs.iter().zip(&texts).rev() {
+            for (run, shown_text) in runs.iter().zip(&texts) {
                 if run.stored != *shown_text {
                     section::set_value(doc, &object, run, shown_text)?;
                     edited = true;

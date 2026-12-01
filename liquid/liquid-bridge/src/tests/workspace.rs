@@ -919,6 +919,7 @@ fn sections_edit_break_and_join_through_the_bridge() {
         kind: BridgeMarkKind::Bold,
         url: None,
         formula: None,
+        shown: None,
     };
     workspace
         .apply(BridgeMutation {

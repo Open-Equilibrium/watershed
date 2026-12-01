@@ -10041,10 +10041,12 @@ impl SseDecode for crate::api::section::BridgeMark {
         let mut var_kind = <crate::api::section::BridgeMarkKind>::sse_decode(deserializer);
         let mut var_url = <Option<String>>::sse_decode(deserializer);
         let mut var_formula = <Option<String>>::sse_decode(deserializer);
+        let mut var_shown = <Option<String>>::sse_decode(deserializer);
         return crate::api::section::BridgeMark {
             kind: var_kind,
             url: var_url,
             formula: var_formula,
+            shown: var_shown,
         };
     }
 }
@@ -16523,6 +16525,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::section::BridgeMark {
             self.kind.into_into_dart().into_dart(),
             self.url.into_into_dart().into_dart(),
             self.formula.into_into_dart().into_dart(),
+            self.shown.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -20420,6 +20423,7 @@ impl SseEncode for crate::api::section::BridgeMark {
         <crate::api::section::BridgeMarkKind>::sse_encode(self.kind, serializer);
         <Option<String>>::sse_encode(self.url, serializer);
         <Option<String>>::sse_encode(self.formula, serializer);
+        <Option<String>>::sse_encode(self.shown, serializer);
     }
 }
 

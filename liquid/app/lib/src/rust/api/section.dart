@@ -16,11 +16,13 @@ class BridgeMark {
   final BridgeMarkKind kind;
   final String? url;
   final String? formula;
+  final String? shown;
 
-  const BridgeMark({required this.kind, this.url, this.formula});
+  const BridgeMark({required this.kind, this.url, this.formula, this.shown});
 
   @override
-  int get hashCode => kind.hashCode ^ url.hashCode ^ formula.hashCode;
+  int get hashCode =>
+      kind.hashCode ^ url.hashCode ^ formula.hashCode ^ shown.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -29,7 +31,8 @@ class BridgeMark {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           url == other.url &&
-          formula == other.formula;
+          formula == other.formula &&
+          shown == other.shown;
 }
 
 enum BridgeMarkKind { bold, italic, strike, code, link, value }

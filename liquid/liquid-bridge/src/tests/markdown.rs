@@ -1,4 +1,6 @@
 use crate::api::markdown::{BridgePastedKind, markdown_of, pasted_markdown};
+use crate::api::section::{BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeRun};
+use crate::api::workspace::BridgeTextStyle;
 use crate::api::workspace::{BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQueryKind};
 
 use super::workspace::{mutation, open, query, query_on, views};
@@ -81,6 +83,32 @@ fn copied_paragraphs_come_back_as_markdown_and_pasted_code_as_code() {
         ),
         (BridgePastedKind::Code, "sh", "meta serve")
     );
+}
+
+#[test]
+fn a_value_copies_as_its_result() {
+    let value = BridgeMark {
+        kind: BridgeMarkKind::Value,
+        url: None,
+        formula: Some("SUM(x)".into()),
+        shown: Some("1284.5".into()),
+    };
+    let paragraph = BridgeParagraph {
+        id: "budget".into(),
+        style: BridgeTextStyle::Paragraph,
+        indent: 0,
+        runs: vec![
+            BridgeRun {
+                text: "Spent: ".into(),
+                marks: Vec::new(),
+            },
+            BridgeRun {
+                text: "\u{fffc}".into(),
+                marks: vec![value],
+            },
+        ],
+    };
+    assert_eq!(markdown_of(vec![paragraph]).unwrap(), "Spent: 1284.5\n");
 }
 
 #[test]

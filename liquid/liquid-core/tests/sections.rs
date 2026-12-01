@@ -4,8 +4,8 @@ mod common;
 
 use common::{Workspace, apply, owner, paragraphs, private_page, section, splice};
 use liquid_core::{
-    BlockId, BlockKind, Cell, Code, Created, Error, Mutation, PageId, Paragraph, SectionEdit,
-    TextMark, TextStyle, ViewId,
+    BlockId, BlockKind, Cell, Code, Created, Error, Found, Mutation, PageId, Paragraph,
+    SectionEdit, TextMark, TextStyle, ViewId,
 };
 
 fn edit(page: &PageId, block: &BlockId, edits: Vec<SectionEdit>) -> Mutation {
@@ -676,8 +676,11 @@ fn a_formula_in_a_section_shows_its_value_and_follows_the_table_it_reads() {
     let shown = &read(&mut workspace, &budget, &block)[0];
     assert_eq!(
         shown.runs[1].marks,
-        [TextMark::Value(formula.clone())],
-        "the value is one run marked with its formula"
+        [TextMark::Value {
+            formula: formula.clone(),
+            shown: "1284.5".into(),
+        }],
+        "the value is one run marked with its formula and result"
     );
 
     common::set_cell(
@@ -708,6 +711,138 @@ fn a_formula_in_a_section_shows_its_value_and_follows_the_table_it_reads() {
         paragraphs(&mut workspace, &budget, &block).unwrap(),
         ["Spent: #REF!"],
         "a reference the value loses shows the missing-reference state"
+    );
+}
+
+#[test]
+fn a_section_value_recalculates_without_moving_the_text_after_it() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let (expenses, _) = common::table(&mut workspace, &budget, "Expenses");
+    let amount = common::field(
+        &mut workspace,
+        &expenses,
+        "Amount",
+        liquid_core::FieldKind::Number,
+    );
+    let rent = common::row(&mut workspace, &expenses);
+    common::set_cell(
+        &mut workspace,
+        &expenses,
+        &rent,
+        &amount,
+        Cell::Number(900.0),
+    );
+    let food = common::row(&mut workspace, &expenses);
+    common::set_cell(
+        &mut workspace,
+        &expenses,
+        &food,
+        &amount,
+        Cell::Number(384.5),
+    );
+    let (block, _) = section(&mut workspace, &budget, None, "Spent:  and more");
+    apply(
+        &mut workspace,
+        edit(
+            &budget,
+            &block,
+            vec![SectionEdit::Value {
+                at: 8,
+                formula: format!("SUM({{{expenses}.{amount}}})"),
+            }],
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        runs(&read(&mut workspace, &budget, &block)[0])[1].0,
+        "\u{fffc}",
+        "a value is one character in the text"
+    );
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 1284.5 and more"]
+    );
+
+    common::set_cell(
+        &mut workspace,
+        &expenses,
+        &rent,
+        &amount,
+        Cell::Number(100.0),
+    );
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 484.5 and more"],
+        "the value shows its new result"
+    );
+    apply(&mut workspace, splice(&budget, &block, 9, 0, "!")).unwrap();
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 484.5! and more"],
+        "text at the offset after the value lands after it"
+    );
+}
+
+#[test]
+fn a_section_value_shows_its_result_in_export_and_search() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let (block, _) = section(&mut workspace, &budget, None, "Spent:  and more");
+    apply(
+        &mut workspace,
+        edit(
+            &budget,
+            &block,
+            vec![SectionEdit::Value {
+                at: 8,
+                formula: "1284.5".into(),
+            }],
+        ),
+    )
+    .unwrap();
+    let export = workspace.export_markdown(&budget, false).unwrap();
+    assert!(export.files[0].text.contains("Spent: 1284.5 and more"));
+    assert!(!export.files[0].text.contains('\u{fffc}'));
+    assert_eq!(
+        workspace.search("1284", Found::Text, 10).unwrap().len(),
+        1,
+        "the search finds the result the value shows"
+    );
+}
+
+#[test]
+fn a_value_in_a_paragraph_that_turns_into_code_keeps_its_result() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let (block, view) = section(&mut workspace, &budget, None, "Intro\nSpent:  now");
+    apply(
+        &mut workspace,
+        edit(
+            &budget,
+            &block,
+            vec![SectionEdit::Value {
+                at: 14,
+                formula: "1284.5".into(),
+            }],
+        ),
+    )
+    .unwrap();
+    let applied = apply(
+        &mut workspace,
+        Mutation::TurnIntoCode {
+            page: budget.clone(),
+            view,
+            at: 6,
+        },
+    )
+    .unwrap();
+    let Some(Created::Block { block: code, .. }) = applied.created else {
+        panic!("a Code Block");
+    };
+    assert_eq!(
+        workspace.code(&budget, &code).unwrap(),
+        Some(Code {
+            text: "Spent: 1284.5 now".into(),
+            language: String::new(),
+        })
     );
 }
 
@@ -974,7 +1109,13 @@ fn an_empty_formula_result_keeps_its_chip_as_a_dash() {
     .unwrap();
     let shown = read(&mut workspace, &budget, &block);
     assert_eq!(shown[0].text(), "Note: –");
-    assert_eq!(runs(&shown[0])[1].1, [TextMark::Value("\"\"".into())]);
+    assert_eq!(
+        runs(&shown[0])[1].1,
+        [TextMark::Value {
+            formula: "\"\"".into(),
+            shown: "–".into(),
+        }]
+    );
     let (other, _) = section(&mut workspace, &budget, None, "Other");
     assert_eq!(read(&mut workspace, &budget, &block)[0].text(), "Note: –");
     assert_eq!(read(&mut workspace, &budget, &other)[0].text(), "Other");
@@ -999,7 +1140,7 @@ fn a_section_holds_at_most_200_values_and_refuses_the_201st() {
             ),
         )
         .unwrap();
-        at += formula.len();
+        at += 1;
     }
     assert_eq!(
         apply(
@@ -1018,7 +1159,11 @@ fn a_section_holds_at_most_200_values_and_refuses_the_201st() {
     );
     let values = runs(&read(&mut workspace, &budget, &block)[0])
         .iter()
-        .filter(|(_, marks)| marks.iter().any(|mark| matches!(mark, TextMark::Value(_))))
+        .filter(|(_, marks)| {
+            marks
+                .iter()
+                .any(|mark| matches!(mark, TextMark::Value { .. }))
+        })
         .count();
     assert_eq!(values, 200);
 }

@@ -269,6 +269,17 @@ class ParagraphViewState extends State<ParagraphView> {
         continue;
       }
       final marks = para.marksAt(offset);
+      if (marks[BridgeMarkKind.value] case final value?) {
+        children.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: Text(value.shown ?? '', style: markedStyle(base, marks, ws)),
+          ),
+        );
+        offset++;
+        continue;
+      }
       final link = marks.containsKey(BridgeMarkKind.link)
           ? editor.linkAt((para: widget.index, offset: offset))
           : null;

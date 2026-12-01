@@ -6,6 +6,19 @@ extension FakeSections on FakeWorkspace {
   List<String> paragraphsOf(String block) =>
       texts[block]!.substring(1).split(marker);
 
+  List<String> shownParagraphsOf(String block) {
+    final marks = [...?textMarks[block]]..sort((a, b) => a.$1.compareTo(b.$1));
+    final shown = [
+      for (final (_, _, mark) in marks)
+        if (mark.kind == BridgeMarkKind.value) mark.shown ?? '',
+    ];
+    var next = 0;
+    return [
+      for (final paragraph in paragraphsOf(block))
+        paragraph.replaceAllMapped('\u{fffc}', (_) => shown[next++]),
+    ];
+  }
+
   List<BridgeParagraph> _section(String block) {
     final paragraphs = <BridgeParagraph>[];
     var start = 1;
@@ -157,17 +170,23 @@ extension FakeSections on FakeWorkspace {
       case BridgeSectionEditKind.value:
         final shown = computed[edit.text] ?? '';
         if (edit.at < 1 || edit.at > text.length) throw 'out of range';
-        texts[block] = text.replaceRange(edit.at, edit.at, shown);
-        _shiftMarks(block, edit.at, 0, shown.length);
+        texts[block] = text.replaceRange(edit.at, edit.at, '\u{fffc}');
+        _shiftMarks(block, edit.at, 0, 1);
         _markText(
           block,
           BridgeSectionEdit(
             kind: BridgeSectionEditKind.mark,
             at: edit.at,
-            end: edit.at + shown.length,
+            end: edit.at + 1,
             text: '',
             style: edit.style,
-            marks: [BridgeMark(kind: BridgeMarkKind.value, formula: edit.text)],
+            marks: [
+              BridgeMark(
+                kind: BridgeMarkKind.value,
+                formula: edit.text,
+                shown: shown,
+              ),
+            ],
             level: 0,
           ),
         );

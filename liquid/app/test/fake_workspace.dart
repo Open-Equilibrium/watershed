@@ -380,7 +380,7 @@ class FakeWorkspace implements LiquidWorkspace {
 
   List<List<String>> sectionsOf(String page) => [
     for (final view in views[page] ?? const <BridgeView>[])
-      if (view.kind == BridgeBlockKind.section) paragraphsOf(view.block),
+      if (view.kind == BridgeBlockKind.section) shownParagraphsOf(view.block),
   ];
 
   String addSection(String page, String text, {String? after}) {

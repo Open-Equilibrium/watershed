@@ -596,47 +596,80 @@ void main() {
   });
 
   group('a formula value in a Section', () {
-    BridgeParagraph withValue({String after = ''}) => BridgeParagraph(
-      indent: 0,
-      id: 'budget',
-      style: BridgeTextStyle.paragraph,
-      runs: [
-        const BridgeRun(text: 'Spent: ', marks: []),
-        const BridgeRun(
-          text: '1284.5',
-          marks: [BridgeMark(kind: BridgeMarkKind.value, formula: 'SUM(x)')],
-        ),
-        if (after.isNotEmpty) BridgeRun(text: after, marks: const []),
-      ],
+    BridgeParagraph withValue({String after = '', String shown = '1284.5'}) =>
+        BridgeParagraph(
+          indent: 0,
+          id: 'budget',
+          style: BridgeTextStyle.paragraph,
+          runs: [
+            const BridgeRun(text: 'Spent: ', marks: []),
+            BridgeRun(
+              text: '\u{fffc}',
+              marks: [
+                BridgeMark(
+                  kind: BridgeMarkKind.value,
+                  formula: 'SUM(x)',
+                  shown: shown,
+                ),
+              ],
+            ),
+            if (after.isNotEmpty) BridgeRun(text: after, marks: const []),
+          ],
+        );
+
+    testWidgets(
+      'a value is one character, and its chip shows the result its mark holds',
+      (tester) async {
+        final section = Section([withValue(after: ' now')]);
+        await section.pump(tester);
+        expect(section.texts, ['Spent: \u{fffc} now']);
+        expect(find.text('1284.5'), findsOneWidget);
+      },
     );
 
-    testWidgets('= opens the formula editor where the caret is and types no =', (
-      tester,
-    ) async {
-      final section = Section([paragraph('Spent ')]);
-      final at = <Pos>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(Brightness.light),
-          home: Scaffold(
-            body: SectionEditor(
-              model: section.model,
-              onFormula: (caret, _) => at.add(caret),
+    testWidgets(
+      'a value that recalculates changes its chip, not the text after it',
+      (tester) async {
+        final section = Section([withValue(after: ' now')]);
+        final editor = await section.pump(tester);
+        section.model.load([withValue(after: ' now', shown: '484.5')]);
+        await tester.pump();
+        expect(find.text('484.5'), findsOneWidget);
+        expect(find.text('1284.5'), findsNothing);
+        editor.select((para: 0, offset: 8));
+        type(editor, '!');
+        expect(section.texts, ['Spent: \u{fffc}! now']);
+      },
+    );
+
+    testWidgets(
+      '= opens the formula editor where the caret is and types no =',
+      (tester) async {
+        final section = Section([paragraph('Spent ')]);
+        final at = <Pos>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: liquidTheme(Brightness.light),
+            home: Scaffold(
+              body: SectionEditor(
+                model: section.model,
+                onFormula: (caret, _) => at.add(caret),
+              ),
             ),
           ),
-        ),
-      );
-      final focused = tester.state<SectionEditorState>(
-        find.byType(SectionEditor),
-      );
-      focused.select((para: 0, offset: 6));
-      focused.focus.requestFocus();
-      await tester.pump();
-      type(focused, '=');
-      expect(at, [(para: 0, offset: 6)]);
-      expect(section.texts, ['Spent ']);
-      expect(section.sent, isEmpty);
-    });
+        );
+        final focused = tester.state<SectionEditorState>(
+          find.byType(SectionEditor),
+        );
+        focused.select((para: 0, offset: 6));
+        focused.focus.requestFocus();
+        await tester.pump();
+        type(focused, '=');
+        expect(at, [(para: 0, offset: 6)]);
+        expect(section.texts, ['Spent ']);
+        expect(section.sent, isEmpty);
+      },
+    );
 
     testWidgets('= after a letter is typed as text and opens no formula', (
       tester,
@@ -699,17 +732,17 @@ void main() {
       final editor = await section.pump(tester);
       editor.select((para: 0, offset: 7));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      expect(editor.caret, (para: 0, offset: 13), reason: 'over the value');
+      expect(editor.caret, (para: 0, offset: 8), reason: 'over the value');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       expect(editor.caret, (para: 0, offset: 7), reason: 'back over it');
 
-      editor.select((para: 0, offset: 13));
+      editor.select((para: 0, offset: 8));
       await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
       expect(section.texts, ['Spent:  now']);
       expect(section.sent.single.kind, BridgeSectionEditKind.splice);
       expect(
         (section.sent.single.at, section.sent.single.end),
-        (8, 14),
+        (8, 9),
         reason: 'flat offsets count the paragraph marker',
       );
     });
@@ -733,12 +766,13 @@ void main() {
       final paragraph = tester
           .state<ParagraphViewState>(find.byType(ParagraphView))
           .renderParagraph!;
-      final point = paragraph.localToGlobal(
-        paragraph.getOffsetForCaret(
-          const TextPosition(offset: 9),
-          const Rect.fromLTWH(0, 0, 1, 20),
-        ),
-      );
+      final chip = paragraph
+          .getBoxesForSelection(
+            const TextSelection(baseOffset: 7, extentOffset: 8),
+          )
+          .first
+          .toRect();
+      final point = paragraph.localToGlobal(chip.center);
       final gesture = await tester.startGesture(point);
       await gesture.up();
       await tester.pump();

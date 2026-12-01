@@ -8665,12 +8665,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeMark dco_decode_bridge_mark(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return BridgeMark(
       kind: dco_decode_bridge_mark_kind(arr[0]),
       url: dco_decode_opt_String(arr[1]),
       formula: dco_decode_opt_String(arr[2]),
+      shown: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -12717,7 +12718,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_bridge_mark_kind(deserializer);
     var var_url = sse_decode_opt_String(deserializer);
     var var_formula = sse_decode_opt_String(deserializer);
-    return BridgeMark(kind: var_kind, url: var_url, formula: var_formula);
+    var var_shown = sse_decode_opt_String(deserializer);
+    return BridgeMark(
+      kind: var_kind,
+      url: var_url,
+      formula: var_formula,
+      shown: var_shown,
+    );
   }
 
   @protected
@@ -17599,6 +17606,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bridge_mark_kind(self.kind, serializer);
     sse_encode_opt_String(self.url, serializer);
     sse_encode_opt_String(self.formula, serializer);
+    sse_encode_opt_String(self.shown, serializer);
   }
 
   @protected

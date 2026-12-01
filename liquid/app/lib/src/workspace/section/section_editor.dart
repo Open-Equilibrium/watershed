@@ -1020,7 +1020,7 @@ class SectionEditorState extends State<SectionEditor>
     _press = (event.position, link);
     focus.requestFocus();
     final at = hit(event.position);
-    _pressedValue = at == null ? null : model.valueAt(at.$1);
+    _pressedValue = at == null ? null : _valueUnder(event.position, at.$1);
     if (at == null) return;
     HardwareKeyboard.instance.isShiftPressed
         ? select(selection.value.base, at.$1)
@@ -1040,6 +1040,16 @@ class SectionEditorState extends State<SectionEditor>
       return;
     }
     if (value != null) _editValue(value);
+  }
+
+  ValueRun? _valueUnder(Offset global, Pos at) {
+    for (final offset in [at.offset, at.offset - 1]) {
+      final value = model.valueAt((para: at.para, offset: offset));
+      if (value == null) continue;
+      final rect = _runRect(value.para, value.start, value.end);
+      if (rect != null && rect.contains(global)) return value;
+    }
+    return null;
   }
 
   void _editValue(ValueRun run) {

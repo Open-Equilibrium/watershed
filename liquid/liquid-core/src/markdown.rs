@@ -473,7 +473,9 @@ fn wrapped(runs: &[(String, Vec<TextMark>)], mut line_start: bool) -> String {
     let mut out = String::new();
     let mut open: Vec<&str> = Vec::new();
     let mut pending = String::new();
-    for (text, marks) in runs {
+    for (raw, marks) in runs {
+        let shown = crate::section::shown_text(raw, marks);
+        let text = shown.as_str();
         let core = text.trim_matches(' ');
         if core.is_empty() {
             pending.push_str(text);

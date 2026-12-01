@@ -110,17 +110,12 @@ class SectionModel extends ChangeNotifier {
     if (at.offset < 0 || at.offset >= para.text.length) return null;
     final formula = para.marksAt(at.offset)[BridgeMarkKind.value]?.formula;
     if (formula == null) return null;
-    bool same(int offset) =>
-        para.marksAt(offset)[BridgeMarkKind.value]?.formula == formula;
-    var start = at.offset;
-    while (start > 0 && same(start - 1)) {
-      start--;
-    }
-    var end = at.offset + 1;
-    while (end < para.text.length && same(end)) {
-      end++;
-    }
-    return (para: at.para, start: start, end: end, formula: formula);
+    return (
+      para: at.para,
+      start: at.offset,
+      end: at.offset + 1,
+      formula: formula,
+    );
   }
 
   void load(List<BridgeParagraph> paragraphs) {
