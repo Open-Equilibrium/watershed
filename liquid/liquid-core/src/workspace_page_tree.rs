@@ -29,6 +29,7 @@ impl<S: Store> Workspace<S> {
                 .iter()
                 .map(|source| removed(Found::Source, source.as_str())),
         );
+        let mut apps = Vec::new();
         for id in &pages {
             let views = self.views(id, 0, usize::MAX)?;
             let mut connections = Vec::new();
@@ -38,12 +39,18 @@ impl<S: Store> Workspace<S> {
                 } else {
                     connections.extend(connection::of_block(self.page_doc(id)?, id, &view.block));
                 }
+                if view.kind == BlockKind::App && !apps.contains(&view.block) {
+                    apps.push(view.block.clone());
+                }
             }
             let (touched, changed) = connection::disconnect(self, connections)?;
             written.touched.extend(touched);
             written.changed.extend(changed);
             written.index.push(removed(Found::Page, id.as_str()));
             written.index.extend(self.unindexed_page(id)?);
+        }
+        for app in &apps {
+            written.absorb(self.delete_app_tables(app)?);
         }
         self.template_deleted(&templates, &mut written)?;
         Ok(written)

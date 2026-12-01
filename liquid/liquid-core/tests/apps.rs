@@ -441,6 +441,32 @@ fn deleting_an_app_deletes_its_tables_and_undo_restores_both() {
 }
 
 #[test]
+fn deleting_a_page_deletes_its_apps_tables_and_undo_restores_both() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+    apply(&mut workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+    assert!(table_id_of(&mut workspace, "Habits").is_none());
+    workspace
+        .undo(&owner())
+        .unwrap()
+        .expect("the deletion is undoable");
+    assert!(table_id_of(&mut workspace, "Habits").is_some());
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run"])
+    );
+}
+
+#[test]
 fn a_change_touches_a_query_read_set_only_through_the_tables_it_read() {
     let (mut workspace, _, page) = app_workspace();
     let (app, _) = create_app(&mut workspace, &page, HABITS);
