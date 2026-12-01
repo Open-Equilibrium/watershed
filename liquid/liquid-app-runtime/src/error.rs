@@ -17,7 +17,7 @@ pub struct AppError {
 }
 
 impl AppError {
-    pub(crate) fn new(kind: AppErrorKind, message: impl Into<String>) -> Self {
+    pub fn new(kind: AppErrorKind, message: impl Into<String>) -> Self {
         Self {
             kind,
             message: message.into(),

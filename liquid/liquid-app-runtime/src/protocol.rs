@@ -17,14 +17,33 @@ pub enum Request {
         export: String,
         args: Vec<Value>,
     },
+    Answer {
+        value: Value,
+    },
+    Refuse {
+        kind: AppErrorKind,
+        message: String,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Response {
-    Loaded { rebuilt: usize },
-    Value { value: Value },
-    Error { kind: AppErrorKind, message: String },
+    Loaded {
+        rebuilt: usize,
+        #[serde(default, skip_serializing_if = "Value::is_null")]
+        declaration: Value,
+    },
+    Value {
+        value: Value,
+    },
+    Error {
+        kind: AppErrorKind,
+        message: String,
+    },
+    Ask {
+        request: Value,
+    },
 }
 
 impl Response {

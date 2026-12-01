@@ -1,5 +1,6 @@
 use crate::{
     AppError, AppErrorKind,
+    bridge::{self, Channel},
     limits::{CPU_TIME_LIMIT_MS, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES},
     sdk::{SDK_MODULE, SDK_SOURCE},
     transform::{self, Built},
@@ -13,7 +14,13 @@ use rquickjs::{
 };
 use rustix::time::{ClockId, clock_gettime};
 use serde_json::Value as Json;
-use std::{cell::Cell, collections::BTreeMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    rc::Rc,
+};
+
+const HOST_GLOBAL: &str = "__liquid_host";
 
 pub type Modules = BTreeMap<String, Rc<Built>>;
 
@@ -36,6 +43,7 @@ pub struct Engine {
     modules: Rc<Modules>,
     deadline: Rc<Cell<u64>>,
     cpu_limit_hit: Rc<Cell<bool>>,
+    declaration: Json,
 }
 
 struct AppResolver {
@@ -79,7 +87,12 @@ impl Loader for AppLoader {
 }
 
 impl Engine {
-    pub fn new(modules: Rc<Modules>, entry: &str, code: &str) -> Result<Self, AppError> {
+    pub fn new(
+        modules: Rc<Modules>,
+        entry: &str,
+        code: &str,
+        channel: Rc<RefCell<Channel>>,
+    ) -> Result<Self, AppError> {
         let runtime = Runtime::new().map_err(|error| worker_error("the QuickJS runtime", error))?;
         runtime.set_memory_limit(MEMORY_LIMIT_BYTES);
         runtime.set_max_stack_size(STACK_LIMIT_BYTES);
@@ -105,27 +118,45 @@ impl Engine {
             .map_err(|error| worker_error("the JavaScript context", error))?;
         deadline.set(cpu_deadline());
         cpu_limit_hit.set(false);
-        let namespace = context.with(|ctx| -> Result<Persistent<Object<'static>>, AppError> {
-            let module = Module::declare(ctx.clone(), entry, code)
-                .map_err(|error| classify(&ctx, error, &modules, &cpu_limit_hit))?;
-            let (module, promise) = module
-                .eval()
-                .map_err(|error| classify(&ctx, error, &modules, &cpu_limit_hit))?;
-            promise
-                .finish::<()>()
-                .map_err(|error| classify(&ctx, error, &modules, &cpu_limit_hit))?;
-            let namespace = module
-                .namespace()
-                .map_err(|error| classify(&ctx, error, &modules, &cpu_limit_hit))?;
-            Ok(Persistent::save(&ctx, namespace))
-        })?;
+        let (namespace, declaration) = context.with(
+            |ctx| -> Result<(Persistent<Object<'static>>, Json), AppError> {
+                let host = Function::new(ctx.clone(), move |request: String| {
+                    bridge::reply(&channel, request)
+                })
+                .map_err(|error| worker_error("the host bridge", error))?;
+                ctx.globals()
+                    .set(HOST_GLOBAL, host)
+                    .map_err(|error| worker_error("the host bridge", error))?;
+                let module = Module::declare(ctx.clone(), entry, code)
+                    .map_err(|error| classify(&ctx, error, &modules, &cpu_limit_hit))?;
+                let (module, promise) = module
+                    .eval()
+                    .map_err(|error| classify(&ctx, error, &modules, &cpu_limit_hit))?;
+                promise
+                    .finish::<()>()
+                    .map_err(|error| classify(&ctx, error, &modules, &cpu_limit_hit))?;
+                let namespace = module
+                    .namespace()
+                    .map_err(|error| classify(&ctx, error, &modules, &cpu_limit_hit))?;
+                ctx.globals()
+                    .remove(HOST_GLOBAL)
+                    .map_err(|error| worker_error("the host bridge", error))?;
+                let declaration = declaration_of(&ctx, &namespace)?;
+                Ok((Persistent::save(&ctx, namespace), declaration))
+            },
+        )?;
         Ok(Self {
             namespace,
             context,
             modules,
             deadline,
             cpu_limit_hit,
+            declaration,
         })
+    }
+
+    pub fn declaration(&self) -> &Json {
+        &self.declaration
     }
 
     pub fn call(&mut self, export: &str, args: &[Json]) -> Result<Json, AppError> {
@@ -137,7 +168,7 @@ impl Engine {
         self.context.with(|ctx| -> Result<Json, AppError> {
             let fail = |error| classify(&ctx, error, &modules, &cpu_limit_hit);
             let namespace = namespace.clone().restore(&ctx).map_err(fail)?;
-            let value: Value = namespace.get(export).map_err(fail)?;
+            let value = export_of(&ctx, &namespace, export).map_err(fail)?;
             if !value.is_function() {
                 return Err(AppError::new(
                     AppErrorKind::Run,
@@ -165,6 +196,56 @@ impl Engine {
                 None => Ok(Json::Null),
             }
         })
+    }
+}
+
+fn export_of<'js>(
+    ctx: &Ctx<'js>,
+    namespace: &Object<'js>,
+    path: &str,
+) -> rquickjs::Result<Value<'js>> {
+    if !path.contains('.') {
+        return namespace.get(path);
+    }
+    let mut value = default_member(ctx, namespace, "")?;
+    for part in path.split('.') {
+        match value.as_object().cloned() {
+            Some(object) => value = object.get(part)?,
+            None => return Ok(Value::new_undefined(ctx.clone())),
+        }
+    }
+    Ok(value)
+}
+
+fn default_member<'js>(
+    ctx: &Ctx<'js>,
+    namespace: &Object<'js>,
+    member: &str,
+) -> rquickjs::Result<Value<'js>> {
+    match namespace.get::<_, Value>("default")?.as_object().cloned() {
+        Some(object) if !member.is_empty() => object.get(member),
+        Some(object) => Ok(object.into_value()),
+        None => Ok(Value::new_undefined(ctx.clone())),
+    }
+}
+
+fn declaration_of<'js>(ctx: &Ctx<'js>, namespace: &Object<'js>) -> Result<Json, AppError> {
+    let value = default_member(ctx, namespace, "declaration")
+        .map_err(|error| worker_error("the App declaration", error))?;
+    if value.is_undefined() {
+        return Ok(Json::Null);
+    }
+    match ctx
+        .json_stringify(value)
+        .map_err(|error| worker_error("the App declaration", error))?
+    {
+        Some(text) => {
+            let text = text
+                .to_string()
+                .map_err(|error| worker_error("the App declaration", error))?;
+            serde_json::from_str(&text).map_err(|error| worker_error("the App declaration", error))
+        }
+        None => Ok(Json::Null),
     }
 }
 

@@ -11,12 +11,28 @@ use std::{
     process::{Child, Stdio},
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LoadReport {
     pub rebuilt: usize,
+    pub declaration: Value,
+}
+
+pub trait Host {
+    fn request(&mut self, request: &Value) -> Result<Value, AppError>;
+}
+
+pub struct NoHost;
+
+impl Host for NoHost {
+    fn request(&mut self, _: &Value) -> Result<Value, AppError> {
+        Err(AppError::new(
+            AppErrorKind::Run,
+            "the App has no host to read from",
+        ))
+    }
 }
 
 pub struct AppWorker {
@@ -75,25 +91,75 @@ impl AppWorker {
     }
 
     pub fn call(&mut self, export: &str, args: &[Value]) -> Result<Value, AppError> {
+        self.call_with(export, args, &mut NoHost)
+    }
+
+    pub fn call_with(
+        &mut self,
+        export: &str,
+        args: &[Value],
+        host: &mut dyn Host,
+    ) -> Result<Value, AppError> {
         self.start_if_stopped()?;
+        let mut budget = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
         if !self.ready {
-            let (entry, files) = self
-                .app
-                .clone()
-                .ok_or_else(|| AppError::new(AppErrorKind::Worker, "no App is loaded"))?;
-            self.send_load(&entry, &files)?;
+            self.reload(&mut budget)?;
         }
-        let request = Request::Call {
-            export: export.to_owned(),
-            args: args.to_vec(),
-        };
-        match self.exchange(&request)? {
-            Response::Value { value } => Ok(value),
+        let mut reply = self.exchange(
+            &Request::Call {
+                export: export.to_owned(),
+                args: args.to_vec(),
+            },
+            &mut budget,
+        )?;
+        let mut refused: Option<AppError> = None;
+        loop {
+            match reply {
+                Response::Ask { request } => {
+                    let answer = match host.request(&request) {
+                        Ok(value) => Request::Answer { value },
+                        Err(error) => {
+                            let answer = Request::Refuse {
+                                kind: error.kind(),
+                                message: error.message().to_owned(),
+                            };
+                            refused.get_or_insert(error);
+                            answer
+                        }
+                    };
+                    reply = self.exchange(&answer, &mut budget)?;
+                }
+                Response::Value { value } => {
+                    return match refused {
+                        Some(error) => Err(error),
+                        None => Ok(value),
+                    };
+                }
+                Response::Error { kind, message } => {
+                    self.note_failure(kind);
+                    return Err(refused.unwrap_or_else(|| AppError::new(kind, message)));
+                }
+                Response::Loaded { .. } => return Err(unexpected()),
+            }
+        }
+    }
+
+    fn reload(&mut self, budget: &mut Duration) -> Result<(), AppError> {
+        let (entry, files) = self
+            .app
+            .clone()
+            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "no App is loaded"))?;
+        let request = Request::Load { entry, files };
+        match self.exchange(&request, budget)? {
+            Response::Loaded { .. } => {
+                self.ready = true;
+                Ok(())
+            }
             Response::Error { kind, message } => {
                 self.note_failure(kind);
                 Err(AppError::new(kind, message))
             }
-            Response::Loaded { .. } => Err(unexpected()),
+            _ => Err(unexpected()),
         }
     }
 
@@ -174,20 +240,27 @@ impl AppWorker {
             entry: entry.to_owned(),
             files: files.clone(),
         };
-        match self.exchange(&request)? {
-            Response::Loaded { rebuilt } => {
+        let mut budget = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
+        match self.exchange(&request, &mut budget)? {
+            Response::Loaded {
+                rebuilt,
+                declaration,
+            } => {
                 self.ready = true;
-                Ok(LoadReport { rebuilt })
+                Ok(LoadReport {
+                    rebuilt,
+                    declaration,
+                })
             }
             Response::Error { kind, message } => {
                 self.note_failure(kind);
                 Err(AppError::new(kind, message))
             }
-            Response::Value { .. } => Err(unexpected()),
+            _ => Err(unexpected()),
         }
     }
 
-    fn exchange(&mut self, request: &Request) -> Result<Response, AppError> {
+    fn exchange(&mut self, request: &Request, budget: &mut Duration) -> Result<Response, AppError> {
         let payload = serde_json::to_vec(request).map_err(|error| {
             AppError::new(
                 AppErrorKind::Worker,
@@ -202,20 +275,22 @@ impl AppWorker {
         }
         let mut frame = (payload.len() as u32).to_be_bytes().to_vec();
         frame.extend_from_slice(&payload);
-        let timeout = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
-        let received = match self.process.as_ref() {
-            Some(process) => process
-                .requests
-                .send(frame)
-                .map_err(|_| RecvTimeoutError::Disconnected)
-                .and_then(|()| process.responses.recv_timeout(timeout)),
-            None => {
-                return Err(AppError::new(
-                    AppErrorKind::Worker,
-                    "the App worker is not running",
-                ));
-            }
+        let Some(process) = self.process.as_ref() else {
+            return Err(AppError::new(
+                AppErrorKind::Worker,
+                "the App worker is not running",
+            ));
         };
+        if process.requests.send(frame).is_err() {
+            self.stop();
+            return Err(AppError::new(
+                AppErrorKind::Worker,
+                "the App worker stopped",
+            ));
+        }
+        let started = Instant::now();
+        let received = process.responses.recv_timeout(*budget);
+        *budget = budget.saturating_sub(started.elapsed());
         match received {
             Ok(Ok(payload)) => match serde_json::from_slice(&payload) {
                 Ok(response) => Ok(response),

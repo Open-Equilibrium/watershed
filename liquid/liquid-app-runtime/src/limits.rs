@@ -5,3 +5,7 @@ pub const STACK_LIMIT_BYTES: usize = 256 * 1024;
 pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 pub const BUILD_CACHE_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_READ_ROWS_PER_CALL: usize = 5_000;
+pub const MAX_READ_BYTES_PER_CALL: usize = 4 * 1024 * 1024;
+pub const MAX_WRITES_PER_CALL: usize = 500;
+pub const MAX_WRITE_BYTES_PER_CALL: usize = 1024 * 1024;

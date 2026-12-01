@@ -1,39 +1,39 @@
 use crate::{
     AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_REQUEST_BYTES,
+    bridge::Channel,
     cache::{self, BuildCache},
     engine::{Engine, Modules},
-    protocol::{self, Request, Response},
+    protocol::{Request, Response},
     sdk::SDK_MODULE,
     transform,
 };
 use serde_json::Value;
 use std::{
+    cell::RefCell,
     collections::BTreeMap,
     io::{self, Read, Write},
     process::ExitCode,
     rc::Rc,
 };
 
-pub fn serve(mut input: impl Read, mut output: impl Write) -> io::Result<()> {
+pub fn serve(input: impl Read + 'static, output: impl Write + 'static) -> io::Result<()> {
+    let channel = Rc::new(RefCell::new(Channel::new(input, output)));
     let mut session = Session {
         cache: BuildCache::new(BUILD_CACHE_BYTES),
         app: None,
+        channel: channel.clone(),
     };
     loop {
-        let payload = match protocol::read_frame(&mut input, MAX_REQUEST_BYTES) {
+        let read = channel.borrow_mut().read_request();
+        let payload = match read {
             Ok(Some(payload)) => payload,
             Ok(None) => return Ok(()),
             Err(error) => {
                 if error.kind() == io::ErrorKind::InvalidData {
-                    protocol::send(
-                        &mut output,
-                        &Response::error(AppError::new(
-                            AppErrorKind::Limit,
-                            format!(
-                                "request exceeds the message limit of {MAX_REQUEST_BYTES} bytes"
-                            ),
-                        )),
-                    )?;
+                    channel.borrow_mut().send(&Response::error(AppError::new(
+                        AppErrorKind::Limit,
+                        format!("request exceeds the message limit of {MAX_REQUEST_BYTES} bytes"),
+                    )))?;
                 }
                 return Err(error);
             }
@@ -45,7 +45,7 @@ pub fn serve(mut input: impl Read, mut output: impl Write) -> io::Result<()> {
                 format!("malformed request: {error}"),
             )),
         };
-        protocol::send(&mut output, &response)?;
+        channel.borrow_mut().send(&response)?;
     }
 }
 
@@ -75,17 +75,26 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
 struct Session {
     cache: BuildCache,
     app: Option<Engine>,
+    channel: Rc<RefCell<Channel>>,
 }
 
 impl Session {
     fn handle(&mut self, request: Request) -> Response {
         let outcome = match request {
-            Request::Load { entry, files } => self
-                .load(&entry, &files)
-                .map(|rebuilt| Response::Loaded { rebuilt }),
+            Request::Load { entry, files } => {
+                self.load(&entry, &files)
+                    .map(|(rebuilt, declaration)| Response::Loaded {
+                        rebuilt,
+                        declaration,
+                    })
+            }
             Request::Call { export, args } => self
                 .call(&export, &args)
                 .map(|value| Response::Value { value }),
+            Request::Answer { .. } | Request::Refuse { .. } => Err(AppError::new(
+                AppErrorKind::Worker,
+                "the host answered outside an App call",
+            )),
         };
         outcome.unwrap_or_else(|error| {
             if error.kind() == AppErrorKind::Limit {
@@ -95,7 +104,11 @@ impl Session {
         })
     }
 
-    fn load(&mut self, entry: &str, files: &BTreeMap<String, String>) -> Result<usize, AppError> {
+    fn load(
+        &mut self,
+        entry: &str,
+        files: &BTreeMap<String, String>,
+    ) -> Result<(usize, Value), AppError> {
         let mut modules = Modules::new();
         let mut rebuilt = 0;
         for (name, source) in files {
@@ -146,8 +159,10 @@ impl Session {
                     format!("the App has no entry file {entry}"),
                 )
             })?;
-        self.app = Some(Engine::new(Rc::new(modules), entry, &code)?);
-        Ok(rebuilt)
+        let engine = Engine::new(Rc::new(modules), entry, &code, self.channel.clone())?;
+        let declaration = engine.declaration().clone();
+        self.app = Some(engine);
+        Ok((rebuilt, declaration))
     }
 
     fn call(&mut self, export: &str, args: &[Value]) -> Result<Value, AppError> {
@@ -155,6 +170,11 @@ impl Session {
             .app
             .as_mut()
             .ok_or_else(|| AppError::new(AppErrorKind::Worker, "no App is loaded"))?;
-        app.call(export, args)
+        self.channel.borrow_mut().begin_call();
+        let outcome = app.call(export, args);
+        match self.channel.borrow_mut().take_refusal() {
+            Some(refusal) => Err(refusal),
+            None => outcome,
+        }
     }
 }

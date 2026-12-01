@@ -2,7 +2,11 @@
 
 use liquid_app_runtime::serve;
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, io::Cursor};
+use std::{
+    collections::BTreeMap,
+    io::Cursor,
+    sync::{Arc, Mutex},
+};
 
 pub fn files(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
     entries
@@ -17,6 +21,14 @@ pub fn load(entry: &str, files: &BTreeMap<String, String>) -> Value {
 
 pub fn call(export: &str, args: Value) -> Value {
     json!({"op": "call", "export": export, "args": args})
+}
+
+pub fn answer(value: Value) -> Value {
+    json!({"op": "answer", "value": value})
+}
+
+pub fn refusal(kind: &str, message: &str) -> Value {
+    json!({"op": "refuse", "kind": kind, "message": message})
 }
 
 pub fn frame(payload: &[u8]) -> Vec<u8> {
@@ -34,16 +46,34 @@ pub fn exchange(requests: &[Value]) -> Vec<Value> {
 }
 
 pub fn run(input: Vec<u8>) -> (Vec<Value>, std::io::Result<()>) {
-    let mut output = Vec::new();
-    let result = serve(Cursor::new(input), &mut output);
+    let output = Shared::default();
+    let result = serve(Cursor::new(input), output.clone());
+    let bytes = output.0.lock().expect("output is not poisoned").clone();
     let mut responses = Vec::new();
-    let mut rest = output.as_slice();
+    let mut rest = bytes.as_slice();
     while !rest.is_empty() {
         let len = u32::from_be_bytes(rest[..4].try_into().expect("four bytes")) as usize;
         responses.push(serde_json::from_slice(&rest[4..4 + len]).expect("response is JSON"));
         rest = &rest[4 + len..];
     }
     (responses, result)
+}
+
+#[derive(Clone, Default)]
+struct Shared(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Shared {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .expect("output is not poisoned")
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 pub fn error_of(response: &Value) -> (&str, &str) {
