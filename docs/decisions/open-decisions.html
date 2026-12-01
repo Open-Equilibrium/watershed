@@ -137,15 +137,6 @@
         <p><strong>Recommendation:</strong> B, if the cross-area overview is still missing.</p>
       </details>
 
-      <details id="d-118" class="decision">
-        <summary><h3>D-118 - How An App Declares A Connection</h3></summary>
-        <p><strong>Status:</strong> Open. The App core uses option A as its default until the maintainer decides.</p>
-        <p><strong>Problem:</strong> ADR-0345 decides that an App reaches a connected Table through an alias its code declares, bound in the App Block to the Table's id. It does not decide what the declaration looks like, so the App core chose the smallest form.</p>
-        <p><strong>Question:</strong> What is the value of a connection in <code>app({ connections: { workouts: … } })</code>?</p>
-        <ul><li><strong>A:</strong> <code>connection()</code> with no arguments, the current default. Pro: the smallest form; the alias is the only name. Con: nothing is checked until a query runs.</li><li><strong>B:</strong> <code>connection({ fields })</code>, listing the fields the App needs. Pro: binding can refuse a Table that lacks them. Con: the code repeats the Table's shape, and a Table change can break the App.</li><li><strong>C:</strong> a list of alias names with no value per alias. Pro: simplest. Con: it differs from the example form and leaves no room for later options.</li></ul>
-        <p><strong>Recommendation:</strong> A; add fields later, when binding needs checks.</p>
-        <p><strong>Acceptance criterion:</strong> the maintainer picks one and the ADR log records it; under B, binding a Table without a declared field is refused by name and a test covers it.</p>
-      </details>
 
 
 
