@@ -4,10 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, Applied, Attention, AutomationId, AutomationSetup, BlockId, Capability, Cell, CellInput,
-    Changed, Created, Error, FieldId, FieldKind, Filter, MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
-    Match, Mutation, Operation, OptionId, Origin, PageId, PersonId, Place, Request, RowId, Step,
-    Template, Trigger, Value,
+    Actor, Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
+    Cell, CellInput, Changed, Created, Error, FieldId, FieldKind, Filter, Grant,
+    MAX_AUTOMATION_TEXT, MAX_CONDITIONS, Match, Mutation, Operation, OptionId, Origin, PageId,
+    PersonId, Place, Request, RoleId, RoleSetup, RowId, Step, Target, Template, Trigger, Value,
 };
 
 fn setup(name: &str, trigger: Trigger, steps: Vec<Step>) -> AutomationSetup {
@@ -1189,4 +1189,109 @@ fn a_formula_field_reports_the_last_value_it_produced_that_is_not_blank() {
             (large, Value::Bool(false)),
         ]
     );
+}
+
+const EDIT: Allows = Allows {
+    read: true,
+    propose: false,
+    apply: true,
+    approve: false,
+    manage: false,
+};
+
+fn writer(budget: &mut Budget, grants: Vec<Grant>) -> RoleId {
+    let setup = RoleSetup {
+        name: "Page writer".into(),
+        grants,
+    };
+    match budget.edit(Mutation::CreateRole { setup }).unwrap().created {
+        Some(Created::Role(role)) => role,
+        other => panic!("a Role, got {other:?}"),
+    }
+}
+
+fn new_month_as(budget: &mut Budget, role: RoleId, template: PageId, area: AreaId) -> Applied {
+    let (expenses, item) = (budget.expenses.clone(), budget.item.clone());
+    let automation = budget
+        .create(setup(
+            "New month page",
+            Trigger::FieldChanged(expenses, item.clone()),
+            vec![Step::CreatePage {
+                template,
+                area,
+                parent: None,
+                title: None,
+            }],
+        ))
+        .unwrap();
+    budget
+        .edit(Mutation::SetAutomationRole { automation, role })
+        .unwrap();
+    let rent = budget.expense();
+    budget.set(&rent, &item, Cell::Text("Rent".into()))
+}
+
+#[test]
+fn a_create_page_step_needs_read_on_its_template_s_area() {
+    let mut budget = Budget::new();
+    let private = budget.workspace.areas().unwrap().remove(0).id;
+    let shared = area(&mut budget.workspace, "Shared");
+    let template = page(&mut budget.workspace, &shared, "Monthly template");
+    let role = writer(
+        &mut budget,
+        vec![Grant {
+            target: Target::Area(private.clone()),
+            allows: EDIT,
+        }],
+    );
+
+    let run = new_month_as(&mut budget, role, template, private.clone());
+    assert_eq!(
+        run.ran[0].outcome,
+        Err(Error::Denied {
+            capability: Capability::Read,
+            table: "Shared".into(),
+        })
+    );
+    assert!(budget.workspace.pages(&private).unwrap().is_empty());
+}
+
+#[test]
+fn a_create_page_step_needs_apply_on_every_table_its_template_shows() {
+    let mut budget = Budget::new();
+    let private = budget.workspace.areas().unwrap().remove(0).id;
+    let template = page(&mut budget.workspace, &private, "Monthly template");
+    let months = budget.months.clone();
+    budget
+        .edit(Mutation::AddTableView {
+            page: template.clone(),
+            after: None,
+            table: months.clone(),
+            title: "Months".into(),
+            tabs: Vec::new(),
+        })
+        .unwrap();
+    budget
+        .edit(Mutation::ProtectTable {
+            table: months,
+            roles: vec![Template::CanEdit.id()],
+        })
+        .unwrap();
+    let role = writer(
+        &mut budget,
+        vec![Grant {
+            target: Target::Area(private.clone()),
+            allows: EDIT,
+        }],
+    );
+
+    let run = new_month_as(&mut budget, role, template, private.clone());
+    assert_eq!(
+        run.ran[0].outcome,
+        Err(Error::Denied {
+            capability: Capability::Apply,
+            table: "Months".into(),
+        })
+    );
+    assert_eq!(budget.workspace.pages(&private).unwrap().len(), 1);
 }

@@ -537,7 +537,7 @@ impl<S: Store> Workspace<S> {
                 Step::AddRow { table: to, .. } => {
                     needs.push((crate::Capability::Apply, to.clone()));
                 }
-                Step::CreatePage { area, .. } => {
+                Step::CreatePage { template, area, .. } => {
                     if !self
                         .allows_area(&automation.role, area)?
                         .allows(crate::Capability::Apply)
@@ -546,6 +546,21 @@ impl<S: Store> Workspace<S> {
                             capability: crate::Capability::Apply,
                             table: self.area_name(area)?,
                         });
+                    }
+                    let from = self.area_of(template)?;
+                    if !self
+                        .allows_area(&automation.role, &from)?
+                        .allows(crate::Capability::Read)
+                    {
+                        return Err(Error::Denied {
+                            capability: crate::Capability::Read,
+                            table: self.area_name(&from)?,
+                        });
+                    }
+                    for shown in self.views(template, 0, usize::MAX)? {
+                        if shown.kind == crate::BlockKind::Database {
+                            needs.push((crate::Capability::Apply, shown.block));
+                        }
                     }
                 }
                 Step::Notify { .. } => {}
