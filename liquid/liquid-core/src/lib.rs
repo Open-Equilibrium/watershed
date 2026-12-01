@@ -1,4 +1,5 @@
 mod app;
+mod app_draft;
 mod app_run;
 mod app_tables;
 mod attachment;
@@ -31,6 +32,7 @@ mod sort_key;
 mod source;
 mod store;
 mod tab;
+mod text_diff;
 mod total;
 mod workspace;
 mod workspace_commit;
@@ -49,6 +51,9 @@ mod workspace_write;
 pub use app::{
     AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, MAX_APP_BYTES,
     read_set_touched,
+};
+pub use app_draft::{
+    AppDraft, AppVersion, ChangeKind, DraftChange, MAX_SUMMARY_BYTES, actor_label,
 };
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};

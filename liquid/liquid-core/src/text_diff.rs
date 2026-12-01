@@ -1,0 +1,102 @@
+const CONTEXT: usize = 3;
+
+const TABLE_CELLS: usize = 1 << 22;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Op {
+    Same,
+    Remove,
+    Add,
+}
+
+pub(crate) fn patch(old: &str, new: &str) -> String {
+    let before: Vec<&str> = old.lines().collect();
+    let after: Vec<&str> = new.lines().collect();
+    hunks(&ops(&before, &after))
+}
+
+fn ops<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
+    let (n, m) = (before.len(), after.len());
+    if n.saturating_mul(m) > TABLE_CELLS {
+        return before
+            .iter()
+            .map(|line| (Op::Remove, *line))
+            .chain(after.iter().map(|line| (Op::Add, *line)))
+            .collect();
+    }
+    let mut table = vec![vec![0u32; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            table[i][j] = if before[i] == after[j] {
+                table[i + 1][j + 1] + 1
+            } else {
+                table[i + 1][j].max(table[i][j + 1])
+            };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    let mut out = Vec::with_capacity(n + m);
+    while i < n && j < m {
+        if before[i] == after[j] {
+            out.push((Op::Same, before[i]));
+            i += 1;
+            j += 1;
+        } else if table[i + 1][j] >= table[i][j + 1] {
+            out.push((Op::Remove, before[i]));
+            i += 1;
+        } else {
+            out.push((Op::Add, after[j]));
+            j += 1;
+        }
+    }
+    out.extend(before[i..].iter().map(|line| (Op::Remove, *line)));
+    out.extend(after[j..].iter().map(|line| (Op::Add, *line)));
+    out
+}
+
+fn hunks(ops: &[(Op, &str)]) -> String {
+    let mut old_at = Vec::with_capacity(ops.len());
+    let mut new_at = Vec::with_capacity(ops.len());
+    let (mut old, mut new) = (1usize, 1usize);
+    for (op, _) in ops {
+        old_at.push(old);
+        new_at.push(new);
+        if *op != Op::Add {
+            old += 1;
+        }
+        if *op != Op::Remove {
+            new += 1;
+        }
+    }
+    let changed: Vec<usize> = (0..ops.len()).filter(|&at| ops[at].0 != Op::Same).collect();
+    let mut out = String::new();
+    let mut next = 0;
+    while next < changed.len() {
+        let first = changed[next];
+        let mut last = first;
+        next += 1;
+        while next < changed.len() && changed[next] <= last + 2 * CONTEXT {
+            last = changed[next];
+            next += 1;
+        }
+        let start = first.saturating_sub(CONTEXT);
+        let stop = (last + CONTEXT + 1).min(ops.len());
+        let span = &ops[start..stop];
+        let old_count = span.iter().filter(|(op, _)| *op != Op::Add).count();
+        let new_count = span.iter().filter(|(op, _)| *op != Op::Remove).count();
+        out.push_str(&format!(
+            "@@ -{},{} +{},{} @@\n",
+            old_at[start], old_count, new_at[start], new_count
+        ));
+        for (op, line) in span {
+            out.push(match op {
+                Op::Same => ' ',
+                Op::Remove => '-',
+                Op::Add => '+',
+            });
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}

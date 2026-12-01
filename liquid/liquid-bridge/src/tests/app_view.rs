@@ -370,15 +370,21 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     wait_for(&workspace, 5, &seen, |tree| !shows_text(tree, "Loading"));
 
     let ui = TODO_UI.replace("Add</Button>", "Save</Button>");
+    let (page_id, app_id) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
     workspace
-        .apply_core(Mutation::SetAppFiles {
-            page: PageId::parse(&page).unwrap(),
-            block: BlockId::parse(&app).unwrap(),
-            entry: "app.ts".into(),
-            files: BTreeMap::from([
-                ("app.ts".to_owned(), TODO_APP.to_owned()),
-                ("ui.tsx".to_owned(), ui),
-            ]),
+        .apply_core(Mutation::SetAppDraftFile {
+            page: page_id.clone(),
+            block: app_id.clone(),
+            path: "ui.tsx".into(),
+            text: ui,
+        })
+        .unwrap();
+    workspace
+        .apply_core(Mutation::ApplyAppDraft {
+            page: page_id,
+            block: app_id,
+            number: 2,
+            summary: "Saves instead of adds".into(),
             confirm: false,
         })
         .unwrap();

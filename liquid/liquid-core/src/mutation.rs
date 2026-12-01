@@ -418,11 +418,38 @@ pub enum Mutation {
         entry: String,
         files: BTreeMap<String, String>,
     },
-    SetAppFiles {
+    SetAppDraftFile {
         page: PageId,
         block: BlockId,
-        entry: String,
-        files: BTreeMap<String, String>,
+        path: String,
+        text: String,
+    },
+    RemoveAppDraftFile {
+        page: PageId,
+        block: BlockId,
+        path: String,
+    },
+    SetAppDraftCheck {
+        page: PageId,
+        block: BlockId,
+        summary: String,
+    },
+    DiscardAppDraft {
+        page: PageId,
+        block: BlockId,
+    },
+    ApplyAppDraft {
+        page: PageId,
+        block: BlockId,
+        number: u32,
+        summary: String,
+        #[serde(default)]
+        confirm: bool,
+    },
+    RestoreAppVersion {
+        page: PageId,
+        block: BlockId,
+        number: u32,
         #[serde(default)]
         confirm: bool,
     },
@@ -648,18 +675,13 @@ impl Mutation {
                 entry,
                 files: unread(files),
             },
-            Self::SetAppFiles {
+            Self::SetAppDraftFile {
+                page, block, path, ..
+            } => Self::SetAppDraftFile {
                 page,
                 block,
-                entry,
-                files,
-                confirm,
-            } => Self::SetAppFiles {
-                page,
-                block,
-                entry,
-                files: unread(files),
-                confirm,
+                path,
+                text: String::new(),
             },
             other => other,
         }

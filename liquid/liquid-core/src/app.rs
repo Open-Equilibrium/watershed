@@ -7,6 +7,7 @@ use liquid_app_runtime::{AppError, AppWorker, Confinement};
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::app_draft::{AppDraft, AppVersion};
 use crate::model::{self, APPS, BLOCKS, KIND, NAME, PAGE, TABLES};
 use crate::order::Order;
 use crate::store::Store;
@@ -18,7 +19,7 @@ use crate::{
 
 pub const MAX_APP_BYTES: usize = 1024 * 1024;
 
-const ENTRY: &str = "entry";
+pub(crate) const ENTRY: &str = "entry";
 const FILES: &str = "files";
 const CONNECTIONS: &str = "connections";
 pub(crate) const OWNING_APP: &str = "app";
@@ -34,6 +35,8 @@ pub struct AppBlock {
 pub struct AppSummary {
     pub actions: Vec<AppAction>,
     pub connections: Vec<AppConnection>,
+    pub draft: Option<AppDraft>,
+    pub versions: Vec<AppVersion>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -202,6 +205,10 @@ pub(crate) fn check_files(entry: &str, files: &BTreeMap<String, String>) -> Resu
     if !files.contains_key(entry) {
         return Err(Error::App(format!("the App has no entry file {entry}")));
     }
+    check_size(files)
+}
+
+pub(crate) fn check_size(files: &BTreeMap<String, String>) -> Result<(), Error> {
     if files.values().map(String::len).sum::<usize>() > MAX_APP_BYTES {
         return Err(Error::TooLarge);
     }
@@ -241,7 +248,7 @@ pub(crate) fn validate_args(declared: &[DeclaredField], value: &Value) -> Result
     Ok(())
 }
 
-fn put_files(
+pub(crate) fn put_files(
     doc: &mut AutoCommit,
     app: &ObjId,
     files: &BTreeMap<String, String>,
@@ -271,7 +278,7 @@ fn put_files(
     Ok(())
 }
 
-fn read_files(doc: &AutoCommit, app: &ObjId) -> Result<BTreeMap<String, String>, Error> {
+pub(crate) fn read_files(doc: &AutoCommit, app: &ObjId) -> Result<BTreeMap<String, String>, Error> {
     let Some(map) = model::child(doc, app, FILES) else {
         return Ok(BTreeMap::new());
     };
@@ -309,8 +316,11 @@ impl<S: Store> Workspace<S> {
 
     pub fn app_summary(&mut self, page: &PageId, block: &BlockId) -> Result<AppSummary, Error> {
         let app = self.app(page, block)?;
+        let (draft, versions) = self.app_state(page, block)?;
         self.hosting(block, &app, |_, hosted| {
             Ok(AppSummary {
+                draft,
+                versions,
                 actions: hosted
                     .declaration
                     .actions
@@ -491,27 +501,6 @@ impl<S: Store> Workspace<S> {
         let declared = self.reconcile_app(&block, &area, &declaration, false)?;
         written.absorb(declared);
         written.absorb(self.register_apps(page)?);
-        Ok(written)
-    }
-
-    pub(crate) fn write_set_app_files(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-        entry: &str,
-        files: &BTreeMap<String, String>,
-        confirm: bool,
-    ) -> Result<Written, Error> {
-        check_files(entry, files)?;
-        let area = self.area_of(page)?;
-        let (_, declaration) = self.open_app(entry, files.clone())?;
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
-        doc.put(&app, ENTRY, entry)?;
-        put_files(doc, &app, files)?;
-        let mut written = Written::block(page, block);
-        let declared = self.reconcile_app(block, &area, &declaration, confirm)?;
-        written.absorb(declared);
         Ok(written)
     }
 

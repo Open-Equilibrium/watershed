@@ -62,6 +62,15 @@ impl<S: Store> Workspace<S> {
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
+        if let Err(error) = self.stamp_app(
+            &request.mutation,
+            written.created.as_ref(),
+            &id,
+            &request.actor,
+        ) {
+            self.rollback();
+            return Err(error);
+        }
         let fired = trigger(&request.mutation, written.created.as_ref());
         let unchanged = written.new.is_empty()
             && written.touched.iter().all(|document| {

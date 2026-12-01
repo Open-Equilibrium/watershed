@@ -397,7 +397,7 @@ impl<S: Store> Workspace<S> {
     }
 }
 
-fn has_all(doc: &AutoCommit, heads: &[ChangeHash]) -> bool {
+pub(crate) fn has_all(doc: &AutoCommit, heads: &[ChangeHash]) -> bool {
     heads
         .iter()
         .all(|hash| doc.get_change_by_hash(hash).is_some())

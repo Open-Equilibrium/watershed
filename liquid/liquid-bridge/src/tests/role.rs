@@ -809,12 +809,21 @@ fn a_live_query_reruns_when_its_app_block_gets_new_files() {
         "db.table(\"tasks\").list().length",
         "db.table(\"tasks\").list().length + 10",
     );
+    let (page_id, app_id) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
     workspace
-        .apply_core(Mutation::SetAppFiles {
-            page: PageId::parse(&page).unwrap(),
-            block: BlockId::parse(&app).unwrap(),
-            entry: "app.ts".into(),
-            files: BTreeMap::from([("app.ts".to_owned(), edited)]),
+        .apply_core(Mutation::SetAppDraftFile {
+            page: page_id.clone(),
+            block: app_id.clone(),
+            path: "app.ts".into(),
+            text: edited,
+        })
+        .unwrap();
+    workspace
+        .apply_core(Mutation::ApplyAppDraft {
+            page: page_id,
+            block: app_id,
+            number: 2,
+            summary: "Counts ten more tasks".into(),
             confirm: false,
         })
         .unwrap();

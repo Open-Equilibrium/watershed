@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use common::*;
 use liquid_app_runtime::{Confinement, MAX_WRITES_PER_CALL};
 use liquid_core::{
-    Actor, Allows, AppCall, AppRuntime, AreaId, AutomationSetup, BlockId, Changed, Created, Error,
-    FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId, Permission, PersonId, Place, RoleId,
-    RoleSetup, Step, Target, Trigger, ViewId, read_set_touched,
+    Actor, Allows, AppCall, AppRuntime, AreaId, AutomationSetup, BlockId, Changed, Created,
+    EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId, Permission,
+    PersonId, Place, Request, RoleId, RoleSetup, Step, Target, Trigger, ViewId, read_set_touched,
 };
 use serde_json::{Value, json};
 
@@ -320,81 +320,6 @@ fn a_query_reads_only_connected_tables_and_an_action_writes_a_connected_table_on
         .run_action(&page, &app, &with_table, "addTask", json!({"title": "t"}))
         .unwrap();
     assert_eq!(query_value(&mut workspace, &page, &app, "peek"), json!(1));
-}
-
-#[test]
-fn a_declaration_change_that_drops_stored_data_is_refused_until_confirmed() {
-    let (mut workspace, _, page) = app_workspace();
-    let (app, _) = create_app(&mut workspace, &page, HABITS);
-    workspace
-        .run_action(
-            &page,
-            &app,
-            &owner_call(),
-            "addHabit",
-            json!({"name": "Run"}),
-        )
-        .unwrap();
-
-    let refused = apply(
-        &mut workspace,
-        Mutation::SetAppFiles {
-            page: page.clone(),
-            block: app.clone(),
-            entry: "app.ts".into(),
-            files: sources(NAMES_ONLY),
-            confirm: false,
-        },
-    );
-    let message = app_error(refused);
-    assert!(message.contains("done"), "{message}");
-    assert_eq!(
-        query_value(&mut workspace, &page, &app, "open"),
-        json!(["Run"])
-    );
-
-    apply(
-        &mut workspace,
-        Mutation::SetAppFiles {
-            page: page.clone(),
-            block: app.clone(),
-            entry: "app.ts".into(),
-            files: sources(NAMES_ONLY),
-            confirm: true,
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        query_value(&mut workspace, &page, &app, "names"),
-        json!([["name"]])
-    );
-
-    let refused = apply(
-        &mut workspace,
-        Mutation::SetAppFiles {
-            page: page.clone(),
-            block: app.clone(),
-            entry: "app.ts".into(),
-            files: sources(NO_TABLES),
-            confirm: false,
-        },
-    );
-    let message = app_error(refused);
-    assert!(message.contains("Habits"), "{message}");
-    assert!(table_id_of(&mut workspace, "Habits").is_some());
-
-    apply(
-        &mut workspace,
-        Mutation::SetAppFiles {
-            page: page.clone(),
-            block: app.clone(),
-            entry: "app.ts".into(),
-            files: sources(NO_TABLES),
-            confirm: true,
-        },
-    )
-    .unwrap();
-    assert!(table_id_of(&mut workspace, "Habits").is_none());
 }
 
 fn table_id_of(workspace: &mut Workspace, name: &str) -> Option<BlockId> {
@@ -729,8 +654,333 @@ fn an_app_reaches_a_connected_table_by_its_alias_and_a_rename_keeps_the_binding(
     assert!(message.contains("workouts"), "{message}");
 }
 
+fn draft_file(workspace: &mut Workspace, page: &PageId, app: &BlockId, path: &str, text: &str) {
+    apply(
+        workspace,
+        Mutation::SetAppDraftFile {
+            page: page.clone(),
+            block: app.clone(),
+            path: path.into(),
+            text: text.into(),
+        },
+    )
+    .unwrap();
+}
+
+fn apply_draft(
+    workspace: &mut Workspace,
+    page: &PageId,
+    app: &BlockId,
+    number: u32,
+    summary: &str,
+    confirm: bool,
+) -> Result<liquid_core::Applied, Error> {
+    apply(
+        workspace,
+        Mutation::ApplyAppDraft {
+            page: page.clone(),
+            block: app.clone(),
+            number,
+            summary: summary.into(),
+            confirm,
+        },
+    )
+}
+
+fn restore_version(
+    workspace: &mut Workspace,
+    page: &PageId,
+    app: &BlockId,
+    number: u32,
+    confirm: bool,
+) -> Result<liquid_core::Applied, Error> {
+    apply(
+        workspace,
+        Mutation::RestoreAppVersion {
+            page: page.clone(),
+            block: app.clone(),
+            number,
+            confirm,
+        },
+    )
+}
+
+fn hello_of(workspace: &mut Workspace, page: &PageId, app: &BlockId) -> Value {
+    workspace
+        .run_action(page, app, &owner_call(), "hello", json!({}))
+        .unwrap()
+        .value
+}
+
+fn versions_of(
+    workspace: &mut Workspace,
+    page: &PageId,
+    app: &BlockId,
+) -> Vec<(u32, String, bool)> {
+    workspace
+        .app_summary(page, app)
+        .unwrap()
+        .versions
+        .into_iter()
+        .map(|version| (version.number, version.summary, version.in_use))
+        .collect()
+}
+
 #[test]
-fn a_file_change_is_seen_by_the_next_call() {
+fn an_applied_draft_is_v2_and_undo_returns_to_v1() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    assert_eq!(
+        versions_of(&mut workspace, &page, &app),
+        [(1, "First version".to_owned(), true)]
+    );
+
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"hey\""),
+    );
+    assert_eq!(hello_of(&mut workspace, &page, &app), json!("hi"));
+    let wrong = apply_draft(&mut workspace, &page, &app, 3, "Says hey", false);
+    assert!(app_error(wrong).contains("v2"));
+
+    apply_draft(&mut workspace, &page, &app, 2, "Says hey", false).unwrap();
+    assert_eq!(hello_of(&mut workspace, &page, &app), json!("hey"));
+    assert_eq!(
+        versions_of(&mut workspace, &page, &app),
+        [
+            (1, "First version".to_owned(), false),
+            (2, "Says hey".to_owned(), true)
+        ]
+    );
+    assert!(workspace.app_summary(&page, &app).unwrap().draft.is_none());
+
+    workspace.undo(&owner()).unwrap();
+    assert_eq!(hello_of(&mut workspace, &page, &app), json!("hi"));
+    assert_eq!(
+        versions_of(&mut workspace, &page, &app),
+        [(1, "First version".to_owned(), true)]
+    );
+    assert!(workspace.app_summary(&page, &app).unwrap().draft.is_some());
+}
+
+#[test]
+fn restoring_v1_after_v2_keeps_the_data_and_marks_v1_in_use() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"hey\""),
+    );
+    apply_draft(&mut workspace, &page, &app, 2, "Says hey", false).unwrap();
+
+    restore_version(&mut workspace, &page, &app, 1, false).unwrap();
+    assert_eq!(hello_of(&mut workspace, &page, &app), json!("hi"));
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run"])
+    );
+    assert_eq!(
+        versions_of(&mut workspace, &page, &app),
+        [
+            (1, "First version".to_owned(), true),
+            (2, "Says hey".to_owned(), false)
+        ]
+    );
+}
+
+#[test]
+fn a_draft_edit_clears_its_check() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    draft_file(&mut workspace, &page, &app, "app.ts", HABITS);
+    apply(
+        &mut workspace,
+        Mutation::SetAppDraftCheck {
+            page: page.clone(),
+            block: app.clone(),
+            summary: "built, 1 action passed on test data".into(),
+        },
+    )
+    .unwrap();
+    let checked = workspace.app_summary(&page, &app).unwrap().draft.unwrap();
+    assert_eq!(
+        checked.check.as_deref(),
+        Some("built, 1 action passed on test data")
+    );
+
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"yo\""),
+    );
+    let edited = workspace.app_summary(&page, &app).unwrap().draft.unwrap();
+    assert_eq!(edited.check, None);
+}
+
+#[test]
+fn a_draft_that_drops_stored_data_is_refused_until_confirmed() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+
+    draft_file(&mut workspace, &page, &app, "app.ts", NAMES_ONLY);
+    let message = app_error(apply_draft(
+        &mut workspace,
+        &page,
+        &app,
+        2,
+        "Drops done",
+        false,
+    ));
+    assert!(message.contains("done"), "{message}");
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run"])
+    );
+    assert_eq!(versions_of(&mut workspace, &page, &app).len(), 1);
+
+    apply_draft(&mut workspace, &page, &app, 2, "Drops done", true).unwrap();
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "names"),
+        json!([["name"]])
+    );
+
+    draft_file(&mut workspace, &page, &app, "app.ts", NO_TABLES);
+    let message = app_error(apply_draft(
+        &mut workspace,
+        &page,
+        &app,
+        3,
+        "No tables",
+        false,
+    ));
+    assert!(message.contains("Habits"), "{message}");
+    assert!(table_id_of(&mut workspace, "Habits").is_some());
+
+    apply_draft(&mut workspace, &page, &app, 3, "No tables", true).unwrap();
+    assert!(table_id_of(&mut workspace, "Habits").is_none());
+}
+
+#[test]
+fn a_draft_names_each_changed_and_added_file_with_its_lines() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"hey\""),
+    );
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "notes.ts",
+        "export const notes = 1;",
+    );
+    let draft = workspace.app_summary(&page, &app).unwrap().draft.unwrap();
+    let changed = draft
+        .changes
+        .iter()
+        .find(|change| change.path == "app.ts")
+        .unwrap();
+    assert_eq!(changed.kind, liquid_core::ChangeKind::Changed);
+    assert!(changed.patch.starts_with("@@ "), "{}", changed.patch);
+    assert!(
+        changed.patch.lines().any(|line| line
+            == "-    hello: action({ description: \"Say hi\", args: {} }, () => \"hi\"),")
+    );
+    assert!(
+        changed.patch.lines().any(|line| line
+            == "+    hello: action({ description: \"Say hi\", args: {} }, () => \"hey\"),")
+    );
+    let added = draft
+        .changes
+        .iter()
+        .find(|change| change.path == "notes.ts")
+        .unwrap();
+    assert_eq!(added.kind, liquid_core::ChangeKind::Added);
+    assert_eq!(added.patch, "@@ -1,0 +1,1 @@\n+export const notes = 1;\n");
+}
+
+#[test]
+fn history_names_the_applied_and_restored_versions() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"hey\""),
+    );
+    apply_draft(&mut workspace, &page, &app, 2, "Says hey", false).unwrap();
+    restore_version(&mut workspace, &page, &app, 1, false).unwrap();
+
+    let titles: Vec<String> = workspace
+        .entries(&EntryQuery {
+            page: Some(page.clone()),
+            actor: None,
+            origin: None,
+            before: None,
+            block: None,
+            limit: 10,
+        })
+        .unwrap()
+        .entries
+        .into_iter()
+        .map(|entry| entry.title)
+        .collect();
+    assert!(titles.contains(&"Applied v2".to_owned()), "{titles:?}");
+    assert!(titles.contains(&"Restored v1".to_owned()), "{titles:?}");
+}
+
+#[test]
+fn only_the_page_owner_changes_an_app_draft() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let refused = workspace.apply(Request {
+        actor: Actor::Person(PersonId::new("maria")),
+        origin: Origin::Api,
+        mutation: Mutation::SetAppDraftFile {
+            page: page.clone(),
+            block: app.clone(),
+            path: "app.ts".into(),
+            text: NO_TABLES.into(),
+        },
+    });
+    assert_eq!(refused.unwrap_err(), Error::NotAllowed);
+    assert!(workspace.app_summary(&page, &app).unwrap().draft.is_none());
+}
+
+#[test]
+fn an_applied_draft_is_seen_by_the_next_call() {
     let (mut workspace, _, page) = app_workspace();
     let (app, _) = create_app(&mut workspace, &page, HABITS);
     let hello = |workspace: &mut Workspace| {
@@ -740,17 +990,15 @@ fn a_file_change_is_seen_by_the_next_call() {
             .value
     };
     assert_eq!(hello(&mut workspace), json!("hi"));
-    apply(
+    draft_file(
         &mut workspace,
-        Mutation::SetAppFiles {
-            page: page.clone(),
-            block: app.clone(),
-            entry: "app.ts".into(),
-            files: sources(&HABITS.replace("\"hi\"", "\"hey\"")),
-            confirm: false,
-        },
-    )
-    .unwrap();
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"hey\""),
+    );
+    assert_eq!(hello(&mut workspace), json!("hi"));
+    apply_draft(&mut workspace, &page, &app, 2, "Says hey", false).unwrap();
     assert_eq!(hello(&mut workspace), json!("hey"));
 }
 

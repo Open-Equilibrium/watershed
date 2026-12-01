@@ -36,13 +36,34 @@ impl<S: Store> Workspace<S> {
                 entry,
                 files,
             } => self.write_create_app(page, after.as_ref(), entry, files),
-            Mutation::SetAppFiles {
+            Mutation::SetAppDraftFile {
                 page,
                 block,
-                entry,
-                files,
+                path,
+                text,
+            } => self.write_set_app_draft_file(page, block, path, text),
+            Mutation::RemoveAppDraftFile { page, block, path } => {
+                self.write_remove_app_draft_file(page, block, path)
+            }
+            Mutation::SetAppDraftCheck {
+                page,
+                block,
+                summary,
+            } => self.write_app_draft_check(page, block, summary),
+            Mutation::DiscardAppDraft { page, block } => self.write_discard_app_draft(page, block),
+            Mutation::ApplyAppDraft {
+                page,
+                block,
+                number,
+                summary,
                 confirm,
-            } => self.write_set_app_files(page, block, entry, files, *confirm),
+            } => self.write_apply_app_draft(page, block, *number, summary, *confirm),
+            Mutation::RestoreAppVersion {
+                page,
+                block,
+                number,
+                confirm,
+            } => self.write_restore_app_version(page, block, *number, *confirm),
             Mutation::BindAppConnection {
                 page,
                 block,
