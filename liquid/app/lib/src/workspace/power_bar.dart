@@ -25,6 +25,13 @@ import 'workspace_state.dart';
 const _width = 560.0;
 const _shown = 8;
 
+Future<String?> _after(PageViews views) async {
+  final focused = views.lastFocused;
+  final count = views.count ?? 0;
+  final last = count == 0 ? null : await views.viewAt(count - 1);
+  return focused != null && views.indexOf(focused) != null ? focused : last?.id;
+}
+
 typedef _Item = ({
   String group,
   Object icon,
@@ -296,12 +303,7 @@ class _PowerBarState extends State<PowerBar> {
   Future<void> _addApp(PageViews views, WorkspaceState state) async {
     final app = await pickApp(Navigator.of(context).context, state);
     if (app == null) return;
-    final focused = views.lastFocused;
-    final count = views.count ?? 0;
-    final last = count == 0 ? null : await views.viewAt(count - 1);
-    final after = focused != null && views.indexOf(focused) != null
-        ? focused
-        : last?.id;
+    final after = await _after(views);
     await views.write(
       mutation(
         BridgeMutationKind.addAppView,
@@ -323,12 +325,7 @@ class _PowerBarState extends State<PowerBar> {
         ? await pickTable(Navigator.of(context).context, state, command.layout)
         : null;
     if (command.block == BridgeBlockKind.database && picked == null) return;
-    final focused = views.lastFocused;
-    final count = views.count ?? 0;
-    final last = count == 0 ? null : await views.viewAt(count - 1);
-    final after = focused != null && views.indexOf(focused) != null
-        ? focused
-        : last?.id;
+    final after = await _after(views);
     BridgeMutation change(BridgeMutationKind kind, {String text = ''}) =>
         mutation(kind, page: views.page, after: after, text: text);
     try {
