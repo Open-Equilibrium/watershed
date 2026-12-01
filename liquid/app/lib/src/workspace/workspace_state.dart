@@ -178,7 +178,8 @@ class OpenPage {
       source = null,
       inside = '',
       app = null,
-      title = '';
+      title = '',
+      review = false;
 
   const OpenPage.table(String this.table, {this.row})
     : area = '',
@@ -187,7 +188,8 @@ class OpenPage {
       source = null,
       inside = '',
       app = null,
-      title = '';
+      title = '',
+      review = false;
 
   const OpenPage.source(this.area, String this.source, {this.inside = ''})
     : page = '',
@@ -195,9 +197,10 @@ class OpenPage {
       table = null,
       row = null,
       app = null,
-      title = '';
+      title = '',
+      review = false;
 
-  const OpenPage.app(this.page, this.app, this.title)
+  const OpenPage.app(this.page, this.app, this.title, {this.review = false})
     : area = '',
       fresh = false,
       table = null,
@@ -209,6 +212,8 @@ class OpenPage {
   final String page;
 
   final bool fresh;
+
+  final bool review;
 
   final String? table;
 

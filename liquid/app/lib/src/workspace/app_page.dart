@@ -1,14 +1,21 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/diff_lines.dart';
+import '../diff/diff_model.dart';
+import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'app_draft.dart';
 import 'app_kit.dart';
 import 'app_view.dart';
 import 'workspace_state.dart';
+
+enum _Part { app, code, versions }
 
 class AppPage extends StatefulWidget {
   const AppPage({
@@ -17,12 +24,14 @@ class AppPage extends StatefulWidget {
     required this.page,
     required this.block,
     required this.title,
+    this.review = false,
   });
 
   final WorkspaceState state;
   final String page;
   final String block;
   final String title;
+  final bool review;
 
   @override
   State<AppPage> createState() => _AppPageState();
@@ -30,7 +39,11 @@ class AppPage extends StatefulWidget {
 
 class _AppPageState extends State<AppPage> {
   late final AppView _app;
-  var _code = false;
+  late var _part = widget.review ? _Part.code : _Part.app;
+  BridgeApp? _summary;
+
+  BridgeAppEntry get _entry =>
+      BridgeAppEntry(id: widget.block, page: widget.page, name: widget.title);
 
   @override
   void initState() {
@@ -41,12 +54,16 @@ class _AppPageState extends State<AppPage> {
       block: widget.block,
       refused: widget.state.report,
     )..open();
+    unawaited(_load());
   }
 
-  @override
-  void dispose() {
-    _app.dispose();
-    super.dispose();
+  Future<void> _load({bool fresh = false}) async {
+    try {
+      final summary = await widget.state.appSummary(_entry, fresh: fresh);
+      if (mounted) setState(() => _summary = summary);
+    } on Object {
+      return;
+    }
   }
 
   (String, String) _places() {
@@ -104,36 +121,64 @@ class _AppPageState extends State<AppPage> {
                   ],
                 ),
               ),
-              Segments<bool>(
-                options: const [(false, 'App'), (true, 'Code')],
-                selected: _code,
-                onSelect: (code) => setState(() => _code = code),
+              Segments<_Part>(
+                options: const [
+                  (_Part.app, 'App'),
+                  (_Part.code, 'Code'),
+                  (_Part.versions, 'Versions'),
+                ],
+                selected: _part,
+                onSelect: (part) => setState(() => _part = part),
               ),
             ],
           ),
         ),
         Expanded(
-          child: _code
-              ? _CodeView(
-                  state: widget.state,
-                  page: widget.page,
-                  block: widget.block,
-                )
-              : ListenableBuilder(
-                  listenable: _app,
-                  builder: (context, _) => SingleChildScrollView(
-                    padding: const EdgeInsets.all(WsMetrics.space7),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: WsMetrics.widthReading,
-                        ),
-                        child: _tree(),
-                      ),
+          child: switch (_part) {
+            _Part.code => _CodeView(
+              state: widget.state,
+              page: widget.page,
+              block: widget.block,
+              draft: _summary?.draft,
+              review: widget.review,
+            ),
+            _Part.versions => SingleChildScrollView(
+              padding: const EdgeInsets.all(WsMetrics.space7),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: WsMetrics.widthReading),
+                  child: AppVersionsView(
+                    versions: _summary?.versions ?? const [],
+                    onRestore: (version) => unawaited(
+                      restoreVersion(
+                        context,
+                        widget.state,
+                        page: widget.page,
+                        block: widget.block,
+                        version: version,
+                      ).then((_) => _load(fresh: true)),
                     ),
                   ),
                 ),
+              ),
+            ),
+            _Part.app => ListenableBuilder(
+              listenable: _app,
+              builder: (context, _) => SingleChildScrollView(
+                padding: const EdgeInsets.all(WsMetrics.space7),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: WsMetrics.widthReading,
+                    ),
+                    child: _tree(),
+                  ),
+                ),
+              ),
+            ),
+          },
         ),
       ],
     );
@@ -151,11 +196,15 @@ class _CodeView extends StatefulWidget {
     required this.state,
     required this.page,
     required this.block,
+    required this.draft,
+    required this.review,
   });
 
   final WorkspaceState state;
   final String page;
   final String block;
+  final BridgeAppDraft? draft;
+  final bool review;
 
   @override
   State<_CodeView> createState() => _CodeViewState();
@@ -191,9 +240,20 @@ class _CodeViewState extends State<_CodeView> {
           }
           if (!snapshot.hasData) return const LoadingRow();
           final (entry, files) = snapshot.data!;
-          final names = files.keys.toList()..sort();
+          final changes = {
+            for (final change in widget.draft?.changes ?? <BridgeAppChange>[])
+              change.path: change,
+          };
+          final names = {...files.keys, ...changes.keys}.toList()..sort();
+          final firstChange = changes.keys.firstOrNull;
           final shown =
-              _chosen ?? (files.containsKey(entry) ? entry : names.first);
+              _chosen ??
+              (widget.review && firstChange != null
+                  ? firstChange
+                  : files.containsKey(entry)
+                  ? entry
+                  : names.first);
+          final change = changes[shown];
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -206,13 +266,16 @@ class _CodeViewState extends State<_CodeView> {
                       _FileRow(
                         name: name,
                         selected: name == shown,
+                        status: changes[name]?.kind,
                         onTap: () => setState(() => _chosen = name),
                       ),
                   ],
                 ),
               ),
               Expanded(
-                child: _Source(name: shown, text: files[shown]!),
+                child: change == null
+                    ? _Source(name: shown, text: files[shown]!)
+                    : _Diff(name: shown, patch: change.patch),
               ),
             ],
           );
@@ -224,11 +287,13 @@ class _FileRow extends StatelessWidget {
   const _FileRow({
     required this.name,
     required this.selected,
+    required this.status,
     required this.onTap,
   });
 
   final String name;
   final bool selected;
+  final BridgeAppChangeKind? status;
   final VoidCallback onTap;
 
   @override
@@ -257,6 +322,19 @@ class _FileRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (status case final status?)
+              Text(
+                switch (status) {
+                  BridgeAppChangeKind.added => 'added',
+                  BridgeAppChangeKind.changed => 'changed',
+                  BridgeAppChangeKind.removed => 'removed',
+                },
+                style: appType(
+                  WsMetrics.fsSmall,
+                  WsMetrics.lhSmall,
+                  color: ws.textMuted,
+                ),
+              ),
           ],
         ),
       ),
@@ -321,6 +399,50 @@ class _Source extends StatelessWidget {
                     ),
               ),
             ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Diff extends StatelessWidget {
+  const _Diff({required this.name, required this.patch});
+
+  final String name;
+  final String patch;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: WsMetrics.rowHeader,
+          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+          alignment: Alignment.centerLeft,
+          child: Text(
+            name,
+            style: appType(
+              WsMetrics.fsCompact,
+              WsMetrics.lhCompact,
+              color: ws.text,
+              weight: WsMetrics.fwMedium,
+            ),
+          ),
+        ),
+        Expanded(
+          child: FutureBuilder<List<DiffLine>>(
+            future: parsePatchInBackground(patch),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) return const LoadingRow();
+              final lines = snapshot.data!;
+              return ListView.builder(
+                itemCount: lines.length,
+                itemBuilder: (context, at) => UnifiedLineRow(line: lines[at]),
+              );
+            },
           ),
         ),
       ],

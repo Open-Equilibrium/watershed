@@ -602,11 +602,13 @@ class _AgentShellState extends State<AgentShell> {
                                                 key: ValueKey((
                                                   open!.page,
                                                   app,
+                                                  open.review,
                                                 )),
                                                 state: widget.workspace!,
                                                 page: open.page,
                                                 block: app,
                                                 title: open.title,
+                                                review: open.review,
                                               )
                                             else if (open?.source
                                                 case final source?)

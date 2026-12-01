@@ -9,6 +9,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_connections.dart';
+import 'app_draft.dart';
 import 'app_kit.dart';
 import 'app_view.dart';
 import 'page_views.dart';
@@ -26,6 +27,13 @@ class AppBlock extends StatefulWidget {
 
 class _AppBlockState extends State<AppBlock> {
   late final AppView _app;
+  BridgeApp? _summary;
+
+  BridgeAppEntry get _entry => BridgeAppEntry(
+    id: widget.view.block,
+    page: widget.views.page,
+    name: widget.view.title,
+  );
 
   @override
   void initState() {
@@ -37,6 +45,21 @@ class _AppBlockState extends State<AppBlock> {
       block: widget.view.block,
       refused: widget.views.state.report,
     )..open();
+    unawaited(_load());
+  }
+
+  Future<void> _load({bool fresh = false}) async {
+    try {
+      final summary = await widget.views.state.appSummary(_entry, fresh: fresh);
+      if (mounted) setState(() => _summary = summary);
+    } on Object {
+      return;
+    }
+  }
+
+  Future<void> _changed(Future<void> Function() change) async {
+    await change();
+    await _load(fresh: true);
   }
 
   @override
@@ -99,6 +122,13 @@ class _AppBlockState extends State<AppBlock> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final title = widget.view.title;
+    final summary = _summary;
+    final draft = summary?.draft;
+    final versions = summary?.versions ?? const <BridgeAppVersion>[];
+    final inUse = versions.where((version) => version.inUse).firstOrNull;
+    final next = versions.fold(0, (last, version) {
+      return version.number > last ? version.number : last;
+    });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -117,6 +147,14 @@ class _AppBlockState extends State<AppBlock> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (inUse case final version?)
+              Padding(
+                padding: const EdgeInsets.only(left: WsMetrics.space2),
+                child: Text(
+                  'v${version.number}',
+                  style: TextStyle(color: ws.textMuted),
+                ),
+              ),
             const Spacer(),
             MenuButton<void>(
               key: Key('app more ${widget.view.id}'),
@@ -127,6 +165,42 @@ class _AppBlockState extends State<AppBlock> {
             ),
           ],
         ),
+        if (draft != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+            child: AppDraftRow(
+              draft: draft,
+              next: next + 1,
+              onReview: () => widget.views.state.open.value = OpenPage.app(
+                widget.views.page,
+                widget.view.block,
+                widget.view.title,
+                review: true,
+              ),
+              onDiscard: () => unawaited(
+                _changed(
+                  () => discardDraft(
+                    context,
+                    widget.views.state,
+                    page: widget.views.page,
+                    block: widget.view.block,
+                  ),
+                ),
+              ),
+              onApply: () => unawaited(
+                _changed(
+                  () => applyDraft(
+                    context,
+                    widget.views.state,
+                    page: widget.views.page,
+                    block: widget.view.block,
+                    draft: draft,
+                    version: next + 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ListenableBuilder(listenable: _app, builder: (_, _) => _body()),
       ],
     );

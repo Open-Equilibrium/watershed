@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -361,7 +362,7 @@ class _DateState extends State<_Date> {
       ),
       child: InkWell(
         onTap: () {
-          _typed.text = shown;
+          writeText(_typed, TextEditingValue(text: shown));
           _picks.show();
         },
         child: InputDecorator(
