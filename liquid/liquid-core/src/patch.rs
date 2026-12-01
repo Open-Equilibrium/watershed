@@ -75,6 +75,7 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
                 if end > index && doc.object_type(&obj)? == ObjType::Text {
                     let found = crate::section::found(marks.as_ref());
                     crate::section::exact(doc, &obj, (index, end), &found)?;
+                    crate::section::keep_legacy_values(doc, &obj, (index, end), marks.as_ref())?;
                 }
             }
             PatchAction::DeleteMap { key } => doc.delete(&obj, key)?,

@@ -4,7 +4,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
 
 use crate::calculation::{self, Used, used_key, used_of};
-use crate::model::{self, BLOCKS};
+use crate::model;
 use crate::order::Order;
 use crate::section::{self, ValueRun};
 use crate::store::{Store, Write};
@@ -217,19 +217,7 @@ impl<S: Store> Workspace<S> {
                     complete = false;
                     continue;
                 };
-                let mut changed = false;
-                if let Some(blocks) = model::child(doc, &ROOT, BLOCKS) {
-                    let ids: Vec<String> = doc
-                        .map_range(&blocks, ..)
-                        .map(|item| item.key.to_string())
-                        .collect();
-                    for id in ids {
-                        if let Some(text) = model::section_object(doc, &id) {
-                            changed |= section::migrate_values(doc, &text)?;
-                        }
-                    }
-                }
-                if changed {
+                if section::migrate_page(doc)? {
                     writes.push(Write::Replace {
                         document: Document::Page(page.id.clone()),
                         snapshot: doc.save(),

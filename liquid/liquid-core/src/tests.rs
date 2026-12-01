@@ -5,9 +5,10 @@ use automerge::{AutoCommit, ROOT, ReadDoc};
 
 use crate::history::Header;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, BlockKind, Commit, Created,
-    Document, Error, FieldKind, Found, Layout, LineSetup, LineStyle, MemoryStore, Mutation, Origin,
-    PageId, PersonId, Place, Request, Store, ViewId, Workspace,
+    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, BlockKind, Cell, Commit,
+    Created, Document, Error, FieldId, FieldKind, Found, Layout, LineSetup, LineStyle, MemoryStore,
+    Mutation, Origin, PageId, PersonId, Place, Request, RowId, SectionEdit, Store, ViewId,
+    Workspace, Write,
 };
 
 fn changes(doc: &mut AutoCommit) -> Vec<(automerge::ChangeHash, Option<Header>)> {
@@ -1502,4 +1503,207 @@ fn restoring_a_table_deleted_since_lists_it_as_linking_nowhere() {
         .restore(&Actor::Person(PersonId::new("benni")), &page, &linked)
         .unwrap();
     assert!(workspace.link_dependents(&places).unwrap().is_empty());
+}
+
+struct OldForm {
+    store: MemoryStore,
+    page: PageId,
+    section: BlockId,
+    expenses: BlockId,
+    amount: FieldId,
+    rent: RowId,
+    formula: String,
+}
+
+fn old_form() -> OldForm {
+    use automerge::ScalarValue;
+    use automerge::marks::{ExpandMark, Mark};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block {
+        block: expenses, ..
+    } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page: page.clone(),
+            after: None,
+            name: "Expenses".into(),
+            layout: Layout::Table,
+        },
+    )
+    else {
+        panic!("a Table")
+    };
+    let Created::Field(amount) = created(
+        &mut workspace,
+        Mutation::AddField {
+            block: expenses.clone(),
+            place: Place::Last,
+            name: "Amount".into(),
+            kind: FieldKind::Number,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let Created::Row(rent) = created(
+        &mut workspace,
+        Mutation::AddRow {
+            block: expenses.clone(),
+            place: Place::Last,
+        },
+    ) else {
+        panic!("a row")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: expenses.clone(),
+            row: rent.clone(),
+            field: amount.clone(),
+            value: Cell::Number(900.0),
+        },
+    )
+    .unwrap();
+    let Created::Block { block: section, .. } = created(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Spent: 900 total".into(),
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let formula = format!("SUM({{{expenses}.{amount}}})");
+    let mut store = workspace.into_store();
+    let mut doc = crate::model::load(
+        &store
+            .chunks(&Document::Page(page.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    let text = crate::model::section_object(&doc, section.as_str()).unwrap();
+    doc.mark(
+        &text,
+        Mark::new(
+            "value".to_owned(),
+            ScalarValue::Str(formula.clone().into()),
+            8,
+            11,
+        ),
+        ExpandMark::None,
+    )
+    .unwrap();
+    store
+        .migrate(&[Write::Replace {
+            document: Document::Page(page.clone()),
+            snapshot: doc.save(),
+        }])
+        .unwrap();
+    OldForm {
+        store,
+        page,
+        section,
+        expenses,
+        amount,
+        rent,
+        formula,
+    }
+}
+
+fn value_marks<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    block: &BlockId,
+) -> Vec<Vec<crate::TextMark>> {
+    let paragraphs = workspace.section(page, block).unwrap().unwrap();
+    paragraphs[0]
+        .runs
+        .iter()
+        .filter(|run| run.text == "\u{fffc}")
+        .map(|run| run.marks.clone())
+        .collect()
+}
+
+#[test]
+fn a_section_value_restored_in_its_old_form_is_migrated_and_follows_its_table() {
+    let old = old_form();
+    let mut workspace = Workspace::open(old.store).unwrap();
+    let before_migration = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: old.page.clone(),
+            after: None,
+            text: "Later".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let mut store = workspace.into_store();
+    store.drop_index();
+    let mut workspace = Workspace::open(store).unwrap();
+    let value = vec![vec![crate::TextMark::Value {
+        formula: old.formula.clone(),
+        shown: "900".into(),
+    }]];
+    assert_eq!(value_marks(&mut workspace, &old.page, &old.section), value);
+
+    workspace
+        .restore(
+            &Actor::Person(PersonId::new("benni")),
+            &old.page,
+            &before_migration,
+        )
+        .unwrap();
+    assert_eq!(value_marks(&mut workspace, &old.page, &old.section), value);
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: old.expenses,
+            row: old.rent,
+            field: old.amount,
+            value: Cell::Number(50.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        text_of(&mut workspace, &old.page, &old.section).as_deref(),
+        Some("Spent: 50 total")
+    );
+}
+
+#[test]
+fn an_undo_that_brings_back_a_section_value_in_its_old_form_migrates_it() {
+    let old = old_form();
+    let mut workspace = Workspace::open(old.store).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: old.page.clone(),
+            block: old.section.clone(),
+            edits: vec![SectionEdit::Splice {
+                at: 8,
+                delete: 3,
+                insert: String::new(),
+            }],
+        },
+    )
+    .unwrap();
+    let mut store = workspace.into_store();
+    store.drop_index();
+    let mut workspace = Workspace::open(store).unwrap();
+    workspace
+        .undo(&Actor::Person(PersonId::new("benni")))
+        .unwrap()
+        .expect("an undo");
+    assert_eq!(
+        value_marks(&mut workspace, &old.page, &old.section),
+        vec![vec![crate::TextMark::Value {
+            formula: old.formula.clone(),
+            shown: "900".into(),
+        }]]
+    );
 }

@@ -1,10 +1,10 @@
 use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Span, Value, hydrate};
+use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Span, Value, hydrate};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::model::{self, STYLE, TEXT};
+use crate::model::{self, BLOCKS, STYLE, TEXT};
 use crate::{Error, ParagraphId, TextStyle};
 
 const ID: &str = "id";
@@ -433,13 +433,34 @@ pub(crate) fn set_value(
     mark(doc, text, run.start, run.end, &value)
 }
 
+fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
+    name == "value" && matches!(value, ScalarValue::Str(_)) && TextMark::of(name, value).is_none()
+}
+
+pub(crate) fn keep_legacy_values(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    (start, end): (usize, usize),
+    marks: Option<&automerge::marks::MarkSet>,
+) -> Result<(), Error> {
+    for (name, value) in marks.iter().flat_map(|set| set.iter()) {
+        if is_legacy_value(name, value) {
+            doc.mark(
+                text,
+                Mark::new(name.to_owned(), value.clone(), start, end),
+                ExpandMark::None,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
     let mut legacy = Vec::new();
     for found in doc.marks(text)?.iter() {
-        if found.name() != "value" || TextMark::of(found.name(), found.value()).is_some() {
-            continue;
-        }
-        if let ScalarValue::Str(formula) = found.value() {
+        if let ScalarValue::Str(formula) = found.value()
+            && is_legacy_value(found.name(), found.value())
+        {
             legacy.push((found.start, found.end, formula.to_string()));
         }
     }
@@ -464,6 +485,23 @@ pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool,
         )?;
     }
     Ok(true)
+}
+
+pub(crate) fn migrate_page(doc: &mut AutoCommit) -> Result<bool, Error> {
+    let Some(blocks) = model::child(doc, &ROOT, BLOCKS) else {
+        return Ok(false);
+    };
+    let ids: Vec<String> = doc
+        .map_range(&blocks, ..)
+        .map(|item| item.key.to_string())
+        .collect();
+    let mut changed = false;
+    for id in ids {
+        if let Some(text) = model::section_object(doc, &id) {
+            changed |= migrate_values(doc, &text)?;
+        }
+    }
+    Ok(changed)
 }
 
 pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {

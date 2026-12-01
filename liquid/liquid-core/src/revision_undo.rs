@@ -1,14 +1,14 @@
 use std::collections::HashSet;
 
 use automerge::transaction::CommitOptions;
-use automerge::{ChangeHash, ReadDoc};
+use automerge::{AutoCommit, ChangeHash};
 
 use crate::revision::{HISTORY_BATCH, revertable, together};
 use crate::store::Store;
 use crate::workspace::{Recorded, Workspace, header};
 use crate::{
     Action, ActionId, Actor, Applied, Document, Error, Operation, Origin, Permission, RevertKind,
-    patch,
+    patch, section,
 };
 
 enum Visit {
@@ -35,6 +35,29 @@ fn carrier(recent: &[Action], id: &ActionId) -> ActionId {
         current = redo.id.clone();
     }
     current
+}
+
+fn commit_step(
+    fork: &mut AutoCommit,
+    message: &str,
+    document: &Document,
+    documents: &mut Vec<Document>,
+    recorded: &mut Recorded,
+) -> Result<(), Error> {
+    let options = CommitOptions::default().with_message(message.to_owned());
+    let Some(made) = fork.commit_with(options) else {
+        return Ok(());
+    };
+    let chunk = fork
+        .get_change_by_hash(&made)
+        .ok_or(Error::NotFound)?
+        .bytes()
+        .into_owned();
+    if !documents.contains(document) {
+        documents.push(document.clone());
+    }
+    recorded.merged.push((document.clone(), made, chunk));
+    Ok(())
 }
 
 impl<S: Store> Workspace<S> {
@@ -203,19 +226,11 @@ impl<S: Store> Workspace<S> {
             let mut ids = patch::Ids::default();
             for patches in replay {
                 patch::apply(&mut fork, &mut ids, patches)?;
-                let options = CommitOptions::default().with_message(message.to_owned());
-                let Some(made) = fork.commit_with(options) else {
-                    continue;
-                };
-                let chunk = fork
-                    .get_change_by_hash(&made)
-                    .ok_or(Error::NotFound)?
-                    .bytes()
-                    .into_owned();
-                if !documents.contains(&document) {
-                    documents.push(document.clone());
-                }
-                recorded.merged.push((document.clone(), made, chunk));
+                commit_step(&mut fork, message, &document, documents, &mut recorded)?;
+            }
+            if let Document::Page(_) = document {
+                section::migrate_page(&mut fork)?;
+                commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }
             doc.merge(&mut fork)?;
         }

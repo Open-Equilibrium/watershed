@@ -10,7 +10,7 @@ use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, Applied, BlockKind, Document, Error, MemoryStore, Operation, Origin,
-    PageId, Permission, Purge, database, patch,
+    PageId, Permission, Purge, database, patch, section,
 };
 
 fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
@@ -232,9 +232,15 @@ impl<S: Store> Workspace<S> {
         }
         let mut relinked = false;
         for document in &touched {
-            if let Document::Table(table) = document {
-                self.relink_table(table)?;
-                relinked = true;
+            match document {
+                Document::Page(_) => {
+                    section::migrate_page(self.doc(document)?)?;
+                }
+                Document::Table(table) => {
+                    self.relink_table(table)?;
+                    relinked = true;
+                }
+                _ => {}
             }
         }
         if relinked {
