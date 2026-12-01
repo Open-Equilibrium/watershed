@@ -233,6 +233,11 @@ impl LiquidWorkspace {
         self.channel_notice.clone()
     }
 
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn built_in_agent(&self) -> String {
+        liquid_core::LIQUID_AI.to_owned()
+    }
+
     pub fn missing_file(dir: String) -> Result<Option<String>, String> {
         Self::missing_with(Path::new(&dir), &Keychain)
     }

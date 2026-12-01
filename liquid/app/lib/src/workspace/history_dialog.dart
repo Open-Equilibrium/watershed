@@ -11,7 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
-import 'roles.dart' show builtInAgent;
+import '../session/agents_state.dart' show HostAgent;
 import 'explorer.dart' show untitled;
 import 'page_icon.dart';
 import 'workspace_state.dart';
@@ -30,7 +30,11 @@ String dayOf(DateTime at, DateTime now) {
 DateTime timeOf(BridgeEntry entry) =>
     DateTime.fromMillisecondsSinceEpoch(entry.at.toInt());
 
-String actorName(WorkspaceState state, BridgeActor actor) =>
+String actorName(
+  WorkspaceState state,
+  BridgeActor actor,
+  List<HostAgent> agents,
+) =>
     switch (actor.kind) {
       BridgeActorKind.person => 'You',
       BridgeActorKind.automation =>
@@ -41,8 +45,12 @@ String actorName(WorkspaceState state, BridgeActor actor) =>
                 .name ??
             'An Automation',
       BridgeActorKind.agent =>
-        '${actor.id == builtInAgent ? 'Liquid AI' : 'An agent'} for You',
+        '${actor.id == state.builtInAgent ? 'Liquid AI' : _agentName(agents, actor.id)} for You',
     };
+
+String _agentName(List<HostAgent> agents, String id) =>
+    agents.where((hosted) => hosted.agent.id == id).firstOrNull?.name ??
+    'An agent';
 
 String originName(BridgeOrigin origin) => switch (origin) {
   BridgeOrigin.app => 'App',
@@ -55,11 +63,13 @@ class HistoryDialog extends StatefulWidget {
   const HistoryDialog({
     super.key,
     required this.state,
+    required this.agents,
     required this.onClose,
     this.block,
   });
 
   final WorkspaceState state;
+  final List<HostAgent> agents;
   final VoidCallback onClose;
   final HistoryShown? block;
 
@@ -467,7 +477,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         _EntryRow(
           entry: entry,
           chosen: entry == _chosen,
-          by: actorName(_state, entry.actor),
+          by: actorName(_state, entry.actor, widget.agents),
           onTap: () => _choose(entry),
         ),
       );
@@ -517,7 +527,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final facts = [
       (
         'By',
-        '${actorName(_state, entry.actor)}, ${switch (entry.origin) {
+        '${actorName(_state, entry.actor, widget.agents)}, ${switch (entry.origin) {
           BridgeOrigin.app => 'in the app',
           BridgeOrigin.api => 'through the API',
           BridgeOrigin.automation => 'as an Automation',

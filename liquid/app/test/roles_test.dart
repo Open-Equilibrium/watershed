@@ -6,10 +6,12 @@ import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 import 'package:liquid/src/workspace/history_dialog.dart' show actorName;
-import 'package:liquid/src/workspace/roles.dart' show builtInAgent, otherAgents;
+import 'package:liquid/src/workspace/roles.dart' show otherAgents;
+import 'package:liquid/src/session/agents_state.dart' show HostAgent;
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'automations_test.dart' show buttonFields, flagLarge;
+import 'fake_backend.dart' show agentOf;
 import 'fake_workspace.dart';
 import 'page_kit.dart';
 import 'focus_kit.dart';
@@ -317,7 +319,7 @@ void main() {
     await tap(tester, find.byKey(const Key('token agent role')).first);
     await tap(tester, find.text('Can view').last);
     final assigned = kit.applied(BridgeMutationKind.setAgentRole).single;
-    expect((assigned.agent, assigned.role), (builtInAgent, canView));
+    expect((assigned.agent, assigned.role), (kit.workspace.builtInAgent, canView));
   });
 
   testWidgets('other agents take a Role under Agents, as the built-in agent does', (
@@ -368,16 +370,20 @@ void main() {
   ) async {
     final kit = PageKit();
     await showBudget(tester, kit);
+    BridgeActor agent(String id) =>
+        BridgeActor(kind: BridgeActorKind.agent, id: id, person: null);
+    final scribe = HostAgent(address: null, agent: agentOf('Scribe'));
     expect(
-      actorName(
-        kit.workspace,
-        BridgeActor(
-          kind: BridgeActorKind.agent,
-          id: builtInAgent,
-          person: null,
-        ),
-      ),
+      actorName(kit.workspace, agent(kit.workspace.builtInAgent), []),
       'Liquid AI for You',
+    );
+    expect(
+      actorName(kit.workspace, agent('agent-Scribe'), [scribe]),
+      'Scribe for You',
+    );
+    expect(
+      actorName(kit.workspace, agent('agent-Gone'), [scribe]),
+      'An agent for You',
     );
   });
 }

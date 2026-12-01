@@ -299,6 +299,8 @@ class WorkspaceState {
 
   final LiquidWorkspace workspace;
 
+  String get builtInAgent => workspace.builtInAgent();
+
   final SettingsFile? layout;
 
   final folded = ValueNotifier<Set<String>>(const {});

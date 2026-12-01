@@ -18,8 +18,6 @@ import 'workspace_state.dart';
 
 const capabilities = ['Read', 'Propose', 'Apply', 'Approve', 'Manage'];
 
-const builtInAgent = 'liquid-ai';
-
 const otherAgents = 'other-agents';
 
 const sensitiveNames = {
@@ -354,7 +352,7 @@ class _RolesPaneState extends State<RolesPane> {
                     const SizedBox(height: WsMetrics.space2),
                     _AgentRow(
                       state: _state,
-                      agent: builtInAgent,
+                      agent: _state.builtInAgent,
                       name: 'Liquid AI',
                     ),
                     const SizedBox(height: WsMetrics.space2),

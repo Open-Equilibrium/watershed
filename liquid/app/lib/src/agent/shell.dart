@@ -721,6 +721,7 @@ class _AgentShellState extends State<AgentShell> {
         _automations,
         workspace.history,
         workspace.pageHistory,
+        ?widget.state?.agents.list,
       ]),
       builder: (context, _) => Stack(
         children: [
@@ -730,6 +731,7 @@ class _AgentShellState extends State<AgentShell> {
               child: HistoryDialog(
                 key: ValueKey(shown.block),
                 state: workspace,
+                agents: widget.state?.agents.list.value ?? const [],
                 block: shown,
                 onClose: () {
                   workspace.history.value = null;
@@ -742,6 +744,7 @@ class _AgentShellState extends State<AgentShell> {
               child: PageHistoryDialog(
                 key: ValueKey(page),
                 state: workspace,
+                agents: widget.state?.agents.list.value ?? const [],
                 page: page,
                 onClose: () {
                   workspace.pageHistory.value = null;

@@ -78,6 +78,9 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<String?> channelNotice() async => offReason;
 
   @override
+  String builtInAgent() => 'liquid-ai';
+
+  @override
   void dispose() => isDisposed = true;
   String name = '';
   String icon = '';

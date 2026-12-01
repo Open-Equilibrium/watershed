@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../controls.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart' show BridgeQueryKind;
+import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -20,11 +21,13 @@ class PageHistoryDialog extends StatefulWidget {
   const PageHistoryDialog({
     super.key,
     required this.state,
+    required this.agents,
     required this.page,
     required this.onClose,
   });
 
   final WorkspaceState state;
+  final List<HostAgent> agents;
   final String page;
   final VoidCallback onClose;
 
@@ -350,7 +353,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                   Text(
                     version.savePoint
                         ? 'Save point'
-                        : actorName(_state, version.actor),
+                        : actorName(_state, version.actor, widget.agents),
                     style: TextStyle(
                       fontSize: WsMetrics.fsSmall,
                       color: ws.textFaint,

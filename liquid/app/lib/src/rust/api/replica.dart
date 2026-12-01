@@ -48,6 +48,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String> approve({required String proposal});
 
+  String builtInAgent();
+
   Future<String?> channelNotice();
 
   Future<void> close({required PlatformInt64 subscription});
