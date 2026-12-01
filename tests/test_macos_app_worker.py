@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "liquid" / "app" / "build" / "macos" / "Build" / "Products" / "Debug" / "Liquid.app"
 HELPER = APP / "Contents" / "MacOS" / "liquid-app-worker"
+LIQ = APP / "Contents" / "MacOS" / "liq"
 
 
 def run(*command, **options):
@@ -40,6 +41,16 @@ class AppWorkerHelper(unittest.TestCase):
         started = run(str(HELPER))
         self.assertEqual(started.returncode, 2)
         self.assertIn("--confinement", started.stderr)
+
+    def test_the_app_ships_liq_beside_the_worker_signed_like_the_app(self):
+        self.assertTrue(LIQ.is_file() and os.access(LIQ, os.X_OK), LIQ)
+        self.assertEqual(run("/usr/bin/codesign", "--verify", "--strict", str(LIQ)).returncode, 0)
+        self.assertEqual(signing(LIQ), signing(APP))
+        self.assertEqual(run("/usr/bin/lipo", "-archs", str(LIQ)).stdout,
+                         run("/usr/bin/lipo", "-archs", str(APP / "Contents" / "MacOS" / "Liquid")).stdout)
+        reference = run(str(LIQ), "help", "--agent")
+        self.assertEqual(reference.returncode, 0)
+        self.assertIn("liq app draft write", reference.stdout)
 
 
 if __name__ == "__main__":

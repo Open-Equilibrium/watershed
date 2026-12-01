@@ -340,7 +340,7 @@
 			inputPaths = (
 				"$(PROJECT_DIR)/../../../scripts/build-macos-app-worker.sh",
 			);
-			name = "Build the Liquid app worker";
+			name = "Build the Liquid app worker and liq";
 			outputFileListPaths = (
 			);
 			outputPaths = (
