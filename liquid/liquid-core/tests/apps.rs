@@ -890,6 +890,40 @@ fn restoring_a_page_restores_its_apps_in_the_listing() {
 }
 
 #[test]
+fn restoring_a_page_restores_the_tables_its_apps_deleted_with_it() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, view) = create_app(&mut workspace, &page, HABITS);
+    let added = workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+    let kept = added.applied.expect("the action applies").action;
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page: page.clone(),
+            first: view.clone(),
+            last: view,
+        },
+    )
+    .unwrap();
+    assert!(table_id_of(&mut workspace, "Habits").is_none());
+    workspace
+        .restore(&owner(), &page, &kept)
+        .expect("the Page restores");
+    assert!(table_id_of(&mut workspace, "Habits").is_some());
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run"])
+    );
+}
+
+#[test]
 fn a_copied_page_lists_the_copy_of_its_app() {
     let (mut workspace, _, page) = app_workspace();
     create_app(&mut workspace, &page, HABITS);

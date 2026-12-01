@@ -574,6 +574,20 @@ impl<S: Store> Workspace<S> {
         });
     }
 
+    pub(crate) fn app_tables(&mut self, app: &BlockId) -> Result<Vec<BlockId>, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let Some(map) = model::child(doc, &ROOT, TABLES) else {
+            return Ok(Vec::new());
+        };
+        Ok(doc
+            .map_range(&map, ..)
+            .filter(|item| {
+                model::string(doc, &item.id(), OWNING_APP).as_deref() == Some(app.as_str())
+            })
+            .map(|item| BlockId::stored(&item.key.to_string()))
+            .collect())
+    }
+
     pub(crate) fn owned_tables(&mut self, app: &BlockId) -> Result<Vec<(BlockId, String)>, Error> {
         let doc = self.doc(&crate::Document::Workspace)?;
         Ok(model::sorted(doc, TABLES)

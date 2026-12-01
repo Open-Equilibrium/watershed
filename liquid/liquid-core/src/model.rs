@@ -292,6 +292,10 @@ pub(crate) fn mark_deleted(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Erro
     Ok(doc.put(obj, DELETED, true)?)
 }
 
+pub(crate) fn revive(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
+    Ok(doc.put(obj, DELETED, false)?)
+}
+
 pub(crate) fn sort_after(siblings: &[Entry], after: Option<&str>) -> Result<String, Error> {
     sort_at(siblings, after.map_or(Place::First, Place::After))
 }

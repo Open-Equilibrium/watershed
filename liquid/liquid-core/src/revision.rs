@@ -586,11 +586,23 @@ impl<S: Store> Workspace<S> {
         crate::model::string(doc, &entry, crate::model::NAME)
     }
 
+    pub(crate) fn view_tables(
+        &mut self,
+        kind: BlockKind,
+        block: &BlockId,
+    ) -> Result<Vec<BlockId>, Error> {
+        match kind {
+            BlockKind::Database => Ok(vec![block.clone()]),
+            BlockKind::App => self.app_tables(block),
+            _ => Ok(Vec::new()),
+        }
+    }
+
     pub(crate) fn page_documents(&mut self, page: &PageId) -> Result<Vec<Document>, Error> {
         let mut documents = vec![Document::Page(page.clone())];
         for view in self.views(page, 0, usize::MAX)? {
-            if view.kind == BlockKind::Database {
-                let table = Document::Table(view.block);
+            for table in self.view_tables(view.kind, &view.block)? {
+                let table = Document::Table(table);
                 if !documents.contains(&table) {
                     documents.push(table);
                 }
