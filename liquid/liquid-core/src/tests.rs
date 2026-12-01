@@ -2208,3 +2208,98 @@ fn an_app_worker_is_released_when_undo_or_revert_removes_its_block() {
     workspace.revert(&actor, &[action]).unwrap();
     assert!(!workspace.app_hosts.contains_key(&reverted));
 }
+
+const LINKED: &str = "import { app, table, text, link, connection } from \"liquid:app\";\n\nconst habits = table(\"Habits\", { name: text(), goal: link({ name: \"Goals\" }) });\nconst goals = table(\"Goals\", { title: text(), habit: link({ name: \"Habits\" }) });\n\nexport default app({ tables: { habits, goals }, connections: { tasks: connection() }, queries: {}, actions: {} });\n";
+
+fn owned_named<S: Store>(workspace: &mut Workspace<S>, app: &BlockId, name: &str) -> BlockId {
+    workspace
+        .owned_tables(app)
+        .unwrap()
+        .into_iter()
+        .find(|(_, known)| known == name)
+        .map(|(table, _)| table)
+        .unwrap()
+}
+
+fn link_of<S: Store>(
+    workspace: &mut Workspace<S>,
+    table: &BlockId,
+    field: &str,
+) -> Option<BlockId> {
+    workspace
+        .database(table)
+        .unwrap()
+        .unwrap()
+        .fields
+        .into_iter()
+        .find(|known| known.name == field)
+        .unwrap()
+        .link
+}
+
+#[test]
+fn duplicating_an_app_points_its_tables_links_and_connections_at_the_copies() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: app, view } = created(
+        &mut workspace,
+        Mutation::CreateApp {
+            page: page.clone(),
+            after: None,
+            entry: "app.ts".into(),
+            files: std::collections::BTreeMap::from([("app.ts".to_owned(), LINKED.to_owned())]),
+        },
+    ) else {
+        panic!("an App Block")
+    };
+    let habits = owned_named(&mut workspace, &app, "Habits");
+    let goals = owned_named(&mut workspace, &app, "Goals");
+    apply(
+        &mut workspace,
+        Mutation::BindAppConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "tasks".into(),
+            table: habits.clone(),
+        },
+    )
+    .unwrap();
+    let shown = workspace.views(&page, 0, usize::MAX).unwrap()[0].id.clone();
+    let Created::Block { block: copy, .. } = created(
+        &mut workspace,
+        Mutation::CopyBlock {
+            page: page.clone(),
+            after: Some(view),
+            source: page.clone(),
+            view: shown,
+        },
+    ) else {
+        panic!("a copied App Block")
+    };
+    let habits_copy = owned_named(&mut workspace, &copy, "Habits");
+    let goals_copy = owned_named(&mut workspace, &copy, "Goals");
+    assert_eq!(
+        link_of(&mut workspace, &habits, "goal"),
+        Some(goals.clone())
+    );
+    assert_eq!(
+        link_of(&mut workspace, &habits_copy, "goal"),
+        Some(goals_copy.clone())
+    );
+    assert_eq!(
+        link_of(&mut workspace, &goals_copy, "habit"),
+        Some(habits_copy.clone())
+    );
+    assert_eq!(
+        workspace.link_dependents(&goals_copy).unwrap(),
+        [habits_copy.clone()]
+    );
+    assert_eq!(
+        workspace.link_dependents(&habits_copy).unwrap(),
+        [goals_copy.clone()]
+    );
+    assert_eq!(workspace.link_dependents(&goals).unwrap(), [habits.clone()]);
+    assert_eq!(workspace.link_dependents(&habits).unwrap(), [goals.clone()]);
+    let connections = workspace.app_summary(&page, &copy).unwrap().connections;
+    assert_eq!(connections[0].table, Some(habits_copy));
+}
