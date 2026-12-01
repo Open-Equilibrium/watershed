@@ -16,6 +16,7 @@ pub enum BridgeTargetKind {
     Workspace,
     Area,
     Table,
+    App,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +24,7 @@ pub struct BridgeGrant {
     pub kind: BridgeTargetKind,
     pub id: Option<String>,
     pub allows: BridgeAllows,
+    pub actions: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,18 +82,25 @@ impl BridgeRoleSetup {
             grants: setup
                 .grants
                 .into_iter()
-                .filter_map(|grant| {
-                    let (kind, id) = match grant.target {
-                        Target::Workspace => (BridgeTargetKind::Workspace, None),
-                        Target::Area(area) => (BridgeTargetKind::Area, Some(area.to_string())),
-                        Target::Table(table) => (BridgeTargetKind::Table, Some(table.to_string())),
-                        Target::App { .. } => return None,
+                .map(|grant| {
+                    let (kind, id, actions) = match grant.target {
+                        Target::Workspace => (BridgeTargetKind::Workspace, None, None),
+                        Target::Area(area) => {
+                            (BridgeTargetKind::Area, Some(area.to_string()), None)
+                        }
+                        Target::Table(table) => {
+                            (BridgeTargetKind::Table, Some(table.to_string()), None)
+                        }
+                        Target::App { app, actions } => {
+                            (BridgeTargetKind::App, Some(app.to_string()), actions)
+                        }
                     };
-                    Some(BridgeGrant {
+                    BridgeGrant {
                         kind,
                         id,
                         allows: BridgeAllows::of(grant.allows),
-                    })
+                        actions,
+                    }
                 })
                 .collect(),
         }
@@ -113,6 +122,10 @@ impl BridgeRoleSetup {
                             BridgeTargetKind::Table => {
                                 Target::Table(id(&grant.id, BlockId::parse, "table")?)
                             }
+                            BridgeTargetKind::App => Target::App {
+                                app: id(&grant.id, BlockId::parse, "app")?,
+                                actions: grant.actions.clone(),
+                            },
                         },
                         allows: grant.allows.to_core(),
                     })

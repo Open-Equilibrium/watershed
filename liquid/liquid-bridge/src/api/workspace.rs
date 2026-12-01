@@ -105,6 +105,8 @@ pub enum BridgeMutationKind {
     DeletePage,
     MovePage,
     CopyBlock,
+    BindAppConnection,
+    UnbindAppConnection,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,6 +205,7 @@ pub struct BridgeMutation {
     pub roles: Vec<String>,
     pub template: Option<String>,
     pub source: Option<String>,
+    pub table: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,6 +251,8 @@ pub enum BridgeQueryKind {
     Formulas,
     BlockMarkdown,
     TableDependents,
+    App,
+    Apps,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -337,6 +342,7 @@ pub enum BridgeBlockKind {
     Calculation,
     Chart,
     Math,
+    App,
     Unknown,
 }
 
@@ -350,7 +356,9 @@ impl BridgeBlockKind {
             BlockKind::Whiteboard => Self::Whiteboard,
             BlockKind::Calculation => Self::Calculation,
             BlockKind::Chart => Self::Chart,
-            BlockKind::Math | BlockKind::App | BlockKind::Unknown(_) => Self::Unknown,
+            BlockKind::Math => Self::Math,
+            BlockKind::App => Self::App,
+            BlockKind::Unknown(_) => Self::Unknown,
         }
     }
 }
@@ -361,8 +369,75 @@ pub struct BridgeView {
     pub block: String,
     pub title: String,
     pub kind: BridgeBlockKind,
+    pub kind_name: Option<String>,
     pub tabs: Vec<BridgeTab>,
     pub tile: Option<BridgeTile>,
+}
+
+impl BridgeView {
+    pub(crate) fn of(view: liquid_core::View) -> Self {
+        let kind_name = match &view.kind {
+            BlockKind::Unknown(name) => Some(name.clone()),
+            _ => None,
+        };
+        Self {
+            id: view.id.to_string(),
+            block: view.block.to_string(),
+            title: view.title,
+            kind: BridgeBlockKind::of(view.kind),
+            kind_name,
+            tabs: view.tabs.iter().map(BridgeTab::of).collect(),
+            tile: view.tile.map(BridgeTile::of),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppEntry {
+    pub id: String,
+    pub page: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppAction {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppConnection {
+    pub alias: String,
+    pub table: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeApp {
+    pub actions: Vec<BridgeAppAction>,
+    pub connections: Vec<BridgeAppConnection>,
+}
+
+impl BridgeApp {
+    pub(crate) fn of(summary: liquid_core::AppSummary) -> Self {
+        Self {
+            actions: summary
+                .actions
+                .into_iter()
+                .map(|action| BridgeAppAction {
+                    name: action.name,
+                    description: action.description,
+                })
+                .collect(),
+            connections: summary
+                .connections
+                .into_iter()
+                .map(|connection| BridgeAppConnection {
+                    alias: connection.alias,
+                    table: connection.table.map(|table| table.to_string()),
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -436,6 +511,8 @@ pub struct BridgeAnswer {
     pub roles: Vec<BridgeRole>,
     pub allows: Vec<BridgeRoleAllows>,
     pub dependents: Vec<BridgeDependent>,
+    pub apps: Vec<BridgeAppEntry>,
+    pub app: Option<BridgeApp>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1017,6 +1094,17 @@ impl BridgeMutation {
             BridgeMutationKind::SetAutomationRole => Mutation::SetAutomationRole {
                 automation: automation()?,
                 role: role_id(&self.role)?,
+            },
+            BridgeMutationKind::BindAppConnection => Mutation::BindAppConnection {
+                page: page()?,
+                block: block()?,
+                alias: text()?,
+                table: id(&self.table, BlockId::parse, "table")?,
+            },
+            BridgeMutationKind::UnbindAppConnection => Mutation::UnbindAppConnection {
+                page: page()?,
+                block: block()?,
+                alias: text()?,
             },
             BridgeMutationKind::CreateRole => Mutation::CreateRole {
                 setup: self.role_setup()?,

@@ -49,11 +49,18 @@ class BridgeGrant {
   final BridgeTargetKind kind;
   final String? id;
   final BridgeAllows allows;
+  final List<String>? actions;
 
-  const BridgeGrant({required this.kind, this.id, required this.allows});
+  const BridgeGrant({
+    required this.kind,
+    this.id,
+    required this.allows,
+    this.actions,
+  });
 
   @override
-  int get hashCode => kind.hashCode ^ id.hashCode ^ allows.hashCode;
+  int get hashCode =>
+      kind.hashCode ^ id.hashCode ^ allows.hashCode ^ actions.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -62,7 +69,8 @@ class BridgeGrant {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           id == other.id &&
-          allows == other.allows;
+          allows == other.allows &&
+          actions == other.actions;
 }
 
 class BridgeRole {
@@ -121,6 +129,6 @@ class BridgeRoleSetup {
           grants == other.grants;
 }
 
-enum BridgeTargetKind { workspace, area, table }
+enum BridgeTargetKind { workspace, area, table, app }
 
 enum BridgeTemplate { canManage, canEdit, canView }

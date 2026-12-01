@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 const bridgeInputs = [
   '../../Cargo.lock',
   '../../Cargo.toml',
+  '../liquid-app-runtime/Cargo.toml',
   '../liquid-bridge/Cargo.toml',
   '../liquid-bridge/rust-toolchain.toml',
   '../liquid-core/Cargo.toml',

@@ -1701,6 +1701,7 @@ dependencies = [
  "flutter_rust_bridge",
  "getrandom 0.4.3",
  "keyring",
+ "liquid-app-runtime",
  "liquid-core",
  "liquid-storage",
  "meta-harness-core",

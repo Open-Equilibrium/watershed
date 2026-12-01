@@ -8,8 +8,9 @@ use crate::api::section::{
     BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeSectionEdit, BridgeSectionEditKind,
 };
 use crate::api::workspace::{
-    BridgeChange, BridgeFound, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
-    BridgeResource, BridgeResourceKind, BridgeTextStyle, BridgeTile, BridgeView, MAX_WINDOW,
+    BridgeBlockKind, BridgeChange, BridgeFound, BridgeMutation, BridgeMutationKind, BridgeQuery,
+    BridgeQueryKind, BridgeResource, BridgeResourceKind, BridgeTextStyle, BridgeTile, BridgeView,
+    MAX_WINDOW,
 };
 use crate::keys::{KEY_NAME_FILE, Keys, path_name};
 
@@ -144,6 +145,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         roles: Vec::new(),
         template: None,
         source: None,
+        table: None,
     }
 }
 
@@ -1263,4 +1265,25 @@ fn a_page_moves_inside_another_and_is_deleted_with_its_subpages_through_the_brid
         })
         .unwrap();
     assert!(pages(&workspace).is_empty());
+}
+
+#[test]
+fn a_view_reports_an_app_block_and_an_unknown_kind_by_name() {
+    let view = |kind| {
+        BridgeView::of(liquid_core::View {
+            id: liquid_core::ViewId::parse("00000000000000000000000000000001").unwrap(),
+            block: liquid_core::BlockId::parse("00000000000000000000000000000002").unwrap(),
+            title: String::new(),
+            kind,
+            tabs: Vec::new(),
+            tile: None,
+        })
+    };
+    let app = view(liquid_core::BlockKind::App);
+    assert_eq!((app.kind, app.kind_name), (BridgeBlockKind::App, None));
+    let future = view(liquid_core::BlockKind::Unknown("future".into()));
+    assert_eq!(
+        (future.kind, future.kind_name.as_deref()),
+        (BridgeBlockKind::Unknown, Some("future"))
+    );
 }

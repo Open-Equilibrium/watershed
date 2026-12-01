@@ -1,3 +1,9 @@
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use liquid_app_runtime::Confinement;
+use liquid_core::{Actor, AppRuntime, Mutation, Origin, PageId, Request};
+
 use super::workspace::{mutation, open, query};
 use crate::api::automation::{
     BridgeAutomationSetup, BridgeStep, BridgeStepKind, BridgeTrigger, BridgeTriggerKind,
@@ -7,7 +13,10 @@ use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{
     BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind, BridgeTemplate,
 };
-use crate::api::workspace::{BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind};
+use crate::api::workspace::{
+    BridgeApp, BridgeAppAction, BridgeAppConnection, BridgeAppEntry, BridgeMutation,
+    BridgeMutationKind, BridgeQuery, BridgeQueryKind,
+};
 
 const EDIT: BridgeAllows = BridgeAllows {
     read: true,
@@ -67,6 +76,7 @@ fn roles_protection_and_refused_runs_cross_the_bridge() {
             kind: BridgeTargetKind::Area,
             id: Some(area.clone()),
             allows: EDIT,
+            actions: None,
         }],
     };
     let editor = workspace
@@ -207,4 +217,223 @@ fn role_queries_return_only_the_requested_page() {
         [&all[1].id]
     );
     assert!(page(3, 1).roles.is_empty());
+}
+
+const APP: &str = r#"import { app, query, action, connection } from "liquid:app";
+
+export default app({
+  tables: {},
+  connections: { workouts: connection() },
+  queries: { count: query(() => 0) },
+  actions: {
+    addWorkout: action({ description: "Adds a workout", args: {} }, () => 1),
+    hello: action({ description: "Says hi", args: {} }, () => "hi"),
+  },
+});
+"#;
+
+fn test_app_runtime() -> AppRuntime {
+    let program = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .and_then(Path::parent)
+        .unwrap()
+        .join("liquid-app-worker");
+    let confinement = if cfg!(target_os = "macos") {
+        Confinement::Seatbelt
+    } else {
+        Confinement::UnconfinedForTests
+    };
+    AppRuntime {
+        program,
+        confinement,
+    }
+}
+
+fn role_setup(workspace: &LiquidWorkspace, role: &str) -> BridgeRoleSetup {
+    workspace
+        .query(query(BridgeQueryKind::Roles))
+        .unwrap()
+        .roles
+        .into_iter()
+        .find(|listed| listed.id == role)
+        .unwrap()
+        .setup
+}
+
+#[test]
+fn the_bridge_opens_a_workspace_whose_app_worker_is_seatbelt_confined() {
+    let (_folder, workspace) = open("app-runtime");
+    let runtime = workspace
+        .with_core(|core| core.app_runtime().cloned())
+        .unwrap()
+        .unwrap();
+    assert_eq!(runtime.confinement, Confinement::Seatbelt);
+    assert!(runtime.program.ends_with("liquid-app-worker"));
+}
+
+#[test]
+fn app_grants_summaries_and_connections_cross_the_bridge() {
+    let (_folder, workspace) = open("app-grants");
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Private".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    let page = workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Fitness".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let table = workspace
+        .apply(BridgeMutation {
+            area: Some(area),
+            text: Some("Workouts".into()),
+            ..mutation(BridgeMutationKind::CreateTable)
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    let (app, view) = workspace
+        .with_core(|core| {
+            let applied = core
+                .apply(Request {
+                    actor: Actor::Person(core.owner().clone()),
+                    origin: Origin::Ui,
+                    mutation: Mutation::CreateApp {
+                        page: PageId::parse(&page).unwrap(),
+                        after: None,
+                        entry: "app.ts".into(),
+                        files: BTreeMap::from([("app.ts".to_owned(), APP.to_owned())]),
+                    },
+                })
+                .unwrap();
+            match applied.created {
+                Some(liquid_core::Created::Block { block, view }) => {
+                    (block.to_string(), view.to_string())
+                }
+                _ => panic!("an App Block"),
+            }
+        })
+        .unwrap();
+    workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            view: Some(view),
+            text: Some("Fitness overview".into()),
+            ..mutation(BridgeMutationKind::RenameView)
+        })
+        .unwrap();
+    assert_eq!(
+        workspace.query(query(BridgeQueryKind::Apps)).unwrap().apps,
+        [BridgeAppEntry {
+            id: app.clone(),
+            page: page.clone(),
+            name: "Fitness overview".into(),
+        }]
+    );
+
+    let summary = |workspace: &LiquidWorkspace| {
+        workspace
+            .query(BridgeQuery {
+                page: Some(page.clone()),
+                block: Some(app.clone()),
+                ..query(BridgeQueryKind::App)
+            })
+            .unwrap()
+            .app
+            .unwrap()
+    };
+    let unbound = BridgeAppConnection {
+        alias: "workouts".into(),
+        table: None,
+    };
+    assert_eq!(
+        summary(&workspace),
+        BridgeApp {
+            actions: vec![
+                BridgeAppAction {
+                    name: "addWorkout".into(),
+                    description: "Adds a workout".into(),
+                },
+                BridgeAppAction {
+                    name: "hello".into(),
+                    description: "Says hi".into(),
+                },
+            ],
+            connections: vec![unbound.clone()],
+        }
+    );
+    let bind = |alias: &str, table: Option<String>| BridgeMutation {
+        page: Some(page.clone()),
+        block: Some(app.clone()),
+        text: Some(alias.into()),
+        table,
+        ..mutation(BridgeMutationKind::BindAppConnection)
+    };
+    assert!(workspace.apply(bind("tasks", Some(table.clone()))).is_err());
+    workspace
+        .apply(bind("workouts", Some(table.clone())))
+        .unwrap();
+    assert_eq!(
+        summary(&workspace).connections,
+        [BridgeAppConnection {
+            alias: "workouts".into(),
+            table: Some(table),
+        }]
+    );
+    workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            block: Some(app.clone()),
+            text: Some("workouts".into()),
+            ..mutation(BridgeMutationKind::UnbindAppConnection)
+        })
+        .unwrap();
+    assert_eq!(summary(&workspace).connections, [unbound]);
+
+    let grant = BridgeGrant {
+        kind: BridgeTargetKind::App,
+        id: Some(app.clone()),
+        allows: EDIT,
+        actions: Some(vec!["hello".into()]),
+    };
+    let setup = BridgeRoleSetup {
+        name: "Coach".into(),
+        grants: vec![grant.clone()],
+    };
+    let coach = workspace
+        .apply(BridgeMutation {
+            role_setup: Some(setup.clone()),
+            ..mutation(BridgeMutationKind::CreateRole)
+        })
+        .unwrap()
+        .role
+        .unwrap();
+    assert_eq!(role_setup(&workspace, &coach), setup);
+    let every_action = BridgeRoleSetup {
+        name: "Coach".into(),
+        grants: vec![BridgeGrant {
+            actions: None,
+            ..grant
+        }],
+    };
+    workspace
+        .apply(BridgeMutation {
+            role: Some(coach.clone()),
+            role_setup: Some(every_action.clone()),
+            ..mutation(BridgeMutationKind::SetRole)
+        })
+        .unwrap();
+    assert_eq!(role_setup(&workspace, &coach), every_action);
 }

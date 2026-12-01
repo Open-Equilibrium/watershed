@@ -2,9 +2,10 @@ use std::fs::{File, TryLockError};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
+use liquid_app_runtime::Confinement;
 use liquid_core::{
-    Actor, Applied, AreaId, AutomationId, BlockId, Created, Document, Error, FieldId, Found,
-    GroupUnit, Mutation, Origin, PageId, PersonId, Ran, Request, RowId, RowQuery, Workspace,
+    Actor, AppRuntime, Applied, AreaId, AutomationId, BlockId, Created, Document, Error, FieldId,
+    Found, GroupUnit, Mutation, Origin, PageId, PersonId, Ran, Request, RowId, RowQuery, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -22,9 +23,10 @@ use super::media::BridgeMedia;
 use super::role::{BridgeAllows, BridgeRole, BridgeRoleAllows};
 use super::section::BridgeParagraph;
 use super::workspace::{
-    BridgeAnswer, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeChange, BridgeDependent,
-    BridgeFound, BridgeHit, BridgeMutation, BridgePage, BridgeQuery, BridgeQueryKind,
-    BridgeResource, BridgeShown, BridgeTable, BridgeTile, BridgeView, follows, id, message, window,
+    BridgeAnswer, BridgeApp, BridgeAppEntry, BridgeApplied, BridgeArea, BridgeChange,
+    BridgeDependent, BridgeFound, BridgeHit, BridgeMutation, BridgePage, BridgeQuery,
+    BridgeQueryKind, BridgeResource, BridgeShown, BridgeTable, BridgeView, follows, id, message,
+    window,
 };
 use crate::frb_generated::StreamSink;
 use crate::keys::{DATABASE_FILE, Keychain, Keys, held_key, random_hex, replica_key};
@@ -104,6 +106,26 @@ fn take_lock(lock: &File) -> Result<(), String> {
     }
 }
 
+fn app_runtime() -> Result<AppRuntime, String> {
+    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    let program = liquid_app_runtime::worker_program(&executable)
+        .map_err(|error| error.message().to_owned())?;
+    Ok(AppRuntime {
+        program,
+        confinement: Confinement::Seatbelt,
+    })
+}
+
+#[cfg(test)]
+impl LiquidWorkspace {
+    pub(crate) fn with_core<T>(
+        &self,
+        run: impl FnOnce(&mut Workspace<Replica>) -> T,
+    ) -> Result<T, String> {
+        Ok(run(&mut self.state()?.workspace))
+    }
+}
+
 const STOPPED: &str = "the Workspace stopped after an internal error; quit and reopen Liquid";
 
 impl LiquidWorkspace {
@@ -179,7 +201,7 @@ impl LiquidWorkspace {
         let path = dir.join(DATABASE_FILE);
         let key = replica_key(dir, keys, has_data(&path))?;
         let disk = Replica::Disk(Sqlite::open(&path, &key).map_err(message)?);
-        let workspace = match Workspace::open(disk) {
+        let mut workspace = match Workspace::open(disk) {
             Ok(workspace) => workspace,
             Err(Error::NotFound) => {
                 let store = Replica::Disk(Sqlite::open(&path, &key).map_err(message)?);
@@ -187,6 +209,7 @@ impl LiquidWorkspace {
             }
             Err(error) => return Err(message(error)),
         };
+        workspace.set_app_runtime(app_runtime()?);
         Ok(Self {
             inner: Mutex::new(Inner {
                 workspace,
@@ -200,9 +223,11 @@ impl LiquidWorkspace {
     #[flutter_rust_bridge::frb(ignore)]
     pub(crate) fn version(documents: Vec<(Document, Vec<u8>)>) -> Result<LiquidWorkspace, String> {
         let store = Replica::Version(liquid_core::MemoryStore::holding(documents));
+        let mut workspace = Workspace::open(store).map_err(message)?;
+        workspace.set_app_runtime(app_runtime()?);
         Ok(Self {
             inner: Mutex::new(Inner {
-                workspace: Workspace::open(store).map_err(message)?,
+                workspace,
                 subscriptions: Subscriptions::default(),
             }),
             _lock: None,
@@ -377,6 +402,8 @@ impl LiquidWorkspace {
     ) -> Result<BridgeAnswer, String> {
         let mut answer = BridgeAnswer {
             dependents: Vec::new(),
+            apps: Vec::new(),
+            app: None,
             formulas: Vec::new(),
             areas: Vec::new(),
             pages: Vec::new(),
@@ -454,14 +481,7 @@ impl LiquidWorkspace {
                     .views(&page, start, limit)
                     .map_err(message)?
                     .into_iter()
-                    .map(|view| BridgeView {
-                        id: view.id.to_string(),
-                        block: view.block.to_string(),
-                        title: view.title,
-                        kind: BridgeBlockKind::of(view.kind),
-                        tabs: view.tabs.iter().map(BridgeTab::of).collect(),
-                        tile: view.tile.map(BridgeTile::of),
-                    })
+                    .map(BridgeView::of)
                     .collect();
             }
             BridgeQueryKind::Section => {
@@ -613,6 +633,25 @@ impl LiquidWorkspace {
                     .take(limit)
                     .map(BridgeWorkspaceAutomation::of)
                     .collect();
+            }
+            BridgeQueryKind::Apps => {
+                answer.apps = workspace
+                    .apps()
+                    .map_err(message)?
+                    .into_iter()
+                    .map(|app| BridgeAppEntry {
+                        id: app.id.to_string(),
+                        page: app.page.to_string(),
+                        name: app.name,
+                    })
+                    .collect();
+            }
+            BridgeQueryKind::App => {
+                let page = id(&query.page, PageId::parse, "page")?;
+                let block = id(&query.block, BlockId::parse, "block")?;
+                answer.app = Some(BridgeApp::of(
+                    workspace.app_summary(&page, &block).map_err(message)?,
+                ));
             }
             BridgeQueryKind::Roles => {
                 let roles = workspace.roles().map_err(message)?;
