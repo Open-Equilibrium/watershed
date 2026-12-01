@@ -90,7 +90,7 @@ function database() {
 export function app(spec) {
   const queries = {};
   for (const [name, declared] of Object.entries(spec.queries ?? {})) {
-    queries[name] = () => declared.fn(database());
+    queries[name] = (args) => declared.fn(database(), args);
   }
   const actions = {};
   for (const [name, declared] of Object.entries(spec.actions ?? {})) {

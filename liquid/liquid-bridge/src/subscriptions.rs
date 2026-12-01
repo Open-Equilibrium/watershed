@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use liquid_core::{BlockId, Changed, PageId, read_set_touched};
+use liquid_core::{AppCall, BlockId, Changed, PageId, read_set_touched};
+use serde_json::Value;
 
 use crate::api::workspace::{BridgeChange, BridgeResource};
 use crate::stream::Credit;
@@ -13,6 +14,15 @@ type Outcome = Result<String, String>;
 
 const WINDOW: u64 = 1;
 
+pub(crate) struct Rerun {
+    pub(crate) subscription: i64,
+    pub(crate) page: PageId,
+    pub(crate) block: BlockId,
+    pub(crate) query: String,
+    pub(crate) args: Value,
+    pub(crate) call: AppCall,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Run {
     Idle,
@@ -20,37 +30,34 @@ enum Run {
     Running { again: bool },
 }
 
-pub(crate) struct AppQuery {
-    pub(crate) page: PageId,
-    pub(crate) block: BlockId,
-    pub(crate) query: String,
-    pub(crate) reads: Vec<BlockId>,
+/// Delivers results to one consumer, newest first: one result may be unconfirmed at a time,
+/// and newer results replace a waiting one. A result equal to the last one sent is not sent.
+pub(crate) struct Latest {
     deliver: Results,
     credit: Credit,
     sent: u64,
     sent_value: Option<Outcome>,
     pending: Option<Outcome>,
-    run: Run,
 }
 
-impl AppQuery {
-    pub(crate) fn new(page: PageId, block: BlockId, query: String, deliver: Results) -> Self {
+impl Latest {
+    pub(crate) fn new(deliver: Results) -> Self {
         Self {
-            page,
-            block,
-            query,
-            reads: Vec::new(),
             deliver,
             credit: Credit::default(),
             sent: 0,
             sent_value: None,
             pending: None,
-            run: Run::Queued,
         }
     }
 
-    fn offer(&mut self, outcome: Outcome) -> bool {
+    pub(crate) fn offer(&mut self, outcome: Outcome) -> bool {
         self.pending = (self.sent_value.as_ref() != Some(&outcome)).then_some(outcome);
+        self.flush()
+    }
+
+    pub(crate) fn confirm(&mut self, applied: u64) -> bool {
+        self.credit.confirm(applied);
         self.flush()
     }
 
@@ -64,6 +71,39 @@ impl AppQuery {
         self.sent += 1;
         self.sent_value = Some(outcome.clone());
         (self.deliver)(outcome)
+    }
+}
+
+pub(crate) struct AppQuery {
+    pub(crate) page: PageId,
+    pub(crate) block: BlockId,
+    pub(crate) query: String,
+    pub(crate) args: Value,
+    pub(crate) call: AppCall,
+    pub(crate) reads: Vec<BlockId>,
+    latest: Latest,
+    run: Run,
+}
+
+impl AppQuery {
+    pub(crate) fn new(
+        page: PageId,
+        block: BlockId,
+        query: String,
+        args: Value,
+        call: AppCall,
+        deliver: Results,
+    ) -> Self {
+        Self {
+            page,
+            block,
+            query,
+            args,
+            call,
+            reads: Vec::new(),
+            latest: Latest::new(deliver),
+            run: Run::Queued,
+        }
     }
 }
 
@@ -179,7 +219,7 @@ impl Subscriptions {
         }
     }
 
-    pub(crate) fn next_ready(&mut self) -> Option<(i64, PageId, BlockId, String)> {
+    pub(crate) fn next_ready(&mut self) -> Option<Rerun> {
         while let Some(subscription) = self.ready.pop_front() {
             let Some(query) = self.queries.get_mut(&subscription) else {
                 continue;
@@ -188,12 +228,14 @@ impl Subscriptions {
                 continue;
             }
             query.run = Run::Running { again: false };
-            return Some((
+            return Some(Rerun {
                 subscription,
-                query.page.clone(),
-                query.block.clone(),
-                query.query.clone(),
-            ));
+                page: query.page.clone(),
+                block: query.block.clone(),
+                query: query.query.clone(),
+                args: query.args.clone(),
+                call: query.call.clone(),
+            });
         }
         None
     }
@@ -213,9 +255,9 @@ impl Subscriptions {
         let kept = match run {
             Ok((reads, value)) => {
                 query.reads = reads;
-                query.offer(Ok(value))
+                query.latest.offer(Ok(value))
             }
-            Err(error) => query.offer(Err(error)),
+            Err(error) => query.latest.offer(Err(error)),
         };
         let again = query.run == Run::Running { again: true };
         if !kept {
@@ -231,8 +273,7 @@ impl Subscriptions {
 
     pub(crate) fn confirm(&mut self, subscription: i64, applied: u64) -> Option<BlockId> {
         let query = self.queries.get_mut(&subscription)?;
-        query.credit.confirm(applied);
-        if query.flush() {
+        if query.latest.confirm(applied) {
             return None;
         }
         let block = self.queries.remove(&subscription)?.block;

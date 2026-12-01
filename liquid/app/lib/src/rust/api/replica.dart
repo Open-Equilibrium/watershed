@@ -20,7 +20,7 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close`, `complete_rerun`, `follow_query`, `has_data`, `installed_app_runtime`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `read`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `sidecar`, `state`, `stop_runner`, `take_lock`, `version`, `watch_app_query`, `watch`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close`, `complete_rerun`, `confirm_query`, `follow_query`, `has_data`, `installed_app_runtime`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `read`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `sidecar`, `state_of`, `state`, `stop_runner`, `take_lock`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`, `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref_mut`, `deref`, `drop`, `drop`
 
@@ -42,12 +42,21 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
         file: file,
       );
 
+  Future<String> appFiles({required String page, required String block});
+
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
   Future<void> close({required PlatformInt64 subscription});
 
+  Future<void> closeAppView({required PlatformInt64 view});
+
   Future<void> confirmAppQuery({
     required PlatformInt64 subscription,
+    required PlatformInt64 applied,
+  });
+
+  Future<void> confirmAppView({
+    required PlatformInt64 view,
     required PlatformInt64 applied,
   });
 
@@ -87,6 +96,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   static Future<LiquidWorkspace> open({required String dir}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(dir: dir);
+
+  Stream<String> openAppView({
+    required PlatformInt64 view,
+    required String page,
+    required String block,
+    String? role,
+  });
 
   Future<List<BridgeRan>> press({
     required String table,
@@ -132,6 +148,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<void> saveAttachment({
     required String attachment,
     required String path,
+  });
+
+  Future<void> sendAppEvent({
+    required PlatformInt64 view,
+    required PlatformInt64 handler,
+    required String value,
   });
 
   Future<BridgeSourceFile> sourceFile({

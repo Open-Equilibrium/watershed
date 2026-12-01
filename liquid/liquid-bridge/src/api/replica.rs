@@ -1,16 +1,19 @@
+use std::collections::HashMap;
 use std::fs::{File, TryLockError};
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use liquid_app_runtime::Confinement;
 use liquid_core::{
     Actor, AppCall, AppRuntime, Applied, AreaId, AutomationId, BlockId, Changed, Created, Document,
     Error, FieldId, Found, GroupUnit, Mutation, Origin, PageId, Permission, PersonId, Ran, Request,
-    RowId, RowQuery, Workspace,
+    RoleId, RowId, RowQuery, Workspace,
 };
 use liquid_storage::Sqlite;
 
+use crate::app_view::{self, ViewMsg};
 use crate::replica_store::Replica;
 use crate::stream::attach_results;
 
@@ -33,7 +36,8 @@ use super::workspace::{
 };
 use crate::frb_generated::StreamSink;
 use crate::keys::{DATABASE_FILE, Keychain, Keys, held_key, random_hex, replica_key};
-use crate::subscriptions::{AppQuery, Results, Subscriptions};
+use crate::subscriptions::{AppQuery, Rerun, Subscriptions};
+use serde_json::{Value, json};
 
 #[flutter_rust_bridge::frb(opaque)]
 pub struct LiquidWorkspace {
@@ -43,9 +47,17 @@ pub struct LiquidWorkspace {
 
 struct ReplicaLock(File);
 
+pub(crate) fn state_of(shared: &Arc<Mutex<Inner>>) -> Result<State<'_>, String> {
+    let guard = shared.lock().map_err(|_| STOPPED.to_string())?;
+    Ok(State {
+        guard: Some(guard),
+        shared,
+    })
+}
+
 /// Workspace state behind its lock. Dropping a guard starts the App query
 /// reruns that its changes queued, after the lock is released.
-pub(super) struct State<'a> {
+pub(crate) struct State<'a> {
     guard: Option<MutexGuard<'a, Inner>>,
     shared: &'a Arc<Mutex<Inner>>,
 }
@@ -83,6 +95,8 @@ pub(crate) struct Inner {
     pub(crate) workspace: Workspace<Replica>,
     pub(crate) subscriptions: Subscriptions,
     runner: bool,
+    views: HashMap<BlockId, Sender<ViewMsg>>,
+    view_owner: HashMap<i64, BlockId>,
     _lock: Option<ReplicaLock>,
 }
 
@@ -180,11 +194,7 @@ pub(crate) const STOPPED: &str =
 
 impl LiquidWorkspace {
     pub(super) fn state(&self) -> Result<State<'_>, String> {
-        let guard = self.inner.lock().map_err(|_| STOPPED.to_string())?;
-        Ok(State {
-            guard: Some(guard),
-            shared: &self.inner,
-        })
+        state_of(&self.inner)
     }
 
     pub fn open(dir: String) -> Result<LiquidWorkspace, String> {
@@ -278,6 +288,8 @@ impl LiquidWorkspace {
                 workspace,
                 subscriptions: Subscriptions::default(),
                 runner: false,
+                views: HashMap::new(),
+                view_owner: HashMap::new(),
                 _lock: Some(ReplicaLock(lock)),
             })),
             read_only: false,
@@ -294,6 +306,8 @@ impl LiquidWorkspace {
                 workspace,
                 subscriptions: Subscriptions::default(),
                 runner: false,
+                views: HashMap::new(),
+                view_owner: HashMap::new(),
                 _lock: None,
             })),
             read_only: true,
@@ -824,20 +838,128 @@ impl LiquidWorkspace {
         let page = id(&Some(page), PageId::parse, "page")?;
         let block = id(&Some(block), BlockId::parse, "block")?;
         let mut inner = self.state()?;
-        inner.follow_query(subscription, page, block, query, Box::new(deliver))?;
+        let call = inner.owner_call();
+        inner.follow_query(
+            subscription,
+            AppQuery::new(page, block, query, Value::Null, call, Box::new(deliver)),
+        )?;
         inner.release_unfollowed();
         Ok(())
+    }
+
+    pub fn open_app_view(
+        &self,
+        view: i64,
+        page: String,
+        block: String,
+        role: Option<String>,
+        sink: StreamSink<String>,
+    ) -> Result<(), String> {
+        attach_results(sink, |deliver| {
+            self.watch_app_view(view, page, block, role, deliver)
+        })
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn watch_app_view(
+        &self,
+        view: i64,
+        page: String,
+        block: String,
+        role: Option<String>,
+        deliver: impl FnMut(Result<String, String>) -> bool + Send + 'static,
+    ) -> Result<(), String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let block = id(&Some(block), BlockId::parse, "block")?;
+        let permission = match role {
+            Some(role) => Permission::Role(id(&Some(role), RoleId::parse, "role")?),
+            None => Permission::Owner,
+        };
+        let mut inner = self.state()?;
+        let call = AppCall {
+            permission,
+            ..inner.owner_call()
+        };
+        inner.view_owner.insert(view, block.clone());
+        self.send_view(
+            &mut inner,
+            &block,
+            ViewMsg::Open {
+                view,
+                page,
+                block: block.clone(),
+                call,
+                deliver: Box::new(deliver),
+            },
+        )
+    }
+
+    pub fn send_app_event(&self, view: i64, handler: i64, value: String) -> Result<(), String> {
+        let value: Value = serde_json::from_str(&value).map_err(|error| error.to_string())?;
+        let handler = u64::try_from(handler).map_err(|error| error.to_string())?;
+        let mut inner = self.state()?;
+        let block = inner
+            .view_owner
+            .get(&view)
+            .cloned()
+            .ok_or_else(|| "the App view is not open".to_owned())?;
+        self.send_view(
+            &mut inner,
+            &block,
+            ViewMsg::Event {
+                view,
+                handler,
+                value,
+            },
+        )
+    }
+
+    pub fn confirm_app_view(&self, view: i64, applied: i64) {
+        let Ok(mut inner) = self.state() else {
+            return;
+        };
+        let Some(block) = inner.view_owner.get(&view).cloned() else {
+            return;
+        };
+        let applied = u64::try_from(applied).unwrap_or(0);
+        let _ = self.send_view(&mut inner, &block, ViewMsg::Confirm { view, applied });
+    }
+
+    pub fn close_app_view(&self, view: i64) {
+        let Ok(mut inner) = self.state() else {
+            return;
+        };
+        let Some(block) = inner.view_owner.remove(&view) else {
+            return;
+        };
+        let _ = self.send_view(&mut inner, &block, ViewMsg::Close { view });
+    }
+
+    pub fn app_files(&self, page: String, block: String) -> Result<String, String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let block = id(&Some(block), BlockId::parse, "block")?;
+        let mut inner = self.state()?;
+        let app = inner.workspace.app(&page, &block).map_err(message)?;
+        Ok(json!({"entry": app.entry, "files": app.files}).to_string())
+    }
+
+    fn send_view(
+        &self,
+        inner: &mut Inner,
+        block: &BlockId,
+        message: ViewMsg,
+    ) -> Result<(), String> {
+        inner
+            .view_driver(block, &self.inner)
+            .send(message)
+            .map_err(|_| "the App view stopped; open it again".to_owned())
     }
 
     pub fn confirm_app_query(&self, subscription: i64, applied: i64) {
         let Ok(mut inner) = self.state() else {
             return;
         };
-        let applied = u64::try_from(applied).unwrap_or(0);
-        if let Some(block) = inner.subscriptions.confirm(subscription, applied) {
-            inner.release_app(&block);
-        }
-        inner.release_unfollowed();
+        inner.confirm_query(subscription, applied);
     }
 
     pub fn run_app_action(
@@ -940,7 +1062,7 @@ impl Inner {
         Ok(ran.into_iter().map(BridgeRan::of).collect())
     }
 
-    fn notify(&mut self, changed: &[Changed]) {
+    pub(crate) fn notify(&mut self, changed: &[Changed]) {
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
         }
@@ -948,13 +1070,10 @@ impl Inner {
         self.subscriptions.schedule(&due);
     }
 
-    fn follow_query(
+    pub(crate) fn follow_query(
         &mut self,
         subscription: i64,
-        page: PageId,
-        block: BlockId,
-        query: String,
-        deliver: Results,
+        query: AppQuery,
     ) -> Result<(), String> {
         if self.subscriptions.take_closed(subscription) {
             return Ok(());
@@ -962,9 +1081,21 @@ impl Inner {
         if self.subscriptions.is_open(subscription) {
             return Err(format!("subscription {subscription} is already open"));
         }
-        self.subscriptions
-            .start_query(subscription, AppQuery::new(page, block, query, deliver));
+        self.subscriptions.start_query(subscription, query);
         Ok(())
+    }
+
+    pub(crate) fn view_driver(
+        &mut self,
+        block: &BlockId,
+        shared: &Arc<Mutex<Inner>>,
+    ) -> Sender<ViewMsg> {
+        if let Some(sender) = self.views.get(block) {
+            return sender.clone();
+        }
+        let sender = app_view::spawn(Arc::downgrade(shared));
+        self.views.insert(block.clone(), sender.clone());
+        sender
     }
 
     pub(crate) fn claim_runner(&mut self) -> bool {
@@ -975,7 +1106,7 @@ impl Inner {
         true
     }
 
-    pub(crate) fn next_rerun(&mut self) -> Option<(i64, PageId, BlockId, String)> {
+    pub(crate) fn next_rerun(&mut self) -> Option<Rerun> {
         let next = self.subscriptions.next_ready();
         if next.is_none() {
             self.runner = false;
@@ -998,7 +1129,7 @@ impl Inner {
         self.release_unfollowed();
     }
 
-    fn close(&mut self, subscription: i64) {
+    pub(crate) fn close(&mut self, subscription: i64) {
         match self.subscriptions.take_query(subscription) {
             Some(query) => self.release_app(&query.block),
             None => {
@@ -1008,13 +1139,29 @@ impl Inner {
         self.release_unfollowed();
     }
 
+    pub(crate) fn confirm_query(&mut self, subscription: i64, applied: i64) {
+        let applied = u64::try_from(applied).unwrap_or(0);
+        if let Some(block) = self.subscriptions.confirm(subscription, applied) {
+            self.release_app(&block);
+        }
+        self.release_unfollowed();
+    }
+
+    pub(crate) fn owner_call(&self) -> AppCall {
+        AppCall {
+            actor: Actor::Person(self.workspace.owner().clone()),
+            permission: Permission::Owner,
+            origin: Origin::Ui,
+        }
+    }
+
     fn release_app(&mut self, block: &BlockId) {
         if !self.subscriptions.follows_app(block) {
             self.workspace.release_app(block);
         }
     }
 
-    fn release_unfollowed(&mut self) {
+    pub(crate) fn release_unfollowed(&mut self) {
         let subscriptions = &self.subscriptions;
         self.workspace.retain_loaded(|document| match document {
             Document::Page(page) => subscriptions.follows(page),

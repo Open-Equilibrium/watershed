@@ -233,7 +233,7 @@ export default app({
 });
 "#;
 
-fn test_app_runtime() -> AppRuntime {
+pub(super) fn test_app_runtime() -> AppRuntime {
     let program = std::env::current_exe()
         .unwrap()
         .parent()

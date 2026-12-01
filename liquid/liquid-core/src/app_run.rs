@@ -37,7 +37,7 @@ impl<S: Store> Workspace<S> {
         call: &AppCall,
         query: &str,
     ) -> Result<QueryRun, Error> {
-        let mut lease = self.lease_query(page, block, call, query)?;
+        let mut lease = self.lease_query(page, block, call, query, Value::Null)?;
         let mut worker = lease.prepare()?;
         let outcome = {
             let mut host = Leased {
@@ -49,12 +49,30 @@ impl<S: Store> Workspace<S> {
         self.finish_query(lease, Some(worker), outcome)
     }
 
+    pub fn check_app_read(
+        &mut self,
+        call: &AppCall,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<(), Error> {
+        self.check_call(call)?;
+        let area = self.area_of(page)?;
+        if self.app_allows(&call.permission, &area, block, None)?.read {
+            Ok(())
+        } else {
+            Err(Error::App(
+                "the caller's Role does not allow reading the App".into(),
+            ))
+        }
+    }
+
     pub fn lease_query(
         &mut self,
         page: &PageId,
         block: &BlockId,
         call: &AppCall,
         query: &str,
+        args: Value,
     ) -> Result<QueryLease, Error> {
         self.check_call(call)?;
         let app = self.app(page, block)?;
@@ -71,6 +89,7 @@ impl<S: Store> Workspace<S> {
         Ok(QueryLease {
             block: block.clone(),
             query: query.to_owned(),
+            args,
             call: call.clone(),
             area,
             app,
@@ -256,6 +275,7 @@ impl<S: Store> Workspace<S> {
 pub struct QueryLease {
     block: BlockId,
     query: String,
+    args: Value,
     call: AppCall,
     area: AreaId,
     app: AppBlock,
@@ -266,6 +286,10 @@ pub struct QueryLease {
 }
 
 impl QueryLease {
+    pub fn arguments(&self) -> Value {
+        self.args.clone()
+    }
+
     pub fn prepare(&mut self) -> Result<AppWorker, Error> {
         let mut worker = match self.worker.take() {
             Some(worker) => worker,
