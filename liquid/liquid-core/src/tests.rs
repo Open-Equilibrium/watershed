@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
-use automerge::{AutoCommit, ReadDoc};
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ROOT, ReadDoc};
 
 use crate::history::Header;
 use crate::{
@@ -1382,4 +1383,61 @@ fn a_replica_in_the_old_source_layout_moves_each_source_into_its_own_document_on
         .collect();
     assert_eq!(before, after);
     assert_eq!(store.index_version().unwrap(), crate::INDEX_VERSION);
+}
+
+#[test]
+fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let Created::Table(places) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Places".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Table(trips) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(link) = created(
+        &mut workspace,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "Place".into(),
+            kind: FieldKind::Link,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: link,
+            table: Some(places.clone()),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        workspace.link_dependents(&places).unwrap(),
+        vec![trips.clone()]
+    );
+
+    workspace
+        .doc(&Document::Workspace)
+        .unwrap()
+        .delete(ROOT, "linkers")
+        .unwrap();
+    assert!(workspace.link_dependents(&places).unwrap().is_empty());
+    workspace.migrate_links().unwrap();
+    assert_eq!(workspace.link_dependents(&places).unwrap(), [trips]);
 }
