@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use common::*;
 use liquid_app_runtime::{Confinement, MAX_WRITES_PER_CALL};
 use liquid_core::{
-    Actor, Allows, AppCall, AppRuntime, AreaId, BlockId, Changed, Created, Error, FieldKind, Grant,
-    MAX_APP_BYTES, Mutation, Origin, PageId, Permission, PersonId, RoleSetup, Target, ViewId,
-    read_set_touched,
+    Actor, Allows, AppCall, AppRuntime, AreaId, AutomationSetup, BlockId, Changed, Created, Error,
+    FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId, Permission, PersonId, Place, RoleId,
+    RoleSetup, Step, Target, Trigger, ViewId, read_set_touched,
 };
 use serde_json::{Value, json};
 
@@ -486,4 +486,79 @@ fn an_app_holds_at_most_one_mebibyte_of_files() {
     )
     .unwrap_err();
     assert_eq!(error, Error::TooLarge);
+}
+
+fn role_of(call: &AppCall) -> RoleId {
+    match &call.permission {
+        Permission::Role(role) => role.clone(),
+        Permission::Owner => panic!("a Role"),
+    }
+}
+
+#[test]
+fn an_app_table_follows_area_grants_and_an_app_grant_writes_it_only_through_an_action() {
+    let (mut workspace, area, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let habits = table_id(&mut workspace, "Habits");
+    let (tasks, _) = table(&mut workspace, &page, "Tasks");
+    let by_area = role_call(
+        &mut workspace,
+        vec![Grant {
+            target: Target::Area(area),
+            allows: allow(true, true),
+        }],
+    );
+    let by_app = role_call(
+        &mut workspace,
+        vec![Grant {
+            target: Target::App {
+                app: app.clone(),
+                actions: None,
+            },
+            allows: allow(true, true),
+        }],
+    );
+    assert!(workspace.allows(&role_of(&by_area), &habits).unwrap().apply);
+    assert!(!workspace.allows(&role_of(&by_app), &habits).unwrap().apply);
+
+    let Created::Automation(mirror) = created(
+        &mut workspace,
+        Mutation::CreateAutomation {
+            setup: Box::new(AutomationSetup {
+                name: "Mirror".into(),
+                trigger: Some(Trigger::RowAdded(tasks.clone())),
+                conditions: Vec::new(),
+                steps: vec![Step::AddRow {
+                    table: habits.clone(),
+                    cells: Vec::new(),
+                }],
+            }),
+        },
+    ) else {
+        panic!("an Automation")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetAutomationRole {
+            automation: mirror,
+            role: role_of(&by_area),
+        },
+    )
+    .unwrap();
+    let ran = apply(
+        &mut workspace,
+        Mutation::AddRow {
+            block: tasks,
+            place: Place::Last,
+        },
+    )
+    .unwrap()
+    .ran;
+    assert!(ran[0].outcome.is_ok(), "{:?}", ran[0].outcome);
+    assert_eq!(workspace.rows(&habits, &all()).unwrap().rows.len(), 1);
+
+    workspace
+        .run_action(&page, &app, &by_app, "addHabit", json!({"name": "a"}))
+        .unwrap();
+    assert_eq!(workspace.rows(&habits, &all()).unwrap().rows.len(), 2);
 }

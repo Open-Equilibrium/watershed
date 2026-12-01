@@ -96,7 +96,7 @@ impl<S: Store> Workspace<S> {
         let workspace = self.doc(&Document::Workspace)?;
         let entry = model::live(workspace, TABLES, table.as_str()).ok_or(Error::NotFound)?;
         workspace.put(&entry, OWNING_APP, app.as_str())?;
-        self.set_protected(table, true)
+        Ok(())
     }
 
     fn has_rows(&mut self, table: &BlockId) -> Result<bool, Error> {
