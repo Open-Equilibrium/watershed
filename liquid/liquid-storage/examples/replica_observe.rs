@@ -253,6 +253,7 @@ fn stroke(row: usize, points: usize) -> Element {
             points: bytes,
         },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 

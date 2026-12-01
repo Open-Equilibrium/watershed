@@ -6,6 +6,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/section_block.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -120,6 +121,22 @@ void main() {
     expectOne(find.text('12 of 12'));
   });
 
+  testWidgets('Block history opens History for that Block only', (
+    tester,
+  ) async {
+    await section(tester);
+    final code = views()[2];
+    await reach(tester, code);
+    await tap(tester, handle(code));
+    await tap(tester, find.byKey(const Key('block history')));
+    expect(find.byKey(const Key('history')), findsOneWidget);
+    expect(kit.fake.historyAsked.last.block, code.block);
+    expect(find.byKey(const Key('filter block')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('filter block')));
+    await tester.pumpAndSettle();
+    expect(kit.fake.historyAsked.last.block, isNull);
+  });
+
   testWidgets('clicking the handle again closes the Block menu', (
     tester,
   ) async {
@@ -217,6 +234,24 @@ void main() {
       expectOne(find.byType(CodeBlock));
     },
   );
+
+  testWidgets('an arranged Page shows each Block’s handle outside Arrange '
+      'mode', (tester) async {
+    await section(tester);
+    final [plan, _, code, _] = views();
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTile,
+        page: kit.page,
+        view: plan.id,
+        tile: const BridgeTile(column: 0, span: 12),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('arranged page')));
+    await hover(tester, slot(code));
+    expectOne(handle(code));
+  });
 
   testWidgets('⌫ on a Table’s last View asks first', (tester) async {
     await section(tester, const TablePart([]));

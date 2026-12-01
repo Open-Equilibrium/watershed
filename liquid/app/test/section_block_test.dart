@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/code_block.dart';
+import 'package:liquid/src/workspace/formula_field.dart';
+import 'package:liquid/src/workspace/paste.dart';
+import 'package:liquid/src/workspace/section/section_links.dart';
+import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 
 import 'focus_kit.dart';
@@ -10,6 +16,14 @@ import 'page_kit.dart';
 
 void main() {
   final kit = PageKit(statusBar: true);
+
+  Finder outlineDashes() => find.byWidgetPredicate(
+    (widget) => '${widget.key}'.contains('outline dash'),
+  );
+
+  Finder outlineHeadings() => find.byWidgetPredicate(
+    (widget) => '${widget.key}'.contains('outline heading'),
+  );
 
   List<List<String>> sections() => kit.fake.sectionsOf(kit.page);
 
@@ -205,6 +219,58 @@ void main() {
     ]);
   });
 
+  testWidgets(
+    'a pasted link keeps the text the clipboard carries; a click opens it',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Read ')]);
+      final browsed = <String>[];
+      Links.browse = (url) async => browsed.add(url);
+      readClipboard = () async =>
+          const Pasted(text: 'https://flutter.dev', linkTitle: 'Flutter');
+      await place(tester, 0, (para: 0, offset: 5));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Read Flutter'],
+      ]);
+      final para = editorOf(tester, 0).model.paras.single;
+      expect(para.marksAt(5)[BridgeMarkKind.link]?.url, 'https://flutter.dev');
+      final view = tester.state<ParagraphViewState>(
+        find.byType(ParagraphView).first,
+      );
+      final box = view.renderParagraph!;
+      final rect = box
+          .getBoxesForSelection(
+            TextSelection(
+              baseOffset: view.toRendered(7, true),
+              extentOffset: view.toRendered(8, true),
+            ),
+          )
+          .first
+          .toRect();
+      await tester.tapAt(box.localToGlobal(rect.center));
+      await tester.pump();
+      expect(browsed, ['https://flutter.dev']);
+    },
+  );
+
+  testWidgets('a pasted Page link takes the Page’s title', (tester) async {
+    await kit.show(tester, const [TextPart('See ')]);
+    await kit.workspace.rename(kit.page, 'Budget');
+    await tester.pumpAndSettle();
+    readClipboard = () async => Pasted(text: '$pageLink${kit.page}');
+    await place(tester, 0, (para: 0, offset: 4));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pumpAndSettle();
+    expect(sections(), [
+      ['See Budget'],
+    ]);
+  });
+
   testWidgets('⌘Z in a Section undoes through History', (tester) async {
     await kit.show(tester, const [TextPart('Hello')]);
     await place(tester, 0, (para: 0, offset: 5));
@@ -246,4 +312,119 @@ void main() {
     ]);
     expect(editorOf(tester, 1).focus.hasFocus, isTrue);
   });
+
+  testWidgets('= in a Section opens a formula whose value stays in the Section', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Spent ')]);
+    kit.fake.computed['1+2'] = '3';
+    await place(tester, 0, (para: 0, offset: 6));
+    await typeIn(tester, '=');
+    expect(find.byType(FormulaField), findsOneWidget);
+    expect(sections(), [
+      ['Spent '],
+    ], reason: 'the = itself is not typed');
+
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: '1+2', selection: TextSelection.collapsed(offset: 3)),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(sections(), [
+      ['Spent 3'],
+    ]);
+    expect(find.byType(FormulaField), findsNothing);
+    expect(sections(), [
+      ['Spent 3'],
+    ]);
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 7), reason: 'after the value');
+  });
+
+  testWidgets('a space right after = closes the formula and keeps a plain =', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Spent ')]);
+    await place(tester, 0, (para: 0, offset: 6));
+    await typeIn(tester, '=');
+    expect(find.byType(FormulaField), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.byType(FormulaField), findsNothing);
+    expect(sections(), [
+      ['Spent = '],
+    ]);
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 8));
+  });
+
+  testWidgets('= after a letter in a Section opens no formula', (tester) async {
+    await kit.show(tester, const [TextPart('Spent')]);
+    await place(tester, 0, (para: 0, offset: 5));
+    await typeIn(tester, '=');
+    expect(find.byType(FormulaField), findsNothing);
+    expect(sections(), [
+      ['Spent='],
+    ]);
+  });
+
+  testWidgets('a click on a value edits its formula, which replaces the chip', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Spent ')]);
+    kit.fake.computed['1+2'] = '3';
+    kit.fake.computed['1+2*2'] = '5';
+    await place(tester, 0, (para: 0, offset: 6));
+    await typeIn(tester, '=');
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: '1+2', selection: TextSelection.collapsed(offset: 3)),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(sections(), [
+      ['Spent 3'],
+    ]);
+
+    final paragraph = tester
+        .state<ParagraphViewState>(find.byType(ParagraphView).first)
+        .renderParagraph!;
+    final box = paragraph
+        .getBoxesForSelection(const TextSelection(baseOffset: 6, extentOffset: 7))
+        .single;
+    final left = box.toRect().centerLeft + const Offset(2, 0);
+    await tester.tapAt(paragraph.localToGlobal(left));
+    await tester.pumpAndSettle();
+    expect(find.byType(FormulaField), findsOneWidget);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: '1+2*2', selection: TextSelection.collapsed(offset: 5)),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(sections(), [
+      ['Spent 5'],
+    ]);
+  });
+
+  testWidgets(
+    'a Section with three headings shows an outline a click follows',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Plan\nDays\nFood\nRest')]);
+      final model = editorOf(tester, 0).model;
+      model.restyle(0, BridgeTextStyle.heading1);
+      model.restyle(1, BridgeTextStyle.heading2);
+      await tester.pump();
+      expect(outlineDashes(), findsNothing);
+      model.restyle(2, BridgeTextStyle.heading3);
+      await tester.pump();
+      expect(outlineDashes(), findsNWidgets(3));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(outlineDashes().first));
+      await tester.pumpAndSettle();
+      expect(outlineHeadings(), findsNWidgets(3));
+      await tester.tap(outlineHeadings().at(2));
+      await tester.pumpAndSettle();
+      expect(editorOf(tester, 0).caret, (para: 2, offset: 0));
+    },
+  );
 }

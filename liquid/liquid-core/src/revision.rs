@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::workspace_index::{page_entry, table_entry};
+use crate::workspace_index::{page_entry, table_entry, unindexed};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, IndexWrite, Mutation,
     Operation, Origin, PageId, Permission, Purge, RevertKind, SourceId,
@@ -20,6 +20,7 @@ pub struct EntryQuery {
     pub actor: Option<Actor>,
     pub origin: Option<Origin>,
     pub before: Option<ActionId>,
+    pub block: Option<BlockId>,
     pub limit: usize,
 }
 
@@ -36,6 +37,8 @@ pub struct Entry {
     pub revertable: bool,
     pub purged: bool,
     pub deleted_table: Option<BlockId>,
+    pub deleted_page: Option<PageId>,
+    pub deleted_source: Option<SourceId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,9 +114,9 @@ fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
         "SetCell" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
-        "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption" => {
-            "Changed fields"
-        }
+        "AddSource" | "RenameSource" | "RemoveSource" | "MoveSource" => "Changed a Source",
+        "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
+        | "SetOption" | "RemoveOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
         _ => "Changed a Block",
     }
 }
@@ -148,6 +151,11 @@ impl<S: Store> Workspace<S> {
                         .origin
                         .as_ref()
                         .is_none_or(|origin| *origin == action.origin);
+                let shown = shown
+                    && query
+                        .block
+                        .as_ref()
+                        .is_none_or(|block| self.touches_block(&action, block));
                 if !shown {
                     continue;
                 }
@@ -199,6 +207,28 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
+            let deleted_source = match &action.operation {
+                Operation::Mutation(Mutation::RemoveSource { source })
+                    if self.area_of_source(source).is_err()
+                        && self
+                            .any_source_name(source)
+                            .is_some_and(|name| !name.is_empty()) =>
+                {
+                    Some(source.clone())
+                }
+                _ => None,
+            };
+            let deleted_page = match &action.operation {
+                Operation::Mutation(Mutation::DeletePage { page })
+                    if !titles.contains_key(page)
+                        && self
+                            .any_page(page)
+                            .is_some_and(|(_, title)| !title.is_empty()) =>
+                {
+                    Some(page.clone())
+                }
+                _ => None,
+            };
             entries.push(Entry {
                 actions: vec![action.id.clone()],
                 at: action.at,
@@ -214,10 +244,61 @@ impl<S: Store> Workspace<S> {
                     && self.kept(&action),
                 purged,
                 deleted_table,
+                deleted_page,
+                deleted_source,
             });
             last = Some(action);
         }
         Ok(Entries { entries, more })
+    }
+
+    pub fn later_change(&mut self, ids: &[ActionId]) -> Result<Option<(ActionId, String)>, Error> {
+        let recent = self.reaching(ids)?;
+        let Some(oldest) = recent.iter().rposition(|action| ids.contains(&action.id)) else {
+            return Ok(None);
+        };
+        let mut undoes: Vec<(Document, HashSet<(automerge::ObjId, String)>)> = Vec::new();
+        for (document, hash) in recent
+            .iter()
+            .filter(|action| ids.contains(&action.id))
+            .flat_map(|action| &action.changes)
+        {
+            let doc = self.doc(document)?;
+            let Some(change) = doc.get_change_by_hash(hash) else {
+                continue;
+            };
+            let deps = change.deps().to_vec();
+            let keys = crate::patch::touched(&doc.diff(&deps, &[*hash]));
+            undoes.push((document.clone(), keys.into_iter().collect()));
+        }
+        for action in recent[..oldest].iter().rev() {
+            if ids.contains(&action.id) {
+                continue;
+            }
+            for (document, hash) in &action.changes {
+                let Some((_, keys)) = undoes.iter().find(|(known, _)| known == document) else {
+                    continue;
+                };
+                let doc = self.doc(document)?;
+                let Some(change) = doc.get_change_by_hash(hash) else {
+                    continue;
+                };
+                let deps = change.deps().to_vec();
+                if crate::patch::touched(&doc.diff(&deps, &[*hash]))
+                    .iter()
+                    .any(|key| keys.contains(key))
+                {
+                    let titles = self.page_titles()?;
+                    let known: HashMap<ActionId, Action> = recent
+                        .iter()
+                        .map(|action| (action.id.clone(), action.clone()))
+                        .collect();
+                    let title = self.title(action, &titles, &known);
+                    return Ok(Some((action.id.clone(), title)));
+                }
+            }
+        }
+        Ok(None)
     }
 
     fn title(
@@ -245,6 +326,9 @@ impl<S: Store> Workspace<S> {
                 Some(name) => format!("Deleted the earlier versions of {}", quoted(&name)),
                 None => "Deleted a Table for good".into(),
             },
+            Operation::Purge {
+                target: Purge::Source(_),
+            } => "Deleted a Source for good".into(),
             Operation::Restore { page: target, .. } => {
                 format!("Restored a version of {}", page(target))
             }
@@ -292,6 +376,30 @@ impl<S: Store> Workspace<S> {
                     "Renamed the Workspace".into()
                 }
                 Mutation::CreatePage { title, .. } => format!("Created the Page {}", quoted(title)),
+                Mutation::DuplicatePage { page: on, template } => {
+                    let what = if *template {
+                        "Saved as template"
+                    } else {
+                        "Duplicated"
+                    };
+                    format!("{what} {}", page(on))
+                }
+                Mutation::CreatePageFrom { template, .. } => {
+                    format!("Created a Page from {}", page(template))
+                }
+                Mutation::DeletePage { page: on } => match self.any_page(on) {
+                    Some((_, name)) => format!("Deleted the Page {}", quoted(&name)),
+                    None => "Deleted a Page".into(),
+                },
+                Mutation::MovePage { page: on, .. } => format!("Moved the Page {}", page(on)),
+                Mutation::InsertTemplate {
+                    page: on, template, ..
+                } => {
+                    format!("Inserted {} into {}", page(template), page(on))
+                }
+                Mutation::CopyBlock { page: on, .. } => {
+                    format!("Copied a Block into {}", page(on))
+                }
                 Mutation::ImportMarkdown { files, .. } => match files.as_slice() {
                     [file] => format!("Imported {}", quoted(&file.path)),
                     files => format!("Imported {} Markdown files", files.len()),
@@ -311,6 +419,10 @@ impl<S: Store> Workspace<S> {
                     Some(name) => format!("Removed the Source {}", quoted(&name)),
                     None => "Removed a Source".into(),
                 },
+                Mutation::MoveSource { source, .. } => match self.any_source_name(source) {
+                    Some(name) => format!("Moved the Source {}", quoted(&name)),
+                    None => "Moved a Source".into(),
+                },
                 Mutation::AddSection { page: on, .. }
                 | Mutation::EditText { page: on, .. }
                 | Mutation::EditSection { page: on, .. }
@@ -319,11 +431,15 @@ impl<S: Store> Workspace<S> {
                 | Mutation::TurnIntoCode { page: on, .. }
                 | Mutation::TurnIntoText { page: on, .. }
                 | Mutation::TurnIntoMath { page: on, .. }
+                | Mutation::PasteMarkdown { page: on, .. }
                 | Mutation::SetCodeLanguage { page: on, .. } => {
                     format!("Edited text on {}", page(on))
                 }
                 Mutation::RemoveView { page: on, .. } => {
                     format!("Removed a Block from {}", page(on))
+                }
+                Mutation::RemoveViews { page: on, .. } => {
+                    format!("Removed Blocks from {}", page(on))
                 }
                 Mutation::MoveViews { page: on, .. } => format!("Moved Blocks on {}", page(on)),
                 Mutation::SetTile { page: on, .. } => {
@@ -345,6 +461,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::RenameTab { page: on, .. }
                 | Mutation::SetTabLayout { page: on, .. }
                 | Mutation::SetTabGroup { page: on, .. }
+                | Mutation::SetTabGroupUnit { page: on, .. }
+                | Mutation::SetTabWeek { page: on, .. }
+                | Mutation::SetTabCards { page: on, .. }
                 | Mutation::SetTabDate { page: on, .. }
                 | Mutation::SetTabSort { page: on, .. }
                 | Mutation::SetTabFilter { page: on, .. }
@@ -391,8 +510,13 @@ impl<S: Store> Workspace<S> {
                 Mutation::AddField { block, .. }
                 | Mutation::RenameField { block, .. }
                 | Mutation::SetFieldFormula { block, .. }
+                | Mutation::SetFieldLink { block, .. }
                 | Mutation::RemoveField { block, .. }
-                | Mutation::AddOption { block, .. } => {
+                | Mutation::AddOption { block, .. }
+                | Mutation::SetOption { block, .. }
+                | Mutation::RemoveOption { block, .. }
+                | Mutation::SetFieldKind { block, .. }
+                | Mutation::SetFieldFormat { block, .. } => {
                     format!("Changed the fields of {}", table(self, block))
                 }
                 Mutation::AddRow { block, .. } => format!("Added a row to {}", table(self, block)),
@@ -400,7 +524,7 @@ impl<S: Store> Workspace<S> {
                     format!("Deleted a row of {}", table(self, block))
                 }
                 Mutation::MoveRow { block, .. } => format!("Moved a row of {}", table(self, block)),
-                Mutation::SetCell { block, .. } => {
+                Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(self, block))
                 }
                 Mutation::CreateAutomation { setup } => {
@@ -517,11 +641,14 @@ impl<S: Store> Workspace<S> {
             match document {
                 Document::Page(page) => {
                     for view in self.views(page, 0, usize::MAX)? {
-                        if matches!(
-                            view.kind,
-                            BlockKind::Section | BlockKind::Code | BlockKind::Math
-                        ) {
-                            ids.push((crate::Found::Text, view.block.to_string()));
+                        match view.kind {
+                            BlockKind::Section | BlockKind::Code | BlockKind::Math => {
+                                ids.push((crate::Found::Text, view.block.to_string()));
+                            }
+                            BlockKind::Media => {
+                                ids.push((crate::Found::Media, view.block.to_string()));
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -529,8 +656,17 @@ impl<S: Store> Workspace<S> {
                     for page in self.pages(area)? {
                         ids.push((crate::Found::Page, page.id.to_string()));
                     }
+                    let sources = crate::source::live_ids(self.doc(document)?);
+                    ids.extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
                 }
-                _ => {}
+                Document::Table(table) => ids.extend(self.row_keys(table)?),
+                Document::Source(_) => {}
+                Document::Workspace => {
+                    for table in self.tables()? {
+                        ids.push((crate::Found::Table, table.id.to_string()));
+                        ids.extend(self.row_keys(&table.id)?);
+                    }
+                }
             }
         }
         Ok(ids)
@@ -551,13 +687,18 @@ impl<S: Store> Workspace<S> {
             self.changes_of(document, &mut changed, &mut index)?;
         }
         let after = self.indexed(documents)?;
-        for (found, id) in before {
-            if !after.contains(&(found, id.clone())) {
-                index.push(IndexWrite {
-                    found,
-                    id,
-                    entry: None,
-                });
+        for (found, id) in &before {
+            if after.contains(&(*found, id.clone())) {
+                continue;
+            }
+            index.extend(unindexed(&mut self.store, *found, id)?);
+            if *found == crate::Found::Page {
+                index.extend(self.unindexed_page(&PageId::stored(id))?);
+            }
+        }
+        for (found, id) in &after {
+            if *found == crate::Found::Page && !before.contains(&(*found, id.clone())) {
+                index.extend(self.page_text(&PageId::stored(id))?);
             }
         }
         changed.dedup();
@@ -581,6 +722,7 @@ impl<S: Store> Workspace<S> {
                 ]);
                 for table in self.tables()? {
                     index.push(table_entry(&table.id, Some(&table.name)));
+                    index.extend(self.row_writes(&table.id, None)?);
                     changed.push(Changed::Table(table.id));
                 }
             }
@@ -589,26 +731,33 @@ impl<S: Store> Workspace<S> {
                 for page in self.pages(area)? {
                     index.push(page_entry(&page.id, &page.title));
                 }
-                let doc = self.doc(document)?;
-                let live = crate::source::entries(doc);
-                for id in crate::source::all_ids(doc) {
-                    let name = live
-                        .iter()
-                        .find(|source| source.id.as_str() == id)
-                        .map(|source| source.name.as_str());
-                    index.push(crate::source::source_entry(&SourceId::stored(&id), name));
+                let ids = crate::source::live_ids(self.doc(document)?);
+                for id in ids {
+                    index.push(self.source_index(&SourceId::stored(&id)));
                 }
+            }
+            Document::Source(source) => {
+                if let Ok(area) = self.area_holding_source(source) {
+                    changed.push(Changed::Pages(area));
+                }
+                index.push(self.source_index(source));
             }
             Document::Page(page) => {
                 changed.push(Changed::Views(page.clone()));
                 for view in self.views(page, 0, usize::MAX)? {
                     changed.push(Changed::Block(page.clone(), view.block));
                 }
-                index.extend(self.page_text(page)?);
+                if self.area_of(page).is_ok() {
+                    index.extend(self.page_text(page)?);
+                }
             }
             Document::Table(table) => {
                 changed.push(Changed::Tables);
                 changed.push(Changed::Table(table.clone()));
+                index.extend(self.row_writes(table, None)?);
+                for dependent in self.link_dependents(table)? {
+                    index.extend(self.row_writes(&dependent, None)?);
+                }
             }
         }
         Ok(())

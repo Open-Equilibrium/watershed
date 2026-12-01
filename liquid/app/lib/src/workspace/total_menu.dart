@@ -11,6 +11,7 @@ String totalName(BridgeTotal total) => switch (total) {
   BridgeTotal.max => 'Max',
   BridgeTotal.empty => 'Empty',
   BridgeTotal.filled => 'Filled',
+  BridgeTotal.formula => 'Formula',
 };
 
 bool sameTotals(List<BridgeFieldTotal> a, List<BridgeFieldTotal> b) =>
@@ -37,7 +38,8 @@ class TotalMenu extends StatelessWidget {
         if (numeric ||
             total == BridgeTotal.count ||
             total == BridgeTotal.empty ||
-            total == BridgeTotal.filled)
+            total == BridgeTotal.filled ||
+            total == BridgeTotal.formula)
           total,
     ];
     return Menu(

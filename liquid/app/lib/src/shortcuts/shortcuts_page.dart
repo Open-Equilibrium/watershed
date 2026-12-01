@@ -68,8 +68,15 @@ const List<_Group> _left = [
   (
     'Page',
     null,
-    [_Entry(Command.toggleToDo), _Entry.fixed(Fixed.newBlockOrLine)],
+    [
+      _Entry(Command.toggleToDo),
+      _Entry.fixed(Fixed.newBlockOrLine),
+      _Entry.fixed(Fixed.addLink),
+      _Entry.fixed(Fixed.findInDocument),
+      _Entry.fixed(Fixed.clearFormatting),
+    ],
   ),
+  ('Table', null, [_Entry(Command.insertRowBelow), _Entry(Command.deleteRow)]),
 ];
 
 const List<_Group> _right = [

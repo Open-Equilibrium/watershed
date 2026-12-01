@@ -5,13 +5,14 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::database_query;
 use crate::model::{self, SORT};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    Action, ActionId, Actor, AutomationId, BlockId, Cell, Changed, Document, Error, FieldId,
-    FieldKind, Filter, Match, Operation, Origin, Permission, Place, RowId, Value, Workspace,
-    database,
+    Action, ActionId, Actor, AreaId, AutomationId, BlockId, Cell, Changed, Document, Error,
+    FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin, PageId, Permission,
+    Place, RowId, Value, Workspace, database,
 };
 
 const AUTOMATIONS: &str = "automations";
@@ -42,6 +43,12 @@ impl Trigger {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CellInput {
+    Value(Cell),
+    Trigger(FieldId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Step {
     Set {
         field: FieldId,
@@ -49,7 +56,13 @@ pub enum Step {
     },
     AddRow {
         table: BlockId,
-        cells: Vec<(FieldId, Cell)>,
+        cells: Vec<(FieldId, CellInput)>,
+    },
+    CreatePage {
+        template: PageId,
+        area: AreaId,
+        parent: Option<PageId>,
+        title: Option<FieldId>,
     },
     Notify {
         message: String,
@@ -66,8 +79,21 @@ pub struct AutomationSetup {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Attention {
-    TableDeleted { name: String },
-    FieldRemoved { table: String, field: String },
+    TableDeleted {
+        name: String,
+    },
+    TemplateDeleted {
+        name: String,
+    },
+    FieldRemoved {
+        table: String,
+        field: String,
+    },
+    OptionRemoved {
+        table: String,
+        field: String,
+        option: String,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +102,8 @@ pub struct LastRun {
     pub set: usize,
     pub added: usize,
     pub notified: usize,
+    #[serde(default)]
+    pub pages: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,7 +127,7 @@ pub struct Ran {
 }
 
 impl AutomationSetup {
-    fn tables(&self) -> impl Iterator<Item = &BlockId> {
+    pub(crate) fn tables(&self) -> impl Iterator<Item = &BlockId> {
         self.trigger
             .iter()
             .map(Trigger::table)
@@ -129,6 +157,17 @@ impl AutomationSetup {
                 if to == table {
                     cells.retain(|(set, _)| set != field);
                 }
+                if own {
+                    cells.retain(
+                        |(_, input)| !matches!(input, CellInput::Trigger(from) if from == field),
+                    );
+                }
+                true
+            }
+            Step::CreatePage { title, .. } => {
+                if own && title.as_ref() == Some(field) {
+                    *title = None;
+                }
                 true
             }
             Step::Notify { message } => {
@@ -141,6 +180,46 @@ impl AutomationSetup {
         self
     }
 
+    fn without_option(mut self, table: &BlockId, field: &FieldId, option: &OptionId) -> Self {
+        let own = self.trigger.as_ref().is_some_and(|t| t.table() == table);
+        if own {
+            self.conditions.retain(|condition| {
+                !(condition.field == *field && names(&condition.matches, option))
+            });
+        }
+        self.steps.retain_mut(|step| match step {
+            Step::Set { field: set, value } => !(own && set == field && chose(value, option)),
+            Step::AddRow { table: to, cells } => {
+                if to == table {
+                    cells.retain(|(set, input)| !(set == field && given(input, option)));
+                }
+                true
+            }
+            Step::Notify { .. } | Step::CreatePage { .. } => true,
+        });
+        self
+    }
+
+    fn uses_option(&self, table: &BlockId, field: &FieldId, option: &OptionId) -> bool {
+        let own = self.trigger.as_ref().is_some_and(|t| t.table() == table);
+        let condition = own
+            && self
+                .conditions
+                .iter()
+                .any(|c| c.field == *field && names(&c.matches, option));
+        let step = self.steps.iter().any(|step| match step {
+            Step::Set { field: set, value } => own && set == field && chose(value, option),
+            Step::AddRow { table: to, cells } => {
+                to == table
+                    && cells
+                        .iter()
+                        .any(|(set, input)| set == field && given(input, option))
+            }
+            Step::Notify { .. } | Step::CreatePage { .. } => false,
+        });
+        condition || step
+    }
+
     fn uses_field(&self, table: &BlockId, field: &FieldId) -> bool {
         let own = self.trigger.as_ref().is_some_and(|t| t.table() == table);
         let trigger = matches!(
@@ -150,13 +229,34 @@ impl AutomationSetup {
         let condition = own && self.conditions.iter().any(|c| c.field == *field);
         let step = self.steps.iter().any(|step| match step {
             Step::Set { field: set, .. } => own && set == field,
-            Step::AddRow { table: to, cells } => {
-                to == table && cells.iter().any(|(set, _)| set == field)
-            }
+            Step::AddRow { table: to, cells } => cells.iter().any(|(set, input)| {
+                (to == table && set == field)
+                    || (own && matches!(input, CellInput::Trigger(from) if from == field))
+            }),
+            Step::CreatePage { title, .. } => own && title.as_ref() == Some(field),
             Step::Notify { message } => own && tokens(message).any(|token| token == field.as_str()),
         });
         trigger || condition || step
     }
+}
+
+fn chose(value: &Cell, option: &OptionId) -> bool {
+    matches!(value, Cell::Select(chosen) if chosen == option)
+}
+
+fn given(input: &CellInput, option: &OptionId) -> bool {
+    matches!(input, CellInput::Value(value) if chose(value, option))
+}
+
+fn copyable(kind: FieldKind) -> bool {
+    matches!(
+        kind,
+        FieldKind::Text | FieldKind::Number | FieldKind::Date | FieldKind::Checkbox
+    )
+}
+
+fn names(matches: &Match, option: &OptionId) -> bool {
+    matches!(matches, Match::Is(value) | Match::IsNot(value) if chose(value, option))
 }
 
 fn token_at(text: &str, at: usize) -> Option<&str> {
@@ -275,18 +375,50 @@ impl<S: Store> Workspace<S> {
             if matches!(condition.matches, Match::Between(..)) {
                 return Err(Error::WrongKind);
             }
-            database::check_filter(self.table_doc(table)?, table, condition)?;
+            if kind(self, table, &condition.field)? != FieldKind::Formula {
+                database_query::check_filter(self.table_doc(table)?, table, condition)?;
+            }
         }
         for step in &setup.steps {
             match step {
                 Step::Set { field, value } => self.check_value(table, field, value)?,
-                Step::AddRow { table, cells } => {
-                    self.table_doc(table)?;
+                Step::AddRow { table: to, cells } => {
+                    self.table_doc(to)?;
                     if cells.len() > crate::MAX_FIELDS {
                         return Err(Error::TooMany);
                     }
-                    for (field, value) in cells {
-                        self.check_value(table, field, value)?;
+                    for (field, input) in cells {
+                        match input {
+                            CellInput::Value(value) => self.check_value(to, field, value)?,
+                            CellInput::Trigger(from) => {
+                                let source = kind(self, table, from)?;
+                                let target = kind(self, to, field)?;
+                                if source != target || !copyable(target) {
+                                    return Err(Error::WrongKind);
+                                }
+                            }
+                        }
+                    }
+                }
+                Step::CreatePage {
+                    template,
+                    area,
+                    parent,
+                    title,
+                } => {
+                    self.area_of(template)?;
+                    if !self.areas()?.iter().any(|known| known.id == *area) {
+                        return Err(Error::NotFound);
+                    }
+                    if let Some(parent) = parent
+                        && self.area_of(parent)? != *area
+                    {
+                        return Err(Error::NotFound);
+                    }
+                    if let Some(field) = title
+                        && kind(self, table, field)? != FieldKind::Text
+                    {
+                        return Err(Error::WrongKind);
                     }
                 }
                 Step::Notify { message } => {
@@ -390,6 +522,14 @@ impl<S: Store> Workspace<S> {
         Ok(written())
     }
 
+    fn area_name(&mut self, area: &AreaId) -> Result<String, Error> {
+        Ok(self
+            .areas()?
+            .into_iter()
+            .find(|known| known.id == *area)
+            .map_or_else(String::new, |known| known.name))
+    }
+
     fn permitted(&mut self, automation: &Automation, table: &BlockId) -> Result<(), Error> {
         let mut needs = vec![(crate::Capability::Read, table.clone())];
         for step in &automation.setup.steps {
@@ -397,6 +537,32 @@ impl<S: Store> Workspace<S> {
                 Step::Set { .. } => needs.push((crate::Capability::Apply, table.clone())),
                 Step::AddRow { table: to, .. } => {
                     needs.push((crate::Capability::Apply, to.clone()));
+                }
+                Step::CreatePage { template, area, .. } => {
+                    if !self
+                        .allows_area(&automation.role, area)?
+                        .allows(crate::Capability::Apply)
+                    {
+                        return Err(Error::Denied {
+                            capability: crate::Capability::Apply,
+                            table: self.area_name(area)?,
+                        });
+                    }
+                    let from = self.area_of(template)?;
+                    if !self
+                        .allows_area(&automation.role, &from)?
+                        .allows(crate::Capability::Read)
+                    {
+                        return Err(Error::Denied {
+                            capability: crate::Capability::Read,
+                            table: self.area_name(&from)?,
+                        });
+                    }
+                    for shown in self.views(template, 0, usize::MAX)? {
+                        if shown.kind == crate::BlockKind::Database {
+                            needs.push((crate::Capability::Apply, shown.block));
+                        }
+                    }
                 }
                 Step::Notify { .. } => {}
             }
@@ -420,6 +586,49 @@ impl<S: Store> Workspace<S> {
         let entry = entry(doc, automation)?;
         model::mark_deleted(doc, &entry)?;
         Ok(written())
+    }
+
+    pub(crate) fn option_removed(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        option: &OptionId,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let using: Vec<Automation> = read(doc)
+            .into_iter()
+            .filter(|automation| automation.setup.uses_option(table, field, option))
+            .collect();
+        if using.is_empty() {
+            return Ok(());
+        }
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let known = database
+            .fields
+            .iter()
+            .find(|known| known.id == *field)
+            .ok_or(Error::NotFound)?;
+        let attention = Attention::OptionRemoved {
+            table: database.name.clone(),
+            field: known.name.clone(),
+            option: known
+                .options
+                .iter()
+                .find(|known| known.id == *option)
+                .map(|known| known.name.clone())
+                .unwrap_or_default(),
+        };
+        let doc = self.doc(&Document::Workspace)?;
+        for automation in using {
+            let entry = entry(doc, &automation.id)?;
+            let setup = automation.setup.without_option(table, field, option);
+            doc.put(&entry, SETUP, encode(&setup)?)?;
+            turn_off(doc, &entry, &attention)?;
+        }
+        written.touched.push(Document::Workspace);
+        written.changed.push(Changed::Automations);
+        Ok(())
     }
 
     pub(crate) fn table_deleted(
@@ -454,6 +663,33 @@ impl<S: Store> Workspace<S> {
             touched = true;
         }
         if touched {
+            written.changed.push(Changed::Automations);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn template_deleted(
+        &mut self,
+        deleted: &[(PageId, String)],
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let mut touched = false;
+        for automation in read(doc) {
+            let gone = automation.setup.steps.iter().find_map(|step| match step {
+                Step::CreatePage { template, .. } => deleted
+                    .iter()
+                    .find(|(page, _)| page == template)
+                    .map(|(_, name)| name.clone()),
+                _ => None,
+            });
+            let Some(name) = gone else { continue };
+            let entry = entry(doc, &automation.id)?;
+            turn_off(doc, &entry, &Attention::TemplateDeleted { name })?;
+            touched = true;
+        }
+        if touched {
+            written.touched.push(Document::Workspace);
             written.changed.push(Changed::Automations);
         }
         Ok(())
@@ -533,12 +769,47 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         };
         let (_, index) = self.database_index(trigger.table())?;
-        let Some(cells) = index.cells(row) else {
+        let Some(cells) = index.cells(row).cloned() else {
             return Ok(false);
         };
+        if setup.conditions.is_empty() {
+            return Ok(true);
+        }
+        let shown = self.shown(trigger.table(), row, &cells)?;
         Ok(setup.conditions.iter().all(|condition| {
-            database::matches(cells.get(condition.field.as_str()), &condition.matches)
+            match shown
+                .computed
+                .iter()
+                .find(|(field, _)| *field == condition.field)
+            {
+                Some((_, Value::Error(_))) => false,
+                Some((_, value)) => {
+                    database_query::matches(computed_cell(value).as_ref(), &condition.matches)
+                }
+                None => {
+                    database_query::matches(cells.get(condition.field.as_str()), &condition.matches)
+                }
+            }
         }))
+    }
+
+    fn shown(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+        cells: &HashMap<String, Cell>,
+    ) -> Result<crate::Row, Error> {
+        let mut shown = vec![crate::Row {
+            id: row.clone(),
+            cells: cells
+                .iter()
+                .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
+                .collect(),
+            computed: Vec::new(),
+            links: Vec::new(),
+        }];
+        crate::calculation::fill(self, table, &mut shown)?;
+        Ok(shown.remove(0))
     }
 
     pub fn press(
@@ -613,6 +884,13 @@ impl<S: Store> Workspace<S> {
             at: now(),
             ..LastRun::default()
         };
+        let triggering = self
+            .database_index(&table)?
+            .1
+            .cells(row)
+            .cloned()
+            .unwrap_or_default();
+        let mut writes = Vec::new();
         for step in &automation.setup.steps {
             match step {
                 Step::Set { field, value } => {
@@ -625,12 +903,44 @@ impl<S: Store> Workspace<S> {
                     self.table_doc(to)?;
                     let (doc, index) = self.database_index(to)?;
                     let added = database::add_row(doc, index, to, Place::Last)?;
-                    for (field, value) in cells {
-                        self.write_set_cell(to, &added, field, value)?;
+                    for (field, input) in cells {
+                        let value = match input {
+                            CellInput::Value(value) => value.clone(),
+                            CellInput::Trigger(from) => triggering
+                                .get(from.as_str())
+                                .cloned()
+                                .unwrap_or(Cell::Empty),
+                        };
+                        self.write_set_cell(to, &added, field, &value)?;
                     }
                     last.added += 1;
                     touched.push(Document::Table(to.clone()));
                     changed.push(Changed::Table(to.clone()));
+                }
+                Step::CreatePage {
+                    template,
+                    area,
+                    parent,
+                    title,
+                } => {
+                    let title =
+                        title
+                            .as_ref()
+                            .and_then(|field| match triggering.get(field.as_str()) {
+                                Some(Cell::Text(text)) if !text.is_empty() => Some(text.clone()),
+                                _ => None,
+                            });
+                    let written =
+                        self.create_page_from(area, parent.as_ref(), template, title.as_deref())?;
+                    let made = Mutation::CreatePageFrom {
+                        area: area.clone(),
+                        parent: parent.clone(),
+                        template: template.clone(),
+                    };
+                    writes.extend(self.index_writes(&made, &written, None)?);
+                    last.pages += 1;
+                    touched.extend(written.touched);
+                    changed.extend(written.changed);
                 }
                 Step::Notify { message } => {
                     notices.push(self.render(&table, row, message)?);
@@ -659,7 +969,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
         };
-        self.record(action, &touched, Vec::new(), Vec::new())?;
+        self.record(action, &touched, Vec::new(), writes)?;
         Ok(id)
     }
 
@@ -670,20 +980,25 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let (_, index) = self.database_index(table)?;
         let cells = index.cells(row).ok_or(Error::NotFound)?.clone();
-        let mut shown = vec![crate::Row {
-            id: row.clone(),
-            cells: cells
-                .iter()
-                .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
-                .collect(),
-            computed: Vec::new(),
-        }];
-        crate::calculation::fill(self, table, &mut shown)?;
+        let mut shown = vec![self.shown(table, row, &cells)?];
+        self.link_names(table, &mut shown)?;
         let values: HashMap<&str, String> = database
             .fields
             .iter()
             .map(|field| {
                 let text = match field.kind {
+                    FieldKind::Link => shown[0]
+                        .links
+                        .iter()
+                        .find(|(id, _)| *id == field.id)
+                        .map(|(_, linked)| {
+                            linked
+                                .iter()
+                                .map(|(_, name)| name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        })
+                        .unwrap_or_default(),
                     FieldKind::Formula => shown[0]
                         .computed
                         .iter()
@@ -718,6 +1033,15 @@ impl<S: Store> Workspace<S> {
     }
 }
 
+fn computed_cell(value: &Value) -> Option<Cell> {
+    match value {
+        Value::Number(number) => Some(Cell::Number(*number)),
+        Value::Text(text) if !text.is_empty() => Some(Cell::Text(text.clone())),
+        Value::Bool(checked) => Some(Cell::Checkbox(*checked)),
+        Value::Blank | Value::Text(_) | Value::Error(_) => None,
+    }
+}
+
 fn show(cell: &Cell, field: &crate::Field) -> String {
     match cell {
         Cell::Empty => String::new(),
@@ -735,6 +1059,7 @@ fn show(cell: &Cell, field: &crate::Field) -> String {
             .map(|file| file.name.as_str())
             .collect::<Vec<_>>()
             .join(", "),
+        Cell::Links(_) => String::new(),
     }
 }
 

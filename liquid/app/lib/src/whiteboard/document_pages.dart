@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
+import '../theme/tokens.g.dart';
+import '../workspace/pdf_notes.dart';
 import '../workspace/pdf_pages.dart';
 
 class DocumentPages {
@@ -23,6 +25,15 @@ class DocumentPages {
   final VoidCallback onDrawn;
 
   final List<Rect> sheets;
+
+  List<Rect> marks = const [];
+  int current = 0;
+
+  List<Rect> selected = const [];
+  String selectedText = '';
+  var _selection = 0;
+
+  bool get hasText => _pdf != null && !_pdf.pageByPage;
 
   static const gap = 16.0;
 
@@ -93,6 +104,53 @@ class DocumentPages {
       }
       if (drawn == null || drawn.$1 < wanted) _ask(index, wanted);
     }
+    for (final (index, mark) in marks.indexed) {
+      if (!mark.overlaps(view)) continue;
+      canvas.drawRect(
+        mark,
+        Paint()
+          ..color = index == current
+              ? WsPalette.light.selected
+              : WsPalette.light.tag4.withValues(alpha: 0.5),
+      );
+    }
+    for (final rect in selected) {
+      if (!rect.overlaps(view)) continue;
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..color = WsPalette.light.selected
+          ..blendMode = BlendMode.multiply,
+      );
+    }
+  }
+
+  Future<void> select(Offset from, Offset to) async {
+    final pdf = _pdf;
+    if (pdf == null || !hasText || sheets.isEmpty) return;
+    final token = ++_selection;
+    final index = nearest(sheets, from);
+    final sheet = sheets[index];
+    final box = pdf.boxes[index];
+    final text = await pdf.select(
+      index,
+      box.toPdf(from - sheet.topLeft),
+      box.toPdf(to - sheet.topLeft),
+    );
+    if (_closed || token != _selection) return;
+    selected = [
+      for (final rect in text.rects) shownRect(box, rect).shift(sheet.topLeft),
+    ];
+    selectedText = text.text;
+    onDrawn();
+  }
+
+  void clearSelection() {
+    _selection++;
+    if (selected.isEmpty && selectedText.isEmpty) return;
+    selected = const [];
+    selectedText = '';
+    onDrawn();
   }
 
   void _ask(int index, int width) {

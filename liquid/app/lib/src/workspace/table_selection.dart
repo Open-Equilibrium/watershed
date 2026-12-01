@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_pickers.dart';
@@ -28,11 +29,23 @@ class CellSelection extends ChangeNotifier {
     required this.addOption,
     required this.attach,
     required this.save,
+    required this.pressed,
+    required this.insertBelow,
+    required this.removeRow,
+    required this.linkMenu,
   }) {
     editFocus.addListener(() {
       if (!editFocus.hasFocus && editing) commit(stay: false);
     });
   }
+
+  final Widget Function(
+    BridgeField field,
+    String row,
+    List<BridgeLinkedRow> held,
+    VoidCallback done,
+  )
+  linkMenu;
 
   final BridgeRow? Function(int index) rowAt;
   final int Function() rowCount;
@@ -50,9 +63,19 @@ class CellSelection extends ChangeNotifier {
   final Future<String> Function(BridgeField field, String name, int color)
   addOption;
 
-  final Future<List<BridgeMedia>> Function(List<MediaSource> sources) attach;
+  final Future<List<BridgeMedia>> Function(
+    List<MediaSource> sources,
+    void Function(int at, int written) progress,
+  )
+  attach;
 
   final Future<void> Function(BridgeMedia file) save;
+
+  final bool Function(KeyEvent event, Command command) pressed;
+
+  final void Function(String row) insertBelow;
+
+  final void Function(String row) removeRow;
 
   (int, int)? selected;
   var editing = false;
@@ -134,7 +157,12 @@ class CellSelection extends ChangeNotifier {
   static bool _picks(BridgeFieldKind kind) =>
       kind == BridgeFieldKind.select ||
       kind == BridgeFieldKind.date ||
-      kind == BridgeFieldKind.file;
+      kind == BridgeFieldKind.file ||
+      kind == BridgeFieldKind.link;
+
+  BridgeRow? get pickedRow => _target?.$1;
+
+  List<BridgeLinkedRow> get pickedLinks => _target?.$3?.links ?? const [];
 
   List<BridgeMedia> get pickedFiles => switch (_target) {
     (final row, final field, final cell?)
@@ -159,6 +187,11 @@ class CellSelection extends ChangeNotifier {
   Future<void> _adding = Future.value();
 
   final _written = <(String, String), List<BridgeMedia>>{};
+
+  final _uploads = <(String, String), List<PendingUpload>>{};
+
+  List<PendingUpload> uploadsOf(String row, String field) =>
+      _uploads[(row, field)] ?? const [];
 
   BridgeRow? _rowById(String id) {
     for (var at = 0; at < rowCount(); at++) {
@@ -200,7 +233,22 @@ class CellSelection extends ChangeNotifier {
       report(full());
       return;
     }
-    final added = await attach(sources);
+    final pending = [
+      for (final source in sources)
+        PendingUpload(source.name, source.size, null),
+    ];
+    _uploads[key] = pending;
+    _changed();
+    final List<BridgeMedia> added;
+    try {
+      added = await attach(
+        sources,
+        (at, written) => pending[at].written.value = written,
+      );
+    } finally {
+      _uploads.remove(key);
+      _changed();
+    }
     if (added.isEmpty || _disposed) return;
     final now = _rowById(read.id);
     if (now == null) {
@@ -220,6 +268,7 @@ class CellSelection extends ChangeNotifier {
         read,
         column,
         BridgeCell(
+          links: const [],
           kind: BridgeCellKind.files,
           number: 0,
           checked: false,
@@ -261,6 +310,7 @@ class CellSelection extends ChangeNotifier {
         files.isEmpty
             ? _cell(BridgeCellKind.empty)
             : BridgeCell(
+                links: const [],
                 kind: BridgeCellKind.files,
                 number: 0,
                 checked: false,
@@ -528,6 +578,7 @@ class CellSelection extends ChangeNotifier {
     double number = 0,
     bool checked = false,
   }) => BridgeCell(
+    links: const [],
     kind: kind,
     text: text,
     number: number,
@@ -623,6 +674,14 @@ class CellSelection extends ChangeNotifier {
     if (target == null) return KeyEventResult.ignored;
     final (row, field, cell) = target;
     final keys = HardwareKeyboard.instance;
+    if (pressed(event, Command.insertRowBelow)) {
+      if (event is! KeyRepeatEvent) insertBelow(row.id);
+      return KeyEventResult.handled;
+    }
+    if (pressed(event, Command.deleteRow)) {
+      if (event is! KeyRepeatEvent) removeRow(row.id);
+      return KeyEventResult.handled;
+    }
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowUp:
         _move(-1, 0);
@@ -779,6 +838,18 @@ class _PickedCellState extends State<PickedCell> {
           onKeys: (keys) => cells.pickKeys = keys,
         ),
         child: widget.child,
+      );
+    }
+    if (field.kind == BridgeFieldKind.link) {
+      return AnchoredMenu(
+        onTapOutside: (_) => cells.leavePick(),
+        menu: (context) => cells.linkMenu(
+          field,
+          cells.pickedRow!.id,
+          cells.pickedLinks,
+          () => cells.closePick(),
+        ),
+        child: TextFieldTapRegion(child: widget.child),
       );
     }
     return AnchoredMenu(

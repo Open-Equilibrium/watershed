@@ -7,6 +7,7 @@ fn all() -> BridgeEntryQuery {
         automation: None,
         origin: None,
         before: None,
+        block: None,
         limit: 50,
     }
 }
@@ -38,7 +39,7 @@ fn history_revert_undo_restore_and_purge_cross_the_bridge() {
     assert!(preview.apply(splice(&page, &block, 1, "x")).is_err());
     workspace.restore(page.clone(), typed.clone()).unwrap();
 
-    workspace.purge(Some(page.clone()), None).unwrap();
+    workspace.purge(Some(page.clone()), None, None).unwrap();
     let after = workspace.revert(vec![typed]).unwrap();
     assert!(after.purged);
     let newest = workspace.history(all()).unwrap().entries.remove(0);

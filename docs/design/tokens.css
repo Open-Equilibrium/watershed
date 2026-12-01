@@ -105,6 +105,11 @@
   --ws-tag-7: #e8deee;
   --ws-tag-8: #f5e0e9;
   --ws-tag-9: #ffe2dd;
+  --ws-note-yellow: #fff1a8;
+  --ws-note-pink: #ffd6e7;
+  --ws-note-blue: #cfe6ff;
+  --ws-note-green: #d4f2d2;
+  --ws-note-purple: #e6d6ff;
   --ws-scrim: rgba(0, 0, 0, 0.18);
   --ws-shadow: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.1), 0 9px 24px rgba(15, 15, 15, 0.2);
 }
@@ -156,6 +161,11 @@
   --ws-tag-7: #492f64;
   --ws-tag-8: #69314c;
   --ws-tag-9: #6e3630;
+  --ws-note-yellow: #5c5226;
+  --ws-note-pink: #5c3349;
+  --ws-note-blue: #2b4766;
+  --ws-note-green: #2f5236;
+  --ws-note-purple: #45305c;
   --ws-scrim: rgba(0, 0, 0, 0.18);
   --ws-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 3px 6px rgba(0, 0, 0, 0.3), 0 9px 24px rgba(0, 0, 0, 0.4);
 }

@@ -9,6 +9,7 @@ double _width(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.file => 180,
   BridgeFieldKind.formula => 120,
   BridgeFieldKind.button => 120,
+  BridgeFieldKind.link => 180,
 };
 
 class _NewRow extends StatelessWidget {
@@ -85,17 +86,115 @@ extension _TableBlockGrid on _TableBlockState {
     ),
   );
 
+  Future<void> _setFormulaTotal(BridgeField field, String formula) => _write(
+    mutation(
+      BridgeMutationKind.setTabTotal,
+      page: _page,
+      view: widget.view.id,
+      tab: _tab.id,
+      field: field.id,
+      total: formula.isEmpty ? null : BridgeTotal.formula,
+      text: formula,
+    ),
+  );
+
+  List<String?> _footerNames(String formula) {
+    final fields = _database?.fields ?? const <BridgeField>[];
+    return tokenNames(
+      formula,
+      (ids, _) => ids.length == 1
+          ? fields.where((other) => other.id == ids.single).firstOrNull?.name
+          : null,
+    );
+  }
+
+  List<Suggestion> _footerSuggestions() {
+    final fields = _database?.fields ?? const <BridgeField>[];
+    return [
+      for (final other in fields)
+        Suggestion(
+          other.name,
+          'Field',
+          reference: Reference('{${other.id}}', other.name),
+        ),
+      for (final name in formulaFunctions) Suggestion(name, 'Function'),
+    ];
+  }
+
+  Widget _subtotal(BridgeField field, BridgeGroup group, NumberFormat numbers) {
+    final set = _tab.totals
+        .where((total) => total.field == field.id)
+        .firstOrNull;
+    if (set == null) return const SizedBox.shrink();
+    final value = group.totals
+        .where((total) => total.field == field.id)
+        .firstOrNull;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: _totalText(field, set.total, value, numbers),
+    );
+  }
+
+  Widget _totalText(
+    BridgeField field,
+    BridgeTotal total,
+    BridgeComputed? value,
+    NumberFormat numbers,
+  ) => Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(
+          text: '${totalName(total)} ',
+          style: TextStyle(
+            fontSize: WsMetrics.fsSmall,
+            color: context.ws.textFaint,
+          ),
+        ),
+        TextSpan(
+          text: switch (value) {
+            null => '',
+            BridgeComputed(kind: BridgeValueKind.number) => fieldNumberText(
+              field.format,
+              numbers,
+              value.number,
+            ),
+            _ => value.value,
+          },
+          style: TextStyle(
+            fontSize: WsMetrics.fsCompact,
+            color: context.ws.text,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  );
+
   Widget _totalCell(BridgeField field, NumberFormat numbers) {
     final ws = context.ws;
     final set = _tab.totals
         .where((total) => total.field == field.id)
         .firstOrNull;
-    final value = _totals[field.id];
+    final value = _rows.totals[field.id];
     final menu = _totalMenus.putIfAbsent(field.id, OverlayPortalController.new);
     final numeric =
         field.kind == BridgeFieldKind.number ||
         field.kind == BridgeFieldKind.formula;
     final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    if (_formulaTotal == field.id) {
+      final formula = set?.formula ?? '';
+      return FormulaField(
+        key: ValueKey('footer formula ${field.id}'),
+        formula: formula,
+        names: _footerNames(formula),
+        known: _footerSuggestions,
+        onCommit: (text) => _setFormulaTotal(field, text),
+        onDone: () => _update(() => _formulaTotal = null),
+        always: true,
+      );
+    }
     return AnchoredMenu(
       controller: menu,
       onTapOutside: (_) => menu.hide(),
@@ -104,7 +203,11 @@ extension _TableBlockGrid on _TableBlockState {
         chosen: set?.total,
         onPick: (total) {
           menu.hide();
-          _setTotal(field, total);
+          if (total == BridgeTotal.formula) {
+            _update(() => _formulaTotal = field.id);
+          } else {
+            _setTotal(field, total);
+          }
         },
       ),
       child: GestureDetector(
@@ -123,28 +226,7 @@ extension _TableBlockGrid on _TableBlockState {
                     overflow: TextOverflow.ellipsis,
                   ),
                 )
-              : Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: '${totalName(set.total)} ', style: faint),
-                      TextSpan(
-                        text: switch (value) {
-                          null => '',
-                          BridgeComputed(kind: BridgeValueKind.number) =>
-                            numberText(numbers, value.number),
-                          _ => value.value,
-                        },
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.text,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              : _totalText(field, set.total, value, numbers),
         ),
       ),
     );
@@ -157,7 +239,7 @@ extension _TableBlockGrid on _TableBlockState {
     final local = box.globalToLocal(global);
     if (!(Offset.zero & box.size).contains(local)) return null;
     final line = ((local.dy + _down.offset) / WsMetrics.rowTable).floor();
-    final row = _lines == null ? line : _lines!.at(line).row;
+    final row = _rows.lines == null ? line : _rows.lines!.at(line).row;
     if (row == null || row < 0 || row >= (_rows.count ?? 0)) return null;
     final offset = _sideways.hasClients ? _sideways.offset : 0.0;
     var field = 0;
@@ -190,7 +272,7 @@ extension _TableBlockGrid on _TableBlockState {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (_down.hasClients) {
-          final top = (_lines?.lineOf(row) ?? row) * WsMetrics.rowTable;
+          final top = (_rows.lines?.lineOf(row) ?? row) * WsMetrics.rowTable;
           final view = _down.position.viewportDimension;
           if (top < _down.offset) {
             _silently(() => _down.jumpTo(top));
@@ -232,19 +314,25 @@ extension _TableBlockGrid on _TableBlockState {
     _starts = starts;
     _first = first;
     final count = _rows.count ?? 0;
-    final lines = _lines;
+    final lines = _rows.lines;
     final grouped = _grouping;
     final options = {
       for (final field in fields)
         if (field.kind == BridgeFieldKind.select)
           for (final option in field.options) option.id: option,
     };
-    Widget content(BridgeField field, BridgeCell? cell) => CellView(
+    Widget content(
+      BridgeField field,
+      BridgeCell? cell,
+      List<PendingUpload> uploading,
+    ) => CellView(
       cell: cell,
       kind: field.kind,
       options: options,
       numbers: numbers,
       days: days,
+      uploading: uploading,
+      format: field.format,
     );
 
     Widget line({
@@ -397,8 +485,13 @@ extension _TableBlockGrid on _TableBlockState {
                               ),
                               const SizedBox(width: WsMetrics.space2),
                               Expanded(child: cellText(fields[index].name)),
-                              if (_liveSort case final sort?
-                                  when sort.field == fields[index].id) ...[
+                              if (_liveSorts
+                                      .where(
+                                        (sort) =>
+                                            sort.field == fields[index].id,
+                                      )
+                                      .firstOrNull
+                                  case final sort?) ...[
                                 const SizedBox(width: WsMetrics.space1),
                                 Icon(
                                   sort.descending
@@ -427,8 +520,7 @@ extension _TableBlockGrid on _TableBlockState {
             ),
             SizedBox(
               height:
-                  math.min(lines?.lineCount ?? count, _shownRows) *
-                  WsMetrics.rowTable,
+                  _fixedOrShown(lines?.lineCount ?? count) * WsMetrics.rowTable,
               key: _rowsKey,
               child: ListView.builder(
                 key: const Key('table rows'),
@@ -437,6 +529,32 @@ extension _TableBlockGrid on _TableBlockState {
                 itemExtent: WsMetrics.rowTable,
                 itemBuilder: (context, shownLine) {
                   final at = lines?.at(shownLine);
+                  if (at?.subtotal case final index? when grouped != null) {
+                    final group = lines!.groups[index];
+                    return ListenableBuilder(
+                      listenable: _sideways,
+                      builder: (context, _) => Padding(
+                        padding: EdgeInsets.only(
+                          left: _sideways.hasClients ? _sideways.offset : 0,
+                        ),
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: ws.border),
+                            ),
+                          ),
+                          child: line(
+                            height: WsMetrics.rowTable,
+                            color: ws.subtle,
+                            cell: (index) => index == fields.length
+                                ? const SizedBox.shrink()
+                                : _subtotal(fields[index], group, numbers),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
                   if (at?.group case final index? when grouped != null) {
                     final group = lines!.groups[index];
                     return ListenableBuilder(
@@ -445,17 +563,23 @@ extension _TableBlockGrid on _TableBlockState {
                         padding: EdgeInsets.only(
                           left: _sideways.hasClients ? _sideways.offset : 0,
                         ),
-                        child: GroupHeader(
-                          label: GroupLabel(
-                            field: grouped,
-                            value: group.value,
-                            days: days,
+                        child: DragTarget<String>(
+                          onAcceptWithDetails: (dropped) => unawaited(
+                            _groupDropped(dropped.data, group.value),
+                          ),
+                          builder: (context, _, _) => GroupHeader(
+                            label: GroupLabel(
+                              field: grouped,
+                              value: group.value,
+                              days: days,
+                              numbers: numbers,
+                              unit: groupUnitOf(_tab),
+                            ),
+                            count: group.count,
+                            folded: folds(_tab, group.value),
+                            onToggle: () => _toggleFold(group.value),
                             numbers: numbers,
                           ),
-                          count: group.count,
-                          folded: folds(_tab, group.value),
-                          onToggle: () => _toggleFold(group.value),
-                          numbers: numbers,
                         ),
                       ),
                     );
@@ -531,7 +655,13 @@ extension _TableBlockGrid on _TableBlockState {
                             BridgeFieldKind.checkbox => Alignment.center,
                             _ => Alignment.centerLeft,
                           },
-                          child: content(field, cells[field.id]),
+                          child: content(
+                            field,
+                            cells[field.id],
+                            row == null
+                                ? const []
+                                : _cells.uploadsOf(row.id, field.id),
+                          ),
                         );
                       },
                     ),
@@ -541,7 +671,23 @@ extension _TableBlockGrid on _TableBlockState {
                     key: ValueKey('row ${row.id}'),
                     onHover: (hovered, region) =>
                         _rowHandles.hoverRow(row.id, hovered, region),
-                    child: shown,
+                    child: DragTarget<String>(
+                      onAcceptWithDetails: (dropped) =>
+                          unawaited(_rowDropped(dropped.data, rowIndex)),
+                      builder: (context, offered, _) => Stack(
+                        children: [
+                          shown,
+                          if (offered.isNotEmpty)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              top: 0,
+                              height: 2,
+                              child: ColoredBox(color: ws.accent),
+                            ),
+                        ],
+                      ),
+                    ),
                   );
                 },
               ),

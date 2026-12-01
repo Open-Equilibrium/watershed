@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use liquid_core::{
     AreaId, BlockKind, Cell, Created, Found, MarkdownFile, MarkdownImage, Media, Mutation, PageId,
-    TextMark, TextStyle,
+    SectionEdit, TextMark, TextStyle,
 };
 
 fn file(path: &str, text: &str) -> MarkdownFile {
@@ -406,14 +406,109 @@ fn subpages_export_as_a_folder_whose_links_lead_to_their_files() {
 }
 
 #[test]
+fn nested_list_items_keep_their_indent_and_export_by_their_parents_marker_width() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    let text =
+        "# Trip\n\n- Pack\n  - Shirts\n    - Socks\n- Book\n\n1. Fly\n   - Seat\n     1. Window\n";
+    let page = import(&mut workspace, &home, vec![file("Trip.md", text)], vec![]);
+    assert_eq!(indents(&mut workspace, &page, 0), [0, 1, 2, 0, 0, 1, 2]);
+    let export = workspace.export_markdown(&page, false).unwrap();
+    assert_eq!(export.files[0].text, text);
+    let counted = "# Trip\n\n1. Fly\n   - Seat\n2. Land\n";
+    let page = import(
+        &mut workspace,
+        &home,
+        vec![file("Counted.md", counted)],
+        vec![],
+    );
+    let export = workspace.export_markdown(&page, false).unwrap();
+    assert_eq!(export.files[0].text, counted);
+}
+
+#[test]
+fn a_toggle_exports_as_a_list_item_and_imports_as_one() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    let page = import(
+        &mut workspace,
+        &home,
+        vec![file("Trip.md", "# Trip\n\nIntro\n\nPack\n")],
+        vec![],
+    );
+    let block = workspace.views(&page, 0, usize::MAX).unwrap()[0]
+        .block
+        .clone();
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: page.clone(),
+            block,
+            edits: vec![SectionEdit::Style {
+                at: 0,
+                style: TextStyle::Toggle { open: true },
+            }],
+        },
+    )
+    .unwrap();
+    let export = workspace.export_markdown(&page, false).unwrap();
+    assert_eq!(export.files[0].text, "# Trip\n\n- Intro\n\nPack\n");
+    let again = import(&mut workspace, &home, export.files, vec![]);
+    assert_eq!(texts(&mut workspace, &again, 0), ["Intro", "Pack"]);
+    assert_eq!(section(&mut workspace, &again, 0)[0].0, TextStyle::Bullet);
+}
+
+fn indents(workspace: &mut Workspace, page: &PageId, index: usize) -> Vec<u8> {
+    let view = workspace.views(page, 0, usize::MAX).unwrap()[index].clone();
+    workspace
+        .section(page, &view.block)
+        .unwrap()
+        .unwrap()
+        .iter()
+        .map(|paragraph| paragraph.indent)
+        .collect()
+}
+
+#[test]
+fn copied_blocks_are_written_as_markdown_in_page_order() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    let page = import(
+        &mut workspace,
+        &home,
+        vec![file(
+            "Trip.md",
+            "# Trip\n\nPlan\n\n- Pack\n  - Socks\n\n```rust\nlet x = 1;\n```\n\nLater\n",
+        )],
+        vec![],
+    );
+    let views = workspace.views(&page, 0, usize::MAX).unwrap();
+    assert_eq!(views.len(), 3);
+    assert_eq!(
+        workspace
+            .markdown_of_views(&page, &views[0].id, &views[2].id)
+            .unwrap(),
+        "Plan\n\n- Pack\n  - Socks\n\n```rust\nlet x = 1;\n```\n\nLater\n"
+    );
+    assert_eq!(
+        workspace
+            .markdown_of_views(&page, &views[2].id, &views[0].id)
+            .unwrap_err(),
+        liquid_core::Error::OutOfRange
+    );
+}
+
+#[test]
 fn copied_paragraphs_paste_back_with_their_styles_and_marks() {
     let lines = vec![
         liquid_core::MarkdownLine {
             style: TextStyle::Heading(2),
+            indent: 0,
             runs: vec![("Plan".into(), vec![])],
         },
         liquid_core::MarkdownLine {
             style: TextStyle::Todo { done: false },
+            indent: 0,
             runs: vec![
                 ("Book ".into(), vec![]),
                 ("the flat".into(), vec![TextMark::Bold]),

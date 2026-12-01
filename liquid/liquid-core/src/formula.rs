@@ -47,6 +47,10 @@ pub trait Resolve {
         Operand::Value(Value::Error(Failure::Name))
     }
 
+    fn linked(&mut self, _link: &Reference, _field: &Reference) -> Operand {
+        Operand::Value(Value::Error(Failure::Name))
+    }
+
     fn enter(&mut self) -> bool {
         true
     }
@@ -63,6 +67,7 @@ pub struct Syntax {
 pub struct Formula {
     expr: Expr,
     references: Vec<Reference>,
+    links: Vec<(usize, usize)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,6 +90,7 @@ enum Op {
 enum Expr {
     Value(Value),
     Ref(usize),
+    Linked { link: usize, field: usize },
     Above,
     Name,
     Call(String, Vec<Expr>),
@@ -103,6 +109,7 @@ impl Formula {
             next: 0,
             depth: 0,
             references: Vec::new(),
+            links: Vec::new(),
         };
         let expr = parser.compare()?;
         match parser.tokens.get(parser.next) {
@@ -110,12 +117,17 @@ impl Formula {
             None => Ok(Self {
                 expr,
                 references: parser.references,
+                links: parser.links,
             }),
         }
     }
 
     pub fn references(&self) -> impl Iterator<Item = &Reference> {
         self.references.iter()
+    }
+
+    pub fn links(&self) -> &[(usize, usize)] {
+        &self.links
     }
 
     pub fn evaluate(&self, resolver: &mut dyn Resolve) -> Value {
@@ -149,6 +161,10 @@ fn lex(source: &str) -> Result<Vec<(Token, usize)>, Syntax> {
             ' ' | '\t' | '\n' | '\r' => {
                 i += 1;
                 continue;
+            }
+            '.' if !chars.get(i + 1).is_some_and(char::is_ascii_digit) => {
+                i += 1;
+                Token::Op('.')
             }
             '0'..='9' | '.' => {
                 while chars
@@ -247,6 +263,7 @@ struct Parser {
     next: usize,
     depth: usize,
     references: Vec<Reference>,
+    links: Vec<(usize, usize)>,
 }
 
 impl Parser {
@@ -394,7 +411,21 @@ impl Parser {
             Token::Text(text) => Ok(Expr::Value(Value::Text(text))),
             Token::Ref(ids) => {
                 self.references.push(Reference(ids));
-                Ok(Expr::Ref(self.references.len() - 1))
+                let link = self.references.len() - 1;
+                if !self.take('.') {
+                    return Ok(Expr::Ref(link));
+                }
+                let Some(Token::Ref(field)) = self.peek().cloned() else {
+                    return Err(self.here());
+                };
+                if field.len() != 1 {
+                    return Err(self.here());
+                }
+                self.next += 1;
+                self.references.push(Reference(field));
+                let field = self.references.len() - 1;
+                self.links.push((link, field));
+                Ok(Expr::Linked { link, field })
             }
             Token::Op('(') => self.nested(Self::compare),
             Token::Name(name) if self.take('(') => {
@@ -434,6 +465,10 @@ impl Eval<'_> {
     fn operand(&self, expr: &Expr) -> Operand {
         match expr {
             Expr::Ref(index) => self.resolver.borrow_mut().resolve(&self.references[*index]),
+            Expr::Linked { link, field } => self
+                .resolver
+                .borrow_mut()
+                .linked(&self.references[*link], &self.references[*field]),
             Expr::Above => self.resolver.borrow_mut().above(),
             expr => Operand::Value(self.value(expr)),
         }
@@ -461,7 +496,7 @@ impl Eval<'_> {
     fn leaf(&self, expr: &Expr) -> Value {
         match expr {
             Expr::Value(value) => value.clone(),
-            Expr::Ref(_) | Expr::Above => match self.operand(expr) {
+            Expr::Ref(_) | Expr::Linked { .. } | Expr::Above => match self.operand(expr) {
                 Operand::Value(value) => value,
                 Operand::Range(_) => Value::Error(Failure::Value),
             },
@@ -722,6 +757,22 @@ impl Eval<'_> {
                 }
                 Value::Text(joined)
             }
+            "TEXTJOIN" => {
+                let delimiter = self.text(arg(0))?;
+                let ignore_empty = self.truth(arg(1))?;
+                let mut parts = Vec::new();
+                for (value, _) in each(&self.operands(&args[2..])) {
+                    let part = text(value)?;
+                    if !(ignore_empty && part.is_empty()) {
+                        parts.push(part);
+                    }
+                }
+                let joined = parts.join(&delimiter);
+                if joined.chars().count() > MAX_TEXT {
+                    return Err(Failure::Value);
+                }
+                Value::Text(joined)
+            }
             "INDEX" => {
                 let row = whole(count(1, 1.0)? - 1.0)?;
                 self.range(arg(0)).get(row).cloned().ok_or(Failure::Ref)?
@@ -749,6 +800,7 @@ fn arity(name: &str) -> Option<(usize, usize)> {
     Some(match name {
         "SUM" | "PRODUCT" | "AVERAGE" | "MIN" | "MAX" | "MEDIAN" | "COUNT" | "COUNTA" | "AND"
         | "OR" | "CONCAT" => (1, 255),
+        "TEXTJOIN" => (3, 255),
         "COUNTBLANK" | "NOT" | "ABS" | "INT" | "SQRT" | "LEN" | "UPPER" | "LOWER" | "TRIM"
         | "ISBLANK" | "ISNUMBER" | "ISTEXT" | "ISERROR" => (1, 1),
         "SUMIF" | "AVERAGEIF" | "IF" => (2, 3),

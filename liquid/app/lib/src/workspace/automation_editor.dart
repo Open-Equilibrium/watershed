@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../controls.dart';
 import '../text.dart';
 import '../rust/api/automation.dart';
+import '../rust/api/calculation.dart' show BridgeValueKind;
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
@@ -44,6 +45,7 @@ class AutomationEditor extends StatefulWidget {
 
 class _AutomationEditorState extends State<AutomationEditor> {
   final _databases = <String, BridgeDatabase>{};
+  final _formulaLast = <String, Map<String, BridgeComputed>>{};
   final _reading = <String>{};
   final _follows = <String, StreamSubscription<BridgeChange>>{};
   final _texts = <String, TextEditingController>{};
@@ -65,6 +67,9 @@ class _AutomationEditorState extends State<AutomationEditor> {
       _pending ?? _automation?.setup ?? newAutomation;
 
   BridgeDatabase? get _database => _databases[_table];
+
+  Map<String, BridgeComputed> get _lastResults =>
+      _formulaLast[_table] ?? const {};
 
   void _update(VoidCallback change) => setState(change);
 
@@ -137,11 +142,17 @@ class _AutomationEditorState extends State<AutomationEditor> {
         final answer = await _state.read(
           query(BridgeQueryKind.database, block: table),
         );
-        if (!mounted) return;
-        setState(
-          () => _databases[table] =
-              answer.database ?? const BridgeDatabase(name: '', fields: []),
+        final formulas = await _state.read(
+          query(BridgeQueryKind.formulas, block: table),
         );
+        if (!mounted) return;
+        setState(() {
+          _databases[table] =
+              answer.database ?? const BridgeDatabase(name: '', fields: []);
+          _formulaLast[table] = {
+            for (final kept in formulas.formulas) kept.field: kept,
+          };
+        });
       } on Object catch (error) {
         _state.readFailed(error);
       } finally {
@@ -367,6 +378,23 @@ class _AutomationEditorState extends State<AutomationEditor> {
                               ],
                             ),
                           ),
+                          if (_state.templates.firstOrNull
+                              case (final area, final template)?)
+                            (
+                              'create a Page',
+                              false,
+                              () => _write(
+                                steps: [
+                                  ...setup.steps,
+                                  BridgeStep(
+                                    kind: BridgeStepKind.createPage,
+                                    template: template.id,
+                                    area: area,
+                                    cells: const [],
+                                  ),
+                                ],
+                              ),
+                            ),
                           (
                             'show a notification',
                             false,

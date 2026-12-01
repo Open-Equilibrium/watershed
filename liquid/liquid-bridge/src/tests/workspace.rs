@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use crate::api::database::BridgeLayout;
+use crate::api::database::{BridgeCell, BridgeCellKind, BridgeLayout};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::section::{
     BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeSectionEdit, BridgeSectionEditKind,
@@ -114,10 +114,15 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         field: None,
         row: None,
         field_kind: None,
+        link: None,
         color: 0,
+        option: None,
+        format: None,
+        group_unit: None,
+        card_fields: None,
         cell: None,
-        sort: None,
-        filter: None,
+        sorts: Vec::new(),
+        filters: Vec::new(),
         tab: None,
         tile: None,
         last_view: None,
@@ -137,6 +142,8 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         role: None,
         role_setup: None,
         roles: Vec::new(),
+        template: None,
+        source: None,
     }
 }
 
@@ -149,9 +156,10 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         start: 0,
         limit: MAX_WINDOW,
         field: None,
-        sort: None,
-        filter: None,
+        sorts: Vec::new(),
+        filters: Vec::new(),
         within: None,
+        group_unit: None,
         search: None,
         totals: Vec::new(),
     }
@@ -168,6 +176,7 @@ pub(super) fn typed(page: &str, block: &str, at: i64, text: &str) -> BridgeMutat
             text: text.into(),
             style: BridgeTextStyle::Paragraph,
             marks: Vec::new(),
+            level: 0,
         }],
         ..mutation(BridgeMutationKind::EditSection)
     }
@@ -312,6 +321,94 @@ fn a_moved_replica_opens_with_its_key() {
     let workspace = LiquidWorkspace::open_with(&moved.0, &keys).unwrap();
     assert_eq!(areas(&workspace), 1);
     assert!(moved.0.join(KEY_NAME_FILE).is_file());
+}
+
+#[test]
+fn a_replica_whose_file_is_missing_is_not_opened_as_a_new_workspace() {
+    let (folder, keys) = seeded("missing-file");
+    let file = folder.0.join("replica.db");
+    std::fs::remove_file(&file).unwrap();
+
+    let error = LiquidWorkspace::open_with(&folder.0, &keys).err().unwrap();
+    assert!(error.contains("is missing"), "{error}");
+    assert!(!file.exists());
+    assert_eq!(
+        LiquidWorkspace::missing_with(&folder.0, &keys).unwrap(),
+        Some(file.display().to_string())
+    );
+}
+
+#[test]
+fn an_empty_replica_file_counts_as_missing() {
+    let (folder, keys) = seeded("empty-file");
+    std::fs::write(folder.0.join("replica.db"), b"").unwrap();
+
+    assert!(LiquidWorkspace::open_with(&folder.0, &keys).is_err());
+    assert!(
+        LiquidWorkspace::missing_with(&folder.0, &keys)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_folder_without_a_key_is_not_missing() {
+    let folder = Folder::new("fresh-missing");
+    assert_eq!(
+        LiquidWorkspace::missing_with(&folder.0, &Memory::default()).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn a_chosen_file_replaces_the_missing_replica_file_when_the_key_opens_it() {
+    let (folder, keys) = seeded("adopt");
+    let elsewhere = Folder::new("adopt-elsewhere");
+    std::fs::create_dir_all(&elsewhere.0).unwrap();
+    let chosen = elsewhere.0.join("moved.db");
+    std::fs::rename(folder.0.join("replica.db"), &chosen).unwrap();
+
+    LiquidWorkspace::adopt_with(&folder.0, &chosen, &keys).unwrap();
+    assert!(chosen.is_file(), "the chosen file is copied, not moved");
+    assert_eq!(
+        LiquidWorkspace::missing_with(&folder.0, &keys).unwrap(),
+        None
+    );
+    let workspace = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
+    assert_eq!(areas(&workspace), 1);
+}
+
+#[test]
+fn a_chosen_file_of_another_replica_is_refused_and_the_folder_stays_missing() {
+    let (folder, keys) = seeded("adopt-refused");
+    let (other, _) = seeded("adopt-other");
+    std::fs::remove_file(folder.0.join("replica.db")).unwrap();
+
+    let error = LiquidWorkspace::adopt_with(&folder.0, &other.0.join("replica.db"), &keys)
+        .err()
+        .unwrap();
+    assert!(!error.is_empty());
+    assert!(!folder.0.join("replica.db").exists());
+    assert!(
+        LiquidWorkspace::missing_with(&folder.0, &keys)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_chosen_file_never_replaces_a_present_replica() {
+    let (folder, keys) = seeded("adopt-present");
+    let (other, _) = seeded("adopt-present-other");
+
+    let error = LiquidWorkspace::adopt_with(&folder.0, &other.0.join("replica.db"), &keys)
+        .err()
+        .unwrap();
+    assert!(error.contains("present"), "{error}");
+    assert_eq!(
+        areas(&LiquidWorkspace::open_with(&folder.0, &keys).unwrap()),
+        1
+    );
 }
 
 fn seeded(name: &str) -> (Folder, Memory) {
@@ -473,6 +570,61 @@ fn a_write_reaches_only_the_subscribers_of_what_it_changed() {
         [(1, 1), (2, 1), (3, 0), (3, 1), (3, 2), (2, 2), (3, 3)]
     );
     assert_eq!(text(&workspace, &page, &block), None);
+}
+
+#[test]
+fn a_title_rename_names_its_page_to_the_followers_of_its_area() {
+    let (_folder, workspace) = open("rename");
+    let (area, page, _, _) = lisbon(&workspace);
+    let seen: Arc<Mutex<Vec<BridgeChange>>> = Arc::default();
+    let record = seen.clone();
+    workspace
+        .watch(
+            1,
+            BridgeResource {
+                area: Some(area.clone()),
+                ..resource(BridgeResourceKind::Pages)
+            },
+            move |change| {
+                record.lock().unwrap().push(change);
+                true
+            },
+        )
+        .unwrap();
+    workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            text: Some("Porto".into()),
+            ..mutation(BridgeMutationKind::RenamePage)
+        })
+        .unwrap();
+    workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Braga".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap();
+    let seen: Vec<(Option<String>, i64)> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|change| (change.resource.page.clone(), change.seq))
+        .collect();
+    assert_eq!(
+        seen,
+        [(None, 1), (Some(page.clone()), 2), (None, 3)],
+        "a rename names its Page, and the area's sequence counts it"
+    );
+    let one = workspace
+        .query(BridgeQuery {
+            area: Some(area),
+            page: Some(page),
+            ..query(BridgeQueryKind::Pages)
+        })
+        .unwrap();
+    assert_eq!(one.count, 1);
+    assert_eq!(one.pages[0].title, "Porto", "the Page is read by its id");
 }
 
 #[test]
@@ -761,10 +913,13 @@ fn sections_edit_break_and_join_through_the_bridge() {
         text: String::new(),
         style,
         marks,
+        level: 0,
     };
     let bold = BridgeMark {
         kind: BridgeMarkKind::Bold,
         url: None,
+        formula: None,
+        shown: None,
     };
     workspace
         .apply(BridgeMutation {
@@ -906,7 +1061,11 @@ fn a_tile_and_a_move_cross_the_bridge() {
         .unwrap()
         .view
         .unwrap();
-    let tile = BridgeTile { column: 4, span: 8 };
+    let tile = BridgeTile {
+        column: 4,
+        span: 8,
+        rows: None,
+    };
     for write in [
         BridgeMutation {
             view: Some(second.clone()),
@@ -970,6 +1129,76 @@ fn search_finds_pages_and_text_across_the_bridge() {
 }
 
 #[test]
+fn search_finds_table_rows_across_the_bridge() {
+    let (_folder, workspace) = open("search rows");
+    let (_, page, _, view) = lisbon(&workspace);
+    let table = workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            after: Some(view),
+            text: Some("Expenses".into()),
+            ..mutation(BridgeMutationKind::AddDatabaseBlock)
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    let name = workspace
+        .query(BridgeQuery {
+            block: Some(table.clone()),
+            ..query(BridgeQueryKind::Database)
+        })
+        .unwrap()
+        .database
+        .unwrap()
+        .fields[0]
+        .id
+        .clone();
+    let row = workspace
+        .apply(BridgeMutation {
+            block: Some(table.clone()),
+            last: true,
+            ..mutation(BridgeMutationKind::AddRow)
+        })
+        .unwrap()
+        .row
+        .unwrap();
+    workspace
+        .apply(BridgeMutation {
+            block: Some(table.clone()),
+            row: Some(row.clone()),
+            field: Some(name),
+            cell: Some(BridgeCell {
+                kind: BridgeCellKind::Text,
+                text: Some("Dinner".into()),
+                number: 0.0,
+                checked: false,
+                files: Vec::new(),
+                links: Vec::new(),
+            }),
+            ..mutation(BridgeMutationKind::SetCell)
+        })
+        .unwrap();
+    let hits = workspace
+        .query(BridgeQuery {
+            search: Some("dinner".into()),
+            limit: 5,
+            ..query(BridgeQueryKind::Search)
+        })
+        .unwrap()
+        .hits;
+    assert_eq!(
+        hits.iter()
+            .map(|hit| (hit.found, hit.id.as_str(), hit.text.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            BridgeFound::Row,
+            format!("{table}/{row}").as_str(),
+            "Dinner"
+        )]
+    );
+}
+
+#[test]
 fn a_page_s_icon_crosses_the_bridge() {
     let (_folder, workspace) = open("icon");
     let (area, page, _, _) = lisbon(&workspace);
@@ -988,4 +1217,50 @@ fn a_page_s_icon_crosses_the_bridge() {
         .unwrap()
         .pages;
     assert_eq!(pages[0].icon, "🧳");
+}
+
+#[test]
+fn a_page_moves_inside_another_and_is_deleted_with_its_subpages_through_the_bridge() {
+    let (_folder, workspace) = open("page-tree");
+    let (area, lisbon, _, _) = lisbon(&workspace);
+    let budget = workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Budget".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let pages = |workspace: &LiquidWorkspace| {
+        workspace
+            .query(BridgeQuery {
+                area: Some(area.clone()),
+                ..query(BridgeQueryKind::Pages)
+            })
+            .unwrap()
+            .pages
+    };
+    workspace
+        .apply(BridgeMutation {
+            page: Some(budget.clone()),
+            parent: Some(lisbon.clone()),
+            ..mutation(BridgeMutationKind::MovePage)
+        })
+        .unwrap();
+    assert_eq!(pages(&workspace)[1].parent, Some(lisbon.clone()));
+    let inside = workspace.apply(BridgeMutation {
+        page: Some(lisbon.clone()),
+        parent: Some(budget.clone()),
+        ..mutation(BridgeMutationKind::MovePage)
+    });
+    assert_eq!(inside.unwrap_err(), "a Page cannot move inside itself");
+
+    workspace
+        .apply(BridgeMutation {
+            page: Some(lisbon),
+            ..mutation(BridgeMutationKind::DeletePage)
+        })
+        .unwrap();
+    assert!(pages(&workspace).is_empty());
 }

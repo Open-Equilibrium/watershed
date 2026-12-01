@@ -4,16 +4,19 @@ import 'package:flutter/foundation.dart';
 
 const windowItems = 100;
 
-class WindowedList<T> extends ChangeNotifier {
+class WindowedList<T, H> extends ChangeNotifier {
   WindowedList(this._query, this._report, {this.kept});
 
   final int? kept;
 
-  final Future<(int, List<T>)> Function(int start, int limit) _query;
+  final Future<(int, H, List<T>)> Function(int start, int limit) _query;
   final void Function(Object error) _report;
 
   int? get count => _count;
   int? _count;
+
+  H? get head => _head;
+  H? _head;
 
   final _chunks = <int, List<T>>{};
   final _loading = <int, Future<void>>{};
@@ -77,7 +80,10 @@ class WindowedList<T> extends ChangeNotifier {
   Future<void> _read(int chunk) async {
     final generation = _generation;
     try {
-      final (count, items) = await _query(chunk * windowItems, windowItems);
+      final (count, head, items) = await _query(
+        chunk * windowItems,
+        windowItems,
+      );
       if (_disposed) return;
       if (_reading) {
         _wanted.add(chunk);
@@ -89,6 +95,7 @@ class WindowedList<T> extends ChangeNotifier {
         return;
       }
       _count = count;
+      _head = head;
       _chunks[chunk] = items;
       _trim();
       notifyListeners();
@@ -112,14 +119,20 @@ class WindowedList<T> extends ChangeNotifier {
         final generation = ++_generation;
         final read = <int, List<T>>{};
         var count = 0;
+        H? head;
         for (final chunk in {0, ..._chunks.keys, ..._wanted}) {
-          final (all, items) = await _query(chunk * windowItems, windowItems);
+          final (all, shown, items) = await _query(
+            chunk * windowItems,
+            windowItems,
+          );
           count = all;
+          head = shown;
           read[chunk] = items;
         }
         if (_disposed || generation != _generation) return;
         if (_again) continue;
         _count = count;
+        _head = head;
         final used = [..._chunks.keys, ..._wanted];
         _chunks.clear();
         for (final chunk in {0, ...used}) {

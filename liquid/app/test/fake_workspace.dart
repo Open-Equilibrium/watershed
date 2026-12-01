@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
@@ -79,6 +80,8 @@ class FakeWorkspace implements LiquidWorkspace {
   final views = <String, List<BridgeView>>{};
   final texts = <String, String>{};
   final paraStyles = <String, List<BridgeTextStyle>>{};
+  final textMarks = <String, List<(int, int, BridgeMark)>>{};
+  final inserted = <(String, String?, String)>[];
   final languages = <String, String>{};
   final files = <String, Uint8List>{};
   final attachments = <String, Uint8List>{};
@@ -92,7 +95,9 @@ class FakeWorkspace implements LiquidWorkspace {
   final calculations = <String, List<BridgeLine>>{};
   final charts = <String, BridgeChartSetup>{};
   final chartPoints = <String, List<BridgeChartPoint>>{};
+  final chartReaders = <String, List<BridgeResource>>{};
   final computed = <String, String>{};
+  final dependents = <String, List<BridgeDependent>>{};
   final referenceNames = <String, String>{};
 
   String? chartSource(BridgeChartSetup setup) => switch (setup) {
@@ -206,8 +211,17 @@ class FakeWorkspace implements LiquidWorkspace {
   final allowances = <String, Map<String, BridgeAllows>>{};
   final entries = <BridgeEntry>[];
 
+  final historyAsked = <BridgeEntryQuery>[];
+  final changesOf = <String, List<BridgeObjectChange>>{};
+
+  @override
+  Future<List<BridgeObjectChange>> entryChanges({
+    required List<String> actions,
+  }) async => changesOf[actions.first] ?? const [];
+
   @override
   Future<BridgeHistory> history({required BridgeEntryQuery asked}) async {
+    historyAsked.add(asked);
     final start = asked.before == null
         ? 0
         : entries.indexWhere((entry) => entry.actions.last == asked.before) + 1;
@@ -261,11 +275,21 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<void> restore({required String page, required String to}) async =>
       restored.add((page, to));
 
-  final purged = <(String?, String?)>[];
+  final purged = <(String?, String?, String?)>[];
 
   @override
-  Future<void> purge({String? page, String? table}) async =>
-      purged.add((page, table));
+  Future<void> purge({String? page, String? table, String? source}) async =>
+      purged.add((page, table, source));
+
+  final marksAt = <String, BridgeVersionMarks>{};
+
+  @override
+  Future<BridgeVersionMarks> versionMarks({
+    required String page,
+    required String to,
+  }) async =>
+      marksAt[to] ??
+      const BridgeVersionMarks(returning: [], changing: [], leaving: 0);
 
   final versionAt = <String, FakeWorkspace>{};
   final previewed = <(String, String)>[];
@@ -356,7 +380,7 @@ class FakeWorkspace implements LiquidWorkspace {
 
   List<List<String>> sectionsOf(String page) => [
     for (final view in views[page] ?? const <BridgeView>[])
-      if (view.kind == BridgeBlockKind.section) paragraphsOf(view.block),
+      if (view.kind == BridgeBlockKind.section) shownParagraphsOf(view.block),
   ];
 
   String addSection(String page, String text, {String? after}) {
@@ -418,6 +442,7 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   final sourceList = <String, List<BridgeSource>>{};
+  final formulaLast = <String, List<BridgeComputed>>{};
   final sourcePaths = <String, String>{};
   final sourceFiles = <(String, String), BridgeSourceFile>{};
   final sourceFolders = <(String, String), List<BridgeFileEntry>>{};
@@ -479,6 +504,21 @@ class FakeWorkspace implements LiquidWorkspace {
       addSection(applied.page!, 'From $title');
     }
     return first!;
+  }
+
+  @override
+  Future<String> markdownOfViews({
+    required String page,
+    required String first,
+    required String last,
+  }) async {
+    final shown = views[page]!;
+    final from = shown.indexWhere((view) => view.id == first);
+    final to = shown.indexWhere((view) => view.id == last);
+    return [
+      for (final view in shown.sublist(from, to + 1))
+        if (view.kind == BridgeBlockKind.section) ...paragraphsOf(view.block),
+    ].join('\n\n');
   }
 
   @override
@@ -566,6 +606,34 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   @override
+  Future<void> moveSource({
+    required String sourceId,
+    String? parent,
+    String? after,
+  }) async {
+    final area = _areaOfSource(sourceId)!;
+    final listed = [...sourceList[area]!];
+    final moved = listed.firstWhere((known) => known.id == sourceId);
+    listed.remove(moved);
+    final placed = BridgeSource(
+      id: moved.id,
+      parent: parent,
+      name: moved.name,
+      kind: moved.kind,
+    );
+    if (after == null) {
+      listed.add(placed);
+    } else {
+      listed.insert(
+        listed.indexWhere((known) => known.id == after) + 1,
+        placed,
+      );
+    }
+    sourceList[area] = listed;
+    _sourcesChanged(area);
+  }
+
+  @override
   Future<void> locateSource({
     required String sourceId,
     required String path,
@@ -594,9 +662,24 @@ class FakeWorkspace implements LiquidWorkspace {
     required String sourceId,
   }) async => const [];
 
+  final attachmentReads = <String>[];
+
   @override
-  Future<Uint8List> readAttachment({required String attachment}) async =>
-      attachments[attachment] ?? (throw 'not found');
+  Future<Uint8List> readAttachment({required String attachment}) async {
+    attachmentReads.add(attachment);
+    return attachments[attachment] ?? (throw 'not found');
+  }
+
+  @override
+  Future<Uint8List> readAttachmentRange({
+    required String attachment,
+    required int start,
+    required int length,
+  }) async {
+    attachmentReads.add(attachment);
+    final bytes = attachments[attachment] ?? (throw 'not found');
+    return Uint8List.sublistView(bytes, start, start + length);
+  }
 
   @override
   Future<void> saveAttachment({
@@ -612,7 +695,9 @@ class FakeWorkspace implements LiquidWorkspace {
     _live();
     final controller = StreamController<BridgeChange>();
     _followers[subscription] = (resource, controller);
-    controller.add(BridgeChange(resource: resource, seq: _seqs[resource] ?? 0));
+    controller.add(
+      BridgeChange(resource: resource, seq: _seqs[_treeOf(resource)] ?? 0),
+    );
     return controller.stream;
   }
 
@@ -627,13 +712,19 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   void _changed(BridgeResource resource) {
-    final seq = _seqs[resource] = (_seqs[resource] ?? 0) + 1;
+    final tree = _treeOf(resource);
+    final seq = _seqs[tree] = (_seqs[tree] ?? 0) + 1;
     for (final (followed, controller) in _followers.values) {
-      if (followed == resource) {
+      if (followed == tree) {
         controller.add(BridgeChange(resource: resource, seq: seq));
       }
     }
   }
+
+  BridgeResource _treeOf(BridgeResource resource) =>
+      resource.kind == BridgeResourceKind.pages
+      ? BridgeResource(kind: resource.kind, area: resource.area)
+      : resource;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

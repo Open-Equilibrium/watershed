@@ -12,37 +12,52 @@ extension _TableBlockQuery on _TableBlockState {
   }
 
   void _sortBy(BridgeField field) {
-    final sort = _liveSort;
-    _setSort(switch (sort) {
-      final sort? when sort.field == field.id && !sort.descending => BridgeSort(
-        field: field.id,
-        descending: true,
-      ),
-      final sort? when sort.field == field.id => null,
-      _ => BridgeSort(field: field.id, descending: false),
+    final sorts = _liveSorts;
+    final only = sorts.length == 1 ? sorts.first : null;
+    _setSorts(switch (only) {
+      final sort? when sort.field == field.id && !sort.descending => [
+        BridgeSort(field: field.id, descending: true),
+      ],
+      final sort? when sort.field == field.id => const [],
+      _ => [BridgeSort(field: field.id, descending: false)],
     });
   }
 
-  void _setSort(BridgeSort? sort) {
+  void _setSorts(List<BridgeSort> sorts) {
     if (widget.fullPage) {
-      if (sort == _pageSort) return;
-      _update(() => _pageSort = sort);
+      if (listEquals(sorts, _pageSorts)) return;
+      _update(() => _pageSorts = sorts);
       _toTop();
       unawaited(_rows.reread());
       return;
     }
-    if (sort == _tab.sort) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabSort, sort: sort));
+    if (listEquals(sorts, _tab.sorts)) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabSort, sorts: sorts));
   }
 
-  void _setFilter(BridgeFilter? filter) {
-    if (sameFilter(filter, _tab.filter)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabFilter, filter: filter));
+  void _setFilters(List<BridgeFilter> filters) {
+    if (sameFilters(filters, _tab.filters)) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabFilter, filters: filters));
   }
 
   void _setGroup(String? field) {
     if (field == _tab.group) return;
     _setQuery(_tabWrite(BridgeMutationKind.setTabGroup, field: field));
+  }
+
+  void _setCards(List<String>? cards) {
+    if (listEquals(cards, _tab.cards)) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabCards, cardFields: cards));
+  }
+
+  void _setWeek(bool week) {
+    if (week == _tab.week) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabWeek, on: week));
+  }
+
+  void _setGroupUnit(BridgeGroupUnit unit) {
+    if (unit == groupUnitOf(_tab)) return;
+    _setQuery(_tabWrite(BridgeMutationKind.setTabGroupUnit, groupUnit: unit));
   }
 
   void _setDate(String? field) {
@@ -53,15 +68,14 @@ extension _TableBlockQuery on _TableBlockState {
   bool _isField(String id) =>
       _database?.fields.any((field) => field.id == id) ?? false;
 
-  BridgeSort? get _liveSort =>
-      switch (widget.fullPage ? _pageSort : _tab.sort) {
-        final sort? when _isField(sort.field) => sort,
-        _ => null,
-      };
-  BridgeFilter? get _liveFilter => switch (_tab.filter) {
-    final filter? when _isField(filter.field) => filter,
-    _ => null,
-  };
+  List<BridgeSort> get _liveSorts => [
+    for (final sort in widget.fullPage ? _pageSorts : _tab.sorts)
+      if (_isField(sort.field)) sort,
+  ];
+  List<BridgeFilter> get _liveFilters => [
+    for (final filter in _tab.filters)
+      if (_isField(filter.field)) filter,
+  ];
 
   Widget _groupControl(BridgeDatabase database) {
     final calendar = _tab.layout == BridgeLayout.calendar;
@@ -70,8 +84,7 @@ extension _TableBlockQuery on _TableBlockState {
       for (final field in database.fields)
         if (calendar
             ? field.kind == BridgeFieldKind.date
-            : field.kind == BridgeFieldKind.select ||
-                  field.kind == BridgeFieldKind.checkbox)
+            : groupable.contains(field.kind))
           field,
     ];
     return QueryAnchor(
@@ -85,7 +98,7 @@ extension _TableBlockQuery on _TableBlockState {
       menu: (close) => ChoiceMenu(
         title: calendar ? 'Date' : 'Group by',
         onClose: close,
-        hint: calendar ? 'Date fields' : 'Select and checkbox fields',
+        hint: calendar ? 'Date fields' : 'Fields to group by',
         sections: [
           (
             label: null,
@@ -107,15 +120,50 @@ extension _TableBlockQuery on _TableBlockState {
                 ),
             ],
           ),
+          if (!calendar && chosen?.kind == BridgeFieldKind.date)
+            (
+              label: 'Dates by',
+              choices: [
+                for (final unit in BridgeGroupUnit.values)
+                  (
+                    icon: LucideIcons.calendar,
+                    label: groupUnitName(unit),
+                    checked: unit == groupUnitOf(_tab),
+                    onTap: () => _setGroupUnit(unit),
+                  ),
+              ],
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _cardsControl(BridgeDatabase database) {
+    final excluded = _tab.layout == BridgeLayout.calendar
+        ? _dateOf(database)?.id
+        : _groupOf(database)?.id;
+    final shown = cardFieldsOf(_tab, database.fields, excluded);
+    return QueryAnchor(
+      anchor: (toggle, _) => SetupControl(
+        key: const Key('table fields'),
+        icon: LucideIcons.layoutList,
+        label: 'Fields',
+        value: null,
+        onTap: toggle,
+      ),
+      menu: (close) => CardFieldsMenu(
+        fields: database.fields.skip(1).toList(),
+        shown: shown,
+        custom: _tab.cards != null,
+        onSet: _setCards,
       ),
     );
   }
 
   Widget _setupLine(
     BridgeDatabase database,
-    BridgeSort? sort,
-    BridgeFilter? filter,
+    List<BridgeSort> sorts,
+    List<BridgeFilter> filters,
     NumberFormat numbers,
     String days,
   ) {
@@ -129,9 +177,7 @@ extension _TableBlockQuery on _TableBlockState {
 
     final filterable = [
       for (final field in database.fields)
-        if (field.kind != BridgeFieldKind.formula &&
-            field.kind != BridgeFieldKind.button)
-          field,
+        if (field.kind != BridgeFieldKind.button) field,
     ];
     return Padding(
       padding: const EdgeInsets.only(
@@ -154,14 +200,18 @@ extension _TableBlockQuery on _TableBlockState {
                           key: const Key('table sort'),
                           icon: LucideIcons.arrowDownUp,
                           label: 'Sort',
-                          value: sort == null ? null : sortLabel(sort),
+                          value: sorts.isEmpty
+                              ? null
+                              : sorts
+                                    .map(sortLabel)
+                                    .whereType<String>()
+                                    .join(', '),
                           onTap: toggle,
                         ),
                         menu: (close) => SortMenu(
                           fields: database.fields,
-                          sort: _liveSort,
-                          onSet: _setSort,
-                          onClose: close,
+                          sorts: sorts,
+                          onSet: _setSorts,
                         ),
                       ),
                     ),
@@ -172,27 +222,33 @@ extension _TableBlockQuery on _TableBlockState {
                         key: const Key('table filter'),
                         icon: LucideIcons.filter,
                         label: 'Filter',
-                        value: filter == null
-                            ? null
-                            : filterLabel(
-                                filter,
-                                database.fields,
-                                numbers,
-                                shownDays(days),
-                              ),
+                        value: switch (filters) {
+                          [] => null,
+                          [final filter] => filterLabel(
+                            filter,
+                            database.fields,
+                            numbers,
+                            shownDays(days),
+                          ),
+                          _ => '${filters.length} filters',
+                        },
                         onTap: filterable.isEmpty ? null : toggle,
                         disabledReason: 'No field can be filtered',
                       ),
                       menu: (close) => FilterMenu(
                         fields: filterable,
-                        filter: _liveFilter,
+                        filters: filters,
                         numbers: numbers,
                         locale: days,
-                        onSet: _setFilter,
+                        onSet: _setFilters,
                         onClose: close,
                       ),
                     ),
                   ),
+                  if (_tab.layout != BridgeLayout.table) ...[
+                    const SizedBox(width: WsMetrics.space2),
+                    Flexible(child: _cardsControl(database)),
+                  ],
                 ],
               ),
             ),

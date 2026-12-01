@@ -42,6 +42,7 @@ pub struct BridgeChart {
     pub source: Option<String>,
     pub points: Vec<BridgeChartPoint>,
     pub columns: Vec<super::source::BridgeColumn>,
+    pub used_by: Vec<super::workspace::BridgeResource>,
 }
 
 impl BridgeChartSetup {
@@ -138,6 +139,7 @@ impl BridgeChart {
                     number: column.number,
                 })
                 .collect(),
+            used_by: super::workspace::follows(&chart.used_by),
         }
     }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,6 +24,9 @@ BridgeTab tabOfLayout(BridgeLayout layout) => BridgeTab(
   id: '',
   name: layoutName(layout),
   layout: layout,
+  week: false,
+  sorts: const [],
+  filters: const [],
   folded: const [],
   totals: const [],
 );
@@ -33,8 +37,11 @@ BridgeTab copiedTab(BridgeTab tab, {List<BridgeCell>? folded}) => BridgeTab(
   layout: tab.layout,
   group: tab.group,
   date: tab.date,
-  sort: tab.sort,
-  filter: tab.filter,
+  week: tab.week,
+  groupUnit: tab.groupUnit,
+  cards: tab.cards,
+  sorts: tab.sorts,
+  filters: tab.filters,
   folded: folded ?? tab.folded,
   totals: tab.totals,
 );
@@ -47,8 +54,9 @@ bool sameSetup(BridgeTab a, BridgeTab b) =>
     a.layout == b.layout &&
     a.group == b.group &&
     a.date == b.date &&
-    a.sort == b.sort &&
-    sameFilter(a.filter, b.filter) &&
+    a.week == b.week &&
+    listEquals(a.sorts, b.sorts) &&
+    sameFilters(a.filters, b.filters) &&
     a.folded.length == b.folded.length &&
     [for (final (at, cell) in a.folded.indexed) sameGroup(cell, b.folded[at])]
         .every((same) => same);

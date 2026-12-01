@@ -1,7 +1,7 @@
 use automerge::ChangeHash;
 use serde::{Deserialize, Serialize};
 
-use crate::{ActionId, Actor, AreaId, AutomationId, BlockId, Mutation, Origin, PageId};
+use crate::{ActionId, Actor, AreaId, AutomationId, BlockId, Mutation, Origin, PageId, SourceId};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Permission {
@@ -44,6 +44,7 @@ pub enum RevertKind {
 pub enum Purge {
     Page(PageId),
     Table(BlockId),
+    Source(SourceId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -52,6 +53,7 @@ pub enum Document {
     Area(AreaId),
     Page(PageId),
     Table(BlockId),
+    Source(SourceId),
 }
 
 impl Document {
@@ -61,6 +63,7 @@ impl Document {
             Self::Area(area) => format!("area/{area}"),
             Self::Page(page) => format!("page/{page}"),
             Self::Table(table) => format!("table/{table}"),
+            Self::Source(source) => format!("source/{source}"),
         }
     }
 }

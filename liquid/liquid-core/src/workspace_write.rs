@@ -7,8 +7,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockKind, Changed, Created, Document, Error, Mutation, calculation, chart, database, drawing,
-    tab,
+    BlockKind, Changed, Content, Created, Document, Error, Mutation, Used, calculation, chart,
+    database, drawing, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -38,6 +38,31 @@ impl<S: Store> Workspace<S> {
                 title,
             } => self.write_create_page(area, parent.as_ref(), title),
             Mutation::RenamePage { page, title } => self.write_rename_page(page, title),
+            Mutation::DuplicatePage { page, template } => {
+                self.write_duplicate_page(page, *template)
+            }
+            Mutation::DeletePage { page } => self.write_delete_page(page),
+            Mutation::MovePage {
+                page,
+                parent,
+                place,
+            } => self.write_move_page(page, parent.as_ref(), place.as_ref()),
+            Mutation::CreatePageFrom {
+                area,
+                parent,
+                template,
+            } => self.write_create_page_from(area, parent.as_ref(), template),
+            Mutation::InsertTemplate {
+                page,
+                after,
+                template,
+            } => self.write_insert_template(page, after.as_ref(), template),
+            Mutation::CopyBlock {
+                page,
+                after,
+                source,
+                view,
+            } => self.write_copy_block(page, after.as_ref(), source, view),
             Mutation::SetPageIcon { page, icon } => {
                 self.write_page_field(page, ICON, checked_icon(icon)?)
             }
@@ -49,6 +74,11 @@ impl<S: Store> Workspace<S> {
             } => self.write_add_source(area, parent.as_ref(), name, *kind),
             Mutation::RenameSource { source, name } => self.write_source(source, Some(name)),
             Mutation::RemoveSource { source } => self.write_source(source, None),
+            Mutation::MoveSource {
+                source,
+                parent,
+                place,
+            } => self.write_move_source(source, parent.as_ref(), place.as_ref()),
             Mutation::ImportMarkdown {
                 area,
                 parent,
@@ -77,6 +107,12 @@ impl<S: Store> Workspace<S> {
             Mutation::TurnIntoMath { page, view, at } => {
                 self.write_turn_paragraph_into(page, view, *at, (BlockKind::Math, "math"))
             }
+            Mutation::PasteMarkdown {
+                page,
+                view,
+                at,
+                text,
+            } => self.write_paste_markdown(page, view, *at, text),
             Mutation::SetCodeLanguage {
                 page,
                 block,
@@ -102,11 +138,11 @@ impl<S: Store> Workspace<S> {
                 self.add_block(page, after.as_ref(), BlockKind::Chart, chart::create)
             }
             Mutation::SetChart { page, block, setup } => {
-                let areas = chart::set(self, page, block, setup)?;
+                let linked = chart::set(self, page, block, setup)?;
                 let mut written = block_changed(page, block, None);
-                for area in areas {
-                    written.touched.push(Document::Area(area.clone()));
-                    written.changed.push(Changed::Pages(area));
+                for source in linked {
+                    written.touched.extend(source.touched);
+                    written.changed.extend(source.changed);
                 }
                 Ok(written)
             }
@@ -118,7 +154,13 @@ impl<S: Store> Workspace<S> {
             } => {
                 let doc = self.page_doc(page)?;
                 let id = calculation::add_line(doc, block, after.as_ref(), line)?;
-                Ok(block_changed(page, block, Some(Created::Line(id))))
+                let touched = chart::readers(
+                    self,
+                    &Used::Block(page.clone(), block.clone()),
+                    std::slice::from_ref(&line.formula),
+                    true,
+                )?;
+                Ok(block_changed(page, block, Some(Created::Line(id))).also(touched))
             }
             Mutation::SetLine {
                 page,
@@ -128,7 +170,13 @@ impl<S: Store> Workspace<S> {
             } => {
                 let doc = self.page_doc(page)?;
                 calculation::set_line(doc, block, line, setup)?;
-                Ok(block_changed(page, block, None))
+                let touched = chart::readers(
+                    self,
+                    &Used::Block(page.clone(), block.clone()),
+                    std::slice::from_ref(&setup.formula),
+                    true,
+                )?;
+                Ok(block_changed(page, block, None).also(touched))
             }
             Mutation::RemoveLine { page, block, line } => {
                 let doc = self.page_doc(page)?;
@@ -147,8 +195,17 @@ impl<S: Store> Workspace<S> {
                 change,
                 remove,
             } => {
+                let mut sized = add.clone();
+                for element in &mut sized {
+                    if let Content::Image { media } = &mut element.content {
+                        media.size = self
+                            .store
+                            .attachment_size(&media.attachment)?
+                            .ok_or(Error::NotFound)?;
+                    }
+                }
                 let doc = self.page_doc(page)?;
-                let ids = drawing::edit(doc, block, add, change, remove)?;
+                let ids = drawing::edit(doc, block, &sized, change, remove)?;
                 let created = (!ids.is_empty()).then_some(Created::Elements(ids));
                 Ok(block_changed(page, block, created))
             }
@@ -202,17 +259,29 @@ impl<S: Store> Workspace<S> {
                 formula,
             } => {
                 database::set_formula(self.table_doc(block)?, block, field, formula)?;
-                Ok(table_changed(block, None))
+                let touched = chart::readers(
+                    self,
+                    &Used::Table(block.clone()),
+                    std::slice::from_ref(formula),
+                    true,
+                )?;
+                Ok(table_changed(block, None).also(touched))
             }
             Mutation::RenameField { block, field, name } => {
                 database::rename_field(self.table_doc(block)?, block, field, name)?;
                 Ok(table_changed(block, None))
             }
+            Mutation::SetFieldLink {
+                block,
+                field,
+                table,
+            } => self.write_set_field_link(block, field, table.as_ref()),
             Mutation::RemoveField { block, field } => {
                 let mut written = table_changed(block, None);
                 self.field_removed(block, field, &mut written)?;
                 database::remove_field(self.table_doc(block)?, block, field)?;
-                Ok(written)
+                self.relink_table(block)?;
+                Ok(written.also(vec![Document::Workspace]))
             }
             Mutation::AddOption {
                 block,
@@ -224,12 +293,55 @@ impl<S: Store> Workspace<S> {
                 let option = database::add_option(doc, block, field, name, *color)?;
                 Ok(table_changed(block, Some(Created::Option(option))))
             }
+            Mutation::SetOption {
+                block,
+                field,
+                option,
+                name,
+                color,
+            } => {
+                let doc = self.table_doc(block)?;
+                database::set_option(doc, block, field, option, name, *color)?;
+                Ok(table_changed(block, None))
+            }
+            Mutation::RemoveOption {
+                block,
+                field,
+                option,
+            } => {
+                let mut written = table_changed(block, None);
+                self.option_removed(block, field, option, &mut written)?;
+                let (doc, index) = self.table_index(block)?;
+                database::remove_option(doc, index, block, field, option)?;
+                Ok(written)
+            }
+            Mutation::SetFieldKind { block, field, kind } => {
+                let (doc, index) = self.table_index(block)?;
+                database::set_kind(doc, index, block, field, *kind)?;
+                Ok(table_changed(block, None))
+            }
+            Mutation::SetFieldFormat {
+                block,
+                field,
+                format,
+            } => {
+                database::set_format(self.table_doc(block)?, block, field, format)?;
+                Ok(table_changed(block, None))
+            }
             Mutation::AddRow { block, place } => {
                 let (doc, index) = self.table_index(block)?;
                 let row = database::add_row(doc, index, block, place.as_ref())?;
                 Ok(table_changed(block, Some(Created::Row(row))))
             }
-            Mutation::MoveRow { block, row, place } => {
+            Mutation::MoveRow {
+                block,
+                row,
+                place,
+                group,
+            } => {
+                if let Some((field, value)) = group {
+                    self.write_set_cell(block, row, field, value)?;
+                }
                 let (doc, index) = self.table_index(block)?;
                 database::move_row(doc, index, block, row, place.as_ref())?;
                 Ok(table_changed(block, None))
@@ -245,7 +357,17 @@ impl<S: Store> Workspace<S> {
                 field,
                 value,
             } => self.write_set_cell(block, row, field, value),
-            Mutation::RemoveView { page, view } => self.write_remove_view(page, view),
+            Mutation::SetFirstCell {
+                block,
+                row,
+                field,
+                kind,
+                value,
+            } => self.write_set_first_cell(block, row, field, *kind, value),
+            Mutation::RemoveView { page, view } => self.write_remove_views(page, view, view),
+            Mutation::RemoveViews { page, first, last } => {
+                self.write_remove_views(page, first, last)
+            }
             Mutation::SetTile { page, view, tile } => self.write_tile(page, view, *tile),
             Mutation::MoveViews {
                 page,
@@ -277,6 +399,24 @@ impl<S: Store> Workspace<S> {
                 tab,
                 group,
             } => self.write_tab(page, view, tab, |setup| setup.group.clone_from(group)),
+            Mutation::SetTabCards {
+                page,
+                view,
+                tab,
+                cards,
+            } => self.write_tab(page, view, tab, |setup| setup.cards.clone_from(cards)),
+            Mutation::SetTabGroupUnit {
+                page,
+                view,
+                tab,
+                unit,
+            } => self.write_tab(page, view, tab, |setup| setup.group_unit = *unit),
+            Mutation::SetTabWeek {
+                page,
+                view,
+                tab,
+                week,
+            } => self.write_tab(page, view, tab, |setup| setup.week = *week),
             Mutation::SetTabDate {
                 page,
                 view,
@@ -287,14 +427,14 @@ impl<S: Store> Workspace<S> {
                 page,
                 view,
                 tab,
-                sort,
-            } => self.write_tab(page, view, tab, |setup| setup.sort.clone_from(sort)),
+                sorts,
+            } => self.write_tab(page, view, tab, |setup| setup.sorts.clone_from(sorts)),
             Mutation::SetTabFilter {
                 page,
                 view,
                 tab,
-                filter,
-            } => self.write_tab(page, view, tab, |setup| setup.filter.clone_from(filter)),
+                filters,
+            } => self.write_tab(page, view, tab, |setup| setup.filters.clone_from(filters)),
             Mutation::SetTabTotal {
                 page,
                 view,
@@ -306,7 +446,7 @@ impl<S: Store> Workspace<S> {
                 if let Some(total) = total {
                     setup.totals.push(crate::FieldTotal {
                         field: field.clone(),
-                        total: *total,
+                        total: total.clone(),
                     });
                 }
             }),

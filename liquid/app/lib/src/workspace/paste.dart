@@ -11,6 +11,7 @@ class Pasted {
     this.code,
     this.language = '',
     this.text,
+    this.linkTitle,
     this.change,
   });
 
@@ -22,6 +23,8 @@ class Pasted {
   final String language;
 
   final String? text;
+
+  final String? linkTitle;
 
   final int? change;
 }
@@ -56,6 +59,7 @@ Pasted pastedFrom(Map<String, Object?> read) {
     code: pasted.code,
     language: pasted.language,
     text: pasted.text,
+    linkTitle: _linkTitle(read),
     change: change,
   );
 }
@@ -79,6 +83,33 @@ Pasted _pastedFrom(Map<String, Object?> read) {
     }
   }
   return Pasted(text: text);
+}
+
+final _anchor = RegExp(
+  r'^<a\s[^>]*href="([^"]*)"[^>]*>(.*?)</a>$',
+  caseSensitive: false,
+  dotAll: true,
+);
+
+String? _linkTitle(Map<String, Object?> read) {
+  if (read['urlName'] case final String name when name.trim().isNotEmpty) {
+    return name.trim();
+  }
+  final html = read['html'];
+  if (html is! String) return null;
+  final match = _anchor.firstMatch(html.replaceAll(_wrapper, '').trim());
+  if (match == null || match[1]!.trim() != (read['text'] as String?)?.trim()) {
+    return null;
+  }
+  final title = match[2]!
+      .replaceAll(RegExp('<[^>]*>'), '')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .trim();
+  return title.isEmpty ? null : title;
 }
 
 String _vscodeLanguage(String data) {

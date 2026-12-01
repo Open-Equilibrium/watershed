@@ -34,12 +34,16 @@ pub(crate) const AREA: &str = "area";
 pub(crate) const PAGE: &str = "page";
 pub(crate) const ICON: &str = "icon";
 pub(crate) const TILE: &str = "tile";
+pub(crate) const TEMPLATE: &str = "template";
 pub const GRID_COLUMNS: u8 = 12;
+pub const MAX_TILE_ROWS: u16 = 500;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Tile {
     pub column: u8,
     pub span: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<u16>,
 }
 
 impl Tile {
@@ -49,6 +53,9 @@ impl Tile {
                 .column
                 .checked_add(self.span)
                 .is_some_and(|end| end <= columns)
+            && self
+                .rows
+                .is_none_or(|rows| (1..=MAX_TILE_ROWS).contains(&rows))
     }
 }
 
@@ -64,6 +71,7 @@ pub struct PageEntry {
     pub parent: Option<PageId>,
     pub title: String,
     pub icon: String,
+    pub template: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -222,36 +230,59 @@ pub(crate) fn sorted(doc: &AutoCommit, map: &str) -> Vec<Entry> {
     }
 }
 
+pub(crate) fn entry(doc: &AutoCommit, map: &str, id: &str) -> Option<Entry> {
+    let top = child(doc, &ROOT, map)?;
+    entry_of(doc, id, &child(doc, &top, id)?)
+}
+
+fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry> {
+    let mut live = false;
+    let mut fields = Vec::new();
+    for field in doc.map_range(obj, ..) {
+        match field.value {
+            ValueRef::Scalar(ScalarValueRef::Str(value)) => {
+                fields.push((field.key.to_string(), value.to_string()));
+            }
+            ValueRef::Scalar(ScalarValueRef::Boolean(false)) if field.key == DELETED => {
+                live = true;
+            }
+            ValueRef::Scalar(ScalarValueRef::Boolean(value)) => {
+                fields.push((field.key.to_string(), value.to_string()));
+            }
+            _ => {}
+        }
+    }
+    live.then(|| Entry {
+        id: id.to_string(),
+        fields,
+    })
+}
+
 pub(crate) fn sorted_in(doc: &AutoCommit, map: &ObjId) -> Vec<Entry> {
     let mut entries: Vec<Entry> = doc
         .map_range(map, ..)
         .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
-        .filter_map(|item| {
-            let obj = item.id();
-            let mut live = false;
-            let mut fields = Vec::new();
-            for field in doc.map_range(&obj, ..) {
-                match field.value {
-                    ValueRef::Scalar(ScalarValueRef::Str(value)) => {
-                        fields.push((field.key.to_string(), value.to_string()));
-                    }
-                    ValueRef::Scalar(ScalarValueRef::Boolean(false)) if field.key == DELETED => {
-                        live = true;
-                    }
-                    ValueRef::Scalar(ScalarValueRef::Boolean(value)) => {
-                        fields.push((field.key.to_string(), value.to_string()));
-                    }
-                    _ => {}
-                }
-            }
-            live.then(|| Entry {
-                id: item.key.to_string(),
-                fields,
-            })
-        })
+        .filter_map(|item| entry_of(doc, &item.key, &item.id()))
         .collect();
     entries.sort_by(|a, b| (a.sort(), &a.id).cmp(&(b.sort(), &b.id)));
     entries
+}
+
+pub(crate) fn placements(doc: &AutoCommit, map: &str) -> Vec<(String, Option<String>, bool)> {
+    let Some(top) = child(doc, &ROOT, map) else {
+        return Vec::new();
+    };
+    doc.map_range(&top, ..)
+        .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
+        .map(|item| {
+            let obj = item.id();
+            (
+                item.key.to_string(),
+                string(doc, &obj, PARENT),
+                deleted(doc, &obj),
+            )
+        })
+        .collect()
 }
 
 pub(crate) fn mark_deleted(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
@@ -289,16 +320,25 @@ pub(crate) fn tables(doc: &AutoCommit) -> Vec<TableEntry> {
         .collect()
 }
 
+fn page_of(entry: &Entry) -> PageEntry {
+    PageEntry {
+        id: PageId::stored(&entry.id),
+        parent: entry.get(PARENT).map(PageId::stored),
+        title: entry.get(TITLE).unwrap_or_default().to_string(),
+        icon: entry.get(ICON).unwrap_or_default().to_string(),
+        template: entry.get(TEMPLATE) == Some("true"),
+    }
+}
+
+pub(crate) fn page(doc: &AutoCommit, page: &str) -> Option<PageEntry> {
+    entry(doc, PAGES, page).as_ref().map(page_of)
+}
+
 pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
     let mut children: HashMap<Option<String>, Vec<PageEntry>> = HashMap::new();
     for entry in sorted(doc, PAGES) {
         let parent = entry.get(PARENT).map(str::to_string);
-        children.entry(parent.clone()).or_default().push(PageEntry {
-            id: PageId::stored(&entry.id),
-            parent: parent.as_deref().map(PageId::stored),
-            title: entry.get(TITLE).unwrap_or_default().to_string(),
-            icon: entry.get(ICON).unwrap_or_default().to_string(),
-        });
+        children.entry(parent).or_default().push(page_of(&entry));
     }
     let mut tree = Vec::new();
     let mut pending: Vec<PageEntry> = children.remove(&None).unwrap_or_default();
@@ -391,6 +431,8 @@ pub(crate) fn style_name(style: TextStyle) -> Result<String, Error> {
         TextStyle::Todo { done: false } => "todo".into(),
         TextStyle::Todo { done: true } => "done".into(),
         TextStyle::Quote => "quote".into(),
+        TextStyle::Toggle { open: true } => "toggle".into(),
+        TextStyle::Toggle { open: false } => "folded".into(),
     })
 }
 
@@ -404,6 +446,8 @@ pub(crate) fn style(name: Option<&str>) -> TextStyle {
         Some("todo") => TextStyle::Todo { done: false },
         Some("done") => TextStyle::Todo { done: true },
         Some("quote") => TextStyle::Quote,
+        Some("toggle") => TextStyle::Toggle { open: true },
+        Some("folded") => TextStyle::Toggle { open: false },
         _ => TextStyle::Paragraph,
     }
 }

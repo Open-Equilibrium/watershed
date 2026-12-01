@@ -187,7 +187,7 @@ class _KeysActivator extends ShortcutActivator {
   String debugDescribeKeys() => keys.label;
 }
 
-enum Area { app, input, question, diff, page }
+enum Area { app, input, question, diff, page, table }
 
 enum Fixed {
   newLine('New line', Area.input, '⇧⏎', [
@@ -221,6 +221,15 @@ enum Fixed {
   ], repeats: false),
   turnMenu('Choose the turn', Area.diff, 'T', [
     Keys(LogicalKeyboardKey.keyT),
+  ], repeats: false),
+  addLink('Add or edit a link', Area.page, '⌘K', [
+    Keys(LogicalKeyboardKey.keyK, meta: true),
+  ], repeats: false),
+  findInDocument('Find in the document', Area.page, '⌘F', [
+    Keys(LogicalKeyboardKey.keyF, meta: true),
+  ], repeats: false),
+  clearFormatting('Clear formatting', Area.page, '⌘\\', [
+    Keys(LogicalKeyboardKey.backslash, meta: true),
   ], repeats: false),
   deleteBlock('Delete the selected Block', Area.page, '⌫', [
     Keys(LogicalKeyboardKey.backspace),
@@ -333,17 +342,26 @@ enum Command {
     Keys(LogicalKeyboardKey.enter, meta: true),
     liquid: true,
   ),
+  insertRowBelow(
+    'Insert a row below',
+    Area.table,
+    Keys(LogicalKeyboardKey.enter, shift: true),
+  ),
+  deleteRow(
+    'Delete the selected row',
+    Area.table,
+    Keys(LogicalKeyboardKey.backspace, meta: true),
+    liquid: true,
+  ),
   moveBlockUp(
     'Move the selected Block up',
     Area.page,
     Keys(LogicalKeyboardKey.arrowUp, meta: true, shift: true),
-    liquid: true,
   ),
   moveBlockDown(
     'Move the selected Block down',
     Area.page,
     Keys(LogicalKeyboardKey.arrowDown, meta: true, shift: true),
-    liquid: true,
   ),
   stop('Stop the run', Area.input, Keys(LogicalKeyboardKey.escape)),
   answer('Answer, or confirm', Area.question, Keys(LogicalKeyboardKey.enter)),

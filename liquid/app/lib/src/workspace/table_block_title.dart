@@ -41,11 +41,22 @@ extension _TableBlockTitle on _TableBlockState {
       unawaited(_write(remove));
       return;
     }
+    final List<BridgeDependent> dependents;
+    try {
+      dependents = (await _state.read(
+        query(BridgeQueryKind.tableDependents, block: _block),
+      )).dependents;
+    } on Object catch (error) {
+      _report(error);
+      return;
+    }
+    if (!mounted) return;
     final chosen = await showDialog<LastView>(
       context: context,
       builder: (_) => LastViewDialog(
         name: _database?.name ?? '',
-        rows: _allRows ?? _rows.count ?? 0,
+        rows: _rows.allRows ?? _rows.count ?? 0,
+        dependents: dependents,
       ),
     );
     if (!mounted || chosen == null) return;
@@ -88,7 +99,7 @@ extension _TableBlockTitle on _TableBlockState {
           page: _page,
           after: widget.view.id,
           block: _block,
-          text: '${name.isEmpty ? untitled : name} (copy)',
+          text: '${name.isEmpty ? untitled : name} copy',
           tabs: widget.view.tabs,
         ),
       ),
@@ -114,6 +125,7 @@ extension _TableBlockTitle on _TableBlockState {
     final name = _database?.name ?? widget.view.title;
     final text = name.isEmpty ? untitled : name;
     _state.copiedView = null;
+    _state.copiedBlock = null;
     try {
       await writeClipboard(text);
       final written = await readClipboard();
@@ -245,6 +257,7 @@ extension _TableBlockTitle on _TableBlockState {
                             ? const ProtectedMark()
                             : const SizedBox.shrink(),
                       ),
+                      if (_tab.layout == BridgeLayout.calendar) _spanControl(),
                       Flexible(
                         child: TableNote(
                           name: database.name,

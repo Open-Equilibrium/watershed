@@ -1,10 +1,12 @@
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
+use crate::section::MAX_INDENT;
 use crate::{TextMark, TextStyle};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub style: TextStyle,
+    pub indent: u8,
     pub runs: Vec<(String, Vec<TextMark>)>,
 }
 
@@ -12,6 +14,7 @@ impl Line {
     fn plain(text: &str) -> Self {
         Self {
             style: TextStyle::Paragraph,
+            indent: 0,
             runs: vec![(text.to_string(), Vec::new())],
         }
     }
@@ -101,10 +104,16 @@ impl Reader {
         TextStyle::Paragraph
     }
 
+    fn depth(&self) -> u8 {
+        let nested = self.lists.len().saturating_sub(1);
+        u8::try_from(nested).map_or(MAX_INDENT, |level| level.min(MAX_INDENT))
+    }
+
     fn open(&mut self) {
         if self.line.is_none() {
             self.line = Some(Line {
                 style: self.style(),
+                indent: self.depth(),
                 runs: Vec::new(),
             });
         }
@@ -240,10 +249,11 @@ fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<us
             }
         }
         Event::SoftBreak if reader.pasted && reader.cell.is_none() => {
-            let style = reader.line.as_ref().map(|line| line.style);
+            let kept = reader.line.as_ref().map(|line| (line.style, line.indent));
             reader.close();
-            reader.line = style.map(|style| Line {
+            reader.line = kept.map(|(style, indent)| Line {
                 style,
+                indent,
                 runs: Vec::new(),
             });
         }
@@ -282,6 +292,7 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: std::ops::Range<usize
                 Some(level) => {
                     reader.line = Some(Line {
                         style: TextStyle::Heading(level),
+                        indent: 0,
                         runs: Vec::new(),
                     });
                 }
@@ -462,7 +473,9 @@ fn wrapped(runs: &[(String, Vec<TextMark>)], mut line_start: bool) -> String {
     let mut out = String::new();
     let mut open: Vec<&str> = Vec::new();
     let mut pending = String::new();
-    for (text, marks) in runs {
+    for (raw, marks) in runs {
+        let shown = crate::section::shown_text(raw, marks);
+        let text = shown.as_str();
         let core = text.trim_matches(' ');
         if core.is_empty() {
             pending.push_str(text);
@@ -529,7 +542,55 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
 fn listed(style: TextStyle) -> bool {
     matches!(
         style,
-        TextStyle::Bullet | TextStyle::Numbered | TextStyle::Todo { .. }
+        TextStyle::Bullet | TextStyle::Numbered | TextStyle::Todo { .. } | TextStyle::Toggle { .. }
+    )
+}
+
+struct Level {
+    indent: u8,
+    width: usize,
+    numbered: bool,
+    number: usize,
+}
+
+fn marker(style: TextStyle, indent: u8, levels: &mut Vec<Level>) -> (String, String) {
+    while levels.last().is_some_and(|level| level.indent > indent) {
+        levels.pop();
+    }
+    let sibling = match levels.last() {
+        Some(level) if level.indent == indent => levels.pop(),
+        _ => None,
+    };
+    let number = match (style, sibling) {
+        (
+            TextStyle::Numbered,
+            Some(Level {
+                numbered: true,
+                number,
+                ..
+            }),
+        ) => number + 1,
+        _ => 1,
+    };
+    let prefix = match style {
+        TextStyle::Numbered => format!("{number}. "),
+        TextStyle::Todo { done } => format!("- [{}] ", if done { "x" } else { " " }),
+        _ => "- ".to_string(),
+    };
+    let width = match style {
+        TextStyle::Numbered => prefix.len(),
+        _ => 2,
+    };
+    let pad: usize = levels.iter().map(|level| level.width).sum();
+    levels.push(Level {
+        indent,
+        width,
+        numbered: style == TextStyle::Numbered,
+        number,
+    });
+    (
+        format!("{}{prefix}", " ".repeat(pad)),
+        " ".repeat(pad + width),
     )
 }
 
@@ -550,8 +611,8 @@ fn table(rows: &[Vec<String>]) -> String {
 
 pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String) -> String {
     let mut out = title.map_or_else(String::new, |title| format!("# {}", escape(title, false)));
-    let mut previous: Option<TextStyle> = None;
-    let mut number = 0;
+    let mut previous: Option<(TextStyle, u8)> = None;
+    let mut levels: Vec<Level> = Vec::new();
     for item in items {
         let block = match item {
             Item::Line(line) => {
@@ -559,24 +620,17 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
                 if text.trim().is_empty() {
                     continue;
                 }
-                number =
-                    if line.style == TextStyle::Numbered && previous == Some(TextStyle::Numbered) {
-                        number + 1
-                    } else {
-                        1
-                    };
-                let (prefix, more) = match line.style {
-                    TextStyle::Heading(level) => {
-                        (format!("{} ", "#".repeat(level.into())), String::new())
+                let (prefix, more) = if listed(line.style) {
+                    marker(line.style, line.indent, &mut levels)
+                } else {
+                    levels.clear();
+                    match line.style {
+                        TextStyle::Heading(level) => {
+                            (format!("{} ", "#".repeat(level.into())), String::new())
+                        }
+                        TextStyle::Quote => ("> ".into(), "> ".into()),
+                        _ => (String::new(), String::new()),
                     }
-                    TextStyle::Bullet => ("- ".into(), "  ".into()),
-                    TextStyle::Numbered => (format!("{number}. "), "   ".into()),
-                    TextStyle::Todo { done } => (
-                        format!("- [{}] ", if done { "x" } else { " " }),
-                        "  ".into(),
-                    ),
-                    TextStyle::Quote => ("> ".into(), "> ".into()),
-                    TextStyle::Paragraph => (String::new(), String::new()),
                 };
                 let text = if matches!(line.style, TextStyle::Heading(_)) {
                     text.replace('\n', " ")
@@ -584,21 +638,22 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
                     text.replace('\n', &format!("\\\n{more}"))
                 };
                 let gap = match previous {
-                    Some(before)
+                    Some((before, indent))
                         if listed(before)
                             && listed(line.style)
-                            && (before == TextStyle::Numbered)
-                                == (line.style == TextStyle::Numbered) =>
+                            && (indent != line.indent
+                                || (before == TextStyle::Numbered)
+                                    == (line.style == TextStyle::Numbered)) =>
                     {
                         "\n"
                     }
-                    Some(TextStyle::Quote) if line.style == TextStyle::Quote => "\n>\n",
+                    Some((TextStyle::Quote, _)) if line.style == TextStyle::Quote => "\n>\n",
                     _ => "\n\n",
                 };
                 out.push_str(gap);
                 out.push_str(&prefix);
                 out.push_str(&text);
-                previous = Some(line.style);
+                previous = Some((line.style, line.indent));
                 continue;
             }
             Item::Break => "---".to_string(),
@@ -614,6 +669,7 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
         out.push_str("\n\n");
         out.push_str(&block);
         previous = None;
+        levels.clear();
     }
     let mut out = out.trim_start_matches('\n').to_string();
     out.push('\n');

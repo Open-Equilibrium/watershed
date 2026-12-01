@@ -20,7 +20,7 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply_core`, `change_maybe`, `change`, `notify`, `open_lock`, `open_with`, `read`, `release_unfollowed`, `reported`, `row_query`, `state`, `take_lock`, `version`, `watch`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `apply_core`, `change_maybe`, `change`, `has_data`, `missing_with`, `notify`, `open_lock`, `open_with`, `read`, `release_unfollowed`, `reported`, `row_query`, `sidecar`, `state`, `take_lock`, `version`, `watch`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
@@ -36,9 +36,19 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String path,
   });
 
+  static Future<void> adoptFile({required String dir, required String file}) =>
+      RustLib.instance.api.crateApiReplicaLiquidWorkspaceAdoptFile(
+        dir: dir,
+        file: file,
+      );
+
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
   Future<void> close({required PlatformInt64 subscription});
+
+  Future<List<BridgeObjectChange>> entryChanges({
+    required List<String> actions,
+  });
 
   Future<BridgeExport> exportMarkdown({
     required String page,
@@ -55,6 +65,21 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> locateSource({required String sourceId, required String path});
 
+  Future<String> markdownOfViews({
+    required String page,
+    required String first,
+    required String last,
+  });
+
+  static Future<String?> missingFile({required String dir}) =>
+      RustLib.instance.api.crateApiReplicaLiquidWorkspaceMissingFile(dir: dir);
+
+  Future<void> moveSource({
+    required String sourceId,
+    String? parent,
+    String? after,
+  });
+
   static Future<LiquidWorkspace> open({required String dir}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(dir: dir);
 
@@ -66,11 +91,17 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<LiquidWorkspace> preview({required String page, required String to});
 
-  Future<void> purge({String? page, String? table});
+  Future<void> purge({String? page, String? table, String? source});
 
   Future<BridgeAnswer> query({required BridgeQuery query});
 
   Future<Uint8List> readAttachment({required String attachment});
+
+  Future<Uint8List> readAttachmentRange({
+    required String attachment,
+    required PlatformInt64 start,
+    required PlatformInt64 length,
+  });
 
   Future<bool> redo();
 
@@ -115,6 +146,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeRan> test({required String automation});
 
   Future<bool> undo();
+
+  Future<BridgeVersionMarks> versionMarks({
+    required String page,
+    required String to,
+  });
 
   Future<List<BridgeVersion>> versions({required String page});
 }

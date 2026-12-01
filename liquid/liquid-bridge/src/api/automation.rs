@@ -1,8 +1,9 @@
 use liquid_core::{
-    Attention, Automation, AutomationSetup, BlockId, FieldId, LastRun, Ran, Step, Trigger,
+    AreaId, Attention, Automation, AutomationSetup, BlockId, CellInput, FieldId, LastRun, PageId,
+    Ran, Step, Trigger,
 };
 
-use super::database::{BridgeCell, BridgeFieldCell, BridgeFilter, filter};
+use super::database::{BridgeCell, BridgeFilter, filter};
 use super::workspace::{id, message};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,7 +24,15 @@ pub struct BridgeTrigger {
 pub enum BridgeStepKind {
     Set,
     AddRow,
+    CreatePage,
     Notify,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeStepCell {
+    pub field: String,
+    pub value: Option<BridgeCell>,
+    pub from: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,8 +41,11 @@ pub struct BridgeStep {
     pub field: Option<String>,
     pub value: Option<BridgeCell>,
     pub table: Option<String>,
-    pub cells: Vec<BridgeFieldCell>,
+    pub cells: Vec<BridgeStepCell>,
     pub message: Option<String>,
+    pub template: Option<String>,
+    pub area: Option<String>,
+    pub parent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -48,6 +60,8 @@ pub struct BridgeAutomationSetup {
 pub enum BridgeAttentionKind {
     TableDeleted,
     FieldRemoved,
+    OptionRemoved,
+    TemplateDeleted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +69,8 @@ pub struct BridgeAttention {
     pub kind: BridgeAttentionKind,
     pub table: String,
     pub field: Option<String>,
+    pub option: Option<String>,
+    pub page: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +78,7 @@ pub struct BridgeLastRun {
     pub at: i64,
     pub set: i64,
     pub added: i64,
+    pub pages: i64,
     pub notified: i64,
 }
 
@@ -120,6 +137,9 @@ impl BridgeStep {
             table: None,
             cells: Vec::new(),
             message: None,
+            template: None,
+            area: None,
+            parent: None,
         };
         match step {
             Step::Set { field, value } => Self {
@@ -133,11 +153,31 @@ impl BridgeStep {
                 table: Some(table.to_string()),
                 cells: cells
                     .iter()
-                    .map(|(field, value)| BridgeFieldCell {
+                    .map(|(field, input)| BridgeStepCell {
                         field: field.to_string(),
-                        value: BridgeCell::of(value),
+                        value: match input {
+                            CellInput::Value(value) => Some(BridgeCell::of(value)),
+                            CellInput::Trigger(_) => None,
+                        },
+                        from: match input {
+                            CellInput::Value(_) => None,
+                            CellInput::Trigger(from) => Some(from.to_string()),
+                        },
                     })
                     .collect(),
+                ..empty
+            },
+            Step::CreatePage {
+                template,
+                area,
+                parent,
+                title,
+            } => Self {
+                kind: BridgeStepKind::CreatePage,
+                field: title.as_ref().map(ToString::to_string),
+                template: Some(template.to_string()),
+                area: Some(area.to_string()),
+                parent: parent.as_ref().map(ToString::to_string),
                 ..empty
             },
             Step::Notify { message } => Self {
@@ -159,12 +199,31 @@ impl BridgeStep {
                     .cells
                     .iter()
                     .map(|cell| {
-                        Ok((
-                            id(&Some(cell.field.clone()), FieldId::parse, "field")?,
-                            cell.value.to_core()?,
-                        ))
+                        let field = id(&Some(cell.field.clone()), FieldId::parse, "field")?;
+                        let input = match (&cell.from, &cell.value) {
+                            (Some(from), _) => {
+                                CellInput::Trigger(id(&Some(from.clone()), FieldId::parse, "from")?)
+                            }
+                            (None, Some(value)) => CellInput::Value(value.to_core()?),
+                            (None, None) => return Err("value is missing".to_string()),
+                        };
+                        Ok((field, input))
                     })
                     .collect::<Result<_, String>>()?,
+            },
+            BridgeStepKind::CreatePage => Step::CreatePage {
+                template: id(&self.template, PageId::parse, "template")?,
+                area: id(&self.area, AreaId::parse, "area")?,
+                parent: self
+                    .parent
+                    .as_ref()
+                    .map(|_| id(&self.parent, PageId::parse, "parent"))
+                    .transpose()?,
+                title: self
+                    .field
+                    .as_ref()
+                    .map(|_| id(&self.field, FieldId::parse, "title"))
+                    .transpose()?,
             },
             BridgeStepKind::Notify => Step::Notify {
                 message: self.message.clone().ok_or("message is missing")?,
@@ -194,7 +253,7 @@ impl BridgeAutomationSetup {
             conditions: self
                 .conditions
                 .iter()
-                .map(|condition| Ok(filter(&Some(condition.clone()))?.ok_or("no condition")?))
+                .map(filter)
                 .collect::<Result<_, String>>()?,
             steps: self
                 .steps
@@ -216,17 +275,40 @@ impl BridgeWorkspaceAutomation {
                     kind: BridgeAttentionKind::TableDeleted,
                     table: name,
                     field: None,
+                    option: None,
+                    page: None,
+                },
+                Attention::TemplateDeleted { name } => BridgeAttention {
+                    kind: BridgeAttentionKind::TemplateDeleted,
+                    table: String::new(),
+                    field: None,
+                    option: None,
+                    page: Some(name),
                 },
                 Attention::FieldRemoved { table, field } => BridgeAttention {
                     kind: BridgeAttentionKind::FieldRemoved,
                     table,
                     field: Some(field),
+                    option: None,
+                    page: None,
+                },
+                Attention::OptionRemoved {
+                    table,
+                    field,
+                    option,
+                } => BridgeAttention {
+                    kind: BridgeAttentionKind::OptionRemoved,
+                    table,
+                    field: Some(field),
+                    option: Some(option),
+                    page: None,
                 },
             }),
             last: automation.last.map(|last: LastRun| BridgeLastRun {
                 at: last.at,
                 set: last.set as i64,
                 added: last.added as i64,
+                pages: last.pages as i64,
                 notified: last.notified as i64,
             }),
             owner: automation.owner.map(|owner| owner.to_string()),

@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'source_cards.dart';
+import 'markdown_view.dart';
 import 'source_kind.dart';
 import 'source_listing.dart';
 import 'source_pdf.dart';
@@ -222,15 +223,7 @@ class _SourcePageState extends State<SourcePage> {
     if (confirmed == true) await _state.removeSource(_source);
   }
 
-  void _openPage(String page) {
-    final area = _state.areas.value
-        .where(
-          (area) =>
-              _state.pages(area.id).value.any((known) => known.id == page),
-        )
-        .firstOrNull;
-    if (area != null) _state.open.value = OpenPage(area.id, page);
-  }
+  void _openPage(String page) => _state.openPageById(page);
 
   Future<void> _useInBlock(String page) async {
     final file = _file;
@@ -534,7 +527,9 @@ class _SourcePageState extends State<SourcePage> {
               borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
               border: Border.all(color: ws.border),
             ),
-            child: SelectableText(shown.text ?? ''),
+            child: kindOf(shown.path) == 'Markdown'
+                ? MarkdownView(text: shown.text ?? '')
+                : SelectableText(shown.text ?? ''),
           ),
         );
       case BridgeFileView.image:

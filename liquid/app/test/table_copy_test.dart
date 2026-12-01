@@ -50,13 +50,13 @@ void main() {
     final duplicated = kit.applied(BridgeMutationKind.duplicateTable).single;
     expect(
       (duplicated.after, duplicated.block, duplicated.text),
-      (original.id, original.block, 'Expenses (copy)'),
+      (original.id, original.block, 'Expenses copy'),
     );
     expect(tables(), hasLength(2));
     expect(kit.fake.views[kit.page]![1].block, isNot(original.block));
     expect(kit.fake.tables.map((table) => table.name), [
       'Expenses',
-      'Expenses (copy)',
+      'Expenses copy',
     ]);
   });
 

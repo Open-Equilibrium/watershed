@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../rust/api/source.dart';
 import '../theme/icons.dart';
 
 String fileSize(int bytes) => switch (bytes) {
@@ -20,6 +21,10 @@ String kindOf(String name) {
     _ => 'File',
   };
 }
+
+bool tabular(BridgeSource source) =>
+    source.kind == BridgeSourceKind.file &&
+    const {'CSV', 'TSV'}.contains(kindOf(source.name));
 
 IconData sourceIcon(String name, {required bool folder}) {
   if (folder) return LucideIcons.folder;

@@ -17,10 +17,11 @@ import 'role.dart';
 import 'section.dart';
 import 'source.dart';
 
-// These functions are ignored because they are not marked as `pub`: `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `units`, `window`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These functions are ignored because they are not marked as `pub`: `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `tree`, `units`, `window`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAnswer {
+  final List<BridgeComputed> formulas;
   final List<BridgeArea> areas;
   final List<BridgePage> pages;
   final List<BridgeView> views;
@@ -45,8 +46,10 @@ class BridgeAnswer {
   final List<BridgeWorkspaceAutomation> automations;
   final List<BridgeRole> roles;
   final List<BridgeRoleAllows> allows;
+  final List<BridgeDependent> dependents;
 
   const BridgeAnswer({
+    required this.formulas,
     required this.areas,
     required this.pages,
     required this.views,
@@ -71,10 +74,12 @@ class BridgeAnswer {
     required this.automations,
     required this.roles,
     required this.allows,
+    required this.dependents,
   });
 
   @override
   int get hashCode =>
+      formulas.hashCode ^
       areas.hashCode ^
       pages.hashCode ^
       views.hashCode ^
@@ -98,13 +103,15 @@ class BridgeAnswer {
       follows.hashCode ^
       automations.hashCode ^
       roles.hashCode ^
-      allows.hashCode;
+      allows.hashCode ^
+      dependents.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeAnswer &&
           runtimeType == other.runtimeType &&
+          formulas == other.formulas &&
           areas == other.areas &&
           pages == other.pages &&
           views == other.views &&
@@ -128,7 +135,8 @@ class BridgeAnswer {
           follows == other.follows &&
           automations == other.automations &&
           roles == other.roles &&
-          allows == other.allows;
+          allows == other.allows &&
+          dependents == other.dependents;
 }
 
 class BridgeApplied {
@@ -250,7 +258,32 @@ class BridgeChange {
           seq == other.seq;
 }
 
-enum BridgeFound { page, table, text, source }
+class BridgeDependent {
+  final BridgeDependentKind kind;
+  final String name;
+
+  const BridgeDependent({required this.kind, required this.name});
+
+  @override
+  int get hashCode => kind.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeDependent &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          name == other.name;
+}
+
+enum BridgeDependentKind {
+  chart,
+  calculation,
+  ownAutomation,
+  workspaceAutomation,
+}
+
+enum BridgeFound { page, table, text, source, row, media }
 
 class BridgeHit {
   final BridgeFound found;
@@ -296,10 +329,15 @@ class BridgeMutation {
   final String? field;
   final String? row;
   final BridgeFieldKind? fieldKind;
+  final BridgeGroupUnit? groupUnit;
+  final List<String>? cardFields;
+  final BridgeNumberFormat? format;
+  final String? link;
   final PlatformInt64 color;
+  final String? option;
   final BridgeCell? cell;
-  final BridgeSort? sort;
-  final BridgeFilter? filter;
+  final List<BridgeSort> sorts;
+  final List<BridgeFilter> filters;
   final String? tab;
   final BridgeTile? tile;
   final String? lastView;
@@ -319,6 +357,8 @@ class BridgeMutation {
   final String? role;
   final BridgeRoleSetup? roleSetup;
   final List<String> roles;
+  final String? template;
+  final String? source;
 
   const BridgeMutation({
     required this.kind,
@@ -336,10 +376,15 @@ class BridgeMutation {
     this.field,
     this.row,
     this.fieldKind,
+    this.groupUnit,
+    this.cardFields,
+    this.format,
+    this.link,
     required this.color,
+    this.option,
     this.cell,
-    this.sort,
-    this.filter,
+    required this.sorts,
+    required this.filters,
     this.tab,
     this.tile,
     this.lastView,
@@ -359,6 +404,8 @@ class BridgeMutation {
     this.role,
     this.roleSetup,
     required this.roles,
+    this.template,
+    this.source,
   });
 
   @override
@@ -378,10 +425,15 @@ class BridgeMutation {
       field.hashCode ^
       row.hashCode ^
       fieldKind.hashCode ^
+      groupUnit.hashCode ^
+      cardFields.hashCode ^
+      format.hashCode ^
+      link.hashCode ^
       color.hashCode ^
+      option.hashCode ^
       cell.hashCode ^
-      sort.hashCode ^
-      filter.hashCode ^
+      sorts.hashCode ^
+      filters.hashCode ^
       tab.hashCode ^
       tile.hashCode ^
       lastView.hashCode ^
@@ -400,7 +452,9 @@ class BridgeMutation {
       on_.hashCode ^
       role.hashCode ^
       roleSetup.hashCode ^
-      roles.hashCode;
+      roles.hashCode ^
+      template.hashCode ^
+      source.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -422,10 +476,15 @@ class BridgeMutation {
           field == other.field &&
           row == other.row &&
           fieldKind == other.fieldKind &&
+          groupUnit == other.groupUnit &&
+          cardFields == other.cardFields &&
+          format == other.format &&
+          link == other.link &&
           color == other.color &&
+          option == other.option &&
           cell == other.cell &&
-          sort == other.sort &&
-          filter == other.filter &&
+          sorts == other.sorts &&
+          filters == other.filters &&
           tab == other.tab &&
           tile == other.tile &&
           lastView == other.lastView &&
@@ -444,7 +503,9 @@ class BridgeMutation {
           on_ == other.on_ &&
           role == other.role &&
           roleSetup == other.roleSetup &&
-          roles == other.roles;
+          roles == other.roles &&
+          template == other.template &&
+          source == other.source;
 }
 
 enum BridgeMutationKind {
@@ -461,12 +522,16 @@ enum BridgeMutationKind {
   joinSection,
   editText,
   removeView,
+  removeViews,
   setTile,
   moveViews,
   addTab,
   renameTab,
   setTabLayout,
   setTabGroup,
+  setTabGroupUnit,
+  setTabWeek,
+  setTabCards,
   setTabDate,
   setTabSort,
   setTabFilter,
@@ -500,12 +565,18 @@ enum BridgeMutationKind {
   addField,
   renameField,
   setFieldFormula,
+  setFieldKind,
+  setFieldFormat,
   removeField,
+  setFieldLink,
   addOption,
+  setOption,
+  removeOption,
   addRow,
   removeRow,
   moveRow,
   setCell,
+  setFirstCell,
   createAutomation,
   setAutomation,
   setAutomationOn,
@@ -516,6 +587,13 @@ enum BridgeMutationKind {
   removeRole,
   protectTable,
   unprotectTable,
+  pasteMarkdown,
+  duplicatePage,
+  createPageFrom,
+  insertTemplate,
+  deletePage,
+  movePage,
+  copyBlock,
 }
 
 class BridgePage {
@@ -523,17 +601,23 @@ class BridgePage {
   final String? parent;
   final String title;
   final String icon;
+  final bool template;
 
   const BridgePage({
     required this.id,
     this.parent,
     required this.title,
     required this.icon,
+    required this.template,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ parent.hashCode ^ title.hashCode ^ icon.hashCode;
+      id.hashCode ^
+      parent.hashCode ^
+      title.hashCode ^
+      icon.hashCode ^
+      template.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -543,7 +627,8 @@ class BridgePage {
           id == other.id &&
           parent == other.parent &&
           title == other.title &&
-          icon == other.icon;
+          icon == other.icon &&
+          template == other.template;
 }
 
 class BridgeQuery {
@@ -554,9 +639,10 @@ class BridgeQuery {
   final PlatformInt64 start;
   final PlatformInt64 limit;
   final String? field;
-  final BridgeSort? sort;
-  final BridgeFilter? filter;
+  final List<BridgeSort> sorts;
+  final List<BridgeFilter> filters;
   final BridgeFilter? within;
+  final BridgeGroupUnit? groupUnit;
   final String? search;
   final List<BridgeFieldTotal> totals;
 
@@ -568,9 +654,10 @@ class BridgeQuery {
     required this.start,
     required this.limit,
     this.field,
-    this.sort,
-    this.filter,
+    required this.sorts,
+    required this.filters,
     this.within,
+    this.groupUnit,
     this.search,
     required this.totals,
   });
@@ -584,9 +671,10 @@ class BridgeQuery {
       start.hashCode ^
       limit.hashCode ^
       field.hashCode ^
-      sort.hashCode ^
-      filter.hashCode ^
+      sorts.hashCode ^
+      filters.hashCode ^
       within.hashCode ^
+      groupUnit.hashCode ^
       search.hashCode ^
       totals.hashCode;
 
@@ -602,9 +690,10 @@ class BridgeQuery {
           start == other.start &&
           limit == other.limit &&
           field == other.field &&
-          sort == other.sort &&
-          filter == other.filter &&
+          sorts == other.sorts &&
+          filters == other.filters &&
           within == other.within &&
+          groupUnit == other.groupUnit &&
           search == other.search &&
           totals == other.totals;
 }
@@ -630,6 +719,9 @@ enum BridgeQueryKind {
   automations,
   roles,
   allows,
+  formulas,
+  blockMarkdown,
+  tableDependents,
 }
 
 class BridgeResource {
@@ -740,16 +832,19 @@ enum BridgeTextStyle {
   todo,
   done,
   quote,
+  toggle,
+  folded,
 }
 
 class BridgeTile {
   final int column;
   final int span;
+  final int? rows;
 
-  const BridgeTile({required this.column, required this.span});
+  const BridgeTile({required this.column, required this.span, this.rows});
 
   @override
-  int get hashCode => column.hashCode ^ span.hashCode;
+  int get hashCode => column.hashCode ^ span.hashCode ^ rows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -757,7 +852,8 @@ class BridgeTile {
       other is BridgeTile &&
           runtimeType == other.runtimeType &&
           column == other.column &&
-          span == other.span;
+          span == other.span &&
+          rows == other.rows;
 }
 
 class BridgeView {

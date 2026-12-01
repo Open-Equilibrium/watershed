@@ -55,6 +55,7 @@ BridgeCell _cell(
   double number = 0,
   bool checked = false,
 }) => BridgeCell(
+  links: const [],
   kind: kind,
   text: text,
   number: number,
@@ -63,6 +64,7 @@ BridgeCell _cell(
 );
 
 const _empty = BridgeCell(
+  links: [],
   kind: BridgeCellKind.empty,
   number: 0,
   checked: false,
@@ -98,9 +100,25 @@ bool _needsValue(BridgeMatch match) => switch (match) {
   _ => true,
 };
 
-bool _conditionable(BridgeField field) =>
-    field.kind != BridgeFieldKind.formula &&
-    field.kind != BridgeFieldKind.button;
+bool _conditionable(BridgeField field) => field.kind != BridgeFieldKind.button;
+
+bool _copyable(BridgeFieldKind kind) =>
+    kind != BridgeFieldKind.select && _settable.contains(kind);
+
+BridgeField? _comparable(BridgeField? field, BridgeComputed? last) =>
+    field == null || field.kind != BridgeFieldKind.formula
+    ? field
+    : BridgeField(
+        id: field.id,
+        name: field.name,
+        kind: switch (last?.kind) {
+          BridgeValueKind.text => BridgeFieldKind.text,
+          BridgeValueKind.bool => BridgeFieldKind.checkbox,
+          _ => BridgeFieldKind.number,
+        },
+        options: const [],
+        formula: field.formula,
+      );
 
 final _braced = RegExp(r'\{([^{}]+)\}');
 

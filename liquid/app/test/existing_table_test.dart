@@ -179,7 +179,9 @@ void main() {
         page: review,
         block: expenses,
         text: 'Big costs',
-        tabs: [tabOf(BridgeLayout.table, name: 'By amount', sort: sort)],
+        tabs: [
+          tabOf(BridgeLayout.table, name: 'By amount', sorts: [sort]),
+        ],
       ),
     );
     await slash(tester, 'table');
@@ -191,7 +193,7 @@ void main() {
     final added = kit.applied(BridgeMutationKind.addTableView).last;
     expect(added.block, expenses);
     expect(
-      [for (final tab in added.tabs) (tab.name, tab.sort)],
+      [for (final tab in added.tabs) (tab.name, tab.sorts.single)],
       [('By amount', sort)],
     );
   });

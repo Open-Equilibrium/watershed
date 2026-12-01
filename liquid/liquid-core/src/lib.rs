@@ -2,11 +2,14 @@ mod attachment;
 mod automation;
 mod calculation;
 mod chart;
+mod connection;
 mod database;
+mod database_query;
 mod drawing;
 mod formula;
 mod history;
 mod id;
+mod link_index;
 mod markdown;
 mod model;
 mod mutation;
@@ -14,11 +17,13 @@ mod order;
 mod patch;
 mod purge;
 mod revision;
+mod revision_changes;
 mod revision_restore;
 mod revision_undo;
 mod role;
 mod search;
 mod section;
+mod section_value;
 mod sort_key;
 mod source;
 mod store;
@@ -26,19 +31,22 @@ mod tab;
 mod total;
 mod workspace;
 mod workspace_commit;
+pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_markdown;
 mod workspace_page;
+mod workspace_page_tree;
 mod workspace_read;
 mod workspace_section;
 mod workspace_table;
+mod workspace_template;
 mod workspace_view;
 mod workspace_write;
 
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{
-    Attention, Automation, AutomationSetup, LastRun, MAX_AUTOMATION_TEXT, MAX_AUTOMATIONS,
-    MAX_CONDITIONS, MAX_STEPS, Ran, Step, Trigger,
+    Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,
+    MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STEPS, Ran, Step, Trigger,
 };
 pub use calculation::{
     Calculation, Line, LineSetup, LineStyle, MAX_DEPTH, MAX_LABEL, MAX_LINES, Used,
@@ -47,9 +55,10 @@ pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
 pub use database::{
-    Database, Field, Filter, Group, MAX_FIELDS, MAX_FILES, MAX_FILTER_TEXT, MAX_OPTIONS, Match,
-    Row, RowQuery, Rows, SelectOption, Sort,
+    Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,
+    SelectOption,
 };
+pub use database_query::{Filter, Group, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
 pub use drawing::{
     Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
@@ -68,17 +77,22 @@ pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, copy as markdown_of, images as markdown_images,
     parse as parse_markdown, paste as pasted_markdown,
 };
-pub use model::{Area, BlockKind, Code, GRID_COLUMNS, PageEntry, TableEntry, Tile, View};
+pub use model::{
+    Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
+};
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Mutation, Origin, Place, Request,
     TextStyle,
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
+pub use revision_changes::{ObjectChange, VersionMarks};
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Target,
     Template,
 };
-pub use search::{Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, search_words};
+pub use search::{
+    Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
+};
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use source::{
     Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceEntry, SourceFile, SourceKind, SourceTable,
@@ -91,6 +105,7 @@ pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspa
 pub use workspace_markdown::{
     Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, resolve as resolve_markdown_path,
 };
+pub use workspace_table::Dependent;
 
 #[cfg(test)]
 mod tests;

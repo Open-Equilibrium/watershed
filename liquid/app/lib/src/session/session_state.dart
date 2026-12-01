@@ -20,6 +20,7 @@ import 'task_tree.dart';
 import 'thread_folders.dart';
 import 'backend.dart';
 import 'chat_items.dart';
+import 'diff_state.dart';
 import 'git_state.dart';
 
 export 'chat_items.dart';
@@ -38,11 +39,12 @@ enum NoticeLevel { info, warning, error }
 
 @immutable
 class Notice {
-  const Notice(this.level, this.text, this.at);
+  const Notice(this.level, this.text, this.at, {this.undo});
 
   final NoticeLevel level;
   final String text;
   final DateTime at;
+  final VoidCallback? undo;
 }
 
 const noticeLimit = 50;
@@ -72,7 +74,7 @@ class SessionState {
   }) : _startAddress = startsOn,
        projects = projects ?? ProjectList() {
     if (thisMac != null) _agents.put(null, thisMac, null);
-    hideWhitespace.addListener(() => unawaited(readChanges()));
+    diff.hideWhitespace.addListener(() => unawaited(readChanges()));
     recent.addListener(_syncMoving);
   }
 
@@ -208,7 +210,7 @@ class SessionState {
           notify(NoticeLevel.error, '$title: $message'),
     );
     state.status.addListener(() {
-      final scope = diffScope.value;
+      final scope = diff.scope.value;
       if (scope is UncommittedChanges || scope is BranchChanges) {
         unawaited(readChanges());
       }
@@ -222,17 +224,10 @@ class SessionState {
   final Map<String, BridgeRequest> _requests = {};
   int _sequence = 0;
 
-  final diffScope = ValueNotifier<DiffScope>(const LatestTurn());
-  final shown = ValueNotifier<Compared?>(null);
-  final shownScope = ValueNotifier<DiffScope>(const LatestTurn());
-  final changed = ValueNotifier<List<BridgeFileChange>?>(null);
-  final changesProblem = ValueNotifier<({String title, String text})?>(null);
-  final hideWhitespace = ValueNotifier(false);
+  final diff = DiffState();
 
-  int _diffRequests = 0;
-
-  void notify(NoticeLevel level, String text) {
-    final next = Notice(level, text, DateTime.now());
+  void notify(NoticeLevel level, String text, {VoidCallback? undo}) {
+    final next = Notice(level, text, DateTime.now(), undo: undo);
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;

@@ -1,19 +1,24 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../rust/api/drawing.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../whiteboard/board.dart';
 import '../whiteboard/board_controller.dart';
 import '../whiteboard/board_surface.dart';
 import '../whiteboard/board_tools.dart';
 import '../whiteboard/document_pages.dart';
+import '../whiteboard/ink_geometry.dart';
 import 'block_bar.dart';
+import 'media_block.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
@@ -25,6 +30,90 @@ Size _sizeOf(GlobalKey key) => switch (key.currentContext?.findRenderObject()) {
   final RenderBox box when box.hasSize => box.size,
   _ => Size.zero,
 };
+
+class BlankLineInk extends StatefulWidget {
+  const BlankLineInk({super.key, required this.views, required this.child});
+
+  final PageViews views;
+  final Widget child;
+
+  @override
+  State<BlankLineInk> createState() => _BlankLineInkState();
+}
+
+class _BlankLineInkState extends State<BlankLineInk> {
+  final _ink = <InkPoint>[];
+  int? _pointer;
+
+  InkPoint _at(PointerEvent event) => InkPoint(
+    event.localPosition.dx + boardOrigin.dx,
+    event.localPosition.dy + boardOrigin.dy,
+    event.pressure.clamp(0.05, 1.0),
+  );
+
+  void _down(PointerDownEvent event) {
+    if (event.kind != PointerDeviceKind.stylus || _pointer != null) return;
+    _pointer = event.pointer;
+    _ink
+      ..clear()
+      ..add(_at(event));
+  }
+
+  void _move(PointerMoveEvent event) {
+    if (event.pointer == _pointer) _ink.add(_at(event));
+  }
+
+  void _up(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    _pointer = null;
+    final ink = [..._ink];
+    _ink.clear();
+    if (ink.length > 1) widget.views.state.track(_draw(ink));
+  }
+
+  Future<void> _draw(List<InkPoint> ink) async {
+    final views = widget.views;
+    if ((views.count ?? 0) != 0) return;
+    try {
+      final added = await views.write(
+        mutation(BridgeMutationKind.addWhiteboardBlock, page: views.page),
+        const [],
+      );
+      views.focusBoard.value = added.view;
+      final block = added.block;
+      if (block == null) return;
+      await views.write(
+        mutation(
+          BridgeMutationKind.editDrawing,
+          page: views.page,
+          block: block,
+          drawing: BridgeDrawingEdit(
+            add: inkStrokes(
+              ink,
+              color: boardTools.colorOf(BoardTool.pen),
+              width: boardTools.widthOf(BoardTool.pen),
+              pen: boardTools.pen,
+            ),
+            change: const [],
+            remove: const [],
+          ),
+        ),
+        [block],
+      );
+    } on Object catch (error) {
+      views.state.report('Liquid did not start a Whiteboard here: $error');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _down,
+    onPointerMove: _move,
+    onPointerUp: _up,
+    onPointerCancel: _up,
+    child: widget.child,
+  );
+}
 
 class WhiteboardBlock extends StatelessWidget {
   const WhiteboardBlock({super.key, required this.views, required this.view});
@@ -69,7 +158,7 @@ class DrawingFrame extends StatefulWidget {
   State<DrawingFrame> createState() => _DrawingFrameState();
 }
 
-class _DrawingFrameState extends State<DrawingFrame> {
+class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
   late final BoardController _board = widget.views.boardFor(widget.view);
   final _focus = FocusNode(debugLabel: 'Drawing');
   final _surface = GlobalKey<BoardSurfaceState>();
@@ -84,6 +173,7 @@ class _DrawingFrameState extends State<DrawingFrame> {
   void initState() {
     super.initState();
     unawaited(_board.read());
+    if (_board.pictures) widget.views.cellDrops[widget.view.id] = this;
     _focus.addListener(_changed);
     _board.addListener(_followPages);
     widget.views.focusBoard.addListener(_takeFocus);
@@ -110,8 +200,35 @@ class _DrawingFrameState extends State<DrawingFrame> {
     followPages(_board, _size());
   }
 
+  RenderBox? get _canvasBox {
+    final box = _surface.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box : null;
+  }
+
+  @override
+  bool hover(Offset global) {
+    final box = _canvasBox;
+    return box != null &&
+        (box.localToGlobal(Offset.zero) & box.size).contains(global);
+  }
+
+  @override
+  void leave() {}
+
+  @override
+  Future<void> drop(List<MediaSource> sources, Offset global) {
+    final box = _canvasBox!;
+    return _board.placeFiles(
+      sources,
+      _board.toBoard(box.globalToLocal(global)),
+    );
+  }
+
   @override
   void dispose() {
+    if (widget.views.cellDrops[widget.view.id] == this) {
+      widget.views.cellDrops.remove(widget.view.id);
+    }
     _board.removeListener(_followPages);
     widget.views.focusBoard.removeListener(_takeFocus);
     widget.views.releaseBoard(widget.view);
@@ -353,7 +470,10 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
   Size _size() => _sizeOf(_canvas);
 
   int _page() =>
-      _board.pages?.pageNear(_board.toBoard(_size().center(Offset.zero))) ?? 0;
+      _board.pages?.pageNear(
+        _board.origin + const Offset(0, DocumentPages.gap),
+      ) ??
+      0;
 
   void _show(int index) {
     final sheets = _board.sheets;

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::PageId;
 
-pub const INDEX_VERSION: u32 = 2;
+pub const INDEX_VERSION: u32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Found {
@@ -10,6 +10,8 @@ pub enum Found {
     Table,
     Text,
     Source,
+    Row,
+    Media,
 }
 
 impl Found {
@@ -19,6 +21,8 @@ impl Found {
             Self::Table => "table",
             Self::Text => "text",
             Self::Source => "source",
+            Self::Row => "row",
+            Self::Media => "media",
         }
     }
 }
@@ -57,4 +61,49 @@ pub(crate) fn matches(words: &[String], text: &str) -> bool {
     words
         .iter()
         .all(|word| held.iter().any(|held| held.starts_with(word.as_str())))
+}
+
+const CHUNK_CHARS: usize = 1000;
+
+pub fn block_of(row: &str) -> &str {
+    row.split('#').next().unwrap_or(row)
+}
+
+pub fn is_chunk_of(row: &str, block: &str) -> bool {
+    row == block
+        || row
+            .strip_prefix(block)
+            .is_some_and(|rest| rest.starts_with('#'))
+}
+
+fn pieces(paragraph: &str) -> Vec<&str> {
+    let mut pieces = Vec::new();
+    let mut rest = paragraph;
+    while let Some((cut, _)) = rest.char_indices().nth(CHUNK_CHARS) {
+        let at = rest[..cut]
+            .rfind(char::is_whitespace)
+            .filter(|&at| at > 0)
+            .unwrap_or(cut);
+        pieces.push(&rest[..at]);
+        rest = rest[at..].trim_start();
+    }
+    pieces.push(rest);
+    pieces
+}
+
+pub(crate) fn section_chunks(text: &str) -> Vec<String> {
+    let mut chunks: Vec<String> = Vec::new();
+    for piece in text.split('\n').flat_map(pieces) {
+        if piece.is_empty() {
+            continue;
+        }
+        match chunks.last_mut() {
+            Some(last) if last.chars().count() + 1 + piece.chars().count() <= CHUNK_CHARS => {
+                last.push('\n');
+                last.push_str(piece);
+            }
+            _ => chunks.push(piece.to_string()),
+        }
+    }
+    chunks
 }

@@ -416,7 +416,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       kit.applied(BridgeMutationKind.addField).single.fieldKind,
-      BridgeFieldKind.button,
+      BridgeFieldKind.link,
     );
     await openPanel(tester);
     for (var press = 0; press < 3; press++) {

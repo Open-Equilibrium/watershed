@@ -9,8 +9,8 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `sort`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `computed`, `filter`, `filters`, `of_row`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `optional_fields`, `sorts`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `to_core`, `totals`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCell {
   final BridgeCellKind kind;
@@ -18,6 +18,7 @@ class BridgeCell {
   final double number;
   final bool checked;
   final List<BridgeMedia> files;
+  final List<BridgeLinkedRow> links;
 
   const BridgeCell({
     required this.kind,
@@ -25,6 +26,7 @@ class BridgeCell {
     required this.number,
     required this.checked,
     required this.files,
+    required this.links,
   });
 
   @override
@@ -33,7 +35,8 @@ class BridgeCell {
       text.hashCode ^
       number.hashCode ^
       checked.hashCode ^
-      files.hashCode;
+      files.hashCode ^
+      links.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -44,10 +47,20 @@ class BridgeCell {
           text == other.text &&
           number == other.number &&
           checked == other.checked &&
-          files == other.files;
+          files == other.files &&
+          links == other.links;
 }
 
-enum BridgeCellKind { empty, text, number, select, date, checkbox, files }
+enum BridgeCellKind {
+  empty,
+  text,
+  number,
+  select,
+  date,
+  checkbox,
+  files,
+  links,
+}
 
 class BridgeComputed {
   final String field;
@@ -101,6 +114,8 @@ class BridgeField {
   final BridgeFieldKind kind;
   final List<BridgeOption> options;
   final String formula;
+  final BridgeNumberFormat? format;
+  final String? link;
 
   const BridgeField({
     required this.id,
@@ -108,6 +123,8 @@ class BridgeField {
     required this.kind,
     required this.options,
     required this.formula,
+    this.format,
+    this.link,
   });
 
   @override
@@ -116,7 +133,9 @@ class BridgeField {
       name.hashCode ^
       kind.hashCode ^
       options.hashCode ^
-      formula.hashCode;
+      formula.hashCode ^
+      format.hashCode ^
+      link.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -127,7 +146,9 @@ class BridgeField {
           name == other.name &&
           kind == other.kind &&
           options == other.options &&
-          formula == other.formula;
+          formula == other.formula &&
+          format == other.format &&
+          link == other.link;
 }
 
 class BridgeFieldCell {
@@ -157,16 +178,22 @@ enum BridgeFieldKind {
   file,
   formula,
   button,
+  link,
 }
 
 class BridgeFieldTotal {
   final String field;
   final BridgeTotal total;
+  final String? formula;
 
-  const BridgeFieldTotal({required this.field, required this.total});
+  const BridgeFieldTotal({
+    required this.field,
+    required this.total,
+    this.formula,
+  });
 
   @override
-  int get hashCode => field.hashCode ^ total.hashCode;
+  int get hashCode => field.hashCode ^ total.hashCode ^ formula.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -174,7 +201,8 @@ class BridgeFieldTotal {
       other is BridgeFieldTotal &&
           runtimeType == other.runtimeType &&
           field == other.field &&
-          total == other.total;
+          total == other.total &&
+          formula == other.formula;
 }
 
 class BridgeFilter {
@@ -233,7 +261,27 @@ class BridgeGroup {
           totals == other.totals;
 }
 
+enum BridgeGroupUnit { day, week, month }
+
 enum BridgeLayout { table, board, calendar }
+
+class BridgeLinkedRow {
+  final String id;
+  final String name;
+
+  const BridgeLinkedRow({required this.id, required this.name});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeLinkedRow &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
+}
 
 enum BridgeMatch {
   empty,
@@ -245,6 +293,39 @@ enum BridgeMatch {
   above,
   below,
 }
+
+class BridgeNumberFormat {
+  final BridgeNumberStyle style;
+  final String currency;
+  final int? decimals;
+  final bool thousands;
+
+  const BridgeNumberFormat({
+    required this.style,
+    required this.currency,
+    this.decimals,
+    required this.thousands,
+  });
+
+  @override
+  int get hashCode =>
+      style.hashCode ^
+      currency.hashCode ^
+      decimals.hashCode ^
+      thousands.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeNumberFormat &&
+          runtimeType == other.runtimeType &&
+          style == other.style &&
+          currency == other.currency &&
+          decimals == other.decimals &&
+          thousands == other.thousands;
+}
+
+enum BridgeNumberStyle { plain, percent, currency }
 
 class BridgeOption {
   final String id;
@@ -317,9 +398,12 @@ class BridgeTab {
   final String name;
   final BridgeLayout layout;
   final String? group;
+  final BridgeGroupUnit? groupUnit;
+  final List<String>? cards;
   final String? date;
-  final BridgeSort? sort;
-  final BridgeFilter? filter;
+  final bool week;
+  final List<BridgeSort> sorts;
+  final List<BridgeFilter> filters;
   final List<BridgeCell> folded;
   final List<BridgeFieldTotal> totals;
 
@@ -328,9 +412,12 @@ class BridgeTab {
     required this.name,
     required this.layout,
     this.group,
+    this.groupUnit,
+    this.cards,
     this.date,
-    this.sort,
-    this.filter,
+    required this.week,
+    required this.sorts,
+    required this.filters,
     required this.folded,
     required this.totals,
   });
@@ -341,9 +428,12 @@ class BridgeTab {
       name.hashCode ^
       layout.hashCode ^
       group.hashCode ^
+      groupUnit.hashCode ^
+      cards.hashCode ^
       date.hashCode ^
-      sort.hashCode ^
-      filter.hashCode ^
+      week.hashCode ^
+      sorts.hashCode ^
+      filters.hashCode ^
       folded.hashCode ^
       totals.hashCode;
 
@@ -356,11 +446,14 @@ class BridgeTab {
           name == other.name &&
           layout == other.layout &&
           group == other.group &&
+          groupUnit == other.groupUnit &&
+          cards == other.cards &&
           date == other.date &&
-          sort == other.sort &&
-          filter == other.filter &&
+          week == other.week &&
+          sorts == other.sorts &&
+          filters == other.filters &&
           folded == other.folded &&
           totals == other.totals;
 }
 
-enum BridgeTotal { sum, average, count, min, max, empty, filled }
+enum BridgeTotal { sum, average, count, min, max, empty, filled, formula }

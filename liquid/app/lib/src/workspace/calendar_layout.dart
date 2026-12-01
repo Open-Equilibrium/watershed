@@ -10,7 +10,10 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_pickers.dart';
 import 'row_popover.dart';
+import 'table_cells.dart';
+import 'table_groups.dart';
 import 'table_tabs.dart';
 import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart';
@@ -24,6 +27,16 @@ final _iso = DateFormat('yyyy-MM-dd');
 
 String isoDay(DateTime day) => _iso.format(day);
 
+DateTime weekStart(DateTime day) =>
+    DateTime(day.year, day.month, day.day - (day.weekday - DateTime.monday));
+
+String weekLabel(DateTime day, String locale) {
+  final start = weekStart(day);
+  final end = DateTime(start.year, start.month, start.day + 6);
+  return '${DateFormat.MMMd(locale).format(start)} – '
+      '${DateFormat.MMMd(locale).format(end)}';
+}
+
 class CalendarLayout extends StatefulWidget {
   const CalendarLayout({
     super.key,
@@ -33,6 +46,7 @@ class CalendarLayout extends StatefulWidget {
     required this.month,
     required this.revision,
     required this.onAddDate,
+    this.height,
   });
 
   final TableData data;
@@ -41,6 +55,7 @@ class CalendarLayout extends StatefulWidget {
   final DateTime month;
   final int revision;
   final VoidCallback onAddDate;
+  final double? height;
 
   @override
   State<CalendarLayout> createState() => _CalendarLayoutState();
@@ -69,7 +84,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   @override
   void didUpdateWidget(CalendarLayout old) {
     super.didUpdateWidget(old);
-    if (old.month != widget.month) _span();
+    if (old.month != widget.month || old.tab.week != widget.tab.week) _span();
     if (old.revision != widget.revision ||
         old.month != widget.month ||
         old.date?.id != widget.date?.id ||
@@ -79,6 +94,11 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   }
 
   void _span() {
+    if (widget.tab.week) {
+      _first = weekStart(widget.month);
+      _weeks = 1;
+      return;
+    }
     final starts = MaterialLocalizations.of(context).firstDayOfWeekIndex;
     final month = DateTime(widget.month.year, widget.month.month);
     final back = (month.weekday % 7 - starts) % 7;
@@ -100,8 +120,8 @@ class _CalendarLayoutState extends State<CalendarLayout> {
       BridgeQueryKind.rows,
       block: data.block,
       limit: limit,
-      sort: tab.sort,
-      filter: tab.filter,
+      sorts: tab.sorts,
+      filters: tab.filters,
       within: range,
     );
     try {
@@ -151,18 +171,18 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   }
 
   Future<void> _add(String day) async {
-    final filter = widget.tab.filter;
     try {
       final row = await widget.data.addRow({
         widget.date!.id: textValue(BridgeCellKind.date, day),
-        if (filter
-            case BridgeFilter(
-              :final field,
-              value: final shown?,
-              matches: BridgeMatch.is_,
-            )
-            when field != widget.date!.id)
-          field: shown,
+        for (final filter in widget.tab.filters)
+          if (filter
+              case BridgeFilter(
+                :final field,
+                value: final shown?,
+                matches: BridgeMatch.is_,
+              )
+              when field != widget.date!.id)
+            field: shown,
       });
       if (mounted) setState(() => _open = row);
     } on Object {
@@ -173,6 +193,21 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   void _openList(String? day) {
     setState(() => _listed = day);
     if (day == '') unawaited(_load());
+  }
+
+  String _chipText(BridgeRow row) {
+    final data = widget.data;
+    return [
+      rowTitle(row, data.database),
+      if (widget.tab.cards != null)
+        for (final field in cardFieldsOf(
+          widget.tab,
+          data.database.fields,
+          widget.date?.id,
+        ))
+          if (cellOf(row, field.id) case final cell?)
+            cellPlainText(field, cell, data.numbers, shownDays(data.days)),
+    ].where((text) => text.isNotEmpty).join(' · ');
   }
 
   Widget _chip(BridgeRow row, {double? width}) {
@@ -190,7 +225,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
         boxShadow: lifted ? ws.shadow : null,
       ),
       child: Text(
-        rowTitle(row, widget.data.database),
+        _chipText(row),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text),
@@ -254,7 +289,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
     final ws = context.ws;
     final key = isoDay(day);
     final rows = _days[key] ?? const <BridgeRow>[];
-    final inMonth = day.month == widget.month.month;
+    final inMonth = widget.tab.week || day.month == widget.month.month;
     final today = key == isoDay(DateTime.now());
     final more = rows.length - _shownPerDay;
     final hovered = _hovered == key || touchFirst;
@@ -399,55 +434,73 @@ class _CalendarLayoutState extends State<CalendarLayout> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = (constraints.maxWidth - 1) / 7;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: ws.border),
-                    top: BorderSide(color: ws.border),
-                  ),
-                ),
-                child: Column(
+        final height = widget.height;
+        final weeks = [
+          for (var week = 0; week < _weeks; week++)
+            Row(
+              children: [
+                for (var index = 0; index < 7; index++)
+                  _day(_dayAt(week * 7 + index), width),
+              ],
+            ),
+        ];
+        final grid = ClipRRect(
+          borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(color: ws.border),
+                top: BorderSide(color: ws.border),
+              ),
+            ),
+            child: Column(
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        for (var index = 0; index < 7; index++)
-                          Container(
-                            width: width,
-                            height: 26,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: ws.subtle,
-                              border: Border(
-                                right: BorderSide(color: ws.border),
-                                bottom: BorderSide(color: ws.border),
-                              ),
-                            ),
-                            child: Text(
-                              weekdays.format(_dayAt(index)),
-                              style: TextStyle(
-                                fontSize: WsMetrics.fsSmall,
-                                color: ws.textFaint,
-                              ),
-                            ),
+                    for (var index = 0; index < 7; index++)
+                      Container(
+                        width: width,
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: ws.subtle,
+                          border: Border(
+                            right: BorderSide(color: ws.border),
+                            bottom: BorderSide(color: ws.border),
                           ),
-                      ],
-                    ),
-                    for (var week = 0; week < _weeks; week++)
-                      Row(
-                        children: [
-                          for (var index = 0; index < 7; index++)
-                            _day(_dayAt(week * 7 + index), width),
-                        ],
+                        ),
+                        child: Text(
+                          weekdays.format(_dayAt(index)),
+                          style: TextStyle(
+                            fontSize: WsMetrics.fsSmall,
+                            color: ws.textFaint,
+                          ),
+                        ),
                       ),
                   ],
                 ),
-              ),
+                if (height == null)
+                  ...weeks
+                else
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(children: weeks),
+                    ),
+                  ),
+              ],
             ),
+          ),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            height == null
+                ? grid
+                : SizedBox(
+                    key: const Key('calendar grid'),
+                    height: height,
+                    child: grid,
+                  ),
             if (_undatedCount > 0 || _dated.count > _dated.shown)
               Padding(
                 padding: const EdgeInsets.only(top: WsMetrics.space2),

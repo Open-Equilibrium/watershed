@@ -1,6 +1,6 @@
 use liquid_core::{
-    AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Error, FieldId, LineId,
-    Mutation, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
+    AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Dependent, Error, FieldId,
+    LineId, Mutation, OptionId, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -8,7 +8,8 @@ use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartSetup};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
-    BridgeGroup, BridgeLayout, BridgeRow, BridgeSort, BridgeTab, BridgeTotal, filter, sort,
+    BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRow, BridgeSort,
+    BridgeTab, BridgeTotal, filters, optional_fields, sorts,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::media::BridgeMedia;
@@ -32,12 +33,16 @@ pub enum BridgeMutationKind {
     JoinSection,
     EditText,
     RemoveView,
+    RemoveViews,
     SetTile,
     MoveViews,
     AddTab,
     RenameTab,
     SetTabLayout,
     SetTabGroup,
+    SetTabGroupUnit,
+    SetTabWeek,
+    SetTabCards,
     SetTabDate,
     SetTabSort,
     SetTabFilter,
@@ -71,12 +76,18 @@ pub enum BridgeMutationKind {
     AddField,
     RenameField,
     SetFieldFormula,
+    SetFieldKind,
+    SetFieldFormat,
     RemoveField,
+    SetFieldLink,
     AddOption,
+    SetOption,
+    RemoveOption,
     AddRow,
     RemoveRow,
     MoveRow,
     SetCell,
+    SetFirstCell,
     CreateAutomation,
     SetAutomation,
     SetAutomationOn,
@@ -87,6 +98,13 @@ pub enum BridgeMutationKind {
     RemoveRole,
     ProtectTable,
     UnprotectTable,
+    PasteMarkdown,
+    DuplicatePage,
+    CreatePageFrom,
+    InsertTemplate,
+    DeletePage,
+    MovePage,
+    CopyBlock,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +118,8 @@ pub enum BridgeTextStyle {
     Todo,
     Done,
     Quote,
+    Toggle,
+    Folded,
 }
 
 impl BridgeTextStyle {
@@ -114,6 +134,8 @@ impl BridgeTextStyle {
             Self::Todo => TextStyle::Todo { done: false },
             Self::Done => TextStyle::Todo { done: true },
             Self::Quote => TextStyle::Quote,
+            Self::Toggle => TextStyle::Toggle { open: true },
+            Self::Folded => TextStyle::Toggle { open: false },
         }
     }
 
@@ -127,6 +149,8 @@ impl BridgeTextStyle {
             TextStyle::Todo { done: false } => Self::Todo,
             TextStyle::Todo { done: true } => Self::Done,
             TextStyle::Quote => Self::Quote,
+            TextStyle::Toggle { open: true } => Self::Toggle,
+            TextStyle::Toggle { open: false } => Self::Folded,
             TextStyle::Paragraph => Self::Paragraph,
         }
     }
@@ -149,10 +173,15 @@ pub struct BridgeMutation {
     pub field: Option<String>,
     pub row: Option<String>,
     pub field_kind: Option<BridgeFieldKind>,
+    pub group_unit: Option<BridgeGroupUnit>,
+    pub card_fields: Option<Vec<String>>,
+    pub format: Option<BridgeNumberFormat>,
+    pub link: Option<String>,
     pub color: i64,
+    pub option: Option<String>,
     pub cell: Option<BridgeCell>,
-    pub sort: Option<BridgeSort>,
-    pub filter: Option<BridgeFilter>,
+    pub sorts: Vec<BridgeSort>,
+    pub filters: Vec<BridgeFilter>,
     pub tab: Option<String>,
     pub tile: Option<BridgeTile>,
     pub last_view: Option<String>,
@@ -172,6 +201,8 @@ pub struct BridgeMutation {
     pub role: Option<String>,
     pub role_setup: Option<BridgeRoleSetup>,
     pub roles: Vec<String>,
+    pub template: Option<String>,
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,6 +245,37 @@ pub enum BridgeQueryKind {
     Automations,
     Roles,
     Allows,
+    Formulas,
+    BlockMarkdown,
+    TableDependents,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeDependentKind {
+    Chart,
+    Calculation,
+    OwnAutomation,
+    WorkspaceAutomation,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeDependent {
+    pub kind: BridgeDependentKind,
+    pub name: String,
+}
+
+impl BridgeDependent {
+    pub(crate) fn of(dependent: Dependent) -> Self {
+        let (kind, name) = match dependent {
+            Dependent::Chart(name) => (BridgeDependentKind::Chart, name),
+            Dependent::Calculation(name) => (BridgeDependentKind::Calculation, name),
+            Dependent::OwnAutomation(name) => (BridgeDependentKind::OwnAutomation, name),
+            Dependent::WorkspaceAutomation(name) => {
+                (BridgeDependentKind::WorkspaceAutomation, name)
+            }
+        };
+        Self { kind, name }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -225,9 +287,10 @@ pub struct BridgeQuery {
     pub start: i64,
     pub limit: i64,
     pub field: Option<String>,
-    pub sort: Option<BridgeSort>,
-    pub filter: Option<BridgeFilter>,
+    pub sorts: Vec<BridgeSort>,
+    pub filters: Vec<BridgeFilter>,
     pub within: Option<BridgeFilter>,
+    pub group_unit: Option<BridgeGroupUnit>,
     pub search: Option<String>,
     pub totals: Vec<BridgeFieldTotal>,
 }
@@ -244,6 +307,7 @@ pub struct BridgePage {
     pub parent: Option<String>,
     pub title: String,
     pub icon: String,
+    pub template: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -308,6 +372,8 @@ pub enum BridgeFound {
     Table,
     Text,
     Source,
+    Row,
+    Media,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -322,6 +388,7 @@ pub struct BridgeHit {
 pub struct BridgeTile {
     pub column: u8,
     pub span: u8,
+    pub rows: Option<u16>,
 }
 
 impl BridgeTile {
@@ -329,6 +396,7 @@ impl BridgeTile {
         Self {
             column: tile.column,
             span: tile.span,
+            rows: tile.rows,
         }
     }
 
@@ -336,12 +404,14 @@ impl BridgeTile {
         Tile {
             column: self.column,
             span: self.span,
+            rows: self.rows,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAnswer {
+    pub formulas: Vec<BridgeComputed>,
     pub areas: Vec<BridgeArea>,
     pub pages: Vec<BridgePage>,
     pub views: Vec<BridgeView>,
@@ -366,6 +436,7 @@ pub struct BridgeAnswer {
     pub automations: Vec<BridgeWorkspaceAutomation>,
     pub roles: Vec<BridgeRole>,
     pub allows: Vec<BridgeRoleAllows>,
+    pub dependents: Vec<BridgeDependent>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -424,7 +495,11 @@ pub(crate) fn message(error: Error) -> String {
         Error::WrongKind => "the value is not of its kind or not valid".into(),
         Error::TooMany => "it holds the most it may".into(),
         Error::TooLong => "no more fit at this spot; move one of its neighbors first".into(),
-        Error::TooLarge => "a file can be at most 5 GiB".into(),
+        Error::Nested => "a Page cannot move inside itself".into(),
+        Error::TooLarge => format!(
+            "a file can be at most 5 GiB; a Page holds at most {} MiB, so move some of its Blocks elsewhere",
+            liquid_core::MAX_PAGE_BYTES >> 20
+        ),
         Error::Formula { at } => format!("the formula can't be read from character {}", at + 1),
         Error::Denied { capability, table } => {
             format!("its Role allows no {capability} on “{table}”")
@@ -504,6 +579,7 @@ impl BridgeMutation {
         let page = || id(&self.page, PageId::parse, "page");
         let block = || id(&self.block, BlockId::parse, "block");
         let field = || id(&self.field, FieldId::parse, "field");
+        let option = || id(&self.option, OptionId::parse, "option");
         let row = || id(&self.row, RowId::parse, "row");
         let view = || id(&self.view, ViewId::parse, "view");
         let tab = || id(&self.tab, TabId::parse, "tab");
@@ -526,6 +602,37 @@ impl BridgeMutation {
                 area: id(&self.area, AreaId::parse, "area")?,
                 parent: optional_id(&self.parent, PageId::parse, "parent")?,
                 title: text()?,
+            },
+            BridgeMutationKind::DuplicatePage => Mutation::DuplicatePage {
+                page: id(&self.page, PageId::parse, "page")?,
+                template: self.on,
+            },
+            BridgeMutationKind::DeletePage => Mutation::DeletePage {
+                page: id(&self.page, PageId::parse, "page")?,
+            },
+            BridgeMutationKind::MovePage => Mutation::MovePage {
+                page: id(&self.page, PageId::parse, "page")?,
+                parent: optional_id(&self.parent, PageId::parse, "parent")?,
+                place: match optional_id(&self.after, PageId::parse, "after")? {
+                    Some(after) => Place::After(after),
+                    None => Place::Last,
+                },
+            },
+            BridgeMutationKind::CopyBlock => Mutation::CopyBlock {
+                page: page()?,
+                after: optional_id(&self.after, ViewId::parse, "after")?,
+                source: id(&self.source, PageId::parse, "source")?,
+                view: id(&self.view, ViewId::parse, "view")?,
+            },
+            BridgeMutationKind::CreatePageFrom => Mutation::CreatePageFrom {
+                area: id(&self.area, AreaId::parse, "area")?,
+                parent: optional_id(&self.parent, PageId::parse, "parent")?,
+                template: id(&self.template, PageId::parse, "template")?,
+            },
+            BridgeMutationKind::InsertTemplate => Mutation::InsertTemplate {
+                page: id(&self.page, PageId::parse, "page")?,
+                after: optional_id(&self.after, ViewId::parse, "after")?,
+                template: id(&self.template, PageId::parse, "template")?,
             },
             BridgeMutationKind::RenamePage => Mutation::RenamePage {
                 page: id(&self.page, PageId::parse, "page")?,
@@ -569,6 +676,11 @@ impl BridgeMutation {
                 page: id(&self.page, PageId::parse, "page")?,
                 view: id(&self.view, ViewId::parse, "view")?,
             },
+            BridgeMutationKind::RemoveViews => Mutation::RemoveViews {
+                page: page()?,
+                first: view()?,
+                last: id(&self.last_view, ViewId::parse, "last view")?,
+            },
             BridgeMutationKind::SetTile => Mutation::SetTile {
                 page: page()?,
                 view: view()?,
@@ -598,6 +710,27 @@ impl BridgeMutation {
                 tab: tab()?,
                 layout: self.layout.to_core(),
             },
+            BridgeMutationKind::SetTabCards => Mutation::SetTabCards {
+                page: page()?,
+                view: view()?,
+                tab: tab()?,
+                cards: optional_fields(&self.card_fields)?,
+            },
+            BridgeMutationKind::SetTabWeek => Mutation::SetTabWeek {
+                page: page()?,
+                view: view()?,
+                tab: tab()?,
+                week: self.on,
+            },
+            BridgeMutationKind::SetTabGroupUnit => Mutation::SetTabGroupUnit {
+                page: page()?,
+                view: view()?,
+                tab: tab()?,
+                unit: self
+                    .group_unit
+                    .ok_or("the group unit is missing")?
+                    .to_core(),
+            },
             BridgeMutationKind::SetTabGroup => Mutation::SetTabGroup {
                 page: page()?,
                 view: view()?,
@@ -614,20 +747,20 @@ impl BridgeMutation {
                 page: page()?,
                 view: view()?,
                 tab: tab()?,
-                sort: sort(&self.sort)?,
+                sorts: sorts(&self.sorts)?,
             },
             BridgeMutationKind::SetTabFilter => Mutation::SetTabFilter {
                 page: page()?,
                 view: view()?,
                 tab: tab()?,
-                filter: filter(&self.filter)?,
+                filters: filters(&self.filters)?,
             },
             BridgeMutationKind::SetTabTotal => Mutation::SetTabTotal {
                 page: page()?,
                 view: view()?,
                 tab: tab()?,
                 field: field()?,
-                total: self.total.map(BridgeTotal::to_core),
+                total: self.total.map(|total| total.to_core(self.text.as_deref())),
             },
             BridgeMutationKind::SetTabFolded => Mutation::SetTabFolded {
                 page: page()?,
@@ -659,6 +792,12 @@ impl BridgeMutation {
                 page: page()?,
                 view: view()?,
                 at: units(self.at, "at")?,
+            },
+            BridgeMutationKind::PasteMarkdown => Mutation::PasteMarkdown {
+                page: page()?,
+                view: view()?,
+                at: units(self.at, "at")?,
+                text: text()?,
             },
             BridgeMutationKind::SetCodeLanguage => Mutation::SetCodeLanguage {
                 page: page()?,
@@ -777,6 +916,20 @@ impl BridgeMutation {
                 name: text()?,
                 kind: self.field_kind.ok_or("field kind is missing")?.to_core(),
             },
+            BridgeMutationKind::SetFieldKind => Mutation::SetFieldKind {
+                block: block()?,
+                field: field()?,
+                kind: self.field_kind.ok_or("field kind is missing")?.to_core(),
+            },
+            BridgeMutationKind::SetFieldFormat => Mutation::SetFieldFormat {
+                block: block()?,
+                field: field()?,
+                format: self
+                    .format
+                    .as_ref()
+                    .ok_or("the number format is missing")?
+                    .to_core()?,
+            },
             BridgeMutationKind::SetFieldFormula => Mutation::SetFieldFormula {
                 block: block()?,
                 field: field()?,
@@ -791,11 +944,32 @@ impl BridgeMutation {
                 block: block()?,
                 field: field()?,
             },
+            BridgeMutationKind::SetFieldLink => Mutation::SetFieldLink {
+                block: block()?,
+                field: field()?,
+                table: self
+                    .link
+                    .as_ref()
+                    .map(|table| id(&Some(table.clone()), BlockId::parse, "table"))
+                    .transpose()?,
+            },
             BridgeMutationKind::AddOption => Mutation::AddOption {
                 block: block()?,
                 field: field()?,
                 name: text()?,
                 color: u8::try_from(self.color).map_err(|_| "color is out of range")?,
+            },
+            BridgeMutationKind::SetOption => Mutation::SetOption {
+                block: block()?,
+                field: field()?,
+                option: option()?,
+                name: text()?,
+                color: u8::try_from(self.color).map_err(|_| "color is out of range")?,
+            },
+            BridgeMutationKind::RemoveOption => Mutation::RemoveOption {
+                block: block()?,
+                field: field()?,
+                option: option()?,
             },
             BridgeMutationKind::AddRow => Mutation::AddRow {
                 block: block()?,
@@ -809,11 +983,22 @@ impl BridgeMutation {
                 block: block()?,
                 row: row()?,
                 place: self.place(RowId::parse)?,
+                group: match &self.cell {
+                    Some(cell) => Some((field()?, cell.to_core()?)),
+                    None => None,
+                },
             },
             BridgeMutationKind::SetCell => Mutation::SetCell {
                 block: block()?,
                 row: row()?,
                 field: field()?,
+                value: self.cell.as_ref().ok_or("cell is missing")?.to_core()?,
+            },
+            BridgeMutationKind::SetFirstCell => Mutation::SetFirstCell {
+                block: block()?,
+                row: row()?,
+                field: field()?,
+                kind: self.field_kind.ok_or("field kind is missing")?.to_core(),
                 value: self.cell.as_ref().ok_or("cell is missing")?.to_core()?,
             },
             BridgeMutationKind::CreateAutomation => Mutation::CreateAutomation {
@@ -891,6 +1076,12 @@ impl BridgeResource {
                 None,
                 None,
             ),
+            Changed::PageTitle(area, page) => (
+                BridgeResourceKind::Pages,
+                Some(area.to_string()),
+                Some(page.to_string()),
+                None,
+            ),
             Changed::Views(page) => (
                 BridgeResourceKind::Views,
                 None,
@@ -918,6 +1109,16 @@ impl BridgeResource {
             area,
             page,
             block,
+        }
+    }
+
+    pub(crate) fn tree(&self) -> Self {
+        match self.kind {
+            BridgeResourceKind::Pages => Self {
+                page: None,
+                ..self.clone()
+            },
+            _ => self.clone(),
         }
     }
 

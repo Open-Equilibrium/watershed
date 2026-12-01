@@ -69,9 +69,9 @@ class _DiffViewState extends State<DiffView> {
   @override
   void initState() {
     super.initState();
-    widget.state.changed.addListener(_show);
-    widget.state.shown.addListener(_rebuild);
-    widget.state.shownScope.addListener(_rebuild);
+    widget.state.diff.changed.addListener(_show);
+    widget.state.diff.shown.addListener(_rebuild);
+    widget.state.diff.shownScope.addListener(_rebuild);
     unawaited(widget.state.readChanges());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -82,9 +82,9 @@ class _DiffViewState extends State<DiffView> {
 
   @override
   void dispose() {
-    widget.state.changed.removeListener(_show);
-    widget.state.shown.removeListener(_rebuild);
-    widget.state.shownScope.removeListener(_rebuild);
+    widget.state.diff.changed.removeListener(_show);
+    widget.state.diff.shown.removeListener(_rebuild);
+    widget.state.diff.shownScope.removeListener(_rebuild);
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
@@ -93,7 +93,7 @@ class _DiffViewState extends State<DiffView> {
   void _rebuild() => setState(() {});
 
   void _show() {
-    final changes = widget.state.changed.value;
+    final changes = widget.state.diff.changed.value;
     if (changes == null) return;
     setState(() {
       _changes = changes;
@@ -159,9 +159,9 @@ class _DiffViewState extends State<DiffView> {
   }
 
   String get _comparison {
-    final shown = widget.state.shown.value;
-    return '${widget.state.shownScope.value.runtimeType} ${shown?.from.number}..'
-        '${shown?.to.number} ${widget.state.hideWhitespace.value}';
+    final shown = widget.state.diff.shown.value;
+    return '${widget.state.diff.shownScope.value.runtimeType} ${shown?.from.number}..'
+        '${shown?.to.number} ${widget.state.diff.hideWhitespace.value}';
   }
 
   bool _hidden(FileRow row) => _folded.any(
@@ -275,11 +275,11 @@ class _DiffViewState extends State<DiffView> {
         builder: (context, git, _) => ListenableBuilder(
           listenable: Listenable.merge([
             git.status,
-            widget.state.changesProblem,
+            widget.state.diff.changesProblem,
           ]),
           builder: (context, _) {
             final repository = git.status.value?.repository ?? false;
-            final problem = widget.state.changesProblem.value;
+            final problem = widget.state.diff.changesProblem.value;
             return problem == null
                 ? _content(context, repository)
                 : _empty(context, repository, problem.title, problem.text);
@@ -290,10 +290,10 @@ class _DiffViewState extends State<DiffView> {
   );
 
   Widget? _header(bool repository) {
-    final shown = widget.state.shown.value;
-    final scope = widget.state.shownScope.value;
+    final shown = widget.state.diff.shown.value;
+    final scope = widget.state.diff.shownScope.value;
     if (shown == null && !repository) return null;
-    final files = widget.state.changed.value;
+    final files = widget.state.diff.changed.value;
     return TurnHeader(
       menuKey: _turnMenu,
       turns: widget.state.turns.value,
@@ -301,7 +301,7 @@ class _DiffViewState extends State<DiffView> {
       allLines:
           scope is AllTurns &&
               files != null &&
-              widget.state.changesProblem.value == null
+              widget.state.diff.changesProblem.value == null
           ? (
               added: files.fold(0, (sum, file) => sum + file.added),
               removed: files.fold(0, (sum, file) => sum + file.removed),
@@ -371,7 +371,7 @@ class _DiffViewState extends State<DiffView> {
       return const SizedBox.expand();
     }
     if (_changes.isEmpty) {
-      final scope = widget.state.shownScope.value;
+      final scope = widget.state.diff.shownScope.value;
       final title = switch (scope) {
         UncommittedChanges() => 'No uncommitted changes',
         BranchChanges() => 'No changes on this branch',

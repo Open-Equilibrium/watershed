@@ -9,7 +9,7 @@ use automerge::{
 use crate::Error;
 
 #[derive(Default)]
-struct Ids(HashMap<ObjId, ObjId>);
+pub(crate) struct Ids(HashMap<ObjId, ObjId>);
 
 impl Ids {
     fn of(&self, obj: &ObjId) -> ObjId {
@@ -41,16 +41,15 @@ fn put_value(
     Ok(())
 }
 
-pub(crate) fn apply(doc: &mut AutoCommit, patches: Vec<Patch>) -> Result<(), Error> {
-    let mut ids = Ids::default();
+pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) -> Result<(), Error> {
     for patch in patches {
         let obj = ids.of(&patch.obj);
         match patch.action {
             PatchAction::PutMap { key, value, .. } => {
-                put_value(doc, &mut ids, &obj, Prop::Map(key), &value.0, &value.1)?;
+                put_value(doc, ids, &obj, Prop::Map(key), &value.0, &value.1)?;
             }
             PatchAction::PutSeq { index, value, .. } => {
-                put_value(doc, &mut ids, &obj, Prop::Seq(index), &value.0, &value.1)?;
+                put_value(doc, ids, &obj, Prop::Seq(index), &value.0, &value.1)?;
             }
             PatchAction::Insert { index, values } => {
                 for (at, (value, source, _)) in values.iter().enumerate() {
@@ -76,6 +75,7 @@ pub(crate) fn apply(doc: &mut AutoCommit, patches: Vec<Patch>) -> Result<(), Err
                 if end > index && doc.object_type(&obj)? == ObjType::Text {
                     let found = crate::section::found(marks.as_ref());
                     crate::section::exact(doc, &obj, (index, end), &found)?;
+                    crate::section::keep_legacy_values(doc, &obj, (index, end), marks.as_ref())?;
                 }
             }
             PatchAction::DeleteMap { key } => doc.delete(&obj, key)?,
@@ -129,7 +129,7 @@ fn tombstone(source: &AutoCommit, obj: &ObjId) -> bool {
     )
 }
 
-fn copy(
+pub(crate) fn copy(
     source: &AutoCommit,
     from: &ObjId,
     target: &mut AutoCommit,

@@ -8,6 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'source.dart';
+import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `of`, `of`, `to_core`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
@@ -17,17 +18,23 @@ class BridgeChart {
   final String? source;
   final List<BridgeChartPoint> points;
   final List<BridgeColumn> columns;
+  final List<BridgeResource> usedBy;
 
   const BridgeChart({
     required this.setup,
     this.source,
     required this.points,
     required this.columns,
+    required this.usedBy,
   });
 
   @override
   int get hashCode =>
-      setup.hashCode ^ source.hashCode ^ points.hashCode ^ columns.hashCode;
+      setup.hashCode ^
+      source.hashCode ^
+      points.hashCode ^
+      columns.hashCode ^
+      usedBy.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -37,7 +44,8 @@ class BridgeChart {
           setup == other.setup &&
           source == other.source &&
           points == other.points &&
-          columns == other.columns;
+          columns == other.columns &&
+          usedBy == other.usedBy;
 }
 
 enum BridgeChartKind { bar, line, pie }

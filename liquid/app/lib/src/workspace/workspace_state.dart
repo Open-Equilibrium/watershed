@@ -22,6 +22,8 @@ import 'page_views.dart';
 
 const window = 500;
 
+typedef HistoryShown = ({String? block, String name});
+
 BridgeMutation mutation(
   BridgeMutationKind kind, {
   String? area,
@@ -37,11 +39,16 @@ BridgeMutation mutation(
   List<BridgeSectionEdit> edits = const [],
   String? field,
   String? row,
+  String? option,
+  BridgeNumberFormat? format,
+  BridgeGroupUnit? groupUnit,
+  List<String>? cardFields,
   BridgeFieldKind? fieldKind,
+  String? link,
   int color = 0,
   BridgeCell? cell,
-  BridgeSort? sort,
-  BridgeFilter? filter,
+  List<BridgeSort> sorts = const [],
+  List<BridgeFilter> filters = const [],
   String? tab,
   BridgeTile? tile,
   String? lastView,
@@ -61,6 +68,8 @@ BridgeMutation mutation(
   String? role,
   BridgeRoleSetup? roleSetup,
   List<String> roles = const [],
+  String? template,
+  String? source,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -76,11 +85,16 @@ BridgeMutation mutation(
   edits: edits,
   field: field,
   row: row,
+  option: option,
+  format: format,
+  groupUnit: groupUnit,
+  cardFields: cardFields,
   fieldKind: fieldKind,
+  link: link,
   color: color,
   cell: cell,
-  sort: sort,
-  filter: filter,
+  sorts: sorts,
+  filters: filters,
   tab: tab,
   tile: tile,
   lastView: lastView,
@@ -100,6 +114,8 @@ BridgeMutation mutation(
   role: role,
   roleSetup: roleSetup,
   roles: roles,
+  template: template,
+  source: source,
 );
 
 BridgeQuery query(
@@ -110,11 +126,12 @@ BridgeQuery query(
   int start = 0,
   int limit = window,
   String? field,
-  BridgeSort? sort,
-  BridgeFilter? filter,
+  List<BridgeSort> sorts = const [],
+  List<BridgeFilter> filters = const [],
   BridgeFilter? within,
   String? search,
   List<BridgeFieldTotal> totals = const [],
+  BridgeGroupUnit? groupUnit,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -123,9 +140,10 @@ BridgeQuery query(
   start: start,
   limit: limit,
   field: field,
-  sort: sort,
-  filter: filter,
+  sorts: sorts,
+  filters: filters,
   within: within,
+  groupUnit: groupUnit,
   search: search,
   totals: totals,
 );
@@ -138,6 +156,8 @@ typedef CopiedView = ({
   List<BridgeTab> tabs,
 });
 
+typedef CopiedBlock = ({String text, int? change, String page, String view});
+
 class EditChain {
   Object? refused;
 }
@@ -146,10 +166,11 @@ class EditChain {
 class OpenPage {
   const OpenPage(this.area, this.page, {this.fresh = false})
     : table = null,
+      row = null,
       source = null,
       inside = '';
 
-  const OpenPage.table(String this.table)
+  const OpenPage.table(String this.table, {this.row})
     : area = '',
       page = '',
       fresh = false,
@@ -159,7 +180,8 @@ class OpenPage {
   const OpenPage.source(this.area, String this.source, {this.inside = ''})
     : page = '',
       fresh = false,
-      table = null;
+      table = null,
+      row = null;
 
   final String area;
   final String page;
@@ -167,6 +189,8 @@ class OpenPage {
   final bool fresh;
 
   final String? table;
+
+  final String? row;
 
   final String? source;
 
@@ -236,6 +260,8 @@ class _Reread {
 class WorkspaceState {
   CopiedView? copiedView;
 
+  CopiedBlock? copiedBlock;
+
   WorkspaceState(this.workspace, {this.layout});
 
   final LiquidWorkspace workspace;
@@ -282,6 +308,7 @@ class WorkspaceState {
   final roles = ValueNotifier<List<BridgeRole>>(const []);
 
   final pageHistory = ValueNotifier<String?>(null);
+  final history = ValueNotifier<HistoryShown?>(null);
 
   Future<void> undo() => track(_revise(workspace.undo, 'undo'));
 
@@ -380,12 +407,14 @@ class WorkspaceState {
     );
   }
 
-  void Function(NoticeLevel level, String text)? notify;
+  void Function(NoticeLevel level, String text, {VoidCallback? undo})? notify;
 
   final problem = ValueNotifier<String?>(null);
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
   final _treeReads = <String, _Reread>{};
+  final _treeStale = <String>{};
+  final _renamedPages = <String, Set<String>>{};
   final _followed = <StreamSubscription<BridgeChange>>[];
   Future<void> _applied = Future.value();
   bool _disposed = false;
@@ -403,16 +432,31 @@ class WorkspaceState {
     if (path != null) yield* SourcePlatform.watch(path);
   }
 
-  Future<void> addSource(String area) async {
+  Future<void> addSource(String area, {String? parent}) async {
     final path = (await SourcePlatform.pick()).firstOrNull;
     if (path == null) return;
     try {
-      final source = await track(workspace.addSource(area: area, path: path));
+      final source = await track(
+        workspace.addSource(area: area, parent: parent, path: path),
+      );
       if (_disposed) return;
       open.value = OpenPage.source(area, source);
     } on Object catch (error) {
       report('Liquid did not add this Source: $error');
     }
+  }
+
+  String? areaOfPage(String page) {
+    for (final area in areas.value) {
+      if (pages(area.id).value.any((known) => known.id == page)) return area.id;
+    }
+    return null;
+  }
+
+  bool openPageById(String page) {
+    final area = areaOfPage(page);
+    if (area != null) open.value = OpenPage(area, page);
+    return area != null;
   }
 
   Future<void> importMarkdown(String area) async {
@@ -459,9 +503,83 @@ class WorkspaceState {
     }
   }
 
-  void _notify(NoticeLevel level, String text) {
+  Future<void> moveSource(
+    String source, {
+    String? parent,
+    String? after,
+  }) async {
+    try {
+      await track(
+        workspace.moveSource(sourceId: source, parent: parent, after: after),
+      );
+    } on Object catch (error) {
+      report('Liquid did not move this Source: $error');
+    }
+  }
+
+  List<BridgePage> _visiblePages(String area) => [
+    for (final page in pages(area).value)
+      if (!page.template) page,
+  ];
+
+  Set<String> branchOf(String area, String page) {
+    final tree = pages(area).value;
+    final at = tree.indexWhere((known) => known.id == page);
+    final branch = {if (at >= 0) page};
+    for (final known in tree.skip(at + 1)) {
+      if (branch.contains(known.parent)) branch.add(known.id);
+    }
+    return branch;
+  }
+
+  Future<void> deletePage(String area, String page) async {
+    final tree = pages(area).value;
+    final at = tree.indexWhere((known) => known.id == page);
+    if (at < 0) return;
+    final visible = _visiblePages(area);
+    final above = visible.indexWhere((known) => known.id == page);
+    final branch = branchOf(area, page);
+    final next = above > 0
+        ? visible[above - 1]
+        : visible.where((known) => !branch.contains(known.id)).firstOrNull;
+    final opened = open.value;
+    try {
+      await apply(mutation(BridgeMutationKind.deletePage, page: page));
+    } on Object catch (error) {
+      report('Liquid did not delete this Page: $error');
+      return;
+    }
+    if (opened != null && opened.area == area && branch.contains(opened.page)) {
+      open.value = next == null ? null : OpenPage(area, next.id);
+    }
+    final title = tree[at].title;
+    _notify(
+      NoticeLevel.info,
+      'Deleted the Page “${title.isEmpty ? 'Untitled' : title}”',
+      undo: () => unawaited(undo()),
+    );
+  }
+
+  Future<void> movePage(String page, {String? parent, String? after}) async {
+    try {
+      await track(
+        apply(
+          mutation(
+            BridgeMutationKind.movePage,
+            page: page,
+            parent: parent,
+            after: after,
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      report('Liquid did not move this Page: $error');
+    }
+  }
+
+  void _notify(NoticeLevel level, String text, {VoidCallback? undo}) {
     if (_disposed) return;
-    notify?.call(level, text);
+    notify?.call(level, text, undo: undo);
   }
 
   void report(String problem) => _notify(NoticeLevel.error, problem);
@@ -476,6 +594,18 @@ class WorkspaceState {
     final answer = await workspace.query(query: asked);
     readSucceeded();
     return answer;
+  }
+
+  Future<List<(String, BridgeView)>> viewsOfPages() async {
+    final found = <(String, BridgeView)>[];
+    for (final area in areas.value) {
+      for (final page in pages(area.id).value.take(50)) {
+        final views = (await read(query(BridgeQueryKind.views, page: page.id)))
+            .views;
+        found.addAll([for (final view in views) (page.id, view)]);
+      }
+    }
+    return found;
   }
 
   void _show(String? read) {
@@ -566,6 +696,52 @@ class WorkspaceState {
     if (show) open.value = OpenPage(area, created.page!, fresh: true);
   }
 
+  List<(String, BridgePage)> get templates => [
+    for (final area in areas.value)
+      for (final page in pages(area.id).value)
+        if (page.template) (area.id, page),
+  ];
+
+  Listenable get templatesChanged =>
+      Listenable.merge([areas, for (final area in areas.value) pages(area.id)]);
+
+  Future<void> duplicatePage(String page, {bool template = false}) async {
+    final area = areaOfPage(page);
+    if (area == null) return;
+    try {
+      final made = await apply(
+        mutation(BridgeMutationKind.duplicatePage, page: page, on: template),
+      );
+      open.value = OpenPage(area, made.page!);
+    } on Object catch (error) {
+      report(
+        template
+            ? 'Liquid did not save this Page as a template: $error'
+            : 'Liquid did not duplicate this Page: $error',
+      );
+    }
+  }
+
+  Future<void> newPageFrom(
+    String area,
+    String template, {
+    String? parent,
+  }) async {
+    try {
+      final made = await apply(
+        mutation(
+          BridgeMutationKind.createPageFrom,
+          area: area,
+          parent: parent,
+          template: template,
+        ),
+      );
+      open.value = OpenPage(area, made.page!);
+    } on Object catch (error) {
+      report('Liquid did not make a Page from this template: $error');
+    }
+  }
+
   Future<void> newTable(String area) async {
     final created = await apply(
       mutation(BridgeMutationKind.createTable, area: area, text: ''),
@@ -575,9 +751,9 @@ class WorkspaceState {
 
   OpenPage? _back;
 
-  void openTable(String table) {
+  void openTable(String table, {String? row}) {
     if (open.value case final page? when page.table == null) _back = page;
-    open.value = OpenPage.table(table);
+    open.value = OpenPage.table(table, row: row);
   }
 
   Future<void> deleteTable(String table) async {
@@ -628,8 +804,28 @@ class WorkspaceState {
     if (!_disposed) automations.value = answer.automations;
   }
 
-  Future<void> rename(String page, String title) =>
-      apply(mutation(BridgeMutationKind.renamePage, page: page, text: title));
+  Future<void> rename(String page, String title) {
+    if (areaOfPage(page) case final area?) _retitle(area, page, title);
+    return apply(
+      mutation(BridgeMutationKind.renamePage, page: page, text: title),
+    );
+  }
+
+  void _retitle(String area, String page, String title) {
+    _trees[area]!.value = [
+      for (final known in _trees[area]!.value)
+        if (known.id == page)
+          BridgePage(
+            id: known.id,
+            parent: known.parent,
+            title: title,
+            icon: known.icon,
+            template: known.template,
+          )
+        else
+          known,
+    ];
+  }
 
   Future<void> setPageIcon(String page, String icon) =>
       apply(mutation(BridgeMutationKind.setPageIcon, page: page, text: icon));
@@ -658,8 +854,10 @@ class WorkspaceState {
     return '';
   }
 
-  Future<void> readPages(String area) =>
-      _treeReads[area]?.call() ?? Future.value();
+  Future<void> readPages(String area) {
+    _treeStale.add(area);
+    return _treeReads[area]?.call() ?? Future.value();
+  }
 
   void _listen(BridgeResource resource, _Reread reread) {
     _followed.add(
@@ -693,15 +891,45 @@ class WorkspaceState {
     for (final area in read) {
       if (_treeReads.containsKey(area.id)) continue;
       pages(area.id);
-      _listen(
-        BridgeResource(kind: BridgeResourceKind.pages, area: area.id),
-        _treeReads[area.id] = _Reread(() => _readPages(area.id)),
-      );
+      _listenPages(area.id);
     }
     areas.value = read;
   }
 
+  void _listenPages(String area) {
+    final reread = _treeReads[area] = _Reread(() => _readPages(area));
+    _followed.add(
+      follow(
+        workspace,
+        BridgeResource(kind: BridgeResourceKind.pages, area: area),
+      ).listen((change) {
+        if (change.resource.page case final page?) {
+          _renamedPages.putIfAbsent(area, () => {}).add(page);
+        } else {
+          _treeStale.add(area);
+        }
+        unawaited(_guarded(reread));
+      }, onError: readFailed),
+    );
+  }
+
   Future<void> _readPages(String area) async {
+    if (!_treeStale.remove(area)) {
+      for (final page in _renamedPages.remove(area) ?? const <String>{}) {
+        final answer = await this.read(
+          query(BridgeQueryKind.pages, area: area, page: page),
+        );
+        if (_disposed) return;
+        if (answer.pages.firstOrNull case final stored?) {
+          _trees[area]!.value = [
+            for (final known in _trees[area]!.value)
+              if (known.id == page) stored else known,
+          ];
+        }
+      }
+      return;
+    }
+    _renamedPages.remove(area);
     final read = <BridgePage>[];
     var count = 0;
     do {
@@ -769,6 +997,7 @@ class WorkspaceState {
     automations.dispose();
     roles.dispose();
     pageHistory.dispose();
+    history.dispose();
     named.dispose();
     folded.dispose();
     open.dispose();

@@ -15,6 +15,7 @@ import 'board_controller.dart';
 import 'board_painter.dart';
 import 'ink_geometry.dart';
 import 'shape_snap.dart';
+import '../workspace/paste.dart';
 
 part 'board_ink.dart';
 part 'board_erase.dart';
@@ -41,7 +42,7 @@ class BoardSurface extends StatefulWidget {
   State<BoardSurface> createState() => BoardSurfaceState();
 }
 
-enum _Drag { none, pan, ink, shape, erase, loop, move, resize, rotate }
+enum _Drag { none, pan, ink, shape, erase, loop, move, resize, rotate, text }
 
 class BoardSurfaceState extends State<BoardSurface> {
   BoardController get board => widget.board;
@@ -57,6 +58,8 @@ class BoardSurfaceState extends State<BoardSurface> {
   final _ink = <InkPoint>[];
   BridgeElement? _snapped;
   Timer? _hold;
+  List<InkPoint>? _loop;
+  Timer? _loopTimer;
 
   Map<String, BridgeElement> _before = const {};
   Map<String, BridgeElement> _snapshot = const {};
@@ -67,6 +70,10 @@ class BoardSurfaceState extends State<BoardSurface> {
   final _pieces = <String, List<BridgeElement>>{};
 
   BridgeElement? _text;
+  Offset? _hover;
+  String? _tapped;
+  var _tappedAt = DateTime(0);
+  static const _twice = Duration(milliseconds: 400);
   final _typed = TextEditingController();
   final _typing = FocusNode(debugLabel: 'Whiteboard text');
 
@@ -84,6 +91,8 @@ class BoardSurfaceState extends State<BoardSurface> {
   }
 
   void _toolsChanged() {
+    _settleLoop();
+    if (tools.tool != BoardTool.selectText) board.pages?.clearSelection();
     if (tools.tool != BoardTool.lasso && board.selected.isNotEmpty) {
       if (_drag == _Drag.move ||
           _drag == _Drag.resize ||
@@ -99,6 +108,11 @@ class BoardSurfaceState extends State<BoardSurface> {
   void dispose() {
     tools.removeListener(_toolsChanged);
     _hold?.cancel();
+    _loopTimer?.cancel();
+    if (_loop case final loop?) {
+      _loop = null;
+      unawaited(board.edit(add: _strokesOf(loop)));
+    }
     if (_held) {
       _held = false;
       board.release();
@@ -136,6 +150,13 @@ class BoardSurfaceState extends State<BoardSurface> {
       return;
     }
     final at = board.toBoard(event.localPosition);
+    if (_loop case final loop?) {
+      final inside = lassoEncloses([
+        for (final point in loop) point.offset,
+      ], at);
+      _settleLoop(select: inside);
+      if (inside) return;
+    }
     final drawing = switch (tools.tool) {
       BoardTool.lasso || BoardTool.eraser || BoardTool.hand => false,
       _ => true,
@@ -159,8 +180,14 @@ class BoardSurfaceState extends State<BoardSurface> {
       case BoardTool.text:
         _pointer = null;
         _startText(at);
+      case BoardTool.note:
+        _pointer = null;
+        _startNote(at);
       case BoardTool.hand:
         _drag = _Drag.pan;
+      case BoardTool.selectText:
+        board.pages?.clearSelection();
+        _drag = _Drag.text;
     }
     if (_drag != _Drag.none && _drag != _Drag.pan) {
       _held = true;
@@ -202,6 +229,8 @@ class BoardSurfaceState extends State<BoardSurface> {
         _resize(at);
       case _Drag.rotate:
         _rotate(board.toBoard(_start), at);
+      case _Drag.text:
+        unawaited(board.pages?.select(board.toBoard(_start), at));
       case _Drag.none:
         break;
     }
@@ -225,7 +254,7 @@ class BoardSurfaceState extends State<BoardSurface> {
         _endLasso();
       case _Drag.move || _Drag.resize || _Drag.rotate:
         _endTransform();
-      case _Drag.pan || _Drag.none:
+      case _Drag.pan || _Drag.none || _Drag.text:
         break;
     }
     if (_held) {
@@ -277,6 +306,32 @@ class BoardSurfaceState extends State<BoardSurface> {
     });
   }
 
+  void _holdLoop(List<InkPoint> loop) {
+    _loop = loop;
+    _loopTimer = Timer(const Duration(seconds: 1), _settleLoop);
+    setState(
+      () => _draft = Draft(
+        ink: loop,
+        pen: _inkPen,
+        color: _inkColor,
+        width: _inkWidth,
+      ),
+    );
+  }
+
+  void _settleLoop({bool select = false}) {
+    final loop = _loop;
+    if (loop == null) return;
+    _loopTimer?.cancel();
+    _loop = null;
+    if (select) {
+      _selectWithin([for (final point in loop) point.offset]);
+    } else {
+      unawaited(board.edit(add: _strokesOf(loop)));
+    }
+    setState(() => _draft = Draft.none);
+  }
+
   void _showInk() => setState(
     () => _draft = Draft(
       ink: [..._ink],
@@ -299,31 +354,58 @@ class BoardSurfaceState extends State<BoardSurface> {
   int _localIds = 0;
 
   void _startLasso(Offset view, Offset at) {
+    final note = _hitOf(BridgeElementKind.note, at);
+    if (note != null) {
+      final now = DateTime.now();
+      final again = _tapped == note.id && now.difference(_tappedAt) < _twice;
+      _tapped = again ? null : note.id;
+      _tappedAt = now;
+      if (again) return _typeIn(note);
+    }
     if (_grab(view, at)) return;
     _drag = _Drag.loop;
     setState(() => _draft = Draft(loop: [at]));
   }
 
+  BridgeElement? _hitOf(BridgeElementKind kind, Offset at) => board
+      .elements
+      .reversed
+      .where(
+        (element) =>
+            isStored(element) &&
+            element.kind == kind &&
+            touches(element, board.cache, at, 2 / board.zoom),
+      )
+      .firstOrNull;
+
   void _startText(Offset at) {
-    final hit = board.elements.reversed
-        .where(
-          (element) =>
-              isStored(element) &&
-              element.kind == BridgeElementKind.text &&
-              touches(element, board.cache, at, 2 / board.zoom),
-        )
-        .firstOrNull;
-    final element =
-        hit ??
-        newElement(
-          BridgeElementKind.text,
-          frame: Rect.fromLTWH(at.dx, at.dy - 12, textWidth, 30),
-          color: tools.colorOf(BoardTool.text),
-          width: tools.widthOf(BoardTool.text),
-          binding: BridgeBinding(
-            centredIn: centreShapeAt(board.elements, at)?.id,
+    _typeIn(
+      _hitOf(BridgeElementKind.text, at) ??
+          newElement(
+            BridgeElementKind.text,
+            frame: Rect.fromLTWH(at.dx, at.dy - 12, textWidth, 30),
+            color: tools.colorOf(BoardTool.text),
+            width: tools.widthOf(BoardTool.text),
+            binding: BridgeBinding(
+              centredIn: centreShapeAt(board.elements, at)?.id,
+            ),
           ),
-        );
+    );
+  }
+
+  void _startNote(Offset at) {
+    _typeIn(
+      _hitOf(BridgeElementKind.note, at) ??
+          newElement(
+            BridgeElementKind.note,
+            frame: Rect.fromLTWH(at.dx, at.dy, noteSide, noteSide),
+            color: tools.colorOf(BoardTool.note),
+            width: 1,
+          ),
+    );
+  }
+
+  void _typeIn(BridgeElement element) {
     setState(() {
       _text = element;
       _typed.text = element.text;
@@ -342,6 +424,14 @@ class BoardSurfaceState extends State<BoardSurface> {
 
   void _commitText(BridgeElement element) {
     final text = _typed.text.trimRight();
+    if (element.kind == BridgeElementKind.note) {
+      if (element.id == null) {
+        unawaited(board.edit(add: [copyElement(element, text: text)]));
+      } else if (text != element.text) {
+        unawaited(board.edit(change: [changeOf(element, text: text)]));
+      }
+      return;
+    }
     final height = BoardPainter.textHeight(
       text,
       element.w,
@@ -399,6 +489,10 @@ class BoardSurfaceState extends State<BoardSurface> {
       return KeyEventResult.handled;
     }
     if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (isPaste(event) && board.pictures) {
+      unawaited(board.pasteFiles(_pointAt()));
+      return KeyEventResult.handled;
+    }
     final keys = HardwareKeyboard.instance;
     final meta = keys.isMetaPressed;
     switch (event.logicalKey) {
@@ -411,6 +505,11 @@ class BoardSurfaceState extends State<BoardSurface> {
       case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete
           when board.selected.isNotEmpty:
         unawaited(board.edit(remove: [...board.selected]));
+      case LogicalKeyboardKey.keyC when meta && tools.tool == BoardTool.selectText:
+        final text = board.pages?.selectedText ?? '';
+        if (text.isNotEmpty) {
+          unawaited(Clipboard.setData(ClipboardData(text: text)));
+        }
       case LogicalKeyboardKey.keyA when meta:
         tools.tool = BoardTool.lasso;
         board.select({
@@ -435,6 +534,8 @@ class BoardSurfaceState extends State<BoardSurface> {
         tools.tool = BoardTool.shape;
       case LogicalKeyboardKey.keyT:
         tools.tool = BoardTool.text;
+      case LogicalKeyboardKey.keyN:
+        tools.tool = BoardTool.note;
       case LogicalKeyboardKey.keyH:
         tools.tool = BoardTool.hand;
       case LogicalKeyboardKey.keyR:
@@ -450,6 +551,8 @@ class BoardSurfaceState extends State<BoardSurface> {
     }
     return KeyEventResult.handled;
   }
+
+  Offset _pointAt() => board.toBoard(_hover ?? _size.center(Offset.zero));
 
   void _shape(ShapeKind kind) => tools.update(() {
     tools.shape = kind;
@@ -488,10 +591,14 @@ class BoardSurfaceState extends State<BoardSurface> {
                   onPointerCancel: _up,
                   onPointerSignal: _signal,
                   child: MouseRegion(
+                    onHover: (event) => _hover = event.localPosition,
+                    onExit: (_) => _hover = null,
                     cursor: !widget.focused || tools.tool == BoardTool.lasso
                         ? MouseCursor.defer
                         : tools.tool == BoardTool.hand
                         ? SystemMouseCursors.grab
+                        : tools.tool == BoardTool.selectText
+                        ? SystemMouseCursors.text
                         : SystemMouseCursors.precise,
                     child: CustomPaint(
                       key: const Key('whiteboard canvas'),
@@ -532,31 +639,57 @@ class BoardSurfaceState extends State<BoardSurface> {
   }
 
   Widget _textEditor(BuildContext context, BridgeElement element) {
+    final ws = context.ws;
     final at = board.toView(Offset(element.x, element.y));
-    final style = BoardPainter.textStyle(
-      element.width,
-      inkColor(context.ws, element.color),
-      board.handDrawn,
-    );
+    final note = element.kind == BridgeElementKind.note;
     return Positioned(
       left: at.dx,
       top: at.dy,
       child: Transform.scale(
         scale: board.zoom,
         alignment: Alignment.topLeft,
-        child: SizedBox(
-          width: element.w,
-          child: TextField(
-            key: const Key('whiteboard text'),
-            controller: _typed,
-            focusNode: _typing,
-            maxLines: null,
-            style: style,
-            cursorColor: style.color,
-            decoration: const InputDecoration.collapsed(hintText: null),
-            onTapOutside: (_) => _typing.unfocus(),
-            onEditingComplete: _typing.unfocus,
-          ),
+        child: ValueListenableBuilder(
+          valueListenable: _typed,
+          builder: (context, value, _) {
+            final style = note
+                ? boardTextStyle(
+                    noteFontSize(
+                      value.text,
+                      element.w,
+                      element.h,
+                      board.handDrawn,
+                    ),
+                    ws.text,
+                    board.handDrawn,
+                  )
+                : BoardPainter.textStyle(
+                    element.width,
+                    inkColor(ws, element.color),
+                    board.handDrawn,
+                  );
+            final field = TextField(
+              key: const Key('whiteboard text'),
+              controller: _typed,
+              focusNode: _typing,
+              maxLines: null,
+              style: style,
+              cursorColor: style.color,
+              decoration: const InputDecoration.collapsed(hintText: null),
+              onTapOutside: (_) => _typing.unfocus(),
+              onEditingComplete: _typing.unfocus,
+            );
+            if (!note) return SizedBox(width: element.w, child: field);
+            return Container(
+              width: element.w,
+              height: element.h,
+              padding: const EdgeInsets.all(notePadding),
+              decoration: BoxDecoration(
+                color: noteColor(ws, element.color),
+                borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+              ),
+              child: field,
+            );
+          },
         ),
       ),
     );

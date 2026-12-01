@@ -94,11 +94,14 @@ abstract final class LucideIcons {
   static const paperclip = IconData(0xe12d, fontFamily: _family);
   static const lasso = IconData(0xe1ce, fontFamily: _family);
   static const pen = IconData(0xe12f, fontFamily: _family);
+  static const stickyNote = IconData(0xe303, fontFamily: _family);
+  static const scanText = IconData(0xe538, fontFamily: _family);
   static const brush = IconData(0xe1d3, fontFamily: _family);
   static const hand = IconData(0xe1d7, fontFamily: _family);
   static const eraser = IconData(0xe28f, fontFamily: _family);
   static const shapes = IconData(0xe4b3, fontFamily: _family);
   static const type = IconData(0xe198, fontFamily: _family);
+  static const textCursor = IconData(0xe264, fontFamily: _family);
   static const maximize2 = IconData(0xe113, fontFamily: _family);
   static const minimize2 = IconData(0xe11b, fontFamily: _family);
   static const minus = IconData(0xe11c, fontFamily: _family);

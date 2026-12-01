@@ -1,12 +1,15 @@
 use automerge::AutoCommit;
+use automerge::ReadDoc;
 use automerge::transaction::Transactable;
 use serde::{Deserialize, Serialize};
 
 use crate::MAX_OPTIONS;
+use crate::calculation;
 use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
+use crate::workspace::Written;
 use crate::{
-    AreaId, BlockId, BlockKind, Cell, Document, Error, FieldId, FieldKind, LineStyle, PageId,
+    BlockId, BlockKind, Cell, Document, Error, FieldId, FieldKind, Formula, LineStyle, PageId,
     RowQuery, SourceId, SourceTable, Used, Value, Workspace,
 };
 
@@ -57,6 +60,7 @@ pub struct Chart {
     pub source_name: Option<String>,
     pub points: Vec<ChartPoint>,
     pub uses: Vec<Used>,
+    pub used_by: Vec<Used>,
     pub columns: Vec<crate::Column>,
 }
 
@@ -75,7 +79,7 @@ fn encode(setup: &ChartSetup) -> Result<String, Error> {
     serde_json::to_string(setup).map_err(|_| Error::WrongKind)
 }
 
-fn stored(doc: &AutoCommit, block: &BlockId) -> Option<ChartSetup> {
+pub(crate) fn stored(doc: &AutoCommit, block: &BlockId) -> Option<ChartSetup> {
     let entry = model::of_kind(doc, block.as_str(), BlockKind::Chart)?;
     Some(
         model::string(doc, &entry, SETUP)
@@ -89,8 +93,8 @@ pub(crate) fn set<S: Store>(
     page: &PageId,
     block: &BlockId,
     setup: &ChartSetup,
-) -> Result<Vec<AreaId>, Error> {
-    let mut areas = Vec::new();
+) -> Result<Vec<Written>, Error> {
+    let mut linked = Vec::new();
     match &setup.source {
         Some(ChartSource::Table(table)) => {
             let database = workspace.database(table)?.ok_or(Error::NotFound)?;
@@ -146,14 +150,14 @@ pub(crate) fn set<S: Store>(
     doc.put(&entry, SETUP, encode(setup)?)?;
     if let Some(ChartSource::Source(source)) = before
         && setup.source != Some(ChartSource::Source(source.clone()))
-        && let Ok(area) = workspace.use_source(&source, page, block, false)
+        && let Ok(written) = workspace.use_source(&source, page, block, false)
     {
-        areas.push(area);
+        linked.push(written);
     }
     if let Some(ChartSource::Source(source)) = &setup.source {
-        areas.push(workspace.use_source(source, page, block, true)?);
+        linked.push(workspace.use_source(source, page, block, true)?);
     }
-    Ok(areas)
+    Ok(linked)
 }
 
 pub(crate) fn read<S: Store>(
@@ -222,8 +226,121 @@ pub(crate) fn read<S: Store>(
         source_name,
         points,
         uses,
+        used_by: Vec::new(),
         columns,
     }))
+}
+
+const READERS: &str = "readers:";
+
+fn reader_key(reader: &Used) -> String {
+    format!("{READERS}{}", calculation::used_key(reader))
+}
+
+fn reader_of(key: &str) -> Option<Used> {
+    calculation::used_of(key.strip_prefix(READERS)?)
+}
+
+fn reads(formula: &str, page: &PageId, chart: &BlockId) -> bool {
+    Formula::parse(formula).is_ok_and(|parsed| {
+        parsed
+            .references()
+            .any(|reference| reference.ids() == [page.as_str(), chart.as_str()])
+    })
+}
+
+fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
+    let Ok(parsed) = Formula::parse(formula) else {
+        return Vec::new();
+    };
+    parsed
+        .references()
+        .filter_map(|reference| {
+            let [page, chart] = reference.ids() else {
+                return None;
+            };
+            Some((PageId::parse(page)?, BlockId::parse(chart)?))
+        })
+        .collect()
+}
+
+fn edit_readers<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    formula: &str,
+    add: bool,
+) -> Result<Vec<Document>, Error> {
+    let key = reader_key(reader);
+    let mut touched = Vec::new();
+    for (page, chart) in chart_references(formula) {
+        let Ok(doc) = workspace.doc(&Document::Page(page.clone())) else {
+            continue;
+        };
+        let Some(entry) = model::of_kind(doc, chart.as_str(), BlockKind::Chart) else {
+            continue;
+        };
+        if add {
+            doc.put(&entry, key.as_str(), "")?;
+        } else if doc.get(&entry, key.as_str())?.is_some() {
+            doc.delete(&entry, key.as_str())?;
+        } else {
+            continue;
+        }
+        touched.push(Document::Page(page));
+    }
+    Ok(touched)
+}
+
+pub(crate) fn readers<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    formulas: &[String],
+    add: bool,
+) -> Result<Vec<Document>, Error> {
+    let mut touched = Vec::new();
+    for formula in formulas {
+        touched.extend(edit_readers(workspace, reader, formula, add)?);
+    }
+    Ok(touched)
+}
+
+pub(crate) fn users<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    block: &BlockId,
+) -> Result<Vec<Used>, Error> {
+    let doc = workspace.doc(&Document::Page(page.clone()))?;
+    let Some(entry) = model::of_kind(doc, block.as_str(), BlockKind::Chart) else {
+        return Ok(Vec::new());
+    };
+    let indexed: Vec<Used> = doc
+        .map_range(&entry, ..)
+        .filter_map(|item| reader_of(&item.key))
+        .collect();
+    let mut users = Vec::new();
+    for reader in indexed {
+        let hit = match &reader {
+            Used::Block(owner, reader_block) => workspace
+                .doc(&Document::Page(owner.clone()))
+                .is_ok_and(|doc| {
+                    crate::calculation::formulas(doc, reader_block)
+                        .iter()
+                        .any(|formula| reads(formula, page, block))
+                }),
+            Used::Table(table) => workspace.database(table).is_ok_and(|database| {
+                database.is_some_and(|database| {
+                    database.fields.iter().any(|field| {
+                        field.kind == FieldKind::Formula && reads(&field.formula, page, block)
+                    })
+                })
+            }),
+        };
+        if hit {
+            users.push(reader);
+        }
+    }
+    users.sort();
+    Ok(users)
 }
 
 fn table_points<S: Store>(
@@ -234,8 +351,9 @@ fn table_points<S: Store>(
     uses: &mut Vec<Used>,
 ) -> Result<Vec<ChartPoint>, Error> {
     let all = RowQuery {
-        sort: None,
-        filter: None,
+        sorts: Vec::new(),
+        filters: Vec::new(),
+        unit: crate::GroupUnit::default(),
         within: None,
         start: 0,
         limit: usize::MAX,

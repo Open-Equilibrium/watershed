@@ -19,6 +19,7 @@ fn cell(kind: BridgeCellKind) -> BridgeCell {
         number: 0.0,
         checked: false,
         files: Vec::new(),
+        links: Vec::new(),
     }
 }
 
@@ -262,10 +263,10 @@ fn rows_read_in_sorted_windows_and_filter_by_each_match_kind() {
         ["Rent", "groceries", "Gift", "Train"]
     );
     let by_amount = BridgeQuery {
-        sort: Some(BridgeSort {
+        sorts: vec![BridgeSort {
             field: amount.clone(),
             descending: false,
-        }),
+        }],
         ..query(BridgeQueryKind::Rows)
     };
     assert_eq!(
@@ -281,12 +282,12 @@ fn rows_read_in_sorted_windows_and_filter_by_each_match_kind() {
         ["groceries", "Rent"]
     );
     let filtered = |matches: BridgeMatch, field: &str, value: Option<BridgeCell>| BridgeQuery {
-        filter: Some(BridgeFilter {
+        filters: vec![BridgeFilter {
             field: field.into(),
             matches,
             value,
             until: None,
-        }),
+        }],
         ..by_amount.clone()
     };
     assert_eq!(
@@ -381,12 +382,12 @@ fn malformed_database_requests_are_refused() {
         assert_eq!(colored.unwrap_err(), "color is out of range", "{color}");
     }
     let unmatched = expenses.rows(BridgeQuery {
-        filter: Some(BridgeFilter {
+        filters: vec![BridgeFilter {
             field: expenses.name.clone(),
             matches: BridgeMatch::Contains,
             value: None,
             until: None,
-        }),
+        }],
         ..query(BridgeQueryKind::Rows)
     });
     assert_eq!(unmatched.unwrap_err(), "the filter's value is missing");
@@ -396,6 +397,30 @@ fn malformed_database_requests_are_refused() {
         ..mutation(BridgeMutationKind::AddRow)
     });
     assert_eq!(both.unwrap_err(), "after and last cannot both be set");
+}
+
+#[test]
+fn a_row_moved_with_a_cell_takes_that_value_in_the_same_move() {
+    let expenses = Expenses::new("database-move-cell");
+    let category = expenses.field(&expenses.name, "Category", BridgeFieldKind::Text);
+    let first = expenses.row(None);
+    let second = expenses.row(Some(&first));
+    expenses.set(&first, &category, text("Food")).unwrap();
+    expenses
+        .apply(BridgeMutation {
+            row: Some(first.clone()),
+            after: Some(second.clone()),
+            field: Some(category.clone()),
+            cell: Some(text("Home")),
+            ..mutation(BridgeMutationKind::MoveRow)
+        })
+        .unwrap();
+    let rows = expenses.rows(query(BridgeQueryKind::Rows)).unwrap().rows;
+    assert_eq!(
+        rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+        [second.as_str(), first.as_str()]
+    );
+    assert_eq!(rows[1].cells[0].value.text.as_deref(), Some("Home"));
 }
 
 #[test]
@@ -512,11 +537,14 @@ fn a_view_s_tabs_cross_the_bridge_with_their_layout_groups_folds_and_remembered_
             view: Some(view.id.clone()),
             after: Some(view.tabs[0].id.clone()),
             tabs: vec![BridgeTab {
+                week: false,
+                cards: None,
+                group_unit: None,
                 group: Some(paid.clone()),
-                sort: Some(BridgeSort {
+                sorts: vec![BridgeSort {
                     field: expenses.name.clone(),
                     descending: true,
-                }),
+                }],
                 ..view.tabs[0].clone()
             }],
             ..mutation(BridgeMutationKind::AddTab)
@@ -537,6 +565,9 @@ fn a_view_s_tabs_cross_the_bridge_with_their_layout_groups_folds_and_remembered_
             view: Some(view.id.clone()),
             tab: Some(board.clone()),
             tabs: vec![BridgeTab {
+                week: false,
+                cards: None,
+                group_unit: None,
                 folded: vec![BridgeCell {
                     checked: true,
                     ..cell(BridgeCellKind::Checkbox)
@@ -552,7 +583,7 @@ fn a_view_s_tabs_cross_the_bridge_with_their_layout_groups_folds_and_remembered_
         (
             tabs[1].layout,
             tabs[1].group.as_deref(),
-            tabs[1].sort.is_some()
+            !tabs[1].sorts.is_empty()
         ),
         (BridgeLayout::Board, Some(paid.as_str()), true)
     );
@@ -657,16 +688,19 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
             block: Some(expenses.block.clone()),
             text: Some("All costs".into()),
             tabs: vec![BridgeTab {
+                week: false,
+                cards: None,
+                group_unit: None,
                 id: String::new(),
                 name: "Table".into(),
                 layout: BridgeLayout::Table,
                 group: None,
                 date: None,
-                sort: Some(BridgeSort {
+                sorts: vec![BridgeSort {
                     field: expenses.name.clone(),
                     descending: true,
-                }),
-                filter: None,
+                }],
+                filters: Vec::new(),
                 folded: Vec::new(),
                 totals: Vec::new(),
             }],
@@ -689,7 +723,7 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
         (
             shown.block.as_str(),
             shown.title.as_str(),
-            shown.tabs[0].sort.is_some()
+            !shown.tabs[0].sorts.is_empty()
         ),
         (expenses.block.as_str(), "Costs", true)
     );
@@ -894,7 +928,8 @@ fn a_tab_s_totals_cross_as_set_and_come_back_counted() {
         totals,
         [BridgeFieldTotal {
             field: amount.clone(),
-            total: BridgeTotal::Sum
+            total: BridgeTotal::Sum,
+            formula: None,
         }]
     );
     let counted = expenses
@@ -912,4 +947,40 @@ fn a_tab_s_totals_cross_as_set_and_come_back_counted() {
             .collect::<Vec<_>>(),
         [(amount.as_str(), "1284.5", 1284.5)]
     );
+    let formula = format!("SUM({{{amount}}}) * 2");
+    expenses
+        .apply(BridgeMutation {
+            view: Some(view.id.clone()),
+            tab: Some(view.tabs[0].id.clone()),
+            field: Some(amount.clone()),
+            total: Some(BridgeTotal::Formula),
+            text: Some(formula.clone()),
+            ..mutation(BridgeMutationKind::SetTabTotal)
+        })
+        .unwrap();
+    let totals = expenses
+        .views()
+        .into_iter()
+        .find(|shown| shown.id == view.id)
+        .unwrap()
+        .tabs[0]
+        .totals
+        .clone();
+    assert_eq!(
+        totals,
+        [BridgeFieldTotal {
+            field: amount.clone(),
+            total: BridgeTotal::Formula,
+            formula: Some(formula),
+        }]
+    );
+    let doubled = expenses
+        .rows(BridgeQuery {
+            totals: totals.clone(),
+            limit: 1,
+            ..query(BridgeQueryKind::Rows)
+        })
+        .unwrap()
+        .totals;
+    assert_eq!(doubled[0].number, 2569.0);
 }

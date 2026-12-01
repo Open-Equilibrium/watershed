@@ -18,6 +18,7 @@ String fieldKindName(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.file => 'File',
   BridgeFieldKind.formula => 'Formula',
   BridgeFieldKind.button => 'Button',
+  BridgeFieldKind.link => 'Link',
 };
 
 IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
@@ -28,6 +29,7 @@ IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.checkbox => LucideIcons.squareCheck,
   BridgeFieldKind.file => LucideIcons.paperclip,
   BridgeFieldKind.formula => LucideIcons.functionSquare,
+  BridgeFieldKind.link => LucideIcons.link,
   BridgeFieldKind.button => LucideIcons.mousePointerClick,
 };
 

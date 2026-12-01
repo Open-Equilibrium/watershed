@@ -103,6 +103,10 @@ bool sameFilter(BridgeFilter? a, BridgeFilter? b) {
       a.until == b.until;
 }
 
+bool sameFilters(List<BridgeFilter> a, List<BridgeFilter> b) =>
+    a.length == b.length &&
+    a.indexed.every((entry) => sameFilter(entry.$2, b[entry.$1]));
+
 String? filterLabel(
   BridgeFilter filter,
   List<BridgeField> fields,
@@ -259,63 +263,113 @@ class SortMenu extends StatelessWidget {
   const SortMenu({
     super.key,
     required this.fields,
-    required this.sort,
+    required this.sorts,
     required this.onSet,
-    required this.onClose,
   });
 
   final List<BridgeField> fields;
-  final BridgeSort? sort;
-  final ValueChanged<BridgeSort?> onSet;
-  final VoidCallback onClose;
+  final List<BridgeSort> sorts;
+  final ValueChanged<List<BridgeSort>> onSet;
 
   @override
   Widget build(BuildContext context) {
     final sortable = [
       for (final field in fields)
         if (field.kind != BridgeFieldKind.file &&
-            field.kind != BridgeFieldKind.formula &&
             field.kind != BridgeFieldKind.button)
           field,
     ];
-    final sort = this.sort;
+    final sorted = {for (final sort in sorts) sort.field};
+    final addable = [
+      for (final field in sortable)
+        if (!sorted.contains(field.id)) field,
+    ];
     return Menu(
       key: const Key('table query menu'),
       width: _menuWidth,
       entries: [
-        for (final field in sortable)
-          MenuRow(
-            icon: fieldKindIcon(field.kind),
-            label: field.name,
-            checked: field.id == sort?.field,
-            onTap: () => onSet(
-              BridgeSort(
-                field: field.id,
-                descending: sort?.descending ?? false,
+        for (final (at, sort) in sorts.indexed)
+          if (fields.where((field) => field.id == sort.field).firstOrNull
+              case final field?)
+            MenuRow(
+              icon: fieldKindIcon(field.kind),
+              label: field.name,
+              detail: sort.descending ? 'Descending' : 'Ascending',
+              onTap: () => onSet([
+                ...sorts.take(at),
+                BridgeSort(field: sort.field, descending: !sort.descending),
+                ...sorts.skip(at + 1),
+              ]),
+              trailing: GestureDetector(
+                key: Key('remove sort $at'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSet([...sorts]..removeAt(at)),
+                child: Icon(
+                  LucideIcons.x,
+                  size: 14,
+                  color: context.ws.textMuted,
+                ),
               ),
             ),
-          ),
-        if (sort != null) ...[
-          const MenuDivider(),
-          for (final (descending, icon, label) in const [
-            (false, LucideIcons.arrowUp, 'Ascending'),
-            (true, LucideIcons.arrowDown, 'Descending'),
-          ])
+        if (addable.isNotEmpty) ...[
+          if (sorts.isNotEmpty) const MenuDivider(),
+          const MenuHeading('Add a sort'),
+          for (final field in addable)
             MenuRow(
-              icon: icon,
-              label: label,
-              checked: sort.descending == descending,
-              onTap: () =>
-                  onSet(BridgeSort(field: sort.field, descending: descending)),
+              icon: fieldKindIcon(field.kind),
+              label: field.name,
+              onTap: () => onSet([
+                ...sorts,
+                BridgeSort(field: field.id, descending: false),
+              ]),
             ),
+        ],
+      ],
+    );
+  }
+}
+
+class CardFieldsMenu extends StatelessWidget {
+  const CardFieldsMenu({
+    super.key,
+    required this.fields,
+    required this.shown,
+    required this.custom,
+    required this.onSet,
+  });
+
+  final List<BridgeField> fields;
+  final List<BridgeField> shown;
+  final bool custom;
+  final ValueChanged<List<String>?> onSet;
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = {for (final field in shown) field.id};
+    return Menu(
+      key: const Key('table query menu'),
+      width: _menuWidth,
+      entries: [
+        for (final field in fields)
+          MenuRow(
+            key: Key('card field ${field.id}'),
+            icon: fieldKindIcon(field.kind),
+            label: field.name,
+            checked: ids.contains(field.id),
+            onTap: () => onSet([
+              for (final each in fields)
+                if (each.id == field.id
+                    ? !ids.contains(each.id)
+                    : ids.contains(each.id))
+                  each.id,
+            ]),
+          ),
+        if (custom) ...[
           const MenuDivider(),
           MenuRow(
-            icon: LucideIcons.trash,
-            label: 'Delete the sort',
-            onTap: () {
-              onSet(null);
-              onClose();
-            },
+            icon: LucideIcons.undo2,
+            label: 'Default fields',
+            onTap: () => onSet(null),
           ),
         ],
       ],
@@ -329,11 +383,119 @@ class FilterMenu extends StatefulWidget {
   const FilterMenu({
     super.key,
     required this.fields,
+    required this.filters,
+    required this.numbers,
+    required this.locale,
+    required this.onSet,
+    required this.onClose,
+  });
+
+  final List<BridgeField> fields;
+  final List<BridgeFilter> filters;
+  final NumberFormat numbers;
+  final String locale;
+  final ValueChanged<List<BridgeFilter>> onSet;
+  final VoidCallback onClose;
+
+  @override
+  State<FilterMenu> createState() => _FilterMenuState();
+}
+
+class _FilterMenuState extends State<FilterMenu> {
+  int? _editing;
+  var _editingOne = false;
+
+  void _open(int? at) => setState(() {
+    _editing = at;
+    _editingOne = true;
+  });
+
+  void _back() => setState(() => _editingOne = false);
+
+  void _set(BridgeFilter? filter) {
+    final at = _editing;
+    final kept = [...widget.filters];
+    if (filter == null) {
+      if (at != null && at < kept.length) {
+        kept.removeAt(at);
+        widget.onSet(kept);
+      }
+      return;
+    }
+    if (at == null || at >= kept.length) {
+      kept.add(filter);
+      _editing = kept.length - 1;
+    } else {
+      kept[at] = filter;
+    }
+    widget.onSet(kept);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_editingOne) {
+      final at = _editing;
+      return FilterEditor(
+        fields: widget.fields,
+        filter: at != null && at < widget.filters.length
+            ? widget.filters[at]
+            : null,
+        numbers: widget.numbers,
+        locale: widget.locale,
+        onSet: _set,
+        onClose: widget.onClose,
+        onBack: _back,
+      );
+    }
+    final named = [
+      for (final (at, filter) in widget.filters.indexed)
+        if (filterLabel(
+              filter,
+              widget.fields,
+              widget.numbers,
+              shownDays(widget.locale),
+            )
+            case final label?)
+          (at, label),
+    ];
+    return Menu(
+      key: const Key('table query menu'),
+      width: _menuWidth,
+      entries: [
+        for (final (at, label) in named)
+          MenuRow(
+            label: label,
+            onTap: () => _open(at),
+            trailing: GestureDetector(
+              key: Key('remove filter $at'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => widget.onSet([...widget.filters]..removeAt(at)),
+              child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
+            ),
+          ),
+        if (widget.fields.isNotEmpty) ...[
+          if (named.isNotEmpty) const MenuDivider(),
+          MenuRow(
+            icon: LucideIcons.plus,
+            label: 'Add a filter',
+            onTap: () => _open(null),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class FilterEditor extends StatefulWidget {
+  const FilterEditor({
+    super.key,
+    required this.fields,
     required this.filter,
     required this.numbers,
     required this.locale,
     required this.onSet,
     required this.onClose,
+    required this.onBack,
   });
 
   final List<BridgeField> fields;
@@ -343,12 +505,13 @@ class FilterMenu extends StatefulWidget {
   final String locale;
   final ValueChanged<BridgeFilter?> onSet;
   final VoidCallback onClose;
+  final VoidCallback onBack;
 
   @override
-  State<FilterMenu> createState() => _FilterMenuState();
+  State<FilterEditor> createState() => _FilterEditorState();
 }
 
-class _FilterMenuState extends State<FilterMenu> {
+class _FilterEditorState extends State<FilterEditor> {
   late BridgeField _field;
   late BridgeMatch _match;
   BridgeCell? _value;
@@ -388,6 +551,7 @@ class _FilterMenuState extends State<FilterMenu> {
           switch (_field.kind) {
             BridgeFieldKind.text ||
             BridgeFieldKind.number ||
+            BridgeFieldKind.formula ||
             BridgeFieldKind.date => true,
             _ => false,
           });
@@ -442,7 +606,7 @@ class _FilterMenuState extends State<FilterMenu> {
   }
 
   @override
-  void didUpdateWidget(FilterMenu old) {
+  void didUpdateWidget(FilterEditor old) {
     super.didUpdateWidget(old);
     final filter = widget.filter;
     if (filter == null && old.filter != null) {
@@ -471,6 +635,7 @@ class _FilterMenuState extends State<FilterMenu> {
     double number = 0,
     bool checked = false,
   }) => BridgeCell(
+    links: const [],
     kind: kind,
     text: text,
     number: number,
@@ -485,14 +650,16 @@ class _FilterMenuState extends State<FilterMenu> {
       return _cell(BridgeCellKind.text, text: typed);
     }
     switch (_field.kind) {
-      case BridgeFieldKind.number:
+      case BridgeFieldKind.number || BridgeFieldKind.formula:
         try {
           final number = widget.numbers.parse(typed).toDouble();
           return number.isFinite
               ? _cell(BridgeCellKind.number, number: number)
               : null;
         } on FormatException {
-          return null;
+          return _field.kind == BridgeFieldKind.formula
+              ? _cell(BridgeCellKind.text, text: typed)
+              : null;
         }
       case BridgeFieldKind.date:
         final day = parseDay(typed, widget.locale);
@@ -681,6 +848,18 @@ class _FilterMenuState extends State<FilterMenu> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Menu(
+              framed: false,
+              keys: false,
+              entries: [
+                MenuRow(
+                  icon: LucideIcons.arrowLeft,
+                  label: 'All filters',
+                  onTap: widget.onBack,
+                ),
+                const MenuDivider(),
+              ],
+            ),
             Padding(
               padding: const EdgeInsets.all(WsMetrics.space1),
               child: Row(

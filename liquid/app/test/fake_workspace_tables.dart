@@ -1,5 +1,16 @@
 part of 'fake_workspace.dart';
 
+BridgeRow _withCell(BridgeRow row, String field, BridgeCell cell) => BridgeRow(
+  id: row.id,
+  cells: [
+    for (final kept in row.cells)
+      if (kept.field != field) kept,
+    if (cell.kind != BridgeCellKind.empty)
+      BridgeFieldCell(field: field, value: cell),
+  ],
+  computed: row.computed,
+);
+
 extension _FakeTables on FakeWorkspace {
   BridgeApplied? _tablesMutation(BridgeMutation mutation) {
     switch (mutation.kind) {
@@ -30,6 +41,9 @@ extension _FakeTables on FakeWorkspace {
           BridgeMutationKind.setTabLayout ||
           BridgeMutationKind.setTabGroup ||
           BridgeMutationKind.setTabDate ||
+          BridgeMutationKind.setTabCards ||
+          BridgeMutationKind.setTabWeek ||
+          BridgeMutationKind.setTabGroupUnit ||
           BridgeMutationKind.setTabSort ||
           BridgeMutationKind.setTabFilter ||
           BridgeMutationKind.setTabFolded ||
@@ -70,11 +84,20 @@ extension _FakeTables on FakeWorkspace {
             date: mutation.kind == BridgeMutationKind.setTabDate
                 ? (mutation.field,)
                 : null,
-            sort: mutation.kind == BridgeMutationKind.setTabSort
-                ? (mutation.sort,)
+            week: mutation.kind == BridgeMutationKind.setTabWeek
+                ? mutation.on_
                 : null,
-            filter: mutation.kind == BridgeMutationKind.setTabFilter
-                ? (mutation.filter,)
+            cards: mutation.kind == BridgeMutationKind.setTabCards
+                ? (mutation.cardFields,)
+                : null,
+            groupUnit: mutation.kind == BridgeMutationKind.setTabGroupUnit
+                ? (mutation.groupUnit,)
+                : null,
+            sorts: mutation.kind == BridgeMutationKind.setTabSort
+                ? mutation.sorts
+                : null,
+            filters: mutation.kind == BridgeMutationKind.setTabFilter
+                ? mutation.filters
                 : null,
             folded: mutation.kind == BridgeMutationKind.setTabFolded
                 ? mutation.tabs.first.folded
@@ -84,7 +107,11 @@ extension _FakeTables on FakeWorkspace {
                     for (final total in tab.totals)
                       if (total.field != mutation.field) total,
                     if (mutation.total case final total?)
-                      BridgeFieldTotal(field: mutation.field!, total: total),
+                      BridgeFieldTotal(
+                        field: mutation.field!,
+                        total: total,
+                        formula: mutation.text,
+                      ),
                   ]
                 : null,
           );
@@ -112,6 +139,9 @@ extension _FakeTables on FakeWorkspace {
         final table = rows[mutation.block]!;
         final at = table.indexWhere((row) => row.id == mutation.row);
         if (at < 0) throw 'not found';
+        if (mutation.cell case final cell?) {
+          table[at] = _withCell(table[at], mutation.field!, cell);
+        }
         final moved = table.removeAt(at);
         _insertAfter(
           table,
@@ -153,11 +183,19 @@ extension _FakeTables on FakeWorkspace {
         _setFields(mutation.block, fields);
         _changed(_tableResource(mutation.block));
         return _done(field: field.id);
-      case BridgeMutationKind.setCell:
+      case BridgeMutationKind.setCell || BridgeMutationKind.setFirstCell:
         final table = rows[mutation.block]!;
         final at = table.indexWhere((row) => row.id == mutation.row);
         if (at < 0) throw 'not found';
         final cell = mutation.cell!;
+        if (mutation.kind == BridgeMutationKind.setFirstCell) {
+          _setFields(mutation.block, [
+            for (final known in databases[mutation.block]!.fields)
+              known.id == mutation.field
+                  ? changedField(known, kind: mutation.fieldKind)
+                  : known,
+          ]);
+        }
         final stored = table[at].cells
             .where((kept) => kept.field == mutation.field)
             .firstOrNull
@@ -167,16 +205,58 @@ extension _FakeTables on FakeWorkspace {
             : stored == cell) {
           throw 'the write changes nothing';
         }
-        table[at] = BridgeRow(
-          id: table[at].id,
-          cells: [
-            for (final kept in table[at].cells)
-              if (kept.field != mutation.field) kept,
-            if (cell.kind != BridgeCellKind.empty)
-              BridgeFieldCell(field: mutation.field!, value: cell),
-          ],
-          computed: table[at].computed,
-        );
+        table[at] = _withCell(table[at], mutation.field!, cell);
+        _changed(_tableResource(mutation.block));
+        return _done();
+      case BridgeMutationKind.setOption:
+        final database = databases[mutation.block]!;
+        _setFields(mutation.block, [
+          for (final field in database.fields)
+            field.id == mutation.field
+                ? changedField(
+                    field,
+                    options: [
+                      for (final option in field.options)
+                        option.id == mutation.option
+                            ? BridgeOption(
+                                id: option.id,
+                                name: mutation.text!,
+                                color: mutation.color,
+                              )
+                            : option,
+                    ],
+                  )
+                : field,
+        ]);
+        _changed(_tableResource(mutation.block));
+        return _done();
+      case BridgeMutationKind.removeOption:
+        final table = rows[mutation.block]!;
+        _setFields(mutation.block, [
+          for (final field in databases[mutation.block]!.fields)
+            field.id == mutation.field
+                ? changedField(
+                    field,
+                    options: [
+                      for (final option in field.options)
+                        if (option.id != mutation.option) option,
+                    ],
+                  )
+                : field,
+        ]);
+        for (var at = 0; at < table.length; at++) {
+          table[at] = BridgeRow(
+            id: table[at].id,
+            cells: [
+              for (final kept in table[at].cells)
+                if (!(kept.field == mutation.field &&
+                    kept.value.kind == BridgeCellKind.select &&
+                    kept.value.text == mutation.option))
+                  kept,
+            ],
+            computed: table[at].computed,
+          );
+        }
         _changed(_tableResource(mutation.block));
         return _done();
       case BridgeMutationKind.addOption:
@@ -194,6 +274,24 @@ extension _FakeTables on FakeWorkspace {
         ]);
         _changed(_tableResource(mutation.block));
         return _done(option: option.id);
+      case BridgeMutationKind.setFieldKind:
+        _setFields(mutation.block, [
+          for (final known in databases[mutation.block]!.fields)
+            known.id == mutation.field
+                ? changedField(known, kind: mutation.fieldKind)
+                : known,
+        ]);
+        _changed(_tableResource(mutation.block));
+        return _done();
+      case BridgeMutationKind.setFieldFormat:
+        _setFields(mutation.block, [
+          for (final known in databases[mutation.block]!.fields)
+            known.id == mutation.field
+                ? changedField(known, format: mutation.format)
+                : known,
+        ]);
+        _changed(_tableResource(mutation.block));
+        return _done();
       case BridgeMutationKind.setFieldFormula:
         final database = databases[mutation.block]!;
         final at = database.fields.indexWhere(
@@ -428,8 +526,8 @@ BridgeTab tabOf(
   String? name,
   String? group,
   String? date,
-  BridgeSort? sort,
-  BridgeFilter? filter,
+  List<BridgeSort> sorts = const [],
+  List<BridgeFilter> filters = const [],
 }) => BridgeTab(
   id: id,
   name:
@@ -442,8 +540,9 @@ BridgeTab tabOf(
   layout: layout,
   group: group,
   date: date,
-  sort: sort,
-  filter: filter,
+  week: false,
+  sorts: sorts,
+  filters: filters,
   folded: const [],
   totals: const [],
 );
@@ -453,14 +552,17 @@ BridgeTab withTabId(BridgeTab tab, String id) => changedTab(tab, id: id);
 BridgeField changedField(
   BridgeField field, {
   String? name,
+  BridgeFieldKind? kind,
   List<BridgeOption>? options,
   String? formula,
+  BridgeNumberFormat? format,
 }) => BridgeField(
   id: field.id,
   name: name ?? field.name,
-  kind: field.kind,
+  kind: kind ?? field.kind,
   options: options ?? field.options,
   formula: formula ?? field.formula,
+  format: format ?? field.format,
 );
 
 void _insertAfter<T>(
@@ -485,8 +587,11 @@ BridgeTab changedTab(
   BridgeLayout? layout,
   (String?,)? group,
   (String?,)? date,
-  (BridgeSort?,)? sort,
-  (BridgeFilter?,)? filter,
+  List<BridgeSort>? sorts,
+  List<BridgeFilter>? filters,
+  bool? week,
+  (List<String>?,)? cards,
+  (BridgeGroupUnit?,)? groupUnit,
   List<BridgeCell>? folded,
   List<BridgeFieldTotal>? totals,
 }) => BridgeTab(
@@ -495,8 +600,11 @@ BridgeTab changedTab(
   layout: layout ?? tab.layout,
   group: group == null ? tab.group : group.$1,
   date: date == null ? tab.date : date.$1,
-  sort: sort == null ? tab.sort : sort.$1,
-  filter: filter == null ? tab.filter : filter.$1,
+  week: week ?? tab.week,
+  cards: cards == null ? tab.cards : cards.$1,
+  groupUnit: groupUnit == null ? tab.groupUnit : groupUnit.$1,
+  sorts: sorts ?? tab.sorts,
+  filters: filters ?? tab.filters,
   folded: folded ?? tab.folded,
   totals: totals ?? tab.totals,
 );

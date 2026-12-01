@@ -54,8 +54,59 @@ void main() {
     matching: find.byKey(const Key('board card')),
   );
 
+  testWidgets('a button field shows at the bottom of each card and presses '
+      'its row', (tester) async {
+    final flag = const BridgeField(
+      id: 'flag',
+      name: 'Flag',
+      kind: BridgeFieldKind.button,
+      options: [],
+      formula: '',
+    );
+    await board(tester, rows, fields: [...expenseFields, flag]);
+    final button = find.descendant(
+      of: card('Groceries'),
+      matching: find.byType(CellButton),
+    );
+    expectOne(button);
+    expect(
+      find.descendant(of: button, matching: find.text('Flag')),
+      findsOneWidget,
+    );
+    await tap(tester, button);
+    expect(kit.fake.pressed.single, (
+      kit.fake.databases.keys.single,
+      'r1',
+      'flag',
+    ));
+  });
+
   List<BridgeMutation> cellsSet() =>
       kit.applied(BridgeMutationKind.setCell).toList();
+
+  testWidgets('a card shows the fields its tab chooses, and the default '
+      'again', (tester) async {
+    await board(tester, rows);
+    expectOne(
+      find.descendant(of: card('Groceries'), matching: find.text('84.2')),
+    );
+    await tap(tester, find.byKey(const Key('table fields')));
+    await tap(tester, find.byKey(const Key('card field amount')));
+    expect(view().tabs.first.cards, ['date', 'paid']);
+    expectNone(
+      find.descendant(of: card('Groceries'), matching: find.text('84.2')),
+    );
+    await tap(tester, find.byKey(const Key('card field amount')));
+    expect(view().tabs.first.cards, ['date', 'amount', 'paid']);
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const Key('table query menu')),
+        matching: find.text('Default fields'),
+      ),
+    );
+    expect(view().tabs.first.cards, isNull);
+  });
 
   testWidgets('a Board has a column per option, and a card shows its filled '
       'fields but not the grouped one', (tester) async {
@@ -120,6 +171,32 @@ void main() {
       (kit.fake.rows[view().block]!.last.id, 'category', 'food'),
     );
     expect(added.last, isTrue);
+  });
+
+  testWidgets('the first value typed into an empty Text field of a card’s '
+      'row sets its kind', (tester) async {
+    const note = BridgeField(
+      id: 'note',
+      name: 'Note',
+      kind: BridgeFieldKind.text,
+      options: [],
+      formula: '',
+    );
+    await board(tester, rows, fields: [...expenseFields, note]);
+    await tap(tester, card('Groceries'));
+    final popover = find.byKey(const Key('row popover'));
+    await tester.enterText(
+      find.descendant(of: popover, matching: find.byType(TextField)).last,
+      '12',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    final set = kit.applied(BridgeMutationKind.setFirstCell).single;
+    expect(
+      (set.row, set.field, set.fieldKind),
+      ('r1', 'note', BridgeFieldKind.number),
+    );
+    expect(set.cell?.number, 12);
   });
 
   testWidgets('a card opens its row beside it, and esc closes it keeping a '

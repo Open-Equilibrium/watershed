@@ -33,22 +33,82 @@ extension _TableBlockEdits on _TableBlockState {
     } on Object catch (_) {}
   }
 
-  Future<void> _takeFilterValue(String? row) async {
-    if (_liveFilter
-        case BridgeFilter(:final field, :final matches, value: final value?)
-        when (matches == BridgeMatch.is_ || matches == BridgeMatch.contains) &&
-            (value.kind != BridgeCellKind.checkbox || value.checked)) {
-      await widget.views.write(
+  BridgeRow? _rowNamed(String row) {
+    final index = _rows.indexWhere((shown) => shown.id == row);
+    return index == null ? null : _rows.at(index);
+  }
+
+  Future<void> _rowDropped(String row, int rowIndex) async {
+    final target = _rows.at(rowIndex);
+    final dragged = _rowNamed(row);
+    if (target == null || dragged == null || target.id == row) return;
+    final grouped = _grouping;
+    final value = grouped == null
+        ? null
+        : cellOf(target, grouped.id) ?? emptyValue;
+    final regroup =
+        grouped != null &&
+        value != null &&
+        !sameGroup(cellOf(dragged, grouped.id) ?? emptyValue, value);
+    try {
+      final after = rowIndex == 0 ? null : await _rows.load(rowIndex - 1);
+      final moves = _liveSorts.isEmpty && after?.id != row;
+      if (!moves) {
+        if (regroup) await _setCell(dragged, grouped, value);
+        return;
+      }
+      await _write(
         mutation(
-          BridgeMutationKind.setCell,
+          BridgeMutationKind.moveRow,
           page: _page,
           block: _block,
           row: row,
-          field: field,
-          cell: value,
+          after: after?.id,
+          field: regroup ? grouped.id : null,
+          cell: regroup ? value : null,
         ),
-        const [],
       );
+    } on Object catch (_) {}
+  }
+
+  Future<void> _groupDropped(String row, BridgeCell value) async {
+    final grouped = _grouping;
+    final dragged = _rowNamed(row);
+    if (grouped == null || dragged == null) return;
+    if (sameGroup(cellOf(dragged, grouped.id) ?? emptyValue, value)) return;
+    try {
+      await _setCell(dragged, grouped, value);
+    } on Object catch (_) {}
+  }
+
+  Future<void> _removeRow(String row) => _write(
+    mutation(
+      BridgeMutationKind.removeRow,
+      page: _page,
+      block: _block,
+      row: row,
+    ),
+  );
+
+  Future<void> _takeFilterValue(String? row) async {
+    for (final filter in _liveFilters) {
+      if (filter
+          case BridgeFilter(:final field, :final matches, value: final value?)
+          when (matches == BridgeMatch.is_ ||
+                  matches == BridgeMatch.contains) &&
+              (value.kind != BridgeCellKind.checkbox || value.checked)) {
+        await widget.views.write(
+          mutation(
+            BridgeMutationKind.setCell,
+            page: _page,
+            block: _block,
+            row: row,
+            field: field,
+            cell: value,
+          ),
+          const [],
+        );
+      }
     }
   }
 

@@ -4,13 +4,15 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, Binding, BlockId, BlockKind, Content, Created, Drawing, DrawingStyle, Element,
-    ElementChange, ElementId, Error, Frame, InkColor, MAX_BOARD_POINTS, MAX_ELEMENTS, MAX_POINTS,
-    Mutation, PageId, Pen, Shape,
+    Applied, AreaId, Attachment, AttachmentId, Binding, BlockId, BlockKind, Content, Created,
+    Drawing, DrawingStyle, Element, ElementChange, ElementId, Error, Frame, InkColor,
+    MAX_BOARD_POINTS, MAX_ELEMENT_TEXT, MAX_ELEMENTS, MAX_POINTS, Media, Mutation, PageId, Pen,
+    Purge, Shape,
 };
 
 struct Board {
     workspace: Workspace,
+    area: AreaId,
     page: PageId,
     block: BlockId,
 }
@@ -29,7 +31,7 @@ impl Board {
         let Created::Page(page) = created(
             &mut workspace,
             Mutation::CreatePage {
-                area,
+                area: area.clone(),
                 parent: None,
                 title: "Trip to Lisbon".into(),
             },
@@ -47,6 +49,7 @@ impl Board {
         };
         Self {
             workspace,
+            area,
             page,
             block,
         }
@@ -118,6 +121,7 @@ fn stroke(xs: &[f32]) -> Element {
             points: points(&drawn),
         },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
@@ -132,6 +136,7 @@ fn rectangle() -> Element {
             seed: 7,
         },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
@@ -143,6 +148,7 @@ fn text(text: &str) -> Element {
         doc_page: 0,
         content: Content::Text { text: text.into() },
         binding: Binding::default(),
+        replaces: None,
     }
 }
 
@@ -326,6 +332,46 @@ fn erasing_part_of_a_stroke_replaces_it_by_its_pieces_in_one_action() {
 }
 
 #[test]
+fn erased_pieces_of_a_stroke_keep_its_place_below_later_elements() {
+    let mut board = Board::new();
+    let ids = board.add(vec![
+        stroke(&[0.0, 10.0, 20.0, 30.0]),
+        rectangle(),
+        text("Lisbon"),
+    ]);
+    let piece = |xs: &[f32]| Element {
+        replaces: Some(ids[0].clone()),
+        ..stroke(xs)
+    };
+    let Some(Created::Elements(new)) = board
+        .edit(
+            vec![piece(&[0.0, 10.0]), piece(&[20.0, 30.0])],
+            vec![],
+            vec![ids[0].clone()],
+        )
+        .unwrap()
+        .created
+    else {
+        panic!("the pieces")
+    };
+    let expected = [
+        new[0].clone(),
+        new[1].clone(),
+        ids[1].clone(),
+        ids[2].clone(),
+    ];
+    let order: Vec<_> = board.elements().into_iter().map(|(id, _)| id).collect();
+    assert_eq!(order, expected);
+    assert_eq!(
+        board.elements()[..2]
+            .iter()
+            .map(|(_, element)| element.clone())
+            .collect::<Vec<_>>(),
+        [stroke(&[0.0, 10.0]), stroke(&[20.0, 30.0])],
+    );
+}
+
+#[test]
 fn elements_are_checked_before_they_are_written() {
     let mut board = Board::new();
     let mut odd = stroke(&[1.0, 2.0]);
@@ -409,4 +455,160 @@ fn an_element_stored_before_bindings_existed_reads_as_unbound() {
             binding: Binding::default(),
         }
     );
+}
+
+fn note(text: &str) -> Element {
+    Element {
+        frame: frame(60.0, 80.0, 160.0, 160.0),
+        color: InkColor::Yellow,
+        width: 1,
+        doc_page: 0,
+        content: Content::Note { text: text.into() },
+        binding: Binding::default(),
+        replaces: None,
+    }
+}
+
+fn attach(workspace: &mut Workspace, file: &[u8]) -> Attachment {
+    let mut upload = workspace.begin_upload(&owner(), file.len() as u64).unwrap();
+    workspace.upload(&mut upload, file).unwrap();
+    workspace.finish_upload(upload).unwrap()
+}
+
+fn picture(attachment: &AttachmentId) -> Element {
+    Element {
+        frame: frame(10.0, 20.0, 300.0, 200.0),
+        color: InkColor::Text,
+        width: 1,
+        doc_page: 0,
+        content: Content::Image {
+            media: Media {
+                name: "Lisbon.png".into(),
+                media_type: "image/png".into(),
+                attachment: attachment.clone(),
+                size: 0,
+            },
+        },
+        binding: Binding::default(),
+        replaces: None,
+    }
+}
+
+#[test]
+fn a_sticky_note_keeps_its_text_and_colour_and_takes_both_changes() {
+    let mut board = Board::new();
+    let ids = board.add(vec![note("Lisbon")]);
+    assert_eq!(board.elements()[0].1, note("Lisbon"));
+
+    let change = |text: String| ElementChange {
+        id: ids[0].clone(),
+        frame: frame(60.0, 80.0, 160.0, 160.0),
+        color: InkColor::Purple,
+        width: 1,
+        text: Some(text),
+        arrowhead: None,
+        binding: Binding::default(),
+    };
+    board
+        .edit(vec![], vec![change("Porto".into())], vec![])
+        .unwrap();
+    let read = board.elements()[0].1.clone();
+    assert_eq!(read.color, InkColor::Purple);
+    assert_eq!(
+        read.content,
+        Content::Note {
+            text: "Porto".into()
+        }
+    );
+    assert_eq!(
+        board.edit(
+            vec![],
+            vec![change("x".repeat(MAX_ELEMENT_TEXT + 1))],
+            vec![]
+        ),
+        Err(Error::WrongKind)
+    );
+}
+
+#[test]
+fn an_image_keeps_its_attachment_and_moves_and_an_unfinished_one_is_refused() {
+    let mut board = Board::new();
+    let file = attach(&mut board.workspace, b"Lisbon in one picture");
+    let ids = board.add(vec![picture(&file.id)]);
+    let Content::Image { media } = board.elements()[0].1.content.clone() else {
+        panic!("an image")
+    };
+    assert_eq!(media.attachment, file.id);
+    assert_eq!(media.size, file.size, "the size the store keeps");
+    assert_eq!(media.name, "Lisbon.png");
+
+    let moved = ElementChange {
+        id: ids[0].clone(),
+        frame: frame(5.0, 6.0, 150.0, 100.0),
+        color: InkColor::Text,
+        width: 1,
+        text: None,
+        arrowhead: None,
+        binding: Binding::default(),
+    };
+    board.edit(vec![], vec![moved], vec![]).unwrap();
+    let read = board.elements()[0].1.clone();
+    assert_eq!(read.frame, frame(5.0, 6.0, 150.0, 100.0));
+    assert_eq!(
+        read.content,
+        Content::Image { media },
+        "still the same file"
+    );
+
+    let missing = AttachmentId::parse(&"0".repeat(64)).unwrap();
+    assert_eq!(
+        board.edit(vec![picture(&missing)], vec![], vec![]),
+        Err(Error::NotFound),
+        "only finished attachments"
+    );
+}
+
+#[test]
+fn a_purge_forgets_only_the_images_no_element_or_other_page_still_uses() {
+    let mut board = Board::new();
+    let shared = attach(&mut board.workspace, b"shared picture");
+    let alive = attach(&mut board.workspace, b"picture on the board");
+    let removed = attach(&mut board.workspace, b"picture erased from the board");
+    let ids = board.add(vec![
+        picture(&shared.id),
+        picture(&alive.id),
+        picture(&removed.id),
+    ]);
+    board.edit(vec![], vec![], vec![ids[2].clone()]).unwrap();
+    let Created::Page(other) = created(
+        &mut board.workspace,
+        Mutation::CreatePage {
+            area: board.area.clone(),
+            parent: None,
+            title: "Porto".into(),
+        },
+    ) else {
+        panic!("a Page")
+    };
+    block(
+        &mut board.workspace,
+        Mutation::AddMediaBlock {
+            page: other,
+            after: None,
+            name: "shared.png".into(),
+            media_type: "image/png".into(),
+            attachment: shared.id.clone(),
+        },
+    );
+    board
+        .workspace
+        .purge(&owner(), &Purge::Page(board.page.clone()))
+        .unwrap();
+    for kept in [&shared, &alive] {
+        assert_eq!(
+            board.workspace.attachment_size(&kept.id).unwrap(),
+            Some(kept.size)
+        );
+    }
+    assert_eq!(board.workspace.attachment_size(&removed.id).unwrap(), None);
 }

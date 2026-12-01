@@ -1,4 +1,6 @@
 use crate::api::markdown::{BridgePastedKind, markdown_of, pasted_markdown};
+use crate::api::section::{BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeRun};
+use crate::api::workspace::BridgeTextStyle;
 use crate::api::workspace::{BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQueryKind};
 
 use super::workspace::{mutation, open, query, query_on, views};
@@ -84,6 +86,32 @@ fn copied_paragraphs_come_back_as_markdown_and_pasted_code_as_code() {
 }
 
 #[test]
+fn a_value_copies_as_its_result() {
+    let value = BridgeMark {
+        kind: BridgeMarkKind::Value,
+        url: None,
+        formula: Some("SUM(x)".into()),
+        shown: Some("1284.5".into()),
+    };
+    let paragraph = BridgeParagraph {
+        id: "budget".into(),
+        style: BridgeTextStyle::Paragraph,
+        indent: 0,
+        runs: vec![
+            BridgeRun {
+                text: "Spent: ".into(),
+                marks: Vec::new(),
+            },
+            BridgeRun {
+                text: "\u{fffc}".into(),
+                marks: vec![value],
+            },
+        ],
+    };
+    assert_eq!(markdown_of(vec![paragraph]).unwrap(), "Spent: 1284.5\n");
+}
+
+#[test]
 fn markdown_over_the_import_cap_is_refused_before_it_is_read() {
     let (folder, workspace) = open("markdown-cap");
     let area = workspace
@@ -106,4 +134,30 @@ fn markdown_over_the_import_cap_is_refused_before_it_is_read() {
             .unwrap_err(),
         "Liquid imports at most 64 MiB of Markdown at once."
     );
+}
+
+#[test]
+fn an_import_that_fails_forgets_the_images_it_copied() {
+    let (folder, workspace) = open("markdown-failed");
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Notes".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    std::fs::write(folder.0.join("map.png"), b"map bytes").unwrap();
+    std::fs::write(folder.0.join("Trip.md"), "![Map](map.png)\n").unwrap();
+    let copied = workspace.add_bytes(b"map bytes".to_vec()).unwrap();
+    assert!(
+        workspace
+            .import_markdown(
+                area.clone(),
+                Some(area),
+                vec![folder.0.join("Trip.md").to_string_lossy().into()],
+            )
+            .is_err()
+    );
+    assert!(workspace.read_attachment(copied).is_err());
 }

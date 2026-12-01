@@ -121,7 +121,7 @@ fn a_file_forgotten_while_it_is_read_is_an_error_not_a_shorter_file() {
     let read = workspace.each_part(&id, |_| {
         parts += 1;
         if parts == 1 {
-            workspace.purge(Some(page.clone()), None).unwrap();
+            workspace.purge(Some(page.clone()), None, None).unwrap();
         }
         Ok(())
     });
@@ -146,4 +146,39 @@ fn a_missing_file_and_an_unknown_attachment_are_refused_and_nothing_is_written()
             .is_err()
     );
     assert!(!target.exists(), "no file for an unknown attachment");
+}
+
+#[test]
+fn a_range_reads_its_bytes_across_parts_and_is_refused_outside_the_file() {
+    let (_folder, workspace) = open("media-range");
+    let file = bytes(2 * liquid_core::PART + 12_345);
+    let attachment = workspace.add_bytes(file.clone()).unwrap();
+    let part = liquid_core::PART;
+    let size = file.len();
+    let range = |start: usize, length: usize| {
+        workspace
+            .read_attachment_range(attachment.clone(), start as i64, length as i64)
+            .unwrap()
+    };
+    assert_eq!(range(3, 20), file[3..23]);
+    assert_eq!(range(part - 10, 20), file[part - 10..part + 10]);
+    assert_eq!(range(size - 5, 5), file[size - 5..]);
+    assert_eq!(range(size, 0), Vec::<u8>::new());
+    assert_eq!(range(0, part), file[..part]);
+
+    let refused = |start: i64, length: i64| {
+        workspace
+            .read_attachment_range(attachment.clone(), start, length)
+            .is_err()
+    };
+    assert!(refused(size as i64 - 4, 5), "past the end");
+    assert!(refused(-1, 5), "before the start");
+    assert!(refused(0, -1), "negative length");
+    assert!(refused(0, part as i64 + 1), "longer than a part");
+    assert!(
+        workspace
+            .read_attachment_range("0".repeat(64), 0, 1)
+            .is_err(),
+        "unknown attachment"
+    );
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -201,10 +202,16 @@ class _MoreMenuState extends State<MoreMenu> {
 enum LastView { view, table }
 
 class LastViewDialog extends StatelessWidget {
-  const LastViewDialog({super.key, required this.name, required this.rows});
+  const LastViewDialog({
+    super.key,
+    required this.name,
+    required this.rows,
+    required this.dependents,
+  });
 
   final String name;
   final int rows;
+  final List<BridgeDependent> dependents;
 
   @override
   Widget build(BuildContext context) {
@@ -228,8 +235,48 @@ class LastViewDialog extends StatelessWidget {
           'delete them too.',
           style: DangerDialog.text(context),
         ),
+        if (dependents.isNotEmpty) DependentsList(dependents),
       ],
     );
+  }
+}
+
+class DependentsList extends StatelessWidget {
+  const DependentsList(this.dependents, {super.key});
+
+  final List<BridgeDependent> dependents;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: WsMetrics.space3),
+        child: Text(
+          'Deleting the Table also removes or changes:',
+          style: DangerDialog.text(context),
+        ),
+      ),
+      for (final dependent in dependents)
+        Padding(
+          padding: const EdgeInsets.only(top: WsMetrics.space1),
+          child: Text(
+            dependentLine(dependent),
+            style: DangerDialog.text(context),
+          ),
+        ),
+    ],
+  );
+
+  static String dependentLine(BridgeDependent dependent) {
+    final name = dependent.name.isEmpty ? untitled : dependent.name;
+    return switch (dependent.kind) {
+      BridgeDependentKind.chart => 'Chart “$name”, shows no data',
+      BridgeDependentKind.calculation => 'Calculation “$name”, shows an error',
+      BridgeDependentKind.ownAutomation => 'Automation “$name”, deleted',
+      BridgeDependentKind.workspaceAutomation =>
+        'Automation “$name”, turned off, needs attention',
+    };
   }
 }
 

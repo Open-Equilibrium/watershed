@@ -19,6 +19,7 @@ fn number(value: f64) -> BridgeCell {
         number: value,
         checked: false,
         files: Vec::new(),
+        links: Vec::new(),
     }
 }
 
@@ -38,6 +39,9 @@ fn step(kind: BridgeStepKind) -> BridgeStep {
         table: None,
         cells: Vec::new(),
         message: None,
+        template: None,
+        area: None,
+        parent: None,
     }
 }
 

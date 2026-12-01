@@ -9,12 +9,15 @@ pub enum BridgeMarkKind {
     Strike,
     Code,
     Link,
+    Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeMark {
     pub kind: BridgeMarkKind,
     pub url: Option<String>,
+    pub formula: Option<String>,
+    pub shown: Option<String>,
 }
 
 impl BridgeMark {
@@ -25,18 +28,33 @@ impl BridgeMark {
             BridgeMarkKind::Strike => TextMark::Strike,
             BridgeMarkKind::Code => TextMark::Code,
             BridgeMarkKind::Link => TextMark::Link(self.url.clone().ok_or("url is missing")?),
+            BridgeMarkKind::Value => TextMark::Value {
+                formula: self.formula.clone().ok_or("formula is missing")?,
+                shown: self.shown.clone().ok_or("shown is missing")?,
+            },
         })
     }
 
     pub(crate) fn of(mark: &TextMark) -> Self {
-        let (kind, url) = match mark {
-            TextMark::Bold => (BridgeMarkKind::Bold, None),
-            TextMark::Italic => (BridgeMarkKind::Italic, None),
-            TextMark::Strike => (BridgeMarkKind::Strike, None),
-            TextMark::Code => (BridgeMarkKind::Code, None),
-            TextMark::Link(url) => (BridgeMarkKind::Link, Some(url.clone())),
+        let (kind, url, formula, shown) = match mark {
+            TextMark::Bold => (BridgeMarkKind::Bold, None, None, None),
+            TextMark::Italic => (BridgeMarkKind::Italic, None, None, None),
+            TextMark::Strike => (BridgeMarkKind::Strike, None, None, None),
+            TextMark::Code => (BridgeMarkKind::Code, None, None, None),
+            TextMark::Link(url) => (BridgeMarkKind::Link, Some(url.clone()), None, None),
+            TextMark::Value { formula, shown } => (
+                BridgeMarkKind::Value,
+                None,
+                Some(formula.clone()),
+                Some(shown.clone()),
+            ),
         };
-        Self { kind, url }
+        Self {
+            kind,
+            url,
+            formula,
+            shown,
+        }
     }
 }
 
@@ -49,6 +67,8 @@ pub enum BridgeSectionEditKind {
     Mark,
     Unmark,
     Clear,
+    Value,
+    Indent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +79,7 @@ pub struct BridgeSectionEdit {
     pub text: String,
     pub style: BridgeTextStyle,
     pub marks: Vec<BridgeMark>,
+    pub level: u8,
 }
 
 impl BridgeSectionEdit {
@@ -103,6 +124,14 @@ impl BridgeSectionEdit {
                 start: at,
                 end: end()?,
             },
+            BridgeSectionEditKind::Value => SectionEdit::Value {
+                at,
+                formula: self.text.clone(),
+            },
+            BridgeSectionEditKind::Indent => SectionEdit::Indent {
+                at,
+                level: self.level,
+            },
         })
     }
 }
@@ -117,6 +146,7 @@ pub struct BridgeRun {
 pub struct BridgeParagraph {
     pub id: String,
     pub style: BridgeTextStyle,
+    pub indent: u8,
     pub runs: Vec<BridgeRun>,
 }
 
@@ -125,6 +155,7 @@ impl BridgeParagraph {
         Self {
             id: paragraph.id.to_string(),
             style: BridgeTextStyle::of(paragraph.style),
+            indent: paragraph.indent,
             runs: paragraph
                 .runs
                 .iter()

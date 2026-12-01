@@ -152,6 +152,17 @@ class _StatusBarState extends State<StatusBar> {
                   ),
                 ),
               ),
+              if (notice?.undo case final undo?) ...[
+                const SizedBox(width: WsMetrics.space3),
+                InkWell(
+                  key: const Key('status undo'),
+                  onTap: undo,
+                  child: Text(
+                    'Undo ⌘Z',
+                    style: text.copyWith(color: context.ws.accent),
+                  ),
+                ),
+              ],
               const SizedBox(width: WsMetrics.space6),
               Text(
                 '${formatTokens(totals.input)} in · ${formatTokens(totals.output)} out',

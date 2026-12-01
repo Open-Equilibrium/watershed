@@ -1,0 +1,313 @@
+use std::collections::{BTreeSet, HashSet};
+
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
+
+use crate::calculation::{self, Used, used_key, used_of};
+use crate::model;
+use crate::order::Order;
+use crate::section::{self, ValueRun};
+use crate::store::{Store, Write};
+use crate::workspace::Workspace;
+use crate::{BlockId, BlockKind, Changed, Document, Error, PageId};
+
+const REGISTRY: &str = "section-values";
+const EMPTY: &str = "–";
+const NO_READS: &str = "-";
+pub(crate) const MAX_VALUES: usize = 200;
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static RECALCULATED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn shown(text: String) -> String {
+    if text.is_empty() { EMPTY.into() } else { text }
+}
+
+fn key(page: &PageId, block: &BlockId) -> String {
+    format!("{page}:{block}")
+}
+
+fn parse(key: &str) -> Option<(PageId, BlockId)> {
+    let (page, block) = key.split_once(':')?;
+    Some((PageId::parse(page)?, BlockId::parse(block)?))
+}
+
+fn encode(reads: &BTreeSet<Used>) -> String {
+    if reads.is_empty() {
+        return NO_READS.into();
+    }
+    reads.iter().map(used_key).collect::<Vec<_>>().join(" ")
+}
+
+fn decode(text: &str) -> Option<Vec<Used>> {
+    match text {
+        "" => None,
+        NO_READS => Some(Vec::new()),
+        _ => text.split(' ').map(used_of).collect(),
+    }
+}
+
+struct Known {
+    page: PageId,
+    block: BlockId,
+    reads: Option<Vec<Used>>,
+}
+
+fn runs_of(doc: &AutoCommit, block: &BlockId) -> Result<Vec<ValueRun>, Error> {
+    let text = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
+    section::value_runs(doc, &text)
+}
+
+fn shown_section(doc: &AutoCommit, block: &BlockId) -> bool {
+    Order::read(doc)
+        .window(0, usize::MAX)
+        .iter()
+        .any(|view| view.kind == BlockKind::Section && view.block == *block)
+}
+
+impl<S: Store> Workspace<S> {
+    fn page_runs(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<ValueRun>, Error> {
+        let doc = self.doc(&Document::Page(page.clone()))?;
+        let runs = runs_of(doc, block)?;
+        if runs.is_empty() || !shown_section(doc, block) {
+            return Ok(Vec::new());
+        }
+        Ok(runs)
+    }
+
+    fn known(&mut self) -> Result<Vec<Known>, Error> {
+        let workspace = self.doc(&Document::Workspace)?;
+        let Some(map) = model::child(workspace, &ROOT, REGISTRY) else {
+            return Ok(Vec::new());
+        };
+        let mut known = Vec::new();
+        for item in workspace.map_range(&map, ..) {
+            let Some((page, block)) = parse(&item.key) else {
+                continue;
+            };
+            let reads = match item.value {
+                ValueRef::Scalar(ScalarValueRef::Str(text)) => decode(&text),
+                _ => None,
+            };
+            known.push(Known { page, block, reads });
+        }
+        Ok(known)
+    }
+
+    fn shown_values(&mut self, page: &PageId) -> Result<Vec<(PageId, BlockId)>, Error> {
+        let doc = match self.doc(&Document::Page(page.clone())) {
+            Ok(doc) => doc,
+            Err(Error::NotFound) => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let mut found = Vec::new();
+        for view in Order::read(doc).window(0, usize::MAX) {
+            if view.kind == BlockKind::Section && !runs_of(doc, &view.block)?.is_empty() {
+                found.push((page.clone(), view.block.clone()));
+            }
+        }
+        Ok(found)
+    }
+
+    fn dirty(
+        &mut self,
+        known: &[Known],
+        touched: &[Document],
+        changed: Option<&[Changed]>,
+    ) -> Result<BTreeSet<(PageId, BlockId)>, Error> {
+        let every = known
+            .iter()
+            .map(|known| (known.page.clone(), known.block.clone()));
+        let Some(changed) = changed else {
+            let mut dirty: BTreeSet<_> = every.collect();
+            for document in touched {
+                if let Document::Page(page) = document {
+                    dirty.extend(self.shown_values(page)?);
+                }
+            }
+            return Ok(dirty);
+        };
+        if changed.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let mut dirty = BTreeSet::new();
+        let mut objects = HashSet::new();
+        let mut structure = false;
+        for change in changed {
+            match change {
+                Changed::Block(page, block) => {
+                    dirty.insert((page.clone(), block.clone()));
+                    objects.insert(Used::Block(page.clone(), block.clone()));
+                }
+                Changed::Table(table) => {
+                    objects.insert(Used::Table(table.clone()));
+                }
+                Changed::Views(page) => dirty.extend(
+                    known
+                        .iter()
+                        .filter(|known| known.page == *page)
+                        .map(|known| (known.page.clone(), known.block.clone())),
+                ),
+                Changed::Pages(_) | Changed::Areas => structure = true,
+                _ => {}
+            }
+        }
+        if structure {
+            dirty.extend(every);
+        } else {
+            dirty.extend(
+                known
+                    .iter()
+                    .filter(|known| {
+                        known
+                            .reads
+                            .as_ref()
+                            .is_none_or(|reads| reads.iter().any(|used| objects.contains(used)))
+                    })
+                    .map(|known| (known.page.clone(), known.block.clone())),
+            );
+        }
+        Ok(dirty)
+    }
+
+    fn register(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        reads: &BTreeSet<Used>,
+    ) -> Result<bool, Error> {
+        let workspace = self.doc(&Document::Workspace)?;
+        if model::child(workspace, &ROOT, REGISTRY).is_none() {
+            model::create_maps(workspace, &[REGISTRY])?;
+        }
+        let map = model::child(workspace, &ROOT, REGISTRY).ok_or(Error::NotFound)?;
+        let known = key(page, block);
+        let encoded = encode(reads);
+        let stored = workspace
+            .get(&map, known.as_str())?
+            .and_then(|(value, _)| value.as_str().map(str::to_string));
+        if stored.as_deref() == Some(encoded.as_str()) {
+            return Ok(false);
+        }
+        workspace.put(&map, known.as_str(), encoded)?;
+        Ok(true)
+    }
+
+    fn unregister(&mut self, page: &PageId, block: &BlockId) -> Result<bool, Error> {
+        let workspace = self.doc(&Document::Workspace)?;
+        let Some(map) = model::child(workspace, &ROOT, REGISTRY) else {
+            return Ok(false);
+        };
+        let known = key(page, block);
+        if workspace.get(&map, known.as_str())?.is_none() {
+            return Ok(false);
+        }
+        workspace.delete(&map, known.as_str())?;
+        Ok(true)
+    }
+
+    fn evaluate_runs(&mut self, runs: &[ValueRun]) -> (Vec<String>, BTreeSet<Used>) {
+        let mut reads = BTreeSet::new();
+        let mut texts = Vec::with_capacity(runs.len());
+        for run in runs {
+            let (value, run_reads) = calculation::evaluate_uses(self, &run.formula);
+            reads.extend(run_reads);
+            texts.push(shown(value.to_string()));
+        }
+        (texts, reads)
+    }
+
+    pub(crate) fn register_section(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<bool, Error> {
+        let runs = self.page_runs(page, block)?;
+        if runs.is_empty() {
+            return self.unregister(page, block);
+        }
+        let (_, reads) = self.evaluate_runs(&runs);
+        self.register(page, block, &reads)
+    }
+
+    pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
+        let mut writes = Vec::new();
+        let mut registry_changed = false;
+        let mut complete = true;
+        for area in self.areas()? {
+            for page in self.pages(&area.id)? {
+                let Ok(doc) = self.page_doc(&page.id) else {
+                    complete = false;
+                    continue;
+                };
+                let migrated = section::migrate_page(doc)?;
+                if !migrated.is_empty() {
+                    writes.push(Write::Replace {
+                        document: Document::Page(page.id.clone()),
+                        snapshot: doc.save(),
+                    });
+                }
+                for block in &migrated {
+                    registry_changed |= self.register_section(&page.id, block)?;
+                }
+                self.close_page(&page.id);
+            }
+        }
+        if registry_changed {
+            writes.push(Write::Replace {
+                document: Document::Workspace,
+                snapshot: self.doc(&Document::Workspace)?.save(),
+            });
+        }
+        self.store.migrate(&writes)?;
+        Ok(complete)
+    }
+
+    pub(crate) fn refresh_section_values(
+        &mut self,
+        touched: &mut Vec<Document>,
+        changed: Option<&[Changed]>,
+    ) -> Result<Vec<Changed>, Error> {
+        let known = self.known()?;
+        let dirty = self.dirty(&known, touched, changed)?;
+        let mut changed_out = Vec::new();
+        let mut wrote = Vec::new();
+        let mut registry_changed = false;
+        for (page, block) in dirty {
+            let runs = self.page_runs(&page, &block).unwrap_or_default();
+            if runs.is_empty() {
+                registry_changed |= self.unregister(&page, &block)?;
+                continue;
+            }
+            #[cfg(test)]
+            RECALCULATED.with(|count| count.set(count.get() + 1));
+            let (texts, reads) = self.evaluate_runs(&runs);
+            let doc = self.doc(&Document::Page(page.clone()))?;
+            let object = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
+            let mut edited = false;
+            for (run, shown_text) in runs.iter().zip(&texts) {
+                if run.stored != *shown_text {
+                    section::set_value(doc, &object, run, shown_text)?;
+                    edited = true;
+                }
+            }
+            if edited {
+                wrote.push(page.clone());
+                changed_out.push(Changed::Block(page.clone(), block.clone()));
+            }
+            registry_changed |= self.register(&page, &block, &reads)?;
+        }
+        for page in wrote {
+            let document = Document::Page(page);
+            if !touched.contains(&document) {
+                touched.push(document);
+            }
+        }
+        if registry_changed && !touched.contains(&Document::Workspace) {
+            touched.push(Document::Workspace);
+        }
+        Ok(changed_out)
+    }
+}

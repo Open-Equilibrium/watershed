@@ -1,6 +1,6 @@
 use liquid_core::{
-    Cell, Database, FieldId, FieldKind, FieldTotal, Filter, Layout, Match, OptionId, Row, Sort,
-    Tab, TabSetup, Total,
+    Cell, Database, FieldId, FieldKind, FieldTotal, Filter, GroupUnit, Layout, Match, NumberFormat,
+    NumberStyle, OptionId, Row, RowId, Sort, Tab, TabSetup, Total,
 };
 
 use super::calculation::BridgeValueKind;
@@ -17,6 +17,7 @@ pub enum BridgeFieldKind {
     File,
     Formula,
     Button,
+    Link,
 }
 
 impl BridgeFieldKind {
@@ -30,6 +31,7 @@ impl BridgeFieldKind {
             Self::File => FieldKind::File,
             Self::Formula => FieldKind::Formula,
             Self::Button => FieldKind::Button,
+            Self::Link => FieldKind::Link,
         }
     }
 
@@ -43,6 +45,7 @@ impl BridgeFieldKind {
             FieldKind::File => Self::File,
             FieldKind::Formula => Self::Formula,
             FieldKind::Button => Self::Button,
+            FieldKind::Link => Self::Link,
         }
     }
 }
@@ -56,6 +59,13 @@ pub enum BridgeCellKind {
     Date,
     Checkbox,
     Files,
+    Links,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLinkedRow {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -65,6 +75,7 @@ pub struct BridgeCell {
     pub number: f64,
     pub checked: bool,
     pub files: Vec<BridgeMedia>,
+    pub links: Vec<BridgeLinkedRow>,
 }
 
 impl BridgeCell {
@@ -87,35 +98,75 @@ impl BridgeCell {
                     .map(BridgeMedia::to_core)
                     .collect::<Result<_, _>>()?,
             ),
+            BridgeCellKind::Links => Cell::Links(
+                self.links
+                    .iter()
+                    .map(|linked| id(&Some(linked.id.clone()), RowId::parse, "row"))
+                    .collect::<Result<_, _>>()?,
+            ),
         })
     }
 
     pub(crate) fn of(cell: &Cell) -> Self {
-        if let Cell::Files(files) = cell {
-            return Self {
-                kind: BridgeCellKind::Files,
-                text: None,
-                number: 0.0,
-                checked: false,
-                files: files.iter().cloned().map(BridgeMedia::of).collect(),
-            };
-        }
-        let (kind, text, number, checked) = match cell {
-            Cell::Empty => (BridgeCellKind::Empty, None, 0.0, false),
-            Cell::Text(text) => (BridgeCellKind::Text, Some(text.clone()), 0.0, false),
-            Cell::Number(number) => (BridgeCellKind::Number, None, *number, false),
-            Cell::Select(option) => (BridgeCellKind::Select, Some(option.to_string()), 0.0, false),
-            Cell::Date(day) => (BridgeCellKind::Date, Some(day.clone()), 0.0, false),
-            Cell::Checkbox(checked) => (BridgeCellKind::Checkbox, None, 0.0, *checked),
-            Cell::Files(_) => unreachable!("answered above"),
+        let (kind, text, number, checked, files) = match cell {
+            Cell::Empty => (BridgeCellKind::Empty, None, 0.0, false, Vec::new()),
+            Cell::Text(text) => (
+                BridgeCellKind::Text,
+                Some(text.clone()),
+                0.0,
+                false,
+                Vec::new(),
+            ),
+            Cell::Number(number) => (BridgeCellKind::Number, None, *number, false, Vec::new()),
+            Cell::Select(option) => (
+                BridgeCellKind::Select,
+                Some(option.to_string()),
+                0.0,
+                false,
+                Vec::new(),
+            ),
+            Cell::Date(day) => (
+                BridgeCellKind::Date,
+                Some(day.clone()),
+                0.0,
+                false,
+                Vec::new(),
+            ),
+            Cell::Checkbox(checked) => (BridgeCellKind::Checkbox, None, 0.0, *checked, Vec::new()),
+            Cell::Files(files) => (
+                BridgeCellKind::Files,
+                None,
+                0.0,
+                false,
+                files.iter().cloned().map(BridgeMedia::of).collect(),
+            ),
+            Cell::Links(_) => (BridgeCellKind::Links, None, 0.0, false, Vec::new()),
         };
         Self {
             kind,
             text,
             number,
             checked,
-            files: Vec::new(),
+            files,
+            links: Vec::new(),
         }
+    }
+
+    fn of_row(cell: &Cell, names: &[(RowId, String)]) -> Self {
+        let mut shown = Self::of(cell);
+        if let Cell::Links(linked) = cell {
+            shown.links = linked
+                .iter()
+                .filter_map(|id| {
+                    let (_, name) = names.iter().find(|(known, _)| known == id)?;
+                    Some(BridgeLinkedRow {
+                        id: id.to_string(),
+                        name: name.clone(),
+                    })
+                })
+                .collect();
+        }
+        shown
     }
 }
 
@@ -146,6 +197,31 @@ pub struct BridgeFilter {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeGroupUnit {
+    Day,
+    Week,
+    Month,
+}
+
+impl BridgeGroupUnit {
+    pub(crate) fn of(unit: GroupUnit) -> Self {
+        match unit {
+            GroupUnit::Day => Self::Day,
+            GroupUnit::Week => Self::Week,
+            GroupUnit::Month => Self::Month,
+        }
+    }
+
+    pub(crate) fn to_core(self) -> GroupUnit {
+        match self {
+            Self::Day => GroupUnit::Day,
+            Self::Week => GroupUnit::Week,
+            Self::Month => GroupUnit::Month,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeLayout {
     Table,
     Board,
@@ -158,9 +234,12 @@ pub struct BridgeTab {
     pub name: String,
     pub layout: BridgeLayout,
     pub group: Option<String>,
+    pub group_unit: Option<BridgeGroupUnit>,
+    pub cards: Option<Vec<String>>,
     pub date: Option<String>,
-    pub sort: Option<BridgeSort>,
-    pub filter: Option<BridgeFilter>,
+    pub week: bool,
+    pub sorts: Vec<BridgeSort>,
+    pub filters: Vec<BridgeFilter>,
     pub folded: Vec<BridgeCell>,
     pub totals: Vec<BridgeFieldTotal>,
 }
@@ -174,10 +253,11 @@ pub enum BridgeTotal {
     Max,
     Empty,
     Filled,
+    Formula,
 }
 
 impl BridgeTotal {
-    pub(crate) fn to_core(self) -> Total {
+    pub(crate) fn to_core(self, formula: Option<&str>) -> Total {
         match self {
             Self::Sum => Total::Sum,
             Self::Average => Total::Average,
@@ -186,10 +266,11 @@ impl BridgeTotal {
             Self::Max => Total::Max,
             Self::Empty => Total::Empty,
             Self::Filled => Total::Filled,
+            Self::Formula => Total::Formula(formula.unwrap_or_default().to_string()),
         }
     }
 
-    fn of(total: Total) -> Self {
+    fn of(total: &Total) -> Self {
         match total {
             Total::Sum => Self::Sum,
             Total::Average => Self::Average,
@@ -198,6 +279,7 @@ impl BridgeTotal {
             Total::Max => Self::Max,
             Total::Empty => Self::Empty,
             Total::Filled => Self::Filled,
+            Total::Formula(_) => Self::Formula,
         }
     }
 }
@@ -206,20 +288,25 @@ impl BridgeTotal {
 pub struct BridgeFieldTotal {
     pub field: String,
     pub total: BridgeTotal,
+    pub formula: Option<String>,
 }
 
 impl BridgeFieldTotal {
     pub(crate) fn of(total: &FieldTotal) -> Self {
         Self {
             field: total.field.to_string(),
-            total: BridgeTotal::of(total.total),
+            total: BridgeTotal::of(&total.total),
+            formula: match &total.total {
+                Total::Formula(formula) => Some(formula.clone()),
+                _ => None,
+            },
         }
     }
 
     pub(crate) fn to_core(&self) -> Result<FieldTotal, String> {
         Ok(FieldTotal {
             field: id(&Some(self.field.clone()), FieldId::parse, "total field")?,
-            total: self.total.to_core(),
+            total: self.total.to_core(self.formula.as_deref()),
         })
     }
 }
@@ -277,9 +364,15 @@ impl BridgeTab {
             name: setup.name.clone(),
             layout: BridgeLayout::of(setup.layout),
             group: setup.group.as_ref().map(ToString::to_string),
+            group_unit: Some(BridgeGroupUnit::of(setup.group_unit)),
+            cards: setup
+                .cards
+                .as_ref()
+                .map(|cards| cards.iter().map(ToString::to_string).collect()),
             date: setup.date.as_ref().map(ToString::to_string),
-            sort: setup.sort.as_ref().map(BridgeSort::of),
-            filter: setup.filter.as_ref().map(BridgeFilter::of),
+            week: setup.week,
+            sorts: setup.sorts.iter().map(BridgeSort::of).collect(),
+            filters: setup.filters.iter().map(BridgeFilter::of).collect(),
             folded: setup.folded.iter().map(BridgeCell::of).collect(),
             totals: setup.totals.iter().map(BridgeFieldTotal::of).collect(),
         }
@@ -295,9 +388,14 @@ impl BridgeTab {
             name: self.name.clone(),
             layout: self.layout.to_core(),
             group: field(&self.group, "group")?,
+            group_unit: self
+                .group_unit
+                .map_or(GroupUnit::default(), BridgeGroupUnit::to_core),
             date: field(&self.date, "date")?,
-            sort: sort(&self.sort)?,
-            filter: filter(&self.filter)?,
+            week: self.week,
+            cards: optional_fields(&self.cards)?,
+            sorts: sorts(&self.sorts)?,
+            filters: filters(&self.filters)?,
             folded: self
                 .folded
                 .iter()
@@ -356,6 +454,51 @@ pub struct BridgeField {
     pub kind: BridgeFieldKind,
     pub options: Vec<BridgeOption>,
     pub formula: String,
+    pub format: Option<BridgeNumberFormat>,
+    pub link: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeNumberStyle {
+    Plain,
+    Percent,
+    Currency,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeNumberFormat {
+    pub style: BridgeNumberStyle,
+    pub currency: String,
+    pub decimals: Option<u8>,
+    pub thousands: bool,
+}
+
+impl BridgeNumberFormat {
+    pub(crate) fn of(format: &NumberFormat) -> Self {
+        let (style, currency) = match &format.style {
+            NumberStyle::Plain => (BridgeNumberStyle::Plain, String::new()),
+            NumberStyle::Percent => (BridgeNumberStyle::Percent, String::new()),
+            NumberStyle::Currency(code) => (BridgeNumberStyle::Currency, code.clone()),
+        };
+        Self {
+            style,
+            currency,
+            decimals: format.decimals,
+            thousands: format.thousands,
+        }
+    }
+
+    pub(crate) fn to_core(&self) -> Result<NumberFormat, String> {
+        Ok(NumberFormat {
+            style: match self.style {
+                BridgeNumberStyle::Plain => NumberStyle::Plain,
+                BridgeNumberStyle::Percent => NumberStyle::Percent,
+                BridgeNumberStyle::Currency => NumberStyle::Currency(self.currency.clone()),
+            },
+            decimals: self.decimals,
+            thousands: self.thousands,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -407,6 +550,8 @@ impl BridgeDatabase {
                         })
                         .collect(),
                     formula: field.formula,
+                    format: Some(BridgeNumberFormat::of(&field.format)),
+                    link: field.link.map(|table| table.to_string()),
                 })
                 .collect(),
         }
@@ -422,7 +567,13 @@ impl BridgeRow {
                 .iter()
                 .map(|(field, cell)| BridgeFieldCell {
                     field: field.to_string(),
-                    value: BridgeCell::of(cell),
+                    value: BridgeCell::of_row(
+                        cell,
+                        row.links
+                            .iter()
+                            .find(|(known, _)| known == field)
+                            .map_or(&[][..], |(_, names)| names.as_slice()),
+                    ),
                 })
                 .collect(),
             computed: computed(&row.computed),
@@ -430,21 +581,35 @@ impl BridgeRow {
     }
 }
 
-pub(crate) fn sort(sort: &Option<BridgeSort>) -> Result<Option<Sort>, String> {
-    sort.as_ref()
+pub(crate) fn optional_fields(cards: &Option<Vec<String>>) -> Result<Option<Vec<FieldId>>, String> {
+    cards
+        .as_ref()
+        .map(|cards| {
+            cards
+                .iter()
+                .map(|card| id(&Some(card.clone()), FieldId::parse, "card field"))
+                .collect()
+        })
+        .transpose()
+}
+
+pub(crate) fn sorts(sorts: &[BridgeSort]) -> Result<Vec<Sort>, String> {
+    sorts
+        .iter()
         .map(|sort| {
             Ok(Sort {
                 field: id(&Some(sort.field.clone()), FieldId::parse, "field")?,
                 descending: sort.descending,
             })
         })
-        .transpose()
+        .collect()
 }
 
-pub(crate) fn filter(filter: &Option<BridgeFilter>) -> Result<Option<Filter>, String> {
-    let Some(filter) = filter else {
-        return Ok(None);
-    };
+pub(crate) fn filters(filters: &[BridgeFilter]) -> Result<Vec<Filter>, String> {
+    filters.iter().map(filter).collect()
+}
+
+pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {
     let missing = || "the filter's value is missing".to_string();
     let value = || filter.value.as_ref().ok_or_else(missing);
     let text = || value()?.text.clone().ok_or_else(missing);
@@ -458,8 +623,8 @@ pub(crate) fn filter(filter: &Option<BridgeFilter>) -> Result<Option<Filter>, St
         BridgeMatch::Above => Match::Above(value()?.to_core()?),
         BridgeMatch::Below => Match::Below(value()?.to_core()?),
     };
-    Ok(Some(Filter {
+    Ok(Filter {
         field: id(&Some(filter.field.clone()), FieldId::parse, "field")?,
         matches,
-    }))
+    })
 }

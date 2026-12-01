@@ -20,6 +20,8 @@ class TileSpec {
   int get column => lead.tile?.column ?? 0;
 
   int get span => lead.tile?.span ?? gridColumns;
+
+  int? get rows => lead.tile?.rows;
 }
 
 List<TileSpec> tilesOf(List<BridgeView> views) => [

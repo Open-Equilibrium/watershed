@@ -36,7 +36,22 @@ extension _SentenceEditing on _AutomationEditorState {
           ? [
               for (final step in _setup.steps)
                 if (step.kind == BridgeStepKind.addRow)
-                  step
+                  BridgeStep(
+                    kind: BridgeStepKind.addRow,
+                    table: step.table,
+                    cells: [
+                      for (final cell in step.cells)
+                        if (cell.from == null) cell,
+                    ],
+                  )
+                else if (step.kind == BridgeStepKind.createPage)
+                  BridgeStep(
+                    kind: BridgeStepKind.createPage,
+                    template: step.template,
+                    area: step.area,
+                    parent: step.parent,
+                    cells: const [],
+                  )
                 else if (step.kind == BridgeStepKind.notify)
                   BridgeStep(
                     kind: BridgeStepKind.notify,
@@ -47,6 +62,9 @@ extension _SentenceEditing on _AutomationEditorState {
           : null,
     );
   }
+
+  List<BridgePage> _pagesIn(String? area) =>
+      area == null ? const [] : _state.pages(area).value;
 
   Iterable<BridgeField> _fields(bool Function(BridgeField) keep) =>
       (_database?.fields ?? const <BridgeField>[]).where(keep);
@@ -145,7 +163,8 @@ extension _SentenceEditing on _AutomationEditorState {
 
   Widget _condition(int index, BridgeFilter condition) {
     final field = _fieldOf(condition.field);
-    final tests = _tests(field?.kind ?? BridgeFieldKind.file);
+    final comparable = _comparable(field, _lastResults[condition.field]);
+    final tests = _tests(comparable?.kind ?? BridgeFieldKind.file);
     final shown =
         tests
             .where(
@@ -176,7 +195,12 @@ extension _SentenceEditing on _AutomationEditorState {
               (
                 known.name,
                 known.id == condition.field,
-                () => _setCondition(index, _firstCondition(known)),
+                () => _setCondition(
+                  index,
+                  _firstCondition(
+                    _comparable(known, _lastResults[known.id]) ?? known,
+                  ),
+                ),
               ),
           ],
         ),
@@ -191,14 +215,14 @@ extension _SentenceEditing on _AutomationEditorState {
                 () {
                   final value = checked != null
                       ? _cell(BridgeCellKind.checkbox, checked: checked)
-                      : !_needsValue(match) || field == null
+                      : !_needsValue(match) || comparable == null
                       ? null
                       : condition.value != null &&
                             _needsValue(condition.matches)
                       ? condition.value
                       : match == BridgeMatch.contains
                       ? _cell(BridgeCellKind.text, text: '')
-                      : _firstValue(field);
+                      : _firstValue(comparable);
                   if (_needsValue(match) && value == null) return;
                   _setCondition(
                     index,
@@ -213,7 +237,7 @@ extension _SentenceEditing on _AutomationEditorState {
           ],
         ),
         if (_needsValue(condition.matches) &&
-            field?.kind != BridgeFieldKind.checkbox)
+            comparable?.kind != BridgeFieldKind.checkbox)
           _value(
             'value $index',
             condition.matches == BridgeMatch.contains
@@ -224,7 +248,7 @@ extension _SentenceEditing on _AutomationEditorState {
                     options: const [],
                     formula: '',
                   )
-                : field,
+                : comparable,
             condition.value,
             (value) => _setCondition(
               index,
@@ -233,6 +257,99 @@ extension _SentenceEditing on _AutomationEditorState {
                 matches: condition.matches,
                 value: value,
               ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _cellLine(
+    int index,
+    List<BridgeStepCell> cells,
+    int at,
+    BridgeStepCell cell,
+    BridgeDatabase? target,
+    void Function(List<BridgeStepCell>) setCells,
+  ) {
+    List<BridgeStepCell> replaced(BridgeStepCell next) => [
+      for (final (k, kept) in cells.indexed) k == at ? next : kept,
+    ];
+    final field = target?.fields
+        .where((known) => known.id == cell.field)
+        .firstOrNull;
+    final from = _fieldOf(cell.from);
+    return _Line(
+      keyword: at == 0 ? 'with' : 'and',
+      onRemove: () => setCells([
+        for (final (k, kept) in cells.indexed)
+          if (k != at) kept,
+      ]),
+      removeKey: 'remove cell $index $at',
+      children: [
+        Token(
+          name: 'cell field $index $at',
+          label: field?.name ?? 'a removed field',
+          reference: true,
+          danger: field == null,
+          choices: [
+            for (final known in target?.fields ?? const <BridgeField>[])
+              if (_copyable(known.kind))
+                (
+                  known.name,
+                  known.id == cell.field,
+                  () => setCells(
+                    replaced(
+                      BridgeStepCell(
+                        field: known.id,
+                        value: _firstValue(known) ?? _empty,
+                      ),
+                    ),
+                  ),
+                ),
+          ],
+        ),
+        const Text('set to'),
+        Token(
+          name: 'cell source $index $at',
+          label: cell.from == null
+              ? 'a value'
+              : from?.name ?? 'a removed field',
+          reference: cell.from != null,
+          danger: cell.from != null && from == null,
+          choices: [
+            if (field != null) ...[
+              (
+                'a value',
+                cell.from == null,
+                () => setCells(
+                  replaced(
+                    BridgeStepCell(
+                      field: cell.field,
+                      value: _firstValue(field) ?? _empty,
+                    ),
+                  ),
+                ),
+              ),
+              for (final known in _fields(
+                (known) => known.kind == field.kind && _copyable(known.kind),
+              ))
+                (
+                  known.name,
+                  known.id == cell.from,
+                  () => setCells(
+                    replaced(BridgeStepCell(field: cell.field, from: known.id)),
+                  ),
+                ),
+            ],
+          ],
+        ),
+        if (cell.from == null && field != null)
+          _value(
+            'cell value $index $at',
+            field,
+            cell.value,
+            (value) => setCells(
+              replaced(BridgeStepCell(field: cell.field, value: value)),
             ),
           ),
       ],
@@ -301,30 +418,218 @@ extension _SentenceEditing on _AutomationEditorState {
         );
       case BridgeStepKind.addRow:
         final table = step.table;
+        final target = table == null ? null : _databases[table];
+        void setCells(List<BridgeStepCell> cells) => _setStep(
+          index,
+          BridgeStep(kind: BridgeStepKind.addRow, table: table, cells: cells),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Line(
+              keyword: keyword,
+              onRemove: remove,
+              removeKey: removeKey,
+              children: [
+                const Text('add a row to'),
+                Token(
+                  name: 'row table $index',
+                  label: table == null ? 'a Table' : tableName(_state, table),
+                  reference: true,
+                  danger:
+                      table != null &&
+                      !_state.tables.value.any((known) => known.id == table),
+                  choices: [
+                    for (final known in _state.tables.value)
+                      (
+                        known.name.isEmpty ? untitled : known.name,
+                        known.id == table,
+                        () => _setStep(
+                          index,
+                          BridgeStep(
+                            kind: BridgeStepKind.addRow,
+                            table: known.id,
+                            cells: const [],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            for (final (at, cell) in step.cells.indexed)
+              _cellLine(index, step.cells, at, cell, target, setCells),
+            _Line(
+              keyword: step.cells.isEmpty ? 'with' : 'and',
+              children: [
+                Token(
+                  name: 'add cell $index',
+                  label: 'cell',
+                  add: true,
+                  choices: [
+                    for (final known in target?.fields ?? const <BridgeField>[])
+                      if (_copyable(known.kind))
+                        (
+                          known.name,
+                          false,
+                          () => setCells([
+                            ...step.cells,
+                            BridgeStepCell(
+                              field: known.id,
+                              value: _firstValue(known) ?? _empty,
+                            ),
+                          ]),
+                        ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+      case BridgeStepKind.createPage:
+        final chosen = _state.templates
+            .where((known) => known.$2.id == step.template)
+            .firstOrNull;
+        final area = _state.areas.value
+            .where((known) => known.id == step.area)
+            .firstOrNull;
+        final parent = _pagesIn(step.area)
+            .where((known) => known.id == step.parent)
+            .firstOrNull;
+        final title = _fieldOf(step.field);
+        BridgeStep page({
+          required String? template,
+          required String? area,
+          required String? parent,
+          required String? title,
+        }) => BridgeStep(
+          kind: BridgeStepKind.createPage,
+          template: template,
+          area: area,
+          parent: parent,
+          field: title,
+          cells: const [],
+        );
         return _Line(
           keyword: keyword,
           onRemove: remove,
           removeKey: removeKey,
           children: [
-            const Text('add a row to'),
+            const Text('create a Page from'),
             Token(
-              name: 'row table $index',
-              label: table == null ? 'a Table' : tableName(_state, table),
+              name: 'page template $index',
+              label: chosen?.$2.title ?? 'a template',
               reference: true,
-              danger:
-                  table != null &&
-                  !_state.tables.value.any((known) => known.id == table),
+              danger: step.template != null && chosen == null,
               choices: [
-                for (final known in _state.tables.value)
+                for (final (templateArea, known) in _state.templates)
                   (
-                    known.name.isEmpty ? untitled : known.name,
-                    known.id == table,
+                    known.title.isEmpty ? untitled : known.title,
+                    known.id == step.template,
                     () => _setStep(
                       index,
-                      BridgeStep(
-                        kind: BridgeStepKind.addRow,
-                        table: known.id,
-                        cells: const [],
+                      page(
+                        template: known.id,
+                        area: step.area ?? templateArea,
+                        parent: step.parent,
+                        title: step.field,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const Text('in'),
+            Token(
+              name: 'page area $index',
+              label: area?.name ?? 'an area',
+              reference: true,
+              danger: step.area != null && area == null,
+              choices: [
+                for (final known in _state.areas.value)
+                  (
+                    known.name.isEmpty ? untitled : known.name,
+                    known.id == step.area,
+                    () => _setStep(
+                      index,
+                      page(
+                        template: step.template,
+                        area: known.id,
+                        parent: null,
+                        title: step.field,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const Text('under'),
+            Token(
+              name: 'page parent $index',
+              label: parent?.title ?? 'no Page',
+              reference: true,
+              choices: [
+                (
+                  'no Page',
+                  step.parent == null,
+                  () => _setStep(
+                    index,
+                    page(
+                      template: step.template,
+                      area: step.area,
+                      parent: null,
+                      title: step.field,
+                    ),
+                  ),
+                ),
+                for (final known in _pagesIn(step.area))
+                  if (!known.template)
+                    (
+                      known.title.isEmpty ? untitled : known.title,
+                      known.id == step.parent,
+                      () => _setStep(
+                        index,
+                        page(
+                          template: step.template,
+                          area: step.area,
+                          parent: known.id,
+                          title: step.field,
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+            const Text('titled'),
+            Token(
+              name: 'page title $index',
+              label: title?.name ?? "the template's title",
+              reference: title != null,
+              danger: step.field != null && title == null,
+              choices: [
+                (
+                  "the template's title",
+                  step.field == null,
+                  () => _setStep(
+                    index,
+                    page(
+                      template: step.template,
+                      area: step.area,
+                      parent: step.parent,
+                      title: null,
+                    ),
+                  ),
+                ),
+                for (final known in _fields(
+                  (known) => known.kind == BridgeFieldKind.text,
+                ))
+                  (
+                    known.name,
+                    known.id == step.field,
+                    () => _setStep(
+                      index,
+                      page(
+                        template: step.template,
+                        area: step.area,
+                        parent: step.parent,
+                        title: known.id,
                       ),
                     ),
                   ),

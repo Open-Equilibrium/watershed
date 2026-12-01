@@ -19,10 +19,31 @@ void main() {
       expect(storedFormula(text, held), stored, reason: stored);
     }
     expect(namedFormula('"{1a}" & $line', ['Flights']), '"{1a}" & Flights');
-    expect(tokenNames('"{1a}" & $line', (ids) => ids.join('/')), [
+    expect(tokenNames('"{1a}" & $line', (ids, _) => ids.join('/')), [
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccc',
     ]);
+    expect(
+      tokenNames(
+        '{1a}.{2b} + {3c}',
+        (ids, link) => '${link?.join('/')}|${ids.join('/')}',
+      ),
+      ['null|1a', '1a|2b', 'null|3c'],
+    );
     expect(storedFormula('to "pay"', const []), '"to ""pay"""');
+  });
+
+  test('a literal that reads as a formula or a number stays a literal', () {
+    for (final stored in ['"=SUM(A1)"', '"12"', '"-3"']) {
+      final (text, held) = editable(stored, const <String?>[]);
+      final edited = '${text}4';
+      expect(
+        storedFormula(edited, held, literal: isLiteral(stored)),
+        '"${edited.replaceAll('"', '""')}"',
+        reason: stored,
+      );
+    }
+    expect(isLiteral('"12"'), isTrue);
+    expect(isLiteral('12'), isFalse);
   });
 
   test('deleting a leading operand keeps the reference that remains', () {

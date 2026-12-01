@@ -9,7 +9,7 @@ use crate::model::{self, BLOCKS, KIND, SORT, STYLE};
 use crate::store::Store;
 use crate::{
     BlockId, BlockKind, Cell, Document, Error, Field, FieldId, FieldKind, Formula, LineId, Operand,
-    PageId, Place, Reference, Resolve, RowId, Value, Workspace,
+    PageId, Place, Reference, Resolve, RowId, SourceId, SourceTable, Value, Workspace,
 };
 
 const LINES: &str = "lines";
@@ -191,6 +191,14 @@ pub(crate) fn remove_line(
     model::mark_deleted(doc, &entry)
 }
 
+pub(crate) fn formulas(doc: &AutoCommit, block: &BlockId) -> Vec<String> {
+    stored(doc, block)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|line| line.setup.formula)
+        .collect()
+}
+
 pub(crate) fn read<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,
@@ -240,6 +248,8 @@ struct Values<'w, S: Store> {
     columns: HashSet<(BlockId, FieldId)>,
     read_columns: HashMap<(BlockId, FieldId), Rc<[Value]>>,
     tables: HashMap<BlockId, Option<Rc<Snapshot>>>,
+    sources: HashMap<SourceId, Option<Rc<(String, SourceTable)>>>,
+    series: HashMap<(PageId, BlockId), Option<Rc<[Value]>>>,
     known: HashMap<RowId, Vec<(FieldId, Cell)>>,
     depth: usize,
     cuts: usize,
@@ -277,6 +287,8 @@ impl<'w, S: Store> Values<'w, S> {
             columns: HashSet::new(),
             read_columns: HashMap::new(),
             tables: HashMap::new(),
+            sources: HashMap::new(),
+            series: HashMap::new(),
             known: HashMap::new(),
             depth: 0,
             cuts: 0,
@@ -307,11 +319,47 @@ impl<'w, S: Store> Values<'w, S> {
         self.tables[table].clone()
     }
 
-    fn deeper(&mut self, formula: &Formula, context: Context) -> Value {
+    fn source(&mut self, id: &str) -> Option<Rc<(String, SourceTable)>> {
+        let source = SourceId::parse(id)?;
+        if !self.sources.contains_key(&source) {
+            let read = self.workspace.source_table(&source).ok().map(Rc::new);
+            self.sources.insert(source.clone(), read);
+        }
+        self.sources[&source].clone()
+    }
+
+    fn series(&mut self, page: &PageId, chart: &BlockId) -> Option<Rc<[Value]>> {
+        let key = (page.clone(), chart.clone());
+        if let Some(read) = self.series.get(&key) {
+            self.uses.insert(Used::Block(page.clone(), chart.clone()));
+            return read.clone();
+        }
+        if self.workspace.reading_charts.contains(&key) {
+            self.cuts += 1;
+            return None;
+        }
+        self.workspace.reading_charts.push(key.clone());
+        let drawn = crate::chart::read(self.workspace, page, chart);
+        self.workspace.reading_charts.pop();
+        let read: Option<Rc<[Value]>> = drawn.ok().flatten().map(|drawn| {
+            drawn
+                .points
+                .iter()
+                .map(|point| Value::Number(point.value))
+                .collect()
+        });
+        if read.is_some() {
+            self.uses.insert(Used::Block(page.clone(), chart.clone()));
+        }
+        self.series.insert(key, read.clone());
+        read
+    }
+
+    fn deeper(&mut self, formula: &Formula, context: Option<Context>) -> Value {
         if !self.enter() {
             return MISSING;
         }
-        let outer = self.context.replace(context);
+        let outer = std::mem::replace(&mut self.context, context);
         let value = formula.evaluate(self);
         self.context = outer;
         self.leave();
@@ -369,7 +417,7 @@ impl<'w, S: Store> Values<'w, S> {
             Value::Blank
         } else {
             match Formula::parse(source) {
-                Ok(formula) => self.deeper(&formula, context()),
+                Ok(formula) => self.deeper(&formula, Some(context())),
                 Err(_) => Value::Error(crate::Failure::Name),
             }
         };
@@ -409,24 +457,148 @@ impl<'w, S: Store> Values<'w, S> {
         let Ok(formula) = Formula::parse(source) else {
             return Vec::new();
         };
-        formula
-            .references()
-            .map(|reference| match reference.ids() {
-                [table, field] => {
-                    let table = BlockId::parse(table)?;
-                    self.uses.insert(Used::Table(table.clone()));
-                    let database = self.workspace.database(&table).ok()??;
-                    let field = database.fields.iter().find(|f| f.id.as_str() == field)?;
-                    Some(format!("{}.{}", database.name, field.name))
-                }
-                [page, block, line] => {
-                    let lines = self.lines(&PageId::parse(page)?, &BlockId::parse(block)?)?;
-                    let found = lines.iter().find(|stored| stored.id == *line)?;
-                    Some(found.setup.label.clone())
-                }
-                _ => None,
+        let references: Vec<&Reference> = formula.references().collect();
+        let linked: HashMap<usize, usize> = formula
+            .links()
+            .iter()
+            .map(|(link, field)| (*field, *link))
+            .collect();
+        (0..references.len())
+            .map(|at| match linked.get(&at) {
+                Some(link) => self.linked_name(references[*link], references[at]),
+                None => self.reference_name(references[at]),
             })
             .collect()
+    }
+
+    fn linked_name(&mut self, link: &Reference, field: &Reference) -> Option<String> {
+        let [table, link] = link.ids() else {
+            return None;
+        };
+        let [field] = field.ids() else {
+            return None;
+        };
+        let table = BlockId::parse(table)?;
+        self.uses.insert(Used::Table(table.clone()));
+        let link = self.field(&table, link)?;
+        let target = link.link?;
+        let target_field = self.field(&target, field)?;
+        let database = self.workspace.database(&target).ok()??;
+        Some(format!("{}.{}", database.name, target_field.name))
+    }
+
+    fn reference_name(&mut self, reference: &Reference) -> Option<String> {
+        if let [page, chart] = reference.ids()
+            && let (Some(page), Some(chart)) = (PageId::parse(page), BlockId::parse(chart))
+            && let Some(name) = self.chart_name(&page, &chart)
+        {
+            return Some(name);
+        }
+        match reference.ids() {
+            [table, field] => {
+                if let Some(read) = self.source(table) {
+                    let column = read
+                        .1
+                        .columns
+                        .iter()
+                        .find(|known| known.id.as_str() == field)?;
+                    return Some(format!("{}.{}", read.0, column.name));
+                }
+                let table = BlockId::parse(table)?;
+                self.uses.insert(Used::Table(table.clone()));
+                let database = self.workspace.database(&table).ok()??;
+                let field = database.fields.iter().find(|f| f.id.as_str() == field)?;
+                Some(format!("{}.{}", database.name, field.name))
+            }
+            [page, block, line] => {
+                let lines = self.lines(&PageId::parse(page)?, &BlockId::parse(block)?)?;
+                let found = lines.iter().find(|stored| stored.id == *line)?;
+                Some(found.setup.label.clone())
+            }
+            _ => None,
+        }
+    }
+
+    fn cell(&mut self, table: &BlockId, row: &RowId, field: &FieldId) -> Option<Cell> {
+        if let Some(cells) = self.known.get(row) {
+            return cells
+                .iter()
+                .find(|(id, _)| id == field)
+                .map(|(_, cell)| cell.clone());
+        }
+        let snapshot = self.snapshot(table)?;
+        snapshot
+            .at
+            .get(row)
+            .and_then(|at| snapshot.cells[*at].get(field.as_str()).cloned())
+    }
+
+    fn linked_values(&mut self, link: &Reference, field: &Reference) -> Operand {
+        let [field] = field.ids() else {
+            return Operand::Value(MISSING);
+        };
+        let (table, link, row) = match link.ids() {
+            [link] => match self.context.clone() {
+                Some(Context::Row(table, row)) => (table, link.clone(), Some(row)),
+                _ => return Operand::Value(MISSING),
+            },
+            [table, link] => match BlockId::parse(table) {
+                Some(table) => (table, link.clone(), None),
+                None => return Operand::Value(MISSING),
+            },
+            _ => return Operand::Value(MISSING),
+        };
+        let Some(link_field) = self.field(&table, &link) else {
+            return Operand::Value(MISSING);
+        };
+        if link_field.kind != FieldKind::Link {
+            return Operand::Value(MISSING);
+        }
+        let Some(target) = link_field.link.clone() else {
+            return Operand::Range(Rc::from(Vec::new()));
+        };
+        let Some(target_field) = self.field(&target, field) else {
+            return Operand::Value(MISSING);
+        };
+        let rows = match row {
+            Some(row) => vec![row],
+            None => match self.snapshot(&table) {
+                Some(snapshot) => snapshot.ids.clone(),
+                None => return Operand::Value(MISSING),
+            },
+        };
+        let mut values = Vec::new();
+        for row in &rows {
+            let Some(Cell::Links(linked)) = self.cell(&table, row, &link_field.id) else {
+                continue;
+            };
+            for linked_row in linked {
+                let held = self
+                    .snapshot(&target)
+                    .is_some_and(|snapshot| snapshot.at.contains_key(&linked_row));
+                if held {
+                    values.push(self.field_value(&target, &linked_row, &target_field));
+                }
+            }
+        }
+        Operand::Range(Rc::from(values))
+    }
+
+    fn chart_name(&mut self, page: &PageId, chart: &BlockId) -> Option<String> {
+        let view = self
+            .workspace
+            .views(page, 0, usize::MAX)
+            .ok()?
+            .into_iter()
+            .find(|view| view.block == *chart)?;
+        if view.kind != BlockKind::Chart {
+            return None;
+        }
+        Some(if view.title.is_empty() {
+            "Chart".into()
+        } else {
+            view.title
+        })
     }
 
     fn field(&mut self, table: &BlockId, field: &str) -> Option<Field> {
@@ -469,6 +641,17 @@ impl<'w, S: Store> Values<'w, S> {
     }
 
     fn column(&mut self, table: &str, field: &str) -> Operand {
+        if let Some(read) = self.source(table) {
+            return source_column(&read.1, field);
+        }
+        if let (Some(page), Some(chart)) = (PageId::parse(table), BlockId::parse(field))
+            && self.chart_name(&page, &chart).is_some()
+        {
+            return match self.series(&page, &chart) {
+                Some(points) => Operand::Range(points),
+                None => Operand::Value(MISSING),
+            };
+        }
         let Some(table) = BlockId::parse(table) else {
             return Operand::Value(MISSING);
         };
@@ -510,6 +693,39 @@ impl<'w, S: Store> Values<'w, S> {
     }
 }
 
+pub(crate) fn evaluate<S: Store>(workspace: &mut Workspace<S>, source: &str) -> Value {
+    evaluate_uses(workspace, source).0
+}
+
+pub(crate) fn evaluate_uses<S: Store>(
+    workspace: &mut Workspace<S>,
+    source: &str,
+) -> (Value, BTreeSet<Used>) {
+    match Formula::parse(source) {
+        Ok(formula) => {
+            let mut values = Values::new(workspace);
+            let value = values.deeper(&formula, None);
+            (value, values.uses)
+        }
+        Err(_) => (Value::Error(crate::Failure::Name), BTreeSet::new()),
+    }
+}
+
+pub(crate) fn used_key(used: &Used) -> String {
+    match used {
+        Used::Table(table) => format!("table:{table}"),
+        Used::Block(page, block) => format!("block:{page}:{block}"),
+    }
+}
+
+pub(crate) fn used_of(text: &str) -> Option<Used> {
+    if let Some(table) = text.strip_prefix("table:") {
+        return Some(Used::Table(BlockId::parse(table)?));
+    }
+    let (page, block) = text.strip_prefix("block:")?.split_once(':')?;
+    Some(Used::Block(PageId::parse(page)?, BlockId::parse(block)?))
+}
+
 pub(crate) fn fill<S: Store>(
     workspace: &mut Workspace<S>,
     table: &BlockId,
@@ -547,7 +763,35 @@ pub(crate) fn fill<S: Store>(
         .collect())
 }
 
-fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
+fn source_column(table: &SourceTable, column: &str) -> Operand {
+    let Some(at) = table
+        .columns
+        .iter()
+        .position(|known| known.id.as_str() == column)
+    else {
+        return Operand::Value(MISSING);
+    };
+    let number = table.columns[at].number;
+    Operand::Range(
+        table
+            .rows
+            .iter()
+            .map(|row| source_value(&row[at], number, table.comma))
+            .collect(),
+    )
+}
+
+fn source_value(cell: &str, number: bool, comma: bool) -> Value {
+    if cell.trim().is_empty() {
+        return Value::Blank;
+    }
+    match number.then(|| crate::source::number(cell, comma)).flatten() {
+        Some(parsed) => Value::Number(parsed),
+        None => Value::Text(cell.to_string()),
+    }
+}
+
+pub(crate) fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
     match cell {
         None | Some(Cell::Empty) => Value::Blank,
         Some(Cell::Text(text) | Cell::Date(text)) => Value::Text(text.clone()),
@@ -558,6 +802,7 @@ fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
             .iter()
             .find(|known| known.id == *option)
             .map_or(Value::Blank, |known| Value::Text(known.name.clone())),
+        Some(Cell::Links(_)) => Value::Blank,
         Some(Cell::Files(files)) => Value::Text(
             files
                 .iter()
@@ -576,6 +821,10 @@ impl<S: Store> Resolve for Values<'_, S> {
             [page, block, line] => Operand::Value(self.line(page, block, line)),
             _ => Operand::Value(MISSING),
         }
+    }
+
+    fn linked(&mut self, link: &Reference, field: &Reference) -> Operand {
+        self.linked_values(link, field)
     }
 
     fn enter(&mut self) -> bool {

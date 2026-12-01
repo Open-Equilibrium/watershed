@@ -1,9 +1,9 @@
 #![allow(dead_code)]
 
 use liquid_core::{
-    Actor, Applied, AreaId, BlockId, Cell, Created, Error, FieldId, FieldKind, Layout, MemoryStore,
-    Mutation, OptionId, Origin, PageId, PersonId, Place, Request, RowId, RowQuery, SectionEdit,
-    Store, ViewId,
+    Actor, Applied, AreaId, BlockId, Cell, Created, Error, FieldId, FieldKind, GroupUnit, Layout,
+    MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place, Request, RowId, RowQuery,
+    SectionEdit, Store, ViewId,
 };
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
@@ -33,8 +33,9 @@ pub fn created<S: Store>(workspace: &mut liquid_core::Workspace<S>, mutation: Mu
 
 pub fn all() -> RowQuery {
     RowQuery {
-        sort: None,
-        filter: None,
+        sorts: Vec::new(),
+        filters: Vec::new(),
+        unit: GroupUnit::default(),
         within: None,
         start: 0,
         limit: usize::MAX,

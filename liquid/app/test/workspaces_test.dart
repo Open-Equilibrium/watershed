@@ -27,12 +27,12 @@ void main() {
 
   SettingsFile file() => SettingsFile(File('${dir.path}/workspaces.json'));
 
-  Future<(WorkspaceState?, String?)> open(String path) async {
+  Future<WorkspaceOpened> open(String path) async {
     final fake = opened.putIfAbsent(path.split('/').last, FakeWorkspace.new);
     fake.isDisposed = false;
     final state = WorkspaceState(fake);
     await state.start();
-    return (state, null);
+    return (state: state, problem: null, missing: null);
   }
 
   Future<Workspaces> load() async {
@@ -97,5 +97,42 @@ void main() {
     await switching;
     expect(workspaces.at, 0);
     expect(workspaces.switching, isFalse);
+  });
+  test('a Workspace whose file is missing is reported and nothing opens in '
+      'its place', () async {
+    final workspaces = await Workspaces.load(
+      dir.path,
+      (path) async => (state: null, problem: null, missing: '$path/replica.db'),
+      file: file(),
+    );
+    loaded.add(workspaces);
+    expect(workspaces.current, isNull);
+    expect(workspaces.missing, '${dir.path}/Workspace/replica.db');
+  });
+
+  test('starting a new Workspace leaves the missing one listed', () async {
+    final workspaces = await Workspaces.load(dir.path, (path) async {
+      if (path.endsWith('/Workspace')) {
+        return (state: null, problem: null, missing: '$path/replica.db');
+      }
+      return open(path);
+    }, file: file());
+    loaded.add(workspaces);
+    await workspaces.create();
+    expect(workspaces.missing, isNull);
+    expect(workspaces.current, isNotNull);
+    expect(workspaces.entries.first.dir, 'Workspace');
+  });
+
+  test('choosing no file keeps the Workspace missing', () async {
+    final original = SourcePlatform.pick;
+    addTearDown(() => SourcePlatform.pick = original);
+    SourcePlatform.pick = ({bool multiple = false}) async => const [];
+    final workspaces = await Workspaces.load(
+      dir.path,
+      (path) async => (state: null, problem: null, missing: '$path/replica.db'),
+    );
+    await workspaces.chooseMissingFile();
+    expect(workspaces.missing, '${dir.path}/Workspace/replica.db');
   });
 }

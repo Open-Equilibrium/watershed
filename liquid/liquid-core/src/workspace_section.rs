@@ -4,10 +4,14 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
 use crate::model::{self, BLOCKS, KIND, LANGUAGE, TEXT, TILE, VIEWS};
 use crate::order::Order;
 use crate::section::{self, SectionEdit};
+use crate::section_value;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::add_view;
-use crate::{BlockId, BlockKind, Changed, Created, Error, PageId, TextStyle, View, ViewId};
+use crate::{
+    BlockId, BlockKind, Changed, Created, Error, PageId, TextMark, TextStyle, View, ViewId,
+    calculation,
+};
 
 fn text_of(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {
     let entry = model::of_kind(doc, block.as_str(), BlockKind::Section).ok_or(Error::NotFound)?;
@@ -68,13 +72,6 @@ fn cut(doc: &mut AutoCommit, text: &ObjId, from: usize) -> Result<(), Error> {
     let delete = isize::try_from(length - from).map_err(|_| Error::OutOfRange)?;
     doc.splice_text(text, from, delete, "")?;
     Ok(())
-}
-
-fn units(doc: &AutoCommit, text: &ObjId, start: usize, end: usize) -> Result<String, Error> {
-    let all: Vec<u16> = doc.text(text)?.encode_utf16().collect();
-    Ok(String::from_utf16_lossy(
-        &all[start.min(all.len())..end.min(all.len())],
-    ))
 }
 
 pub(crate) fn join(
@@ -146,10 +143,43 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         edits: &[SectionEdit],
     ) -> Result<Written, Error> {
+        let mut shown = Vec::with_capacity(edits.len());
+        for edit in edits {
+            shown.push(match edit {
+                SectionEdit::Value { formula, .. } => {
+                    calculation::check_formula(formula)?;
+                    Some(section_value::shown(
+                        calculation::evaluate(self, formula).to_string(),
+                    ))
+                }
+                _ => None,
+            });
+        }
         let doc = self.page_doc(page)?;
         let text = text_of(doc, block)?;
-        for edit in edits {
-            section::edit(doc, &text, edit)?;
+        let added = edits
+            .iter()
+            .filter(|edit| matches!(edit, SectionEdit::Value { .. }))
+            .count();
+        if section::value_runs(doc, &text)?.len() + added > section_value::MAX_VALUES {
+            return Err(Error::TooLarge);
+        }
+        for (edit, shown) in edits.iter().zip(shown) {
+            match (edit, shown) {
+                (SectionEdit::Value { at, formula }, Some(shown)) => section::edit(
+                    doc,
+                    &text,
+                    &SectionEdit::Insert {
+                        at: *at,
+                        text: section::VALUE.into(),
+                        marks: vec![TextMark::Value {
+                            formula: formula.clone(),
+                            shown,
+                        }],
+                    },
+                )?,
+                (edit, _) => section::edit(doc, &text, edit)?,
+            }
         }
         Ok(Written::block(page, block))
     }
@@ -216,7 +246,14 @@ impl<S: Store> Workspace<S> {
         }
         let end = section::paragraph_end(doc, &text, at);
         let length = doc.length(&text);
-        let line = units(doc, &text, at + 1, end)?;
+        let index = (0..at)
+            .filter(|unit| section::is_marker(doc, &text, *unit))
+            .count();
+        let line = section::paragraphs(doc, &text)?
+            .into_iter()
+            .nth(index)
+            .ok_or(Error::NotFound)?
+            .text();
         let (block, made, content) = new_block(doc, order, Some(view), kind)?;
         doc.splice_text(&content, 0, 0, &line)?;
         if end < length {

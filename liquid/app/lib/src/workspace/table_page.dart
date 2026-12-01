@@ -20,10 +20,16 @@ import 'table_view_parts.dart';
 import 'workspace_state.dart';
 
 class TablePage extends StatefulWidget {
-  const TablePage({super.key, required this.state, required this.table});
+  const TablePage({
+    super.key,
+    required this.state,
+    required this.table,
+    this.row,
+  });
 
   final WorkspaceState state;
   final String table;
+  final String? row;
 
   @override
   State<TablePage> createState() => _TablePageState();
@@ -151,6 +157,9 @@ class _TablePageState extends State<TablePage> {
     final rows = (await widget.state.read(
       query(BridgeQueryKind.rows, block: widget.table, limit: 0),
     )).count;
+    final dependents = (await widget.state.read(
+      query(BridgeQueryKind.tableDependents, block: widget.table),
+    )).dependents;
     if (!mounted) return;
     final views = _shown.length;
     final confirmed = await showDialog<bool>(
@@ -167,6 +176,7 @@ class _TablePageState extends State<TablePage> {
                       '${_list(pages.toList())}.',
             style: DangerDialog.text(context),
           ),
+          if (dependents.isNotEmpty) DependentsList(dependents),
         ],
       ),
     );
@@ -364,6 +374,7 @@ class _TablePageState extends State<TablePage> {
                       TableBlock(
                         views: _views,
                         fullPage: true,
+                        row: widget.row,
                         view: BridgeView(
                           id: 'table ${widget.table}',
                           block: widget.table,

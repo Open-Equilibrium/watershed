@@ -167,17 +167,22 @@ Future<String> attach(
 
 Future<List<BridgeMedia>> attachAll(
   WorkspaceState state,
-  List<MediaSource> sources,
-) async {
+  List<MediaSource> sources, [
+  void Function(int at, int written)? progress,
+]) async {
   final files = <BridgeMedia>[];
-  for (final source in sources) {
+  for (final (at, source) in sources.indexed) {
     if (!await _fits(state, source)) continue;
     try {
       files.add(
         BridgeMedia(
           name: source.name,
           mediaType: mediaTypeOf(source.name),
-          attachment: await attach(state, source),
+          attachment: await attach(
+            state,
+            source,
+            (written) => progress?.call(at, written),
+          ),
           size: source.size,
         ),
       );
@@ -205,7 +210,6 @@ Future<String?> addMedia(
   PageViews views,
   List<MediaSource> sources, {
   required String? after,
-  BridgeView? replacing,
 }) async {
   final state = views.state;
   String? first;
@@ -239,26 +243,33 @@ Future<String?> addMedia(
     } finally {
       views.removeUpload(pending);
     }
-    if (replacing case final line?) {
-      replacing = null;
-      final index = views.indexOf(line.id);
-      if (index != null && index < (views.count ?? 0) - 1) {
-        unawaited(
-          views
-              .write(
-                mutation(
-                  BridgeMutationKind.removeView,
-                  page: views.page,
-                  view: line.id,
-                ),
-                [line.block],
-              )
-              .then<void>((_) {}, onError: (Object _) {}),
-        );
-      }
-    }
   }
   return first;
+}
+
+class UploadBar extends StatelessWidget {
+  const UploadBar(this.upload, {super.key, required this.width});
+
+  final PendingUpload upload;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return ValueListenableBuilder(
+      valueListenable: upload.written,
+      builder: (context, written, _) => SizedBox(
+        width: width,
+        child: LinearProgressIndicator(
+          value: upload.size == 0 ? 1 : written / upload.size,
+          minHeight: 4,
+          color: ws.accent,
+          backgroundColor: ws.border,
+          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        ),
+      ),
+    );
+  }
 }
 
 class UploadRow extends StatelessWidget {
@@ -269,33 +280,24 @@ class UploadRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return ValueListenableBuilder(
-      valueListenable: upload.written,
-      builder: (context, written, _) => _FileLine(
-        name: upload.name,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
+    return _FileLine(
+      name: upload.name,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ValueListenableBuilder(
+            valueListenable: upload.written,
+            builder: (context, written, _) => Text(
               '${sizeLabel(written)} of ${sizeLabel(upload.size)}',
               style: TextStyle(
                 fontSize: WsMetrics.fsSmall,
                 color: ws.textFaint,
               ),
             ),
-            const SizedBox(width: WsMetrics.space2),
-            SizedBox(
-              width: 120,
-              child: LinearProgressIndicator(
-                value: upload.size == 0 ? 1 : written / upload.size,
-                minHeight: 4,
-                color: ws.accent,
-                backgroundColor: ws.border,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-              ),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: WsMetrics.space2),
+          UploadBar(upload, width: 120),
+        ],
       ),
     );
   }
@@ -352,10 +354,16 @@ class _FileLine extends StatelessWidget {
 }
 
 class MediaBlock extends StatefulWidget {
-  const MediaBlock({super.key, required this.views, required this.view});
+  const MediaBlock({
+    super.key,
+    required this.views,
+    required this.view,
+    this.readsFiles = true,
+  });
 
   final PageViews views;
   final BridgeView view;
+  final bool readsFiles;
 
   @override
   State<MediaBlock> createState() => _MediaBlockState();
@@ -416,7 +424,9 @@ class _MediaBlockState extends State<MediaBlock> {
     }
     if (!mounted || media == null || media == _media) return;
     setState(() => _media = media);
-    if (_shownImages.contains(media.mediaType) && media.size <= maxShown) {
+    if (widget.readsFiles &&
+        _shownImages.contains(media.mediaType) &&
+        media.size <= maxShown) {
       final image = await _decode(media.attachment);
       if (mounted && _media == media) setState(() => _image = image);
     }
@@ -486,9 +496,7 @@ class _MediaBlockState extends State<MediaBlock> {
     final ws = context.ws;
     final media = _media;
     if (media == null) return const LoadingRow();
-    if (media.mediaType == 'application/pdf' &&
-        media.size <= maxShown &&
-        !_unreadable) {
+    if (media.mediaType == 'application/pdf' && !_unreadable) {
       return DocumentBlock(
         views: widget.views,
         view: widget.view,

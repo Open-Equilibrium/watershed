@@ -15,7 +15,7 @@ void main() {
   final bigCosts = tabOf(
     BridgeLayout.table,
     name: 'Big costs',
-    sort: const BridgeSort(field: 'amount', descending: true),
+    sorts: [const BridgeSort(field: 'amount', descending: true)],
   );
 
   BridgeView view() => kit.fake.views[kit.page]!.firstWhere(
@@ -124,13 +124,11 @@ void main() {
     expect(view().tabs.last.id, first);
   });
 
-  testWidgets('Group sets the tab’s group from Select and checkbox fields', (
-    tester,
-  ) async {
+  testWidgets('Group sets the tab’s group from a value field', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, find.byKey(const Key('table group')));
     expect(menuText('Group by'), findsOneWidget);
-    expect(menuText('Name'), findsNothing);
+    expect(menuText('Name'), findsOneWidget);
     await tap(tester, menuText('Category'));
     expect(view().tabs.single.group, 'category');
     expect(shows('table group', 'Category'), findsOneWidget);

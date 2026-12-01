@@ -2,6 +2,14 @@ part of 'fake_workspace.dart';
 
 extension _FakeQueries on FakeWorkspace {
   BridgeComputed _total(List<BridgeRow> rows, BridgeFieldTotal total) {
+    if (total.total == BridgeTotal.formula) {
+      return BridgeComputed(
+        field: total.field,
+        value: computed[total.formula] ?? '',
+        kind: BridgeValueKind.text,
+        number: 0,
+      );
+    }
     final cells = [
       for (final row in rows)
         row.cells.where((cell) => cell.field == total.field).firstOrNull?.value,
@@ -20,6 +28,7 @@ extension _FakeQueries on FakeWorkspace {
         numbers.fold(0.0, (sum, n) => sum + n) / numbers.length,
       BridgeTotal.min => numbers.reduce((a, b) => a < b ? a : b),
       BridgeTotal.max => numbers.reduce((a, b) => a > b ? a : b),
+      BridgeTotal.formula => 0.0,
     };
     return BridgeComputed(
       field: total.field,
@@ -57,7 +66,11 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgeWorkspaceAutomation> automations = const [],
       List<BridgeRole> roles = const [],
       List<BridgeRoleAllows> allows = const [],
+      List<BridgeComputed> formulas = const [],
+      List<BridgeDependent> dependents = const [],
     }) => BridgeAnswer(
+      dependents: dependents,
+      formulas: formulas,
       areas: areas,
       pages: pages,
       views: views,
@@ -89,9 +102,17 @@ extension _FakeQueries on FakeWorkspace {
         areas: window(areas),
         count: areas.length,
       ),
+      BridgeQueryKind.formulas => answer(
+        formulas: formulaLast[query.block] ?? const [],
+      ),
       BridgeQueryKind.pages => answer(
-        pages: window(pages[query.area]!),
-        count: pages[query.area]!.length,
+        pages: query.page == null
+            ? window(pages[query.area]!)
+            : [
+                for (final known in pages[query.area]!)
+                  if (known.id == query.page) known,
+              ],
+        count: query.page == null ? pages[query.area]!.length : 1,
       ),
       BridgeQueryKind.views => answer(
         views: [
@@ -108,6 +129,10 @@ extension _FakeQueries on FakeWorkspace {
             ? _section(query.block!)
             : const [],
       ),
+      BridgeQueryKind.tableDependents => answer(
+        dependents: dependents[query.block] ?? const [],
+      ),
+      BridgeQueryKind.blockMarkdown => answer(text: texts[query.block] ?? ''),
       BridgeQueryKind.code => answer(
         text: code ? texts[query.block] : null,
         language: code ? languages[query.block] ?? '' : null,
@@ -149,6 +174,7 @@ extension _FakeQueries on FakeWorkspace {
             points: chartSource(setup) == null
                 ? const []
                 : chartPoints[query.block] ?? const [],
+            usedBy: chartReaders[query.block] ?? const [],
           ),
           null => null,
         },
@@ -225,28 +251,30 @@ extension _FakeQueries on FakeWorkspace {
       for (final tab in view.tabs)
         changedTab(
           tab,
-          filter: switch (tab.filter) {
-            final filter? => (
-              BridgeFilter(
-                field: filter.field,
-                matches: filter.matches,
-                value: switch (filter.value) {
-                  final value? => BridgeCell(
-                    kind: value.kind,
-                    text: value.text,
-                    number: value.number,
-                    checked: value.checked,
-                    files: [...value.files],
-                  ),
-                  null => null,
-                },
-                until: filter.until,
-              ),
-            ),
-            null => null,
-          },
+          sorts: [for (final sort in tab.sorts) _copiedSort(sort)],
+          filters: [for (final filter in tab.filters) _copiedFilter(filter)],
         ),
     ],
+  );
+
+  BridgeSort _copiedSort(BridgeSort sort) =>
+      BridgeSort(field: sort.field, descending: sort.descending);
+
+  BridgeFilter _copiedFilter(BridgeFilter filter) => BridgeFilter(
+    field: filter.field,
+    matches: filter.matches,
+    value: switch (filter.value) {
+      final value? => BridgeCell(
+        links: const [],
+        kind: value.kind,
+        text: value.text,
+        number: value.number,
+        checked: value.checked,
+        files: [...value.files],
+      ),
+      null => null,
+    },
+    until: filter.until,
   );
 
   List<BridgeHit> _search(BridgeQuery query) {
@@ -286,7 +314,40 @@ extension _FakeQueries on FakeWorkspace {
               page: page,
               text: paragraphsOf(view.block).join('\n'),
             ),
+      for (final MapEntry(key: table, value: shown) in rows.entries)
+        for (final row in shown)
+          if (found(_rowText(table, row)))
+            BridgeHit(
+              found: BridgeFound.row,
+              id: '$table/${row.id}',
+              text: _rowText(table, row),
+            ),
+      for (final MapEntry(key: page, value: shown) in views.entries)
+        for (final view in shown)
+          if (media[view.block] case final file?)
+            if (view.kind == BridgeBlockKind.media && found(file.name))
+              BridgeHit(
+                found: BridgeFound.media,
+                id: view.block,
+                page: page,
+                text: file.name,
+              ),
     ];
+  }
+
+  String _rowText(String table, BridgeRow row) {
+    final options = {
+      for (final field in databases[table]?.fields ?? const <BridgeField>[])
+        for (final option in field.options) option.id: option.name,
+    };
+    return [
+      for (final cell in row.cells)
+        switch (cell.value.kind) {
+          BridgeCellKind.text || BridgeCellKind.date => cell.value.text ?? '',
+          BridgeCellKind.select => options[cell.value.text] ?? '',
+          _ => '',
+        },
+    ].where((text) => text.isNotEmpty).join(', ');
   }
 
   List<BridgeGroup> _groups(BridgeQuery query) {
@@ -299,26 +360,32 @@ extension _FakeQueries on FakeWorkspace {
         block: query.block,
         start: 0,
         limit: 0,
-        sort: query.sort,
-        filter: query.filter,
+        sorts: query.sorts,
+        filters: query.filters,
         search: query.search,
         totals: const [],
       ),
     );
     BridgeCell? held(BridgeRow row) =>
         row.cells.where((cell) => cell.field == field.id).firstOrNull?.value;
-    final values = field.kind == BridgeFieldKind.checkbox
-        ? [checkboxCell(false), checkboxCell(true)]
-        : [
-            emptyCell,
-            for (final option in field.options) selectCell(option.id),
-          ];
+    final values = switch (field.kind) {
+      BridgeFieldKind.checkbox => [checkboxCell(false), checkboxCell(true)],
+      BridgeFieldKind.text || BridgeFieldKind.number => [
+        emptyCell,
+        ...distinctValues([for (final row in shown) ?held(row)]),
+      ],
+      _ => [
+        emptyCell,
+        for (final option in field.options) selectCell(option.id),
+      ],
+    };
     List<BridgeRow> within(BridgeCell value) => [
       for (final row in shown)
         if (switch (value.kind) {
           BridgeCellKind.checkbox =>
             (held(row)?.checked ?? false) == value.checked,
           BridgeCellKind.empty => held(row) == null,
+          BridgeCellKind.number => held(row)?.number == value.number,
           _ => held(row)?.text == value.text,
         })
           row,
@@ -391,14 +458,14 @@ extension _FakeQueries on FakeWorkspace {
     );
     final shown = [
       for (final row in rows[query.block] ?? const <BridgeRow>[])
-        if ((query.filter == null || passes(row, query.filter!)) &&
+        if (query.filters.every((filter) => passes(row, filter)) &&
             (query.within == null || passes(row, query.within!)) &&
             (search.isEmpty || found(row)))
           row,
     ];
-    if (query.sort case final sort?) {
-      Comparable<Object?>? key(BridgeRow row) {
-        final cell = cellOf(row, sort.field);
+    if (query.sorts.isNotEmpty) {
+      Comparable<Object?>? key(BridgeRow row, String field) {
+        final cell = cellOf(row, field);
         return cell == null
             ? null
             : (cell.kind == BridgeCellKind.number
@@ -409,21 +476,45 @@ extension _FakeQueries on FakeWorkspace {
 
       final places = {for (final (at, row) in shown.indexed) row.id: at};
       shown.sort((a, b) {
-        final order = switch ((key(a), key(b))) {
-          (null, null) => 0,
-          (null, _) => 1,
-          (_, null) => -1,
-          (final a?, final b?) =>
-            sort.descending ? b.compareTo(a) : a.compareTo(b),
-        };
-        return order != 0 ? order : places[a.id]!.compareTo(places[b.id]!);
+        for (final sort in query.sorts) {
+          final order = switch ((key(a, sort.field), key(b, sort.field))) {
+            (null, null) => 0,
+            (null, _) => 1,
+            (_, null) => -1,
+            (final a?, final b?) =>
+              sort.descending ? b.compareTo(a) : a.compareTo(b),
+          };
+          if (order != 0) return order;
+        }
+        return places[a.id]!.compareTo(places[b.id]!);
       });
     }
     return shown;
   }
 }
 
+List<BridgeCell> distinctValues(List<BridgeCell> cells) {
+  final kept = <BridgeCell>[];
+  for (final cell in cells) {
+    if (!kept.any(
+      (known) =>
+          known.kind == cell.kind &&
+          known.text == cell.text &&
+          known.number == cell.number,
+    )) {
+      kept.add(cell);
+    }
+  }
+  kept.sort(
+    (a, b) => a.kind == BridgeCellKind.number
+        ? a.number.compareTo(b.number)
+        : (a.text ?? '').toLowerCase().compareTo((b.text ?? '').toLowerCase()),
+  );
+  return kept;
+}
+
 const emptyCell = BridgeCell(
+  links: [],
   kind: BridgeCellKind.empty,
   number: 0,
   checked: false,
@@ -438,6 +529,7 @@ BridgeCell selectCell(String option) =>
 
 BridgeCell _cell(BridgeCellKind kind, {String? text, bool checked = false}) =>
     BridgeCell(
+      links: const [],
       kind: kind,
       text: text,
       number: 0,

@@ -114,7 +114,10 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         title: &str,
     ) -> Result<Written, Error> {
-        self.write_page_field(page, TITLE, title)
+        let area = self.area_of(page)?;
+        let mut written = self.write_page_field(page, TITLE, title)?;
+        written.changed = vec![Changed::PageTitle(area, page.clone())];
+        Ok(written)
     }
 
     pub(crate) fn write_page_field(

@@ -6,6 +6,8 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'file_cells.dart';
+import 'link_cells.dart';
+import 'media_block.dart';
 
 String numberText(NumberFormat format, double number) {
   if (!number.isFinite) return format.format(number);
@@ -35,6 +37,61 @@ String numberText(NumberFormat format, double number) {
       ? '${format.negativePrefix}$text${format.negativeSuffix}'
       : text;
 }
+
+String fieldNumberText(
+  BridgeNumberFormat? format,
+  NumberFormat numbers,
+  double number,
+) {
+  if (!number.isFinite) return numberText(numbers, number);
+  final style = format?.style ?? BridgeNumberStyle.plain;
+  final decimals =
+      format?.decimals ?? (style == BridgeNumberStyle.currency ? 2 : null);
+  final scaled = style == BridgeNumberStyle.percent ? number * 100 : number;
+  final rounded = decimals == null
+      ? scaled
+      : double.parse(scaled.toStringAsFixed(decimals));
+  final magnitude = style == BridgeNumberStyle.currency
+      ? rounded.abs()
+      : rounded;
+  var text = numberText(numbers, magnitude);
+  if (decimals != null) {
+    final point = numbers.symbols.DECIMAL_SEP;
+    final have = text.contains(point) ? text.split(point).last.length : 0;
+    if (have < decimals) {
+      text = '$text${have == 0 ? point : ''}${'0' * (decimals - have)}';
+    }
+  }
+  if (format?.thousands == false) {
+    text = text.replaceAll(numbers.symbols.GROUP_SEP, '');
+  }
+  return switch (style) {
+    BridgeNumberStyle.plain => text,
+    BridgeNumberStyle.percent => '$text%',
+    BridgeNumberStyle.currency =>
+      '${rounded < 0 ? '-' : ''}'
+          '${NumberFormat.simpleCurrency(locale: numbers.locale, name: format!.currency).currencySymbol}$text',
+  };
+}
+
+String cellPlainText(
+  BridgeField field,
+  BridgeCell cell,
+  NumberFormat numbers,
+  DateFormat days,
+) => switch (cell.kind) {
+  BridgeCellKind.text => cell.text ?? '',
+  BridgeCellKind.number => fieldNumberText(field.format, numbers, cell.number),
+  BridgeCellKind.date => switch (DateTime.tryParse(cell.text ?? '')) {
+    final day? => days.format(day),
+    null => cell.text ?? '',
+  },
+  BridgeCellKind.select =>
+    field.options.where((option) => option.id == cell.text).firstOrNull?.name ??
+        '',
+  BridgeCellKind.checkbox => cell.checked ? '✓' : '',
+  _ => '',
+};
 
 String intlLocale(Locale locale, bool Function(String) exists) {
   final Locale(:languageCode, :scriptCode, :countryCode) = locale;
@@ -98,6 +155,8 @@ class CellView extends StatelessWidget {
     required this.options,
     required this.numbers,
     required this.days,
+    this.uploading = const [],
+    this.format,
   });
 
   final BridgeCell? cell;
@@ -107,6 +166,8 @@ class CellView extends StatelessWidget {
   final Map<String, BridgeOption> options;
   final NumberFormat numbers;
   final DateFormat days;
+  final List<PendingUpload> uploading;
+  final BridgeNumberFormat? format;
 
   @override
   Widget build(BuildContext context) {
@@ -114,10 +175,15 @@ class CellView extends StatelessWidget {
     return switch (cell?.kind) {
       null || BridgeCellKind.empty when kind == BridgeFieldKind.checkbox =>
         const CellCheckbox(checked: false),
+      null || BridgeCellKind.empty when uploading.isNotEmpty => FileChips(
+        const [],
+        uploading: uploading,
+      ),
       null || BridgeCellKind.empty => const SizedBox.shrink(),
       BridgeCellKind.text => cellText(cell!.text ?? ''),
+      BridgeCellKind.links => LinkChips(links: cell!.links),
       BridgeCellKind.number => cellText(
-        numberText(numbers, cell!.number),
+        fieldNumberText(format, numbers, cell!.number),
         style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
       ),
       BridgeCellKind.select => switch (options[cell!.text]) {
@@ -131,7 +197,7 @@ class CellView extends StatelessWidget {
         null => cell.text ?? '',
       }),
       BridgeCellKind.checkbox => CellCheckbox(checked: cell!.checked),
-      BridgeCellKind.files => FileChips(cell!.files),
+      BridgeCellKind.files => FileChips(cell!.files, uploading: uploading),
     };
   }
 }

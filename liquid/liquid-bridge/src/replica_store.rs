@@ -1,6 +1,6 @@
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, MemoryStore,
-    SourceId, Store,
+    SourceId, Store, Write,
 };
 use liquid_storage::Sqlite;
 
@@ -26,6 +26,13 @@ impl Store for Replica {
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
         match self {
             Self::Disk(store) => store.commit(commit),
+            Self::Version(_) => Err(Error::NotAllowed),
+        }
+    }
+
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+        match self {
+            Self::Disk(store) => store.migrate(writes),
             Self::Version(_) => Err(Error::NotAllowed),
         }
     }
@@ -61,6 +68,10 @@ impl Store for Replica {
         each!(self, store => store.discard_upload(upload))
     }
 
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        each!(self, store => store.forget(attachment))
+    }
+
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error> {
         each!(self, store => store.attachment_size(attachment))
     }
@@ -91,6 +102,10 @@ impl Store for Replica {
 
     fn index_version(&mut self) -> Result<u32, Error> {
         each!(self, store => store.index_version())
+    }
+
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
+        each!(self, store => store.indexed(found, id))
     }
 
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {

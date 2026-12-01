@@ -69,6 +69,7 @@ void main() {
         BridgeFieldCell(
           field: 'files',
           value: BridgeCell(
+            links: const [],
             kind: BridgeCellKind.files,
             number: 0,
             checked: false,
@@ -202,6 +203,26 @@ void main() {
     kit.fake.uploadGate!.complete();
     await tester.pumpAndSettle();
     expect(lastWrite(), 'r1: Hotel.eml, Extra.pdf, CP ticket.pdf');
+  });
+
+  testWidgets('a file going into a cell shows its upload, then the file', (
+    tester,
+  ) async {
+    await bookings(tester, () async => const []);
+    pick('/Users/me/CP ticket.pdf', 3 << 20);
+    kit.fake.uploadGate = Completer<void>();
+    await tap(tester, fileCell('r2'));
+    await press(tester, LogicalKeyboardKey.enter);
+    await tester.tap(find.byKey(const Key('add files')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('CP ticket.pdf'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    kit.fake.uploadGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(lastWrite(), 'r2: CP ticket.pdf');
   });
 
   testWidgets(

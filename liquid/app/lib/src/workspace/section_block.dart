@@ -10,12 +10,18 @@ import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'formula_field.dart';
+import 'formula_references.dart';
+import 'formula_text.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
 import 'section/section_editor.dart';
+import 'section/section_links.dart';
 import 'section/section_model.dart';
+import 'section/section_outline.dart';
 import 'slash_commands.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
@@ -48,6 +54,7 @@ class SectionBlock extends StatefulWidget {
 
 class SectionBlockState extends State<SectionBlock> {
   late final model = SectionModel(const [], send: _send);
+  var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
   final _focus = FocusNode(debugLabel: 'Section');
 
@@ -64,6 +71,10 @@ class SectionBlockState extends State<SectionBlock> {
   StreamSubscription<String>? _settled;
 
   final _menu = OverlayPortalController();
+  final _formulaCard = OverlayPortalController();
+  final _formulaShown = ValueNotifier<_FormulaEdit?>(null);
+  FormulaReferences? _formulaRefs;
+  Pos? _valueAt;
   var _choices = const <SlashCommand>[];
   var _chosen = 0;
   int? _slash;
@@ -75,8 +86,10 @@ class SectionBlockState extends State<SectionBlock> {
   @override
   void initState() {
     super.initState();
+    _onFirstLine = widget.view == null;
     _adopt(widget.view);
     model.addListener(_offer);
+    model.addListener(_edited);
     widget.views.caret.addListener(_takeCaret);
     widget.views.ready.addListener(_readied);
     _focus.addListener(_focusChanged);
@@ -118,6 +131,7 @@ class SectionBlockState extends State<SectionBlock> {
     widget.views.caret.removeListener(_takeCaret);
     widget.views.ready.removeListener(_readied);
     model.removeListener(_offer);
+    model.removeListener(_edited);
     _focus.dispose();
     super.dispose();
   }
@@ -163,6 +177,12 @@ class SectionBlockState extends State<SectionBlock> {
     if (answer.section.isEmpty) return;
     _chain = EditChain();
     if (!model.same(answer.section)) model.load(answer.section);
+    if (_valueAt case final at?) {
+      _valueAt = null;
+      if (model.valueAt(at) case final value?) {
+        editor?.select((para: value.para, offset: value.end));
+      }
+    }
     if (_wanted case final wanted? when wanted <= _length) {
       _wanted = null;
       editor?.select(model.at(wanted));
@@ -364,7 +384,6 @@ class SectionBlockState extends State<SectionBlock> {
   void _insert(int para, Future<void> Function(String? after) add) {
     final at = model.marker(para);
     final last = para == model.paras.length - 1;
-    final lone = model.paras.length == 1;
     model.cut(para);
     final index = widget.index;
     _then((block, view) async {
@@ -384,14 +403,12 @@ class SectionBlockState extends State<SectionBlock> {
         [block],
       );
       await add(after);
-      final left = !last || stays
-          ? null
-          : at > 0
-          ? broken.view
-          : lone && model.paras.length == 1 && model.paras.first.text.isEmpty
-          ? view
-          : null;
-      if (left != null) {
+      if (!last || stays) return;
+      final left = at > 0 ? broken.view : view;
+      final blank = at > 0
+          ? broken.block != null && await _blankSection(broken.block!)
+          : _blankLine;
+      if (blank && left != null) {
         await views.write(
           mutation(BridgeMutationKind.removeView, page: _page, view: left),
           const [],
@@ -400,12 +417,127 @@ class SectionBlockState extends State<SectionBlock> {
     });
   }
 
+  bool get _blankLine => switch (model.paras) {
+    [final only] =>
+      only.style == BridgeTextStyle.paragraph && only.text.isEmpty,
+    _ => false,
+  };
+
+  Future<bool> _blankSection(String block) async {
+    final answer = await _state.read(
+      query(BridgeQueryKind.section, page: _page, block: block),
+    );
+    return switch (answer.section) {
+      [final only] =>
+        only.style == BridgeTextStyle.paragraph &&
+            only.runs.every((run) => run.text.isEmpty),
+      _ => false,
+    };
+  }
+
+  void _edited() => widget.views.blockRange.value = null;
+
+  void _extend(int by) {
+    final views = widget.views;
+    final anchor = _view;
+    if (anchor == null) return;
+    final from = views.indexOf(views.blockRange.value?.extent ?? anchor);
+    final target = from == null ? null : views.peek(from + by);
+    if (target == null) return;
+    views.blockRange.value = target.id == anchor
+        ? null
+        : (anchor: anchor, extent: target.id);
+  }
+
+  bool _dragged(Offset global) {
+    final views = widget.views;
+    final anchor = _view;
+    final under = views.blockAt(global);
+    if (anchor == null || under == null) return false;
+    if (under == anchor) {
+      views.blockRange.value = null;
+      return false;
+    }
+    views.blockRange.value = (anchor: anchor, extent: under);
+    return true;
+  }
+
+  KeyEventResult? _rangeKey(KeyEvent event) {
+    final views = widget.views;
+    final keys = HardwareKeyboard.instance;
+    final key = event.logicalKey;
+    final handled = KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.backspace ||
+        key == LogicalKeyboardKey.delete) {
+      _state.track(_deleteRange());
+      return handled;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      views.blockRange.value = null;
+      final editor = this.editor;
+      if (editor != null) editor.select(editor.caret);
+      return handled;
+    }
+    if ((keys.isMetaPressed || keys.isControlPressed) &&
+        key == LogicalKeyboardKey.keyC) {
+      _state.track(_copyRange());
+      return handled;
+    }
+    final by = switch (key) {
+      LogicalKeyboardKey.arrowUp => -1,
+      LogicalKeyboardKey.arrowDown => 1,
+      _ => null,
+    };
+    if (by == null) return null;
+    if (!keys.isShiftPressed) {
+      views.blockRange.value = null;
+      return null;
+    }
+    _extend(by);
+    return handled;
+  }
+
+  Future<void> _deleteRange() async {
+    final views = widget.views;
+    final ends = views.rangeEnds();
+    if (ends == null) return;
+    views.blockRange.value = null;
+    await views.write(
+      mutation(
+        BridgeMutationKind.removeViews,
+        page: _page,
+        view: ends.first,
+        lastView: ends.last,
+      ),
+      const [],
+    );
+  }
+
+  Future<void> _copyRange() async {
+    final ends = widget.views.rangeEnds();
+    if (ends == null) return;
+    final markdown = await _state.workspace.markdownOfViews(
+      page: _page,
+      first: ends.first,
+      last: ends.last,
+    );
+    SectionMarkdown.copied = markdown;
+    await writeClipboard(markdown);
+  }
+
   void _offer() {
     final para = _slash;
     if (para == null) return;
     final text = para < model.paras.length ? model.paras[para].text : '';
     final choices = text.startsWith('/')
-        ? slashCommandsFor(text.substring(1))
+        ? slashCommandsFor(
+            text.substring(1),
+            templates: [
+              for (final (_, template) in _state.templates)
+                if (template.id != _page) template,
+            ],
+            blank: _onFirstLine && (widget.views.count ?? 0) <= 1,
+          )
         : const <SlashCommand>[];
     if (choices.isEmpty || editor?.caret.para != para) return _closeMenu();
     setState(() {
@@ -436,6 +568,19 @@ class SectionBlockState extends State<SectionBlock> {
     editor?.select((para: para, offset: 0));
     if (choice.style case final style?) return model.restyle(para, style);
     final views = widget.views;
+    if (choice.template case final template?) {
+      return _insert(para, (after) async {
+        await views.write(
+          mutation(
+            BridgeMutationKind.insertTemplate,
+            page: _page,
+            after: after,
+            template: template,
+          ),
+          const [],
+        );
+      });
+    }
     switch (choice.block) {
       case BridgeBlockKind.code || BridgeBlockKind.math:
         return _turnInto(para, choice.block!);
@@ -509,6 +654,10 @@ class SectionBlockState extends State<SectionBlock> {
       _state.track(_paste());
       return KeyEventResult.handled;
     }
+    if (widget.views.blockRange.value != null) {
+      final handled = _rangeKey(event);
+      if (handled != null) return handled;
+    }
     if (!_menu.isShowing) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       _closeMenu();
@@ -560,6 +709,13 @@ class SectionBlockState extends State<SectionBlock> {
       if (!mounted) return;
       _state.copiedView = null;
     }
+    if (_state.copiedBlock case final copied?
+        when copied.text == text && copied.change == pasted.change) {
+      await settled();
+      if (await views.pasteBlock(copied, _view)) return;
+      if (!mounted) return;
+      _state.copiedBlock = null;
+    }
     if (text == null || text.isEmpty || !mounted) return;
     final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
     if (items case [final only] when only.kind != BridgePastedKind.paragraph) {
@@ -572,8 +728,124 @@ class SectionBlockState extends State<SectionBlock> {
         language: only.language,
       );
     }
-    editor.paste(text);
+    if (items.length > 1 &&
+        items.any((item) => item.kind != BridgePastedKind.paragraph)) {
+      return _pasteBlocks(editor, text);
+    }
+    final page = text.trim().startsWith(pageLink)
+        ? text.trim().substring(pageLink.length)
+        : null;
+    editor.paste(
+      text,
+      linkTitle:
+          pasted.linkTitle ??
+          (page == null
+              ? null
+              : switch (_state.titleOf(page)) {
+                  '' => untitled,
+                  final title => title,
+                }),
+    );
   }
+
+  void _pasteBlocks(SectionEditorState editor, String text) {
+    if (!editor.collapsed) {
+      final (a, b) = editor.ordered;
+      editor.select(model.delete(a, b));
+    }
+    var para = editor.caret.para;
+    if (editor.caret.offset > 0) para = model.split(editor.caret).para;
+    final at = model.marker(para);
+    if (at > 0) model.cut(para);
+    _then((block, view) async {
+      final applied = await widget.views.write(
+        mutation(
+          BridgeMutationKind.pasteMarkdown,
+          page: _page,
+          view: view,
+          at: at,
+          text: text,
+        ),
+        [block],
+      );
+      widget.views.moveCaret(Caret(applied.view!, 0));
+    });
+  }
+
+  void _formulaAt(Pos at, Rect rect) =>
+      unawaited(_openFormula(_FormulaEdit(at: at, rect: rect)));
+
+  void _editFormula(ValueRun run, Rect rect) => unawaited(
+    _openFormula(
+      _FormulaEdit(
+        at: (para: run.para, offset: run.start),
+        rect: rect,
+        run: run,
+      ),
+    ),
+  );
+
+  Future<void> _openFormula(_FormulaEdit shown) async {
+    _formulaRefs ??= await loadFormulaReferences(_state);
+    if (!mounted) return;
+    _formulaShown.value = shown;
+    _formulaCard.show();
+  }
+
+  void _closeFormula() {
+    _formulaCard.hide();
+    _formulaShown.value = null;
+    _focus.requestFocus();
+  }
+
+  void _keepEquals() {
+    final shown = _formulaShown.value;
+    _closeFormula();
+    if (shown == null) return;
+    model.insert(shown.at, '= ', const {});
+    editor?.select((para: shown.at.para, offset: shown.at.offset + 2));
+  }
+
+  void _commitFormula(String formula) {
+    final shown = _formulaShown.value;
+    if (shown == null) return;
+    final run = shown.run;
+    final at = run == null ? shown.at : (para: run.para, offset: run.start);
+    if (formula.isEmpty) {
+      if (run != null) {
+        model.send([
+          edit(
+            BridgeSectionEditKind.splice,
+            at: model.flat((para: run.para, offset: run.start)),
+            end: model.flat((para: run.para, offset: run.end)),
+          ),
+        ]);
+      }
+      return;
+    }
+    model.send([
+      if (run != null)
+        edit(
+          BridgeSectionEditKind.splice,
+          at: model.flat((para: run.para, offset: run.start)),
+          end: model.flat((para: run.para, offset: run.end)),
+        ),
+      edit(BridgeSectionEditKind.value, at: model.flat(at), text: formula),
+    ]);
+    _valueAt = at;
+  }
+
+  void _openLink(String url) {
+    if (url.startsWith(pageLink)) {
+      if (!_state.openPageById(url.substring(pageLink.length))) {
+        _state.report('This Page is no longer in the Workspace.');
+      }
+      return;
+    }
+    unawaited(Links.browse(url));
+  }
+
+  void _jump(int para) => editor?.place((para: para, offset: 0));
 
   void _toggleToDo() {
     final editor = this.editor;
@@ -604,6 +876,33 @@ class SectionBlockState extends State<SectionBlock> {
       onSlash: _openMenu,
       onTurnInto: (para, kind) => _turnInto(para, kind),
       onKey: _key,
+      onLink: _openLink,
+      onFormula: _formulaAt,
+      onValue: _editFormula,
+      onReport: _state.report,
+      onExtend: _extend,
+      onDragOut: _dragged,
+    );
+    editor = OverlayPortal(
+      controller: _formulaCard,
+      overlayChildBuilder: (context) => ValueListenableBuilder<_FormulaEdit?>(
+        valueListenable: _formulaShown,
+        builder: (context, edit, _) {
+          if (edit == null) return const SizedBox.shrink();
+          return Positioned(
+            left: edit.rect.left,
+            top: edit.rect.bottom + 4,
+            child: _FormulaCard(
+              edit: edit,
+              references: _formulaRefs,
+              onCommit: _commitFormula,
+              onDone: _closeFormula,
+              onSpace: edit.run == null ? _keepEquals : null,
+            ),
+          );
+        },
+      ),
+      child: editor,
     );
     editor = CallbackShortcuts(
       bindings: Keymap.of(context).bind({Command.toggleToDo: _toggleToDo}),
@@ -621,7 +920,76 @@ class SectionBlockState extends State<SectionBlock> {
       ),
       child: Padding(
         padding: const EdgeInsets.only(bottom: WsMetrics.space1),
-        child: editor,
+        child: Stack(
+          children: [
+            editor,
+            Positioned(
+              top: 0,
+              right: 0,
+              child: SectionOutline(model: model, onJump: _jump),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FormulaEdit {
+  const _FormulaEdit({required this.at, required this.rect, this.run});
+
+  final Pos at;
+  final Rect rect;
+  final ValueRun? run;
+}
+
+class _FormulaCard extends StatelessWidget {
+  const _FormulaCard({
+    required this.edit,
+    required this.references,
+    required this.onCommit,
+    required this.onDone,
+    this.onSpace,
+  });
+
+  final _FormulaEdit edit;
+  final FormulaReferences? references;
+  final void Function(String formula) onCommit;
+  final VoidCallback onDone;
+  final VoidCallback? onSpace;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final known = references;
+    final formula = edit.run?.formula ?? '';
+    return Container(
+      width: 320,
+      padding: const EdgeInsets.all(WsMetrics.space2),
+      decoration: BoxDecoration(
+        color: ws.canvas,
+        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        border: Border.all(color: ws.border),
+      ),
+      child: FormulaField(
+        key: ValueKey('section formula ${edit.at.para} ${edit.at.offset}'),
+        formula: formula,
+        names: tokenNames(
+          formula,
+          (ids, _) => (known?.names ?? const <Suggestion>[])
+              .where((shown) => shown.reference?.token == '{${ids.join('.')}}')
+              .firstOrNull
+              ?.name,
+        ),
+        known: () => [
+          ...?known?.names,
+          for (final name in formulaFunctions) Suggestion(name, 'Function'),
+        ],
+        linked: (token) => known?.links[token],
+        onCommit: (text) async => onCommit(text),
+        onDone: onDone,
+        always: true,
+        onSpace: onSpace,
       ),
     );
   }

@@ -186,7 +186,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **CRDT** — Conflict-free replicated data type: a data structure whose independently edited copies merge deterministically to the same state. Liquid sync uses an established CRDT library (ADR-0182): Automerge 3 (ADR-0238).
 - **Rust–Flutter bridge** — The asynchronous call and stream boundary between Liquid's Flutter UI and its Rust core. It carries bounded deltas, never whole Pages or Databases (ADR-0182); it uses flutter_rust_bridge v2 (ADR-0186).
 - **Liquid replica** — A complete local working copy of an authorized Workspace. Interactive reads and writes never require a remote round trip.
-- **Device table** — The replica's per-device values, at most 10,000, never synced and outside History: tile heights, each View's last tab, the recent Pages and the recent Page icons (ADR-0312).
+- **Device table** — The replica's per-device values, at most 10,000, never synced and outside History: tile heights, flow heights, each View's last tab, the recent Pages and the recent Page icons (ADR-0312).
 - **Replica key name** — The random name, kept in a small file in the replica's folder, under which the operating system's keychain files the replica's database key (ADR-0275).
 - **Sync Server** — Central service in the replica star topology. It stores and exchanges committed Workspace changes resumably; it does not execute App Blocks or control agents.
 - **Harness handoff** — Continuing a conversation in another harness as a new session that receives the earlier conversation as bounded text, without native tool or reasoning state (ADR-0231).
@@ -208,16 +208,23 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Code Block** — A Block of code with syntax colors that Liquid never runs; a Paragraph turns into one with ``` or the slash command Code (ADR-0302).
 - **Media Block** — A Block that shows an image or a file, kept as an attachment (ADR-0305).
 - **Whiteboard Block** — A Block whose Drawing lies on a canvas without edges, drawn on in place (ADR-0306).
-- **Drawing** — The strokes, shapes and text of a Whiteboard Block, or the ink on an annotated Media Block's pages, each an element that merges on its own (ADR-0306, ADR-0307).
+- **Drawing** — The strokes, shapes, text, sticky notes and pictures of a Whiteboard Block, or the ink on an annotated Media Block's pages, each an element that merges on its own (ADR-0306, ADR-0307).
+- **Sticky note** — A square Drawing element with a pastel color whose text shrinks to fit its box; the Whiteboard tool N places one.
+- **Picture** — A Drawing element that shows an image Attachment on a Whiteboard Block, placed at a paste or drop point and resized with its aspect ratio kept.
 - **Shape binding** — A Drawing arrow end held on a rectangle's or ellipse's edge, or a Drawing text centred in one, that follows the shape when it moves (ADR-0306).
 - **Attachment** — A file's bytes in a Workspace, kept in the encrypted replica in parts and named by the SHA-256 of its bytes, so a file added twice is kept once (ADR-0305).
 - **Math Block** — A Block that shows one LaTeX formula typeset and never computes it; `$…$` in a Paragraph typesets one inside a sentence (ADR-0316).
 - **Chart Block** — A Block that draws a Table's groups or a Calculation Block's lines as bars, a line or a pie, through a Connection (ADR-0315).
 - **Formula field** — A Table field whose formula computes each row's value from the row's other fields or a Table's columns; it takes no typing (ADR-0244).
+- **Section value** — A formula's last computed value inside a Section, shown as one chip; its text is stored and marked with the formula, and the core keeps it current (ADR-0315).
+- **Link field** — A Table field whose cell holds rows of the one Table it names, shown as chips named by their first field; its popover picks them (ADR-0244).
+- **Used by** — The list in a Chart's panel of the Tables and Calculation Blocks whose formulas read the Chart's points.
 - **Button field** — A Table field that shows a button in each row and holds no value; clicking it runs the Automations it starts (ADR-0317).
 - **Total row** — A Table tab's footer: its row count and, per field, a total over the rows the tab shows (ADR-0244).
 - **Calculation Block** — A Block of lines that each pair a label with a value or formula, laid out as labels left and values right, for reports in Excel's layout (ADR-0244).
 - **Section** — The Block of text: its Paragraphs up to `---`, a Block of another type or the Page's edge, kept as one rich text; Arrange mode places it as one tile (ADR-0322).
+- **Section outline** — The strip of short dashes at a Section's right edge, one per heading, from three headings on; hovering it lists the H1–H3 headings, and a click jumps to one.
+- **Block selection** — The Blocks a selection takes whole when it leaves a Section: ⌫ removes them as one Action and ⌘C copies them as Markdown.
 - **Chat** — Liquid's one kind of conversation, as in WhatsApp: one-to-one or a group, whose participants are people or agents alike; a Block that Pages can show. A planned replacement for separate agent sessions and projects (ADR-0239, ADR-0241).
 - **Inbox** — Liquid's one list of what needs the person, from every Chat and Table: agents' approvals and questions, mentions, direct messages and tasks due soon, ordered by when they are due (ADR-0241).
 - **Arrange mode** — The explicit Page state that reveals the responsive grid and resize/reorder handles. Outside Arrange mode, a Page never arranged stays a content-first flow, and an arranged Page shows its tiles.

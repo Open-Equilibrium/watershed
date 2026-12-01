@@ -5,15 +5,18 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/drawing.dart';
+import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../workspace/follow.dart';
+import '../workspace/media_block.dart';
 import '../workspace/page_views.dart';
+import '../workspace/paste.dart';
 import '../workspace/workspace_state.dart';
 import 'board.dart';
 import 'board_binding.dart';
 import 'document_pages.dart';
 
-enum BoardTool { lasso, pen, highlighter, eraser, shape, text, hand }
+enum BoardTool { lasso, pen, highlighter, eraser, shape, text, note, hand, selectText }
 
 enum ShapeKind { snap, rectangle, ellipse, line, arrow }
 
@@ -34,6 +37,7 @@ class BoardTools extends ChangeNotifier {
     BoardTool.highlighter: InkName.yellow,
     BoardTool.shape: InkName.data2,
     BoardTool.text: InkName.text,
+    BoardTool.note: InkName.yellow,
   };
   final widths = <BoardTool, int>{
     BoardTool.pen: 1,
@@ -109,7 +113,7 @@ class BoardController extends ChangeNotifier {
   BridgeDrawingStyle style = BridgeDrawingStyle.handDrawn;
   bool loaded = false;
 
-  Offset origin = const Offset(-20, -20);
+  Offset origin = boardOrigin;
   double zoom = 1;
 
   static const minZoom = 0.1;
@@ -134,6 +138,101 @@ class BoardController extends ChangeNotifier {
 
   int _reads = 0;
   var _disposed = false;
+
+  final _pictures = <String, Image>{};
+  final _asked = <String>{};
+
+  bool get pictures => view.kind == BridgeBlockKind.whiteboard;
+
+  Image? pictureOf(BridgeMedia media) => _pictures[media.attachment];
+
+  Future<Image?> loadPicture(BridgeMedia media) async {
+    final held = _pictures[media.attachment];
+    if (held != null ||
+        media.size > maxShown ||
+        !_asked.add(media.attachment)) {
+      return held;
+    }
+    try {
+      final bytes = await _state.workspace.readAttachment(
+        attachment: media.attachment,
+      );
+      final codec = await instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      if (_disposed) {
+        frame.image.dispose();
+        return null;
+      }
+      _pictures[media.attachment] = frame.image;
+      notifyListeners();
+      return frame.image;
+    } on Object catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> placeFiles(List<MediaSource> sources, Offset at) async {
+    bool picture(MediaSource source) =>
+        mediaTypeOf(source.name).startsWith('image/');
+    final others = [
+      for (final source in sources)
+        if (!picture(source)) source,
+    ];
+    if (others.isNotEmpty) {
+      unawaited(addMedia(views, others, after: view.id));
+    }
+    final files = await attachAll(_state, [
+      for (final source in sources)
+        if (picture(source)) source,
+    ]);
+    final added = <BridgeElement>[];
+    for (final (index, file) in files.indexed) {
+      final natural = await loadPicture(file);
+      final size = natural == null
+          ? const Size(320, 240)
+          : _fitted(Size(natural.width.toDouble(), natural.height.toDouble()));
+      final shift = 24.0 * index;
+      added.add(
+        newElement(
+          BridgeElementKind.image,
+          frame: Rect.fromLTWH(
+            at.dx + shift,
+            at.dy + shift,
+            size.width,
+            size.height,
+          ),
+          color: InkName.text,
+          width: 1,
+          media: file,
+        ),
+      );
+    }
+    if (added.isNotEmpty) await edit(add: added);
+  }
+
+  Future<void> pasteFiles(Offset at) async {
+    final Pasted pasted;
+    try {
+      pasted = await readClipboard();
+    } on Object catch (error) {
+      _state.report('Liquid could not read the clipboard: $error');
+      return;
+    }
+    final sources = switch (pasted.image) {
+      final image? => [MediaSource.bytes('Pasted image.png', image)],
+      _ => await sourcesOfPaths(pasted.files, _state.report),
+    };
+    if (sources.isNotEmpty) await placeFiles(sources, at);
+  }
+
+  static Size _fitted(Size natural) {
+    final scale = math.min(
+      1.0,
+      pictureSide / math.max(natural.width, natural.height),
+    );
+    return Size(natural.width * scale, natural.height * scale);
+  }
 
   bool get handDrawn => style == BridgeDrawingStyle.handDrawn;
 
@@ -166,6 +265,9 @@ class BoardController extends ChangeNotifier {
       elements = settled([
         for (final element in board.elements) ?_onBoard(element),
       ]);
+      for (final element in elements) {
+        if (element.media case final media?) unawaited(loadPicture(media));
+      }
       style = board.style;
       loaded = true;
       selected = {
@@ -427,7 +529,7 @@ class BoardController extends ChangeNotifier {
 
   void fit(Size size) {
     if (elements.isEmpty || size.isEmpty) {
-      origin = const Offset(-20, -20);
+      origin = boardOrigin;
       zoom = 1;
     } else {
       var bounds = boundsOf(elements.first);
@@ -451,6 +553,9 @@ class BoardController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final picture in _pictures.values) {
+      picture.dispose();
+    }
     _pages?.close();
     unawaited(_followed?.cancel());
     super.dispose();

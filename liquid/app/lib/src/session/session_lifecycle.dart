@@ -171,9 +171,9 @@ extension SessionLifecycle on SessionState {
     contextWindow.value = null;
     sessionTitle.value = null;
     status.value = RunStatus.idle;
-    diffScope.value = const LatestTurn();
-    changed.value = null;
-    shown.value = null;
+    diff.scope.value = const LatestTurn();
+    diff.changed.value = null;
+    diff.shown.value = null;
   }
 
   Future<void> _follow(

@@ -31,6 +31,7 @@ extension _FakePages on FakeWorkspace {
           parent: mutation.parent,
           title: mutation.text!,
           icon: '',
+          template: false,
         );
         var at = tree.length;
         if (mutation.parent case final parent?) {
@@ -55,9 +56,106 @@ extension _FakePages on FakeWorkspace {
             parent: page.parent,
             title: icon ? page.title : mutation.text!,
             icon: icon ? mutation.text! : page.icon,
+            template: page.template,
           );
-          _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));
+          _changed(
+            BridgeResource(
+              kind: BridgeResourceKind.pages,
+              area: area,
+              page: icon ? null : page.id,
+            ),
+          );
         }
+        return _done();
+      case BridgeMutationKind.duplicatePage ||
+          BridgeMutationKind.createPageFrom:
+        final from = mutation.kind == BridgeMutationKind.duplicatePage
+            ? mutation.page!
+            : mutation.template!;
+        final (area, source) = [
+          for (final MapEntry(key: area, value: tree) in pages.entries)
+            for (final page in tree)
+              if (page.id == from) (area, page),
+        ].single;
+        final template =
+            mutation.kind == BridgeMutationKind.duplicatePage && mutation.on_;
+        final into = mutation.area ?? area;
+        final page = BridgePage(
+          id: _id(),
+          parent: template ? null : mutation.parent,
+          title: mutation.kind == BridgeMutationKind.duplicatePage && !template
+              ? '${source.title} copy'
+              : source.title,
+          icon: source.icon,
+          template: template,
+        );
+        pages[into]!.add(page);
+        views[page.id] = [];
+        _changed(BridgeResource(kind: BridgeResourceKind.pages, area: into));
+        return _done(page: page.id);
+      case BridgeMutationKind.deletePage:
+        final area = _areaOf(mutation.page!);
+        final tree = pages[area]!;
+        final gone = {mutation.page!};
+        for (final page in tree) {
+          if (gone.contains(page.parent)) gone.add(page.id);
+        }
+        tree.removeWhere((page) => gone.contains(page.id));
+        for (final page in gone) {
+          views.remove(page);
+        }
+        sourceList[area] = [
+          for (final source in sourceList[area] ?? const <BridgeSource>[])
+            if (!gone.contains(source.parent)) source,
+        ];
+        _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));
+        _sourcesChanged(area);
+        return _done();
+      case BridgeMutationKind.movePage:
+        final area = _areaOf(mutation.page!);
+        final tree = pages[area]!;
+        final from = tree.indexWhere((page) => page.id == mutation.page);
+        var end = from + 1;
+        while (end < tree.length && _below(tree, tree[end], mutation.page!)) {
+          end++;
+        }
+        final parent = mutation.parent;
+        if (parent != null &&
+            (parent == mutation.page ||
+                _below(tree, tree.firstWhere((page) => page.id == parent),
+                    mutation.page!))) {
+          throw 'a Page cannot move inside itself';
+        }
+        final moved = tree.sublist(from, end);
+        tree.removeRange(from, end);
+        final after = mutation.after;
+        final String? newParent = after == null
+            ? parent
+            : tree.firstWhere((page) => page.id == after).parent;
+        var at = tree.length;
+        if (after != null || parent != null) {
+          final anchor = after ?? parent!;
+          at = tree.indexWhere((page) => page.id == anchor) + 1;
+          if (after == null) {
+            while (at < tree.length && _below(tree, tree[at], anchor)) {
+              at++;
+            }
+          }
+        }
+        final root = moved.first;
+        moved[0] = BridgePage(
+          id: root.id,
+          parent: newParent,
+          title: root.title,
+          icon: root.icon,
+          template: root.template,
+        );
+        tree.insertAll(at, moved);
+        _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));
+        return _done();
+      case BridgeMutationKind.insertTemplate:
+        inserted.add((mutation.page!, mutation.after, mutation.template!));
+        _viewsChanged(mutation.page);
         return _done();
       case BridgeMutationKind.setViewTable:
         final page = views[mutation.page]!;
@@ -95,6 +193,14 @@ extension _FakePages on FakeWorkspace {
         return _done();
       case BridgeMutationKind.removeView:
         views[mutation.page]!.removeWhere((view) => view.id == mutation.view);
+        _viewsChanged(mutation.page);
+        return _done();
+      case BridgeMutationKind.removeViews:
+        final page = views[mutation.page]!;
+        final from = page.indexWhere((view) => view.id == mutation.view);
+        final to = page.indexWhere((view) => view.id == mutation.lastView);
+        if (from < 0 || to < from) throw 'text position out of range';
+        page.removeRange(from, to + 1);
         _viewsChanged(mutation.page);
         return _done();
       case BridgeMutationKind.renameView:

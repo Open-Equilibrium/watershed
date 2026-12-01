@@ -11,6 +11,7 @@ use crate::{
 };
 
 const COMPACT_AFTER: usize = 1_000;
+pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
 
 fn trigger(mutation: &Mutation, created: Option<&Created>) -> Option<(crate::Trigger, RowId)> {
     match (mutation, created) {
@@ -19,6 +20,9 @@ fn trigger(mutation: &Mutation, created: Option<&Created>) -> Option<(crate::Tri
         }
         (
             Mutation::SetCell {
+                block, row, field, ..
+            }
+            | Mutation::SetFirstCell {
                 block, row, field, ..
             },
             _,
@@ -30,18 +34,31 @@ fn trigger(mutation: &Mutation, created: Option<&Created>) -> Option<(crate::Tri
     }
 }
 
+fn is_oversized(document: &Document, loaded: &Loaded) -> bool {
+    matches!(document, Document::Page(_)) && loaded.bytes > MAX_PAGE_BYTES
+}
+
 impl<S: Store> Workspace<S> {
     pub fn apply(&mut self, request: Request) -> Result<Applied, Error> {
         let permission = self.permit(&request.actor)?;
         let id = ActionId::new()?;
         let leaving = self.leaving(&request.mutation);
-        let written = match self.write(&request.mutation) {
+        let mut written = match self.write(&request.mutation) {
             Ok(written) => written,
             Err(error) => {
                 self.rollback();
                 return Err(error);
             }
         };
+        match self.refresh_section_values(&mut written.touched, Some(&written.changed)) {
+            Ok(changed) => written.changed.extend(changed),
+            Err(error) => {
+                self.rollback();
+                return Err(error);
+            }
+        }
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
         let fired = trigger(&request.mutation, written.created.as_ref());
         let unchanged = written.new.is_empty()
             && written.touched.iter().all(|document| {
@@ -52,9 +69,16 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Err(Error::NoChange);
         }
+        for (document, doc) in &written.new {
+            self.docs
+                .insert(document.clone(), Loaded::new(doc.clone(), 0));
+        }
         let index = match self.index_writes(&request.mutation, &written, leaving) {
             Ok(index) => index,
             Err(error) => {
+                for (document, _) in &written.new {
+                    self.docs.remove(document);
+                }
                 self.rollback();
                 return Err(error);
             }
@@ -119,11 +143,16 @@ impl<S: Store> Workspace<S> {
         let message = header(&action);
         let time = elapsed.as_secs() as i64;
         let mut writes = recorded.writes;
+        let mut oversized = false;
+        let mut merged = Vec::new();
         for (document, hash, chunk) in recorded.merged {
             action.changes.push((document.clone(), hash));
             if let Some(loaded) = self.docs.get_mut(&document) {
                 loaded.chunks += 1;
+                loaded.bytes += chunk.len();
+                oversized |= is_oversized(&document, loaded);
             }
+            merged.push(document.clone());
             writes.push(Write::Append { document, chunk });
         }
         for document in touched {
@@ -140,12 +169,16 @@ impl<S: Store> Workspace<S> {
             let document = document.clone();
             if loaded.chunks >= COMPACT_AFTER {
                 let snapshot = loaded.doc.save();
-                writes.push(Write::Replace { document, snapshot });
+                loaded.bytes = snapshot.len();
                 loaded.chunks = 1;
+                oversized |= is_oversized(&document, loaded);
+                writes.push(Write::Replace { document, snapshot });
             } else if let Some(mut change) = loaded.doc.get_change_by_hash(&hash) {
                 let chunk = change.bytes().into_owned();
-                writes.push(Write::Append { document, chunk });
+                loaded.bytes += chunk.len();
                 loaded.chunks += 1;
+                oversized |= is_oversized(&document, loaded);
+                writes.push(Write::Append { document, chunk });
             }
         }
         let mut documents: Vec<Document> = action
@@ -166,8 +199,13 @@ impl<S: Store> Workspace<S> {
             index,
             redact: recorded.redact,
         };
-        if let Err(error) = self.store.commit(&commit) {
-            for document in touched.iter().chain(&recorded.dropped) {
+        let stored = if oversized {
+            Err(Error::TooLarge)
+        } else {
+            self.store.commit(&commit)
+        };
+        if let Err(error) = stored {
+            for document in touched.iter().chain(&recorded.dropped).chain(&merged) {
                 self.docs.remove(document);
             }
             return Err(error);

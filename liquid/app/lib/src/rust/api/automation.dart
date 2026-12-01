@@ -10,17 +10,30 @@ import 'media.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `of`, `of`, `of`, `of`, `of`, `to_core`, `to_core`, `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAttention {
   final BridgeAttentionKind kind;
   final String table;
   final String? field;
+  final String? option;
+  final String? page;
 
-  const BridgeAttention({required this.kind, required this.table, this.field});
+  const BridgeAttention({
+    required this.kind,
+    required this.table,
+    this.field,
+    this.option,
+    this.page,
+  });
 
   @override
-  int get hashCode => kind.hashCode ^ table.hashCode ^ field.hashCode;
+  int get hashCode =>
+      kind.hashCode ^
+      table.hashCode ^
+      field.hashCode ^
+      option.hashCode ^
+      page.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -29,10 +42,17 @@ class BridgeAttention {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           table == other.table &&
-          field == other.field;
+          field == other.field &&
+          option == other.option &&
+          page == other.page;
 }
 
-enum BridgeAttentionKind { tableDeleted, fieldRemoved }
+enum BridgeAttentionKind {
+  tableDeleted,
+  fieldRemoved,
+  optionRemoved,
+  templateDeleted,
+}
 
 class BridgeAutomationSetup {
   final String name;
@@ -66,18 +86,24 @@ class BridgeLastRun {
   final PlatformInt64 at;
   final PlatformInt64 set_;
   final PlatformInt64 added;
+  final PlatformInt64 pages;
   final PlatformInt64 notified;
 
   const BridgeLastRun({
     required this.at,
     required this.set_,
     required this.added,
+    required this.pages,
     required this.notified,
   });
 
   @override
   int get hashCode =>
-      at.hashCode ^ set_.hashCode ^ added.hashCode ^ notified.hashCode;
+      at.hashCode ^
+      set_.hashCode ^
+      added.hashCode ^
+      pages.hashCode ^
+      notified.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -87,6 +113,7 @@ class BridgeLastRun {
           at == other.at &&
           set_ == other.set_ &&
           added == other.added &&
+          pages == other.pages &&
           notified == other.notified;
 }
 
@@ -123,8 +150,11 @@ class BridgeStep {
   final String? field;
   final BridgeCell? value;
   final String? table;
-  final List<BridgeFieldCell> cells;
+  final List<BridgeStepCell> cells;
   final String? message;
+  final String? template;
+  final String? area;
+  final String? parent;
 
   const BridgeStep({
     required this.kind,
@@ -133,6 +163,9 @@ class BridgeStep {
     this.table,
     required this.cells,
     this.message,
+    this.template,
+    this.area,
+    this.parent,
   });
 
   @override
@@ -142,7 +175,10 @@ class BridgeStep {
       value.hashCode ^
       table.hashCode ^
       cells.hashCode ^
-      message.hashCode;
+      message.hashCode ^
+      template.hashCode ^
+      area.hashCode ^
+      parent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -154,10 +190,33 @@ class BridgeStep {
           value == other.value &&
           table == other.table &&
           cells == other.cells &&
-          message == other.message;
+          message == other.message &&
+          template == other.template &&
+          area == other.area &&
+          parent == other.parent;
 }
 
-enum BridgeStepKind { set_, addRow, notify }
+class BridgeStepCell {
+  final String field;
+  final BridgeCell? value;
+  final String? from;
+
+  const BridgeStepCell({required this.field, this.value, this.from});
+
+  @override
+  int get hashCode => field.hashCode ^ value.hashCode ^ from.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeStepCell &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          value == other.value &&
+          from == other.from;
+}
+
+enum BridgeStepKind { set_, addRow, createPage, notify }
 
 class BridgeTrigger {
   final BridgeTriggerKind kind;

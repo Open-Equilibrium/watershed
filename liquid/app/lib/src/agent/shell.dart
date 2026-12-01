@@ -37,6 +37,7 @@ import '../workspace/roles.dart';
 import '../workspace/page_view.dart';
 import '../workspace/table_page.dart';
 import '../workspace/workspaces.dart';
+import '../workspace/missing_workspace.dart';
 import '../workspace/workspace_state.dart';
 import 'action_area.dart';
 import 'chat_view.dart';
@@ -149,9 +150,9 @@ class _AgentShellState extends State<AgentShell> {
     HardwareKeyboard.instance.addHandler(_liquidTap);
     for (final other in [
       _powerBar,
-      _history,
       _automations,
       ?widget.workspace?.pageHistory,
+      ?widget.workspace?.history,
     ]) {
       other.addListener(_overlaid);
     }
@@ -199,7 +200,7 @@ class _AgentShellState extends State<AgentShell> {
   void _overlaid() {
     final shown = [
       _powerBar.value,
-      _history.value,
+      widget.workspace?.history.value != null,
       _automations.value,
       widget.workspace?.pageHistory.value != null,
     ];
@@ -267,8 +268,8 @@ class _AgentShellState extends State<AgentShell> {
     state.mention.value = null;
   }
 
-  void _hideWhitespace() =>
-      widget.state?.hideWhitespace.value = _diffSettings.value.hideWhitespace;
+  void _hideWhitespace() => widget.state?.diff.hideWhitespace.value =
+      _diffSettings.value.hideWhitespace;
 
   @override
   void dispose() {
@@ -278,7 +279,6 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.pageHistory.removeListener(_overlaid);
     _powerBar.dispose();
     _automations.dispose();
-    _history.dispose();
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
     widget.state?.draft.removeListener(_applyDraft);
@@ -405,8 +405,6 @@ class _AgentShellState extends State<AgentShell> {
   final _powerBar = ValueNotifier(false);
 
   final _automations = ValueNotifier(false);
-
-  final _history = ValueNotifier(false);
 
   Timer? _liquidAlone;
 
@@ -542,7 +540,10 @@ class _AgentShellState extends State<AgentShell> {
                                 : () => _automations.value = true,
                             onHistory: widget.workspace == null
                                 ? null
-                                : () => _history.value = true,
+                                : () => widget.workspace!.history.value = (
+                                    block: null,
+                                    name: '',
+                                  ),
                             onSearch: widget.workspace == null
                                 ? null
                                 : () => _powerBar.value = true,
@@ -560,67 +561,81 @@ class _AgentShellState extends State<AgentShell> {
                                   ),
                           ),
                           Expanded(
-                            child: ListenableBuilder(
-                              listenable: Listenable.merge([
-                                ?widget.workspace?.open,
-                              ]),
-                              builder: (context, agent) {
-                                final open = widget.workspace?.open.value;
-                                return Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      child: IndexedStack(
-                                        index: open == null ? 0 : 1,
-                                        sizing: StackFit.expand,
-                                        children: [
-                                          agent ?? const SizedBox.shrink(),
-                                          if (open?.table case final table?)
-                                            TablePage(
-                                              key: ValueKey(table),
-                                              state: widget.workspace!,
-                                              table: table,
-                                            )
-                                          else if (open?.source
-                                              case final source?)
-                                            SourcePage(
-                                              key: ValueKey((
-                                                source,
-                                                open!.inside,
-                                              )),
-                                              state: widget.workspace!,
-                                              open: open,
-                                            )
-                                          else if (open != null)
-                                            WorkspacePage(
-                                              key: ValueKey(open.page),
-                                              state: widget.workspace!,
-                                              open: open,
-                                            )
-                                          else
-                                            const SizedBox.shrink(),
-                                        ],
-                                      ),
-                                    ),
-                                    if (widget.state case final state?)
-                                      ListenableBuilder(
-                                        listenable: _diffOpen,
-                                        builder: (context, _) => StatusBar(
-                                          state: state,
-                                          keys: _diffOpen.value
-                                              ? diffKeys()
-                                              : '',
+                            child: switch (widget.workspaces?.missing) {
+                              final missing? => MissingWorkspace(
+                                path: missing,
+                                onChoose: () => unawaited(
+                                  widget.workspaces!.chooseMissingFile(),
+                                ),
+                                onStartNew: () =>
+                                    unawaited(widget.workspaces!.create()),
+                              ),
+                              null => ListenableBuilder(
+                                listenable: Listenable.merge([
+                                  ?widget.workspace?.open,
+                                ]),
+                                builder: (context, agent) {
+                                  final open = widget.workspace?.open.value;
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        child: IndexedStack(
+                                          index: open == null ? 0 : 1,
+                                          sizing: StackFit.expand,
+                                          children: [
+                                            agent ?? const SizedBox.shrink(),
+                                            if (open?.table case final table?)
+                                              TablePage(
+                                                key: ValueKey((
+                                                  table,
+                                                  open?.row,
+                                                )),
+                                                state: widget.workspace!,
+                                                table: table,
+                                                row: open?.row,
+                                              )
+                                            else if (open?.source
+                                                case final source?)
+                                              SourcePage(
+                                                key: ValueKey((
+                                                  source,
+                                                  open!.inside,
+                                                )),
+                                                state: widget.workspace!,
+                                                open: open,
+                                              )
+                                            else if (open != null)
+                                              WorkspacePage(
+                                                key: ValueKey(open.page),
+                                                state: widget.workspace!,
+                                                open: open,
+                                              )
+                                            else
+                                              const SizedBox.shrink(),
+                                          ],
                                         ),
                                       ),
-                                  ],
-                                );
-                              },
-                              child: switch (widget.state) {
-                                final state? => _agentSurface(context, state),
-                                null => null,
-                              },
-                            ),
+                                      if (widget.state case final state?)
+                                        ListenableBuilder(
+                                          listenable: _diffOpen,
+                                          builder: (context, _) => StatusBar(
+                                            state: state,
+                                            keys: _diffOpen.value
+                                                ? diffKeys()
+                                                : '',
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                                child: switch (widget.state) {
+                                  final state? => _agentSurface(context, state),
+                                  null => null,
+                                },
+                              ),
+                            },
                           ),
                         ],
                       ),
@@ -690,18 +705,20 @@ class _AgentShellState extends State<AgentShell> {
       listenable: Listenable.merge([
         _powerBar,
         _automations,
-        _history,
+        workspace.history,
         workspace.pageHistory,
       ]),
       builder: (context, _) => Stack(
         children: [
           child,
-          if (_history.value)
+          if (workspace.history.value case final shown?)
             Positioned.fill(
               child: HistoryDialog(
+                key: ValueKey(shown.block),
                 state: workspace,
+                block: shown,
                 onClose: () {
-                  _history.value = false;
+                  workspace.history.value = null;
                   _focus.requestFocus();
                 },
               ),
@@ -738,6 +755,7 @@ class _AgentShellState extends State<AgentShell> {
                 },
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
+                onAutomations: () => _automations.value = true,
               ),
             ),
         ],

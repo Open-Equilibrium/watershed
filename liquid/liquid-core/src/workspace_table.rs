@@ -4,10 +4,20 @@ use automerge::transaction::Transactable;
 use crate::model::{self, AREA, BLOCKS, NAME, PAGE, SORT, TABLES, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
+use crate::workspace_index::{removed, row_key};
 use crate::{
-    AreaId, BlockId, Cell, Changed, Created, Document, Error, FieldId, FieldKind, Layout, Media,
-    PageId, Place, RowId, TabSetup, ViewId, database, tab,
+    AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document, Error, FieldId,
+    FieldKind, Formula, Found, Layout, Media, PageId, Place, RowId, TabSetup, ViewId, calculation,
+    chart, connection, database, link_index, tab,
 };
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dependent {
+    Chart(String),
+    Calculation(String),
+    OwnAutomation(String),
+    WorkspaceAutomation(String),
+}
 
 pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Written {
     let mut written = Written::new(
@@ -19,6 +29,50 @@ pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Writte
 }
 
 impl<S: Store> Workspace<S> {
+    pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        if self.table_name(table)?.is_none() {
+            return Err(Error::NotFound);
+        }
+        let mut found = Vec::new();
+        for area in self.areas()? {
+            for page in self.pages(&area.id)? {
+                for view in self.views(&page.id, 0, usize::MAX)? {
+                    let doc = self.page_doc(&page.id)?;
+                    match view.kind {
+                        BlockKind::Chart
+                            if matches!(
+                                chart::stored(doc, &view.block).and_then(|setup| setup.source),
+                                Some(ChartSource::Table(ref source)) if source == table
+                            ) =>
+                        {
+                            found.push(Dependent::Chart(view.title));
+                        }
+                        BlockKind::Calculation
+                            if calculation::formulas(doc, &view.block)
+                                .iter()
+                                .any(|formula| reads(formula, table)) =>
+                        {
+                            found.push(Dependent::Calculation(view.title));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        for automation in self.automations()? {
+            if !automation.setup.tables().any(|used| used == table) {
+                continue;
+            }
+            let name = automation.setup.name;
+            found.push(if automation.owner.as_ref() == Some(table) {
+                Dependent::OwnAutomation(name)
+            } else {
+                Dependent::WorkspaceAutomation(name)
+            });
+        }
+        Ok(found)
+    }
+
     pub(crate) fn write_add_database_block(
         &mut self,
         page: &PageId,
@@ -114,8 +168,17 @@ impl<S: Store> Workspace<S> {
             Some(source) => database::copy(self.table_doc(source)?, source, &mut doc, &table)?,
             None => database::create(&mut doc, &table)?,
         }
+        let fields = database::read(&doc, &table)?.map_or_else(Vec::new, |read| read.fields);
+        let (touched, changed) = connection::connect(self, connection::of_table(&table, &fields))?;
+        let targets: Vec<BlockId> = fields
+            .iter()
+            .filter_map(|field| field.link.clone())
+            .collect();
+        link_index::relink(self.doc(&Document::Workspace)?, &table, &targets)?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.touched.push(Document::Table(table.clone()));
+        written.touched.extend(touched);
+        written.changed.extend(changed);
         written.new.push((Document::Table(table.clone()), doc));
         Ok((table, written))
     }
@@ -137,13 +200,23 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn write_delete_table(&mut self, table: &BlockId) -> Result<Written, Error> {
         let shown = self.table_views(table)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let rows = self.table_index(table)?.1.row_ids();
         let workspace = self.doc(&Document::Workspace)?;
         let entry = model::live(workspace, TABLES, table.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(workspace, &entry)?;
+        link_index::relink(workspace, table, &[])?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.changed.push(Changed::Table(table.clone()));
+        written.index.extend(
+            rows.iter()
+                .map(|row| removed(Found::Row, &row_key(table, row))),
+        );
         self.table_deleted(table, &database, &mut written)?;
         self.table_left_roles(table, &mut written)?;
+        let (touched, changed) =
+            connection::disconnect(self, connection::of_table(table, &database.fields))?;
+        written.changed.extend(changed);
+        written = written.also(touched);
         for (page, view) in shown {
             let (doc, order) = match self.page(&page) {
                 Ok(loaded) => loaded,
@@ -161,6 +234,19 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(written)
+    }
+
+    pub(crate) fn write_set_first_cell(
+        &mut self,
+        block: &BlockId,
+        row: &RowId,
+        field: &FieldId,
+        kind: FieldKind,
+        value: &Cell,
+    ) -> Result<Written, Error> {
+        let (doc, index) = self.table_index(block)?;
+        database::set_first_cell(doc, index, block, row, field, kind, value)?;
+        Ok(table_changed(block, None))
     }
 
     pub(crate) fn write_set_cell(
@@ -189,8 +275,41 @@ impl<S: Store> Workspace<S> {
             }
             value => value,
         };
+        if let Cell::Links(rows) = value {
+            let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
+            let doc = self.table_doc(&target)?;
+            for linked in rows {
+                database::row_exists(doc, &target, linked)?;
+            }
+        }
         let (doc, index) = self.table_index(block)?;
         database::set_cell(doc, index, block, row, field, value)?;
         Ok(table_changed(block, None))
     }
+
+    fn link_target(&mut self, block: &BlockId, field: &FieldId) -> Result<Option<BlockId>, Error> {
+        database::link_target(self.table_doc(block)?, block, field)
+    }
+
+    pub(crate) fn write_set_field_link(
+        &mut self,
+        block: &BlockId,
+        field: &FieldId,
+        table: Option<&BlockId>,
+    ) -> Result<Written, Error> {
+        if let Some(target) = table {
+            self.table_doc(target)?;
+        }
+        database::set_link(self.table_doc(block)?, block, field, table)?;
+        self.relink_table(block)?;
+        Ok(table_changed(block, None).also(vec![Document::Workspace]))
+    }
+}
+
+fn reads(formula: &str, table: &BlockId) -> bool {
+    Formula::parse(formula).is_ok_and(|parsed| {
+        parsed
+            .references()
+            .any(|reference| matches!(reference.ids(), [first, _] if first == table.as_str()))
+    })
 }

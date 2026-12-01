@@ -42,6 +42,30 @@ void main() {
 
   final dayList = find.byKey(const Key('day list'));
 
+  testWidgets('a chip shows the fields its tab chooses after its title', (
+    tester,
+  ) async {
+    await calendar(tester, [
+      expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),
+    ]);
+    expect(onDay(day(0, 3), 'Groceries'), findsOneWidget);
+    expect(onDay(day(0, 3), 'Groceries · 84.2'), findsNothing);
+    final view = kit.fake.views[kit.page]!.firstWhere(
+      (view) => view.kind == BridgeBlockKind.database,
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTabCards,
+        page: kit.page,
+        view: view.id,
+        tab: view.tabs.first.id,
+        cardFields: const ['amount'],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(onDay(day(0, 3), 'Groceries · 84.2'), findsOneWidget);
+  });
+
   testWidgets('rows land on days; No date lists the rest', (tester) async {
     await calendar(tester, [
       expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),
@@ -88,6 +112,40 @@ void main() {
     expect((set.field, set.cell?.text), ('date', date));
     expect(find.byKey(const Key('row popover')), findsOneWidget);
     await mouse.removePointer();
+  });
+
+  testWidgets('Week shows seven days from Monday, with the same chips, and '
+      'the next week after it', (tester) async {
+    final first = DateTime(now.year, now.month);
+    final monday = first.subtract(
+      Duration(days: (first.weekday - DateTime.monday) % 7),
+    );
+    String iso(int days) =>
+        DateFormat('yyyy-MM-dd')
+            .format(DateTime(monday.year, monday.month, monday.day + days));
+    await calendar(tester, [
+      expenseRow('r1', 'Groceries', iso(2), 'food', 84.2, true),
+    ]);
+    await tap(tester, find.text('Week'));
+    expectOne(dayCell(iso(0)));
+    expectOne(dayCell(iso(6)));
+    expectNone(dayCell(iso(7)));
+    expectOne(onDay(iso(2), 'Groceries'));
+    await tap(tester, find.byKey(const Key('next month')));
+    expectOne(dayCell(iso(7)));
+    expectNone(dayCell(iso(0)));
+    final set = kit.applied(BridgeMutationKind.setTabWeek).single;
+    expect(set.on_, isTrue);
+  });
+
+  testWidgets('Month brings back the month grid of the week’s days', (
+    tester,
+  ) async {
+    await calendar(tester, const []);
+    await tap(tester, find.text('Week'));
+    await tap(tester, find.text('Month'));
+    expectOne(dayCell(day(0, 1)));
+    expectNone(find.byKey(const Key('day 2099-01-01')));
   });
 
   testWidgets('an undated row opened from No date stays open on a reload', (

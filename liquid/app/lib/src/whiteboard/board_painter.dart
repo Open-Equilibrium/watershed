@@ -145,6 +145,55 @@ class BoardPainter extends CustomPainter {
           ..layout(maxWidth: math.max(1, element.w))
           ..paint(canvas, Offset(element.x, element.y));
         painter.dispose();
+      case BridgeElementKind.note:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            frameOf(element),
+            const Radius.circular(WsMetrics.radiusSm),
+          ),
+          Paint()..color = noteColor(ws, element.color),
+        );
+        final painter = TextPainter(
+          text: TextSpan(
+            text: element.text,
+            style: boardTextStyle(
+              board.cache.noteSize(element, board.handDrawn),
+              ws.text,
+              board.handDrawn,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: math.max(1, element.w - 2 * notePadding));
+        painter.paint(
+          canvas,
+          Offset(element.x + notePadding, element.y + notePadding),
+        );
+        painter.dispose();
+      case BridgeElementKind.image:
+        final picture = element.media == null
+            ? null
+            : board.pictureOf(element.media!);
+        if (picture == null) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              frameOf(element),
+              const Radius.circular(WsMetrics.radiusSm),
+            ),
+            Paint()..color = ws.subtle,
+          );
+        } else {
+          canvas.drawImageRect(
+            picture,
+            Rect.fromLTWH(
+              0,
+              0,
+              picture.width.toDouble(),
+              picture.height.toDouble(),
+            ),
+            frameOf(element),
+            Paint()..filterQuality = FilterQuality.medium,
+          );
+        }
     }
     canvas.restore();
   }
@@ -178,15 +227,8 @@ class BoardPainter extends CustomPainter {
     return height;
   }
 
-  static TextStyle textStyle(int size, Color color, bool hand) => TextStyle(
-    fontSize: textSizes[size.clamp(0, 3)],
-    height: 1.25,
-    color: color,
-    fontFamily: hand ? handFont : WsMetrics.fontUi.first,
-    fontFamilyFallback: hand
-        ? WsMetrics.fontUi
-        : WsMetrics.fontUi.skip(1).toList(),
-  );
+  static TextStyle textStyle(int size, Color color, bool hand) =>
+      boardTextStyle(textSizes[size.clamp(0, 3)], color, hand);
 
   void _draft(Canvas canvas) {
     if (draft.ink.isNotEmpty) {

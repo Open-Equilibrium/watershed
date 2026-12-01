@@ -40,12 +40,14 @@ class PowerBar extends StatefulWidget {
     required this.onClose,
     required this.onNewPage,
     required this.onSettings,
+    required this.onAutomations,
   });
 
   final WorkspaceState state;
   final VoidCallback onClose;
   final VoidCallback onNewPage;
   final VoidCallback onSettings;
+  final VoidCallback onAutomations;
 
   @override
   State<PowerBar> createState() => _PowerBarState();
@@ -105,15 +107,6 @@ class _PowerBarState extends State<PowerBar> {
     }
   }
 
-  String? _areaOf(String page) {
-    for (final area in _state.areas.value) {
-      if (_state.pages(area.id).value.any((shown) => shown.id == page)) {
-        return area.id;
-      }
-    }
-    return null;
-  }
-
   String _titleOf(String page) {
     for (final area in _state.areas.value) {
       for (final shown in _state.pages(area.id).value) {
@@ -125,12 +118,22 @@ class _PowerBarState extends State<PowerBar> {
     return untitled;
   }
 
-  Future<void> _openPage(String page) async {
-    final area = _areaOf(page);
-    if (area != null) _state.open.value = OpenPage(area, page);
+  Future<void> _openPage(String page) async => _state.openPageById(page);
+
+  String _tableNameOf(String id) {
+    final table = id.split('/').first;
+    final name = _state.tables.value
+        .where((shown) => shown.id == table)
+        .firstOrNull
+        ?.name;
+    return name == null || name.isEmpty ? untitled : name;
   }
 
-  Future<void> _caretTo(String page, String block) async {
+  Future<void> _showBlock(
+    String page,
+    String block, {
+    required bool caret,
+  }) async {
     final state = _state;
     for (var tries = 0; tries < 30; tries++) {
       await WidgetsBinding.instance.endOfFrame;
@@ -140,7 +143,11 @@ class _PowerBarState extends State<PowerBar> {
       for (var at = 0; at < count; at++) {
         final view = await views.viewAt(at);
         if (view?.block == block) {
-          views.moveCaret(Caret(view!.id, 0));
+          if (caret) {
+            views.moveCaret(Caret(view!.id, 0));
+          } else {
+            views.selected.value = view!.id;
+          }
           return;
         }
       }
@@ -193,6 +200,35 @@ class _PowerBarState extends State<PowerBar> {
         keys: Keymap.of(context).label(Command.newPage),
         run: () async => widget.onNewPage(),
       ),
+      if (views != null) ...[
+        (
+          group: 'This Page',
+          icon: LucideIcons.copy,
+          label: 'Duplicate Page',
+          detail: null,
+          keys: null,
+          run: () => _state.duplicatePage(views.page),
+        ),
+        (
+          group: 'This Page',
+          icon: LucideIcons.filePlus,
+          label: 'Save as template',
+          detail: null,
+          keys: null,
+          run: () => _state.duplicatePage(views.page, template: true),
+        ),
+      ],
+      if (_sourceArea case final area?)
+        for (final (_, template) in _state.templates)
+          (
+            group: 'Workspace',
+            icon: LucideIcons.filePlus,
+            label:
+                'New Page from ${template.title.isEmpty ? untitled : template.title}',
+            detail: 'in ${_nameOf(area)}',
+            keys: null,
+            run: () => _state.newPageFrom(area, template.id),
+          ),
       if (views != null)
         (
           group: 'This Page',
@@ -222,6 +258,31 @@ class _PowerBarState extends State<PowerBar> {
       ],
       (
         group: 'Workspace',
+        icon: LucideIcons.clock,
+        label: 'History',
+        detail: null,
+        keys: null,
+        run: () async => _state.history.value = (block: null, name: ''),
+      ),
+      (
+        group: 'Workspace',
+        icon: LucideIcons.zap,
+        label: 'Automations',
+        detail: null,
+        keys: null,
+        run: () async => widget.onAutomations(),
+      ),
+      if (views != null)
+        (
+          group: 'This Page',
+          icon: LucideIcons.clock,
+          label: 'Page history',
+          detail: null,
+          keys: null,
+          run: () async => _state.pageHistory.value = views.page,
+        ),
+      (
+        group: 'Workspace',
         icon: LucideIcons.settings,
         label: 'Settings',
         detail: null,
@@ -249,6 +310,16 @@ class _PowerBarState extends State<PowerBar> {
         mutation(kind, page: views.page, after: after, text: text);
     try {
       switch (command) {
+        case SlashCommand(:final template?):
+          await views.write(
+            mutation(
+              BridgeMutationKind.insertTemplate,
+              page: views.page,
+              after: after,
+              template: template,
+            ),
+            const [],
+          );
         case SlashCommand(block: BridgeBlockKind.database, :final layout):
           await views.write(switch (picked) {
             (table: final table?, :final tabs) => mutation(
@@ -317,6 +388,7 @@ class _PowerBarState extends State<PowerBar> {
                     text: '',
                     style: style,
                     marks: const [],
+                    level: 0,
                   ),
                 ],
               ),
@@ -338,10 +410,19 @@ class _PowerBarState extends State<PowerBar> {
       final views = _state.currentPage.value;
       if (views == null) return const [];
       final title = _titleOf(views.page);
-      final commands = slashCommandsFor(typed.substring(1).trim()).where(
-        (command) =>
-            command.block != null || command.style == BridgeTextStyle.paragraph,
-      );
+      final commands =
+          slashCommandsFor(
+            typed.substring(1).trim(),
+            templates: [
+              for (final (_, template) in _state.templates)
+                if (template.id != views.page) template,
+            ],
+          ).where(
+            (command) =>
+                command.block != null ||
+                command.template != null ||
+                command.style == BridgeTextStyle.paragraph,
+          );
       return [
         for (final command in commands)
           (
@@ -363,7 +444,7 @@ class _PowerBarState extends State<PowerBar> {
               group: 'Pages',
               icon: _state.iconOf(hit.id),
               label: hit.text.isEmpty ? untitled : hit.text,
-              detail: _nameOf(_areaOf(hit.id)),
+              detail: _nameOf(_state.areaOfPage(hit.id)),
               keys: null,
               run: () => _openPage(hit.id),
             ),
@@ -405,7 +486,33 @@ class _PowerBarState extends State<PowerBar> {
               run: () async {
                 if (hit.page case final page?) {
                   await _openPage(page);
-                  await _caretTo(page, hit.id);
+                  await _showBlock(page, hit.id, caret: true);
+                }
+              },
+            ),
+            BridgeFound.row => (
+              group: 'Rows',
+              icon: LucideIcons.table,
+              label: hit.text,
+              detail: 'Row in ${_tableNameOf(hit.id)}',
+              keys: null,
+              run: () async {
+                final [table, row] = hit.id.split('/');
+                if (tables.containsKey(table)) {
+                  _state.openTable(table, row: row);
+                }
+              },
+            ),
+            BridgeFound.media => (
+              group: 'Media',
+              icon: LucideIcons.image,
+              label: hit.text,
+              detail: hit.page == null ? null : _titleOf(hit.page!),
+              keys: null,
+              run: () async {
+                if (hit.page case final page?) {
+                  await _openPage(page);
+                  await _showBlock(page, hit.id, caret: false);
                 }
               },
             ),
@@ -414,12 +521,14 @@ class _PowerBarState extends State<PowerBar> {
     }
     return [
       for (final page
-          in _state.recent.value.where((page) => _areaOf(page) != null).take(3))
+          in _state.recent.value
+              .where((page) => _state.areaOfPage(page) != null)
+              .take(3))
         (
           group: 'Recent',
           icon: _state.iconOf(page),
           label: _titleOf(page),
-          detail: _nameOf(_areaOf(page)),
+          detail: _nameOf(_state.areaOfPage(page)),
           keys: null,
           run: () => _openPage(page),
         ),

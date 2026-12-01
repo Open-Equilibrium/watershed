@@ -55,6 +55,16 @@ void main() {
     expect(bar(), findsNothing);
   });
 
+  testWidgets('Automations opens the Automations dialog', (tester) async {
+    await kit.show(tester, [const TextPart('We expect rain on Tuesday.')]);
+    await open(tester);
+    await type(tester, '>Automations');
+    expect(inBar('Automations'), findsOneWidget);
+    await enter(tester);
+    expect(bar(), findsNothing);
+    expect(find.byKey(const Key('automations')), findsOneWidget);
+  });
+
   testWidgets('typing searches text and Pages; ⏎ opens the first', (
     tester,
   ) async {
@@ -139,6 +149,43 @@ void main() {
     expect(found.view, isNotNull);
   });
 
+  testWidgets(
+    'a Table row is found as a Row in its Table; ⏎ opens the Table on it',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      final table = kit.fake.tables.single.id;
+      await open(tester);
+      await type(tester, 'electric');
+      expect(inBar('Row in Expenses'), findsOneWidget);
+      await enter(tester);
+      expect(bar(), findsNothing);
+      expect(kit.workspace.open.value?.table, table);
+      expect(kit.workspace.open.value?.row, 'r2');
+    },
+  );
+
+  testWidgets(
+    'a Media Block’s file name is found; ⏎ opens its Page with the Block selected',
+    (tester) async {
+      await kit.show(tester, [
+        const TextPart('Plan'),
+        const MediaPart('Rental agreement.pdf', [1, 2, 3]),
+      ]);
+      final page = kit.workspace.open.value!.page;
+      final media = kit.fake.views[page]!.singleWhere(
+        (view) => view.kind == BridgeBlockKind.media,
+      );
+      await open(tester);
+      await type(tester, 'rental');
+      expect(inBar('Media'), findsOneWidget);
+      expect(inBar('Rental agreement.pdf'), findsOneWidget);
+      await enter(tester);
+      expect(bar(), findsNothing);
+      expect(kit.workspace.open.value?.page, page);
+      expect(kit.workspace.currentPage.value?.selected.value, media.id);
+    },
+  );
+
   testWidgets('/ lists the Blocks, and ⏎ adds one to the Page', (tester) async {
     await kit.show(tester, [const TextPart('Plan')]);
     await open(tester);
@@ -200,6 +247,21 @@ void main() {
     await type(tester, '>arr');
     await enter(tester);
     expect(find.byKey(const Key('arrange bar')), findsOneWidget);
+  });
+
+  testWidgets('> History and > Page history open them', (tester) async {
+    await kit.show(tester, [const TextPart('Plan')]);
+    await open(tester);
+    await type(tester, '>page hist');
+    await enter(tester);
+    expect(kit.workspace.pageHistory.value, kit.page);
+    kit.workspace.pageHistory.value = null;
+    await tester.pumpAndSettle();
+    await open(tester);
+    await type(tester, '>history');
+    await enter(tester);
+    expect(kit.workspace.history.value?.block, isNull);
+    expect(find.byKey(const Key('history')), findsOneWidget);
   });
 
   testWidgets('a tap of the Liquid key opens it, and the sidebar does too', (

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../rust/api/history.dart';
+import '../rust/api/workspace.dart' show BridgeQueryKind;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -36,6 +37,8 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
   BridgeVersion? _chosen;
   WorkspaceState? _preview;
   BridgeVersion? _loaded;
+  BridgeVersionMarks? _marks;
+  Map<String, int> _elsewhere = const {};
   int _reads = 0;
 
   WorkspaceState get _state => widget.state;
@@ -94,6 +97,25 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
       );
       final preview = WorkspaceState(workspace);
       await preview.start(show: false);
+      final current = version == _versions.firstOrNull;
+      final marks = current
+          ? null
+          : await _state.workspace.versionMarks(
+              page: widget.page,
+              to: version.after,
+            );
+      final elsewhere = <String, int>{};
+      for (final block in marks?.changing ?? const <String>[]) {
+        final shown = await _state.read(
+          query(BridgeQueryKind.tableViews, block: block, limit: 50),
+        );
+        final others = shown.shown
+            .where((place) => place.page != widget.page)
+            .map((place) => place.page)
+            .toSet()
+            .length;
+        if (others > 0) elsewhere[block] = others;
+      }
       if (!mounted || read != _reads) {
         await _close(preview);
         return;
@@ -102,6 +124,8 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
       setState(() {
         _preview = preview;
         _loaded = version;
+        _marks = marks;
+        _elsewhere = elsewhere;
       });
       await _close(old);
     } on Object catch (error) {
@@ -243,7 +267,13 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                       ? 'No versions yet'
                       : current
                       ? 'The current version · read-only'
-                      : 'Version from ${_when(chosen)} · read-only',
+                      : [
+                          'Version from ${_when(chosen)} · read-only',
+                          if ((_marks?.leaving ?? 0) > 0)
+                            'restoring removes ${_marks!.leaving} '
+                                '${_marks!.leaving == 1 ? 'Block' : 'Blocks'} '
+                                'added since',
+                        ].join(' · '),
                   style: TextStyle(
                     fontSize: WsMetrics.fsCompact,
                     color: ws.textMuted,
@@ -269,6 +299,8 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                     state: preview,
                     open: OpenPage(page.area, widget.page),
                     version: true,
+                    marks: _marks,
+                    shownElsewhere: _elsewhere,
                   ),
                 ),
         ),

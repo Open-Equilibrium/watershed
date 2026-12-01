@@ -7,7 +7,7 @@ use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
-    Mutation, PageId, Place, TextMark, ViewId, section,
+    Mutation, PageId, Place, TextMark, View, ViewId, section,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,7 +51,7 @@ fn relative(from: &str, to: &str) -> String {
     parts.join("/")
 }
 
-fn cell_text(field: &crate::Field, cell: &Cell) -> String {
+pub(crate) fn cell_text(field: &crate::Field, cell: &Cell) -> String {
     match cell {
         Cell::Empty => String::new(),
         Cell::Text(text) | Cell::Date(text) => text.clone(),
@@ -74,6 +74,7 @@ fn cell_text(field: &crate::Field, cell: &Cell) -> String {
             .map(|file| file.name.as_str())
             .collect::<Vec<_>>()
             .join(", "),
+        Cell::Links(_) => String::new(),
     }
 }
 
@@ -264,9 +265,68 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (page, index, items) in contents {
-            self.fill_page(&page, &files[index].path, items, &mut import)?;
+            self.fill_page(&page, &files[index].path, None, items, &mut import)?;
         }
         let mut written = import.written;
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
+        Ok(written)
+    }
+
+    pub(crate) fn write_paste_markdown(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        at: usize,
+        text: &str,
+    ) -> Result<Written, Error> {
+        let mut import = Import {
+            written: Written::views(page),
+            pages: HashMap::new(),
+            images: HashMap::new(),
+        };
+        let (after, tail) = if at == 0 {
+            let order = self.page(page)?.1;
+            let shown = order.view(view).ok_or(Error::NotFound)?;
+            let tail = Created::Block {
+                block: shown.block.clone(),
+                view: view.clone(),
+            };
+            (order.above(view).map(|above| above.id.clone()), tail)
+        } else {
+            let block = self
+                .page(page)?
+                .1
+                .view(view)
+                .ok_or(Error::NotFound)?
+                .block
+                .clone();
+            self.step(
+                &Mutation::EditSection {
+                    page: page.clone(),
+                    block,
+                    edits: vec![crate::SectionEdit::Split {
+                        at,
+                        style: crate::TextStyle::Paragraph,
+                    }],
+                },
+                &mut import.written,
+            )?;
+            let tail = self
+                .step(
+                    &Mutation::BreakSection {
+                        page: page.clone(),
+                        view: view.clone(),
+                        at,
+                    },
+                    &mut import.written,
+                )?
+                .ok_or(Error::NotFound)?;
+            (Some(view.clone()), tail)
+        };
+        self.fill_page(page, "", after, markdown::paste(text, false), &mut import)?;
+        let mut written = import.written;
+        written.created = Some(tail);
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
         Ok(written)
@@ -276,10 +336,10 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         path: &str,
+        mut after: Option<ViewId>,
         items: Vec<Item>,
         import: &mut Import,
     ) -> Result<(), Error> {
-        let mut after: Option<ViewId> = None;
         let mut lines: Vec<Line> = Vec::new();
         for item in items {
             let mut line = match item {
@@ -304,6 +364,7 @@ impl<S: Store> Workspace<S> {
                         }
                         None => Line {
                             style: crate::TextStyle::Paragraph,
+                            indent: 0,
                             runs: vec![(format!("![{alt}]({image})"), Vec::new())],
                         },
                     }
@@ -550,58 +611,120 @@ impl<S: Store> Workspace<S> {
         Ok(export)
     }
 
+    pub fn markdown_of_views(
+        &mut self,
+        page: &PageId,
+        first: &ViewId,
+        last: &ViewId,
+    ) -> Result<String, Error> {
+        let views = self.views(page, 0, usize::MAX)?;
+        let from = views
+            .iter()
+            .position(|view| &view.id == first)
+            .ok_or(Error::NotFound)?;
+        let to = views
+            .iter()
+            .position(|view| &view.id == last)
+            .ok_or(Error::NotFound)?;
+        if from > to {
+            return Err(Error::OutOfRange);
+        }
+        let items = self.views_items(page, &views[from..=to], &mut Vec::new())?;
+        Ok(markdown::write(None, &items, &|url| url.to_string()))
+    }
+
     fn page_items(
         &mut self,
         page: &PageId,
         left_out: &mut Vec<LeftOut>,
     ) -> Result<Vec<Item>, Error> {
+        let views = self.views(page, 0, usize::MAX)?;
+        self.views_items(page, &views, left_out)
+    }
+
+    fn views_items(
+        &mut self,
+        page: &PageId,
+        views: &[View],
+        left_out: &mut Vec<LeftOut>,
+    ) -> Result<Vec<Item>, Error> {
         let mut items = Vec::new();
         let mut previous = None;
-        for view in self.views(page, 0, usize::MAX)? {
-            match view.kind {
-                BlockKind::Section => {
-                    if previous == Some(BlockKind::Section) {
-                        items.push(Item::Break);
-                    }
-                    for paragraph in self.section(page, &view.block)?.unwrap_or_default() {
-                        items.push(Item::Line(Line {
-                            style: paragraph.style,
-                            runs: paragraph
-                                .runs
-                                .into_iter()
-                                .map(|run| (run.text, run.marks))
-                                .collect(),
-                        }));
-                    }
-                }
-                BlockKind::Code => {
-                    if let Some(code) = self.code(page, &view.block)? {
-                        items.push(Item::Code {
-                            language: code.language,
-                            text: code.text,
-                        });
-                    }
-                }
-                BlockKind::Math => {
-                    if let Some(text) = self.math(page, &view.block)? {
-                        items.push(Item::Math(text));
-                    }
-                }
-                BlockKind::Database => items.push(Item::Table(self.table_rows(&view.block)?)),
-                kind => {
-                    let name = match kind {
-                        BlockKind::Media => self
-                            .media(page, &view.block)?
-                            .map(|media| media.name)
-                            .unwrap_or_default(),
-                        _ => view.title.clone(),
-                    };
-                    left_out.push(LeftOut { kind, name });
-                }
+        for view in views {
+            if view.kind == BlockKind::Section && previous == Some(BlockKind::Section) {
+                items.push(Item::Break);
             }
+            items.extend(self.view_items(page, view, left_out)?);
             previous = Some(view.kind);
         }
         Ok(items)
+    }
+
+    fn view_items(
+        &mut self,
+        page: &PageId,
+        view: &View,
+        left_out: &mut Vec<LeftOut>,
+    ) -> Result<Vec<Item>, Error> {
+        let mut items = Vec::new();
+        match view.kind {
+            BlockKind::Section => {
+                for paragraph in self.section(page, &view.block)?.unwrap_or_default() {
+                    items.push(Item::Line(Line {
+                        style: paragraph.style,
+                        indent: paragraph.indent,
+                        runs: paragraph
+                            .runs
+                            .into_iter()
+                            .map(|run| (run.text, run.marks))
+                            .collect(),
+                    }));
+                }
+            }
+            BlockKind::Code => {
+                if let Some(code) = self.code(page, &view.block)? {
+                    items.push(Item::Code {
+                        language: code.language,
+                        text: code.text,
+                    });
+                }
+            }
+            BlockKind::Math => {
+                if let Some(text) = self.math(page, &view.block)? {
+                    items.push(Item::Math(text));
+                }
+            }
+            BlockKind::Database => items.push(Item::Table(self.table_rows(&view.block)?)),
+            kind => {
+                let name = match kind {
+                    BlockKind::Media => self
+                        .media(page, &view.block)?
+                        .map(|media| media.name)
+                        .unwrap_or_default(),
+                    _ => view.title.clone(),
+                };
+                left_out.push(LeftOut { kind, name });
+            }
+        }
+        Ok(items)
+    }
+
+    pub fn block_markdown(&mut self, page: &PageId, block: &BlockId) -> Result<String, Error> {
+        let shown = self
+            .views(page, 0, usize::MAX)?
+            .into_iter()
+            .find(|view| &view.block == block)
+            .ok_or(Error::NotFound)?;
+        let mut left_out = Vec::new();
+        let items = self.view_items(page, &shown, &mut left_out)?;
+        if items.is_empty() {
+            return Ok(left_out
+                .into_iter()
+                .next()
+                .map(|left| left.name)
+                .unwrap_or_default());
+        }
+        Ok(markdown::write(None, &items, &|url: &str| url.to_string()))
     }
 
     fn table_rows(&mut self, table: &BlockId) -> Result<Vec<Vec<String>>, Error> {
@@ -610,8 +733,9 @@ impl<S: Store> Workspace<S> {
             .map(|database| database.fields)
             .unwrap_or_default();
         let query = crate::RowQuery {
-            sort: None,
-            filter: None,
+            sorts: Vec::new(),
+            filters: Vec::new(),
+            unit: crate::GroupUnit::default(),
             within: None,
             start: 0,
             limit: usize::MAX,
@@ -628,6 +752,17 @@ impl<S: Store> Workspace<S> {
                             .iter()
                             .find(|(id, _)| id == &field.id)
                             .map(|(_, value)| value_text(value))
+                            .or_else(|| {
+                                row.links.iter().find(|(id, _)| id == &field.id).map(
+                                    |(_, linked)| {
+                                        linked
+                                            .iter()
+                                            .map(|(_, name)| name.as_str())
+                                            .collect::<Vec<_>>()
+                                            .join(", ")
+                                    },
+                                )
+                            })
                             .or_else(|| {
                                 row.cells
                                     .iter()

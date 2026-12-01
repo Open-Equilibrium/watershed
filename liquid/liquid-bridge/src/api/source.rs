@@ -1,6 +1,6 @@
 use liquid_core::{
-    AreaId, Created, Error, FileEntry, Mutation, Origin, PageId, Request, Shown, SourceEntry,
-    SourceId, SourceKind,
+    AreaId, Created, Error, FileEntry, Mutation, Origin, PageId, Place, Request, Shown,
+    SourceEntry, SourceId, SourceKind,
 };
 
 use super::replica::LiquidWorkspace;
@@ -162,6 +162,27 @@ impl LiquidWorkspace {
     pub fn remove_source(&self, source_id: String) -> Result<(), String> {
         let source = source(source_id)?;
         self.edit(Mutation::RemoveSource { source })
+    }
+
+    pub fn move_source(
+        &self,
+        source_id: String,
+        parent: Option<String>,
+        after: Option<String>,
+    ) -> Result<(), String> {
+        let source = source(source_id)?;
+        let parent = parent
+            .map(|parent| id(&Some(parent), PageId::parse, "page"))
+            .transpose()?;
+        let place = match after {
+            Some(after) => Place::After(id(&Some(after), SourceId::parse, "source")?),
+            None => Place::Last,
+        };
+        self.edit(Mutation::MoveSource {
+            source,
+            parent,
+            place,
+        })
     }
 
     fn edit(&self, mutation: Mutation) -> Result<(), String> {

@@ -49,25 +49,18 @@ extension _BoardInk on BoardSurfaceState {
     if (shape != null) {
       unawaited(board.edit(add: [shape]));
     } else if (_ink.isNotEmpty) {
-      unawaited(
-        board.edit(
-          add: [
-            for (final piece in splitInk(_ink))
-              newElement(
-                BridgeElementKind.stroke,
-                frame: pointsBounds(piece),
-                color: _inkColor,
-                width: _inkWidth,
-                pen: _inkPen,
-                points: packPoints(piece),
-              ),
-          ],
-        ),
-      );
+      if (tools.tool == BoardTool.pen && closedLoop(_ink)) {
+        _holdLoop(List.of(_ink));
+      } else {
+        unawaited(board.edit(add: _strokesOf(_ink)));
+      }
     }
     _ink.clear();
     _snapped = null;
   }
+
+  List<BridgeElement> _strokesOf(List<InkPoint> ink) =>
+      inkStrokes(ink, color: _inkColor, width: _inkWidth, pen: _inkPen);
 
   BridgeElement? _shapeOf(List<InkPoint> ink) {
     final snapped = snapShape([for (final point in ink) point.offset]);

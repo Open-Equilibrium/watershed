@@ -628,13 +628,13 @@ void main() {
       await open();
       session.gitBackend.changes = [fileOf('a.dart')];
       await state.showTurns(const UncommittedChanges());
-      expect(state.changed.value?.map((file) => file.path), ['a.dart']);
+      expect(state.diff.changed.value?.map((file) => file.path), ['a.dart']);
 
       session.gitBackend.changes = [fileOf('a.dart'), fileOf('b.dart')];
       session.gitBackend.change(gitStatusOf(changes: [fileOf('b.dart')]));
       await pumpEventQueue();
 
-      expect(state.changed.value?.map((file) => file.path), [
+      expect(state.diff.changed.value?.map((file) => file.path), [
         'a.dart',
         'b.dart',
       ]);
@@ -662,9 +662,11 @@ void main() {
       older.complete();
       await pumpEventQueue();
 
-      expect(state.shownScope.value, const OneTurn(2));
-      expect(state.shown.value?.from.number, 2);
-      expect(state.changed.value?.map((file) => file.path), ['turn-2-2.dart']);
+      expect(state.diff.shownScope.value, const OneTurn(2));
+      expect(state.diff.shown.value?.from.number, 2);
+      expect(state.diff.changed.value?.map((file) => file.path), [
+        'turn-2-2.dart',
+      ]);
     });
   });
 

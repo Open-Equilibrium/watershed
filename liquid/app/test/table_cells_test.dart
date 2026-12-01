@@ -2,13 +2,52 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/table_cells.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
+  test('a number field shows its format', () {
+    final numbers = NumberFormat.decimalPattern('en_US');
+    BridgeNumberFormat format({
+      BridgeNumberStyle style = BridgeNumberStyle.plain,
+      String currency = '',
+      int? decimals,
+      bool thousands = true,
+    }) => BridgeNumberFormat(
+      style: style,
+      currency: currency,
+      decimals: decimals,
+      thousands: thousands,
+    );
+    expect(fieldNumberText(null, numbers, 1234.5), '1,234.5');
+    expect(fieldNumberText(format(decimals: 2), numbers, 1234.5), '1,234.50');
+    expect(
+      fieldNumberText(format(decimals: 0, thousands: false), numbers, 1234.5),
+      '1235',
+    );
+    expect(
+      fieldNumberText(
+        format(style: BridgeNumberStyle.percent, decimals: 0),
+        numbers,
+        0.256,
+      ),
+      '26%',
+    );
+    expect(
+      fieldNumberText(
+        format(style: BridgeNumberStyle.currency, currency: 'EUR'),
+        numbers,
+        -1234.5,
+      ),
+      '-€1,234.50',
+    );
+  });
+
   final kit = PageKit(statusBar: true);
 
   Finder cellOf(String row, String field) =>
@@ -45,6 +84,14 @@ void main() {
   ScrollController rowsScroll(WidgetTester tester) =>
       tester.widget<ListView>(find.byKey(const Key('table rows'))).controller!;
 
+  testWidgets('a Table opened on a row selects its first cell', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    kit.workspace.openTable(kit.fake.tables.single.id, row: 'r2');
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.backspace);
+    expect(written(), [('r2', 'name', cell(BridgeCellKind.empty))]);
+  });
+
   testWidgets('a click selects a cell and ⌫ clears it', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await clickCell(tester, 'r1', 'name');
@@ -52,6 +99,24 @@ void main() {
     expect(written(), [('r1', 'name', cell(BridgeCellKind.empty))]);
     expect(kit.inTable(find.text('Groceries')), findsNothing);
   });
+
+  testWidgets(
+    '⇧⏎ inserts a row below the selected cell and ⌘⌫ deletes its row',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await clickCell(tester, 'r1', 'name');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+      await key(tester, LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      expect(kit.applied(BridgeMutationKind.addRow).single.after, 'r1');
+      expect(written(), isEmpty);
+      await clickCell(tester, 'r2', 'name');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await key(tester, LogicalKeyboardKey.backspace);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      expect(kit.applied(BridgeMutationKind.removeRow).single.row, 'r2');
+    },
+  );
 
   testWidgets('the arrows and ⇥ move the selection', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
@@ -305,6 +370,41 @@ void main() {
       expect(written(), isEmpty);
     },
   );
+
+  testWidgets('the first value typed into an empty Text field sets its kind, '
+      'in one write', (tester) async {
+    const note = BridgeField(
+      id: 'note',
+      name: 'Note',
+      kind: BridgeFieldKind.text,
+      options: [],
+      formula: '',
+    );
+    const other = BridgeField(
+      id: 'other',
+      name: 'Other',
+      kind: BridgeFieldKind.text,
+      options: [],
+      formula: '',
+    );
+    await kit.show(tester, [
+      TablePart(expenses, fields: [expenseFields.first, note, other]),
+    ]);
+    await startEdit(tester, 'r1', 'note');
+    await tester.enterText(editor(), '12');
+    await key(tester, LogicalKeyboardKey.enter);
+    final set = kit.applied(BridgeMutationKind.setFirstCell).single;
+    expect(
+      (set.row, set.field, set.fieldKind),
+      ('r1', 'note', BridgeFieldKind.number),
+    );
+    expect(set.cell?.number, 12);
+    await startEdit(tester, 'r2', 'other');
+    await tester.enterText(editor(), 'Tuesday');
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(kit.applied(BridgeMutationKind.setFirstCell), hasLength(1));
+    expect(written(), [('r2', 'other', text('Tuesday'))]);
+  });
 
   testWidgets('a number that is none says so on leaving', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);

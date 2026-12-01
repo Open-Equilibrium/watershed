@@ -7,10 +7,13 @@ import '../whiteboard/board_controller.dart';
 import '../menu.dart';
 import 'follow.dart';
 import 'media_block.dart';
+import 'paste.dart';
 import 'windowed_list.dart';
 import 'workspace_state.dart';
 
 const caretEnd = 1 << 30;
+
+typedef BlockRange = ({String anchor, String extent});
 
 @immutable
 class Caret {
@@ -33,27 +36,116 @@ class PageViews extends ChangeNotifier {
   final WorkspaceState state;
   final String page;
 
-  late final _views = WindowedList<BridgeView>(
+  late final _views = WindowedList<BridgeView, bool>(
     (start, limit) async {
       final answer = await state.read(
         query(BridgeQueryKind.views, page: page, start: start, limit: limit),
       );
-      arranged = answer.arranged;
-      return (answer.count, answer.views);
+      if (!answer.arranged) await _readFloors(answer.views);
+      return (answer.count, answer.arranged, answer.views);
     },
     _report,
     kept: keptViewWindows,
   );
 
+  final _floors = <String, double>{};
+  final _floorsKept = <String, double>{};
+  Timer? _keepFloors;
+
+  double? floorOf(String view) => _floors[view];
+
+  Future<void> _readFloors(List<BridgeView> views) async {
+    for (final view in views) {
+      if (_floors.containsKey(view.id)) continue;
+      try {
+        final kept = double.tryParse(
+          await state.workspace.remembered(key: 'flow height/${view.id}') ?? '',
+        );
+        if (kept == null) continue;
+        _floors.putIfAbsent(view.id, () => kept);
+        _floorsKept.putIfAbsent(view.id, () => kept);
+      } on Object {
+        return;
+      }
+    }
+  }
+
+  void measured(String view, double height) {
+    if ((_floors[view] ?? -1) - height case final diff when diff.abs() < 1) {
+      return;
+    }
+    _floors[view] = height;
+    _keepFloors?.cancel();
+    _keepFloors = Timer(const Duration(seconds: 1), _keep);
+  }
+
+  void _keep() {
+    if (_disposed) return;
+    for (final MapEntry(key: view, :value) in _floors.entries) {
+      if (_floorsKept[view] == value) continue;
+      _floorsKept[view] = value;
+      unawaited(
+        state.workspace
+            .remember(key: 'flow height/$view', value: value.round().toString())
+            .then((_) {}, onError: (Object _) {}),
+      );
+    }
+  }
+
   int? get count => _views.count;
 
-  bool arranged = false;
+  bool get arranged => _views.head ?? false;
 
   final arranging = ValueNotifier(false);
 
   final narrowPreview = ValueNotifier(false);
 
   final selected = ValueNotifier<String?>(null);
+
+  final blockRange = ValueNotifier<BlockRange?>(null);
+
+  final _blockBoxes = <String, RenderBox>{};
+
+  void placed(String view, RenderBox box) => _blockBoxes[view] = box;
+
+  void unplaced(String view, RenderBox box) {
+    if (_blockBoxes[view] == box) _blockBoxes.remove(view);
+  }
+
+  String? blockAt(Offset global) {
+    for (final MapEntry(key: view, value: box) in _blockBoxes.entries) {
+      if (box.attached &&
+          box.hasSize &&
+          (box.localToGlobal(Offset.zero) & box.size).contains(global)) {
+        return view;
+      }
+    }
+    return null;
+  }
+
+  ({String first, String last})? rangeEnds() {
+    final range = blockRange.value;
+    if (range == null) return null;
+    final anchor = indexOf(range.anchor);
+    final extent = indexOf(range.extent);
+    if (anchor == null || extent == null) return null;
+    return anchor <= extent
+        ? (first: range.anchor, last: range.extent)
+        : (first: range.extent, last: range.anchor);
+  }
+
+  bool inRange(String view) {
+    final ends = rangeEnds();
+    if (ends == null) return false;
+    final at = indexOf(view);
+    final first = indexOf(ends.first);
+    final last = indexOf(ends.last);
+    return at != null &&
+        first != null &&
+        last != null &&
+        first <= at &&
+        at <= last;
+  }
 
   final blockRows = <String, List<MenuEntry> Function()>{};
 
@@ -250,6 +342,55 @@ class PageViews extends ChangeNotifier {
     if (!_disposed) _settled.add(block);
   }
 
+  Future<void> duplicateBlock(BridgeView view) => write(
+    mutation(
+      BridgeMutationKind.copyBlock,
+      page: page,
+      after: view.id,
+      source: page,
+      view: view.id,
+    ),
+    const [],
+  ).then((_) {}, onError: (Object _) {});
+
+  Future<void> copyBlock(BridgeView view) async {
+    state.copiedView = null;
+    try {
+      final answer = await state.read(
+        query(BridgeQueryKind.blockMarkdown, page: page, block: view.block),
+      );
+      final text = answer.text ?? '';
+      await writeClipboard(text);
+      final written = await readClipboard();
+      state.copiedBlock = (
+        text: text,
+        change: written.change,
+        page: page,
+        view: view.id,
+      );
+    } on Object catch (error) {
+      state.report('Liquid could not copy the Block: $error');
+    }
+  }
+
+  Future<bool> pasteBlock(CopiedBlock copied, String? after) async {
+    try {
+      await write(
+        mutation(
+          BridgeMutationKind.copyBlock,
+          page: page,
+          after: after,
+          source: copied.page,
+          view: copied.view,
+        ),
+        const [],
+      );
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
   Future<bool> pasteCopy(CopiedView copied, String? after) async {
     try {
       final added = await write(
@@ -258,7 +399,7 @@ class PageViews extends ChangeNotifier {
           page: page,
           after: after,
           block: copied.table,
-          text: '${copied.text} (copy)',
+          text: '${copied.text} copy',
           tabs: copied.tabs,
         ),
         const [],
@@ -336,12 +477,15 @@ class PageViews extends ChangeNotifier {
 
   @override
   void dispose() {
+    _keepFloors?.cancel();
+    _keep();
     _disposed = true;
     unawaited(_followed?.cancel());
     _views.dispose();
     caret.dispose();
     pastedCopy.dispose();
     arranging.dispose();
+    blockRange.dispose();
     narrowPreview.dispose();
     selected.dispose();
     uploads.dispose();

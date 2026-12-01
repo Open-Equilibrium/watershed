@@ -12,6 +12,7 @@ import '../theme/tokens.g.dart';
 import 'board.dart';
 import 'board_controller.dart';
 import 'board_painter.dart';
+import 'ink_text.dart';
 
 const _customGrid = [
   '#1e1e1e',
@@ -35,6 +36,7 @@ const _keys = {
   BoardTool.eraser: 'E',
   BoardTool.shape: 'S',
   BoardTool.text: 'T',
+  BoardTool.note: 'N',
   BoardTool.hand: 'H',
 };
 
@@ -180,6 +182,13 @@ class _BoardToolBarsState extends State<BoardToolBars> {
                   key: const Key('whiteboard tools'),
                   children: [
                     _tool(BoardTool.lasso, LucideIcons.lasso, 'Lasso', pointer),
+                    if (board.pages?.hasText ?? false)
+                      _tool(
+                        BoardTool.selectText,
+                        LucideIcons.textCursor,
+                        'Select text',
+                        pointer,
+                      ),
                     _tool(
                       BoardTool.pen,
                       penIcon(boardTools.pen),
@@ -209,6 +218,12 @@ class _BoardToolBarsState extends State<BoardToolBars> {
                       pointer,
                     ),
                     _tool(BoardTool.text, LucideIcons.type, 'Text', pointer),
+                    _tool(
+                      BoardTool.note,
+                      LucideIcons.stickyNote,
+                      'Sticky note',
+                      pointer,
+                    ),
                     _tool(BoardTool.hand, LucideIcons.hand, 'Hand', pointer),
                     const _Separator(),
                     Segments<bool>(
@@ -286,11 +301,11 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     bool pointer, {
     VoidCallback? onPressed,
   }) {
-    final key = _keys[tool]!;
+    final key = _keys[tool];
     return LiquidIconButton(
       key: ValueKey('tool ${tool.name}'),
       icon: icon,
-      tooltip: '$name ($key)',
+      tooltip: key == null ? name : '$name ($key)',
       caption: pointer ? key : null,
       on: boardTools.tool == tool,
       onPressed:
@@ -388,12 +403,28 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           ],
           (color) => tools.keepInk(tool, color),
         );
+      case BoardTool.note:
+        return (
+          _swatches(
+            context,
+            noteColors,
+            tools.colorOf(tool),
+            (color) => tools.update(() => tools.colors[tool] = color),
+            noteColor,
+          ),
+          null,
+        );
       case BoardTool.lasso when selection.isNotEmpty:
         final first = selection.first;
         final shapes = [
           for (final element in selection)
-            if (element.kind != BridgeElementKind.text) element,
+            if (element.kind == BridgeElementKind.shape ||
+                element.kind == BridgeElementKind.stroke)
+              element,
         ];
+        final notes = selection.every(
+          (element) => element.kind == BridgeElementKind.note,
+        );
         final texts = [
           for (final element in selection)
             if (element.kind == BridgeElementKind.text) element,
@@ -404,10 +435,25 @@ class _BoardToolBarsState extends State<BoardToolBars> {
                 element.shape == BridgeShape.line)
               element,
         ];
+        final strokes = [
+          for (final element in selection)
+            if (element.kind == BridgeElementKind.stroke &&
+                element.pen != BridgePen.highlighter)
+              element,
+        ];
         void pickSelected(String color) => _edit(selection, color: color);
         return (
           [
-            ..._inks(context, inkColors, first.color, pickSelected, null),
+            if (notes)
+              ..._swatches(
+                context,
+                noteColors,
+                first.color,
+                pickSelected,
+                noteColor,
+              )
+            else
+              ..._inks(context, inkColors, first.color, pickSelected, null),
             if (shapes.isNotEmpty) ...[
               const _Separator(),
               _widths(
@@ -430,6 +476,20 @@ class _BoardToolBarsState extends State<BoardToolBars> {
                 onSelect: (on) => _edit(lines, arrowhead: on),
               ),
             ],
+            if (strokes.isNotEmpty) ...[
+              const _Separator(),
+              LiquidIconButton(
+                key: const Key('whiteboard convert to text'),
+                icon: LucideIcons.scanText,
+                tooltip: 'Convert to text',
+                disabledReason: InkPlatform.macOS
+                    ? null
+                    : 'Converting ink to text needs macOS for now',
+                onPressed: InkPlatform.macOS
+                    ? () => unawaited(convertInkToText(board, strokes))
+                    : null,
+              ),
+            ],
             const _Separator(),
             LiquidIconButton(
               key: const Key('whiteboard delete'),
@@ -441,10 +501,27 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           ],
           pickSelected,
         );
-      case BoardTool.lasso || BoardTool.hand:
+      case BoardTool.lasso || BoardTool.hand || BoardTool.selectText:
         return (const [], null);
     }
   }
+
+  List<Widget> _swatches(
+    BuildContext context,
+    List<String> palette,
+    String on,
+    ValueChanged<String> pick,
+    Color Function(WsPalette, String) paint,
+  ) => [
+    for (final color in palette)
+      _Swatch(
+        key: ValueKey('color $color'),
+        label: 'Color',
+        color: paint(context.ws, color),
+        on: color == on,
+        onTap: () => pick(color),
+      ),
+  ];
 
   List<Widget> _inks(
     BuildContext context,
@@ -456,14 +533,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     final ws = context.ws;
     final kept = keep == null ? null : boardTools.customInks[keep];
     return [
-      for (final color in palette)
-        _Swatch(
-          key: ValueKey('color $color'),
-          label: 'Color',
-          color: inkColor(ws, color),
-          on: color == on,
-          onTap: () => pick(color),
-        ),
+      ..._swatches(context, palette, on, pick, inkColor),
       if (kept != null)
         _Swatch(
           key: const ValueKey('custom ink'),

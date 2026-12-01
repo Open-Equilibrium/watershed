@@ -26,6 +26,7 @@ pub enum TextStyle {
     Numbered,
     Todo { done: bool },
     Quote,
+    Toggle { open: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +39,7 @@ pub enum FieldKind {
     File,
     Formula,
     Button,
+    Link,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -49,6 +51,7 @@ pub enum Cell {
     Date(String),
     Checkbox(bool),
     Files(Vec<crate::Media>),
+    Links(Vec<crate::RowId>),
 }
 
 impl PartialEq for Cell {
@@ -60,6 +63,7 @@ impl PartialEq for Cell {
             (Self::Select(a), Self::Select(b)) => a == b,
             (Self::Checkbox(a), Self::Checkbox(b)) => a == b,
             (Self::Files(a), Self::Files(b)) => a == b,
+            (Self::Links(a), Self::Links(b)) => a == b,
             _ => false,
         }
     }
@@ -150,6 +154,11 @@ pub enum Mutation {
     RemoveSource {
         source: crate::SourceId,
     },
+    MoveSource {
+        source: crate::SourceId,
+        parent: Option<PageId>,
+        place: Place<crate::SourceId>,
+    },
     ImportMarkdown {
         area: AreaId,
         parent: Option<PageId>,
@@ -186,6 +195,11 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
     },
+    RemoveViews {
+        page: PageId,
+        first: ViewId,
+        last: ViewId,
+    },
     SetTile {
         page: PageId,
         view: ViewId,
@@ -221,6 +235,24 @@ pub enum Mutation {
         tab: TabId,
         group: Option<FieldId>,
     },
+    SetTabGroupUnit {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        unit: crate::GroupUnit,
+    },
+    SetTabWeek {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        week: bool,
+    },
+    SetTabCards {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        cards: Option<Vec<FieldId>>,
+    },
     SetTabDate {
         page: PageId,
         view: ViewId,
@@ -233,7 +265,8 @@ pub enum Mutation {
         view: ViewId,
         #[serde(default)]
         tab: TabId,
-        sort: Option<crate::Sort>,
+        #[serde(default)]
+        sorts: Vec<crate::Sort>,
     },
     #[serde(alias = "SetViewFilter")]
     SetTabFilter {
@@ -241,7 +274,8 @@ pub enum Mutation {
         view: ViewId,
         #[serde(default)]
         tab: TabId,
-        filter: Option<crate::Filter>,
+        #[serde(default)]
+        filters: Vec<crate::Filter>,
     },
     SetTabTotal {
         page: PageId,
@@ -280,6 +314,40 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         at: usize,
+    },
+    DuplicatePage {
+        page: PageId,
+        template: bool,
+    },
+    DeletePage {
+        page: PageId,
+    },
+    MovePage {
+        page: PageId,
+        parent: Option<PageId>,
+        place: Place<PageId>,
+    },
+    CreatePageFrom {
+        area: AreaId,
+        parent: Option<PageId>,
+        template: PageId,
+    },
+    InsertTemplate {
+        page: PageId,
+        after: Option<ViewId>,
+        template: PageId,
+    },
+    CopyBlock {
+        page: PageId,
+        after: Option<ViewId>,
+        source: PageId,
+        view: ViewId,
+    },
+    PasteMarkdown {
+        page: PageId,
+        view: ViewId,
+        at: usize,
+        text: String,
     },
     SetCodeLanguage {
         page: PageId,
@@ -409,11 +477,38 @@ pub enum Mutation {
         block: BlockId,
         field: FieldId,
     },
+    SetFieldLink {
+        block: BlockId,
+        field: FieldId,
+        table: Option<BlockId>,
+    },
     AddOption {
         block: BlockId,
         field: FieldId,
         name: String,
         color: u8,
+    },
+    SetOption {
+        block: BlockId,
+        field: FieldId,
+        option: OptionId,
+        name: String,
+        color: u8,
+    },
+    RemoveOption {
+        block: BlockId,
+        field: FieldId,
+        option: OptionId,
+    },
+    SetFieldKind {
+        block: BlockId,
+        field: FieldId,
+        kind: FieldKind,
+    },
+    SetFieldFormat {
+        block: BlockId,
+        field: FieldId,
+        format: crate::NumberFormat,
     },
     AddRow {
         block: BlockId,
@@ -428,11 +523,20 @@ pub enum Mutation {
         block: BlockId,
         row: RowId,
         place: Place<RowId>,
+        #[serde(default)]
+        group: Option<(FieldId, Cell)>,
     },
     SetCell {
         block: BlockId,
         row: RowId,
         field: FieldId,
+        value: Cell,
+    },
+    SetFirstCell {
+        block: BlockId,
+        row: RowId,
+        field: FieldId,
+        kind: FieldKind,
         value: Cell,
     },
     CreateAutomation {
@@ -492,6 +596,12 @@ impl Mutation {
                     .collect(),
                 images,
             },
+            Self::PasteMarkdown { page, view, at, .. } => Self::PasteMarkdown {
+                page,
+                view,
+                at,
+                text: String::new(),
+            },
             other => other,
         }
     }
@@ -526,6 +636,7 @@ pub enum Changed {
     Workspace,
     Areas,
     Pages(AreaId),
+    PageTitle(AreaId, PageId),
     Views(PageId),
     Block(PageId, BlockId),
     Tables,
@@ -553,6 +664,7 @@ pub enum Error {
     TooMany,
     TooLong,
     TooLarge,
+    Nested,
     Formula {
         at: usize,
     },

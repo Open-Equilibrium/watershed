@@ -157,85 +157,91 @@ class Sidebar extends StatelessWidget {
               ),
             ),
           Expanded(
-            child: ListView(
-              children: [
-                Material(
-                  type: MaterialType.transparency,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (workspace case final workspace?)
-                        Explorer(state: workspace),
-                      if (workspaceProblem case final problem?)
-                        Padding(
-                          padding: const EdgeInsets.only(top: WsMetrics.space3),
-                          child: WarningNotice(problem),
-                        ),
-                      if (agentProblem case final problem?)
-                        Padding(
-                          padding: const EdgeInsets.only(top: WsMetrics.space3),
-                          child: WarningNotice(problem),
-                        ),
-                      if (state case final state?)
-                        ListenableBuilder(
-                          listenable: state.hostProblems,
-                          builder: (context, _) => Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final problem
-                                  in state.hostProblems.value.values)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: WsMetrics.space3,
-                                  ),
-                                  child: WarningNotice(problem),
-                                ),
-                            ],
-                          ),
-                        ),
-                      if (workspace case final workspace?)
-                        ListenableBuilder(
-                          listenable: Listenable.merge([
-                            workspace.problem,
-                            workspace.open,
-                          ]),
-                          builder: (context, _) => switch ((
-                            workspace.problem.value,
-                            workspace.open.value,
-                          )) {
-                            (final problem?, null) => Padding(
-                              padding: const EdgeInsets.only(
-                                top: WsMetrics.space3,
-                              ),
-                              child: WarningNotice(problem, danger: true),
+            child: Material(
+              type: MaterialType.transparency,
+              child: CustomScrollView(
+                slivers: [
+                  if (workspace case final workspace?)
+                    Explorer(state: workspace),
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (workspaceProblem case final problem?)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: WsMetrics.space3,
                             ),
-                            _ => const SizedBox.shrink(),
+                            child: WarningNotice(problem),
+                          ),
+                        if (agentProblem case final problem?)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: WsMetrics.space3,
+                            ),
+                            child: WarningNotice(problem),
+                          ),
+                        if (state case final state?)
+                          ListenableBuilder(
+                            listenable: state.hostProblems,
+                            builder: (context, _) => Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final problem
+                                    in state.hostProblems.value.values)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: WsMetrics.space3,
+                                    ),
+                                    child: WarningNotice(problem),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        if (workspace case final workspace?)
+                          ListenableBuilder(
+                            listenable: Listenable.merge([
+                              workspace.problem,
+                              workspace.open,
+                            ]),
+                            builder: (context, _) => switch ((
+                              workspace.problem.value,
+                              workspace.open.value,
+                            )) {
+                              (final problem?, null) => Padding(
+                                padding: const EdgeInsets.only(
+                                  top: WsMetrics.space3,
+                                ),
+                                child: WarningNotice(problem, danger: true),
+                              ),
+                              _ => const SizedBox.shrink(),
+                            },
+                          ),
+                        if (state case final state?)
+                          AgentsSection(
+                            state: state,
+                            onShow: onShowSession,
+                            onMove: onMove,
+                          ),
+                        SidebarHeading(
+                          'Threads',
+                          trailing: switch (onNewSession) {
+                            final onNew? => _NewThreadButton(onTap: onNew),
+                            null => null,
                           },
                         ),
-                      if (state case final state?)
-                        AgentsSection(
-                          state: state,
-                          onShow: onShowSession,
-                          onMove: onMove,
-                        ),
-                      SidebarHeading(
-                        'Threads',
-                        trailing: switch (onNewSession) {
-                          final onNew? => _NewThreadButton(onTap: onNew),
-                          null => null,
-                        },
-                      ),
-                      if (state case final state?)
-                        _ThreadGroups(
-                          state: state,
-                          workspace: workspace,
-                          onShow: onShowSession,
-                          onMove: onMove,
-                        ),
-                    ],
+                        if (state case final state?)
+                          _ThreadGroups(
+                            state: state,
+                            workspace: workspace,
+                            onShow: onShowSession,
+                            onMove: onMove,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           if ((workspace, onAutomations) case (

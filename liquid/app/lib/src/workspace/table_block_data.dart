@@ -1,34 +1,32 @@
 part of 'table_block.dart';
 
 extension _TableBlockData on _TableBlockState {
-  Future<void> _readTotals(BridgeFilter? filter, String? search) async {
-    final totals = _tab.totals;
-    final answer = totals.isEmpty
-        ? null
-        : await _state.read(
-            query(
-              BridgeQueryKind.rows,
-              block: _block,
-              limit: 0,
-              filter: filter,
-              search: search,
-              totals: totals,
-            ),
-          );
-    _totals = {
-      for (final total in answer?.totals ?? const []) total.field: total,
-    };
-  }
+  RowsSetup get _rowsSetup => (
+    tab: _tab,
+    sorts: widget.fullPage ? _pageSorts : _tab.sorts,
+    filters: widget.fullPage ? const <BridgeFilter>[] : _tab.filters,
+    search: _search.isEmpty ? null : _search,
+    grouped: _grouping,
+  );
 
   Future<void> _totalsChanged() async {
-    final filter = widget.fullPage ? null : _tab.filter;
     try {
-      await _readTotals(filter, _search.isEmpty ? null : _search);
+      await _rows.reread();
     } on Object catch (error) {
       _report(error);
     }
     if (mounted) _update(() {});
   }
+
+  int _fixedOrShown(int lineCount) =>
+      (widget.fullPage ? null : widget.view.tile?.rows) ??
+      math.min(lineCount, tableShownRows);
+
+  double? get _fixedHeight =>
+      switch (widget.fullPage ? null : widget.view.tile?.rows) {
+        final rows? => rows * WsMetrics.rowTable,
+        null => null,
+      };
 
   BridgeField? get _grouping => switch (_database) {
     final database?
@@ -37,60 +35,9 @@ extension _TableBlockData on _TableBlockState {
     _ => null,
   };
 
-  Future<(int, List<BridgeRow>)> _groupedRows(
-    BridgeField grouped,
-    int start,
-    int limit,
-    BridgeSort? sort,
-    BridgeFilter? filter,
-    String? search,
-  ) async {
-    var lines = _lines;
-    if (start == 0 || lines == null) {
-      final groups = (await _state.read(
-        query(
-          BridgeQueryKind.groups,
-          block: _block,
-          limit: 0,
-          field: grouped.id,
-          filter: filter,
-          search: search,
-        ),
-      )).groups;
-      final tab = _tab;
-      await _readTotals(filter, search);
-      lines = _lines = GroupLines(groups, (value) => folds(tab, value));
-      _allRows = filter == null && search == null
-          ? lines.total
-          : (await _state.read(
-              query(BridgeQueryKind.rows, block: _block, limit: 0),
-            )).count;
-    }
-    final rows = <BridgeRow>[];
-    final follows = <BridgeResource>[];
-    for (final part in lines.within(start, limit)) {
-      final answer = await _state.read(
-        query(
-          BridgeQueryKind.rows,
-          block: _block,
-          start: part.start,
-          limit: part.count,
-          sort: sort,
-          filter: filter,
-          within: groupFilter(grouped, part.group.value),
-          search: search,
-        ),
-      );
-      rows.addAll(answer.rows);
-      follows.addAll(answer.follows);
-    }
-    if (start == 0) _sourcesFollowed.sync(follows);
-    return (lines.rowCount, rows);
-  }
-
-  String _rowCount(NumberFormat format, int count, BridgeFilter? filter) {
-    final all = _allRows ?? count;
-    return filter == null && _search.isEmpty
+  String _rowCount(NumberFormat format, int count, List<BridgeFilter> filters) {
+    final all = _rows.allRows ?? count;
+    return filters.isEmpty && _search.isEmpty
         ? '${format.format(count)} ${count == 1 ? 'row' : 'rows'}'
         : '${format.format(count)} of ${format.format(all)} '
               '${all == 1 ? 'row' : 'rows'}';
@@ -116,21 +63,34 @@ extension _TableBlockData on _TableBlockState {
         const [],
       );
 
-  Future<void> _setCell(BridgeRow row, BridgeField field, BridgeCell cell) =>
-      widget.views.write(
-        mutation(
-          BridgeMutationKind.setCell,
-          page: _page,
-          block: _block,
-          row: row.id,
-          field: field.id,
-          cell: cell,
-        ),
-        const [],
-      );
+  Future<void> _setCell(
+    BridgeRow row,
+    BridgeField field,
+    BridgeCell cell,
+  ) async {
+    final database = _database;
+    if (database == null) return;
+    await _data(
+      database,
+      _cells.numbers,
+      _cells.days,
+    ).typeCell(row.id, field, cell);
+  }
 
   void _report(Object error) {
     if (mounted) _state.readFailed(error);
+  }
+
+  Future<void> _readLinks(BridgeDatabase? database) async {
+    for (final field in database?.fields ?? const <BridgeField>[]) {
+      final target = field.link;
+      if (field.kind != BridgeFieldKind.link || target == null) continue;
+      final shown = (await _state.read(
+        query(BridgeQueryKind.database, block: target),
+      )).database;
+      if (shown == null) continue;
+      _linkedFields[field.id] = linkedSuggestions(shown);
+    }
   }
 
   Future<void> _read() async {
@@ -155,6 +115,7 @@ extension _TableBlockData on _TableBlockState {
         _revision++;
       });
       _fieldMenus.read();
+      unawaited(_readLinks(answer.database));
       _cells.relocate((id) => _rows.indexWhere((row) => row.id == id));
     } on Object catch (error) {
       if (read > _readsAtRowAdd) _rowAdded = false;

@@ -186,6 +186,54 @@ DateFormat shownDays(String locale) => DateFormat.yMMMd(locale);
 
 final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
 
+({BridgeFieldKind kind, BridgeCell cell})? firstValueKind(
+  String typed,
+  NumberFormat numbers,
+  String locale,
+) {
+  final text = typed.trim();
+  switch (text.toLowerCase()) {
+    case 'true' || 'yes':
+      return (kind: BridgeFieldKind.checkbox, cell: _ticked(true));
+    case 'false' || 'no':
+      return (kind: BridgeFieldKind.checkbox, cell: _ticked(false));
+  }
+  if (parseDay(text, locale) case final day?) {
+    return (
+      kind: BridgeFieldKind.date,
+      cell: BridgeCell(
+        links: const [],
+        kind: BridgeCellKind.date,
+        text: storedDays.format(day),
+        number: 0,
+        checked: false,
+        files: const [],
+      ),
+    );
+  }
+  if (numbers.tryParse(text) case final number?) {
+    return (
+      kind: BridgeFieldKind.number,
+      cell: BridgeCell(
+        links: const [],
+        kind: BridgeCellKind.number,
+        number: number.toDouble(),
+        checked: false,
+        files: const [],
+      ),
+    );
+  }
+  return null;
+}
+
+BridgeCell _ticked(bool checked) => BridgeCell(
+  links: const [],
+  kind: BridgeCellKind.checkbox,
+  number: 0,
+  checked: checked,
+  files: const [],
+);
+
 DateTime? parseDay(String typed, String locale) {
   for (final format in [
     DateFormat.yMd(locale),

@@ -1,6 +1,6 @@
 use liquid_core::{
     ActionId, Actor, AutomationId, BlockId, Entry, EntryQuery, Error, Origin, PageId, Permission,
-    Purge, Version,
+    Purge, SourceId, Version,
 };
 
 use super::replica::LiquidWorkspace;
@@ -31,7 +31,23 @@ pub struct BridgeEntryQuery {
     pub automation: Option<String>,
     pub origin: Option<BridgeOrigin>,
     pub before: Option<String>,
+    pub block: Option<String>,
     pub limit: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeVersionMarks {
+    pub returning: Vec<String>,
+    pub changing: Vec<String>,
+    pub leaving: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeObjectChange {
+    pub kind: String,
+    pub name: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +63,8 @@ pub struct BridgeEntry {
     pub revertable: bool,
     pub purged: bool,
     pub deleted_table: Option<String>,
+    pub deleted_page: Option<String>,
+    pub deleted_source: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +86,8 @@ pub struct BridgeReverted {
     pub action: Option<String>,
     pub conflict: bool,
     pub purged: bool,
+    pub later_action: Option<String>,
+    pub later_title: Option<String>,
 }
 
 impl BridgeActor {
@@ -130,6 +150,11 @@ impl LiquidWorkspace {
                 .as_ref()
                 .map(|_| id(&asked.before, ActionId::parse, "before"))
                 .transpose()?,
+            block: asked
+                .block
+                .as_ref()
+                .map(|_| id(&asked.block, BlockId::parse, "block"))
+                .transpose()?,
             limit: usize::try_from(asked.limit.clamp(1, 500)).unwrap_or(1),
         };
         let mut inner = self.state()?;
@@ -156,6 +181,8 @@ impl LiquidWorkspace {
                 revertable: entry.revertable,
                 purged: entry.purged,
                 deleted_table: entry.deleted_table.map(|table| table.to_string()),
+                deleted_page: entry.deleted_page.map(|page| page.to_string()),
+                deleted_source: entry.deleted_source.map(|source| source.to_string()),
             })
             .collect();
         Ok(BridgeHistory {
@@ -167,24 +194,44 @@ impl LiquidWorkspace {
     pub fn revert(&self, actions: Vec<String>) -> Result<BridgeReverted, String> {
         let actions = ids(&actions)?;
         let reverted = self.change(|workspace, actor| workspace.revert(actor, &actions));
+        let answer = |action, conflict, purged| BridgeReverted {
+            action,
+            conflict,
+            purged,
+            later_action: None,
+            later_title: None,
+        };
         match reverted {
-            Ok(action) => Ok(BridgeReverted {
-                action: Some(action),
-                conflict: false,
-                purged: false,
-            }),
-            Err(Error::Conflict) => Ok(BridgeReverted {
-                action: None,
-                conflict: true,
-                purged: false,
-            }),
-            Err(Error::Purged) => Ok(BridgeReverted {
-                action: None,
-                conflict: false,
-                purged: true,
-            }),
+            Ok(action) => Ok(answer(Some(action), false, false)),
+            Err(Error::Conflict) => {
+                let later = self
+                    .state()?
+                    .workspace
+                    .later_change(&actions)
+                    .map_err(message)?;
+                Ok(BridgeReverted {
+                    later_action: later.as_ref().map(|(id, _)| id.to_string()),
+                    later_title: later.map(|(_, title)| title),
+                    ..answer(None, true, false)
+                })
+            }
+            Err(Error::Purged) => Ok(answer(None, false, true)),
             Err(error) => Err(message(error)),
         }
+    }
+
+    pub fn entry_changes(&self, actions: Vec<String>) -> Result<Vec<BridgeObjectChange>, String> {
+        let actions = ids(&actions)?;
+        let changes = self.state()?.workspace.changes(&actions).map_err(message)?;
+        Ok(changes
+            .into_iter()
+            .map(|change| BridgeObjectChange {
+                kind: change.kind,
+                name: change.name,
+                before: change.before,
+                after: change.after,
+            })
+            .collect())
     }
 
     pub fn undo(&self) -> Result<bool, String> {
@@ -193,6 +240,22 @@ impl LiquidWorkspace {
 
     pub fn redo(&self) -> Result<bool, String> {
         self.change_maybe(|workspace, actor| workspace.redo(actor))
+    }
+
+    pub fn version_marks(&self, page: String, to: String) -> Result<BridgeVersionMarks, String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let to = id(&Some(to), ActionId::parse, "version")?;
+        let marks = self
+            .state()?
+            .workspace
+            .version_marks(&page, &to)
+            .map_err(message)?;
+        let texts = |blocks: Vec<BlockId>| blocks.iter().map(ToString::to_string).collect();
+        Ok(BridgeVersionMarks {
+            returning: texts(marks.returning),
+            changing: texts(marks.changing),
+            leaving: i64::try_from(marks.leaving).unwrap_or(i64::MAX),
+        })
     }
 
     pub fn versions(&self, page: String) -> Result<Vec<BridgeVersion>, String> {
@@ -218,11 +281,17 @@ impl LiquidWorkspace {
             .map_err(message)
     }
 
-    pub fn purge(&self, page: Option<String>, table: Option<String>) -> Result<(), String> {
-        let target = match (&page, &table) {
-            (Some(_), None) => Purge::Page(id(&page, PageId::parse, "page")?),
-            (None, Some(_)) => Purge::Table(id(&table, BlockId::parse, "table")?),
-            _ => return Err("purge one Page or one Table".into()),
+    pub fn purge(
+        &self,
+        page: Option<String>,
+        table: Option<String>,
+        source: Option<String>,
+    ) -> Result<(), String> {
+        let target = match (&page, &table, &source) {
+            (Some(_), None, None) => Purge::Page(id(&page, PageId::parse, "page")?),
+            (None, Some(_), None) => Purge::Table(id(&table, BlockId::parse, "table")?),
+            (None, None, Some(_)) => Purge::Source(id(&source, SourceId::parse, "source")?),
+            _ => return Err("purge one Page, Table or Source".into()),
         };
         self.change(|workspace, actor| workspace.purge(actor, &target))
             .map(|_| ())

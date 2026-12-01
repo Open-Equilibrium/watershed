@@ -42,6 +42,26 @@ void main() {
       );
       expect(pastedFrom({'image': png}).image, png);
       expect(
+        pastedFrom({
+          'text': 'https://a.dev',
+          'html': '<meta charset="utf-8"><a href="https://a.dev">A &amp; B</a>',
+        }).linkTitle,
+        'A & B',
+        reason: 'a browser copies a link with its text',
+      );
+      expect(
+        pastedFrom({'text': 'https://a.dev', 'urlName': 'Safari title'})
+            .linkTitle,
+        'Safari title',
+      );
+      expect(
+        pastedFrom({
+          'text': 'https://a.dev',
+          'html': '<a href="https://b.dev">B</a>',
+        }).linkTitle,
+        isNull,
+      );
+      expect(
         pastedFrom({'image': png, 'text': 'https://example.com/tram.png'})
             .image,
         png,

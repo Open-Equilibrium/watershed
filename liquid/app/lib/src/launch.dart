@@ -11,6 +11,7 @@ import 'session/projects.dart';
 import 'session/session_state.dart';
 import 'session/thread_folders.dart';
 import 'workspace/workspace_state.dart';
+import 'workspace/workspaces.dart';
 
 class Launch {
   const Launch(this.state, {this.problem});
@@ -189,21 +190,26 @@ class RustAgentHostLinks implements AgentHostLinks {
   }
 }
 
-Future<(WorkspaceState?, String?)> openWorkspace(
-  String dir, {
-  required bool show,
-}) async {
+Future<WorkspaceOpened> openWorkspace(String dir, {required bool show}) async {
   final LiquidWorkspace workspace;
   try {
+    if (await LiquidWorkspace.missingFile(dir: dir) case final missing?) {
+      return (state: null, problem: null, missing: missing);
+    }
     workspace = await LiquidWorkspace.open(dir: dir);
   } on Object catch (error) {
-    return (null, 'The Workspace did not open: $error');
+    return (
+      state: null,
+      problem: 'The Workspace did not open: $error',
+      missing: null,
+    );
   }
-  return startWorkspace(
+  final (state, problem) = await startWorkspace(
     workspace,
     show: show,
     layout: SettingsFile(File('$dir/sidebar.json')),
   );
+  return (state: state, problem: problem, missing: null);
 }
 
 Future<(WorkspaceState, String?)> startWorkspace(

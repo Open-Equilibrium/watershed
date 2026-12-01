@@ -15,6 +15,8 @@ const TOKEN_SERVICE: &str = "Liquid agent host token";
 
 pub(crate) const KEY_NAME_FILE: &str = "replica.keyname";
 
+pub(crate) const DATABASE_FILE: &str = "replica.db";
+
 pub(crate) fn path_name(folder: &Path) -> Result<String, String> {
     let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
     folder
@@ -39,6 +41,12 @@ pub(crate) fn replica_key(
         None => keys.read(&path)?,
     };
     let key = match (stored, filed) {
+        (Some(_), _) | (None, Some(_)) if !has_database => {
+            return Err(format!(
+                "the Workspace file {} is missing",
+                dir.join(DATABASE_FILE).display()
+            ));
+        }
         (Some(key), _) | (None, Some(key)) => key,
         (None, None) if has_database => {
             return Err("the replica's key is missing from the keychain".into());
@@ -64,6 +72,18 @@ pub(crate) fn replica_key(
         keys.delete(&path)?;
     }
     Ok(key)
+}
+
+pub(crate) fn held_key(dir: &Path, keys: &dyn Keys) -> Result<Option<[u8; 32]>, String> {
+    let path = path_name(dir)?;
+    let stored = match read_key_name(dir)? {
+        Some(name) => keys.read(&name)?,
+        None => None,
+    };
+    match stored {
+        Some(key) => Ok(Some(key)),
+        None => keys.read(&path),
+    }
 }
 
 fn read_key_name(dir: &Path) -> Result<Option<String>, String> {

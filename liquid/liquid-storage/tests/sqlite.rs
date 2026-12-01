@@ -316,6 +316,29 @@ fn a_device_value_is_there_after_a_reopen_and_the_oldest_makes_room() {
 }
 
 #[test]
+fn a_section_whose_words_are_in_different_chunks_is_found_in_the_replica() {
+    let scratch = Scratch::new("chunks");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let filler = "the quiet harbour holds boats and ferries all day long ".repeat(12);
+    apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page,
+            after: None,
+            text: [format!("lisbon {filler}"), format!("{filler}lantern")].join("\n"),
+        },
+    );
+    let found = workspace.search("lisbon lantern", Found::Text, 10).unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(
+        workspace
+            .search("lisbon zebra", Found::Text, 10)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn the_search_index_is_kept_in_the_encrypted_replica() {
     let scratch = Scratch::new("search");
     let (mut workspace, page, block) = lisbon(&scratch.db());
@@ -362,6 +385,43 @@ fn the_search_index_is_kept_in_the_encrypted_replica() {
     assert!(
         !scratch.on_disk().windows(5).any(|bytes| bytes == b"Porto"),
         "the index is encrypted with the rest"
+    );
+}
+
+#[test]
+fn a_long_section_is_indexed_in_chunks_named_once_and_removed_whole() {
+    let scratch = Scratch::new("chunks");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let filler = "the quiet harbour holds boats and ferries all day long ".repeat(12);
+    let text = [filler.as_str(), &filler, &format!("{filler} lantern")].join("\n");
+    let Some(Created::Block { block, view }) = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text,
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let hits = workspace.search("harbour", Found::Text, 10).unwrap();
+    assert_eq!(hits.len(), 1, "a Section is named once");
+    assert_eq!(hits[0].id, block.to_string());
+    let lantern = workspace.search("lantern", Found::Text, 10).unwrap();
+    assert_eq!(lantern.len(), 1);
+    assert!(lantern[0].text.contains("lantern"));
+    apply(&mut workspace, Mutation::RemoveView { page, view });
+    assert!(
+        workspace
+            .search("harbour", Found::Text, 10)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        workspace
+            .search("lantern", Found::Text, 10)
+            .unwrap()
+            .is_empty()
     );
 }
 
@@ -647,6 +707,7 @@ fn an_upgrade_indexes_a_whiteboard_action_recorded_before_bindings() {
             seed: 1,
         },
         binding: Binding::default(),
+        replaces: None,
     };
     let drawing = workspace
         .apply(Request {
@@ -692,4 +753,53 @@ fn an_upgrade_indexes_a_whiteboard_action_recorded_before_bindings() {
         .history_of(&[Document::Page(page)], None, 100)
         .unwrap();
     assert!(history.iter().any(|action| action.id == drawing));
+}
+
+#[test]
+fn a_long_row_is_found_by_a_snippet_of_its_cells_as_text_is() {
+    let scratch = Scratch::new("rows");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let Some(Created::Block { block: table, .. }) = apply(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page,
+            after: None,
+            name: "Notes".into(),
+            layout: liquid_core::Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Some(Created::Row(row)) = apply(
+        &mut workspace,
+        Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+        },
+    ) else {
+        panic!("a row")
+    };
+    let name = workspace.database(&table).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: table.clone(),
+            row: row.clone(),
+            field: name,
+            value: liquid_core::Cell::Text(
+                "one two three four five six seven eight nine ten eleven twelve thirteen Porto"
+                    .into(),
+            ),
+        },
+    );
+    let hits = workspace.search("porto", Found::Row, 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, format!("{table}/{row}"));
+    assert!(
+        hits[0].text.starts_with('…') && hits[0].text.ends_with("Porto"),
+        "a long row shows the snippet around its match: {}",
+        hits[0].text
+    );
 }

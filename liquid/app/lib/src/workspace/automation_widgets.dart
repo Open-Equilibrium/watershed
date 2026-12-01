@@ -12,6 +12,8 @@ String lastRun(BridgeLastRun? last) {
   final did = [
     if (last.set_ > 0) rows(last.set_.toInt(), 'set'),
     if (last.added > 0) rows(last.added.toInt(), 'added'),
+    if (last.pages > 0)
+      'created ${last.pages} ${last.pages == 1 ? 'Page' : 'Pages'}',
     if (last.notified > 0)
       '${last.notified} ${last.notified == 1 ? 'notification' : 'notifications'}',
   ];
@@ -32,6 +34,18 @@ class _Attention extends StatelessWidget {
       BridgeAttention(kind: BridgeAttentionKind.tableDeleted, :final table) =>
         'Turned off: its Table “$table” was deleted. Choose another Table, '
             'then turn it on.',
+      BridgeAttention(kind: BridgeAttentionKind.templateDeleted, :final page) =>
+        'Turned off: its template “$page” was deleted. Choose another '
+            'template, then turn it on.',
+      BridgeAttention(
+        kind: BridgeAttentionKind.optionRemoved,
+        :final table,
+        :final field,
+        :final option,
+      ) =>
+        'Turned off: the option “$option” of “$field” in “$table” was removed, '
+            'with the conditions and actions that used it. Choose another '
+            'option where one is missing, then turn it on.',
       BridgeAttention(:final table, :final field) =>
         'Turned off: its field “$field” of “$table” was removed, with the '
             'conditions and actions that used it. Choose another field where '

@@ -19,9 +19,10 @@ IconData _iconOf(BridgeMedia file) =>
     file.mediaType.startsWith('image/') ? LucideIcons.image : LucideIcons.file;
 
 class FileChips extends StatelessWidget {
-  const FileChips(this.files, {super.key});
+  const FileChips(this.files, {super.key, this.uploading = const []});
 
   final List<BridgeMedia> files;
+  final List<PendingUpload> uploading;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +98,40 @@ class FileChips extends StatelessWidget {
                   style: TextStyle(
                     fontSize: WsMetrics.fsCompact,
                     color: ws.textFaint,
+                  ),
+                ),
+              for (final upload in uploading)
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: _chipGap),
+                    child: Container(
+                      key: ValueKey('file upload ${upload.name}'),
+                      constraints: const BoxConstraints(maxWidth: 150),
+                      height: 22,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: _chipPadding,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ws.subtle,
+                        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                        border: Border.all(color: ws.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              upload.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: style,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          UploadBar(upload, width: 40),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
             ],

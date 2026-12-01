@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/arrange_layout.dart';
+import 'package:liquid/src/workspace/table_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -77,6 +79,62 @@ void main() {
     expectNone(find.byKey(const Key('arrange bar')));
   });
 
+  testWidgets('a Board or a Calendar on a tile of fixed rows keeps that height '
+      'and scrolls inside it', (tester) async {
+    await kit.show(tester, [
+      TablePart([
+        for (var n = 0; n < 8; n++)
+          expenseRow('r$n', 'Item $n', '2026-11-0${n + 1}', 'food', 1, false),
+      ]),
+    ]);
+    final table = views().firstWhere(
+      (view) => view.kind == BridgeBlockKind.database,
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTile,
+        page: kit.page,
+        view: table.id,
+        tile: const BridgeTile(column: 0, span: 12, rows: 2),
+      ),
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTabLayout,
+        page: kit.page,
+        view: table.id,
+        tab: table.tabs.first.id,
+        layout: BridgeLayout.board,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const Key('board columns'))).height,
+      2 * WsMetrics.rowTable,
+    );
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('board column')).first,
+        matching: find.byType(SingleChildScrollView),
+      ),
+    );
+
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTabLayout,
+        page: kit.page,
+        view: table.id,
+        tab: table.tabs.first.id,
+        layout: BridgeLayout.calendar,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const Key('calendar grid'))).height,
+      2 * WsMetrics.rowTable,
+    );
+  });
+
   testWidgets('arrow keys move the selected tile, ⌥ and arrows resize '
       'it', (tester) async {
     await trip(tester);
@@ -126,6 +184,36 @@ void main() {
     expect(kit.fake.recalled.length, asked);
     await tester.pump(const Duration(seconds: 2));
     expect(kit.fake.device.keys, contains('height/${first.id}'));
+  });
+
+  testWidgets('dragging a Table’s bottom edge in Arrange sets its fixed rows', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = views().single;
+    await arrange(tester);
+    await tester.drag(
+      find.byKey(Key('height ${table.id}')),
+      const Offset(0, 4 * WsMetrics.rowTable),
+    );
+    await tester.pumpAndSettle();
+    expect(tiles().last.tile?.rows, tableShownRows + 4);
+  });
+
+  testWidgets('a Table with fixed rows shows that many before it scrolls', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = views().single;
+    await setTile(
+      tester,
+      table,
+      const BridgeTile(column: 0, span: 12, rows: 3),
+    );
+    expect(
+      tester.getSize(find.byKey(const Key('table rows'))).height,
+      3 * WsMetrics.rowTable,
+    );
   });
 
   testWidgets('the Page header keeps Arrange at its right edge', (

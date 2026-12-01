@@ -6,7 +6,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::model::{self, BLOCKS, DELETED, KIND, SORT, STYLE};
-use crate::{BlockId, BlockKind, ElementId, Error, Place};
+use crate::{BlockId, BlockKind, ElementId, Error, Media, Place};
 
 const ELEMENTS: &str = "elements";
 const X: &str = "x";
@@ -24,6 +24,8 @@ const SEED: &str = "seed";
 const ARROWHEAD: &str = "arrowhead";
 const CORNERS: &str = "corners";
 const TEXT: &str = "text";
+const NOTE: &str = "note";
+const IMAGE: &str = "image";
 const DOC_PAGE: &str = "doc-page";
 const BINDING_START: &str = "binding-start";
 const BINDING_START_X: &str = "binding-start-x";
@@ -98,6 +100,7 @@ pub enum InkColor {
     Green,
     Blue,
     Pink,
+    Purple,
     Rgb { red: u8, green: u8, blue: u8 },
 }
 
@@ -170,6 +173,12 @@ pub enum Content {
     Text {
         text: String,
     },
+    Note {
+        text: String,
+    },
+    Image {
+        media: Media,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,6 +191,8 @@ pub struct Element {
     pub content: Content,
     #[serde(default)]
     pub binding: Binding,
+    #[serde(default)]
+    pub replaces: Option<ElementId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -231,6 +242,7 @@ impl InkColor {
             Self::Green => "green",
             Self::Blue => "blue",
             Self::Pink => "pink",
+            Self::Purple => "purple",
             Self::Rgb { red, green, blue } => {
                 return format!("#{red:02x}{green:02x}{blue:02x}");
             }
@@ -248,6 +260,7 @@ impl InkColor {
             "green" => Self::Green,
             "blue" => Self::Blue,
             "pink" => Self::Pink,
+            "purple" => Self::Purple,
             hex => {
                 let digits = hex.strip_prefix('#').filter(|digits| {
                     digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -344,10 +357,7 @@ pub(crate) fn read(
             elements: Vec::new(),
         }));
     };
-    let shown: Vec<Stored> = Stored::all(doc, &elements)
-        .into_iter()
-        .filter(|stored| pages.contains(&stored.doc_page()))
-        .collect();
+    let shown = Stored::all(doc, &elements, &pages);
     let mut per_page: Vec<(u32, usize)> = Vec::new();
     for stored in &shown {
         match per_page
@@ -372,7 +382,7 @@ pub(crate) fn read(
         .into_iter()
         .filter(|stored| last.is_some_and(|last| stored.doc_page() <= last))
         .filter_map(|stored| {
-            let element = stored.element()?;
+            let element = stored.element(doc)?;
             Some((stored.sort, ElementId::stored(&stored.id), element))
         })
         .collect();
@@ -431,7 +441,15 @@ pub(crate) fn edit(
         }
     }
     let (_, elements) = elements_for_writing(doc, block)?;
-    let mut live = Stored::all(doc, &elements);
+    let (mut live, erased): (Vec<Stored>, Vec<Stored>) = Stored::every(doc, &elements)
+        .into_iter()
+        .partition(|stored| !stored.erased);
+    let mut order: Vec<(String, Option<String>)> = live
+        .iter()
+        .map(|stored| (stored.id.clone(), stored.sort.clone()))
+        .collect();
+    order.sort_by(|a, b| a.1.cmp(&b.1));
+    let (mut pages, mut all) = tally(live.iter().chain(&erased));
     for id in remove {
         let at = live
             .iter()
@@ -449,7 +467,7 @@ pub(crate) fn edit(
         if changed.width > largest_width(kind == Some(TEXT)) {
             return Err(Error::WrongKind);
         }
-        if changed.text.is_some() && kind != Some(TEXT) {
+        if changed.text.is_some() && !matches!(kind, Some(TEXT | NOTE)) {
             return Err(Error::WrongKind);
         }
         if changed.arrowhead.is_some() && stored.text(SHAPE) != Some("line") {
@@ -471,14 +489,8 @@ pub(crate) fn edit(
         }
         put_binding(doc, &obj, &changed.binding)?;
     }
-    let mut pages: HashMap<u32, (usize, usize)> = HashMap::new();
-    let mut all = (0, 0);
-    for stored in &live {
-        let held = pages.entry(stored.doc_page()).or_default();
-        held.0 += 1;
-        held.1 += stored.count();
-        all.0 += 1;
-        all.1 += stored.count();
+    if change.iter().any(|changed| changed.text.is_some()) {
+        (pages, all) = tally(Stored::every(doc, &elements).iter());
     }
     for element in add {
         let points = point_count(element);
@@ -487,37 +499,68 @@ pub(crate) fn edit(
         held.1 += points;
         all.0 += 1;
         all.1 += points;
-        if held.0 > MAX_ELEMENTS
-            || held.1 > MAX_BOARD_POINTS
-            || all.0 > MAX_DRAWING_ELEMENTS
-            || all.1 > MAX_DRAWING_POINTS
-        {
-            return Err(Error::TooMany);
-        }
     }
-    let mut last = live
-        .iter()
-        .filter_map(|stored| crate::sort_key::usable(stored.sort.as_deref()))
-        .max()
-        .map(str::to_string);
+    if pages
+        .values()
+        .any(|held| held.0 > MAX_ELEMENTS || held.1 > MAX_BOARD_POINTS)
+        || all.0 > MAX_DRAWING_ELEMENTS
+        || all.1 > MAX_DRAWING_POINTS
+    {
+        return Err(Error::TooMany);
+    }
     let mut ids = Vec::with_capacity(add.len());
+    let mut stacked: HashMap<String, String> = HashMap::new();
     for element in add {
         let id = ElementId::new()?;
-        let below = last
-            .iter()
-            .map(|sort| ("", sort.as_str()))
-            .collect::<Vec<_>>();
-        let sort = crate::sort_key::at(&below, Place::Last, |item| item.0, |item| Some(item.1))?;
+        let sort = match &element.replaces {
+            Some(replaced) => {
+                let anchor = stacked
+                    .get(replaced.as_str())
+                    .map_or(replaced.as_str(), String::as_str);
+                crate::sort_key::at(
+                    &order,
+                    Place::After(anchor),
+                    |item| item.0.as_str(),
+                    |item| item.1.as_deref(),
+                )?
+            }
+            None => crate::sort_key::at(
+                &order,
+                Place::Last,
+                |item| item.0.as_str(),
+                |item| item.1.as_deref(),
+            )?,
+        };
         write(doc, &elements, &id, &sort, element)?;
-        last = Some(sort);
+        let index = order.partition_point(|item| item.1.as_deref() < Some(sort.as_str()));
+        order.insert(index, (id.as_str().to_string(), Some(sort)));
+        if let Some(replaced) = &element.replaces {
+            stacked.insert(replaced.as_str().to_string(), id.as_str().to_string());
+        }
         ids.push(id);
     }
     Ok(ids)
 }
 
+fn tally<'a>(
+    stored: impl Iterator<Item = &'a Stored>,
+) -> (HashMap<u32, (usize, usize)>, (usize, usize)) {
+    let mut pages: HashMap<u32, (usize, usize)> = HashMap::new();
+    let mut all = (0, 0);
+    for stored in stored {
+        let held = pages.entry(stored.doc_page()).or_default();
+        held.0 += 1;
+        held.1 += stored.count();
+        all.0 += 1;
+        all.1 += stored.count();
+    }
+    (pages, all)
+}
+
 fn point_count(element: &Element) -> usize {
     match &element.content {
         Content::Stroke { points, .. } => points.len() / POINT,
+        Content::Text { text } | Content::Note { text } => text.chars().count(),
         _ => 0,
     }
 }
@@ -580,11 +623,12 @@ fn check(element: &Element) -> Result<(), Error> {
             }
         }
         Content::Shape { .. } => {}
-        Content::Text { text } => {
+        Content::Text { text } | Content::Note { text } => {
             if text.chars().count() > MAX_ELEMENT_TEXT {
                 return Err(Error::WrongKind);
             }
         }
+        Content::Image { .. } => {}
     }
     Ok(())
 }
@@ -685,8 +729,27 @@ fn write(
             doc.put(&obj, KIND, TEXT)?;
             doc.put(&obj, TEXT, text.as_str())?;
         }
+        Content::Note { text } => {
+            doc.put(&obj, KIND, NOTE)?;
+            doc.put(&obj, TEXT, text.as_str())?;
+        }
+        Content::Image { media } => {
+            doc.put(&obj, KIND, IMAGE)?;
+            model::put_file(doc, &obj, media)?;
+        }
     }
     Ok(())
+}
+
+fn page_of(doc: &AutoCommit, obj: &ObjId) -> u32 {
+    match doc.get(obj, DOC_PAGE) {
+        Ok(Some((automerge::Value::Scalar(page), _))) => match page.as_ref() {
+            ScalarValue::Uint(page) => *page as u32,
+            ScalarValue::F64(page) => *page as u32,
+            _ => 0,
+        },
+        _ => 0,
+    }
 }
 
 struct Stored {
@@ -697,17 +760,25 @@ struct Stored {
     numbers: Vec<(String, f64)>,
     flags: Vec<(String, bool)>,
     bytes: Vec<(String, Vec<u8>)>,
+    erased: bool,
 }
 
 impl Stored {
-    fn all(doc: &AutoCommit, elements: &ObjId) -> Vec<Stored> {
-        doc.map_range(elements, ..)
-            .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
-            .filter_map(|item| Self::read(doc, item.key.to_string(), item.id()))
+    fn all(doc: &AutoCommit, elements: &ObjId, pages: &Range<u32>) -> Vec<Stored> {
+        Self::every(doc, elements)
+            .into_iter()
+            .filter(|stored| !stored.erased && pages.contains(&page_of(doc, &stored.obj)))
             .collect()
     }
 
-    fn read(doc: &AutoCommit, id: String, obj: ObjId) -> Option<Self> {
+    fn every(doc: &AutoCommit, elements: &ObjId) -> Vec<Stored> {
+        doc.map_range(elements, ..)
+            .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
+            .map(|item| Self::read(doc, item.key.to_string(), item.id()))
+            .collect()
+    }
+
+    fn read(doc: &AutoCommit, id: String, obj: ObjId) -> Self {
         let mut stored = Self {
             id,
             obj,
@@ -716,13 +787,13 @@ impl Stored {
             numbers: Vec::new(),
             flags: Vec::new(),
             bytes: Vec::new(),
+            erased: false,
         };
-        let mut live = false;
         for field in doc.map_range(&stored.obj, ..) {
             let key = field.key.to_string();
             match field.value {
                 ValueRef::Scalar(ScalarValueRef::Boolean(deleted)) if key == DELETED => {
-                    live = !deleted;
+                    stored.erased = deleted;
                 }
                 ValueRef::Scalar(ScalarValueRef::Str(text)) if key == SORT => {
                     stored.sort = Some(text.to_string());
@@ -741,7 +812,7 @@ impl Stored {
                 _ => {}
             }
         }
-        live.then_some(stored)
+        stored
     }
 
     fn text(&self, key: &str) -> Option<&str> {
@@ -772,11 +843,12 @@ impl Stored {
     fn count(&self) -> usize {
         match self.text(KIND) {
             Some("stroke") => self.number(COUNT).map_or(0, |count| count as usize),
+            Some(TEXT | NOTE) => self.text(TEXT).map_or(0, |text| text.chars().count()),
             _ => 0,
         }
     }
 
-    fn element(&self) -> Option<Element> {
+    fn element(&self, doc: &AutoCommit) -> Option<Element> {
         let frame = Frame {
             x: self.number(X)?,
             y: self.number(Y)?,
@@ -817,6 +889,12 @@ impl Stored {
             TEXT => Content::Text {
                 text: self.text(TEXT)?.to_string(),
             },
+            NOTE => Content::Note {
+                text: self.text(TEXT)?.to_string(),
+            },
+            IMAGE => Content::Image {
+                media: model::file(doc, &self.obj)?,
+            },
             _ => return None,
         };
         Some(Element {
@@ -826,6 +904,7 @@ impl Stored {
             doc_page: self.doc_page(),
             content,
             binding: self.binding(),
+            replaces: None,
         })
     }
 

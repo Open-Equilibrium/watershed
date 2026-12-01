@@ -3,7 +3,9 @@
 mod common;
 
 use common::*;
-use liquid_core::{Applied, Created, Error, Layout, Mutation, PageId, Tile, View, ViewId};
+use liquid_core::{
+    Applied, Created, Error, Layout, MAX_TILE_ROWS, Mutation, PageId, Tile, View, ViewId,
+};
 
 struct Page {
     workspace: Workspace,
@@ -105,7 +107,39 @@ impl Page {
 }
 
 fn tile(column: u8, span: u8) -> Option<Tile> {
-    Some(Tile { column, span })
+    Some(Tile {
+        column,
+        span,
+        rows: None,
+    })
+}
+
+fn rows(column: u8, span: u8, rows: u16) -> Option<Tile> {
+    Some(Tile {
+        column,
+        span,
+        rows: Some(rows),
+    })
+}
+
+#[test]
+fn a_table_keeps_a_fixed_number_of_rows_within_bounds_until_it_returns_to_the_default() {
+    let mut page = Page::new();
+    let add = Mutation::AddDatabaseBlock {
+        page: page.page.clone(),
+        after: None,
+        name: "Expenses".into(),
+        layout: Layout::Table,
+    };
+    let table = page.block(add);
+    page.tile(&table, rows(0, 6, 4)).unwrap();
+    assert_eq!(page.tiles(), [rows(0, 6, 4)]);
+    for wrong in [0, MAX_TILE_ROWS + 1] {
+        assert_eq!(page.tile(&table, rows(0, 6, wrong)), Err(Error::OutOfRange));
+    }
+    assert_eq!(page.tiles(), [rows(0, 6, 4)]);
+    page.tile(&table, tile(0, 6)).unwrap();
+    assert_eq!(page.tiles(), [tile(0, 6)]);
 }
 
 #[test]

@@ -104,7 +104,7 @@ void main() {
   test('a refused write is reported as an error notice and the next one still runs', () async {
     final (fake, state, page) = await startedPage();
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text) => sent.add((level, text));
+    state.notify = (level, text, {undo}) => sent.add((level, text));
     fake.refuse = 'the replica is read-only';
     await expectLater(state.rename(page, 'A'), throwsA(isA<String>()));
     expect(sent, [
@@ -191,7 +191,7 @@ void main() {
 
     state.readFailed('disk I/O error');
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text) => sent.add((level, text));
+    state.notify = (level, text, {undo}) => sent.add((level, text));
     fake.refuse = 'the replica is read-only';
     await expectLater(state.rename(page, 'B'), throwsA(isA<String>()));
     expect(sent.single, (
@@ -211,6 +211,38 @@ void main() {
     final fake = FakeWorkspace()..refuseQueries = 'disk I/O error';
     final (state, problem) = await startWorkspace(fake, show: true);
     expect(problem, 'The Workspace did not load: disk I/O error');
+    await state.dispose();
+  });
+
+  test('a title rename shows at once and rereads only its Page', () async {
+    final fake = FakeWorkspace();
+    final state = WorkspaceState(fake);
+    await state.start();
+    final area = fake.areas.single.id;
+    final page = state.open.value!.page;
+    await state.newPage(area, show: false);
+    await pumpEventQueue();
+    fake.asked.clear();
+
+    final renamed = state.rename(page, 'Lisbon');
+    expect(state.titleOf(page), 'Lisbon');
+    await renamed;
+    await pumpEventQueue();
+
+    expect(
+      fake.asked.where(
+        (asked) => asked.kind == BridgeQueryKind.pages && asked.page == null,
+      ),
+      isEmpty,
+      reason: 'the area’s tree is not reread',
+    );
+    expect(
+      fake.asked.where(
+        (asked) => asked.kind == BridgeQueryKind.pages && asked.page == page,
+      ),
+      hasLength(1),
+    );
+    expect(state.titleOf(page), 'Lisbon');
     await state.dispose();
   });
 
@@ -328,6 +360,40 @@ void main() {
         window.complete();
         await pumpEventQueue();
         expect(views.indexOf(fake.views[page]![120].id), 120);
+      },
+    );
+
+    test(
+      'a window read before the Page was arranged leaves it arranged',
+      () async {
+        fake.deferredKinds = {BridgeQueryKind.views};
+        fake.deferred = [];
+        expect(views.at(120), isNull);
+        await pumpEventQueue();
+        final stale = fake.deferred!.removeAt(0);
+        await state.apply(
+          mutation(
+            BridgeMutationKind.setTile,
+            page: page,
+            view: fake.views[page]!.first.id,
+            tile: const BridgeTile(column: 0, span: 5),
+          ),
+        );
+        await pumpEventQueue();
+        fake.deferred!.removeLast().complete();
+        await pumpEventQueue();
+        expect(views.arranged, isTrue);
+        stale.complete();
+        await pumpEventQueue();
+        expect(
+          views.arranged,
+          isTrue,
+          reason: 'a dropped window publishes nothing',
+        );
+        while (fake.deferred!.isNotEmpty) {
+          fake.deferred!.removeLast().complete();
+          await pumpEventQueue();
+        }
       },
     );
   });

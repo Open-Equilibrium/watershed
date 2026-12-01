@@ -172,4 +172,65 @@ void main() {
     expect(inChart(find.text('from Budget')), findsOneWidget);
     expect(inChart(find.text('A line needs two points')), findsOneWidget);
   });
+
+  testWidgets('a Chart lists the Table and Calculation Block whose formulas '
+      'read it under Used by', (tester) async {
+    await kit.show(tester, [
+      TablePart(expenses),
+      CalculationPart(const [
+        BridgeLineSetup(
+          label: 'Rent',
+          formula: '900',
+          style: BridgeLineStyle.plain,
+        ),
+      ], title: 'Budget'),
+      const ChartPart(barCount, []),
+    ]);
+    final views = kit.fake.views[kit.page]!;
+    kit.fake.chartReaders[views.last.block] = [
+      BridgeResource(kind: BridgeResourceKind.table, block: views.first.block),
+      BridgeResource(
+        kind: BridgeResourceKind.block,
+        page: kit.page,
+        block: views[1].block,
+      ),
+    ];
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setChart,
+        page: kit.page,
+        block: views.last.block,
+        chart: barCount,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('chart data')));
+    expect(inPanel(find.text('Expenses')), findsOneWidget);
+    expect(inPanel(find.text('Budget')), findsOneWidget);
+    expect(inPanel(find.textContaining('appears here')), findsNothing);
+  });
+
+  testWidgets('a Chart takes the Calculation Block of another Page as its '
+      'data', (tester) async {
+    await kit.show(tester, [const ChartPart(barCount, [])]);
+    final area = kit.fake.pages.keys.single;
+    final other = (await kit.workspace.apply(
+      mutation(BridgeMutationKind.createPage, area: area, text: 'Trip'),
+    )).page!;
+    final journey = await kit.workspace.apply(
+      mutation(BridgeMutationKind.addCalculationBlock, page: other),
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.renameView,
+        page: other,
+        view: journey.view,
+        text: 'Journey',
+      ),
+    );
+    await tap(tester, find.byKey(const Key('chart data')));
+    await tap(tester, find.byKey(const Key('chart From')));
+    await tap(tester, find.text('Journey · Calculation · Trip'));
+    expect((lastSet().page, lastSet().block), (other, journey.block));
+  });
 }

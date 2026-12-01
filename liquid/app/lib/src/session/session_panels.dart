@@ -2,30 +2,32 @@ part of 'session_state.dart';
 
 extension SessionPanels on SessionState {
   Future<void> showTurns(DiffScope scope) async {
-    diffScope.value = scope;
+    diff.scope.value = scope;
     await readChanges();
   }
 
   Future<void> readChanges() async {
     final generation = _generation;
-    final diffRequest = ++_diffRequests;
+    final diffRequest = ++diff.requests;
     bool isLatest() =>
-        generation == _generation && diffRequest == _diffRequests;
+        generation == _generation && diffRequest == diff.requests;
     final session = _session;
     try {
-      final scope = diffScope.value;
+      final scope = diff.scope.value;
       if (scope is UncommittedChanges || scope is BranchChanges) {
         final checkout = git.value.backend;
         final files = scope is BranchChanges
-            ? await checkout.branchChanges(hideWhitespace: hideWhitespace.value)
+            ? await checkout.branchChanges(
+                hideWhitespace: diff.hideWhitespace.value,
+              )
             : await checkout.uncommittedChanges(
-                hideWhitespace: hideWhitespace.value,
+                hideWhitespace: diff.hideWhitespace.value,
               );
         if (!isLatest()) return;
-        shownScope.value = scope;
-        shown.value = null;
-        changesProblem.value = null;
-        changed.value = files;
+        diff.shownScope.value = scope;
+        diff.shown.value = null;
+        diff.changesProblem.value = null;
+        diff.changed.value = files;
         return;
       }
       final read = session == null
@@ -35,57 +37,57 @@ extension SessionPanels on SessionState {
       _setTurns(read);
       final pair = compared(read, scope);
       if (pair == null || session == null) {
-        shownScope.value = scope;
-        shown.value = null;
-        changesProblem.value = (
+        diff.shownScope.value = scope;
+        diff.shown.value = null;
+        diff.changesProblem.value = (
           title: 'No finished turn yet',
           text: 'A turn’s changes appear here when it ends.',
         );
-        changed.value = const [];
+        diff.changed.value = const [];
         return;
       }
       final files = await session.turnChanges(
         pair.from.number,
         pair.to.number,
-        hideWhitespace: hideWhitespace.value,
+        hideWhitespace: diff.hideWhitespace.value,
       );
       if (!isLatest()) return;
-      shownScope.value = scope;
-      shown.value = pair;
-      changesProblem.value = null;
-      changed.value = files;
+      diff.shownScope.value = scope;
+      diff.shown.value = pair;
+      diff.changesProblem.value = null;
+      diff.changed.value = files;
     } on Object catch (error) {
       if (!isLatest()) return;
-      changesProblem.value = (
+      diff.changesProblem.value = (
         title: 'No changes shown',
         text: 'Could not show the changes: $error',
       );
-      changed.value = null;
+      diff.changed.value = null;
     }
   }
 
   Future<String> patch(String path) {
-    final scope = shownScope.value;
+    final scope = diff.shownScope.value;
     if (scope is BranchChanges) {
       return git.value.backend.branchPatch(
         path,
-        hideWhitespace: hideWhitespace.value,
+        hideWhitespace: diff.hideWhitespace.value,
       );
     }
     if (scope is UncommittedChanges) {
       return git.value.backend.uncommittedPatch(
         path,
-        hideWhitespace: hideWhitespace.value,
+        hideWhitespace: diff.hideWhitespace.value,
       );
     }
-    final pair = shown.value;
+    final pair = diff.shown.value;
     final session = _session;
     if (pair == null || session == null) return Future.value('');
     return session.turnPatch(
       pair.from.number,
       pair.to.number,
       path,
-      hideWhitespace: hideWhitespace.value,
+      hideWhitespace: diff.hideWhitespace.value,
     );
   }
 

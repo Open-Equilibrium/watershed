@@ -4,8 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error, FieldKind, Filter, Layout,
-    Match, Mutation, PageId, RowId, RowQuery, Sort, TabSetup, View, ViewId,
+    Applied, AreaId, Attention, AutomationSetup, BlockId, Cell, Changed, ChartKind, ChartSetup,
+    ChartSource, ChartValue, Created, Dependent, EntryQuery, Error, FieldKind, Filter, Layout,
+    LineSetup, LineStyle, Match, Mutation, PageId, RowId, RowQuery, Sort, Step, TabSetup, Trigger,
+    Value, View, ViewId,
 };
 
 struct Home {
@@ -118,6 +120,7 @@ fn a_table_s_icon_is_set_listed_bounded_and_removed() {
             actor: None,
             origin: None,
             before: None,
+            block: None,
             limit: 10,
         })
         .unwrap()
@@ -267,14 +270,14 @@ fn a_table_made_in_tables_belongs_to_its_area_and_a_new_view_may_copy_a_setup() 
 
     let amount = home.field("Amount", FieldKind::Number);
     let setup = TabSetup {
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: amount.clone(),
             descending: true,
-        }),
-        filter: Some(Filter {
+        }],
+        filters: vec![Filter {
             field: amount,
             matches: Match::Is(Cell::Number(5.0)),
-        }),
+        }],
         ..TabSetup::of(Layout::Table)
     };
     home.edit(Mutation::AddTableView {
@@ -312,14 +315,14 @@ fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields(
     let home_option = option(&mut home.workspace, &home.table, &category, "Home");
     let by_amount = TabSetup {
         name: "By amount".into(),
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: amount.clone(),
             descending: true,
-        }),
-        filter: Some(Filter {
+        }],
+        filters: vec![Filter {
             field: amount,
             matches: Match::Is(Cell::Number(5.0)),
-        }),
+        }],
         ..TabSetup::of(Layout::Table)
     };
     let by_category = TabSetup {
@@ -423,6 +426,7 @@ fn a_view_changes_its_table_and_keeps_its_tabs_where_the_table_has_their_fields(
             actor: None,
             origin: None,
             before: None,
+            block: None,
             limit: 20,
         })
         .unwrap()
@@ -476,4 +480,457 @@ fn a_search_keeps_rows_whose_text_or_option_holds_it() {
     );
     assert_eq!(found(&mut home, "home"), [Cell::Text("Rent".into())]);
     assert_eq!(found(&mut home, "plane"), Vec::<Cell>::new());
+}
+
+#[test]
+fn a_link_field_holds_rows_of_its_table_named_by_their_first_field() {
+    let (mut workspace, _, page) = private_page("Trips");
+    let (people, _) = table(&mut workspace, &page, "People");
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let people_name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &people_name,
+        Cell::Text("Ana".into()),
+    );
+    let host = field(&mut workspace, &trips, "Host", FieldKind::Link);
+    let trip = row(&mut workspace, &trips);
+    let refused = apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: trips.clone(),
+            row: trip.clone(),
+            field: host.clone(),
+            value: Cell::Links(vec![ana.clone()]),
+        },
+    );
+    assert_eq!(refused.unwrap_err(), Error::WrongKind);
+
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    set_cell(
+        &mut workspace,
+        &trips,
+        &trip,
+        &host,
+        Cell::Links(vec![ana.clone()]),
+    );
+    let shown = workspace.rows(&trips, &all()).unwrap().rows;
+    assert_eq!(
+        shown[0].links,
+        [(host.clone(), vec![(ana.clone(), "Ana".to_string())])]
+    );
+
+    let other = row(&mut workspace, &trips);
+    let refused = apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: trips.clone(),
+            row: other,
+            field: host.clone(),
+            value: Cell::Links(vec![trip.clone()]),
+        },
+    );
+    assert_eq!(refused.unwrap_err(), Error::NotFound);
+}
+
+#[test]
+fn a_formula_reads_a_field_of_the_rows_a_link_field_holds() {
+    let (mut workspace, _, page) = private_page("Trips");
+    let (people, _) = table(&mut workspace, &page, "People");
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let age = field(&mut workspace, &people, "Age", FieldKind::Number);
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &name,
+        Cell::Text("Ana".into()),
+    );
+    set_cell(&mut workspace, &people, &ana, &age, Cell::Number(31.0));
+    let ben = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ben,
+        &name,
+        Cell::Text("Ben".into()),
+    );
+    set_cell(&mut workspace, &people, &ben, &age, Cell::Number(45.0));
+    let host = field(&mut workspace, &trips, "Hosts", FieldKind::Link);
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    let both = row(&mut workspace, &trips);
+    set_cell(
+        &mut workspace,
+        &trips,
+        &both,
+        &host,
+        Cell::Links(vec![ana.clone(), ben.clone()]),
+    );
+    let one = row(&mut workspace, &trips);
+    set_cell(
+        &mut workspace,
+        &trips,
+        &one,
+        &host,
+        Cell::Links(vec![ana.clone()]),
+    );
+    let names = field(&mut workspace, &trips, "Names", FieldKind::Formula);
+    let years = field(&mut workspace, &trips, "Years", FieldKind::Formula);
+    let everyone = field(&mut workspace, &trips, "Everyone", FieldKind::Formula);
+    for (field, formula) in [
+        (&names, format!("CONCAT({{{host}}}.{{{name}}})")),
+        (&years, format!("SUM({{{host}}}.{{{age}}})")),
+        (&everyone, format!("COUNTA({{{trips}.{host}}}.{{{name}}})")),
+    ] {
+        apply(
+            &mut workspace,
+            Mutation::SetFieldFormula {
+                block: trips.clone(),
+                field: field.clone(),
+                formula,
+            },
+        )
+        .unwrap();
+    }
+    let computed = |workspace: &mut Workspace, row: &RowId| -> Vec<(String, String)> {
+        let rows = workspace.rows(&trips, &all()).unwrap().rows;
+        let found = rows.iter().find(|shown| shown.id == *row).unwrap();
+        [&names, &years, &everyone]
+            .into_iter()
+            .map(|field| {
+                let value = found
+                    .computed
+                    .iter()
+                    .find(|(id, _)| id == field)
+                    .unwrap()
+                    .1
+                    .to_string();
+                (field.to_string(), value)
+            })
+            .collect()
+    };
+    let shown = |values: Vec<(String, String)>| -> Vec<String> {
+        values.into_iter().map(|(_, value)| value).collect()
+    };
+    assert_eq!(
+        shown(computed(&mut workspace, &both)),
+        ["AnaBen", "76", "3"]
+    );
+    assert_eq!(shown(computed(&mut workspace, &one)), ["Ana", "31", "3"]);
+
+    apply(
+        &mut workspace,
+        Mutation::RemoveRow {
+            block: people.clone(),
+            row: ben.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(shown(computed(&mut workspace, &both)), ["Ana", "31", "2"]);
+}
+
+#[test]
+fn a_calculation_line_reads_a_link_field_s_rows_and_names_both_references() {
+    let (mut workspace, _, page) = private_page("Trips");
+    let (people, _) = table(&mut workspace, &page, "People");
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let age = field(&mut workspace, &people, "Age", FieldKind::Number);
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &name,
+        Cell::Text("Ana".into()),
+    );
+    set_cell(&mut workspace, &people, &ana, &age, Cell::Number(31.0));
+    let host = field(&mut workspace, &trips, "Hosts", FieldKind::Link);
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    let trip = row(&mut workspace, &trips);
+    set_cell(
+        &mut workspace,
+        &trips,
+        &trip,
+        &host,
+        Cell::Links(vec![ana.clone()]),
+    );
+    let (report, _) = block(
+        &mut workspace,
+        Mutation::AddCalculationBlock {
+            page: page.clone(),
+            after: None,
+        },
+    );
+    let lines = workspace
+        .calculation(&page, &report)
+        .unwrap()
+        .unwrap()
+        .lines;
+    apply(
+        &mut workspace,
+        Mutation::SetLine {
+            page: page.clone(),
+            block: report.clone(),
+            line: lines[0].id.clone(),
+            setup: LineSetup {
+                label: "Years".into(),
+                formula: format!("SUM({{{trips}.{host}}}.{{{age}}})"),
+                style: LineStyle::Plain,
+            },
+        },
+    )
+    .unwrap();
+    let line = workspace
+        .calculation(&page, &report)
+        .unwrap()
+        .unwrap()
+        .lines
+        .remove(0);
+    assert_eq!(line.value, Value::Number(31.0));
+    assert_eq!(
+        line.references,
+        [
+            Some("Trips.Hosts".to_string()),
+            Some("People.Age".to_string())
+        ]
+    );
+}
+
+#[test]
+fn a_link_cell_exports_its_rows_names_joined_by_commas() {
+    let (mut workspace, _, page) = private_page("Trips");
+    let (people, _) = table(&mut workspace, &page, "People");
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &name,
+        Cell::Text("Ana".into()),
+    );
+    let ben = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ben,
+        &name,
+        Cell::Text("Ben".into()),
+    );
+    let host = field(&mut workspace, &trips, "Hosts", FieldKind::Link);
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    let trip = row(&mut workspace, &trips);
+    set_cell(
+        &mut workspace,
+        &trips,
+        &trip,
+        &host,
+        Cell::Links(vec![ana.clone(), ben.clone()]),
+    );
+    let text = workspace.export_markdown(&page, false).unwrap().files[0]
+        .text
+        .clone();
+    assert!(text.contains("| Ana, Ben |"), "{text}");
+}
+
+#[test]
+fn a_table_lists_its_charts_calculations_and_automations_and_revert_brings_them_back() {
+    let (mut workspace, _, page) = private_page("Household budget");
+    let (expenses, _) = table(&mut workspace, &page, "Expenses");
+    let amount = field(&mut workspace, &expenses, "Amount", FieldKind::Number);
+    let (chart, chart_view) = block(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            page: page.clone(),
+            after: None,
+        },
+    );
+    apply(
+        &mut workspace,
+        Mutation::RenameView {
+            page: page.clone(),
+            view: chart_view,
+            title: "Spending".into(),
+        },
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::SetChart {
+            page: page.clone(),
+            block: chart,
+            setup: ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Table(expenses.clone())),
+                group: None,
+                value: ChartValue::Count,
+            },
+        },
+    )
+    .unwrap();
+    let (calculation, _) = block(
+        &mut workspace,
+        Mutation::AddCalculationBlock {
+            page: page.clone(),
+            after: None,
+        },
+    );
+    apply(
+        &mut workspace,
+        Mutation::AddLine {
+            page: page.clone(),
+            block: calculation,
+            after: None,
+            line: LineSetup {
+                label: "Spent".into(),
+                formula: format!("{{{expenses}.{amount}}}"),
+                style: LineStyle::Plain,
+            },
+        },
+    )
+    .unwrap();
+    let Created::Automation(flag) = created(
+        &mut workspace,
+        Mutation::CreateAutomation {
+            setup: Box::new(AutomationSetup {
+                name: "Flag".into(),
+                trigger: Some(Trigger::RowAdded(expenses.clone())),
+                conditions: Vec::new(),
+                steps: Vec::new(),
+            }),
+        },
+    ) else {
+        panic!("an Automation")
+    };
+    let (months, _) = table(&mut workspace, &page, "Months");
+    created(
+        &mut workspace,
+        Mutation::CreateAutomation {
+            setup: Box::new(AutomationSetup {
+                name: "Summary".into(),
+                trigger: Some(Trigger::RowAdded(months)),
+                conditions: Vec::new(),
+                steps: vec![Step::AddRow {
+                    table: expenses.clone(),
+                    cells: Vec::new(),
+                }],
+            }),
+        },
+    );
+    let dependents = vec![
+        Dependent::Calculation(String::new()),
+        Dependent::Chart("Spending".into()),
+        Dependent::OwnAutomation("Flag".into()),
+        Dependent::WorkspaceAutomation("Summary".into()),
+    ];
+    assert_eq!(workspace.table_dependents(&expenses).unwrap(), dependents);
+
+    let deleted = apply(
+        &mut workspace,
+        Mutation::DeleteTable {
+            block: expenses.clone(),
+        },
+    )
+    .unwrap();
+    let left = workspace.automations().unwrap();
+    assert!(left.iter().all(|automation| automation.id != flag));
+    let summary = left
+        .iter()
+        .find(|automation| automation.setup.name == "Summary")
+        .unwrap();
+    assert!(!summary.on);
+    assert_eq!(
+        summary.attention,
+        Some(Attention::TableDeleted {
+            name: "Expenses".into()
+        })
+    );
+
+    workspace
+        .revert(&owner(), std::slice::from_ref(&deleted.action))
+        .unwrap();
+    assert_eq!(workspace.table_dependents(&expenses).unwrap(), dependents);
+    let summary = workspace
+        .automations()
+        .unwrap()
+        .into_iter()
+        .find(|automation| automation.setup.name == "Summary")
+        .unwrap();
+    assert!(summary.on);
+    assert_eq!(summary.attention, None);
+}
+
+#[test]
+fn a_copied_table_keeps_the_table_its_link_fields_point_to() {
+    let mut home = Home::new();
+    let (trips, _) = table(&mut home.workspace, &home.budget.clone(), "Trips");
+    let link = home.field("Trip", FieldKind::Link);
+    home.edit(Mutation::SetFieldLink {
+        block: home.table.clone(),
+        field: link.clone(),
+        table: Some(trips.clone()),
+    })
+    .unwrap();
+    let Created::Block { block: copy, .. } = home.create(Mutation::DuplicateTable {
+        page: home.review.clone(),
+        after: None,
+        table: home.table.clone(),
+        name: "Expenses copy".into(),
+        tabs: Vec::new(),
+    }) else {
+        panic!("a Table")
+    };
+    let fields = home.workspace.database(&copy).unwrap().unwrap().fields;
+    let copied = fields
+        .iter()
+        .find(|field| field.name == "Trip")
+        .expect("the copied link field");
+    assert_eq!(copied.link, Some(trips));
 }

@@ -79,6 +79,7 @@ BridgeCell cell(
   double number = 0,
   bool checked = false,
 }) => BridgeCell(
+  links: const [],
   kind: kind,
   text: text,
   number: number,
@@ -195,17 +196,19 @@ class PageKit {
     ShortcutController? shortcuts,
     void Function()? before,
     bool pdfRenderer = false,
+    Map<String, String> device = const {},
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     if (!pdfRenderer) {
       PdfPages.opener = (_) async => throw const PdfUnreadable();
+      PdfPages.rangedOpener = (_, _) async => throw const PdfUnreadable();
     }
     SectionMarkdown.read = (text, _) => fakeMarkdown(text);
     SectionMarkdown.write = (paragraphs) => [
       for (final paragraph in paragraphs)
         paragraph.runs.map((run) => run.text).join(),
     ].join('\n');
-    fake = FakeWorkspace();
+    fake = FakeWorkspace()..device.addAll(device);
     before?.call();
     workspace = WorkspaceState(fake);
     await workspace.start(show: session == null);
@@ -408,6 +411,7 @@ List<BridgePasted> fakeMarkdown(String text) => [
       BridgePasted(
         kind: BridgePastedKind.paragraph,
         paragraph: BridgeParagraph(
+          indent: 0,
           id: '',
           style: line.startsWith('# ')
               ? BridgeTextStyle.heading1

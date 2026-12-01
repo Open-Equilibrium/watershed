@@ -11,6 +11,7 @@ import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
 import 'follow.dart';
 import 'formula_field.dart';
+import 'formula_references.dart';
 import 'formula_text.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
@@ -37,7 +38,8 @@ class _CalculationBlockState extends State<CalculationBlock> {
   StreamSubscription<String>? _settled;
   String? _editing;
   String? _labelled;
-  List<Suggestion> _tables = const [];
+  List<Suggestion> _references = const [];
+  Map<String, List<Suggestion>> _linkTargets = const {};
   late final FollowedSources _sourcesFollowed = FollowedSources(
     _state.workspace,
     changed: () => unawaited(_read()),
@@ -198,26 +200,15 @@ class _CalculationBlockState extends State<CalculationBlock> {
     ),
   ).then((_) {}, onError: (Object _) {});
 
-  Future<void> _loadTables() async {
+  Future<void> _loadReferences() async {
     try {
-      final tables = (await _state.read(query(BridgeQueryKind.tables))).tables;
-      final found = <Suggestion>[];
-      for (final table in tables.take(50)) {
-        final database = (await _state.read(
-          query(BridgeQueryKind.database, block: table.id),
-        )).database;
-        for (final field in database?.fields ?? const []) {
-          final name = '${table.name}.${field.name}';
-          found.add(
-            Suggestion(
-              name,
-              'Field',
-              reference: Reference('{${table.id}.${field.id}}', name),
-            ),
-          );
-        }
+      final loaded = await loadFormulaReferences(_state, except: _block);
+      if (mounted) {
+        setState(() {
+          _references = loaded.names;
+          _linkTargets = loaded.links;
+        });
       }
-      if (mounted) setState(() => _tables = found);
     } on Object catch (_) {}
   }
 
@@ -231,7 +222,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
           'Line',
           reference: Reference('{$_page.$_block.${line.id}}', line.label),
         ),
-    ..._tables,
+    ..._references,
     const Suggestion('ABOVE', 'The lines above, up to a heading'),
     for (final name in formulaFunctions) Suggestion(name, 'Function'),
   ];
@@ -267,8 +258,9 @@ class _CalculationBlockState extends State<CalculationBlock> {
               editing: _editing == line.id,
               focusLabel: _labelled == line.id,
               known: () => _known(line),
+              linked: (token) => _linkTargets[token],
               onEdit: () {
-                if (_tables.isEmpty) unawaited(_loadTables());
+                if (_references.isEmpty) unawaited(_loadReferences());
                 setState(() => _editing = line.id);
               },
               onDone: () => setState(() {
@@ -300,6 +292,7 @@ class _Line extends StatefulWidget {
     required this.editing,
     required this.focusLabel,
     required this.known,
+    required this.linked,
     required this.onEdit,
     required this.onDone,
     required this.onLabelled,
@@ -312,6 +305,7 @@ class _Line extends StatefulWidget {
   final bool editing;
   final bool focusLabel;
   final List<Suggestion> Function() known;
+  final List<Suggestion>? Function(String token) linked;
   final VoidCallback onEdit;
   final VoidCallback onDone;
   final VoidCallback onLabelled;
@@ -454,6 +448,7 @@ class _LineState extends State<_Line> {
                     formula: _line.formula,
                     names: _line.references,
                     known: widget.known,
+                    linked: widget.linked,
                     onCommit: (formula) => widget.set(formula: formula),
                     onDone: widget.onDone,
                   ),

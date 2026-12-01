@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_view.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
@@ -79,6 +80,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> dragRow(WidgetTester tester, Finder from, Finder onto) async {
+    final drag = await tester.startGesture(
+      tester.getCenter(from),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(0, -20));
+    await tester.pump();
+    await drag.moveTo(tester.getCenter(onto));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+  }
+
+  Map<String, String?> parentsOf(String area) => {
+    for (final source in kit.fake.sourceList[area]!) source.name: source.parent,
+  };
+
   Future<void> composeNihon(WidgetTester tester) async {
     await tester.tap(title());
     await tester.pump();
@@ -114,6 +132,23 @@ void main() {
     await typeTitle(tester, 'Plan now!');
     expect(shownTitle(tester), 'Plan now');
     expect(find.text(refusal), findsOneWidget);
+  });
+
+  testWidgets('the Explorer builds only the rows on screen', (tester) async {
+    await show(tester);
+    final area = kit.fake.areas.single.id;
+    for (var number = 1; number <= 300; number++) {
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.createPage,
+          area: area,
+          text: 'Page $number',
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(inSidebar('Page 1'), findsOneWidget);
+    expect(inSidebar('Page 300'), findsNothing);
   });
 
   testWidgets('a ⌘Z after Liquid renames keeps the new title', (tester) async {
@@ -208,6 +243,125 @@ void main() {
     expect(opacity(), 0);
     await tabTo(tester, add);
     expect(opacity(), 1);
+  });
+
+  testWidgets('a Source dropped on a Page row nests inside it', (tester) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final area = kit.fake.areas.single.id;
+    final trip = kit.fake.pages[area]!.single.id;
+    await kit.fake.addSource(area: area, path: '/Users/benni/bank.csv');
+    await kit.fake.addSource(area: area, path: '/Users/benni/notes.md');
+    await tester.pumpAndSettle();
+
+    await dragRow(tester, inSidebar('notes.md'), inSidebar('Trip'));
+    expect(parentsOf(area), {'bank.csv': null, 'notes.md': trip});
+    expect(inSidebar('notes.md'), findsOneWidget);
+  });
+
+  Future<void> dragPageTo(WidgetTester tester, Finder from, Offset to) async {
+    final drag = await tester.startGesture(
+      tester.getCenter(from),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(0, -20));
+    await tester.pump();
+    await drag.moveTo(to);
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+  }
+
+  Future<String> twoPages(WidgetTester tester) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final area = kit.fake.areas.single.id;
+    await kit.workspace.newPage(area, show: false);
+    await tester.pumpAndSettle();
+    await kit.workspace.rename(kit.fake.pages[area]!.last.id, 'Budget');
+    await tester.pumpAndSettle();
+    return area;
+  }
+
+  testWidgets('a Page dropped on a Page row nests inside it', (tester) async {
+    final area = await twoPages(tester);
+    final trip = kit.fake.pages[area]!.first.id;
+    await dragRow(tester, inSidebar('Budget'), inSidebar('Trip'));
+    expect(kit.fake.pages[area]!.last.parent, trip);
+  });
+
+  testWidgets('a Page dropped on the lower edge of a row goes after it', (
+    tester,
+  ) async {
+    final area = await twoPages(tester);
+    final budget = kit.fake.pages[area]!.last.id;
+    final edge = tester.getRect(find.byKey(ValueKey(budget)));
+    await dragPageTo(
+      tester,
+      inSidebar('Trip'),
+      Offset(edge.center.dx, edge.bottom - 2),
+    );
+    expect(
+      [for (final page in kit.fake.pages[area]!) page.title],
+      ['Budget', 'Trip'],
+    );
+    expect(kit.fake.pages[area]!.last.parent, isNull);
+  });
+
+  testWidgets('a Page dropped on its own subpage stays where it is', (
+    tester,
+  ) async {
+    final area = await twoPages(tester);
+    final trip = kit.fake.pages[area]!.first.id;
+    await dragRow(tester, inSidebar('Budget'), inSidebar('Trip'));
+    kit.fake.applied.clear();
+    await dragRow(tester, inSidebar('Trip'), inSidebar('Budget'));
+    expect(kit.fake.pages[area]!.first.id, trip);
+    expect(kit.fake.pages[area]!.first.parent, isNull);
+    expect(
+      kit.fake.applied.where(
+        (mutation) => mutation.kind == BridgeMutationKind.movePage,
+      ),
+      isEmpty,
+    );
+  });
+
+  testWidgets('a Source dropped on another Source row goes after it', (
+    tester,
+  ) async {
+    await show(tester);
+    final area = kit.fake.areas.single.id;
+    await kit.fake.addSource(area: area, path: '/Users/benni/bank.csv');
+    await kit.fake.addSource(area: area, path: '/Users/benni/notes.md');
+    await tester.pumpAndSettle();
+
+    await dragRow(tester, inSidebar('bank.csv'), inSidebar('notes.md'));
+    expect(parentsOf(area), {'bank.csv': null, 'notes.md': null});
+    expect(
+      tester.getCenter(inSidebar('notes.md')).dy,
+      lessThan(tester.getCenter(inSidebar('bank.csv')).dy),
+    );
+  });
+
+  testWidgets('Add a Source inside… under a Page row adds the file as its '
+      'child and shows it', (tester) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final area = kit.fake.areas.single.id;
+    final trip = kit.fake.pages[area]!.single.id;
+    SourcePlatform.pick = ({bool multiple = false}) async => [
+      '/Users/benni/receipt.md',
+    ];
+    await tester.tapAt(
+      tester.getCenter(inSidebar('Trip')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add a Source inside…'));
+    await tester.pumpAndSettle();
+
+    expect(parentsOf(area), {'receipt.md': trip});
+    expect(inSidebar('receipt.md'), findsOneWidget);
   });
 
   testWidgets('a Page and the agent session take turns', (tester) async {

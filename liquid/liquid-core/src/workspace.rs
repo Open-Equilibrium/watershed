@@ -10,7 +10,7 @@ use crate::order::Order;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    Operation, Origin, PageId, Permission, PersonId, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -24,11 +24,13 @@ pub struct Workspace<S: Store> {
     pub(crate) device: ActorId,
     owner: PersonId,
     pub(crate) docs: HashMap<Document, Loaded>,
+    pub(crate) reading_charts: Vec<(PageId, BlockId)>,
 }
 
 pub(crate) struct Loaded {
     pub doc: AutoCommit,
     pub(crate) chunks: usize,
+    pub(crate) bytes: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
 }
@@ -38,6 +40,7 @@ impl Loaded {
         Self {
             doc,
             chunks,
+            bytes: 0,
             order: None,
             databases: HashMap::new(),
         }
@@ -49,6 +52,7 @@ pub(crate) struct Written {
     pub(crate) changed: Vec<Changed>,
     pub(crate) touched: Vec<Document>,
     pub(crate) new: Vec<(Document, AutoCommit)>,
+    pub(crate) index: Vec<IndexWrite>,
 }
 
 impl Written {
@@ -58,6 +62,7 @@ impl Written {
             changed: vec![changed],
             touched: vec![touched],
             new: Vec::new(),
+            index: Vec::new(),
         }
     }
 
@@ -70,6 +75,13 @@ impl Written {
             Document::Page(page.clone()),
             Changed::Block(page.clone(), block.clone()),
         )
+    }
+
+    pub(crate) fn also(mut self, documents: Vec<Document>) -> Self {
+        self.touched.extend(documents);
+        self.touched.sort_by_key(Document::key);
+        self.touched.dedup();
+        self
     }
 }
 
@@ -99,6 +111,7 @@ impl<S: Store> Workspace<S> {
             device,
             owner: owner.clone(),
             docs: HashMap::new(),
+            reading_charts: Vec::new(),
         };
         let action = Action {
             id: ActionId::new()?,
@@ -126,10 +139,12 @@ impl<S: Store> Workspace<S> {
             device: ActorId::from(&random_bytes()?[..]),
             owner: PersonId::new(""),
             docs: HashMap::new(),
+            reading_charts: Vec::new(),
         };
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
+        this.migrate_links().ok();
         this.ensure_index().ok();
         Ok(this)
     }
@@ -161,6 +176,10 @@ impl<S: Store> Workspace<S> {
 
     pub fn is_loaded(&self, page: &PageId) -> bool {
         self.docs.contains_key(&Document::Page(page.clone()))
+    }
+
+    pub fn is_table_loaded(&self, table: &BlockId) -> bool {
+        self.docs.contains_key(&Document::Table(table.clone()))
     }
 
     pub fn close_page(&mut self, page: &PageId) {
@@ -202,9 +221,15 @@ impl<S: Store> Workspace<S> {
             if chunks.is_empty() {
                 return Err(Error::NotFound);
             }
+            let bytes = chunks.iter().map(Vec::len).sum();
             let doc = model::load(&chunks.concat(), &self.device)?;
-            self.docs
-                .insert(document.clone(), Loaded::new(doc, chunks.len()));
+            self.docs.insert(
+                document.clone(),
+                Loaded {
+                    bytes,
+                    ..Loaded::new(doc, chunks.len())
+                },
+            );
         }
         Ok(&mut self.docs.get_mut(document).expect("loaded above").doc)
     }

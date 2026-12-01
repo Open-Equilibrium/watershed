@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use liquid_core::{
     AreaId, AttachmentId, MarkdownFile, MarkdownImage, MarkdownItem, MarkdownLine, Media, Mutation,
-    PageId, markdown_images, markdown_of as copied, pasted_markdown as pasted,
+    PageId, ViewId, markdown_images, markdown_of as copied, pasted_markdown as pasted,
     resolve_markdown_path,
 };
 
@@ -53,6 +53,7 @@ pub struct BridgePasted {
 fn line(paragraph: &BridgeParagraph) -> Result<MarkdownLine, String> {
     Ok(MarkdownLine {
         style: paragraph.style.to_core(),
+        indent: paragraph.indent,
         runs: paragraph
             .runs
             .iter()
@@ -79,6 +80,7 @@ pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
     let empty = |style| BridgeParagraph {
         id: String::new(),
         style,
+        indent: 0,
         runs: Vec::new(),
     };
     pasted(&text, ours)
@@ -89,6 +91,7 @@ pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
                 paragraph: BridgeParagraph {
                     id: String::new(),
                     style: BridgeTextStyle::of(line.style),
+                    indent: line.indent,
                     runs: line
                         .runs
                         .iter()
@@ -301,13 +304,25 @@ impl LiquidWorkspace {
                 images.push(MarkdownImage { path, media });
             }
         }
+        let copied: Vec<AttachmentId> = images
+            .iter()
+            .map(|image| image.media.attachment.clone())
+            .collect();
         let applied = self.apply_core(Mutation::ImportMarkdown {
             area,
             parent,
             files,
             images,
-        })?;
-        applied.page.ok_or_else(|| "the import made no Page".into())
+        });
+        if applied.is_err()
+            && !copied.is_empty()
+            && let Ok(mut inner) = self.state()
+        {
+            let _ = inner.workspace.forget_unused(copied);
+        }
+        applied?
+            .page
+            .ok_or_else(|| "the import made no Page".into())
     }
 
     fn image(&self, image: &Image) -> Result<Option<Media>, String> {
@@ -327,6 +342,21 @@ impl LiquidWorkspace {
             attachment,
             size: image.size,
         }))
+    }
+
+    pub fn markdown_of_views(
+        &self,
+        page: String,
+        first: String,
+        last: String,
+    ) -> Result<String, String> {
+        let page = PageId::parse(&page).ok_or("page is no page id")?;
+        let first = ViewId::parse(&first).ok_or("first is no Block id")?;
+        let last = ViewId::parse(&last).ok_or("last is no Block id")?;
+        self.state()?
+            .workspace
+            .markdown_of_views(&page, &first, &last)
+            .map_err(message)
     }
 
     pub fn export_markdown(&self, page: String, subpages: bool) -> Result<BridgeExport, String> {

@@ -2,9 +2,14 @@ part of 'table_block.dart';
 
 DateTime _thisMonth() => DateTime(DateTime.now().year, DateTime.now().month);
 
+DateTime _today() => DateUtils.dateOnly(DateTime.now());
+
 extension _TableBlockLayouts on _TableBlockState {
-  void _shiftMonth(int by) =>
-      _update(() => _month = DateTime(_month.year, _month.month + by));
+  void _shiftMonth(int by) => _update(
+    () => _month = _tab.week
+        ? DateTime(_month.year, _month.month, _month.day + 7 * by)
+        : DateTime(_month.year, _month.month + by),
+  );
 
   Future<void> _addDateField() async {
     try {
@@ -17,6 +22,7 @@ extension _TableBlockLayouts on _TableBlockState {
 
   Widget _monthControls(String locale) {
     final ws = context.ws;
+    final week = _tab.week;
     Widget arrow(Key key, IconData icon, String label, int by) => Semantics(
       button: true,
       label: label,
@@ -34,20 +40,22 @@ extension _TableBlockLayouts on _TableBlockState {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          DateFormat.yMMMM(locale).format(_month),
+          week
+              ? weekLabel(_month, locale)
+              : DateFormat.yMMMM(locale).format(_month),
           style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
         ),
         const SizedBox(width: WsMetrics.space2),
         arrow(
           const Key('previous month'),
           LucideIcons.chevronLeft,
-          'Previous month',
+          week ? 'Previous week' : 'Previous month',
           -1,
         ),
         GestureDetector(
           key: const Key('this month'),
           behavior: HitTestBehavior.opaque,
-          onTap: () => _update(() => _month = _thisMonth()),
+          onTap: () => _update(() => _month = week ? _today() : _thisMonth()),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
             child: Text(
@@ -62,12 +70,25 @@ extension _TableBlockLayouts on _TableBlockState {
         arrow(
           const Key('next month'),
           LucideIcons.chevronRight,
-          'Next month',
+          week ? 'Next week' : 'Next month',
           1,
         ),
       ],
     );
   }
+
+  Widget _spanControl() => GestureDetector(
+    key: const Key('calendar span'),
+    behavior: HitTestBehavior.opaque,
+    onTap: () => _setWeek(!_tab.week),
+    child: Text(
+      _tab.week ? 'Month' : 'Week',
+      style: TextStyle(
+        fontSize: WsMetrics.fsCompact,
+        color: context.ws.textMuted,
+      ),
+    ),
+  );
 
   TableData _data(BridgeDatabase database, NumberFormat numbers, String days) =>
       TableData(
@@ -108,11 +129,11 @@ extension _TableBlockLayouts on _TableBlockState {
   }
 
   BridgeField? _groupOf(BridgeDatabase database) {
-    bool groups(BridgeField field) =>
-        field.kind == BridgeFieldKind.select ||
-        field.kind == BridgeFieldKind.checkbox;
     return database.fields
-            .where((field) => field.id == _tab.group && groups(field))
+            .where(
+              (field) =>
+                  field.id == _tab.group && groupable.contains(field.kind),
+            )
             .firstOrNull ??
         (_tab.layout == BridgeLayout.board
             ? database.fields

@@ -4,9 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, BlockId, Cell, Created, Error, Field, FieldId, FieldKind, Filter, Group, Layout,
-    MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, MAX_TABS, Match, Mutation, OptionId,
-    PageId, RowId, RowQuery, Rows, Sort, Tab, TabId, TabSetup, ViewId,
+    Applied, BlockId, Cell, Created, Error, Field, FieldId, FieldKind, Filter, Group, GroupUnit,
+    Layout, MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, MAX_TABS, Match, Mutation,
+    OptionId, PageId, RowId, RowQuery, Rows, Sort, Tab, TabId, TabSetup, ViewId,
 };
 
 struct Home {
@@ -175,19 +175,31 @@ fn a_view_s_tabs_keep_their_own_settings_and_order() {
         page,
         view,
         tab,
-        sort: Some(Sort {
-            field: due.clone(),
-            descending: true,
-        }),
+        sorts: vec![
+            Sort {
+                field: due.clone(),
+                descending: true,
+            },
+            Sort {
+                field: category.clone(),
+                descending: false,
+            },
+        ],
     });
     home.tab_edit(&view, &board, |page, view, tab| Mutation::SetTabFilter {
         page,
         view,
         tab,
-        filter: Some(Filter {
-            field: due.clone(),
-            matches: Match::NotEmpty,
-        }),
+        filters: vec![
+            Filter {
+                field: due.clone(),
+                matches: Match::NotEmpty,
+            },
+            Filter {
+                field: category.clone(),
+                matches: Match::NotEmpty,
+            },
+        ],
     });
     let calendar = home.add_tab(&view, None, TabSetup::of(Layout::Table));
     home.tab_edit(&view, &calendar, |page, view, tab| Mutation::SetTabLayout {
@@ -211,11 +223,22 @@ fn a_view_s_tabs_keep_their_own_settings_and_order() {
         (Layout::Calendar, Some(&due))
     );
     let by_category = &tabs[2].setup;
-    assert_eq!(by_category.group, Some(category));
-    assert_eq!(by_category.sort.as_ref().map(|s| s.descending), Some(true));
+    assert_eq!(by_category.group, Some(category.clone()));
     assert_eq!(
-        by_category.filter.as_ref().map(|f| &f.matches),
-        Some(&Match::NotEmpty)
+        by_category
+            .sorts
+            .iter()
+            .map(|sort| (&sort.field, sort.descending))
+            .collect::<Vec<_>>(),
+        [(&due, true), (&category, false)]
+    );
+    assert_eq!(
+        by_category
+            .filters
+            .iter()
+            .map(|filter| (&filter.field, &filter.matches))
+            .collect::<Vec<_>>(),
+        [(&due, &Match::NotEmpty), (&category, &Match::NotEmpty)]
     );
     assert_eq!(tabs[1].setup, TabSetup::of(Layout::Table));
 
@@ -235,10 +258,10 @@ fn a_view_s_tabs_keep_their_own_settings_and_order() {
 }
 
 #[test]
-fn a_tab_groups_by_a_select_or_checkbox_and_dates_by_a_date_field() {
+fn a_tab_refuses_a_group_of_a_file_field_or_a_date_of_another_kind() {
     let mut home = Home::new();
     let (table, view) = home.table("Expenses", Layout::Table);
-    let note = home.field(&table, "Note", FieldKind::Text);
+    let note = home.field(&table, "Files", FieldKind::File);
     let paid = home.field(&table, "Paid", FieldKind::Checkbox);
     let tab = home.tabs(&view)[0].id.clone();
     let page = home.page.clone();
@@ -290,6 +313,167 @@ fn a_view_keeps_at_least_one_and_at_most_max_tabs() {
 }
 
 #[test]
+fn a_tab_keeps_the_fields_its_cards_show_until_it_returns_to_the_default() {
+    let mut home = Home::new();
+    let (table, view) = home.table("Expenses", Layout::Board);
+    let amount = home.field(&table, "Amount", FieldKind::Number);
+    let due = home.field(&table, "Due", FieldKind::Date);
+    let tab = home.tabs(&view)[0].id.clone();
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabCards {
+        page,
+        view,
+        tab,
+        cards: Some(vec![due.clone(), amount.clone()]),
+    });
+    assert_eq!(
+        home.tabs(&view)[0].setup.cards,
+        Some(vec![due.clone(), amount.clone()])
+    );
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabCards {
+        page,
+        view,
+        tab,
+        cards: None,
+    });
+    assert_eq!(home.tabs(&view)[0].setup.cards, None);
+    home.edit(Mutation::RemoveField {
+        block: table.clone(),
+        field: amount.clone(),
+    })
+    .unwrap();
+    let removed = Mutation::SetTabCards {
+        page: home.page.clone(),
+        view: view.clone(),
+        tab: tab.clone(),
+        cards: Some(vec![amount.clone()]),
+    };
+    assert_eq!(home.edit(removed), Err(Error::NotFound));
+}
+
+#[test]
+fn a_calendar_tab_shows_a_month_or_a_week_and_keeps_its_choice() {
+    let mut home = Home::new();
+    let (_table, view) = home.table("Expenses", Layout::Calendar);
+    let tab = home.tabs(&view)[0].id.clone();
+    assert!(!home.tabs(&view)[0].setup.week);
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabWeek {
+        page,
+        view,
+        tab,
+        week: true,
+    });
+    assert!(home.tabs(&view)[0].setup.week);
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabWeek {
+        page,
+        view,
+        tab,
+        week: false,
+    });
+    assert!(!home.tabs(&view)[0].setup.week);
+}
+
+#[test]
+fn a_tab_groups_by_any_value_field_and_keeps_its_date_unit() {
+    let mut home = Home::new();
+    let (table, view) = home.table("Expenses", Layout::Table);
+    let amount = home.field(&table, "Amount", FieldKind::Number);
+    let due = home.field(&table, "Due", FieldKind::Date);
+    let tab = home.tabs(&view)[0].id.clone();
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabGroup {
+        page,
+        view,
+        tab,
+        group: Some(amount.clone()),
+    });
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabGroup {
+        page,
+        view,
+        tab,
+        group: Some(due.clone()),
+    });
+    home.tab_edit(&view, &tab, |page, view, tab| Mutation::SetTabGroupUnit {
+        page,
+        view,
+        tab,
+        unit: GroupUnit::Week,
+    });
+    home.workspace.close_page(&home.page);
+    let setup = home.tabs(&view)[0].setup.clone();
+    assert_eq!(
+        (setup.group, setup.group_unit),
+        (Some(due), GroupUnit::Week)
+    );
+}
+
+#[test]
+fn a_table_groups_by_text_number_or_date_and_a_date_by_its_unit() {
+    let mut home = Home::new();
+    let (table, _) = home.table("Expenses", Layout::Table);
+    let name = home.fields(&table)[0].id.clone();
+    let amount = home.field(&table, "Amount", FieldKind::Number);
+    let due = home.field(&table, "Due", FieldKind::Date);
+    for (item, euros, day) in [
+        ("Rent", 950.0, "2026-11-02"),
+        ("Food", 950.0, "2026-11-04"),
+        ("Bus", 20.0, "2026-11-09"),
+        ("Gym", 20.0, "2026-12-01"),
+    ] {
+        home.row(
+            &table,
+            &[
+                (&name, Cell::Text(item.into())),
+                (&amount, Cell::Number(euros)),
+                (&due, Cell::Date(day.into())),
+            ],
+        );
+    }
+    home.row(&table, &[(&amount, Cell::Number(5.0))]);
+    let by = |unit: GroupUnit| RowQuery { unit, ..all() };
+    let counts = |home: &mut Home, unit: GroupUnit, field: &FieldId| {
+        home.groups(&table, &by(unit), field)
+            .into_iter()
+            .map(|group| (group.value, group.count))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        counts(&mut home, GroupUnit::Day, &amount),
+        [
+            (Cell::Number(5.0), 1),
+            (Cell::Number(20.0), 2),
+            (Cell::Number(950.0), 2),
+        ]
+    );
+    assert_eq!(
+        counts(&mut home, GroupUnit::Day, &name),
+        [
+            (Cell::Empty, 1),
+            (Cell::Text("Bus".into()), 1),
+            (Cell::Text("Food".into()), 1),
+            (Cell::Text("Gym".into()), 1),
+            (Cell::Text("Rent".into()), 1),
+        ]
+    );
+    assert_eq!(
+        counts(&mut home, GroupUnit::Week, &due),
+        [
+            (Cell::Empty, 1),
+            (Cell::Date("2026-11-02".into()), 2),
+            (Cell::Date("2026-11-09".into()), 1),
+            (Cell::Date("2026-11-30".into()), 1),
+        ]
+    );
+    assert_eq!(
+        counts(&mut home, GroupUnit::Month, &due),
+        [
+            (Cell::Empty, 1),
+            (Cell::Date("2026-11-01".into()), 3),
+            (Cell::Date("2026-12-01".into()), 1),
+        ]
+    );
+    assert_eq!(counts(&mut home, GroupUnit::Day, &due).len(), 5);
+}
+
+#[test]
 fn groups_count_rows_per_value_with_the_empty_group_first_when_it_holds_rows() {
     let mut home = Home::new();
     let (table, _) = home.table("Expenses", Layout::Table);
@@ -331,25 +515,25 @@ fn groups_count_rows_per_value_with_the_empty_group_first_when_it_holds_rows() {
     let rent_rows = home.rows(&table, &within(&category, Cell::Select(rent)));
     assert_eq!(rent_rows.count, 2);
     let unpaid = RowQuery {
-        filter: Some(Filter {
+        filters: vec![Filter {
             field: category.clone(),
             matches: Match::NotEmpty,
-        }),
+        }],
         ..within(&paid, Cell::Checkbox(false))
     };
     assert_eq!(home.rows(&table, &unpaid).count, 2);
-    let note = home.field(&table, "Note", FieldKind::Text);
+    let files = home.field(&table, "Files", FieldKind::File);
     assert_eq!(
-        home.workspace.groups(&table, &all(), &note),
+        home.workspace.groups(&table, &all(), &files),
         Err(Error::WrongKind)
     );
 
     let first = RowQuery {
         limit: 1,
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: paid.clone(),
             descending: true,
-        }),
+        }],
         ..all()
     };
     let groups = home.groups(&table, &first, &category);
@@ -555,13 +739,13 @@ fn a_copied_tab_drops_what_refers_to_a_removed_field() {
         page,
         view,
         tab,
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: due.clone(),
             descending: false,
-        }),
+        }],
     });
     let setup = home.tabs(&view)[0].setup.clone();
-    assert!(setup.group.is_some() && setup.sort.is_some());
+    assert!(setup.group.is_some() && !setup.sorts.is_empty());
     for field in [due, status] {
         home.edit(Mutation::RemoveField {
             block: table.clone(),
@@ -579,7 +763,7 @@ fn a_copied_tab_drops_what_refers_to_a_removed_field() {
         kept.setup,
         TabSetup {
             group: None,
-            sort: None,
+            sorts: Vec::new(),
             ..setup.clone()
         }
     );

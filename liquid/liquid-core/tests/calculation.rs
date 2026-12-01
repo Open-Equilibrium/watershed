@@ -4,10 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Created, Error,
-    FieldId, FieldKind, FieldTotal, Filter, LineId, LineSetup, LineStyle, MAX_CHART_POINTS,
-    MAX_DEPTH, MAX_FORMULA, MAX_LINES, MAX_NESTING, Match, Mutation, PageId, RowId, RowQuery, Sort,
-    Total, Used,
+    Applied, BlockId, BlockKind, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Created,
+    Error, FieldId, FieldKind, FieldTotal, Filter, GroupUnit, LineId, LineSetup, LineStyle,
+    MAX_CHART_POINTS, MAX_DEPTH, MAX_FORMULA, MAX_LINES, MAX_NESTING, Match, Mutation, PageId,
+    RowId, RowQuery, Sort, Total, Used, Value,
 };
 
 struct Home {
@@ -28,8 +28,9 @@ fn line(label: &str, formula: &str, style: LineStyle) -> LineSetup {
 
 fn query(totals: Vec<FieldTotal>) -> RowQuery {
     RowQuery {
-        sort: None,
-        filter: None,
+        sorts: Vec::new(),
+        filters: Vec::new(),
+        unit: GroupUnit::default(),
         within: None,
         start: 0,
         limit: 10,
@@ -471,14 +472,14 @@ fn a_formula_field_computes_each_row_from_the_row_s_fields() {
         page: page.clone(),
         view: view.id.clone(),
         tab: view.tabs[0].id.clone(),
-        sort: Some(Sort {
+        sorts: vec![Sort {
             field: share.clone(),
             descending: false,
-        }),
+        }],
     });
+    assert!(by_share.is_ok(), "a formula field can be sorted by");
     let row = home.row();
     for (refused, error) in [
-        (by_share, Error::WrongKind),
         (
             home.edit(Mutation::SetCell {
                 block: table.clone(),
@@ -530,13 +531,13 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
         Total::Empty,
         Total::Filled,
     ];
-    for total in totals {
+    for total in totals.clone() {
         home.edit(Mutation::SetTabTotal {
             page: page.clone(),
             view: view.id.clone(),
             tab: tab.clone(),
             field: amount.clone(),
-            total: Some(total),
+            total: Some(total.clone()),
         })
         .unwrap();
         let stored = home.workspace.view(&page, &view.id).unwrap().unwrap().tabs[0]
@@ -547,16 +548,16 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
             stored,
             [FieldTotal {
                 field: amount.clone(),
-                total
+                total: total.clone()
             }]
         );
     }
-    let shown_totals = |home: &mut Home, filter: Option<Filter>| {
+    let shown_totals = |home: &mut Home, filters: Vec<Filter>| {
         let all: Vec<_> = totals
             .iter()
             .map(|total| FieldTotal {
                 field: amount.clone(),
-                total: *total,
+                total: total.clone(),
             })
             .collect();
         let rows = home
@@ -564,7 +565,7 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
             .rows(
                 &table,
                 &RowQuery {
-                    filter,
+                    filters,
                     ..query(all)
                 },
             )
@@ -575,7 +576,7 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        shown_totals(&mut home, None),
+        shown_totals(&mut home, Vec::new()),
         ["1284.5", "642.25", "3", "384.5", "900", "1", "2"]
     );
     let unpaid = Filter {
@@ -583,7 +584,7 @@ fn a_tab_s_total_row_counts_the_rows_it_shows() {
         matches: Match::Is(Cell::Checkbox(false)),
     };
     assert_eq!(
-        shown_totals(&mut home, Some(unpaid)),
+        shown_totals(&mut home, vec![unpaid]),
         ["384.5", "384.5", "2", "384.5", "384.5", "1", "1"],
         "a filter changes what it counts"
     );
@@ -1049,4 +1050,349 @@ fn a_calculation_uses_the_table_named_in_an_inactive_branch() {
         ),
     );
     assert_eq!(home.calc(&page, &report).uses, [Used::Table(table)]);
+}
+
+#[test]
+fn a_formula_reads_a_chart_s_series_and_the_chart_lists_its_readers_as_used_by() {
+    let mut home = Home::new();
+    let (page, other) = (home.page.clone(), home.other.clone());
+    let (table, amount) = (home.table.clone(), home.amount.clone());
+    let chart = home.chart(&page);
+    home.set_chart(
+        &page,
+        &chart,
+        ChartSetup {
+            source: Some(ChartSource::Table(table.clone())),
+            value: ChartValue::Sum(amount),
+            ..ChartSetup::default()
+        },
+    )
+    .unwrap();
+    let reader = home.calculation(&other);
+    let reading = home.first_line(&other, &reader);
+    home.set_line(
+        &other,
+        &reader,
+        &reading,
+        line(
+            "Spent",
+            &format!("SUM({{{page}.{chart}}}) * 2"),
+            LineStyle::Plain,
+        ),
+    );
+    assert_eq!(home.lines(&other, &reader), shown(&[("Spent", "2569")]));
+    assert_eq!(
+        home.calc(&other, &reader).uses,
+        [Used::Block(page.clone(), chart.clone())]
+    );
+
+    let doubled = home.field("Doubled", FieldKind::Formula);
+    home.set_formula(&doubled, format!("{{{page}.{chart}}}"))
+        .unwrap();
+    let mut expected = vec![Used::Table(table), Used::Block(other, reader)];
+    expected.sort();
+    assert_eq!(
+        home.workspace
+            .chart(&page, &chart)
+            .unwrap()
+            .unwrap()
+            .used_by,
+        expected
+    );
+}
+
+#[test]
+fn a_chart_stops_listing_a_reader_whose_formula_no_longer_reads_it() {
+    let mut home = Home::new();
+    let (page, other) = (home.page.clone(), home.other.clone());
+    let chart = home.chart(&page);
+    let reader = home.calculation(&other);
+    let reading = home.first_line(&other, &reader);
+    home.set_line(
+        &other,
+        &reader,
+        &reading,
+        line(
+            "Count",
+            &format!("COUNT({{{page}.{chart}}})"),
+            LineStyle::Plain,
+        ),
+    );
+    let used_by = |home: &mut Home| {
+        home.workspace
+            .chart(&page, &chart)
+            .unwrap()
+            .unwrap()
+            .used_by
+    };
+    assert_eq!(
+        used_by(&mut home),
+        [Used::Block(other.clone(), reader.clone())]
+    );
+
+    home.set_line(
+        &other,
+        &reader,
+        &reading,
+        line("Count", "1", LineStyle::Plain),
+    );
+    assert_eq!(used_by(&mut home), []);
+}
+
+#[test]
+fn a_formula_field_filters_sorts_and_groups_the_rows_by_its_values() {
+    let mut home = Home::new();
+    let (table, amount) = (home.table.clone(), home.amount.clone());
+    let tip = home.field("Tip", FieldKind::Formula);
+    home.set_formula(&tip, format!("{{{amount}}} / 10"))
+        .unwrap();
+    let tips = |rows: &[liquid_core::Row]| -> Vec<Value> {
+        rows.iter().map(|row| row.computed[0].1.clone()).collect()
+    };
+    let by_tip = |filter: Option<Filter>, sort: Option<Sort>| RowQuery {
+        filters: filter.into_iter().collect(),
+        sorts: sort.into_iter().collect(),
+        ..query(Vec::new())
+    };
+
+    let above = Filter {
+        field: tip.clone(),
+        matches: Match::Above(Cell::Number(50.0)),
+    };
+    let rows = home
+        .workspace
+        .rows(&table, &by_tip(Some(above), None))
+        .unwrap();
+    assert_eq!(rows.count, 1);
+    assert_eq!(tips(&rows.rows), [Value::Number(90.0)]);
+
+    let descending = Sort {
+        field: tip.clone(),
+        descending: true,
+    };
+    let rows = home
+        .workspace
+        .rows(&table, &by_tip(None, Some(descending)))
+        .unwrap();
+    assert_eq!(
+        tips(&rows.rows),
+        [Value::Number(90.0), Value::Number(38.45)]
+    );
+
+    let groups = home
+        .workspace
+        .groups(&table, &by_tip(None, None), &tip)
+        .unwrap();
+    assert_eq!(
+        groups
+            .iter()
+            .map(|group| (group.value.clone(), group.count))
+            .collect::<Vec<_>>(),
+        [(Cell::Number(38.45), 1), (Cell::Number(90.0), 1)]
+    );
+}
+
+#[test]
+fn a_copied_page_s_formulas_are_listed_as_used_by_the_charts_they_read() {
+    let mut home = Home::new();
+    let (page, other) = (home.page.clone(), home.other.clone());
+    let chart = home.chart(&page);
+    let reader = home.calculation(&other);
+    let reading = home.first_line(&other, &reader);
+    home.set_line(
+        &other,
+        &reader,
+        &reading,
+        line(
+            "Count",
+            &format!("COUNT({{{page}.{chart}}})"),
+            LineStyle::Plain,
+        ),
+    );
+    let Created::Page(copy) = created(
+        &mut home.workspace,
+        Mutation::DuplicatePage {
+            page: other.clone(),
+            template: false,
+        },
+    ) else {
+        panic!("a Page")
+    };
+    let copied = home
+        .workspace
+        .views(&copy, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.kind == BlockKind::Calculation)
+        .unwrap()
+        .block;
+    let used_by = home
+        .workspace
+        .chart(&page, &chart)
+        .unwrap()
+        .unwrap()
+        .used_by;
+    assert!(used_by.contains(&Used::Block(copy, copied)));
+}
+
+#[test]
+fn a_duplicated_table_s_formulas_are_listed_as_used_by_the_charts_they_read() {
+    let mut home = Home::new();
+    let (page, table, amount) = (home.page.clone(), home.table.clone(), home.amount.clone());
+    let chart = home.chart(&page);
+    home.set_chart(
+        &page,
+        &chart,
+        ChartSetup {
+            source: Some(ChartSource::Table(table.clone())),
+            value: ChartValue::Sum(amount),
+            ..ChartSetup::default()
+        },
+    )
+    .unwrap();
+    let doubled = home.field("Doubled", FieldKind::Formula);
+    home.set_formula(&doubled, format!("{{{page}.{chart}}}"))
+        .unwrap();
+    let Created::Block { block: copy, .. } = created(
+        &mut home.workspace,
+        Mutation::DuplicateTable {
+            page: page.clone(),
+            after: None,
+            table,
+            name: "Expenses copy".into(),
+            tabs: Vec::new(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let used_by = home
+        .workspace
+        .chart(&page, &chart)
+        .unwrap()
+        .unwrap()
+        .used_by;
+    assert!(used_by.contains(&Used::Table(copy)));
+}
+
+#[test]
+fn restoring_a_deleted_calculation_lists_the_charts_its_formulas_read_again() {
+    let mut home = Home::new();
+    let (page, other) = (home.page.clone(), home.other.clone());
+    let chart = home.chart(&page);
+    let reader = home.calculation(&other);
+    let reading = home.first_line(&other, &reader);
+    let reads = home
+        .edit(Mutation::SetLine {
+            page: other.clone(),
+            block: reader.clone(),
+            line: reading.clone(),
+            setup: line(
+                "Count",
+                &format!("COUNT({{{page}.{chart}}})"),
+                LineStyle::Plain,
+            ),
+        })
+        .unwrap()
+        .action;
+    let view = home
+        .workspace
+        .views(&other, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.block == reader)
+        .unwrap()
+        .id;
+    home.edit(Mutation::RemoveView {
+        page: other.clone(),
+        view,
+    })
+    .unwrap();
+    let used_by = |home: &mut Home| {
+        home.workspace
+            .chart(&page, &chart)
+            .unwrap()
+            .unwrap()
+            .used_by
+    };
+    assert_eq!(used_by(&mut home), []);
+
+    home.workspace.restore(&owner(), &other, &reads).unwrap();
+    assert_eq!(
+        used_by(&mut home),
+        [Used::Block(other.clone(), reader.clone())]
+    );
+}
+
+#[test]
+fn a_footer_formula_reads_the_column_of_the_rows_the_tab_shows() {
+    let mut home = Home::new();
+    let (table, amount, page) = (home.table.clone(), home.amount.clone(), home.page.clone());
+    let paid = home.field("Paid", FieldKind::Checkbox);
+    let first = home.first_row();
+    home.set_cell(&first, &paid, Cell::Checkbox(true));
+    let view = home.table_view(&page);
+    let tab = view.tabs[0].id.clone();
+    let average = Total::Formula(format!("SUM({{{amount}}}) / COUNT({{{amount}}})"));
+    home.edit(Mutation::SetTabTotal {
+        page: page.clone(),
+        view: view.id.clone(),
+        tab: tab.clone(),
+        field: amount.clone(),
+        total: Some(average.clone()),
+    })
+    .unwrap();
+    let shown = |home: &mut Home, filters: Vec<Filter>| {
+        let read = RowQuery {
+            filters,
+            ..query(vec![FieldTotal {
+                field: amount.clone(),
+                total: average.clone(),
+            }])
+        };
+        home.workspace.rows(&table, &read).unwrap().totals[0]
+            .1
+            .to_string()
+    };
+    assert_eq!(shown(&mut home, Vec::new()), "642.25");
+    let unpaid = Filter {
+        field: paid.clone(),
+        matches: Match::Is(Cell::Checkbox(false)),
+    };
+    assert_eq!(
+        shown(&mut home, vec![unpaid.clone()]),
+        "384.5",
+        "a formula counts the rows a filter leaves"
+    );
+    let groups = home
+        .workspace
+        .groups(
+            &table,
+            &query(vec![FieldTotal {
+                field: amount.clone(),
+                total: average.clone(),
+            }]),
+            &paid,
+        )
+        .unwrap();
+    let sums: Vec<_> = groups
+        .iter()
+        .map(|group| (group.value.clone(), group.totals[0].1.to_string()))
+        .collect();
+    assert_eq!(
+        sums,
+        [
+            (Cell::Checkbox(false), "384.5".to_string()),
+            (Cell::Checkbox(true), "900".to_string())
+        ],
+        "each group's subtotal runs the same formula over its rows"
+    );
+
+    let refused = home.edit(Mutation::SetTabTotal {
+        page,
+        view: view.id,
+        tab,
+        field: amount,
+        total: Some(Total::Formula("SUM({".into())),
+    });
+    assert_eq!(refused.map(|_| ()), Err(Error::Formula { at: 4 }));
 }

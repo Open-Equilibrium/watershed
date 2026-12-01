@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../rust/api/history.dart' show BridgeVersionMarks;
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -16,6 +19,7 @@ import 'code_block.dart';
 import 'markdown_export.dart';
 import 'math_block.dart';
 import 'explorer.dart';
+import 'page_delete.dart';
 import 'media_block.dart';
 import 'arrange_bar.dart';
 import 'arrange_layout.dart' show arrangedWidth;
@@ -27,6 +31,8 @@ import 'table_block.dart';
 import 'section_block.dart';
 import 'whiteboard_block.dart';
 import 'page_icon.dart';
+import 'paste.dart' show writeClipboard;
+import 'section/section_links.dart' show pageLink;
 import 'workspace_state.dart';
 
 class WorkspacePage extends StatefulWidget {
@@ -35,9 +41,13 @@ class WorkspacePage extends StatefulWidget {
     required this.state,
     required this.open,
     this.version = false,
+    this.marks,
+    this.shownElsewhere = const {},
   });
 
   final bool version;
+  final BridgeVersionMarks? marks;
+  final Map<String, int> shownElsewhere;
 
   final WorkspaceState state;
   final OpenPage open;
@@ -171,18 +181,22 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   Widget _withFullBoard(Widget page) => ValueListenableBuilder(
     valueListenable: _views.fullBoard,
-    builder: (context, board, _) => Stack(
-      children: [
-        Offstage(offstage: board != null, child: page),
-        if (board != null)
-          Positioned.fill(
-            child: DrawingFullScreen(
-              key: ValueKey('full ${board.id}'),
-              views: _views,
-              view: board,
+    builder: (context, board, _) => Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _views.blockRange.value = null,
+      child: Stack(
+        children: [
+          Offstage(offstage: board != null, child: page),
+          if (board != null)
+            Positioned.fill(
+              child: DrawingFullScreen(
+                key: ValueKey('full ${board.id}'),
+                views: _views,
+                view: board,
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     ),
   );
 
@@ -253,63 +267,114 @@ class _WorkspacePageState extends State<WorkspacePage> {
     int index, {
     required bool wide,
     bool flow = false,
+    bool keyed = true,
   }) {
     if (view.kind == BridgeBlockKind.section) {
       final divided =
           index > 0 && _views.peek(index - 1)?.kind == BridgeBlockKind.section;
       return KeyedSubtree(
-        key: ValueKey(view.id),
+        key: keyed ? ValueKey(view.id) : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (divided) const SectionDivider(),
-            _withUploads(
+            _marked(
               view,
-              index,
-              SectionBlock(
-                key: _views.keyFor(view.id),
-                views: _views,
-                view: view,
-                index: index,
+              _withUploads(
+                view,
+                index,
+                SectionBlock(
+                  key: _views.keyFor(view.id),
+                  views: _views,
+                  view: view,
+                  index: index,
+                ),
+                flow: flow,
+                alignment: wide ? Alignment.centerLeft : Alignment.center,
               ),
-              flow: flow,
-              alignment: wide ? Alignment.centerLeft : Alignment.center,
             ),
           ],
         ),
       );
     }
     return KeyedSubtree(
-      key: ValueKey(view.id),
-      child: _withUploads(
+      key: keyed ? ValueKey(view.id) : null,
+      child: _marked(
         view,
-        index,
-        switch (view.kind) {
-          BridgeBlockKind.database => TableBlock(
-            key: ValueKey(view.block),
-            views: _views,
-            view: view,
+        _withUploads(
+          view,
+          index,
+          switch (view.kind) {
+            BridgeBlockKind.database => TableBlock(
+              key: ValueKey(view.block),
+              views: _views,
+              view: view,
+            ),
+            BridgeBlockKind.code => CodeBlock(
+              views: _views,
+              view: view,
+              index: index,
+            ),
+            BridgeBlockKind.media => MediaBlock(
+              views: _views,
+              view: view,
+              readsFiles: !widget.version,
+            ),
+            BridgeBlockKind.whiteboard => WhiteboardBlock(
+              views: _views,
+              view: view,
+            ),
+            BridgeBlockKind.calculation => CalculationBlock(
+              views: _views,
+              view: view,
+            ),
+            BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
+            BridgeBlockKind.math => MathBlock(views: _views, view: view),
+            _ => const _Placeholder(),
+          },
+          wide: wide,
+          flow: flow,
+        ),
+      ),
+    );
+  }
+
+  Widget _marked(BridgeView view, Widget child) {
+    final marks = widget.marks;
+    if (!widget.version || marks == null) return child;
+    final ws = context.ws;
+    final returning = marks.returning.contains(view.block);
+    final changing = marks.changing.contains(view.block);
+    final others = widget.shownElsewhere[view.block] ?? 0;
+    if (!returning && !changing && others == 0) return child;
+    final color = returning ? ws.success : ws.warning;
+    final label = [
+      if (returning) 'Comes back with this version',
+      if (changing) 'Changes back to this version',
+      if (others > 0)
+        'Also shown on $others other ${others == 1 ? 'Page' : 'Pages'}; '
+            'restoring changes it there too',
+    ].join(' · ');
+    return Container(
+      key: ValueKey('mark ${view.block}'),
+      padding: const EdgeInsets.only(left: WsMetrics.space2),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(
+            color: returning || changing ? color : ws.border,
+            width: 3,
           ),
-          BridgeBlockKind.code => CodeBlock(
-            views: _views,
-            view: view,
-            index: index,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
           ),
-          BridgeBlockKind.media => MediaBlock(views: _views, view: view),
-          BridgeBlockKind.whiteboard => WhiteboardBlock(
-            views: _views,
-            view: view,
-          ),
-          BridgeBlockKind.calculation => CalculationBlock(
-            views: _views,
-            view: view,
-          ),
-          BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
-          BridgeBlockKind.math => MathBlock(views: _views, view: view),
-          _ => const _Placeholder(),
-        },
-        wide: wide,
-        flow: flow,
+          child,
+        ],
       ),
     );
   }
@@ -470,7 +535,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         if (_views.count == 0)
                           SliverToBoxAdapter(
                             key: const ValueKey('first line'),
-                            child: _column(firstLine),
+                            child: _column(
+                              BlankLineInk(views: _views, child: firstLine),
+                            ),
                           ),
                         if (_views.arranged || _views.arranging.value)
                           ArrangedPage(
@@ -491,11 +558,30 @@ class _WorkspacePageState extends State<WorkspacePage> {
                                   height: WsMetrics.lhProse,
                                 );
                               }
-                              return _block(
-                                view,
-                                index,
-                                wide: false,
-                                flow: true,
+                              return _Floor(
+                                key: ValueKey(view.id),
+                                floor: _views.floorOf(view.id) ?? 0,
+                                onHeight: (height) =>
+                                    _views.measured(view.id, height),
+                                onAttach: (box) => _views.placed(view.id, box),
+                                onDetach: (box) =>
+                                    _views.unplaced(view.id, box),
+                                child: ValueListenableBuilder(
+                                  valueListenable: _views.blockRange,
+                                  builder: (context, _, child) => ColoredBox(
+                                    color: _views.inRange(view.id)
+                                        ? ws.selected
+                                        : const Color(0x00000000),
+                                    child: child,
+                                  ),
+                                  child: _block(
+                                    view,
+                                    index,
+                                    wide: false,
+                                    flow: true,
+                                    keyed: false,
+                                  ),
+                                ),
                               );
                             },
                           ),
@@ -518,6 +604,80 @@ class _WorkspacePageState extends State<WorkspacePage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _Floor extends SingleChildRenderObjectWidget {
+  const _Floor({
+    super.key,
+    required this.floor,
+    required this.onHeight,
+    required this.onAttach,
+    required this.onDetach,
+    required super.child,
+  });
+
+  final double floor;
+  final ValueChanged<double> onHeight;
+  final ValueChanged<RenderBox> onAttach;
+  final ValueChanged<RenderBox> onDetach;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFloor(floor, onHeight, onAttach, onDetach);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFloor renderObject) {
+    renderObject
+      ..floor = floor
+      ..onHeight = onHeight
+      ..onAttach = onAttach
+      ..onDetach = onDetach;
+  }
+}
+
+class _RenderFloor extends RenderProxyBox {
+  _RenderFloor(this._floor, this.onHeight, this.onAttach, this.onDetach);
+
+  double _floor;
+  ValueChanged<double> onHeight;
+  ValueChanged<RenderBox> onAttach;
+  ValueChanged<RenderBox> onDetach;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    onAttach(this);
+  }
+
+  @override
+  void detach() {
+    onDetach(this);
+    super.detach();
+  }
+
+  set floor(double value) {
+    if (value == _floor) return;
+    _floor = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    child!.layout(
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: constraints.maxHeight,
+      ),
+      parentUsesSize: true,
+    );
+    final natural = child!.size.height;
+    onHeight(natural);
+    size = constraints.constrain(
+      Size(width, math.max(natural, math.min(_floor, constraints.maxHeight))),
     );
   }
 }
@@ -583,12 +743,13 @@ class _Breadcrumb extends StatelessWidget {
           final area = state.areas.value
               .where((area) => area.id == open.area)
               .firstOrNull;
-          final title = state
+          final shown = state
               .pages(open.area)
               .value
               .where((page) => page.id == open.page)
-              .firstOrNull
-              ?.title;
+              .firstOrNull;
+          final title = shown?.title;
+          final template = shown?.template ?? false;
           return Row(
             children: [
               Text(area?.name ?? '', style: TextStyle(color: ws.textMuted)),
@@ -611,6 +772,33 @@ class _Breadcrumb extends StatelessWidget {
                   ),
                 ),
               ),
+              if (template) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WsMetrics.space2,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ws.accentSubtle,
+                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                  ),
+                  child: Text(
+                    'Template',
+                    style: TextStyle(
+                      color: ws.accent,
+                      fontSize: WsMetrics.fsSmall,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: WsMetrics.space2),
+                SecondaryButton(
+                  key: const Key('use template'),
+                  label: 'New Page from template',
+                  onPressed: () =>
+                      unawaited(state.newPageFrom(open.area, open.page)),
+                ),
+                const SizedBox(width: WsMetrics.space2),
+              ],
               MenuButton<VoidCallback>(
                 key: const Key('page menu'),
                 tooltip: 'More',
@@ -618,11 +806,53 @@ class _Breadcrumb extends StatelessWidget {
                 onSelected: (run) => run(),
                 entries: (choose) => [
                   MenuRow(
+                    key: const Key('duplicate page'),
+                    icon: LucideIcons.copy,
+                    label: 'Duplicate',
+                    onTap: () => choose(
+                      () => unawaited(
+                        state.duplicatePage(open.page, template: template),
+                      ),
+                    ),
+                  ),
+                  if (!template)
+                    MenuRow(
+                      key: const Key('save as template'),
+                      icon: LucideIcons.filePlus,
+                      label: 'Save as template',
+                      onTap: () => choose(
+                        () => unawaited(
+                          state.duplicatePage(open.page, template: true),
+                        ),
+                      ),
+                    ),
+                  MenuRow(
+                    key: const Key('copy page link'),
+                    icon: LucideIcons.link,
+                    label: 'Copy link',
+                    onTap: () => choose(
+                      () => unawaited(writeClipboard('$pageLink${open.page}')),
+                    ),
+                  ),
+                  const MenuDivider(),
+                  MenuRow(
                     key: const Key('export markdown'),
                     icon: LucideIcons.fileText,
                     label: 'Export as Markdown…',
                     onTap: () =>
                         choose(() => exportMarkdown(context, state, open.page)),
+                  ),
+                  const MenuDivider(),
+                  MenuRow(
+                    key: const Key('delete page'),
+                    icon: LucideIcons.trash,
+                    label: 'Delete',
+                    danger: true,
+                    onTap: () => choose(
+                      () => unawaited(
+                        deletePageAsked(context, state, open.area, open.page),
+                      ),
+                    ),
                   ),
                 ],
               ),

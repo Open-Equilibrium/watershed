@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
 
+use crate::connection::{self, Connection};
 use crate::model::{self};
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, SAVE_POINT_GAP_MS, Version};
@@ -9,7 +10,7 @@ use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, Applied, BlockKind, Document, Error, MemoryStore, Operation, Origin,
-    PageId, Permission, Purge, patch,
+    PageId, Permission, Purge, database, patch, section,
 };
 
 fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
@@ -40,7 +41,11 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn page_documents_at(&mut self, page: &PageId, to: &ActionId) -> Result<Vec<Document>, Error> {
+    pub(crate) fn page_documents_at(
+        &mut self,
+        page: &PageId,
+        to: &ActionId,
+    ) -> Result<Vec<Document>, Error> {
         let mut documents = self.page_documents(page)?;
         let mut reaching = documents.clone();
         for action in self.actions(std::slice::from_ref(to))? {
@@ -125,7 +130,7 @@ impl<S: Store> Workspace<S> {
         Ok(versions)
     }
 
-    fn heads_at(
+    pub(crate) fn heads_at(
         &mut self,
         documents: &[Document],
         to: &ActionId,
@@ -216,7 +221,7 @@ impl<S: Store> Workspace<S> {
                 .into_iter()
                 .filter(|patch| !hidden.contains(&patch.obj))
                 .collect();
-            if let Err(error) = patch::apply(doc, patches) {
+            if let Err(error) = patch::apply(doc, &mut patch::Ids::default(), patches) {
                 self.rollback();
                 return Err(error);
             }
@@ -225,6 +230,28 @@ impl<S: Store> Workspace<S> {
         if touched.is_empty() {
             return Err(Error::NoChange);
         }
+        let mut relinked = false;
+        for document in &touched {
+            match document {
+                Document::Page(_) => {
+                    section::migrate_page(self.doc(document)?)?;
+                }
+                Document::Table(table) => {
+                    self.relink_table(table)?;
+                    relinked = true;
+                }
+                _ => {}
+            }
+        }
+        if relinked {
+            touched.push(Document::Workspace);
+        }
+        let connections = self.restored_connections(&touched)?;
+        let (linked, mut linked_changes) = connection::connect(self, connections)?;
+        touched.extend(linked);
+        linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
+        touched.sort_by_key(Document::key);
+        touched.dedup();
         let id = ActionId::new()?;
         let action = Action {
             id: id.clone(),
@@ -239,7 +266,8 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
         };
-        let (changed, index) = self.reindex(&touched, before)?;
+        let (mut changed, index) = self.reindex(&touched, before)?;
+        changed.append(&mut linked_changes);
         self.record(action, &touched, Vec::new(), index)?;
         Ok(Applied {
             action: id,
@@ -247,6 +275,28 @@ impl<S: Store> Workspace<S> {
             changed,
             ran: Vec::new(),
         })
+    }
+
+    fn restored_connections(&mut self, documents: &[Document]) -> Result<Vec<Connection>, Error> {
+        let mut found = Vec::new();
+        for document in documents {
+            match document {
+                Document::Page(page) => {
+                    let doc = self.doc(document)?;
+                    for view in Order::read(doc).window(0, usize::MAX) {
+                        found.extend(connection::of_block(doc, page, &view.block));
+                    }
+                }
+                Document::Table(table) => {
+                    let doc = self.doc(document)?;
+                    let fields =
+                        database::read(doc, table)?.map_or_else(Vec::new, |read| read.fields);
+                    found.extend(connection::of_table(table, &fields));
+                }
+                _ => {}
+            }
+        }
+        Ok(found)
     }
 
     pub fn preview(
@@ -264,6 +314,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<(Document, Vec<u8>)>, Error> {
         let mut documents = vec![Document::Workspace];
         for area in self.areas()? {
+            for source in self.sources(&area.id)? {
+                documents.push(Document::Source(source.id));
+            }
             documents.push(Document::Area(area.id));
         }
         documents.extend(self.page_documents_at(page, to)?);

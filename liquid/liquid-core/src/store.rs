@@ -31,6 +31,7 @@ pub enum Write {
 pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
     fn history_of(
         &mut self,
@@ -47,6 +48,7 @@ pub trait Store {
         parts: u64,
     ) -> Result<(), Error>;
     fn discard_upload(&mut self, upload: &str) -> Result<(), Error>;
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error>;
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error>;
     fn part(&mut self, attachment: &AttachmentId, index: u64) -> Result<Option<Vec<u8>>, Error>;
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error>;
@@ -55,6 +57,7 @@ pub trait Store {
     fn locate(&mut self, source: &SourceId, path: Option<&str>) -> Result<(), Error>;
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error>;
     fn index_version(&mut self) -> Result<u32, Error>;
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error>;
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error>;
 }
 
@@ -93,6 +96,29 @@ impl MemoryStore {
             .insert(document.clone(), vec![b"spoiled".to_vec()]);
     }
 
+    fn write_chunks(&mut self, writes: &[Write]) -> Result<(), Error> {
+        for write in writes {
+            match write {
+                Write::Append { document, chunk } => {
+                    self.chunks
+                        .entry(document.clone())
+                        .or_default()
+                        .push(chunk.clone());
+                }
+                Write::Replace { document, snapshot } => {
+                    self.chunks.insert(document.clone(), vec![snapshot.clone()]);
+                }
+                Write::Remove { document } => {
+                    self.chunks.remove(document);
+                }
+                Write::Forget { attachment } => {
+                    self.forget(attachment)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn write_index(&mut self, writes: &[IndexWrite]) {
         for write in writes {
             self.search
@@ -111,25 +137,7 @@ impl Store for MemoryStore {
     }
 
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
-        for write in &commit.writes {
-            match write {
-                Write::Append { document, chunk } => {
-                    self.chunks
-                        .entry(document.clone())
-                        .or_default()
-                        .push(chunk.clone());
-                }
-                Write::Replace { document, snapshot } => {
-                    self.chunks.insert(document.clone(), vec![snapshot.clone()]);
-                }
-                Write::Remove { document } => {
-                    self.chunks.remove(document);
-                }
-                Write::Forget { attachment } => {
-                    self.attachments.remove(attachment);
-                }
-            }
-        }
+        self.write_chunks(&commit.writes)?;
         for redacted in &commit.redact {
             if let Some(kept) = self.actions.iter_mut().find(|kept| kept.id == redacted.id) {
                 *kept = redacted.clone();
@@ -138,6 +146,10 @@ impl Store for MemoryStore {
         self.actions.push(commit.action.clone());
         self.write_index(&commit.index);
         Ok(())
+    }
+
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+        self.write_chunks(writes)
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
@@ -219,6 +231,11 @@ impl Store for MemoryStore {
         Ok(())
     }
 
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        self.attachments.remove(attachment);
+        Ok(())
+    }
+
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error> {
         Ok(self.attachments.get(attachment).map(|(size, _)| *size))
     }
@@ -274,17 +291,51 @@ impl Store for MemoryStore {
         Ok(self.version)
     }
 
-    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
         Ok(self
             .search
             .iter()
-            .filter(|(kind, _, entry)| *kind == found && crate::search::matches(words, &entry.text))
+            .filter(|(kind, row, _)| *kind == found && crate::search::is_chunk_of(row, id))
+            .map(|(_, row, entry)| (row.clone(), entry.text.clone()))
+            .collect())
+    }
+
+    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
+        let mut sections: Vec<(String, Vec<&IndexEntry>)> = Vec::new();
+        let mut at = HashMap::new();
+        for (kind, id, entry) in &self.search {
+            if *kind != found {
+                continue;
+            }
+            let block = crate::search::block_of(id);
+            let slot = *at.entry(block.to_string()).or_insert_with(|| {
+                sections.push((block.to_string(), Vec::new()));
+                sections.len() - 1
+            });
+            sections[slot].1.push(entry);
+        }
+        Ok(sections
+            .into_iter()
+            .filter(|(_, chunks)| {
+                words.iter().all(|word| {
+                    chunks.iter().any(|entry| {
+                        crate::search::matches(std::slice::from_ref(word), &entry.text)
+                    })
+                })
+            })
             .take(limit)
-            .map(|(found, id, entry)| Hit {
-                found: *found,
-                id: id.clone(),
-                page: entry.page.clone(),
-                text: entry.text.clone(),
+            .filter_map(|(id, chunks)| {
+                let entry = chunks.into_iter().find(|entry| {
+                    words
+                        .iter()
+                        .any(|word| crate::search::matches(std::slice::from_ref(word), &entry.text))
+                })?;
+                Some(Hit {
+                    found,
+                    id,
+                    page: entry.page.clone(),
+                    text: entry.text.clone(),
+                })
             })
             .collect())
     }

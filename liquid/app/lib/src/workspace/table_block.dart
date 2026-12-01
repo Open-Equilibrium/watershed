@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -10,6 +11,7 @@ import '../menu.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
+import '../shortcuts/keymap.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -22,6 +24,9 @@ import 'cell_pickers.dart';
 import 'explorer.dart' show untitled;
 import 'field_menu.dart';
 import 'field_panel.dart';
+import 'formula_field.dart';
+import 'formula_text.dart';
+import 'link_cells.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
 import 'row_menu.dart';
@@ -32,6 +37,7 @@ import 'table_query.dart';
 import 'table_groups.dart';
 import 'table_pickers.dart';
 import 'table_selection.dart';
+import 'table_rows.dart';
 import 'table_tabs.dart';
 import 'roles.dart' show ProtectedMark;
 import 'table_view_parts.dart';
@@ -39,7 +45,6 @@ import 'total_menu.dart';
 import 'follow.dart';
 import 'page_views.dart';
 import 'paste.dart';
-import 'windowed_list.dart';
 import 'workspace_state.dart';
 
 part 'table_block_data.dart';
@@ -50,7 +55,6 @@ part 'table_block_grid.dart';
 part 'table_block_edits.dart';
 part 'table_block_title.dart';
 
-const _shownRows = 10;
 const _headerHeight = 32.0;
 const _footerHeight = 30.0;
 
@@ -64,6 +68,7 @@ class TableBlock extends StatefulWidget {
     required this.views,
     required this.view,
     this.fullPage = false,
+    this.row,
   });
 
   final PageViews views;
@@ -71,58 +76,23 @@ class TableBlock extends StatefulWidget {
 
   final bool fullPage;
 
+  final String? row;
+
   @override
   State<TableBlock> createState() => _TableBlockState();
 }
 
 class _TableBlockState extends State<TableBlock> implements CellDrop {
   BridgeDatabase? _database;
-  late final _rows = WindowedList<BridgeRow>(
-    (start, limit) async {
-      final sort = widget.fullPage ? _pageSort : _tab.sort;
-      final filter = widget.fullPage ? null : _tab.filter;
-      final search = _search.isEmpty ? null : _search;
-      final grouped = _grouping;
-      if (grouped == null) {
-        _lines = null;
-      } else {
-        return _groupedRows(grouped, start, limit, sort, filter, search);
-      }
-      final answer = await _state.read(
-        query(
-          BridgeQueryKind.rows,
-          block: _block,
-          start: start,
-          limit: limit,
-          sort: sort,
-          filter: filter,
-          search: search,
-        ),
-      );
-      if (start == 0) {
-        _sourcesFollowed.sync(answer.follows);
-        await _readTotals(filter, search);
-        _allRows = filter == null && search == null
-            ? answer.count
-            : (await _state.read(
-                query(BridgeQueryKind.rows, block: _block, limit: 0),
-              )).count;
-      }
-      return (answer.count, answer.rows);
-    },
-    _report,
-    kept: 5,
-  );
-  GroupLines? _lines;
-
-  Map<String, BridgeComputed> _totals = const {};
-  late final FollowedSources _sourcesFollowed = FollowedSources(
-    _state.workspace,
-    changed: () => unawaited(_rows.reread()),
-    failed: _report,
+  late final _rows = TableRows(
+    state: _state,
+    block: _block,
+    setup: () => _rowsSetup,
+    report: _report,
   );
   final _totalMenus = <String, OverlayPortalController>{};
   var _footerHovered = false;
+  String? _formulaTotal;
 
   int _revision = 0;
 
@@ -130,8 +100,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
 
   final _sideways = ScrollController();
   final _down = ScrollController();
-
-  int? _allRows;
 
   final _panel = OverlayPortalController();
   final _plus = LayerLink();
@@ -146,7 +114,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
 
   int _readsAtFieldAdd = 0;
 
-  late final _cells = CellSelection(
+  late final CellSelection _cells = CellSelection(
     rowAt: _rows.at,
     rowCount: () => _rows.count ?? 0,
     fields: () => _database?.fields ?? const [],
@@ -155,8 +123,23 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     leave: _leave,
     report: (problem) => scheduleMicrotask(() => _state.report(problem)),
     addOption: _addOption,
-    attach: (sources) => attachAll(_state, sources),
+    attach: (sources, progress) => attachAll(_state, sources, progress),
     save: (file) => saveCopy(_state, file),
+    pressed: (event, command) => Keymap.of(context)
+        .bindings(command)
+        .any(
+          (keys) => keys.activator.accepts(event, HardwareKeyboard.instance),
+        ),
+    insertBelow: (row) => unawaited(_insertRow(row)),
+    removeRow: (row) => unawaited(_removeRow(row)),
+    linkMenu: (field, row, held, done) => LinkMenu(
+      key: ValueKey('link menu ${field.id}'),
+      data: _data(_database!, _cells.numbers, _cells.days),
+      field: field,
+      row: row,
+      held: held,
+      done: done,
+    ),
   )..addListener(_changed);
 
   final _rowsKey = GlobalKey(debugLabel: 'Table rows');
@@ -220,7 +203,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   final _searchFocus = FocusNode(debugLabel: 'Table search');
   Timer? _searchSettle;
 
-  BridgeSort? _pageSort;
+  List<BridgeSort> _pageSorts = const [];
 
   bool _read1 = false;
 
@@ -264,10 +247,25 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     _nameFocus.requestFocus();
   }
 
+  Future<void> _selectRow(String row) async {
+    await _rows.load(0);
+    for (var at = 0; at < (_rows.count ?? 0); at++) {
+      if ((await _rows.load(at))?.id == row) {
+        if (mounted) _cells.tap(at, 0);
+        return;
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _rows.addListener(_changed);
+    if (widget.row case final row?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_selectRow(row));
+      });
+    }
     widget.views.cellDrops[widget.view.id] = this;
     widget.views.blockRows[widget.view.id] = _viewRows;
     _sideways
@@ -327,7 +325,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
 
   @override
   void dispose() {
-    _sourcesFollowed.dispose();
     if (widget.views.cellDrops[widget.view.id] == this) {
       widget.views.cellDrops.remove(widget.view.id);
       widget.views.blockRows.remove(widget.view.id);
@@ -362,17 +359,13 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     indexOf: (row) => _rows.indexWhere((shown) => shown.id == row),
     idAt: (index) async => (await _rows.load(index))?.id,
     insert: _insertRow,
-    remove: (row) => _write(
-      mutation(
-        BridgeMutationKind.removeRow,
-        page: _page,
-        block: _block,
-        row: row,
-      ),
-    ),
+    remove: _removeRow,
   )..addListener(_menusChanged);
 
+  final _linkedFields = <String, List<Suggestion>>{};
+
   late final _fieldMenus = FieldMenus(
+    linked: (field) => _linkedFields[field] ?? const [],
     fieldOf: (id) =>
         _database?.fields.where((field) => field.id == id).firstOrNull,
     fields: () => _database?.fields ?? const [],
@@ -397,6 +390,41 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
         ),
       ),
     ),
+    kind: (field, kind) => unawaited(
+      _writeField(
+        mutation(
+          BridgeMutationKind.setFieldKind,
+          page: _page,
+          block: _block,
+          field: field,
+          fieldKind: kind,
+        ),
+      ),
+    ),
+    format: (field, format) => unawaited(
+      _writeField(
+        mutation(
+          BridgeMutationKind.setFieldFormat,
+          page: _page,
+          block: _block,
+          field: field,
+          format: format,
+        ),
+      ),
+    ),
+    option: (field, option, name, color) => unawaited(
+      _writeField(
+        mutation(
+          BridgeMutationKind.setOption,
+          page: _page,
+          block: _block,
+          field: field,
+          option: option,
+          text: name,
+          color: color,
+        ),
+      ),
+    ),
     remove: (field) => _writeField(
       mutation(
         BridgeMutationKind.removeField,
@@ -405,7 +433,19 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
         field: field,
       ),
     ),
-    confirm: (field) => confirmDeleteField(context, field, _allRows),
+    confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
+    removeOption: (field, option) async {
+      if (!await confirmRemoveOption(context, option)) return;
+      await _writeField(
+        mutation(
+          BridgeMutationKind.removeOption,
+          page: _page,
+          block: _block,
+          field: field,
+          option: option.id,
+        ),
+      );
+    },
   )..addListener(_menusChanged);
 
   @override
@@ -420,9 +460,9 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     final days = intlLocale(locale, DateFormat.localeExists);
     _cells.days = days;
     final count = _rows.count ?? 0;
-    final lineCount = _lines?.lineCount ?? count;
-    final sort = _liveSort;
-    final filter = _liveFilter;
+    final lineCount = _rows.lines?.lineCount ?? count;
+    final sorts = _liveSorts;
+    final filters = _liveFilters;
     if (_toLastRow || _toLastField) {
       final (down, sideways) = (_toLastRow, _toLastField);
       _toLastRow = _toLastField = false;
@@ -431,7 +471,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
         if (down && _down.hasClients) {
           _silently(
             () => _down.jumpTo(
-              (lineCount - math.min(lineCount, _shownRows)) *
+              (lineCount - math.min(lineCount, _fixedOrShown(lineCount))) *
                   WsMetrics.rowTable,
             ),
           );
@@ -472,7 +512,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                   _titleLine(database),
                   _tabStrip(),
                   if (database != null && database.fields.isNotEmpty)
-                    _setupLine(database, sort, filter, numberFormat, days),
+                    _setupLine(database, sorts, filters, numberFormat, days),
                   if (database == null && _read1)
                     TablePlaceholder(
                       _state.tables.value.any((table) => table.id == _block)
@@ -490,6 +530,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                     search: _search.isEmpty ? null : _search,
                     revision: _revision,
                     onAddGroup: () => unawaited(_addGroupField()),
+                    height: _fixedHeight,
                   )
                 else if (database != null &&
                     !widget.fullPage &&
@@ -501,6 +542,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                     month: _month,
                     revision: _revision,
                     onAddDate: () => unawaited(_addDateField()),
+                    height: _fixedHeight,
                   )
                 else if (database != null)
                   Focus(
@@ -540,18 +582,18 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                                   constraints.maxWidth,
                                   numberFormat,
                                   shownDays(days),
-                                  footer: count > 0 || filter != null,
+                                  footer: count > 0 || filters.isNotEmpty,
                                   counted: _rowCount(
                                     numberFormat,
-                                    _lines?.total ?? count,
-                                    filter,
+                                    _rows.lines?.total ?? count,
+                                    filters,
                                   ),
                                 ),
                               ),
                             if (database.fields.isEmpty)
                               _NewRow(onTap: () => unawaited(_addRow())),
                             if (database.fields.isEmpty &&
-                                (count > 0 || filter != null))
+                                (count > 0 || filters.isNotEmpty))
                               Container(
                                 height: _footerHeight,
                                 color: ws.subtle,
@@ -562,8 +604,8 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                                 child: Text(
                                   _rowCount(
                                     numberFormat,
-                                    _lines?.total ?? count,
-                                    filter,
+                                    _rows.lines?.total ?? count,
+                                    filters,
                                   ),
                                   style: TextStyle(
                                     fontSize: WsMetrics.fsCompact,

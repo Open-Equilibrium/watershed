@@ -17,7 +17,10 @@ class SlashCommand {
     this.block,
     this.description,
     this.layout = BridgeLayout.table,
+    this.template,
   });
+
+  final String? template;
 
   final BridgeLayout layout;
 
@@ -129,8 +132,29 @@ const slashCommands = [
   ),
 ];
 
-List<SlashCommand> slashCommandsFor(String query) => [
-  for (final choice in slashCommands)
+const drawCommand = SlashCommand(
+  'Draw',
+  LucideIcons.pen,
+  block: BridgeBlockKind.whiteboard,
+  description: 'Draw with the pen on a Whiteboard',
+);
+
+List<SlashCommand> slashCommandsFor(
+  String query, {
+  List<BridgePage> templates = const [],
+  bool blank = false,
+}) => [
+  for (final choice in [
+    ...slashCommands,
+    if (blank) drawCommand,
+    for (final template in templates)
+      SlashCommand(
+        template.title.isEmpty ? 'Untitled' : template.title,
+        LucideIcons.filePlus,
+        description: 'Template',
+        template: template.id,
+      ),
+  ])
     if (choice.label.toLowerCase().contains(query.toLowerCase())) choice,
 ];
 

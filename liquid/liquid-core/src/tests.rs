@@ -1,12 +1,14 @@
 use std::collections::HashSet;
 
-use automerge::AutoCommit;
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ROOT, ReadDoc};
 
 use crate::history::Header;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Commit, Created, Document,
-    Error, Found, MemoryStore, Mutation, Origin, PageId, PersonId, Request, Store, ViewId,
-    Workspace,
+    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, BlockKind, Cell, Commit,
+    Created, Document, Error, FieldId, FieldKind, Found, Layout, LineSetup, LineStyle, MemoryStore,
+    Mutation, Origin, PageId, PersonId, Place, Request, RowId, SectionEdit, Store, ViewId,
+    Workspace, Write,
 };
 
 fn changes(doc: &mut AutoCommit) -> Vec<(automerge::ChangeHash, Option<Header>)> {
@@ -104,6 +106,7 @@ struct Flaky {
     history_failing: bool,
     unreadable: Option<Document>,
     discarded: Vec<String>,
+    written_index: Vec<crate::IndexWrite>,
 }
 
 impl Store for Flaky {
@@ -118,7 +121,12 @@ impl Store for Flaky {
         if self.failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.written_index.extend(commit.index.iter().cloned());
         self.inner.commit(commit)
+    }
+
+    fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
+        self.inner.migrate(writes)
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
@@ -159,6 +167,10 @@ impl Store for Flaky {
         self.inner.discard_upload(upload)
     }
 
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        self.inner.forget(attachment)
+    }
+
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error> {
         self.inner.attachment_size(attachment)
     }
@@ -192,6 +204,10 @@ impl Store for Flaky {
 
     fn index_version(&mut self) -> Result<u32, Error> {
         self.inner.index_version()
+    }
+
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
+        self.inner.indexed(found, id)
     }
 
     fn search(
@@ -426,6 +442,89 @@ fn a_failed_index_version_write_leaves_a_created_workspace_usable() {
 }
 
 #[test]
+fn a_write_to_an_unrelated_block_recalculates_no_section_value() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (sum, _) = add_text(&mut workspace, &page, None, "Sum: ");
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: page.clone(),
+            block: sum.clone(),
+            edits: vec![crate::SectionEdit::Value {
+                at: 5,
+                formula: "2+2".into(),
+            }],
+        },
+    )
+    .unwrap();
+    let (plain, _) = add_text(&mut workspace, &page, None, "Five days");
+    crate::section_value::RECALCULATED.with(|count| count.set(0));
+    apply(&mut workspace, edit_text(&page, &plain)).unwrap();
+    assert_eq!(
+        crate::section_value::RECALCULATED.with(|count| count.get()),
+        0
+    );
+    apply(&mut workspace, edit_text(&page, &sum)).unwrap();
+    assert_eq!(
+        crate::section_value::RECALCULATED.with(|count| count.get()),
+        1,
+        "a Section with values is recalculated when it is itself written"
+    );
+}
+
+#[test]
+fn an_edit_writes_only_the_search_chunks_it_touches() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let paragraph = "the quiet harbour holds boats and ferries all day long ".repeat(12);
+    let text = [paragraph.as_str(), &paragraph, &paragraph].join("\n");
+    let (block, _) = add_text(&mut workspace, &page, None, &text);
+    workspace.store.written_index.clear();
+    let third = 2 * paragraph.len() + 3;
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page,
+            block: block.clone(),
+            edits: vec![crate::SectionEdit::Insert {
+                at: third,
+                text: "lantern ".into(),
+                marks: Vec::new(),
+            }],
+        },
+    )
+    .unwrap();
+    let rewritten: Vec<String> = workspace
+        .store
+        .written_index
+        .iter()
+        .filter(|write| write.found == Found::Text)
+        .map(|write| write.id.clone())
+        .collect();
+    assert_eq!(rewritten, [format!("{block}#2")]);
+}
+
+#[test]
+fn a_section_is_indexed_in_chunks_split_at_paragraphs_and_words() {
+    let long = "quiet ".repeat(200);
+    let chunks = crate::search::section_chunks(&format!("first line\n{long}\nlast"));
+    assert_eq!(chunks.len(), 3);
+    assert!(chunks.iter().all(|chunk| chunk.chars().count() <= 1000));
+    assert_eq!(chunks[0], "first line");
+    assert!(chunks[1].ends_with("quiet") && chunks[1].chars().count() > 900);
+    assert!(chunks[2].ends_with("\nlast"));
+    let paragraphs = ["a".repeat(400), "b".repeat(400), "c".repeat(400)];
+    assert_eq!(
+        crate::search::section_chunks(&paragraphs.join("\n")),
+        [
+            format!("{}\n{}", paragraphs[0], paragraphs[1]),
+            paragraphs[2].clone()
+        ]
+    );
+}
+
+#[test]
 fn a_run_whose_later_step_fails_leaves_no_row_of_an_earlier_one() {
     use automerge::transaction::Transactable;
     use automerge::{ROOT, ReadDoc};
@@ -514,8 +613,9 @@ fn a_run_whose_later_step_fails_leaves_no_row_of_an_earlier_one() {
         .rows(
             &table,
             &crate::RowQuery {
-                sort: None,
-                filter: None,
+                sorts: Vec::new(),
+                filters: Vec::new(),
+                unit: crate::GroupUnit::default(),
                 within: None,
                 start: 0,
                 limit: usize::MAX,
@@ -611,6 +711,52 @@ fn an_unreadable_page_neither_stops_the_open_nor_the_rest_of_the_index() {
         0,
         "the next open tries again"
     );
+}
+
+#[test]
+fn a_replica_without_its_index_finds_its_table_rows_once_opened() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: table, .. } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page,
+            after: None,
+            name: "Expenses".into(),
+            layout: Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let name = workspace.database(&table).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let Created::Row(row) = created(
+        &mut workspace,
+        Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+        },
+    ) else {
+        panic!("a row")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: table.clone(),
+            row: row.clone(),
+            field: name,
+            value: crate::Cell::Text("Dinner".into()),
+        },
+    )
+    .unwrap();
+    let mut store = workspace.into_store();
+    store.drop_index();
+    let mut workspace = Workspace::open(store).unwrap();
+    let hits = workspace.search("dinner", Found::Row, 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, format!("{table}/{row}"));
+    assert_eq!(hits[0].text, "Dinner");
 }
 
 #[test]
@@ -852,6 +998,7 @@ fn a_stored_anchor_outside_the_board_loads_as_unbound_and_its_arrow_stays_editab
             end: None,
             centred_in: None,
         },
+        replaces: None,
     };
     let added = apply(
         &mut workspace,
@@ -906,4 +1053,699 @@ fn a_stored_anchor_outside_the_board_loads_as_unbound_and_its_arrow_stays_editab
         },
     );
     assert!(edited.is_ok(), "{edited:?}");
+}
+
+fn readers_on<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    chart: &BlockId,
+) -> Vec<String> {
+    let doc = workspace.doc(&Document::Page(page.clone())).unwrap();
+    let entry = crate::model::of_kind(doc, chart.as_str(), BlockKind::Chart).unwrap();
+    doc.map_range(&entry, ..)
+        .map(|item| item.key.to_string())
+        .filter(|key| key.starts_with("readers:"))
+        .collect()
+}
+
+#[test]
+fn removing_a_calculation_block_takes_its_readers_of_a_chart_and_undo_restores_them() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: chart, .. } = created(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            page: page.clone(),
+            after: None,
+        },
+    ) else {
+        panic!("a Chart")
+    };
+    let Created::Block {
+        block: calculation,
+        view,
+    } = created(
+        &mut workspace,
+        Mutation::AddCalculationBlock {
+            page: page.clone(),
+            after: None,
+        },
+    )
+    else {
+        panic!("a Calculation Block")
+    };
+    let line = workspace
+        .calculation(&page, &calculation)
+        .unwrap()
+        .unwrap()
+        .lines[0]
+        .id
+        .clone();
+    apply(
+        &mut workspace,
+        Mutation::SetLine {
+            page: page.clone(),
+            block: calculation.clone(),
+            line,
+            setup: LineSetup {
+                label: "Chart".into(),
+                formula: format!("{{{page}.{chart}}}"),
+                style: LineStyle::Plain,
+            },
+        },
+    )
+    .unwrap();
+    assert_eq!(readers_on(&mut workspace, &page, &chart).len(), 1);
+
+    apply(
+        &mut workspace,
+        Mutation::RemoveView {
+            page: page.clone(),
+            view,
+        },
+    )
+    .unwrap();
+    assert!(readers_on(&mut workspace, &page, &chart).is_empty());
+    workspace
+        .undo(&Actor::Person(PersonId::new("benni")))
+        .unwrap()
+        .unwrap();
+    assert_eq!(readers_on(&mut workspace, &page, &chart).len(), 1);
+}
+
+#[test]
+fn deleting_a_table_takes_its_formula_readers_of_a_chart_and_undo_restores_them() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: chart, .. } = created(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            page: page.clone(),
+            after: None,
+        },
+    ) else {
+        panic!("a Chart")
+    };
+    let Created::Block { block: table, .. } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page: page.clone(),
+            after: None,
+            name: "Costs".into(),
+            layout: Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(field) = created(
+        &mut workspace,
+        Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: "Share".into(),
+            kind: FieldKind::Formula,
+        },
+    ) else {
+        panic!("a field")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetFieldFormula {
+            block: table.clone(),
+            field,
+            formula: format!("{{{page}.{chart}}}"),
+        },
+    )
+    .unwrap();
+    assert_eq!(readers_on(&mut workspace, &page, &chart).len(), 1);
+
+    apply(&mut workspace, Mutation::DeleteTable { block: table }).unwrap();
+    assert!(readers_on(&mut workspace, &page, &chart).is_empty());
+    workspace
+        .undo(&Actor::Person(PersonId::new("benni")))
+        .unwrap()
+        .unwrap();
+    assert_eq!(readers_on(&mut workspace, &page, &chart).len(), 1);
+}
+
+#[test]
+fn a_section_value_stored_as_marked_text_opens_as_one_character_per_value() {
+    use automerge::ScalarValue;
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::transaction::Transactable;
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let Created::Block { block, .. } = created(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Spent: 1284.5 and 3".into(),
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let mut store = workspace.into_store();
+    let mut doc = crate::model::load(
+        &store
+            .chunks(&Document::Page(page.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    let text = crate::model::section_object(&doc, block.as_str()).unwrap();
+    for (start, end, formula) in [(8, 14, "1284.5"), (19, 20, "3")] {
+        doc.mark(
+            &text,
+            Mark::new(
+                "value".to_owned(),
+                ScalarValue::Str(formula.into()),
+                start,
+                end,
+            ),
+            ExpandMark::None,
+        )
+        .unwrap();
+    }
+    let legacy = MemoryStore::holding(vec![
+        (
+            Document::Workspace,
+            store.chunks(&Document::Workspace).unwrap().concat(),
+        ),
+        (
+            Document::Area(area.clone()),
+            store
+                .chunks(&Document::Area(area.clone()))
+                .unwrap()
+                .concat(),
+        ),
+        (Document::Page(page.clone()), doc.save()),
+    ]);
+
+    let values = |workspace: &mut Workspace<MemoryStore>| {
+        let paragraphs = workspace.section(&page, &block).unwrap().unwrap();
+        assert_eq!(paragraphs[0].text(), "Spent: 1284.5 and 3");
+        paragraphs[0]
+            .runs
+            .iter()
+            .filter(|run| run.text == "\u{fffc}")
+            .map(|run| run.marks.clone())
+            .collect::<Vec<_>>()
+    };
+    let expected = vec![
+        vec![crate::TextMark::Value {
+            formula: "1284.5".into(),
+            shown: "1284.5".into(),
+        }],
+        vec![crate::TextMark::Value {
+            formula: "3".into(),
+            shown: "3".into(),
+        }],
+    ];
+    let mut opened = Workspace::open(legacy).unwrap();
+    assert_eq!(values(&mut opened), expected);
+    let mut reopened = Workspace::open(opened.into_store()).unwrap();
+    assert_eq!(
+        values(&mut reopened),
+        expected,
+        "stored as one character each"
+    );
+}
+
+#[test]
+fn a_replica_in_the_old_source_layout_moves_each_source_into_its_own_document_once() {
+    use automerge::ObjType;
+    use automerge::transaction::Transactable;
+
+    use crate::model::{self, DELETED, KIND, NAME, SORT};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut area_doc = model::load(
+        &store
+            .chunks(&Document::Area(area.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    let sources = area_doc
+        .put_object(automerge::ROOT, "sources", ObjType::Map)
+        .unwrap();
+    for (id, name, deleted) in [("live", "bank.csv", false), ("gone", "old.txt", true)] {
+        let entry = area_doc.put_object(&sources, id, ObjType::Map).unwrap();
+        area_doc.put(&entry, KIND, "file").unwrap();
+        area_doc.put(&entry, NAME, name).unwrap();
+        area_doc.put(&entry, SORT, "a0").unwrap();
+        area_doc.put(&entry, DELETED, deleted).unwrap();
+        area_doc.put(&entry, "used:chart", page.as_str()).unwrap();
+    }
+    let legacy = MemoryStore::holding(vec![
+        (
+            Document::Workspace,
+            store.chunks(&Document::Workspace).unwrap().concat(),
+        ),
+        (Document::Area(area.clone()), area_doc.save()),
+        (
+            Document::Page(page.clone()),
+            store
+                .chunks(&Document::Page(page.clone()))
+                .unwrap()
+                .concat(),
+        ),
+    ]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let listed = opened.sources(&area).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        (listed[0].id.as_str(), listed[0].name.as_str()),
+        ("live", "bank.csv")
+    );
+    assert_eq!(opened.search("bank", Found::Source, 10).unwrap().len(), 1);
+
+    let mut store = opened.into_store();
+    let migrated = model::load(
+        &store
+            .chunks(&Document::Area(area.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    let map = model::child(&migrated, &automerge::ROOT, "sources").unwrap();
+    let live = model::child(&migrated, &map, "live").unwrap();
+    assert_eq!(model::string(&migrated, &live, NAME), None);
+    let content = |store: &mut MemoryStore, id: &str| {
+        model::load(
+            &store
+                .chunks(&Document::Source(crate::SourceId::stored(id)))
+                .unwrap()
+                .concat(),
+            &automerge::ActorId::random(),
+        )
+        .unwrap()
+    };
+    let live_content = content(&mut store, "live");
+    assert_eq!(
+        model::string(&live_content, &automerge::ROOT, NAME).as_deref(),
+        Some("bank.csv")
+    );
+    assert_eq!(
+        model::string(&live_content, &automerge::ROOT, "used:chart").as_deref(),
+        Some(page.as_str())
+    );
+    let gone = content(&mut store, "gone");
+    assert_eq!(
+        model::string(&gone, &automerge::ROOT, NAME).as_deref(),
+        Some("old.txt")
+    );
+
+    let documents = [
+        Document::Workspace,
+        Document::Area(area.clone()),
+        Document::Page(page.clone()),
+        Document::Source(crate::SourceId::stored("live")),
+        Document::Source(crate::SourceId::stored("gone")),
+    ];
+    let before: Vec<Vec<Vec<u8>>> = documents
+        .iter()
+        .map(|document| store.chunks(document).unwrap())
+        .collect();
+    store.drop_index();
+    let reopened = Workspace::open(store).unwrap();
+    let mut store = reopened.into_store();
+    let after: Vec<Vec<Vec<u8>>> = documents
+        .iter()
+        .map(|document| store.chunks(document).unwrap())
+        .collect();
+    assert_eq!(before, after);
+    assert_eq!(store.index_version().unwrap(), crate::INDEX_VERSION);
+}
+
+#[test]
+fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let Created::Table(places) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Places".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Table(trips) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(link) = created(
+        &mut workspace,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "Place".into(),
+            kind: FieldKind::Link,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: link,
+            table: Some(places.clone()),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        workspace.link_dependents(&places).unwrap(),
+        vec![trips.clone()]
+    );
+
+    workspace
+        .doc(&Document::Workspace)
+        .unwrap()
+        .delete(ROOT, "linkers")
+        .unwrap();
+    assert!(workspace.link_dependents(&places).unwrap().is_empty());
+    workspace.migrate_links().unwrap();
+    assert_eq!(workspace.link_dependents(&places).unwrap(), [trips]);
+}
+
+#[test]
+fn restoring_a_table_deleted_since_lists_it_as_linking_nowhere() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: places, .. } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page: page.clone(),
+            after: None,
+            name: "Places".into(),
+            layout: Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Block { block: trips, .. } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page: page.clone(),
+            after: None,
+            name: "Trips".into(),
+            layout: Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(link) = created(
+        &mut workspace,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "Place".into(),
+            kind: FieldKind::Link,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let linked = apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: link,
+            table: Some(places.clone()),
+        },
+    )
+    .unwrap()
+    .action;
+    created(
+        &mut workspace,
+        Mutation::AddRow {
+            block: trips.clone(),
+            place: Place::Last,
+        },
+    );
+    apply(&mut workspace, Mutation::DeleteTable { block: trips }).unwrap();
+
+    workspace
+        .restore(&Actor::Person(PersonId::new("benni")), &page, &linked)
+        .unwrap();
+    assert!(workspace.link_dependents(&places).unwrap().is_empty());
+}
+
+struct OldForm {
+    store: MemoryStore,
+    page: PageId,
+    section: BlockId,
+    expenses: BlockId,
+    amount: FieldId,
+    rent: RowId,
+    formula: String,
+}
+
+fn old_form() -> OldForm {
+    use automerge::ScalarValue;
+    use automerge::marks::{ExpandMark, Mark};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block {
+        block: expenses, ..
+    } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page: page.clone(),
+            after: None,
+            name: "Expenses".into(),
+            layout: Layout::Table,
+        },
+    )
+    else {
+        panic!("a Table")
+    };
+    let Created::Field(amount) = created(
+        &mut workspace,
+        Mutation::AddField {
+            block: expenses.clone(),
+            place: Place::Last,
+            name: "Amount".into(),
+            kind: FieldKind::Number,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let Created::Row(rent) = created(
+        &mut workspace,
+        Mutation::AddRow {
+            block: expenses.clone(),
+            place: Place::Last,
+        },
+    ) else {
+        panic!("a row")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: expenses.clone(),
+            row: rent.clone(),
+            field: amount.clone(),
+            value: Cell::Number(900.0),
+        },
+    )
+    .unwrap();
+    let Created::Block { block: section, .. } = created(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Spent: 900 total".into(),
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let formula = format!("SUM({{{expenses}.{amount}}})");
+    let mut store = workspace.into_store();
+    let mut doc = crate::model::load(
+        &store
+            .chunks(&Document::Page(page.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    let text = crate::model::section_object(&doc, section.as_str()).unwrap();
+    doc.mark(
+        &text,
+        Mark::new(
+            "value".to_owned(),
+            ScalarValue::Str(formula.clone().into()),
+            8,
+            11,
+        ),
+        ExpandMark::None,
+    )
+    .unwrap();
+    store
+        .migrate(&[Write::Replace {
+            document: Document::Page(page.clone()),
+            snapshot: doc.save(),
+        }])
+        .unwrap();
+    OldForm {
+        store,
+        page,
+        section,
+        expenses,
+        amount,
+        rent,
+        formula,
+    }
+}
+
+fn value_marks<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    block: &BlockId,
+) -> Vec<Vec<crate::TextMark>> {
+    let paragraphs = workspace.section(page, block).unwrap().unwrap();
+    paragraphs[0]
+        .runs
+        .iter()
+        .filter(|run| run.text == "\u{fffc}")
+        .map(|run| run.marks.clone())
+        .collect()
+}
+
+#[test]
+fn a_section_value_restored_in_its_old_form_is_migrated_and_follows_its_table() {
+    let old = old_form();
+    let mut workspace = Workspace::open(old.store).unwrap();
+    let before_migration = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: old.page.clone(),
+            after: None,
+            text: "Later".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let mut store = workspace.into_store();
+    store.drop_index();
+    let mut workspace = Workspace::open(store).unwrap();
+    let value = vec![vec![crate::TextMark::Value {
+        formula: old.formula.clone(),
+        shown: "900".into(),
+    }]];
+    assert_eq!(value_marks(&mut workspace, &old.page, &old.section), value);
+
+    workspace
+        .restore(
+            &Actor::Person(PersonId::new("benni")),
+            &old.page,
+            &before_migration,
+        )
+        .unwrap();
+    assert_eq!(value_marks(&mut workspace, &old.page, &old.section), value);
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: old.expenses,
+            row: old.rent,
+            field: old.amount,
+            value: Cell::Number(50.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        text_of(&mut workspace, &old.page, &old.section).as_deref(),
+        Some("Spent: 50 total")
+    );
+}
+
+#[test]
+fn a_section_value_migrated_on_open_follows_its_table() {
+    let mut old = old_form();
+    old.store.drop_index();
+    let mut workspace = Workspace::open(old.store).unwrap();
+    assert_eq!(
+        value_marks(&mut workspace, &old.page, &old.section),
+        vec![vec![crate::TextMark::Value {
+            formula: old.formula.clone(),
+            shown: "900".into(),
+        }]]
+    );
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: old.expenses.clone(),
+            row: old.rent.clone(),
+            field: old.amount.clone(),
+            value: Cell::Number(50.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        text_of(&mut workspace, &old.page, &old.section).as_deref(),
+        Some("Spent: 50 total")
+    );
+}
+
+#[test]
+fn an_undo_that_brings_back_a_section_value_in_its_old_form_migrates_it_and_follows_its_table() {
+    let old = old_form();
+    let mut workspace = Workspace::open(old.store).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: old.page.clone(),
+            block: old.section.clone(),
+            edits: vec![SectionEdit::Splice {
+                at: 8,
+                delete: 3,
+                insert: String::new(),
+            }],
+        },
+    )
+    .unwrap();
+    let mut store = workspace.into_store();
+    store.drop_index();
+    let mut workspace = Workspace::open(store).unwrap();
+    workspace
+        .undo(&Actor::Person(PersonId::new("benni")))
+        .unwrap()
+        .expect("an undo");
+    assert_eq!(
+        value_marks(&mut workspace, &old.page, &old.section),
+        vec![vec![crate::TextMark::Value {
+            formula: old.formula.clone(),
+            shown: "900".into(),
+        }]]
+    );
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: old.expenses.clone(),
+            row: old.rent.clone(),
+            field: old.amount.clone(),
+            value: Cell::Number(50.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        text_of(&mut workspace, &old.page, &old.section).as_deref(),
+        Some("Spent: 50 total")
+    );
 }

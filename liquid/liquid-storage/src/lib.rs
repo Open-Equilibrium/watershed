@@ -1,9 +1,10 @@
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, PageId,
-    SourceId, Store, Write,
+    SourceId, Store, Write, is_chunk_of,
 };
 use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 
@@ -151,6 +152,55 @@ impl Sqlite {
     }
 }
 
+fn forget(transaction: &rusqlite::Transaction<'_>, attachment: &AttachmentId) -> Result<(), Error> {
+    transaction
+        .execute(
+            "DELETE FROM parts WHERE upload IN \
+             (SELECT upload FROM attachments WHERE id = ?1)",
+            [attachment.as_str()],
+        )
+        .and_then(|_| {
+            transaction.execute(
+                "DELETE FROM attachments WHERE id = ?1",
+                [attachment.as_str()],
+            )
+        })
+        .map_err(failed)?;
+    Ok(())
+}
+
+fn write_chunks(transaction: &rusqlite::Transaction<'_>, writes: &[Write]) -> Result<(), Error> {
+    for write in writes {
+        match write {
+            Write::Append { document, chunk } => {
+                transaction
+                    .prepare_cached("INSERT INTO chunks (document, bytes) VALUES (?1, ?2)")
+                    .and_then(|mut insert| insert.execute(params![document.key(), chunk]))
+                    .map_err(failed)?;
+            }
+            Write::Replace { document, snapshot } => {
+                let key = document.key();
+                transaction
+                    .execute("DELETE FROM chunks WHERE document = ?1", [&key])
+                    .and_then(|_| {
+                        transaction.execute(
+                            "INSERT INTO chunks (document, bytes) VALUES (?1, ?2)",
+                            params![key, snapshot],
+                        )
+                    })
+                    .map_err(failed)?;
+            }
+            Write::Remove { document } => {
+                transaction
+                    .execute("DELETE FROM chunks WHERE document = ?1", [document.key()])
+                    .map_err(failed)?;
+            }
+            Write::Forget { attachment } => forget(transaction, attachment)?,
+        }
+    }
+    Ok(())
+}
+
 fn index_actions(transaction: &rusqlite::Transaction<'_>) -> Result<(), Error> {
     let mut query = transaction
         .prepare("SELECT seq, record FROM actions")
@@ -204,48 +254,7 @@ impl Store for Sqlite {
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
         let record = serde_json::to_string(commit.action).map_err(failed)?;
         let transaction = self.connection.transaction().map_err(failed)?;
-        for write in &commit.writes {
-            match write {
-                Write::Append { document, chunk } => {
-                    transaction
-                        .prepare_cached("INSERT INTO chunks (document, bytes) VALUES (?1, ?2)")
-                        .and_then(|mut insert| insert.execute(params![document.key(), chunk]))
-                        .map_err(failed)?;
-                }
-                Write::Replace { document, snapshot } => {
-                    let key = document.key();
-                    transaction
-                        .execute("DELETE FROM chunks WHERE document = ?1", [&key])
-                        .and_then(|_| {
-                            transaction.execute(
-                                "INSERT INTO chunks (document, bytes) VALUES (?1, ?2)",
-                                params![key, snapshot],
-                            )
-                        })
-                        .map_err(failed)?;
-                }
-                Write::Remove { document } => {
-                    transaction
-                        .execute("DELETE FROM chunks WHERE document = ?1", [document.key()])
-                        .map_err(failed)?;
-                }
-                Write::Forget { attachment } => {
-                    transaction
-                        .execute(
-                            "DELETE FROM parts WHERE upload IN \
-                             (SELECT upload FROM attachments WHERE id = ?1)",
-                            [attachment.as_str()],
-                        )
-                        .and_then(|_| {
-                            transaction.execute(
-                                "DELETE FROM attachments WHERE id = ?1",
-                                [attachment.as_str()],
-                            )
-                        })
-                        .map_err(failed)?;
-                }
-            }
-        }
+        write_chunks(&transaction, &commit.writes)?;
         for redacted in &commit.redact {
             let seq: i64 = transaction
                 .query_row(
@@ -290,6 +299,12 @@ impl Store for Sqlite {
                 .ok();
         }
         Ok(())
+    }
+
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+        let transaction = self.connection.transaction().map_err(failed)?;
+        write_chunks(&transaction, writes)?;
+        transaction.commit().map_err(failed)
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
@@ -408,6 +423,12 @@ impl Store for Sqlite {
                 )
                 .map_err(failed)?;
         }
+        transaction.commit().map_err(failed)
+    }
+
+    fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        let transaction = self.connection.transaction().map_err(failed)?;
+        forget(&transaction, attachment)?;
         transaction.commit().map_err(failed)
     }
 
@@ -537,44 +558,106 @@ impl Store for Sqlite {
             .unwrap_or(0))
     }
 
+    fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
+        let mut query = self
+            .connection
+            .prepare_cached(
+                "SELECT search_rows.id, search.text FROM search_rows \
+                 JOIN search ON search.rowid = search_rows.row \
+                 WHERE search_rows.found = ?1 AND search_rows.id >= ?2 AND search_rows.id < ?3",
+            )
+            .map_err(failed)?;
+        let upper = format!("{id}$");
+        let mut rows: Vec<(String, String)> = query
+            .query_map(params![found.key(), id, upper], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(failed)?
+            .collect::<Result<_, _>>()
+            .map_err(failed)?;
+        rows.retain(|(row, _)| is_chunk_of(row, id));
+        Ok(rows)
+    }
+
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        let query = words
+        let mut matched: HashMap<String, f64> = HashMap::new();
+        for (index, word) in words.iter().enumerate() {
+            let here = sections_with(&self.connection, word, found)?;
+            matched = if index == 0 {
+                here
+            } else {
+                matched
+                    .into_iter()
+                    .filter_map(|(block, rank)| here.get(&block).map(|more| (block, rank + more)))
+                    .collect()
+            };
+            if matched.is_empty() {
+                return Ok(Vec::new());
+            }
+        }
+        let mut ranked: Vec<(String, f64)> = matched.into_iter().collect();
+        ranked.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        let any = words
             .iter()
-            .map(|word| format!("\"{}\"*", word.replace('"', "")))
+            .map(|word| prefix(word))
             .collect::<Vec<_>>()
-            .join(" ");
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let mut statement = self
-            .connection
-            .prepare_cached(
-                "SELECT id, page, CASE found WHEN 'text' \
-                 THEN snippet(search, 3, '', '', '…', 12) ELSE text END FROM search \
-                 WHERE search MATCH ?1 AND found = ?2 ORDER BY rank LIMIT ?3",
-            )
-            .map_err(failed)?;
-        let rows = statement
-            .query_map(params![query, found.key(), limit], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, Option<String>>(1)?,
-                    row.get::<_, String>(2)?,
-                ))
-            })
-            .map_err(failed)?;
-        rows.map(|row| {
-            let (id, page, text) = row.map_err(failed)?;
-            Ok(Hit {
-                found,
-                id,
-                page: page.as_deref().and_then(PageId::parse),
-                text,
-            })
-        })
-        .collect()
+            .join(" OR ");
+        let mut hits = Vec::new();
+        for (id, _) in ranked.into_iter().take(limit) {
+            let upper = format!("{id}$");
+            let shown = self
+                .connection
+                .prepare_cached(
+                    "SELECT page, CASE WHEN found IN ('text', 'row') \
+                     THEN snippet(search, 3, '', '', '…', 12) ELSE text END FROM search \
+                     WHERE search MATCH ?1 AND found = ?2 AND rowid IN (\
+                       SELECT row FROM search_rows \
+                       WHERE found = ?2 AND id >= ?3 AND id < ?4) ORDER BY rank LIMIT 1",
+                )
+                .map_err(failed)?
+                .query_row(params![any, found.key(), id, upper], |row| {
+                    Ok((row.get::<_, Option<String>>(0)?, row.get::<_, String>(1)?))
+                })
+                .optional()
+                .map_err(failed)?;
+            if let Some((page, text)) = shown {
+                hits.push(Hit {
+                    found,
+                    id,
+                    page: page.as_deref().and_then(PageId::parse),
+                    text,
+                });
+            }
+        }
+        Ok(hits)
     }
+}
+
+fn sections_with(
+    connection: &Connection,
+    word: &str,
+    found: Found,
+) -> Result<HashMap<String, f64>, Error> {
+    connection
+        .prepare_cached(
+            "SELECT block, MIN(rank) FROM (SELECT CASE WHEN instr(id, '#') > 0 \
+               THEN substr(id, 1, instr(id, '#') - 1) ELSE id END AS block, rank \
+             FROM search WHERE search MATCH ?1 AND found = ?2) GROUP BY block",
+        )
+        .map_err(failed)?
+        .query_map(params![prefix(word), found.key()], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
+        })
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+fn prefix(word: &str) -> String {
+    format!("\"{}\"*", word.replace('"', ""))
 }
 
 fn write_index(

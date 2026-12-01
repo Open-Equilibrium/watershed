@@ -1,13 +1,23 @@
 use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Span, Value, hydrate};
+use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Span, Value, hydrate};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
-use crate::model::{self, STYLE, TEXT};
-use crate::{Error, ParagraphId, TextStyle};
+use crate::model::{self, BLOCKS, STYLE, TEXT};
+use crate::{BlockId, Error, ParagraphId, TextStyle};
 
 const ID: &str = "id";
+const INDENT: &str = "indent";
+pub(crate) const MAX_INDENT: u8 = 6;
 const MARKS: [&str; 5] = ["bold", "italic", "strike", "code", "link"];
+pub(crate) const VALUE: &str = "\u{fffc}";
+
+#[derive(Deserialize)]
+struct Stored {
+    f: String,
+    v: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TextMark {
@@ -16,6 +26,7 @@ pub enum TextMark {
     Strike,
     Code,
     Link(String),
+    Value { formula: String, shown: String },
 }
 
 impl TextMark {
@@ -26,12 +37,16 @@ impl TextMark {
             Self::Strike => "strike",
             Self::Code => "code",
             Self::Link(_) => "link",
+            Self::Value { .. } => "value",
         }
     }
 
     fn value(&self) -> ScalarValue {
         match self {
             Self::Link(url) => ScalarValue::Str(url.as_str().into()),
+            Self::Value { formula, shown } => {
+                ScalarValue::Str(json!({"f": formula, "v": shown}).to_string().into())
+            }
             _ => ScalarValue::Boolean(true),
         }
     }
@@ -43,6 +58,14 @@ impl TextMark {
             ("strike", ScalarValue::Boolean(true)) => Some(Self::Strike),
             ("code", ScalarValue::Boolean(true)) => Some(Self::Code),
             ("link", ScalarValue::Str(url)) => Some(Self::Link(url.to_string())),
+            ("value", ScalarValue::Str(stored)) => {
+                serde_json::from_str::<Stored>(stored)
+                    .ok()
+                    .map(|stored| Self::Value {
+                        formula: stored.f,
+                        shown: stored.v,
+                    })
+            }
             _ => None,
         }
     }
@@ -89,6 +112,14 @@ pub enum SectionEdit {
         start: usize,
         end: usize,
     },
+    Value {
+        at: usize,
+        formula: String,
+    },
+    Indent {
+        at: usize,
+        level: u8,
+    },
 }
 
 impl SectionEdit {
@@ -107,12 +138,26 @@ pub struct Run {
 pub struct Paragraph {
     pub id: ParagraphId,
     pub style: TextStyle,
+    pub indent: u8,
     pub runs: Vec<Run>,
 }
 
 impl Paragraph {
     pub fn text(&self) -> String {
-        self.runs.iter().map(|run| run.text.as_str()).collect()
+        self.runs
+            .iter()
+            .map(|run| shown_text(&run.text, &run.marks))
+            .collect()
+    }
+}
+
+pub(crate) fn shown_text(text: &str, marks: &[TextMark]) -> String {
+    match marks.iter().find_map(|mark| match mark {
+        TextMark::Value { shown, .. } => Some(shown),
+        _ => None,
+    }) {
+        Some(shown) => text.replace(VALUE, shown),
+        None => text.to_string(),
     }
 }
 
@@ -163,6 +208,30 @@ fn scalar(map: &hydrate::Map, key: &str) -> Option<String> {
     }
 }
 
+fn level(map: &hydrate::Map) -> u8 {
+    match map.get(INDENT) {
+        Some(hydrate::Value::Scalar(ScalarValue::Uint(level))) => u8::try_from(*level).unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn indent_of(doc: &AutoCommit, marker: &ObjId) -> Result<u64, Error> {
+    Ok(match doc.get(marker, INDENT)? {
+        Some((Value::Scalar(value), _)) => match value.as_ref() {
+            ScalarValue::Uint(level) => *level,
+            _ => 0,
+        },
+        _ => 0,
+    })
+}
+
+fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
+    match (0..=at).rev().find_map(|unit| marker(doc, text, unit)) {
+        Some(found) => indent_of(doc, &found),
+        None => Ok(0),
+    }
+}
+
 pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph>, Error> {
     let mut paragraphs: Vec<Paragraph> = Vec::new();
     for span in doc.spans(text)? {
@@ -172,6 +241,7 @@ pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph
                     .and_then(|id| ParagraphId::parse(&id))
                     .unwrap_or_else(|| ParagraphId::stored("")),
                 style: model::style(scalar(&map, STYLE).as_deref()),
+                indent: level(&map),
                 runs: Vec::new(),
             }),
             Span::Text { text, marks } => {
@@ -265,14 +335,32 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
                         _ => {}
                     }
                 }
+                for found in marks
+                    .iter()
+                    .filter(|found| matches!(found, TextMark::Value { .. }))
+                {
+                    mark(doc, text, *at, end, found)?;
+                }
             }
         }
         SectionEdit::Split { at, style } => {
             if !inside(doc, text, *at) {
                 return Err(Error::OutOfRange);
             }
+            let level = indent_at(doc, text, *at)?;
             let above = marker(doc, text, at - 1).is_some();
-            start(doc, text, if above { at - 1 } else { *at }, *style)?;
+            let pos = if above { at - 1 } else { *at };
+            start(doc, text, pos, *style)?;
+            if let Some(made) = marker(doc, text, pos) {
+                doc.put(&made, INDENT, level)?;
+            }
+        }
+        SectionEdit::Indent { at, level } => {
+            if *level > MAX_INDENT {
+                return Err(Error::OutOfRange);
+            }
+            let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
+            doc.put(&found, INDENT, u64::from(*level))?;
         }
         SectionEdit::Style { at, style } => {
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
@@ -300,15 +388,130 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
                 unmark(doc, text, *start, *end, name)?;
             }
         }
+        SectionEdit::Value { .. } => return Err(Error::WrongKind),
     }
     Ok(())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ValueRun {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) formula: String,
+    pub(crate) stored: String,
+}
+
+pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>, Error> {
+    let mut runs: Vec<ValueRun> = doc
+        .marks(text)?
+        .iter()
+        .filter_map(|found| match TextMark::of(found.name(), found.value()) {
+            Some(TextMark::Value { formula, shown }) => Some(ValueRun {
+                start: found.start,
+                end: found.end,
+                formula,
+                stored: shown,
+            }),
+            _ => None,
+        })
+        .collect();
+    runs.sort_by_key(|run| run.start);
+    Ok(runs)
+}
+
+pub(crate) fn set_value(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    run: &ValueRun,
+    shown: &str,
+) -> Result<(), Error> {
+    unmark(doc, text, run.start, run.end, "value")?;
+    let value = TextMark::Value {
+        formula: run.formula.clone(),
+        shown: shown.into(),
+    };
+    mark(doc, text, run.start, run.end, &value)
+}
+
+fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
+    name == "value" && matches!(value, ScalarValue::Str(_)) && TextMark::of(name, value).is_none()
+}
+
+pub(crate) fn keep_legacy_values(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    (start, end): (usize, usize),
+    marks: Option<&automerge::marks::MarkSet>,
+) -> Result<(), Error> {
+    for (name, value) in marks.iter().flat_map(|set| set.iter()) {
+        if is_legacy_value(name, value) {
+            doc.mark(
+                text,
+                Mark::new(name.to_owned(), value.clone(), start, end),
+                ExpandMark::None,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
+    let mut legacy = Vec::new();
+    for found in doc.marks(text)?.iter() {
+        if let ScalarValue::Str(formula) = found.value()
+            && is_legacy_value(found.name(), found.value())
+        {
+            legacy.push((found.start, found.end, formula.to_string()));
+        }
+    }
+    if legacy.is_empty() {
+        return Ok(false);
+    }
+    let whole: Vec<u16> = doc.text(text)?.encode_utf16().collect();
+    for (start, end, formula) in legacy.into_iter().rev() {
+        let shown = whole
+            .get(start..end)
+            .map(String::from_utf16_lossy)
+            .unwrap_or_default();
+        unmark(doc, text, start, end, "value")?;
+        let delete = isize::try_from(end - start).map_err(|_| Error::OutOfRange)?;
+        doc.splice_text(text, start, delete, VALUE)?;
+        mark(
+            doc,
+            text,
+            start,
+            start + 1,
+            &TextMark::Value { formula, shown },
+        )?;
+    }
+    Ok(true)
+}
+
+pub(crate) fn migrate_page(doc: &mut AutoCommit) -> Result<Vec<BlockId>, Error> {
+    let Some(blocks) = model::child(doc, &ROOT, BLOCKS) else {
+        return Ok(Vec::new());
+    };
+    let ids: Vec<String> = doc
+        .map_range(&blocks, ..)
+        .map(|item| item.key.to_string())
+        .collect();
+    let mut migrated = Vec::new();
+    for id in ids {
+        if let Some(text) = model::section_object(doc, &id)
+            && migrate_values(doc, &text)?
+        {
+            migrated.push(BlockId::stored(&id));
+        }
+    }
+    Ok(migrated)
+}
+
 pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
-    let whole = doc.text(text)?;
-    let mut lines = whole.split('\u{fffc}');
-    lines.next();
-    Ok(lines.collect::<Vec<_>>().join("\n"))
+    Ok(paragraphs(doc, text)?
+        .iter()
+        .map(Paragraph::text)
+        .collect::<Vec<_>>()
+        .join("\n"))
 }
 
 pub(crate) fn write_lines(
@@ -318,7 +521,7 @@ pub(crate) fn write_lines(
 ) -> Result<(), Error> {
     let mut marked: Vec<(usize, usize, &TextMark)> = Vec::new();
     for (index, line) in lines.iter().enumerate() {
-        if index == 0 {
+        let at = if index == 0 {
             edit(
                 doc,
                 text,
@@ -327,9 +530,21 @@ pub(crate) fn write_lines(
                     style: line.style,
                 },
             )?;
+            0
         } else {
             let end = doc.length(text);
             start(doc, text, end, line.style)?;
+            end
+        };
+        if line.indent > 0 {
+            edit(
+                doc,
+                text,
+                &SectionEdit::Indent {
+                    at,
+                    level: line.indent,
+                },
+            )?;
         }
         let content: String = line.runs.iter().map(|(run, _)| run.as_str()).collect();
         let mut at = doc.length(text);
@@ -363,6 +578,7 @@ pub(crate) fn drop_first(doc: &mut AutoCommit, text: &ObjId) -> Result<(), Error
                 doc.put(&first, key, value.into_owned())?;
             }
         }
+        doc.put(&first, INDENT, indent_of(doc, &next)?)?;
         doc.splice_text(text, 1, units(end)?, "")?;
     } else {
         doc.splice_text(text, 1, units(end - 1)?, "")?;
@@ -427,6 +643,7 @@ fn write_spans(
                             doc.put(&made, key, value)?;
                         }
                     }
+                    doc.put(&made, INDENT, u64::from(level(&map)))?;
                 }
                 index += 1;
             }
@@ -469,6 +686,12 @@ pub(crate) fn exact(
             None if expand(name) == ExpandMark::After => unmark(doc, text, start, end, name)?,
             None => {}
         }
+    }
+    for kept in marks
+        .iter()
+        .filter(|mark| matches!(mark, TextMark::Value { .. }))
+    {
+        mark(doc, text, start, end, kept)?;
     }
     Ok(())
 }
