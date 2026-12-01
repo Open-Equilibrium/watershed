@@ -22,13 +22,16 @@ flowchart TD
   L[liquid_bridge] --> M
   L --> LS[liquid-storage]
   L --> LC[liquid-core]
+  L --> LCH[liquid-channel]
+  LC --> LCH
   LS --> LC
   LC --> AR[liquid-app-runtime]
+  LCLI[liquid-cli] --> LCH
 ```
 
 The package manifests are the executable dependency source of truth. Test-only dependencies are omitted. `flow-agent-executor` is the companion binary launched through the protocol, not a library dependency of Flow Agent core.
 
-Liquid crates: `liquid-core` holds the object model, the mutation pipeline with its Role gate for agent actors, Proposals and History; `liquid-storage` holds the SQLite replica; `liquid_bridge` exposes the Workspace to the Flutter app and `liquid-app-runtime` confines App code ([SECURITY.md](../SECURITY.md#liquid-workspace-access--external-agent-edits)).
+Liquid crates: `liquid-core` holds the object model, the mutation pipeline with its Role gate for agent actors, thread-bound agent grants, Proposals and History; `liquid-storage` holds the SQLite replica; `liquid_bridge` exposes the Workspace to the Flutter app and serves the Workspace channel; `liquid-channel` is the channel's wire contract and `liquid-cli` is `liq`, its client; `liquid-app-runtime` confines App code ([SECURITY.md](../SECURITY.md#liquid-workspace-access--external-agent-edits)).
 
 Meta-Harness crates: `meta-harness-core` holds the service and its API, the client that `meta` and Liquid use, remote access and host links, the central configuration, the pinned T3 Code server and its client protocol, and the host, thread and Git model. `meta-harness-cli` is `meta`: the service, configuration, remote access, host links and the login service.
 

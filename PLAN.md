@@ -88,12 +88,10 @@ Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0
 
 1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
 2. The Chat approval card comes with the CLI slice (ADR-0346).
-3. The Workspace CLI/API, small typed commands per resource (ADR-0341), reached through the running Liquid app with per-thread grants (ADR-0346):
-   - compact typed reads;
-   - mutation proposals and execution;
-   - permitted App actions;
-   - JSON output;
-   - the CLI's and agents' Markdown import (ADR-0328).
+3. The Workspace CLI/API (ADR-0341, ADR-0346), the rest:
+   - permitted App actions: `apps`, `app read|new`, `app draft write|rm|summary`, `app check`, `app press`, `app run`;
+   - `liq help --agent`;
+   - the packaging of `liq` with the app.
 4. Liquid AI builds and checks Apps (ADR-0337):
    - it writes a draft, builds it, runs it headless against test data in a copy, reads the UI as a text list of components, clicks through it and fixes what fails;
    - a compact App reference serves agents;
