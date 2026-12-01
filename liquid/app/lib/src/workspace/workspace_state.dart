@@ -17,6 +17,7 @@ import '../settings_file.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
+import 'agent_work.dart';
 import 'follow.dart';
 import 'page_views.dart';
 
@@ -345,6 +346,7 @@ class WorkspaceState {
   final agentRoles = ValueNotifier<List<BridgeAgentRole>>(const []);
 
   final apps = ValueNotifier<List<BridgeAppEntry>>(const []);
+  late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
 
   final pageHistory = ValueNotifier<String?>(null);
@@ -695,6 +697,7 @@ class WorkspaceState {
   Future<void> start({bool show = true}) async {
     await _loadLayout();
     await _loadRecent();
+    agentWork.start();
     final areas = _Reread(_readAreas);
     _listen(const BridgeResource(kind: BridgeResourceKind.areas), areas);
     final tables = _Reread(_readTables);
@@ -1085,6 +1088,7 @@ class WorkspaceState {
     for (final sources in _sources.values) {
       sources.dispose();
     }
+    agentWork.dispose();
     await _located.close();
   }
 }

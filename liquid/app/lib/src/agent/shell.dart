@@ -51,6 +51,7 @@ import 'sidebar.dart';
 import 'start_page.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
+import 'agent_cards.dart';
 
 class AgentShell extends StatefulWidget {
   const AgentShell({
@@ -111,6 +112,9 @@ class _AgentShellState extends State<AgentShell> {
   late final _settings =
       widget.settings ?? ValueNotifier<SettingsSection?>(null);
   final _focus = FocusNode(debugLabel: 'shell');
+  late final _cards = widget.state == null || widget.workspace == null
+      ? null
+      : AgentCards(state: widget.state!, workspace: widget.workspace!);
   late final _shortcuts = widget.shortcuts ?? ShortcutController.memory();
   late final _diffSettings = widget.diffSettings ?? DiffSettingsController();
   late final _cardSettings =
@@ -827,6 +831,7 @@ class _AgentShellState extends State<AgentShell> {
                       child: ChatView(
                         state: state,
                         input: input,
+                        cards: _cards,
                         onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
                       ),
                     );

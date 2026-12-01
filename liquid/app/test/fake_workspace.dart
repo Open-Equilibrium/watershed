@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64;
 
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
@@ -209,7 +211,73 @@ class FakeWorkspace implements LiquidWorkspace {
     const BridgeAgentRole(agent: 'liquid-ai', role: canEdit),
   ];
 
-  final agentGrants = <BridgeAgentGrant>[];
+  var agentGrants = <BridgeAgentGrant>[];
+  final grantAllowed =
+      <({String thread, String role, String? area, int? expires})>[];
+  final grantDenied = <String>[];
+  final grantRevoked = <String>[];
+
+  void _setGrant(
+    String thread,
+    BridgeGrantState state, {
+    String? role,
+    String? area,
+    int? expires,
+  }) {
+    agentGrants = [
+      for (final grant in agentGrants)
+        if (grant.thread == thread)
+          BridgeAgentGrant(
+            thread: thread,
+            profile: grant.profile,
+            role: role ?? grant.role,
+            area: area,
+            expires: expires,
+            state: state,
+          )
+        else
+          grant,
+    ];
+    announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+  }
+
+  @override
+  Future<String> allowAgentGrant({
+    required String thread,
+    required String profile,
+    required String role,
+    String? area,
+    PlatformInt64? expires,
+  }) async {
+    grantAllowed.add((
+      thread: thread,
+      role: role,
+      area: area,
+      expires: expires,
+    ));
+    _setGrant(
+      thread,
+      BridgeGrantState.allowed,
+      role: role,
+      area: area,
+      expires: expires,
+    );
+    return 'allowed';
+  }
+
+  @override
+  Future<String> denyAgentGrant({required String thread}) async {
+    grantDenied.add(thread);
+    _setGrant(thread, BridgeGrantState.denied);
+    return 'denied';
+  }
+
+  @override
+  Future<String> revokeAgentGrant({required String thread}) async {
+    grantRevoked.add(thread);
+    _setGrant(thread, BridgeGrantState.revoked);
+    return 'revoked';
+  }
 
   final roles = <BridgeRole>[
     _templateRole(

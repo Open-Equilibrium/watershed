@@ -121,7 +121,7 @@ class _AgentSectionState extends State<AgentSection> {
             Text('Rename', style: link),
           ],
         ),
-        _Choice<BridgeModelChoice>(
+        CardChoice<BridgeModelChoice>(
           label: 'Model',
           value: agent.model.model,
           options: [
@@ -146,7 +146,7 @@ class _AgentSectionState extends State<AgentSection> {
               workspace.roles,
               workspace.agentRoles,
             ]),
-            builder: (context, _) => _Choice<String>(
+            builder: (context, _) => CardChoice<String>(
               label: 'Workspace Role',
               value: workspace.roleName(agentRoleOf(workspace, agent.id)),
               options: [
@@ -166,7 +166,7 @@ class _AgentSectionState extends State<AgentSection> {
               ),
             ),
           ),
-        _Choice<BridgePermissions>(
+        CardChoice<BridgePermissions>(
           label: 'Permissions',
           value: permissionNames[agent.permissions] ?? '',
           options: [
@@ -230,69 +230,6 @@ class _AgentSectionState extends State<AgentSection> {
             earlier: earlier,
           ),
       ],
-    );
-  }
-}
-
-class _Choice<T> extends StatelessWidget {
-  const _Choice({
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onSelect,
-  });
-
-  final String label;
-  final String value;
-  final List<(T, String)> options;
-  final ValueChanged<T> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return MenuButton<T>(
-      onSelected: onSelect,
-      entries: (choose) => [
-        for (final (option, name) in options)
-          MenuRow(
-            label: name,
-            checked: name == value,
-            onTap: () => choose(option),
-          ),
-      ],
-      trigger: (open) => CardRow(
-        onTap: open,
-        children: [
-          Flexible(
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              spacing: WsMetrics.space1,
-              children: [
-                Flexible(
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                      color: ws.textFaint,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
-                  ),
-                ),
-                Icon(
-                  LucideIcons.chevronDown,
-                  size: WsMetrics.iconSm,
-                  color: ws.textFaint,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

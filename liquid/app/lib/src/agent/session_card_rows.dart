@@ -182,3 +182,67 @@ class _PagedRowsState extends State<PagedRows> {
     );
   }
 }
+
+class CardChoice<T> extends StatelessWidget {
+  const CardChoice({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onSelect,
+  });
+
+  final String label;
+  final String value;
+  final List<(T, String)> options;
+  final ValueChanged<T> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return MenuButton<T>(
+      onSelected: onSelect,
+      entries: (choose) => [
+        for (final (option, name) in options)
+          MenuRow(
+            label: name,
+            checked: name == value,
+            onTap: () => choose(option),
+          ),
+      ],
+      trigger: (open) => CardRow(
+        onTap: open,
+        children: [
+          Flexible(
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: WsMetrics.space1,
+              children: [
+                Flexible(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      color: ws.textFaint,
+                      fontSize: WsMetrics.fsSmall,
+                    ),
+                  ),
+                ),
+                Icon(
+                  LucideIcons.chevronDown,
+                  size: WsMetrics.iconSm,
+                  color: ws.textFaint,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
