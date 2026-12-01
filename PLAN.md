@@ -88,7 +88,7 @@ Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0
 
 1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
 2. App drafts and versions (ADR-0338): Propose and Apply, Restore, shown in History.
-3. App UI in TSX against the App kit, drawn by Flutter (ADR-0344), after a mockup. An App Block opens as a full View and shows through Views on other Pages.
+3. App Blocks show through Views on other Pages, as Tables do (ADR-0344's App UI is built).
 4. Liquid AI builds and checks Apps (ADR-0337):
    - it writes a draft, builds it, runs it headless against test data in a copy, reads the UI as a text list of components, clicks through it and fixes what fails;
    - a compact App reference serves agents;
