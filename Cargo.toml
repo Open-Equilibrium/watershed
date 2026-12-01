@@ -8,6 +8,7 @@ members = [
     "liquid/liquid-app-runtime",
     "liquid/liquid-bridge",
     "liquid/liquid-channel",
+    "liquid/liquid-cli",
     "liquid/liquid-core",
     "liquid/liquid-storage",
     "meta-harness/meta-harness-cli",

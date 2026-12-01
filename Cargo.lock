@@ -1680,6 +1680,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "liquid-cli"
+version = "0.0.0"
+dependencies = [
+ "liquid-channel",
+ "liquid-core",
+ "liquid_bridge",
+ "serde_json",
+]
+
+[[package]]
 name = "liquid-core"
 version = "0.0.0"
 dependencies = [
