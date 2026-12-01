@@ -6,7 +6,7 @@ use common::*;
 use liquid_core::{
     Action, ActionId, Actor, Applied, AutomationSetup, BlockId, BlockKind, Cell, Changed, Created,
     Entry, EntryQuery, Error, FieldId, FieldKind, Mutation, Operation, PageId, PersonId, Purge,
-    RevertKind, RowId, RowQuery, Step, Trigger,
+    RevertKind, RowId, RowQuery, SectionEdit, Step, Trigger,
 };
 
 struct Budget {
@@ -689,6 +689,29 @@ fn a_purged_page_has_no_preview_at_an_undo_action() {
         budget.workspace.preview(&page, &undone).err(),
         Some(Error::Purged)
     );
+}
+
+#[test]
+fn an_entry_that_adds_a_section_value_lists_the_result_it_shows() {
+    let mut budget = Budget::new();
+    budget.typed(0, "Spent:  now");
+    let value = budget
+        .edit(Mutation::EditSection {
+            page: budget.page.clone(),
+            block: budget.text.clone(),
+            edits: vec![SectionEdit::Value {
+                at: 8,
+                formula: "1284.5".into(),
+            }],
+        })
+        .action;
+    let changes = budget
+        .workspace
+        .changes(std::slice::from_ref(&value))
+        .unwrap();
+    assert_eq!(changes[0].kind, "Text");
+    assert_eq!(changes[0].before.as_deref(), Some("Spent:  now"));
+    assert_eq!(changes[0].after.as_deref(), Some("Spent: 1284.5 now"));
 }
 
 #[test]
