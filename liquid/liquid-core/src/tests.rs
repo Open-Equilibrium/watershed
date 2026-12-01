@@ -1995,6 +1995,57 @@ fn app_runtime_workspace() -> Workspace<MemoryStore> {
     workspace
 }
 
+#[test]
+fn two_replicas_that_each_apply_a_draft_keep_both_versions_numbered_by_history() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, _) = app_with_worker(&mut workspace, &page);
+    let source = "import { app, query, action } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: { ping: query(() => 1) }, actions: {} });\n";
+    let base = saved(&mut workspace, &Document::Page(page.clone()));
+    let mut replicas = Vec::new();
+    for (summary, text) in [("Says one", "one"), ("Says two", "two")] {
+        replica_of(&mut workspace, &Document::Page(page.clone()), &base);
+        let edited = source.replace("() => 1", &format!("() => \"{text}\""));
+        for mutation in [
+            Mutation::SetAppDraftFile {
+                page: page.clone(),
+                block: app.clone(),
+                path: "app.ts".into(),
+                text: edited,
+            },
+            Mutation::SetAppDraftSummary {
+                page: page.clone(),
+                block: app.clone(),
+                summary: summary.into(),
+            },
+            Mutation::ApplyAppDraft {
+                page: page.clone(),
+                block: app.clone(),
+                number: 2,
+                confirm: false,
+            },
+        ] {
+            apply(&mut workspace, mutation).unwrap();
+        }
+        replicas.push(saved(&mut workspace, &Document::Page(page.clone())));
+    }
+    let both = merged(&replicas[0], &replicas[1]);
+    workspace
+        .docs
+        .get_mut(&Document::Page(page.clone()))
+        .unwrap()
+        .doc = both;
+    let (_, versions) = workspace.app_state(&page, &app).unwrap();
+    assert_eq!(
+        versions
+            .iter()
+            .map(|version| (version.number, version.summary.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "First version"), (2, "Says one"), (3, "Says two")]
+    );
+    assert_eq!(versions.iter().filter(|version| version.in_use).count(), 1);
+}
+
 fn owner_call() -> crate::AppCall {
     crate::AppCall {
         actor: Actor::Person(PersonId::new("benni")),

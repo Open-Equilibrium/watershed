@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
+use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
 
 use crate::app::{ENTRY, check_files, check_size, put_files, read_files};
 use crate::model;
@@ -19,7 +19,6 @@ const DRAFT: &str = "draft";
 const CHECK: &str = "check";
 const AUTHOR: &str = "author";
 const VERSIONS: &str = "versions";
-const ACTION: &str = "action";
 const SUMMARY: &str = "summary";
 const IN_USE: &str = "version";
 const FIRST: &str = "First version";
@@ -56,6 +55,13 @@ pub struct AppVersion {
     pub in_use: bool,
 }
 
+struct Numbered {
+    number: u32,
+    action: ActionId,
+    summary: String,
+    made: Option<Action>,
+}
+
 pub fn actor_label(actor: &Actor) -> String {
     match actor {
         Actor::Person(person) => person.as_str().to_owned(),
@@ -74,44 +80,20 @@ fn one_line(text: &str) -> Result<String, Error> {
     Ok(text.trim().to_owned())
 }
 
-fn number_at(doc: &AutoCommit, obj: &ObjId, key: &str) -> Option<u32> {
-    match doc.get(obj, key).ok()? {
-        Some((Value::Scalar(value), _)) => match value.as_ref() {
-            ScalarValue::Int(number) => u32::try_from(*number).ok(),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-fn version_points(doc: &AutoCommit, app: &ObjId) -> Vec<(u32, ActionId, String)> {
+fn stored_versions(doc: &AutoCommit, app: &ObjId) -> Vec<(ActionId, String)> {
     let Some(versions) = model::child(doc, app, VERSIONS) else {
         return Vec::new();
     };
-    let mut found = Vec::new();
-    for item in doc.map_range(&versions, ..) {
-        let key = item.key.to_string();
-        let (Ok(number), Some(version)) = (key.parse::<u32>(), model::child(doc, &versions, &key))
-        else {
-            continue;
-        };
-        let Some(action) = model::string(doc, &version, ACTION) else {
-            continue;
-        };
-        found.push((
-            number,
-            ActionId::stored(&action),
-            model::string(doc, &version, SUMMARY).unwrap_or_default(),
-        ));
-    }
-    found.sort_by_key(|(number, _, _)| *number);
-    found
-}
-
-fn next_number(doc: &AutoCommit, app: &ObjId) -> u32 {
-    version_points(doc, app)
-        .last()
-        .map_or(1, |(number, _, _)| number + 1)
+    doc.map_range(&versions, ..)
+        .filter_map(|item| {
+            let key = item.key.to_string();
+            let version = model::child(doc, &versions, &key)?;
+            Some((
+                ActionId::stored(&key),
+                model::string(doc, &version, SUMMARY).unwrap_or_default(),
+            ))
+        })
+        .collect()
 }
 
 fn changes(
@@ -164,6 +146,34 @@ fn draft_of(doc: &mut AutoCommit, app: &ObjId) -> Result<ObjId, Error> {
 }
 
 impl<S: Store> Workspace<S> {
+    fn numbered(&mut self, stored: Vec<(ActionId, String)>) -> Result<Vec<Numbered>, Error> {
+        let ids: Vec<ActionId> = stored.iter().map(|(action, _)| action.clone()).collect();
+        let recent = self.reaching(&ids)?;
+        let rank: HashMap<ActionId, usize> = recent
+            .iter()
+            .enumerate()
+            .map(|(rank, action)| (action.id.clone(), rank))
+            .collect();
+        let mut known: HashMap<ActionId, Action> = recent
+            .into_iter()
+            .map(|action| (action.id.clone(), action))
+            .collect();
+        let mut stored = stored;
+        stored.sort_by_key(|(action, _)| std::cmp::Reverse(rank.get(action).copied()));
+        stored
+            .into_iter()
+            .enumerate()
+            .map(|(index, (action, summary))| {
+                Ok(Numbered {
+                    number: u32::try_from(index + 1).map_err(|_| Error::TooMany)?,
+                    made: known.remove(&action),
+                    action,
+                    summary,
+                })
+            })
+            .collect()
+    }
+
     pub(crate) fn app_state(
         &mut self,
         page: &PageId,
@@ -171,8 +181,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(Option<AppDraft>, Vec<AppVersion>), Error> {
         let doc = self.page_doc(page)?;
         let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
-        let in_use = number_at(doc, &app, IN_USE).unwrap_or(1);
-        let points = version_points(doc, &app);
+        let in_use = model::string(doc, &app, IN_USE);
         let draft = match model::child(doc, &app, DRAFT) {
             Some(draft) => {
                 let files = read_files(doc, &draft)?;
@@ -186,24 +195,20 @@ impl<S: Store> Workspace<S> {
             }
             None => None,
         };
-        let ids: Vec<ActionId> = points.iter().map(|(_, action, _)| action.clone()).collect();
-        let known: HashMap<ActionId, Action> = self
-            .reaching(&ids)?
+        let stored = stored_versions(doc, &app);
+        let versions = self
+            .numbered(stored)?
             .into_iter()
-            .map(|action| (action.id.clone(), action))
-            .collect();
-        let versions = points
-            .into_iter()
-            .map(|(number, action, summary)| {
-                let made = known.get(&action);
-                AppVersion {
-                    number,
-                    at: made.map_or(0, |made| made.at),
-                    author: made.map_or_else(String::new, |made| actor_label(&made.actor)),
-                    summary,
-                    in_use: number == in_use,
-                    action,
-                }
+            .map(|version| AppVersion {
+                number: version.number,
+                at: version.made.as_ref().map_or(0, |made| made.at),
+                author: version
+                    .made
+                    .as_ref()
+                    .map_or_else(String::new, |made| actor_label(&made.actor)),
+                summary: version.summary,
+                in_use: in_use.as_deref() == Some(version.action.to_string().as_str()),
+                action: version.action,
             })
             .collect();
         Ok((draft, versions))
@@ -300,6 +305,12 @@ impl<S: Store> Workspace<S> {
         confirm: bool,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
+        let stored = {
+            let doc = self.page_doc(page)?;
+            let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+            stored_versions(doc, &app)
+        };
+        let next = u32::try_from(self.numbered(stored)?.len() + 1).map_err(|_| Error::TooMany)?;
         let doc = self.page_doc(page)?;
         let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
         let draft = model::child(doc, &app, DRAFT)
@@ -307,7 +318,6 @@ impl<S: Store> Workspace<S> {
         let files = read_files(doc, &draft)?;
         let entry = model::string(doc, &app, ENTRY).unwrap_or_default();
         check_files(&entry, &files)?;
-        let next = next_number(doc, &app);
         if number != next {
             return Err(Error::App(format!("the next version is v{next}")));
         }
@@ -325,17 +335,17 @@ impl<S: Store> Workspace<S> {
         confirm: bool,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
-        let (entry, files) = self.version_files(page, block, number)?;
+        let (action, entry, files) = self.version_files(page, block, number)?;
         let doc = self.page_doc(page)?;
         let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
-        if number_at(doc, &app, IN_USE) == Some(number) {
+        if model::string(doc, &app, IN_USE).as_deref() == Some(action.to_string().as_str()) {
             return Err(Error::NoChange);
         }
         let (_, declaration) = self.open_app(&entry, files.clone())?;
         let doc = self.page_doc(page)?;
         doc.put(&app, ENTRY, entry.as_str())?;
         put_files(doc, &app, &files)?;
-        doc.put(&app, IN_USE, i64::from(number))?;
+        doc.put(&app, IN_USE, action.to_string())?;
         let mut written = Written::block(page, block);
         written.absorb(self.reconcile_app(block, &area, &declaration, confirm)?);
         Ok(written)
@@ -346,13 +356,17 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
         number: u32,
-    ) -> Result<(String, BTreeMap<String, String>), Error> {
-        let doc = self.page_doc(page)?;
-        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
-        let action = version_points(doc, &app)
+    ) -> Result<(ActionId, String, BTreeMap<String, String>), Error> {
+        let stored = {
+            let doc = self.page_doc(page)?;
+            let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+            stored_versions(doc, &app)
+        };
+        let action = self
+            .numbered(stored)?
             .into_iter()
-            .find(|(known, _, _)| *known == number)
-            .map(|(_, action, _)| action)
+            .find(|version| version.number == number)
+            .map(|version| version.action)
             .ok_or_else(|| Error::App(format!("the App has no version v{number}")))?;
         let shown = Document::Page(page.clone());
         let target = self
@@ -368,6 +382,7 @@ impl<S: Store> Workspace<S> {
         let then = doc.fork_at(&target)?;
         let app = model::of_kind(&then, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
         Ok((
+            action,
             model::string(&then, &app, ENTRY).unwrap_or_default(),
             read_files(&then, &app)?,
         ))
@@ -385,14 +400,9 @@ impl<S: Store> Workspace<S> {
                 let Some(Created::Block { block, .. }) = created else {
                     return Err(Error::NotFound);
                 };
-                self.record_version(page, block, 1, action, FIRST)
+                self.record_version(page, block, action, FIRST)
             }
-            Mutation::ApplyAppDraft {
-                page,
-                block,
-                number,
-                ..
-            } => {
+            Mutation::ApplyAppDraft { page, block, .. } => {
                 let doc = self.page_doc(page)?;
                 let app =
                     model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
@@ -404,7 +414,7 @@ impl<S: Store> Workspace<S> {
                 };
                 put_files(doc, &app, &files)?;
                 doc.delete(&app, DRAFT)?;
-                self.record_version(page, block, *number, action, &summary)
+                self.record_version(page, block, action, &summary)
             }
             Mutation::SetAppDraftFile { page, block, .. }
             | Mutation::RemoveAppDraftFile { page, block, .. }
@@ -426,7 +436,6 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         block: &BlockId,
-        number: u32,
         action: &ActionId,
         summary: &str,
     ) -> Result<(), Error> {
@@ -436,10 +445,9 @@ impl<S: Store> Workspace<S> {
             Some(versions) => versions,
             None => doc.put_object(&app, VERSIONS, ObjType::Map)?,
         };
-        let version = doc.put_object(&versions, number.to_string(), ObjType::Map)?;
-        doc.put(&version, ACTION, action.to_string())?;
+        let version = doc.put_object(&versions, action.to_string(), ObjType::Map)?;
         doc.put(&version, SUMMARY, summary)?;
-        doc.put(&app, IN_USE, i64::from(number))?;
+        doc.put(&app, IN_USE, action.to_string())?;
         Ok(())
     }
 }
