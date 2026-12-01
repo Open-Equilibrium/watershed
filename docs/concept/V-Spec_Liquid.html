@@ -173,7 +173,7 @@
         <li><b>UI (ADR-0344):</b> TSX with Preact-style hooks against Liquid's App kit, generic components plus a Drawing primitive, drawn by Flutter; no WebView or HTML.</li>
         <li><b>Running (ADR-0337, ADR-0339):</b> QuickJS runs the App in a worker process confined by the operating system, with memory and time limits, with or without a window.</li>
         <li><b>Self-check (ADR-0337):</b> before a person sees a draft, Liquid AI builds it, runs it headless against test data in a copy and clicks through it, reading the UI as a text list of components and fixing the errors it finds.</li>
-        <li><b>Versions (ADR-0338):</b> Liquid AI edits an App draft while people use the current App version. A person applies a checked draft as the next version through Propose and Apply, and Restore puts an earlier version back in use. Apps are shared only within their Workspace.</li>
+        <li><b>Versions (ADR-0338):</b> Liquid AI edits an App draft while people use the current App version. A person applies a checked draft as the next version, changing App code under its Page's rights, and Restore puts an earlier version back in use. Apps are shared only within their Workspace.</li>
       </ul>
       <ul>
         <li>Simple logic uses formulas/Connections or Automations; complex interactive logic uses an App.</li>
