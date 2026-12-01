@@ -209,6 +209,8 @@ class FakeWorkspace implements LiquidWorkspace {
     const BridgeAgentRole(agent: 'liquid-ai', role: canEdit),
   ];
 
+  final agentGrants = <BridgeAgentGrant>[];
+
   final roles = <BridgeRole>[
     _templateRole(
       canManage,

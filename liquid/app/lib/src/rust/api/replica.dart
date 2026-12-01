@@ -20,7 +20,7 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_as`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close`, `complete_rerun`, `confirm_query`, `follow_query`, `has_data`, `installed_app_runtime`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `read`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `serve_or_note`, `shared`, `sidecar`, `state_of`, `state`, `stop_runner`, `take_lock`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_as`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close`, `complete_rerun`, `confirm_query`, `follow_query`, `grant_change`, `has_data`, `installed_app_runtime`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `read`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `serve_or_note`, `shared`, `sidecar`, `state_of`, `state`, `stop_runner`, `take_lock`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`, `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref_mut`, `deref`, `drop`, `drop`
 
@@ -41,6 +41,14 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
         dir: dir,
         file: file,
       );
+
+  Future<String> allowAgentGrant({
+    required String thread,
+    required String profile,
+    required String role,
+    String? area,
+    PlatformInt64? expires,
+  });
 
   Future<String> appFiles({required String page, required String block});
 
@@ -67,6 +75,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<String> deny({required String proposal});
+
+  Future<String> denyAgentGrant({required String thread});
 
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
@@ -150,6 +160,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<void> restore({required String page, required String to});
 
   Future<BridgeReverted> revert({required List<String> actions});
+
+  Future<String> revokeAgentGrant({required String thread});
 
   Future<String> runAppAction({
     required String page,

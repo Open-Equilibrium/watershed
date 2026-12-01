@@ -1,7 +1,7 @@
 use liquid_core::{
-    AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Dependent,
-    Error, FieldId, LineId, Mutation, OptionId, PageId, Place, Proposal, RowId, SourceId, TabId,
-    TextStyle, Tile, ViewId,
+    Actor, AgentGrant, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, BlockKind,
+    Changed, Dependent, Error, FieldId, GrantState, LineId, Mutation, OptionId, PageId, Place,
+    Proposal, RowId, SourceId, TabId, TextStyle, Tile, ViewId,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -276,6 +276,7 @@ pub enum BridgeQueryKind {
     Apps,
     Proposals,
     AgentRoles,
+    AgentGrants,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -343,6 +344,7 @@ pub struct BridgePage {
 pub struct BridgeProposal {
     pub id: String,
     pub actor: BridgeActor,
+    pub thread: Option<String>,
     pub at: i64,
     pub description: String,
 }
@@ -352,8 +354,48 @@ impl BridgeProposal {
         Self {
             id: proposal.id.to_string(),
             actor: BridgeActor::of(&proposal.actor),
+            thread: match &proposal.actor {
+                Actor::Agent { thread, .. } => Some(thread.clone()),
+                _ => None,
+            },
             at: proposal.at,
             description: proposal.description,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeGrantState {
+    Requested,
+    Allowed,
+    Denied,
+    Revoked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAgentGrant {
+    pub thread: String,
+    pub profile: String,
+    pub role: Option<String>,
+    pub area: Option<String>,
+    pub expires: Option<i64>,
+    pub state: BridgeGrantState,
+}
+
+impl BridgeAgentGrant {
+    pub(crate) fn of(grant: AgentGrant) -> Self {
+        Self {
+            thread: grant.thread,
+            profile: grant.profile.as_str().to_string(),
+            role: grant.role.map(|role| role.to_string()),
+            area: grant.area.map(|area| area.to_string()),
+            expires: grant.expires,
+            state: match grant.state {
+                GrantState::Requested => BridgeGrantState::Requested,
+                GrantState::Allowed => BridgeGrantState::Allowed,
+                GrantState::Denied => BridgeGrantState::Denied,
+                GrantState::Revoked => BridgeGrantState::Revoked,
+            },
         }
     }
 }
@@ -484,6 +526,7 @@ pub struct BridgeAppDraft {
     pub files: Vec<BridgeAppFile>,
     pub check: Option<String>,
     pub author: String,
+    pub thread: Option<String>,
     pub changes: Vec<BridgeAppChange>,
 }
 
@@ -535,6 +578,7 @@ impl BridgeApp {
                     .collect(),
                 check: draft.check,
                 author: draft.author,
+                thread: draft.thread,
                 changes: draft
                     .changes
                     .into_iter()
@@ -656,6 +700,7 @@ pub struct BridgeAnswer {
     pub app: Option<BridgeApp>,
     pub proposals: Vec<BridgeProposal>,
     pub agent_roles: Vec<BridgeAgentRole>,
+    pub agent_grants: Vec<BridgeAgentGrant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

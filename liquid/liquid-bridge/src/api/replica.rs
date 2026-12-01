@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use liquid_app_runtime::Confinement;
 use liquid_core::{
-    Actor, AppCall, AppRuntime, Applied, AreaId, AutomationId, BlockId, Changed, Created, Document,
-    Error, FieldId, Found, GroupUnit, Mutation, Origin, PageId, Permission, PersonId, ProposalId,
-    Ran, Request, RoleId, RowId, RowQuery, Workspace,
+    Actor, AgentProfileId, AppCall, AppRuntime, Applied, AreaId, AutomationId, BlockId, Changed,
+    Created, Document, Error, FieldId, Found, GroupUnit, Mutation, Origin, PageId, Permission,
+    PersonId, ProposalId, Ran, Request, RoleId, RowId, RowQuery, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -30,8 +30,8 @@ use super::media::BridgeMedia;
 use super::role::{BridgeAgentRole, BridgeAllows, BridgeRole, BridgeRoleAllows};
 use super::section::BridgeParagraph;
 use super::workspace::{
-    BridgeAnswer, BridgeApp, BridgeAppEntry, BridgeAppView, BridgeApplied, BridgeArea,
-    BridgeChange, BridgeDependent, BridgeFound, BridgeHit, BridgeMutation, BridgePage,
+    BridgeAgentGrant, BridgeAnswer, BridgeApp, BridgeAppEntry, BridgeAppView, BridgeApplied,
+    BridgeArea, BridgeChange, BridgeDependent, BridgeFound, BridgeHit, BridgeMutation, BridgePage,
     BridgeProposal, BridgeQuery, BridgeQueryKind, BridgeResource, BridgeShown, BridgeTable,
     BridgeView, follows, id, message, window,
 };
@@ -512,6 +512,54 @@ impl LiquidWorkspace {
             .map_err(message)
     }
 
+    pub fn allow_agent_grant(
+        &self,
+        thread: String,
+        profile: String,
+        role: String,
+        area: Option<String>,
+        expires: Option<i64>,
+    ) -> Result<String, String> {
+        let role = id(&Some(role), RoleId::parse, "role")?;
+        let area = area
+            .map(|area| id(&Some(area), AreaId::parse, "area"))
+            .transpose()?;
+        let profile = AgentProfileId::new(profile);
+        self.change(|workspace, actor| {
+            workspace.apply(Request {
+                actor: actor.clone(),
+                origin: Origin::Ui,
+                mutation: Mutation::AllowAgentGrant {
+                    thread,
+                    profile,
+                    role,
+                    area,
+                    expires,
+                },
+            })
+        })
+        .map_err(message)
+    }
+
+    pub fn deny_agent_grant(&self, thread: String) -> Result<String, String> {
+        self.grant_change(Mutation::DenyAgentGrant { thread })
+    }
+
+    pub fn revoke_agent_grant(&self, thread: String) -> Result<String, String> {
+        self.grant_change(Mutation::RevokeAgentGrant { thread })
+    }
+
+    fn grant_change(&self, mutation: Mutation) -> Result<String, String> {
+        self.change(|workspace, actor| {
+            workspace.apply(Request {
+                actor: actor.clone(),
+                origin: Origin::Ui,
+                mutation,
+            })
+        })
+        .map_err(message)
+    }
+
     pub fn remembered(&self, key: String) -> Result<Option<String>, String> {
         self.state()?.workspace.remembered(&key).map_err(message)
     }
@@ -543,6 +591,7 @@ impl LiquidWorkspace {
             apps: Vec::new(),
             app: None,
             proposals: Vec::new(),
+            agent_grants: Vec::new(),
             agent_roles: Vec::new(),
             formulas: Vec::new(),
             areas: Vec::new(),
@@ -810,6 +859,14 @@ impl LiquidWorkspace {
                     .map_err(message)?
                     .into_iter()
                     .map(BridgeProposal::of)
+                    .collect();
+            }
+            BridgeQueryKind::AgentGrants => {
+                answer.agent_grants = workspace
+                    .agent_grants()
+                    .map_err(message)?
+                    .into_iter()
+                    .map(BridgeAgentGrant::of)
                     .collect();
             }
             BridgeQueryKind::AgentRoles => {

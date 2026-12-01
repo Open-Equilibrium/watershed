@@ -36,6 +36,7 @@ fn a_draft_and_its_versions_round_trip_through_the_bridge() {
         .unwrap();
     let draft = summary(&workspace, &page, &app).draft.unwrap();
     assert_eq!(draft.check, None);
+    assert_eq!(draft.thread, None);
     assert_eq!(draft.changes.len(), 1);
     assert_eq!(draft.changes[0].path, "ui.tsx");
     assert_eq!(draft.changes[0].kind, BridgeAppChangeKind::Changed);

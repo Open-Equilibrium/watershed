@@ -8,6 +8,7 @@ mod convert;
 mod database;
 mod details;
 mod drawing;
+mod grants;
 mod history;
 mod hosts;
 mod markdown;

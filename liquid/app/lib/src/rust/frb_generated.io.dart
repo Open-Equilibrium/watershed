@@ -419,6 +419,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAgentChangeKind dco_decode_bridge_agent_change_kind(dynamic raw);
 
   @protected
+  BridgeAgentGrant dco_decode_bridge_agent_grant(dynamic raw);
+
+  @protected
   BridgeAgentMove dco_decode_bridge_agent_move(dynamic raw);
 
   @protected
@@ -639,6 +642,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeGrant dco_decode_bridge_grant(dynamic raw);
+
+  @protected
+  BridgeGrantState dco_decode_bridge_grant_state(dynamic raw);
 
   @protected
   BridgeGroup dco_decode_bridge_group(dynamic raw);
@@ -1022,6 +1028,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeAgentChange> dco_decode_list_bridge_agent_change(dynamic raw);
+
+  @protected
+  List<BridgeAgentGrant> dco_decode_list_bridge_agent_grant(dynamic raw);
 
   @protected
   List<BridgeAgentRole> dco_decode_list_bridge_agent_role(dynamic raw);
@@ -1885,6 +1894,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeAgentGrant sse_decode_bridge_agent_grant(SseDeserializer deserializer);
+
+  @protected
   BridgeAgentMove sse_decode_bridge_agent_move(SseDeserializer deserializer);
 
   @protected
@@ -2139,6 +2151,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeGrant sse_decode_bridge_grant(SseDeserializer deserializer);
+
+  @protected
+  BridgeGrantState sse_decode_bridge_grant_state(SseDeserializer deserializer);
 
   @protected
   BridgeGroup sse_decode_bridge_group(SseDeserializer deserializer);
@@ -2578,6 +2593,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeAgentChange> sse_decode_list_bridge_agent_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeAgentGrant> sse_decode_list_bridge_agent_grant(
     SseDeserializer deserializer,
   );
 
@@ -3718,6 +3738,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_agent_grant(
+    BridgeAgentGrant self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_agent_move(
     BridgeAgentMove self,
     SseSerializer serializer,
@@ -4085,6 +4111,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_grant(BridgeGrant self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_grant_state(
+    BridgeGrantState self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_group(BridgeGroup self, SseSerializer serializer);
@@ -4683,6 +4715,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_agent_change(
     List<BridgeAgentChange> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_agent_grant(
+    List<BridgeAgentGrant> self,
     SseSerializer serializer,
   );
 

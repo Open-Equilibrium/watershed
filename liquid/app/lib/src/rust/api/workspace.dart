@@ -18,8 +18,47 @@ import 'role.dart';
 import 'section.dart';
 import 'source.dart';
 
-// These functions are ignored because they are not marked as `pub`: `app`, `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `tree`, `units`, `window`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These functions are ignored because they are not marked as `pub`: `app`, `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `tree`, `units`, `window`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+
+class BridgeAgentGrant {
+  final String thread;
+  final String profile;
+  final String? role;
+  final String? area;
+  final PlatformInt64? expires;
+  final BridgeGrantState state;
+
+  const BridgeAgentGrant({
+    required this.thread,
+    required this.profile,
+    this.role,
+    this.area,
+    this.expires,
+    required this.state,
+  });
+
+  @override
+  int get hashCode =>
+      thread.hashCode ^
+      profile.hashCode ^
+      role.hashCode ^
+      area.hashCode ^
+      expires.hashCode ^
+      state.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAgentGrant &&
+          runtimeType == other.runtimeType &&
+          thread == other.thread &&
+          profile == other.profile &&
+          role == other.role &&
+          area == other.area &&
+          expires == other.expires &&
+          state == other.state;
+}
 
 class BridgeAnswer {
   final List<BridgeComputed> formulas;
@@ -52,6 +91,7 @@ class BridgeAnswer {
   final BridgeApp? app;
   final List<BridgeProposal> proposals;
   final List<BridgeAgentRole> agentRoles;
+  final List<BridgeAgentGrant> agentGrants;
 
   const BridgeAnswer({
     required this.formulas,
@@ -84,6 +124,7 @@ class BridgeAnswer {
     this.app,
     required this.proposals,
     required this.agentRoles,
+    required this.agentGrants,
   });
 
   @override
@@ -117,7 +158,8 @@ class BridgeAnswer {
       apps.hashCode ^
       app.hashCode ^
       proposals.hashCode ^
-      agentRoles.hashCode;
+      agentRoles.hashCode ^
+      agentGrants.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -153,7 +195,8 @@ class BridgeAnswer {
           apps == other.apps &&
           app == other.app &&
           proposals == other.proposals &&
-          agentRoles == other.agentRoles;
+          agentRoles == other.agentRoles &&
+          agentGrants == other.agentGrants;
 }
 
 class BridgeApp {
@@ -253,18 +296,24 @@ class BridgeAppDraft {
   final List<BridgeAppFile> files;
   final String? check;
   final String author;
+  final String? thread;
   final List<BridgeAppChange> changes;
 
   const BridgeAppDraft({
     required this.files,
     this.check,
     required this.author,
+    this.thread,
     required this.changes,
   });
 
   @override
   int get hashCode =>
-      files.hashCode ^ check.hashCode ^ author.hashCode ^ changes.hashCode;
+      files.hashCode ^
+      check.hashCode ^
+      author.hashCode ^
+      thread.hashCode ^
+      changes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -274,6 +323,7 @@ class BridgeAppDraft {
           files == other.files &&
           check == other.check &&
           author == other.author &&
+          thread == other.thread &&
           changes == other.changes;
 }
 
@@ -524,6 +574,8 @@ enum BridgeDependentKind {
 }
 
 enum BridgeFound { page, table, text, source, row, media }
+
+enum BridgeGrantState { requested, allowed, denied, revoked }
 
 class BridgeHit {
   final BridgeFound found;
@@ -913,19 +965,25 @@ class BridgePage {
 class BridgeProposal {
   final String id;
   final BridgeActor actor;
+  final String? thread;
   final PlatformInt64 at;
   final String description;
 
   const BridgeProposal({
     required this.id,
     required this.actor,
+    this.thread,
     required this.at,
     required this.description,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ actor.hashCode ^ at.hashCode ^ description.hashCode;
+      id.hashCode ^
+      actor.hashCode ^
+      thread.hashCode ^
+      at.hashCode ^
+      description.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -934,6 +992,7 @@ class BridgeProposal {
           runtimeType == other.runtimeType &&
           id == other.id &&
           actor == other.actor &&
+          thread == other.thread &&
           at == other.at &&
           description == other.description;
 }
@@ -1033,6 +1092,7 @@ enum BridgeQueryKind {
   apps,
   proposals,
   agentRoles,
+  agentGrants,
 }
 
 class BridgeResource {

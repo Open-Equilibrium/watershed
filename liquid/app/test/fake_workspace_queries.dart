@@ -46,6 +46,7 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgePage> pages = const [],
       List<BridgeView> views = const [],
       List<BridgeAgentRole> agentRoles = const [],
+      List<BridgeAgentGrant> agentGrants = const [],
       int count = 0,
       bool arranged = false,
       String? text,
@@ -76,6 +77,7 @@ extension _FakeQueries on FakeWorkspace {
       app: app,
       proposals: const [],
       agentRoles: agentRoles,
+      agentGrants: agentGrants,
       dependents: dependents,
       formulas: formulas,
       areas: areas,
@@ -225,6 +227,7 @@ extension _FakeQueries on FakeWorkspace {
       BridgeQueryKind.apps => answer(apps: [...apps]),
       BridgeQueryKind.proposals => answer(),
       BridgeQueryKind.agentRoles => answer(agentRoles: [...agentRoles]),
+      BridgeQueryKind.agentGrants => answer(agentGrants: [...agentGrants]),
       BridgeQueryKind.app => answer(app: appSummaries[query.block]),
       BridgeQueryKind.allows => answer(
         allows: [
