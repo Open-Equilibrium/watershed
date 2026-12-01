@@ -176,6 +176,20 @@ Accepted agent-host risk (ADR-0254): Watershed puts no sandbox around a harness 
 
 This is Liquid's **workspace** action history (over Liquid's own data), not a project-code VCS. Detail: [`docs/concept/V-Spec_Liquid.html`](docs/concept/V-Spec_Liquid.html).
 
+## Liquid App Runtime
+
+Implemented in `liquid-app-runtime`, not yet shipped in a Liquid build:
+
+- App code runs only in the App worker, which its host starts with a declared Confinement; the worker refuses App code without one. On macOS the host confines it with Seatbelt through `/usr/bin/sandbox-exec`: deny by default, reads only of the worker binary, its system libraries and the root directory entry, no file writes, no network, and no process execution except the worker itself.
+- App code has no host API: no `fetch`, `require`, `process`, `std` or `os`, and imports resolve only to the App's own files and `liquid:app`.
+- Memory, CPU-time, stack, message-size and wall-clock limits stop App code, and each error names its limit; the host kills a worker that does not answer in time.
+
+Accepted risks:
+
+- QuickJS-NG is a C engine, so a memory-safety flaw in it is possible. Confinement limits what such a flaw can reach (ADR-0339).
+- Linux and Windows have no App worker confinement yet, so App code runs there only through the named test path `unconfined-for-tests`, which is not a product mode.
+- The confined worker can list the names of the entries in `/`, because it must read that directory entry to start. It reads no file contents there.
+
 ## Supply chain
 
 Dependency hygiene: committed lockfiles, exact pins and minimal dependencies; CI runs `cargo audit` (RustSec advisories), `cargo deny` (license/bans/sources/advisory policy via `deny.toml`) and `pnpm audit`. Rust reduces but does not eliminate supply-chain risk (`build.rs`/proc-macros run at build time); future isolated runtimes must limit blast radius regardless of language.

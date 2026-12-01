@@ -92,11 +92,9 @@ Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0
    - a setting Liquid cannot decode stays as stored;
    - a Role whose grants Liquid cannot decode grants nothing, not its template's defaults;
    - an unknown Block keeps its kind's name.
-3. The App Runtime (ADR-0337, ADR-0339):
-   - oxc builds an App's own files in memory, after the [dependency check](SECURITY.md#supply-chain) for oxc and rquickjs;
-   - QuickJS runs the code in an OS-confined worker process, with memory and time limits and no file system, process, environment or network access;
-   - errors name the file and line;
-   - built code lives only in a bounded local cache.
+3. The App Runtime's remaining confinement and packaging (ADR-0339, ADR-0340):
+   - the `liquid-app-worker` ships inside the macOS app;
+   - Linux and Windows confinement come with their Liquid clients.
 4. App Blocks with data and actions (ADR-0336):
    - Tables declared in the App's code, and Connections to other Tables;
    - live read-only queries;

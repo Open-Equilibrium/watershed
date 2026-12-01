@@ -54,6 +54,10 @@ flowchart TD
 
 15. The local replica is SQLite in write-ahead-log mode, encrypted with SQLCipher, with FTS5 for PowerBar search (ADR-0237). Its key lives in the operating system's keystore (who may read it: [SECURITY.md](../../SECURITY.md#liquid-workspace-access--external-agent-edits), ADR-0254); attachments are kept in that encrypted database too, in parts of at most 1 MiB, named by the SHA-256 of their file's bytes, each part its own commit (ADR-0305). Commits synchronize fully, on Apple systems with F_FULLFSYNC, so an acknowledged change survives a power loss. SQL stays inside `liquid-storage` behind typed reads and writes, so no other crate depends on the engine and replacing it touches only that crate and a one-time migration.
 
+### App code
+
+16. App code runs only in the [App worker](../../GLOSSARY.md#liquid-primitives) (ADR-0339, ADR-0340), which its host confines before sending it code: Seatbelt on macOS now, Linux and Windows with their clients. The worker builds an App's own files in memory and runs them in QuickJS-NG with the limits in [`limits.rs`](../../liquid/liquid-app-runtime/src/limits.rs). Its messages are capped in both directions, and its build cache is bounded, in memory only, and never synced.
+
 ## Risks against the current V-Spec
 
 - **CRDT merge versus Roles:** every replica applies received changes through its own mutation pipeline ([`SECURITY.md`](../../SECURITY.md)), so a change one replica rejects and another accepts breaks convergence. Roles must therefore reject such a change identically on every replica, as ADR-0238's spike showed with rule 11.
