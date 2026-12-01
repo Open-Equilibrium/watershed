@@ -87,23 +87,22 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0336–ADR-0345).
 
 1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
-2. App Blocks with data and actions (ADR-0336): open, rerunning queries when a Table in their read set changes.
-3. App drafts and versions (ADR-0338): Propose and Apply, Restore, shown in History.
-4. App UI in TSX against the App kit, drawn by Flutter (ADR-0344), after a mockup. An App Block opens as a full View and shows through Views on other Pages.
-5. Liquid AI builds and checks Apps (ADR-0337):
+2. App drafts and versions (ADR-0338): Propose and Apply, Restore, shown in History.
+3. App UI in TSX against the App kit, drawn by Flutter (ADR-0344), after a mockup. An App Block opens as a full View and shows through Views on other Pages.
+4. Liquid AI builds and checks Apps (ADR-0337):
    - it writes a draft, builds it, runs it headless against test data in a copy, reads the UI as a text list of components, clicks through it and fixes what fails;
    - a compact App reference serves agents;
    - one table lists every App limit, and an error names the limit it hit.
-6. Rights and protection for Pages and Sources once something besides their owner can change them, and Roles for agent profiles, with the changes each Role marks as sensitive (ADR-0321).
-7. The Workspace CLI/API, small typed commands per resource (ADR-0341):
+5. Rights and protection for Pages and Sources once something besides their owner can change them, and Roles for agent profiles, with the changes each Role marks as sensitive (ADR-0321).
+6. The Workspace CLI/API, small typed commands per resource (ADR-0341):
    - compact typed reads;
    - mutation proposals and execution;
    - permitted App actions;
    - JSON output;
    - the CLI's and agents' Markdown import (ADR-0328).
-8. Reviewing agent changes, after an approved mockup: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time.
-9. App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
-10. Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
+7. Reviewing agent changes, after an approved mockup: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time.
+8. App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
+9. Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
 
 Throughout, Liquid AI, the CLI/API, Apps and Meta-Harness integrations use the same Role, capability, mutation and History pipeline.
 

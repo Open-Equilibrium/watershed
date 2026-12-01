@@ -333,6 +333,14 @@ impl<S: Store> Workspace<S> {
         })
     }
 
+    pub fn app_hosted(&self, block: &BlockId) -> bool {
+        self.app_hosts.contains_key(block)
+    }
+
+    pub fn release_app(&mut self, block: &BlockId) {
+        self.app_hosts.remove(block);
+    }
+
     pub fn apps(&mut self) -> Result<Vec<AppEntry>, Error> {
         let doc = self.doc(&Document::Workspace)?;
         Ok(model::sorted(doc, APPS)

@@ -1,14 +1,25 @@
 use std::collections::{HashMap, HashSet};
 
-use liquid_core::{BlockId, PageId};
+use liquid_core::{BlockId, Changed, PageId, read_set_touched};
 
 use crate::api::workspace::{BridgeChange, BridgeResource};
 
 type Deliver = Box<dyn FnMut(BridgeChange) -> bool + Send>;
 
+pub(crate) type Results = Box<dyn FnMut(Result<String, String>) -> bool + Send>;
+
+pub(crate) struct AppQuery {
+    pub(crate) page: PageId,
+    pub(crate) block: BlockId,
+    pub(crate) query: String,
+    pub(crate) reads: Vec<BlockId>,
+    pub(crate) deliver: Results,
+}
+
 #[derive(Default)]
 pub(crate) struct Subscriptions {
     open: HashMap<i64, (BridgeResource, Deliver)>,
+    queries: HashMap<i64, AppQuery>,
     closed: HashSet<i64>,
     ended: HashSet<i64>,
     seqs: HashMap<BridgeResource, i64>,
@@ -33,7 +44,7 @@ impl Subscriptions {
         if self.closed.remove(&subscription) {
             return Ok(());
         }
-        if self.open.contains_key(&subscription) {
+        if self.is_open(subscription) {
             return Err(format!("subscription {subscription} is already open"));
         }
         let seq = self.seqs.get(&resource).copied().unwrap_or_default();
@@ -83,16 +94,56 @@ impl Subscriptions {
             .collect()
     }
 
+    pub(crate) fn is_open(&self, subscription: i64) -> bool {
+        self.open.contains_key(&subscription) || self.queries.contains_key(&subscription)
+    }
+
+    pub(crate) fn take_closed(&mut self, subscription: i64) -> bool {
+        self.closed.remove(&subscription)
+    }
+
+    pub(crate) fn keep_query(&mut self, subscription: i64, query: AppQuery) {
+        self.queries.insert(subscription, query);
+    }
+
+    pub(crate) fn take_query(&mut self, subscription: i64) -> Option<AppQuery> {
+        self.queries.remove(&subscription)
+    }
+
+    pub(crate) fn end(&mut self, subscription: i64) {
+        self.ended.insert(subscription);
+    }
+
+    pub(crate) fn due(&self, changed: &[Changed]) -> Vec<i64> {
+        self.queries
+            .iter()
+            .filter(|(_, query)| {
+                read_set_touched(&query.reads, changed)
+                    || changed.contains(&Changed::Block(query.page.clone(), query.block.clone()))
+            })
+            .map(|(subscription, _)| *subscription)
+            .collect()
+    }
+
     pub(crate) fn follows(&self, page: &PageId) -> bool {
         self.open
             .values()
             .any(|(other, _)| other.page() == Some(page.as_str()))
+            || self.queries.values().any(|query| query.page == *page)
     }
 
     pub(crate) fn follows_table(&self, table: &BlockId) -> bool {
         self.open
             .values()
             .any(|(other, _)| other.table() == Some(table.as_str()))
+            || self
+                .queries
+                .values()
+                .any(|query| query.reads.contains(table))
+    }
+
+    pub(crate) fn follows_app(&self, block: &BlockId) -> bool {
+        self.queries.values().any(|query| query.block == *block)
     }
 
     #[cfg(test)]

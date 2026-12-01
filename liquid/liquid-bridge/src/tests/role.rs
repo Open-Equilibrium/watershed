@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{Actor, AppRuntime, Error, Mutation, Origin, PageId, Request};
+use liquid_core::{Actor, AppRuntime, BlockId, Error, Mutation, Origin, PageId, Request};
 
 use super::workspace::{Folder, Memory, mutation, open, query};
 use crate::api::automation::{
@@ -554,4 +554,176 @@ fn app_grants_summaries_and_connections_cross_the_bridge() {
         })
         .unwrap();
     assert_eq!(role_setup(&workspace, &coach), every_action);
+}
+
+const LIVE: &str = r#"import { app, query, action, table, text, connection } from "liquid:app";
+
+const habits = table("Habits", { name: text() });
+
+export default app({
+  tables: { habits },
+  connections: { tasks: connection() },
+  queries: {
+    names: query((db) => db.table(habits).list().map((row) => row.fields.name)),
+    rows: query((db) => db.table("tasks").list().length),
+  },
+  actions: {
+    addHabit: action({ description: "Adds a habit", args: { name: text() } }, (db, args) => { db.table(habits).insert({ name: args.name }); return "added"; }),
+  },
+});
+"#;
+
+fn new_table(workspace: &LiquidWorkspace, area: &str, name: &str) -> String {
+    workspace
+        .apply(BridgeMutation {
+            area: Some(area.into()),
+            text: Some(name.into()),
+            ..mutation(BridgeMutationKind::CreateTable)
+        })
+        .unwrap()
+        .block
+        .unwrap()
+}
+
+fn bind(workspace: &LiquidWorkspace, page: &str, app: &str, alias: &str, table: &str) {
+    workspace
+        .apply(BridgeMutation {
+            page: Some(page.into()),
+            block: Some(app.into()),
+            text: Some(alias.into()),
+            table: Some(table.into()),
+            ..mutation(BridgeMutationKind::BindAppConnection)
+        })
+        .unwrap();
+}
+
+fn add_row(workspace: &LiquidWorkspace, table: &str) {
+    workspace
+        .apply(BridgeMutation {
+            block: Some(table.into()),
+            ..mutation(BridgeMutationKind::AddRow)
+        })
+        .unwrap();
+}
+
+fn live_results(
+    workspace: &LiquidWorkspace,
+    subscription: i64,
+    page: &str,
+    app: &str,
+    query: &str,
+) -> Arc<Mutex<Vec<Result<String, String>>>> {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    workspace
+        .watch_app_query(
+            subscription,
+            page.into(),
+            app.into(),
+            query.into(),
+            move |item| {
+                sink.lock().unwrap().push(item);
+                true
+            },
+        )
+        .unwrap();
+    seen
+}
+
+#[test]
+fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed() {
+    let (_folder, workspace) = open("app-live-query");
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Private".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    let page = workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Fitness".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let app = workspace
+        .apply_core(Mutation::CreateApp {
+            page: PageId::parse(&page).unwrap(),
+            after: None,
+            entry: "app.ts".into(),
+            files: BTreeMap::from([("app.ts".to_owned(), LIVE.to_owned())]),
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    let tasks = new_table(&workspace, &area, "Tasks");
+    let other = new_table(&workspace, &area, "Other");
+    bind(&workspace, &page, &app, "tasks", &tasks);
+
+    let names = live_results(&workspace, 1, &page, &app, "names");
+    let rows = live_results(&workspace, 2, &page, &app, "rows");
+    assert_eq!(*names.lock().unwrap(), [Ok("[]".to_owned())]);
+    assert_eq!(*rows.lock().unwrap(), [Ok("0".to_owned())]);
+
+    workspace
+        .run_app_action(
+            page.clone(),
+            app.clone(),
+            "addHabit".into(),
+            r#"{"name":"Run"}"#.into(),
+        )
+        .unwrap();
+    assert_eq!(
+        names.lock().unwrap().last(),
+        Some(&Ok(r#"["Run"]"#.to_owned())),
+        "an action that adds a row reruns the query over its Table"
+    );
+
+    add_row(&workspace, &tasks);
+    assert_eq!(rows.lock().unwrap().last(), Some(&Ok("1".to_owned())));
+    let before = (names.lock().unwrap().len(), rows.lock().unwrap().len());
+    add_row(&workspace, &other);
+    assert_eq!(
+        (names.lock().unwrap().len(), rows.lock().unwrap().len()),
+        before,
+        "an unrelated Table reruns nothing"
+    );
+
+    add_row(&workspace, &other);
+    bind(&workspace, &page, &app, "tasks", &other);
+    assert_eq!(
+        rows.lock().unwrap().len(),
+        before.1 + 1,
+        "rebinding the alias reruns the query"
+    );
+    assert_eq!(rows.lock().unwrap().last(), Some(&Ok("2".to_owned())));
+
+    assert!(workspace.app_hosted(&BlockId::parse(&app).unwrap()));
+    workspace.close(1);
+    workspace.close(2);
+    let closed = (names.lock().unwrap().len(), rows.lock().unwrap().len());
+    workspace
+        .run_app_action(
+            page.clone(),
+            app.clone(),
+            "addHabit".into(),
+            r#"{"name":"Walk"}"#.into(),
+        )
+        .unwrap();
+    add_row(&workspace, &other);
+    assert_eq!(
+        (names.lock().unwrap().len(), rows.lock().unwrap().len()),
+        closed,
+        "a closed subscription hears nothing more"
+    );
+    assert!(!workspace.is_loaded(&PageId::parse(&page).unwrap()));
+    assert!(!workspace.is_table_loaded(&BlockId::parse(&other).unwrap()));
+    assert!(!workspace.app_hosted(&BlockId::parse(&app).unwrap()));
 }
