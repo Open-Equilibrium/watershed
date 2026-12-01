@@ -1678,6 +1678,7 @@ dependencies = [
  "automerge",
  "encoding_rs",
  "getrandom 0.4.3",
+ "liquid-app-runtime",
  "pulldown-cmark",
  "serde",
  "serde_json",

@@ -201,14 +201,14 @@ mod tests {
         let over = format!("a0{}", "z".repeat(crate::sort_key::MAX_KEY));
         let mut order = ordered(&[
             ("b1", "section", "a0"),
-            ("b2", "app", "a1"),
+            ("b2", "later", "a1"),
             ("b3", "section", &over),
         ]);
         assert_eq!(blocks(&order), ["b3", "b1", "b2"]);
         assert_eq!(order.placed[1].view.kind, crate::BlockKind::Section);
         assert_eq!(
             order.placed[2].view.kind,
-            crate::BlockKind::Unknown("app".into())
+            crate::BlockKind::Unknown("later".into())
         );
         let mut added = order.placed[1].view.clone();
         added.block = crate::BlockId::stored("b4");

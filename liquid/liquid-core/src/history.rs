@@ -31,6 +31,10 @@ pub enum Operation {
     Purged {
         kind: String,
     },
+    App {
+        app: BlockId,
+        action: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

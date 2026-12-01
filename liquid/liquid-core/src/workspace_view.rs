@@ -13,6 +13,8 @@ use crate::{
     Tile, View, ViewId, tab,
 };
 
+type Removed = (Vec<Document>, Vec<Changed>, Option<BlockId>);
+
 fn table_of(order: &Order, view: &ViewId) -> Result<BlockId, Error> {
     let shown = order.view(view).ok_or(Error::NotFound)?;
     if shown.kind != BlockKind::Database {
@@ -191,25 +193,26 @@ impl<S: Store> Workspace<S> {
             .filter(|_| run.iter().any(|view| view.kind != BlockKind::Section))
             .map(|view| view.id.clone());
         let mut written = Written::views(page);
+        let mut apps = Vec::new();
         for view in run.iter().rev() {
-            let (touched, changed) = self.remove_view(page, &view.id)?;
+            let (touched, changed, app) = self.remove_view(page, &view.id)?;
             written.touched.extend(touched);
             written.changed.extend(changed);
+            apps.extend(app);
         }
         let (doc, order) = self.page(page)?;
         written
             .changed
             .extend(join_at(doc, order, page, above.as_ref())?);
+        for app in apps {
+            written.absorb(self.delete_app_tables(&app)?);
+        }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
         Ok(written)
     }
 
-    fn remove_view(
-        &mut self,
-        page: &PageId,
-        view: &ViewId,
-    ) -> Result<(Vec<Document>, Vec<Changed>), Error> {
+    fn remove_view(&mut self, page: &PageId, view: &ViewId) -> Result<Removed, Error> {
         let (doc, order) = self.page(page)?;
         let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
         if let Some(table) = model::string(doc, &entry, TABLE) {
@@ -228,9 +231,10 @@ impl<S: Store> Workspace<S> {
                 return Ok((
                     vec![Document::Table(table.clone())],
                     vec![Changed::Table(table)],
+                    None,
                 ));
             }
-            return Ok((Vec::new(), Vec::new()));
+            return Ok((Vec::new(), Vec::new(), None));
         }
         let block = BlockId::stored(&model::string(doc, &entry, BLOCK).ok_or(Error::NotFound)?);
         let last = !order.shows(&block, view);
@@ -239,18 +243,19 @@ impl<S: Store> Workspace<S> {
         } else {
             Vec::new()
         };
+        let app = last && model::of_kind(doc, block.as_str(), BlockKind::App).is_some();
         model::mark_deleted(doc, &entry)?;
         let mut changed = Vec::new();
         if last {
             if let Some(block_entry) = model::live(doc, BLOCKS, block.as_str()) {
                 model::mark_deleted(doc, &block_entry)?;
             }
-            changed.push(Changed::Block(page.clone(), block));
+            changed.push(Changed::Block(page.clone(), block.clone()));
         }
         order.remove(view);
         let (touched, linked) = connection::disconnect(self, connections)?;
         changed.extend(linked);
-        Ok((touched, changed))
+        Ok((touched, changed, app.then_some(block)))
     }
 
     pub(crate) fn write_tile(

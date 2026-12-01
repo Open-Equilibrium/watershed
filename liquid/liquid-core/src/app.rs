@@ -1,0 +1,366 @@
+use std::collections::{BTreeMap, HashSet};
+use std::path::PathBuf;
+
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ValueRef};
+use liquid_app_runtime::{AppError, AppWorker, Confinement};
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::model::{self, BLOCKS, KIND, TABLES};
+use crate::store::Store;
+use crate::workspace::{Workspace, Written};
+use crate::{
+    Actor, BlockId, BlockKind, Changed, Created, Error, FieldKind, MAX_FIELDS, Origin, PageId,
+    Permission, ViewId,
+};
+
+pub const MAX_APP_BYTES: usize = 1024 * 1024;
+
+const ENTRY: &str = "entry";
+const FILES: &str = "files";
+const CONNECTIONS: &str = "connections";
+pub(crate) const OWNING_APP: &str = "app";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppBlock {
+    pub entry: String,
+    pub files: BTreeMap<String, String>,
+    pub connections: Vec<BlockId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppRuntime {
+    pub program: PathBuf,
+    pub confinement: Confinement,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppCall {
+    pub actor: Actor,
+    pub permission: Permission,
+    pub origin: Origin,
+}
+
+pub fn read_set_touched(reads: &[BlockId], changed: &[Changed]) -> bool {
+    changed
+        .iter()
+        .any(|change| matches!(change, Changed::Table(table) if reads.contains(table)))
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Declaration {
+    pub tables: Vec<DeclaredTable>,
+    pub queries: Vec<String>,
+    pub actions: Vec<DeclaredAction>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct DeclaredTable {
+    pub name: String,
+    pub fields: Vec<DeclaredField>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct DeclaredField {
+    pub name: String,
+    pub kind: String,
+    #[serde(default)]
+    pub options: Vec<String>,
+    #[serde(default)]
+    pub formula: String,
+    #[serde(default)]
+    pub table: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct DeclaredAction {
+    pub name: String,
+    pub args: Vec<DeclaredField>,
+}
+
+impl Declaration {
+    pub(crate) fn read(value: Value) -> Result<Self, Error> {
+        let declaration: Self = serde_json::from_value(value).map_err(|_| {
+            Error::App("the App's entry file must default-export its app declaration".into())
+        })?;
+        declaration.check()?;
+        Ok(declaration)
+    }
+
+    fn check(&self) -> Result<(), Error> {
+        let mut tables = HashSet::new();
+        for table in &self.tables {
+            if !tables.insert(table.name.as_str()) {
+                return Err(Error::App(format!("two Tables are named {}", table.name)));
+            }
+            if table.fields.len() > MAX_FIELDS {
+                return Err(Error::TooMany);
+            }
+            let mut fields = HashSet::new();
+            for field in &table.fields {
+                if !fields.insert(field.name.as_str()) {
+                    return Err(Error::App(format!(
+                        "two fields of {} are named {}",
+                        table.name, field.name
+                    )));
+                }
+                kind_of(&field.kind)?;
+                if field.kind == "link"
+                    && !self.tables.iter().any(|known| known.name == field.table)
+                {
+                    return Err(Error::App(format!(
+                        "the link field {} names no Table of this App",
+                        field.name
+                    )));
+                }
+            }
+        }
+        for action in &self.actions {
+            for arg in &action.args {
+                if !matches!(
+                    arg.kind.as_str(),
+                    "text" | "number" | "date" | "checkbox" | "select"
+                ) {
+                    return Err(Error::App(format!(
+                        "argument {} cannot take a {}",
+                        arg.name, arg.kind
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn kind_of(name: &str) -> Result<FieldKind, Error> {
+    Ok(match name {
+        "text" => FieldKind::Text,
+        "number" => FieldKind::Number,
+        "select" => FieldKind::Select,
+        "date" => FieldKind::Date,
+        "checkbox" => FieldKind::Checkbox,
+        "file" => FieldKind::File,
+        "formula" => FieldKind::Formula,
+        "button" => FieldKind::Button,
+        "link" => FieldKind::Link,
+        other => return Err(Error::App(format!("no field kind named {other}"))),
+    })
+}
+
+pub(crate) fn app_error(error: AppError) -> Error {
+    Error::App(error.message().to_owned())
+}
+
+pub(crate) fn check_files(entry: &str, files: &BTreeMap<String, String>) -> Result<(), Error> {
+    if !files.contains_key(entry) {
+        return Err(Error::App(format!("the App has no entry file {entry}")));
+    }
+    if files.values().map(String::len).sum::<usize>() > MAX_APP_BYTES {
+        return Err(Error::TooLarge);
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_args(declared: &[DeclaredField], value: &Value) -> Result<(), Error> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| Error::App("the arguments are named values".into()))?;
+    if let Some(name) = object
+        .keys()
+        .find(|name| !declared.iter().any(|arg| arg.name == **name))
+    {
+        return Err(Error::App(format!("argument {name} is not declared")));
+    }
+    for arg in declared {
+        let given = object
+            .get(&arg.name)
+            .ok_or_else(|| Error::App(format!("argument {} is missing", arg.name)))?;
+        let fits = match arg.kind.as_str() {
+            "text" | "date" => given.is_string(),
+            "number" => given.is_number(),
+            "checkbox" => given.is_boolean(),
+            "select" => given
+                .as_str()
+                .is_some_and(|option| arg.options.iter().any(|known| known == option)),
+            _ => false,
+        };
+        if !fits {
+            return Err(Error::App(format!(
+                "argument {} must be a {}",
+                arg.name, arg.kind
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn put_files(
+    doc: &mut AutoCommit,
+    app: &ObjId,
+    files: &BTreeMap<String, String>,
+) -> Result<(), Error> {
+    let map = match model::child(doc, app, FILES) {
+        Some(map) => map,
+        None => doc.put_object(app, FILES, ObjType::Map)?,
+    };
+    let stored: Vec<String> = doc
+        .map_range(&map, ..)
+        .map(|item| item.key.to_string())
+        .collect();
+    for path in stored {
+        if !files.contains_key(&path) {
+            doc.delete(&map, path.as_str())?;
+        }
+    }
+    for (path, text) in files {
+        match model::child(doc, &map, path) {
+            Some(file) => doc.update_text(&file, text)?,
+            None => {
+                let file = doc.put_object(&map, path.as_str(), ObjType::Text)?;
+                doc.splice_text(&file, 0, 0, text)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn read_files(doc: &AutoCommit, app: &ObjId) -> Result<BTreeMap<String, String>, Error> {
+    let Some(map) = model::child(doc, app, FILES) else {
+        return Ok(BTreeMap::new());
+    };
+    let mut files = BTreeMap::new();
+    for item in doc.map_range(&map, ..) {
+        if let ValueRef::Object(ObjType::Text) = item.value {
+            files.insert(item.key.to_string(), doc.text(item.id())?);
+        }
+    }
+    Ok(files)
+}
+
+fn read_connections(doc: &AutoCommit, app: &ObjId) -> Vec<BlockId> {
+    let Some(map) = model::child(doc, app, CONNECTIONS) else {
+        return Vec::new();
+    };
+    doc.map_range(&map, ..)
+        .map(|item| BlockId::stored(&item.key))
+        .collect()
+}
+
+impl<S: Store> Workspace<S> {
+    pub fn app(&mut self, page: &PageId, block: &BlockId) -> Result<AppBlock, Error> {
+        let doc = self.page_doc(page)?;
+        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        Ok(AppBlock {
+            entry: model::string(doc, &app, ENTRY).unwrap_or_default(),
+            files: read_files(doc, &app)?,
+            connections: read_connections(doc, &app),
+        })
+    }
+
+    pub(crate) fn open_app(
+        &self,
+        entry: &str,
+        files: BTreeMap<String, String>,
+    ) -> Result<(AppWorker, Declaration), Error> {
+        let runtime = self
+            .app_runtime
+            .as_ref()
+            .ok_or_else(|| Error::App("the App runtime is not configured".into()))?;
+        let mut worker =
+            AppWorker::spawn(&runtime.program, runtime.confinement).map_err(app_error)?;
+        let report = worker.load(entry, files).map_err(app_error)?;
+        Ok((worker, Declaration::read(report.declaration)?))
+    }
+
+    pub(crate) fn write_create_app(
+        &mut self,
+        page: &PageId,
+        after: Option<&ViewId>,
+        entry: &str,
+        files: &BTreeMap<String, String>,
+    ) -> Result<Written, Error> {
+        check_files(entry, files)?;
+        let area = self.area_of(page)?;
+        let (_, declaration) = self.open_app(entry, files.clone())?;
+        let mut written = self.add_block(page, after, BlockKind::App, |doc, block| {
+            let app = model::insert(
+                doc,
+                BLOCKS,
+                block.as_str(),
+                &[(KIND, "app"), (ENTRY, entry)],
+            )?;
+            put_files(doc, &app, files)
+        })?;
+        let block = match &written.created {
+            Some(Created::Block { block, .. }) => block.clone(),
+            _ => return Err(Error::NotFound),
+        };
+        let declared = self.reconcile_app(&block, &area, &declaration, false)?;
+        written.absorb(declared);
+        Ok(written)
+    }
+
+    pub(crate) fn write_set_app_files(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        entry: &str,
+        files: &BTreeMap<String, String>,
+        confirm: bool,
+    ) -> Result<Written, Error> {
+        check_files(entry, files)?;
+        let area = self.area_of(page)?;
+        let (_, declaration) = self.open_app(entry, files.clone())?;
+        let doc = self.page_doc(page)?;
+        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        doc.put(&app, ENTRY, entry)?;
+        put_files(doc, &app, files)?;
+        let mut written = Written::block(page, block);
+        let declared = self.reconcile_app(block, &area, &declaration, confirm)?;
+        written.absorb(declared);
+        Ok(written)
+    }
+
+    pub(crate) fn write_set_app_connections(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        tables: &[BlockId],
+    ) -> Result<Written, Error> {
+        for table in tables {
+            self.table_doc(table)?;
+        }
+        let doc = self.page_doc(page)?;
+        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        let map = match model::child(doc, &app, CONNECTIONS) {
+            Some(map) => map,
+            None => doc.put_object(&app, CONNECTIONS, ObjType::Map)?,
+        };
+        let stored: Vec<String> = doc
+            .map_range(&map, ..)
+            .map(|item| item.key.to_string())
+            .collect();
+        for key in stored {
+            doc.delete(&map, key.as_str())?;
+        }
+        for table in tables {
+            doc.put(&map, table.as_str(), true)?;
+        }
+        Ok(Written::block(page, block))
+    }
+
+    pub(crate) fn owned_tables(&mut self, app: &BlockId) -> Result<Vec<(BlockId, String)>, Error> {
+        let doc = self.doc(&crate::Document::Workspace)?;
+        Ok(model::sorted(doc, TABLES)
+            .into_iter()
+            .filter(|entry| entry.get(OWNING_APP) == Some(app.as_str()))
+            .map(|entry| {
+                (
+                    BlockId::stored(&entry.id),
+                    entry.get(model::NAME).unwrap_or_default().to_owned(),
+                )
+            })
+            .collect())
+    }
+}

@@ -1,0 +1,489 @@
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use common::*;
+use liquid_app_runtime::{Confinement, MAX_WRITES_PER_CALL};
+use liquid_core::{
+    Actor, Allows, AppCall, AppRuntime, AreaId, BlockId, Changed, Created, Error, FieldKind, Grant,
+    MAX_APP_BYTES, Mutation, Origin, PageId, Permission, PersonId, RoleSetup, Target, ViewId,
+    read_set_touched,
+};
+use serde_json::{Value, json};
+
+const HABITS: &str = r#"import { app, query, action, table, text, checkbox } from "liquid:app";
+
+const habits = table("Habits", { name: text(), done: checkbox() });
+
+export default app({
+  tables: { habits },
+  queries: {
+    open: query((db) => db.table(habits).list({ filter: { done: false }, sort: { field: "name" } }).map((row) => row.fields.name)),
+    peek: query((db) => db.table("Tasks").list().length),
+    write: query((db) => { db.table(habits).insert({ name: "x", done: false }); return 1; }),
+    names: query((db) => db.table(habits).list().map((row) => Object.keys(row.fields))),
+  },
+  actions: {
+    addHabit: action({ description: "Add a habit", args: { name: text() } }, (db, args) => { db.table(habits).insert({ name: args.name, done: false }); return "added"; }),
+    addTask: action({ description: "Add a task", args: { title: text() } }, (db, args) => { db.table("Tasks").insert({ title: args.title }); return "task"; }),
+    fill: action({ description: "Add too many habits", args: {} }, (db) => { for (let i = 0; i < 501; i++) db.table(habits).insert({ name: "h", done: false }); return 0; }),
+    hello: action({ description: "Say hi", args: {} }, () => "hi"),
+  },
+});
+"#;
+
+const NAMES_ONLY: &str = r#"import { app, query, table, text } from "liquid:app";
+
+const habits = table("Habits", { name: text() });
+
+export default app({
+  tables: { habits },
+  queries: {
+    names: query((db) => db.table(habits).list().map((row) => Object.keys(row.fields))),
+  },
+  actions: {},
+});
+"#;
+
+const NO_TABLES: &str = "import { app } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: {}, actions: {} });\n";
+
+fn worker_program() -> PathBuf {
+    let exe = std::env::current_exe().expect("the test executable");
+    let target = exe
+        .parent()
+        .and_then(Path::parent)
+        .expect("the target directory");
+    let program = target.join("liquid-app-worker");
+    assert!(
+        program.exists(),
+        "build the App worker first: cargo build -p liquid-app-runtime"
+    );
+    program
+}
+
+fn confinement() -> Confinement {
+    if cfg!(target_os = "macos") {
+        Confinement::Seatbelt
+    } else {
+        Confinement::UnconfinedForTests
+    }
+}
+
+fn app_workspace() -> (Workspace, AreaId, PageId) {
+    let (mut workspace, area, page) = private_page("Habits");
+    workspace.set_app_runtime(AppRuntime {
+        program: worker_program(),
+        confinement: confinement(),
+    });
+    (workspace, area, page)
+}
+
+fn sources(source: &str) -> BTreeMap<String, String> {
+    BTreeMap::from([("app.ts".to_owned(), source.to_owned())])
+}
+
+fn create_app(workspace: &mut Workspace, page: &PageId, source: &str) -> (BlockId, ViewId) {
+    block(
+        workspace,
+        Mutation::CreateApp {
+            page: page.clone(),
+            after: None,
+            entry: "app.ts".into(),
+            files: sources(source),
+        },
+    )
+}
+
+fn owner_call() -> AppCall {
+    AppCall {
+        actor: owner(),
+        permission: Permission::Owner,
+        origin: Origin::Ui,
+    }
+}
+
+fn role_call(workspace: &mut Workspace, grants: Vec<Grant>) -> AppCall {
+    let Created::Role(role) = created(
+        workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Maria's role".into(),
+                grants,
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    AppCall {
+        actor: Actor::Person(PersonId::new("maria")),
+        permission: Permission::Role(role),
+        origin: Origin::Api,
+    }
+}
+
+fn allow(read: bool, apply: bool) -> Allows {
+    Allows {
+        read,
+        apply,
+        ..Allows::default()
+    }
+}
+
+fn query_value(workspace: &mut Workspace, page: &PageId, app: &BlockId, name: &str) -> Value {
+    workspace
+        .run_query(page, app, &owner_call(), name)
+        .unwrap()
+        .value
+}
+
+fn table_id(workspace: &mut Workspace, name: &str) -> BlockId {
+    table_id_of(workspace, name).expect("a Table with that name")
+}
+
+fn app_error(result: Result<impl std::fmt::Debug, Error>) -> String {
+    match result {
+        Err(Error::App(message)) => message,
+        other => panic!("expected an App refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_action_adds_one_row_as_one_history_action_that_undo_removes_and_a_query_sees_it() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let run = workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+    assert_eq!(run.value, json!("added"));
+    assert!(run.applied.is_some());
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run"])
+    );
+    workspace
+        .undo(&owner())
+        .unwrap()
+        .expect("the action is undoable");
+    assert_eq!(query_value(&mut workspace, &page, &app, "open"), json!([]));
+}
+
+#[test]
+fn an_argument_that_breaks_its_declared_type_is_refused_by_name_and_applies_nothing() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    for (args, named) in [
+        (json!({"name": 3}), "name"),
+        (json!({}), "name"),
+        (json!({"name": "x", "extra": true}), "extra"),
+    ] {
+        let message = app_error(workspace.run_action(&page, &app, &owner_call(), "addHabit", args));
+        assert!(message.contains(named), "{message}");
+    }
+    assert_eq!(query_value(&mut workspace, &page, &app, "open"), json!([]));
+}
+
+#[test]
+fn an_action_over_the_write_limit_is_refused_and_applies_nothing() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let message = app_error(workspace.run_action(&page, &app, &owner_call(), "fill", json!({})));
+    assert!(
+        message.contains(&MAX_WRITES_PER_CALL.to_string()),
+        "{message}"
+    );
+    assert_eq!(query_value(&mut workspace, &page, &app, "open"), json!([]));
+    assert_eq!(query_value(&mut workspace, &page, &app, "names"), json!([]));
+}
+
+#[test]
+fn a_role_runs_only_the_actions_its_apply_grant_names_and_queries_need_read() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let reader = role_call(
+        &mut workspace,
+        vec![Grant {
+            target: Target::App {
+                app: app.clone(),
+                actions: None,
+            },
+            allows: allow(true, false),
+        }],
+    );
+    let narrow = role_call(
+        &mut workspace,
+        vec![Grant {
+            target: Target::App {
+                app: app.clone(),
+                actions: Some(vec!["hello".into()]),
+            },
+            allows: allow(true, true),
+        }],
+    );
+    let all = role_call(
+        &mut workspace,
+        vec![Grant {
+            target: Target::App {
+                app: app.clone(),
+                actions: None,
+            },
+            allows: allow(true, true),
+        }],
+    );
+    assert_eq!(
+        workspace
+            .run_query(&page, &app, &reader, "open")
+            .unwrap()
+            .value,
+        json!([])
+    );
+    app_error(workspace.run_action(&page, &app, &reader, "addHabit", json!({"name": "a"})));
+    app_error(workspace.run_action(&page, &app, &narrow, "addHabit", json!({"name": "a"})));
+    assert_eq!(
+        workspace
+            .run_action(&page, &app, &narrow, "hello", json!({}))
+            .unwrap()
+            .value,
+        json!("hi")
+    );
+    workspace
+        .run_action(&page, &app, &all, "addHabit", json!({"name": "b"}))
+        .unwrap();
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["b"])
+    );
+}
+
+#[test]
+fn a_query_reads_only_connected_tables_and_an_action_writes_a_connected_table_only_with_its_permission()
+ {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let (tasks, _) = table(&mut workspace, &page, "Tasks");
+    field(&mut workspace, &tasks, "title", FieldKind::Text);
+    let message = app_error(workspace.run_query(&page, &app, &owner_call(), "peek"));
+    assert!(message.contains("not connected"), "{message}");
+    apply(
+        &mut workspace,
+        Mutation::SetAppConnections {
+            page: page.clone(),
+            block: app.clone(),
+            tables: vec![tasks.clone()],
+        },
+    )
+    .unwrap();
+    assert_eq!(query_value(&mut workspace, &page, &app, "peek"), json!(0));
+    let message = app_error(workspace.run_query(&page, &app, &owner_call(), "write"));
+    assert!(message.contains("write"), "{message}");
+    assert_eq!(query_value(&mut workspace, &page, &app, "peek"), json!(0));
+
+    let apply_all = role_call(
+        &mut workspace,
+        vec![Grant {
+            target: Target::App {
+                app: app.clone(),
+                actions: None,
+            },
+            allows: allow(true, true),
+        }],
+    );
+    app_error(workspace.run_action(&page, &app, &apply_all, "addTask", json!({"title": "t"})));
+
+    let with_table = role_call(
+        &mut workspace,
+        vec![
+            Grant {
+                target: Target::App {
+                    app: app.clone(),
+                    actions: None,
+                },
+                allows: allow(true, true),
+            },
+            Grant {
+                target: Target::Table(tasks.clone()),
+                allows: allow(true, true),
+            },
+        ],
+    );
+    workspace
+        .run_action(&page, &app, &with_table, "addTask", json!({"title": "t"}))
+        .unwrap();
+    assert_eq!(query_value(&mut workspace, &page, &app, "peek"), json!(1));
+}
+
+#[test]
+fn a_declaration_change_that_drops_stored_data_is_refused_until_confirmed() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+
+    let refused = apply(
+        &mut workspace,
+        Mutation::SetAppFiles {
+            page: page.clone(),
+            block: app.clone(),
+            entry: "app.ts".into(),
+            files: sources(NAMES_ONLY),
+            confirm: false,
+        },
+    );
+    let message = app_error(refused);
+    assert!(message.contains("done"), "{message}");
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run"])
+    );
+
+    apply(
+        &mut workspace,
+        Mutation::SetAppFiles {
+            page: page.clone(),
+            block: app.clone(),
+            entry: "app.ts".into(),
+            files: sources(NAMES_ONLY),
+            confirm: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "names"),
+        json!([["name"]])
+    );
+
+    let refused = apply(
+        &mut workspace,
+        Mutation::SetAppFiles {
+            page: page.clone(),
+            block: app.clone(),
+            entry: "app.ts".into(),
+            files: sources(NO_TABLES),
+            confirm: false,
+        },
+    );
+    let message = app_error(refused);
+    assert!(message.contains("Habits"), "{message}");
+    assert!(table_id_of(&mut workspace, "Habits").is_some());
+
+    apply(
+        &mut workspace,
+        Mutation::SetAppFiles {
+            page: page.clone(),
+            block: app.clone(),
+            entry: "app.ts".into(),
+            files: sources(NO_TABLES),
+            confirm: true,
+        },
+    )
+    .unwrap();
+    assert!(table_id_of(&mut workspace, "Habits").is_none());
+}
+
+fn table_id_of(workspace: &mut Workspace, name: &str) -> Option<BlockId> {
+    workspace
+        .tables()
+        .unwrap()
+        .into_iter()
+        .find(|table| table.name == name)
+        .map(|table| table.id)
+}
+
+#[test]
+fn deleting_an_app_deletes_its_tables_and_undo_restores_both() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, view) = create_app(&mut workspace, &page, HABITS);
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page: page.clone(),
+            first: view.clone(),
+            last: view,
+        },
+    )
+    .unwrap();
+    assert!(table_id_of(&mut workspace, "Habits").is_none());
+    workspace
+        .undo(&owner())
+        .unwrap()
+        .expect("the deletion is undoable");
+    assert!(table_id_of(&mut workspace, "Habits").is_some());
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "open"),
+        json!(["Run"])
+    );
+}
+
+#[test]
+fn a_change_touches_a_query_read_set_only_through_the_tables_it_read() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let (other, _) = table(&mut workspace, &page, "Other");
+    let habits = table_id(&mut workspace, "Habits");
+    let run = workspace
+        .run_query(&page, &app, &owner_call(), "open")
+        .unwrap();
+    assert_eq!(run.reads, vec![habits.clone()]);
+    assert!(read_set_touched(
+        &run.reads,
+        &[Changed::Table(habits.clone())]
+    ));
+    assert!(!read_set_touched(&run.reads, &[Changed::Table(other)]));
+    let added = workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addHabit",
+            json!({"name": "Run"}),
+        )
+        .unwrap()
+        .applied
+        .expect("the action changed data");
+    assert!(read_set_touched(&run.reads, &added.changed));
+}
+
+#[test]
+fn an_app_holds_at_most_one_mebibyte_of_files() {
+    let (mut workspace, _, page) = app_workspace();
+    let padding = " ".repeat(MAX_APP_BYTES - HABITS.len());
+    let fitting = format!("{HABITS}{padding}");
+    assert_eq!(fitting.len(), MAX_APP_BYTES);
+    create_app(&mut workspace, &page, &fitting);
+    let oversize = format!("{fitting} ");
+    let error = apply(
+        &mut workspace,
+        Mutation::CreateApp {
+            page: page.clone(),
+            after: None,
+            entry: "app.ts".into(),
+            files: sources(&oversize),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(error, Error::TooLarge);
+}

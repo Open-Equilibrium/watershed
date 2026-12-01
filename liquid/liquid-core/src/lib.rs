@@ -1,3 +1,6 @@
+mod app;
+mod app_run;
+mod app_tables;
 mod attachment;
 mod automation;
 mod calculation;
@@ -43,6 +46,8 @@ mod workspace_template;
 mod workspace_view;
 mod workspace_write;
 
+pub use app::{AppBlock, AppCall, AppRuntime, MAX_APP_BYTES, read_set_touched};
+pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryRun};
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{
     Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,

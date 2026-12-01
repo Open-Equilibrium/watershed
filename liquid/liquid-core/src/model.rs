@@ -103,6 +103,7 @@ pub enum BlockKind {
     Calculation,
     Chart,
     Math,
+    App,
     Unknown(String),
 }
 
@@ -117,6 +118,7 @@ impl BlockKind {
             Some("calculation") => Self::Calculation,
             Some("chart") => Self::Chart,
             Some("math") => Self::Math,
+            Some("app") => Self::App,
             other => Self::Unknown(other.unwrap_or_default().into()),
         }
     }

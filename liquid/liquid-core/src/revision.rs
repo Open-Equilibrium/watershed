@@ -91,6 +91,7 @@ pub(crate) fn revertable(action: &Action) -> bool {
         action.operation,
         Operation::Mutation(_)
             | Operation::Run { .. }
+            | Operation::App { .. }
             | Operation::Revert { .. }
             | Operation::Restore { .. }
     )
@@ -332,6 +333,7 @@ impl<S: Store> Workspace<S> {
             Operation::Restore { page: target, .. } => {
                 format!("Restored a version of {}", page(target))
             }
+            Operation::App { action, .. } => format!("Ran the App action {}", quoted(action)),
             Operation::Run { automation, .. } => {
                 let name = self
                     .automations()
@@ -372,6 +374,9 @@ impl<S: Store> Workspace<S> {
             Operation::Mutation(mutation) => match mutation {
                 Mutation::CreateArea { name } => format!("Created the area {}", quoted(name)),
                 Mutation::RenameArea { name, .. } => format!("Renamed an area to {}", quoted(name)),
+                Mutation::CreateApp { .. } => "Created an App".into(),
+                Mutation::SetAppFiles { .. } => "Changed an App's files".into(),
+                Mutation::SetAppConnections { .. } => "Changed an App's Tables".into(),
                 Mutation::RenameWorkspace { .. } | Mutation::SetWorkspaceIcon { .. } => {
                     "Renamed the Workspace".into()
                 }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::{self, AREA, NAME, SORT, TABLES};
 use crate::store::Store;
 use crate::workspace::Written;
-use crate::{AreaId, BlockId, Changed, Document, Error, RoleId, Workspace};
+use crate::{AreaId, BlockId, Changed, Document, Error, Permission, RoleId, Workspace};
 
 const ROLES: &str = "roles";
 const GRANTS: &str = "grants";
@@ -48,7 +48,7 @@ pub struct Allows {
 }
 
 impl Allows {
-    const ALL: Self = Self {
+    pub(crate) const ALL: Self = Self {
         read: true,
         propose: true,
         apply: true,
@@ -82,6 +82,10 @@ pub enum Target {
     Workspace,
     Area(AreaId),
     Table(BlockId),
+    App {
+        app: BlockId,
+        actions: Option<Vec<String>>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,7 +246,7 @@ fn inherited(role: &Role, area: &AreaId) -> Allows {
         .filter(|grant| match &grant.target {
             Target::Workspace => true,
             Target::Area(granted) => granted == area,
-            Target::Table(_) => false,
+            Target::Table(_) | Target::App { .. } => false,
         })
         .fold(Allows::default(), |all, grant| all.with(grant.allows))
 }
@@ -298,6 +302,50 @@ impl<S: Store> Workspace<S> {
         Ok(inherited(&role, area))
     }
 
+    pub(crate) fn app_allows(
+        &mut self,
+        permission: &Permission,
+        area: &AreaId,
+        app: &BlockId,
+        action: Option<&str>,
+    ) -> Result<Allows, Error> {
+        let Permission::Role(role) = permission else {
+            return Ok(Allows::ALL);
+        };
+        let role = self.role(role)?;
+        if role.template == Some(Template::CanManage) && role.readable {
+            return Ok(Allows::ALL);
+        }
+        let inherited = inherited(&role, area);
+        let own: Vec<(Allows, &Option<Vec<String>>)> = role
+            .setup
+            .grants
+            .iter()
+            .filter_map(|grant| match &grant.target {
+                Target::App {
+                    app: target,
+                    actions,
+                } if target == app => Some((grant.allows, actions)),
+                _ => None,
+            })
+            .collect();
+        let names = |actions: &Option<Vec<String>>| {
+            action.is_some_and(|name| {
+                actions
+                    .as_ref()
+                    .is_none_or(|listed| listed.iter().any(|known| known == name))
+            })
+        };
+        Ok(Allows {
+            read: inherited.read || own.iter().any(|(allows, _)| allows.read),
+            apply: inherited.apply
+                || own
+                    .iter()
+                    .any(|(allows, actions)| allows.apply && names(actions)),
+            ..Allows::default()
+        })
+    }
+
     fn check_role(&mut self, setup: &RoleSetup) -> Result<(), Error> {
         if setup.name.chars().count() > MAX_ROLE_NAME {
             return Err(Error::TooLong);
@@ -317,6 +365,7 @@ impl<S: Store> Workspace<S> {
                 Target::Table(table) => {
                     self.table_doc(table)?;
                 }
+                Target::App { .. } => {}
             }
         }
         Ok(())
@@ -432,7 +481,7 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    fn set_protected(&mut self, table: &BlockId, protected: bool) -> Result<(), Error> {
+    pub(crate) fn set_protected(&mut self, table: &BlockId, protected: bool) -> Result<(), Error> {
         let doc = self.doc(&Document::Workspace)?;
         let entry = model::live(doc, TABLES, table.as_str()).ok_or(Error::NotFound)?;
         doc.put(&entry, PROTECTED, protected)?;

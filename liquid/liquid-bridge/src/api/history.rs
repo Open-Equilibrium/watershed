@@ -101,6 +101,7 @@ impl BridgeActor {
                 kind: BridgeActorKind::Automation,
                 id: automation.to_string(),
             },
+            Actor::App { caller, .. } => Self::of(caller),
         }
     }
 }

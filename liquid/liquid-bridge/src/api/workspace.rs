@@ -350,8 +350,7 @@ impl BridgeBlockKind {
             BlockKind::Whiteboard => Self::Whiteboard,
             BlockKind::Calculation => Self::Calculation,
             BlockKind::Chart => Self::Chart,
-            BlockKind::Math => Self::Math,
-            BlockKind::Unknown(_) => Self::Unknown,
+            BlockKind::Math | BlockKind::App | BlockKind::Unknown(_) => Self::Unknown,
         }
     }
 }
@@ -510,7 +509,7 @@ pub(crate) fn message(error: Error) -> String {
         }
         Error::Purged => "its content was deleted for good".into(),
         Error::Random => "the random source failed".into(),
-        Error::Document(message) | Error::Storage(message) => message,
+        Error::Document(message) | Error::Storage(message) | Error::App(message) => message,
     }
 }
 

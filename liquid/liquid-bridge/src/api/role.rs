@@ -80,17 +80,18 @@ impl BridgeRoleSetup {
             grants: setup
                 .grants
                 .into_iter()
-                .map(|grant| {
+                .filter_map(|grant| {
                     let (kind, id) = match grant.target {
                         Target::Workspace => (BridgeTargetKind::Workspace, None),
                         Target::Area(area) => (BridgeTargetKind::Area, Some(area.to_string())),
                         Target::Table(table) => (BridgeTargetKind::Table, Some(table.to_string())),
+                        Target::App { .. } => return None,
                     };
-                    BridgeGrant {
+                    Some(BridgeGrant {
                         kind,
                         id,
                         allows: BridgeAllows::of(grant.allows),
-                    }
+                    })
                 })
                 .collect(),
         }

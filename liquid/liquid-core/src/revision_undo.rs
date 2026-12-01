@@ -294,7 +294,11 @@ impl<S: Store> Workspace<S> {
                 {
                     undone.extend(reverted.iter().cloned());
                 }
-                if action.actor != *actor || action.origin != Origin::Ui {
+                let by = match &action.actor {
+                    Actor::App { caller, .. } => caller.as_ref(),
+                    other => other,
+                };
+                if by != actor || action.origin != Origin::Ui {
                     continue;
                 }
                 let kept = self.kept(&action);
@@ -313,7 +317,9 @@ impl<S: Store> Workspace<S> {
             let counts = kept
                 && !undone.contains(&action.id)
                 && match &action.operation {
-                    Operation::Mutation(_) | Operation::Restore { .. } => true,
+                    Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
+                        true
+                    }
                     Operation::Revert { kind, .. } => *kind != RevertKind::Undo,
                     _ => false,
                 };

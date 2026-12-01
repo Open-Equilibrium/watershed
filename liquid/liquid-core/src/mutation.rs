@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
@@ -9,6 +11,7 @@ use crate::{
 pub enum Actor {
     Person(PersonId),
     Automation(AutomationId),
+    App { app: BlockId, caller: Box<Actor> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -409,6 +412,25 @@ pub enum Mutation {
         change: Vec<crate::ElementChange>,
         remove: Vec<crate::ElementId>,
     },
+    CreateApp {
+        page: PageId,
+        after: Option<ViewId>,
+        entry: String,
+        files: BTreeMap<String, String>,
+    },
+    SetAppFiles {
+        page: PageId,
+        block: BlockId,
+        entry: String,
+        files: BTreeMap<String, String>,
+        #[serde(default)]
+        confirm: bool,
+    },
+    SetAppConnections {
+        page: PageId,
+        block: BlockId,
+        tables: Vec<BlockId>,
+    },
     AddDatabaseBlock {
         page: PageId,
         after: Option<ViewId>,
@@ -576,6 +598,13 @@ pub enum Mutation {
     },
 }
 
+fn unread(files: BTreeMap<String, String>) -> BTreeMap<String, String> {
+    files
+        .into_keys()
+        .map(|path| (path, String::new()))
+        .collect()
+}
+
 impl Mutation {
     pub(crate) fn recorded(self) -> Self {
         match self {
@@ -601,6 +630,30 @@ impl Mutation {
                 view,
                 at,
                 text: String::new(),
+            },
+            Self::CreateApp {
+                page,
+                after,
+                entry,
+                files,
+            } => Self::CreateApp {
+                page,
+                after,
+                entry,
+                files: unread(files),
+            },
+            Self::SetAppFiles {
+                page,
+                block,
+                entry,
+                files,
+                confirm,
+            } => Self::SetAppFiles {
+                page,
+                block,
+                entry,
+                files: unread(files),
+                confirm,
             },
             other => other,
         }
@@ -672,6 +725,7 @@ pub enum Error {
         capability: crate::Capability,
         table: String,
     },
+    App(String),
     Changed,
     Conflict,
     Purged,

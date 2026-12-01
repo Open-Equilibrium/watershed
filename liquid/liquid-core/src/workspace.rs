@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
 
+use crate::app::AppRuntime;
 use crate::history::Header;
 use crate::id::random_bytes;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
@@ -25,6 +26,7 @@ pub struct Workspace<S: Store> {
     owner: PersonId,
     pub(crate) docs: HashMap<Document, Loaded>,
     pub(crate) reading_charts: Vec<(PageId, BlockId)>,
+    pub(crate) app_runtime: Option<AppRuntime>,
 }
 
 pub(crate) struct Loaded {
@@ -47,6 +49,7 @@ impl Loaded {
     }
 }
 
+#[derive(Default)]
 pub(crate) struct Written {
     pub(crate) created: Option<Created>,
     pub(crate) changed: Vec<Changed>,
@@ -56,6 +59,13 @@ pub(crate) struct Written {
 }
 
 impl Written {
+    pub(crate) fn absorb(&mut self, other: Self) {
+        self.touched.extend(other.touched);
+        self.changed.extend(other.changed);
+        self.index.extend(other.index);
+        self.new.extend(other.new);
+    }
+
     pub(crate) fn new(touched: Document, changed: Changed) -> Self {
         Self {
             created: None,
@@ -112,6 +122,7 @@ impl<S: Store> Workspace<S> {
             owner: owner.clone(),
             docs: HashMap::new(),
             reading_charts: Vec::new(),
+            app_runtime: None,
         };
         let action = Action {
             id: ActionId::new()?,
@@ -140,6 +151,7 @@ impl<S: Store> Workspace<S> {
             owner: PersonId::new(""),
             docs: HashMap::new(),
             reading_charts: Vec::new(),
+            app_runtime: None,
         };
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
@@ -147,6 +159,10 @@ impl<S: Store> Workspace<S> {
         this.migrate_links().ok();
         this.ensure_index().ok();
         Ok(this)
+    }
+
+    pub fn set_app_runtime(&mut self, runtime: AppRuntime) {
+        self.app_runtime = Some(runtime);
     }
 
     pub fn into_store(self) -> S {

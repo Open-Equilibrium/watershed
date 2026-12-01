@@ -30,6 +30,24 @@ impl<S: Store> Workspace<S> {
         match mutation {
             Mutation::CreateArea { name } => self.write_create_area(name),
             Mutation::RenameArea { area, name } => self.write_rename_area(area, name),
+            Mutation::CreateApp {
+                page,
+                after,
+                entry,
+                files,
+            } => self.write_create_app(page, after.as_ref(), entry, files),
+            Mutation::SetAppFiles {
+                page,
+                block,
+                entry,
+                files,
+                confirm,
+            } => self.write_set_app_files(page, block, entry, files, *confirm),
+            Mutation::SetAppConnections {
+                page,
+                block,
+                tables,
+            } => self.write_set_app_connections(page, block, tables),
             Mutation::RenameWorkspace { name } => self.write_workspace(NAME, name),
             Mutation::SetWorkspaceIcon { icon } => self.write_workspace(ICON, checked_icon(icon)?),
             Mutation::CreatePage {
