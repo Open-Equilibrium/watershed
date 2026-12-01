@@ -1977,6 +1977,11 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
 
 fn app_runtime_workspace() -> Workspace<MemoryStore> {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    set_app_runtime(&mut workspace);
+    workspace
+}
+
+fn set_app_runtime<S: Store>(workspace: &mut Workspace<S>) {
     let program = std::env::current_exe()
         .unwrap()
         .parent()
@@ -1992,11 +1997,10 @@ fn app_runtime_workspace() -> Workspace<MemoryStore> {
         program,
         confinement,
     });
-    workspace
 }
 
 #[test]
-fn two_replicas_that_each_apply_a_draft_keep_both_versions_numbered_by_history() {
+fn two_replicas_that_each_apply_a_draft_keep_both_versions_numbered_by_time() {
     let mut workspace = app_runtime_workspace();
     let (_, page) = new_page(&mut workspace);
     let (app, _, _) = app_with_worker(&mut workspace, &page);
@@ -2044,6 +2048,87 @@ fn two_replicas_that_each_apply_a_draft_keep_both_versions_numbered_by_history()
         [(1, "First version"), (2, "Says one"), (3, "Says two")]
     );
     assert_eq!(versions.iter().filter(|version| version.in_use).count(), 1);
+}
+
+#[test]
+fn replicas_that_receive_the_same_drafts_in_opposite_orders_number_the_versions_the_same() {
+    let mut base = app_runtime_workspace();
+    let (_, page) = new_page(&mut base);
+    let (app, _, _) = app_with_worker(&mut base, &page);
+    let store = base.into_store();
+    let source = "import { app, query, action } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: { ping: query(() => 1) }, actions: {} });\n";
+    let mut forks = Vec::new();
+    for (summary, text) in [("Says one", "one"), ("Says two", "two")] {
+        let mut fork = Workspace::open(store.clone()).unwrap();
+        set_app_runtime(&mut fork);
+        let edited = source.replace("() => 1", &format!("() => \"{text}\""));
+        for mutation in [
+            Mutation::SetAppDraftFile {
+                page: page.clone(),
+                block: app.clone(),
+                path: "app.ts".into(),
+                text: edited,
+            },
+            Mutation::SetAppDraftSummary {
+                page: page.clone(),
+                block: app.clone(),
+                summary: summary.into(),
+            },
+            Mutation::ApplyAppDraft {
+                page: page.clone(),
+                block: app.clone(),
+                number: 2,
+                confirm: false,
+            },
+        ] {
+            apply(&mut fork, mutation).unwrap();
+        }
+        let doc = saved(&mut fork, &Document::App(app.clone()));
+        let mut store = fork.into_store();
+        let action = store.history(None, 1).unwrap().remove(0);
+        forks.push((store, action, doc));
+    }
+    let (mut first, first_action, first_doc) = forks.remove(0);
+    let (mut second, second_action, second_doc) = forks.remove(0);
+    let mut both = merged(&first_doc, &second_doc);
+    let mut other = merged(&second_doc, &first_doc);
+    for (store, action, snapshot) in [
+        (&mut first, &second_action, both.save()),
+        (&mut second, &first_action, other.save()),
+    ] {
+        store
+            .commit(&Commit {
+                action,
+                writes: vec![Write::Replace {
+                    document: Document::App(app.clone()),
+                    snapshot,
+                }],
+                index: Vec::new(),
+                redact: Vec::new(),
+            })
+            .unwrap();
+    }
+    let mut ordered = [
+        (first_action.at, first_action.id.clone(), "Says one"),
+        (second_action.at, second_action.id.clone(), "Says two"),
+    ];
+    ordered.sort_by(|left, right| (left.0, &left.1).cmp(&(right.0, &right.1)));
+    let expected = vec![
+        (1, "First version".to_owned()),
+        (2, ordered[0].2.to_owned()),
+        (3, ordered[1].2.to_owned()),
+    ];
+    for store in [first, second] {
+        let mut replica = Workspace::open(store).unwrap();
+        let (_, versions) = replica.app_state(&page, &app).unwrap();
+        assert_eq!(
+            versions
+                .iter()
+                .map(|version| (version.number, version.summary.clone()))
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
 }
 
 fn owner_call() -> crate::AppCall {

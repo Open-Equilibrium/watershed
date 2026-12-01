@@ -146,18 +146,13 @@ fn draft_of(doc: &mut AutoCommit, app: &ObjId) -> Result<ObjId, Error> {
 impl<S: Store> Workspace<S> {
     fn numbered(&mut self, stored: Vec<(ActionId, String)>) -> Result<Vec<Numbered>, Error> {
         let ids: Vec<ActionId> = stored.iter().map(|(action, _)| action.clone()).collect();
-        let recent = self.reaching(&ids)?;
-        let rank: HashMap<ActionId, usize> = recent
-            .iter()
-            .enumerate()
-            .map(|(rank, action)| (action.id.clone(), rank))
-            .collect();
-        let mut known: HashMap<ActionId, Action> = recent
+        let mut known: HashMap<ActionId, Action> = self
+            .reaching(&ids)?
             .into_iter()
             .map(|action| (action.id.clone(), action))
             .collect();
         let mut stored = stored;
-        stored.sort_by_key(|(action, _)| std::cmp::Reverse(rank.get(action).copied()));
+        stored.sort_by_key(|(action, _)| known.get(action).map(|made| (made.at, made.id.clone())));
         stored
             .into_iter()
             .enumerate()

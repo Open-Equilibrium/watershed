@@ -68,7 +68,7 @@ pub trait Store {
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error>;
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct MemoryStore {
     chunks: HashMap<Document, Vec<Vec<u8>>>,
     actions: Vec<Action>,
