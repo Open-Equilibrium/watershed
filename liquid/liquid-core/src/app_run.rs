@@ -1,8 +1,8 @@
 use automerge::transaction::Transactable;
-use liquid_app_runtime::{AppError, AppErrorKind, Host};
+use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
 use serde_json::{Map, Value, json};
 
-use crate::app::{AppBlock, AppCall, Declaration, app_error, validate_args};
+use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::database::Database;
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::store::Store;
@@ -37,37 +37,94 @@ impl<S: Store> Workspace<S> {
         call: &AppCall,
         query: &str,
     ) -> Result<QueryRun, Error> {
+        let mut lease = self.lease_query(page, block, call, query)?;
+        let mut worker = lease.prepare()?;
+        let outcome = {
+            let mut host = Leased {
+                workspace: self,
+                lease: &mut lease,
+            };
+            worker.call_with(&format!("queries.{query}"), &[], &mut host)
+        };
+        self.finish_query(lease, Some(worker), outcome)
+    }
+
+    pub fn lease_query(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        call: &AppCall,
+        query: &str,
+    ) -> Result<QueryLease, Error> {
         self.check_call(call)?;
         let app = self.app(page, block)?;
         let area = self.area_of(page)?;
-        self.hosting(block, &app, |workspace, hosted| {
-            if !hosted.declaration.queries.iter().any(|name| name == query) {
-                return Err(Error::App(format!("the App has no query named {query}")));
+        if !self.app_allows(&call.permission, &area, block, None)?.read {
+            return Err(Error::App(format!(
+                "the caller's Role does not allow reading the App for {query}"
+            )));
+        }
+        let (worker, declaration, runtime) = match self.app_hosts.remove(block) {
+            Some(hosted) => (Some(hosted.worker), Some(hosted.declaration), None),
+            None => (None, None, Some(self.app_runtime()?)),
+        };
+        Ok(QueryLease {
+            block: block.clone(),
+            query: query.to_owned(),
+            call: call.clone(),
+            area,
+            app,
+            runtime,
+            worker,
+            declaration,
+            reads: Vec::new(),
+        })
+    }
+
+    pub fn query_read(
+        &mut self,
+        lease: &mut QueryLease,
+        request: &Value,
+    ) -> Result<Value, AppError> {
+        let declaration = lease
+            .declaration
+            .as_ref()
+            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "the App query is not prepared"))?;
+        let connections = connections_of(declaration, &lease.app);
+        let mut access = Access::new(
+            self,
+            &lease.call,
+            lease.area.clone(),
+            &lease.block,
+            connections,
+            None,
+        )
+        .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))?;
+        let value = access.request(request);
+        for read in access.reads {
+            if !lease.reads.contains(&read) {
+                lease.reads.push(read);
             }
-            if !workspace
-                .app_allows(&call.permission, &area, block, None)?
-                .read
-            {
-                return Err(Error::App(format!(
-                    "the caller's Role does not allow reading the App for {query}"
-                )));
-            }
-            let mut access = Access::new(
-                workspace,
-                call,
-                area,
-                block,
-                connections_of(&hosted.declaration, &app),
-                None,
-            )?;
-            let value = hosted
-                .worker
-                .call_with(&format!("queries.{query}"), &[], &mut access)
-                .map_err(app_error)?;
-            Ok(QueryRun {
-                value,
-                reads: access.reads,
-            })
+        }
+        value
+    }
+
+    pub fn finish_query(
+        &mut self,
+        mut lease: QueryLease,
+        worker: Option<AppWorker>,
+        outcome: Result<Value, AppError>,
+    ) -> Result<QueryRun, Error> {
+        if let (Some(worker), Some(declaration)) = (worker, lease.declaration.take()) {
+            self.app_hosts.entry(lease.block.clone()).or_insert(Hosted {
+                worker,
+                declaration,
+            });
+        }
+        let value = outcome.map_err(app_error)?;
+        Ok(QueryRun {
+            value,
+            reads: lease.reads,
         })
     }
 
@@ -193,6 +250,58 @@ impl<S: Store> Workspace<S> {
             changed,
             ran,
         }))
+    }
+}
+
+pub struct QueryLease {
+    block: BlockId,
+    query: String,
+    call: AppCall,
+    area: AreaId,
+    app: AppBlock,
+    runtime: Option<AppRuntime>,
+    worker: Option<AppWorker>,
+    declaration: Option<Declaration>,
+    reads: Vec<BlockId>,
+}
+
+impl QueryLease {
+    pub fn prepare(&mut self) -> Result<AppWorker, Error> {
+        let mut worker = match self.worker.take() {
+            Some(worker) => worker,
+            None => {
+                let runtime = self.runtime.take().ok_or(Error::NotFound)?;
+                AppWorker::spawn(&runtime.program, runtime.confinement).map_err(app_error)?
+            }
+        };
+        if self.declaration.is_none() || !worker.loads(&self.app.entry, &self.app.files) {
+            let report = worker
+                .load(&self.app.entry, self.app.files.clone())
+                .map_err(app_error)?;
+            self.declaration = Some(Declaration::read(report.declaration)?);
+        }
+        let declared = self
+            .declaration
+            .as_ref()
+            .is_some_and(|declaration| declaration.queries.contains(&self.query));
+        if !declared {
+            return Err(Error::App(format!(
+                "the App has no query named {}",
+                self.query
+            )));
+        }
+        Ok(worker)
+    }
+}
+
+struct Leased<'a, S: Store> {
+    workspace: &'a mut Workspace<S>,
+    lease: &'a mut QueryLease,
+}
+
+impl<S: Store> Host for Leased<'_, S> {
+    fn request(&mut self, request: &Value) -> Result<Value, AppError> {
+        self.workspace.query_read(self.lease, request)
     }
 }
 

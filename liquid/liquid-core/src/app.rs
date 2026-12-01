@@ -584,7 +584,7 @@ impl<S: Store> Workspace<S> {
             .filter(|item| {
                 model::string(doc, &item.id(), OWNING_APP).as_deref() == Some(app.as_str())
             })
-            .map(|item| BlockId::stored(&item.key.to_string()))
+            .map(|item| BlockId::stored(item.key.as_ref()))
             .collect())
     }
 
