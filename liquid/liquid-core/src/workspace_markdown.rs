@@ -655,7 +655,7 @@ impl<S: Store> Workspace<S> {
                 items.push(Item::Break);
             }
             items.extend(self.view_items(page, view, left_out)?);
-            previous = Some(view.kind);
+            previous = Some(view.kind.clone());
         }
         Ok(items)
     }
@@ -667,7 +667,7 @@ impl<S: Store> Workspace<S> {
         left_out: &mut Vec<LeftOut>,
     ) -> Result<Vec<Item>, Error> {
         let mut items = Vec::new();
-        match view.kind {
+        match view.kind.clone() {
             BlockKind::Section => {
                 for paragraph in self.section(page, &view.block)?.unwrap_or_default() {
                     items.push(Item::Line(Line {

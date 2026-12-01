@@ -155,7 +155,9 @@ fn text(text: &str) -> Element {
 #[test]
 fn a_whiteboard_keeps_its_style_and_its_elements_in_drawing_order() {
     let mut board = Board::new();
-    let kind = board.workspace.views(&board.page, 0, 10).unwrap()[0].kind;
+    let kind = board.workspace.views(&board.page, 0, 10).unwrap()[0]
+        .kind
+        .clone();
     assert_eq!(kind, BlockKind::Whiteboard);
     assert_eq!(board.drawing().style, DrawingStyle::HandDrawn);
     assert!(board.elements().is_empty());

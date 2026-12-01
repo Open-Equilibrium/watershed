@@ -1824,3 +1824,149 @@ fn a_role_whose_grants_cannot_be_decoded_grants_nothing() {
         );
     }
 }
+
+fn unknown_block<S: Store>(workspace: &mut Workspace<S>, page: &PageId, kind: &str) -> BlockId {
+    let doc = workspace.page_doc(page).unwrap();
+    let block = BlockId::new().unwrap();
+    let view = ViewId::new().unwrap();
+    let sort =
+        crate::model::sort_after(&crate::model::sorted(doc, crate::model::VIEWS), None).unwrap();
+    crate::model::insert(
+        doc,
+        crate::model::BLOCKS,
+        block.as_str(),
+        &[(crate::model::KIND, kind)],
+    )
+    .unwrap();
+    crate::model::insert(
+        doc,
+        crate::model::VIEWS,
+        view.as_str(),
+        &[
+            (crate::model::BLOCK, block.as_str()),
+            (crate::model::SORT, &sort),
+        ],
+    )
+    .unwrap();
+    block
+}
+
+fn stored_kind<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    block: &BlockId,
+) -> Option<String> {
+    let doc = workspace.page_doc(page).unwrap();
+    let entry = crate::model::live(doc, crate::model::BLOCKS, block.as_str())?;
+    crate::model::string(doc, &entry, crate::model::KIND)
+}
+
+fn shown_kinds<S: Store>(workspace: &mut Workspace<S>, page: &PageId) -> Vec<BlockKind> {
+    workspace
+        .views(page, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .map(|view| view.kind)
+        .collect()
+}
+
+#[test]
+fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_restore_and_undo() {
+    let unknown = BlockKind::Unknown("future".into());
+    let actor = Actor::Person(PersonId::new("benni"));
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let block = unknown_block(&mut workspace, &page, "future");
+    let view = workspace
+        .views(&page, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.block == block)
+        .expect("the unknown Block has a View");
+    assert_eq!(view.kind, unknown);
+
+    let Created::Page(target) = created(
+        &mut workspace,
+        Mutation::CreatePage {
+            area: area.clone(),
+            parent: None,
+            title: "Porto".into(),
+        },
+    ) else {
+        panic!("a Page")
+    };
+    let Created::Block { block: copy, .. } = created(
+        &mut workspace,
+        Mutation::CopyBlock {
+            page: target.clone(),
+            after: None,
+            source: page.clone(),
+            view: view.id.clone(),
+        },
+    ) else {
+        panic!("a Block")
+    };
+    assert_eq!(
+        stored_kind(&mut workspace, &target, &copy).as_deref(),
+        Some("future")
+    );
+    assert_eq!(shown_kinds(&mut workspace, &target), vec![unknown.clone()]);
+
+    apply(
+        &mut workspace,
+        Mutation::InsertTemplate {
+            page: target.clone(),
+            after: None,
+            template: page.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        shown_kinds(&mut workspace, &target),
+        vec![unknown.clone(); 2]
+    );
+
+    let duplicate = created(
+        &mut workspace,
+        Mutation::DuplicatePage {
+            page: page.clone(),
+            template: false,
+        },
+    );
+    let Created::Page(copied_page) = duplicate else {
+        panic!("a Page")
+    };
+    assert_eq!(
+        shown_kinds(&mut workspace, &copied_page),
+        vec![unknown.clone()]
+    );
+
+    let added = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Lisbon".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let removed = view.id.clone();
+    apply(
+        &mut workspace,
+        Mutation::RemoveView {
+            page: page.clone(),
+            view: removed,
+        },
+    )
+    .unwrap();
+    assert_eq!(shown_kinds(&mut workspace, &page), vec![BlockKind::Section]);
+    workspace.undo(&actor).unwrap();
+    assert!(shown_kinds(&mut workspace, &page).contains(&unknown));
+    workspace.restore(&actor, &page, &added).unwrap();
+    assert!(shown_kinds(&mut workspace, &page).contains(&unknown));
+    assert_eq!(
+        stored_kind(&mut workspace, &page, &block).as_deref(),
+        Some("future")
+    );
+}

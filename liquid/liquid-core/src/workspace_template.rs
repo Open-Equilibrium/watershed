@@ -216,7 +216,7 @@ impl<S: Store> Workspace<S> {
                     made
                 };
                 let sort = order.key_after(after.as_ref())?;
-                let made = add_view(doc, order, sort, &block, view.kind)?;
+                let made = add_view(doc, order, sort, &block, view.kind.clone())?;
                 let entry = model::live(source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
                 let target = model::live(doc, VIEWS, made.as_str()).ok_or(Error::NotFound)?;
                 copy_fields(source, &entry, doc, &target, &[BLOCK, SORT])?;

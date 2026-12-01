@@ -351,7 +351,7 @@ impl BridgeBlockKind {
             BlockKind::Calculation => Self::Calculation,
             BlockKind::Chart => Self::Chart,
             BlockKind::Math => Self::Math,
-            BlockKind::Unknown => Self::Unknown,
+            BlockKind::Unknown(_) => Self::Unknown,
         }
     }
 }

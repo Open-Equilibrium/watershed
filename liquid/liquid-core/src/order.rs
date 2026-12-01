@@ -19,7 +19,7 @@ impl Order {
         let blocks: HashMap<String, BlockKind> = model::sorted(doc, BLOCKS)
             .into_iter()
             .map(|entry| match BlockKind::of(entry.get(KIND)) {
-                BlockKind::Database => (entry.id.clone(), BlockKind::Unknown),
+                BlockKind::Database => (entry.id.clone(), BlockKind::Unknown("database".into())),
                 kind => (entry.id.clone(), kind),
             })
             .collect();
@@ -36,7 +36,7 @@ impl Order {
                     }
                     None => entry
                         .get(BLOCK)
-                        .and_then(|block| Some((block, *blocks.get(block)?)))?,
+                        .and_then(|block| Some((block, blocks.get(block)?.clone())))?,
                 };
                 Some(Placed {
                     sort: entry.sort().unwrap_or_default().to_string(),
@@ -133,7 +133,7 @@ impl Order {
     pub(crate) fn set_kind(&mut self, block: &BlockId, kind: BlockKind) {
         for placed in &mut self.placed {
             if &placed.view.block == block {
-                placed.view.kind = kind;
+                placed.view.kind = kind.clone();
             }
         }
     }
@@ -206,7 +206,10 @@ mod tests {
         ]);
         assert_eq!(blocks(&order), ["b3", "b1", "b2"]);
         assert_eq!(order.placed[1].view.kind, crate::BlockKind::Section);
-        assert_eq!(order.placed[2].view.kind, crate::BlockKind::Unknown);
+        assert_eq!(
+            order.placed[2].view.kind,
+            crate::BlockKind::Unknown("app".into())
+        );
         let mut added = order.placed[1].view.clone();
         added.block = crate::BlockId::stored("b4");
         order.insert("a0V".to_owned(), added);

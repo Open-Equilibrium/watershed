@@ -93,7 +93,7 @@ pub struct View {
     pub tile: Option<Tile>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BlockKind {
     Section,
     Database,
@@ -103,7 +103,7 @@ pub enum BlockKind {
     Calculation,
     Chart,
     Math,
-    Unknown,
+    Unknown(String),
 }
 
 impl BlockKind {
@@ -117,7 +117,7 @@ impl BlockKind {
             Some("calculation") => Self::Calculation,
             Some("chart") => Self::Chart,
             Some("math") => Self::Math,
-            _ => Self::Unknown,
+            other => Self::Unknown(other.unwrap_or_default().into()),
         }
     }
 }
@@ -411,8 +411,9 @@ pub(crate) fn put_file(doc: &mut AutoCommit, obj: &ObjId, file: &Media) -> Resul
 
 pub(crate) fn of_kind(doc: &AutoCommit, block: &str, kind: BlockKind) -> Option<ObjId> {
     let entry = live(doc, BLOCKS, block)?;
-    (BlockKind::of(string(doc, &entry, KIND).as_deref()) == kind && kind != BlockKind::Unknown)
-        .then_some(entry)
+    (BlockKind::of(string(doc, &entry, KIND).as_deref()) == kind
+        && !matches!(kind, BlockKind::Unknown(_)))
+    .then_some(entry)
 }
 
 pub(crate) fn on_boundary(doc: &AutoCommit, text: &ObjId, at: usize) -> bool {
