@@ -1,0 +1,104 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+
+import '../rust/api/replica.dart';
+import '../theme/tokens.g.dart';
+
+typedef AppSend = void Function(int handler, Object? value);
+
+int? handlerOf(Map<String, Object?> props, String name) {
+  final handler = props[name];
+  return handler is Map ? handler['handler'] as int? : null;
+}
+
+Color toneOf(WsPalette ws, Object? name, Color fallback) => switch (name) {
+  'text' => ws.text,
+  'textMuted' => ws.textMuted,
+  'accent' => ws.accent,
+  'success' => ws.success,
+  'warning' => ws.warning,
+  'danger' => ws.danger,
+  'data1' => ws.data1,
+  'data2' => ws.data2,
+  'data3' => ws.data3,
+  _ => fallback,
+};
+
+TextStyle appType(
+  double size,
+  double line, {
+  Color? color,
+  FontWeight? weight,
+  List<FontFeature>? features,
+}) => TextStyle(
+  fontSize: size,
+  height: line / size,
+  color: color,
+  fontWeight: weight,
+  fontFeatures: features,
+);
+
+class AppView extends ChangeNotifier {
+  AppView(
+    this._workspace, {
+    required this.page,
+    required this.block,
+    required this.refused,
+  }) : view = _opened++;
+
+  static int _opened = 0;
+
+  final LiquidWorkspace _workspace;
+  final String page;
+  final String block;
+  final void Function(String message) refused;
+  final int view;
+
+  Map<String, Object?>? tree;
+  String? error;
+  StreamSubscription<String>? _stream;
+  int _received = 0;
+
+  void open() {
+    _stream ??= _workspace
+        .openAppView(view: view, page: page, block: block)
+        .listen(_arrived, onError: _failed);
+  }
+
+  void send(int handler, Object? value) => unawaited(
+    _workspace.sendAppEvent(
+      view: view,
+      handlerId: handler,
+      value: jsonEncode(value),
+    ),
+  );
+
+  void _arrived(String text) {
+    _received++;
+    tree = jsonDecode(text) as Map<String, Object?>;
+    error = null;
+    unawaited(_workspace.confirmAppView(view: view, applied: _received));
+    notifyListeners();
+  }
+
+  void _failed(Object failure) {
+    _received++;
+    unawaited(_workspace.confirmAppView(view: view, applied: _received));
+    if (tree == null) {
+      error = '$failure';
+      notifyListeners();
+    } else {
+      refused('$failure');
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_stream?.cancel());
+    unawaited(_workspace.closeAppView(view: view));
+    super.dispose();
+  }
+}

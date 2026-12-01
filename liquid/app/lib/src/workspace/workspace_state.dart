@@ -170,20 +170,34 @@ class OpenPage {
     : table = null,
       row = null,
       source = null,
-      inside = '';
+      inside = '',
+      app = null,
+      title = '';
 
   const OpenPage.table(String this.table, {this.row})
     : area = '',
       page = '',
       fresh = false,
       source = null,
-      inside = '';
+      inside = '',
+      app = null,
+      title = '';
 
   const OpenPage.source(this.area, String this.source, {this.inside = ''})
     : page = '',
       fresh = false,
       table = null,
-      row = null;
+      row = null,
+      app = null,
+      title = '';
+
+  const OpenPage.app(this.page, this.app, this.title)
+    : area = '',
+      fresh = false,
+      table = null,
+      row = null,
+      source = null,
+      inside = '';
 
   final String area;
   final String page;
@@ -197,6 +211,10 @@ class OpenPage {
   final String? source;
 
   final String inside;
+
+  final String? app;
+
+  final String title;
 }
 
 abstract final class SourcePlatform {

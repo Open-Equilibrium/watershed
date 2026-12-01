@@ -1,0 +1,329 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../controls.dart';
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import 'app_kit.dart';
+import 'app_view.dart';
+import 'workspace_state.dart';
+
+class AppPage extends StatefulWidget {
+  const AppPage({
+    super.key,
+    required this.state,
+    required this.page,
+    required this.block,
+    required this.title,
+  });
+
+  final WorkspaceState state;
+  final String page;
+  final String block;
+  final String title;
+
+  @override
+  State<AppPage> createState() => _AppPageState();
+}
+
+class _AppPageState extends State<AppPage> {
+  late final AppView _app;
+  var _code = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _app = AppView(
+      widget.state.workspace,
+      page: widget.page,
+      block: widget.block,
+      refused: widget.state.report,
+    )..open();
+  }
+
+  @override
+  void dispose() {
+    _app.dispose();
+    super.dispose();
+  }
+
+  (String, String) _places() {
+    for (final area in widget.state.areas.value) {
+      for (final page in widget.state.pages(area.id).value) {
+        if (page.id == widget.page) return (area.name, page.title);
+      }
+    }
+    return ('', '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final (area, page) = _places();
+    final crumbs = [area, page, widget.title.isEmpty ? 'App' : widget.title];
+    final muted = TextStyle(color: ws.textMuted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: const Key('app-header'),
+          height: WsMetrics.rowHeader,
+          padding: const EdgeInsets.only(
+            left: WsMetrics.space7,
+            right: WsMetrics.space4,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    for (final (at, label) in crumbs.indexed) ...[
+                      if (at > 0)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: WsMetrics.space2,
+                          ),
+                          child: Text('›', style: muted),
+                        ),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: at == crumbs.length - 1
+                              ? TextStyle(
+                                  color: ws.text,
+                                  fontWeight: WsMetrics.fwMedium,
+                                )
+                              : muted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Segments<bool>(
+                options: const [(false, 'App'), (true, 'Code')],
+                selected: _code,
+                onSelect: (code) => setState(() => _code = code),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _code
+              ? _CodeView(
+                  state: widget.state,
+                  page: widget.page,
+                  block: widget.block,
+                )
+              : ListenableBuilder(
+                  listenable: _app,
+                  builder: (context, _) => SingleChildScrollView(
+                    padding: const EdgeInsets.all(WsMetrics.space7),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: WsMetrics.widthReading,
+                        ),
+                        child: _tree(),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tree() {
+    if (_app.tree case final tree?) return AppKit(node: tree, send: _app.send);
+    if (_app.error case final error?) return AppErrorView(message: error);
+    return const LoadingRow();
+  }
+}
+
+class _CodeView extends StatefulWidget {
+  const _CodeView({
+    required this.state,
+    required this.page,
+    required this.block,
+  });
+
+  final WorkspaceState state;
+  final String page;
+  final String block;
+
+  @override
+  State<_CodeView> createState() => _CodeViewState();
+}
+
+class _CodeViewState extends State<_CodeView> {
+  late final Future<(String, Map<String, String>)> _listing = _read();
+  String? _chosen;
+
+  Future<(String, Map<String, String>)> _read() async {
+    final listed = jsonDecode(
+      await widget.state.workspace.appFiles(
+        page: widget.page,
+        block: widget.block,
+      ),
+    ) as Map<String, Object?>;
+    return (
+      listed['entry']! as String,
+      (listed['files']! as Map).cast<String, String>(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FutureBuilder<(String, Map<String, String>)>(
+        future: _listing,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Padding(
+              padding: const EdgeInsets.all(WsMetrics.space5),
+              child: WarningNotice('${snapshot.error}', danger: true),
+            );
+          }
+          if (!snapshot.hasData) return const LoadingRow();
+          final (entry, files) = snapshot.data!;
+          final names = files.keys.toList()..sort();
+          final shown =
+              _chosen ?? (files.containsKey(entry) ? entry : names.first);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: WsMetrics.widthSide * 0.6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final name in names)
+                      _FileRow(
+                        name: name,
+                        selected: name == shown,
+                        onTap: () => setState(() => _chosen = name),
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: _Source(name: shown, text: files[shown]!),
+              ),
+            ],
+          );
+        },
+      );
+}
+
+class _FileRow extends StatelessWidget {
+  const _FileRow({
+    required this.name,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String name;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final color = selected ? ws.accent : ws.text;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        height: WsMetrics.rowNav,
+        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        color: selected ? ws.accentSubtle : null,
+        child: Row(
+          spacing: WsMetrics.space2,
+          children: [
+            Icon(LucideIcons.file, size: WsMetrics.iconMd, color: ws.textMuted),
+            Expanded(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: appType(
+                  WsMetrics.fsSide,
+                  WsMetrics.lhSide,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Source extends StatelessWidget {
+  const _Source({required this.name, required this.text});
+
+  final String name;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: WsMetrics.rowHeader,
+          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+          alignment: Alignment.centerLeft,
+          child: Row(
+            spacing: WsMetrics.space3,
+            children: [
+              Text(
+                name,
+                style: appType(
+                  WsMetrics.fsCompact,
+                  WsMetrics.lhCompact,
+                  color: ws.text,
+                  weight: WsMetrics.fwMedium,
+                ),
+              ),
+              Text(
+                'Liquid AI edits Apps in drafts',
+                style: appType(
+                  WsMetrics.fsCompact,
+                  WsMetrics.lhCompact,
+                  color: ws.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Container(
+            color: ws.code,
+            padding: const EdgeInsets.all(WsMetrics.space4),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                text,
+                style:
+                    appType(
+                      WsMetrics.fsMono,
+                      WsMetrics.lhMono,
+                      color: ws.text,
+                    ).copyWith(
+                      fontFamily: WsMetrics.fontMono.first,
+                      fontFamilyFallback: WsMetrics.fontMono,
+                    ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

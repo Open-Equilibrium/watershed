@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -729,6 +730,54 @@ class FakeWorkspace implements LiquidWorkspace {
       resource.kind == BridgeResourceKind.pages
       ? BridgeResource(kind: resource.kind, area: resource.area)
       : resource;
+
+  final appSources = <String, (String, Map<String, String>)>{};
+  bool appViewsAnswer = true;
+  final appViews = <int, StreamController<String>>{};
+  final appEvents = <(int, int, String)>[];
+  final appConfirms = <(int, int)>[];
+
+  @override
+  Stream<String> openAppView({
+    required int view,
+    required String page,
+    required String block,
+    String? role,
+  }) {
+    _live();
+    final controller = StreamController<String>();
+    appViews[view] = controller;
+    if (appViewsAnswer) {
+      controller.add(
+        jsonEncode({'type': 'Stack', 'props': {}, 'children': []}),
+      );
+    }
+    return controller.stream;
+  }
+
+  @override
+  Future<void> sendAppEvent({
+    required int view,
+    required int handlerId,
+    required String value,
+  }) async => appEvents.add((view, handlerId, value));
+
+  @override
+  Future<void> confirmAppView({
+    required int view,
+    required int applied,
+  }) async => appConfirms.add((view, applied));
+
+  @override
+  Future<void> closeAppView({required int view}) async {
+    await appViews.remove(view)?.close();
+  }
+
+  @override
+  Future<String> appFiles({required String page, required String block}) async {
+    final (entry, files) = appSources[block] ?? (throw 'no App $block');
+    return jsonEncode({'entry': entry, 'files': files});
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

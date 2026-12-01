@@ -35,6 +35,7 @@ import '../workspace/workspace_general.dart';
 import '../workspace/power_bar.dart';
 import '../workspace/roles.dart';
 import '../workspace/page_view.dart';
+import '../workspace/app_page.dart';
 import '../workspace/table_page.dart';
 import '../workspace/workspaces.dart';
 import '../workspace/missing_workspace.dart';
@@ -595,6 +596,17 @@ class _AgentShellState extends State<AgentShell> {
                                                 state: widget.workspace!,
                                                 table: table,
                                                 row: open?.row,
+                                              )
+                                            else if (open?.app case final app?)
+                                              AppPage(
+                                                key: ValueKey((
+                                                  open!.page,
+                                                  app,
+                                                )),
+                                                state: widget.workspace!,
+                                                page: open.page,
+                                                block: app,
+                                                title: open.title,
                                               )
                                             else if (open?.source
                                                 case final source?)

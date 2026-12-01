@@ -206,6 +206,7 @@ class PageKit {
     SessionState? session,
     ShortcutController? shortcuts,
     void Function()? before,
+    bool settle = true,
     bool pdfRenderer = false,
     Map<String, String> device = const {},
   }) async {
@@ -245,7 +246,11 @@ class PageKit {
               ),
             ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
     addTearDown(workspace.dispose);
   }
 
