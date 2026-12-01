@@ -387,11 +387,17 @@ fn an_open_view_keeps_the_files_in_use_while_a_draft_exists() {
     );
 
     workspace
+        .apply_core(Mutation::SetAppDraftSummary {
+            page: PageId::parse(&page).unwrap(),
+            block: BlockId::parse(&app).unwrap(),
+            summary: "Saves instead of adds".into(),
+        })
+        .unwrap();
+    workspace
         .apply_core(Mutation::ApplyAppDraft {
             page: PageId::parse(&page).unwrap(),
             block: BlockId::parse(&app).unwrap(),
             number: 2,
-            summary: "Saves instead of adds".into(),
             confirm: false,
         })
         .unwrap();
@@ -416,11 +422,17 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
         })
         .unwrap();
     workspace
+        .apply_core(Mutation::SetAppDraftSummary {
+            page: page_id.clone(),
+            block: app_id.clone(),
+            summary: "Saves instead of adds".into(),
+        })
+        .unwrap();
+    workspace
         .apply_core(Mutation::ApplyAppDraft {
             page: page_id,
             block: app_id,
             number: 2,
-            summary: "Saves instead of adds".into(),
             confirm: false,
         })
         .unwrap();

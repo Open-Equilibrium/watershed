@@ -846,6 +846,7 @@ enum BridgeMutationKind {
   setAppDraftFile,
   removeAppDraftFile,
   setAppDraftCheck,
+  setAppDraftSummary,
   discardAppDraft,
   applyAppDraft,
   restoreAppVersion,

@@ -112,6 +112,7 @@ pub enum BridgeMutationKind {
     SetAppDraftFile,
     RemoveAppDraftFile,
     SetAppDraftCheck,
+    SetAppDraftSummary,
     DiscardAppDraft,
     ApplyAppDraft,
     RestoreAppVersion,
@@ -1232,6 +1233,11 @@ impl BridgeMutation {
                 block: block()?,
                 summary: text()?,
             },
+            BridgeMutationKind::SetAppDraftSummary => Mutation::SetAppDraftSummary {
+                page: page()?,
+                block: block()?,
+                summary: text()?,
+            },
             BridgeMutationKind::DiscardAppDraft => Mutation::DiscardAppDraft {
                 page: page()?,
                 block: block()?,
@@ -1240,7 +1246,6 @@ impl BridgeMutation {
                 page: page()?,
                 block: block()?,
                 number: u32::try_from(self.version).map_err(|error| error.to_string())?,
-                summary: text()?,
                 confirm: self.confirm,
             },
             BridgeMutationKind::RestoreAppVersion => Mutation::RestoreAppVersion {

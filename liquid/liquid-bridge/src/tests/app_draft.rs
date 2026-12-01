@@ -59,8 +59,13 @@ fn a_draft_and_its_versions_round_trip_through_the_bridge() {
 
     workspace
         .apply(BridgeMutation {
-            version: 2,
             text: Some("Saves instead of adds".into()),
+            ..on(BridgeMutationKind::SetAppDraftSummary)
+        })
+        .unwrap();
+    workspace
+        .apply(BridgeMutation {
+            version: 2,
             ..on(BridgeMutationKind::ApplyAppDraft)
         })
         .unwrap();

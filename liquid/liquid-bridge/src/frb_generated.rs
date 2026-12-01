@@ -11159,9 +11159,10 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
             87 => crate::api::workspace::BridgeMutationKind::SetAppDraftFile,
             88 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile,
             89 => crate::api::workspace::BridgeMutationKind::SetAppDraftCheck,
-            90 => crate::api::workspace::BridgeMutationKind::DiscardAppDraft,
-            91 => crate::api::workspace::BridgeMutationKind::ApplyAppDraft,
-            92 => crate::api::workspace::BridgeMutationKind::RestoreAppVersion,
+            90 => crate::api::workspace::BridgeMutationKind::SetAppDraftSummary,
+            91 => crate::api::workspace::BridgeMutationKind::DiscardAppDraft,
+            92 => crate::api::workspace::BridgeMutationKind::ApplyAppDraft,
+            93 => crate::api::workspace::BridgeMutationKind::RestoreAppVersion,
             _ => unreachable!("Invalid variant for BridgeMutationKind: {}", inner),
         };
     }
@@ -18119,9 +18120,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutationKind
             Self::SetAppDraftFile => 87.into_dart(),
             Self::RemoveAppDraftFile => 88.into_dart(),
             Self::SetAppDraftCheck => 89.into_dart(),
-            Self::DiscardAppDraft => 90.into_dart(),
-            Self::ApplyAppDraft => 91.into_dart(),
-            Self::RestoreAppVersion => 92.into_dart(),
+            Self::SetAppDraftSummary => 90.into_dart(),
+            Self::DiscardAppDraft => 91.into_dart(),
+            Self::ApplyAppDraft => 92.into_dart(),
+            Self::RestoreAppVersion => 93.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -21997,9 +21999,10 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
                 crate::api::workspace::BridgeMutationKind::SetAppDraftFile => 87,
                 crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile => 88,
                 crate::api::workspace::BridgeMutationKind::SetAppDraftCheck => 89,
-                crate::api::workspace::BridgeMutationKind::DiscardAppDraft => 90,
-                crate::api::workspace::BridgeMutationKind::ApplyAppDraft => 91,
-                crate::api::workspace::BridgeMutationKind::RestoreAppVersion => 92,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftSummary => 90,
+                crate::api::workspace::BridgeMutationKind::DiscardAppDraft => 91,
+                crate::api::workspace::BridgeMutationKind::ApplyAppDraft => 92,
+                crate::api::workspace::BridgeMutationKind::RestoreAppVersion => 93,
                 _ => {
                     unimplemented!("");
                 }

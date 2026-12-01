@@ -13,17 +13,6 @@ import 'workspace_state.dart';
 String draftWriter(BridgeAppDraft draft) =>
     draft.author.isEmpty ? 'Liquid AI' : draft.author;
 
-String versionSummary(List<BridgeAppChange> changes) => switch (changes) {
-  [] => 'Changed the App',
-  [final one] =>
-    '${switch (one.kind) {
-      BridgeAppChangeKind.added => 'Added',
-      BridgeAppChangeKind.changed => 'Changed',
-      BridgeAppChangeKind.removed => 'Removed',
-    }} ${one.path}',
-  _ => 'Changed ${changes.length} files',
-};
-
 bool _drops(String error) => error.contains('confirm it to apply');
 
 Future<String?> _sent(WorkspaceState state, BridgeMutation change) async {
@@ -67,7 +56,6 @@ Future<void> applyDraft(
       page: page,
       block: block,
       version: version,
-      text: versionSummary(draft.changes),
       confirm: confirm,
     ),
   );

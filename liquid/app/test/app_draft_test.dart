@@ -98,7 +98,7 @@ void main() {
     final applied = kit.fake.applied.last;
     expect(applied.kind, BridgeMutationKind.applyAppDraft);
     expect(applied.version, 3);
-    expect(applied.text, 'Changed ui.tsx');
+    expect(applied.text, isNull, reason: 'the core names the version');
     expect(applied.confirm, isFalse);
   });
 

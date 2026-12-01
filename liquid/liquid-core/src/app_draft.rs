@@ -138,6 +138,14 @@ fn changes(
         .collect()
 }
 
+fn derived_summary(changes: &[DraftChange]) -> String {
+    match changes {
+        [] => "Changed the App".to_owned(),
+        [one] => format!("Changed {}", one.path),
+        many => format!("Changed {} files", many.len()),
+    }
+}
+
 fn clear_check(doc: &mut AutoCommit, draft: &ObjId) -> Result<(), Error> {
     if model::string(doc, draft, CHECK).is_some() {
         doc.delete(draft, CHECK)?;
@@ -269,15 +277,28 @@ impl<S: Store> Workspace<S> {
         Ok(Written::block(page, block))
     }
 
+    pub(crate) fn write_app_draft_summary(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        summary: &str,
+    ) -> Result<Written, Error> {
+        let summary = one_line(summary)?;
+        let doc = self.page_doc(page)?;
+        let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+        let draft = model::child(doc, &app, DRAFT)
+            .ok_or_else(|| Error::App("the App has no draft to summarize".into()))?;
+        doc.put(&draft, SUMMARY, summary)?;
+        Ok(Written::block(page, block))
+    }
+
     pub(crate) fn write_apply_app_draft(
         &mut self,
         page: &PageId,
         block: &BlockId,
         number: u32,
-        summary: &str,
         confirm: bool,
     ) -> Result<Written, Error> {
-        one_line(summary)?;
         let area = self.area_of(page)?;
         let doc = self.page_doc(page)?;
         let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
@@ -290,10 +311,7 @@ impl<S: Store> Workspace<S> {
         if number != next {
             return Err(Error::App(format!("the next version is v{next}")));
         }
-        let (_, declaration) = self.open_app(&entry, files.clone())?;
-        let doc = self.page_doc(page)?;
-        put_files(doc, &app, &files)?;
-        doc.delete(&app, DRAFT)?;
+        let (_, declaration) = self.open_app(&entry, files)?;
         let mut written = Written::block(page, block);
         written.absorb(self.reconcile_app(block, &area, &declaration, confirm)?);
         Ok(written)
@@ -373,12 +391,25 @@ impl<S: Store> Workspace<S> {
                 page,
                 block,
                 number,
-                summary,
                 ..
-            } => self.record_version(page, block, *number, action, &one_line(summary)?),
+            } => {
+                let doc = self.page_doc(page)?;
+                let app =
+                    model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
+                let draft = model::child(doc, &app, DRAFT).ok_or(Error::NotFound)?;
+                let files = read_files(doc, &draft)?;
+                let summary = match model::string(doc, &draft, SUMMARY) {
+                    Some(summary) => summary,
+                    None => derived_summary(&changes(&read_files(doc, &app)?, &files)),
+                };
+                put_files(doc, &app, &files)?;
+                doc.delete(&app, DRAFT)?;
+                self.record_version(page, block, *number, action, &summary)
+            }
             Mutation::SetAppDraftFile { page, block, .. }
             | Mutation::RemoveAppDraftFile { page, block, .. }
-            | Mutation::SetAppDraftCheck { page, block, .. } => {
+            | Mutation::SetAppDraftCheck { page, block, .. }
+            | Mutation::SetAppDraftSummary { page, block, .. } => {
                 let doc = self.page_doc(page)?;
                 let app =
                     model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;

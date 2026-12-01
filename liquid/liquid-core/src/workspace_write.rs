@@ -50,14 +50,18 @@ impl<S: Store> Workspace<S> {
                 block,
                 summary,
             } => self.write_app_draft_check(page, block, summary),
+            Mutation::SetAppDraftSummary {
+                page,
+                block,
+                summary,
+            } => self.write_app_draft_summary(page, block, summary),
             Mutation::DiscardAppDraft { page, block } => self.write_discard_app_draft(page, block),
             Mutation::ApplyAppDraft {
                 page,
                 block,
                 number,
-                summary,
                 confirm,
-            } => self.write_apply_app_draft(page, block, *number, summary, *confirm),
+            } => self.write_apply_app_draft(page, block, *number, *confirm),
             Mutation::RestoreAppVersion {
                 page,
                 block,

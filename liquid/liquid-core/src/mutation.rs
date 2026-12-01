@@ -434,6 +434,11 @@ pub enum Mutation {
         block: BlockId,
         summary: String,
     },
+    SetAppDraftSummary {
+        page: PageId,
+        block: BlockId,
+        summary: String,
+    },
     DiscardAppDraft {
         page: PageId,
         block: BlockId,
@@ -442,7 +447,6 @@ pub enum Mutation {
         page: PageId,
         block: BlockId,
         number: u32,
-        summary: String,
         #[serde(default)]
         confirm: bool,
     },

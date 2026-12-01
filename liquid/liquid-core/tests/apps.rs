@@ -675,13 +675,25 @@ fn apply_draft(
     summary: &str,
     confirm: bool,
 ) -> Result<liquid_core::Applied, Error> {
+    if !summary.is_empty() {
+        match apply(
+            workspace,
+            Mutation::SetAppDraftSummary {
+                page: page.clone(),
+                block: app.clone(),
+                summary: summary.into(),
+            },
+        ) {
+            Ok(_) | Err(Error::NoChange) => {}
+            Err(error) => panic!("{error:?}"),
+        }
+    }
     apply(
         workspace,
         Mutation::ApplyAppDraft {
             page: page.clone(),
             block: app.clone(),
             number,
-            summary: summary.into(),
             confirm,
         },
     )
@@ -927,6 +939,52 @@ fn a_draft_names_each_changed_and_added_file_with_its_lines() {
         .unwrap();
     assert_eq!(added.kind, liquid_core::ChangeKind::Added);
     assert_eq!(added.patch, "@@ -1,0 +1,1 @@\n+export const notes = 1;\n");
+}
+
+#[test]
+fn an_applied_draft_keeps_its_summary_or_names_the_files_it_changed() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"hey\""),
+    );
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "notes.ts",
+        "export const notes = 1;",
+    );
+    apply_draft(&mut workspace, &page, &app, 2, "", false).unwrap();
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"yo\""),
+    );
+    apply_draft(&mut workspace, &page, &app, 3, "", false).unwrap();
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"sup\""),
+    );
+    apply_draft(&mut workspace, &page, &app, 4, "Says sup", false).unwrap();
+    assert_eq!(
+        versions_of(&mut workspace, &page, &app),
+        [
+            (1, "First version".to_owned(), false),
+            (2, "Changed 2 files".to_owned(), false),
+            (3, "Changed app.ts".to_owned(), false),
+            (4, "Says sup".to_owned(), true)
+        ]
+    );
 }
 
 #[test]

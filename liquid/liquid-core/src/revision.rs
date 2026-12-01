@@ -375,9 +375,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreateArea { name } => format!("Created the area {}", quoted(name)),
                 Mutation::RenameArea { name, .. } => format!("Renamed an area to {}", quoted(name)),
                 Mutation::CreateApp { .. } => "Created an App".into(),
-                Mutation::SetAppDraftFile { .. } | Mutation::RemoveAppDraftFile { .. } => {
-                    "Changed an App draft".into()
-                }
+                Mutation::SetAppDraftFile { .. }
+                | Mutation::RemoveAppDraftFile { .. }
+                | Mutation::SetAppDraftSummary { .. } => "Changed an App draft".into(),
                 Mutation::SetAppDraftCheck { .. } => "Checked an App draft".into(),
                 Mutation::DiscardAppDraft { .. } => "Discarded an App draft".into(),
                 Mutation::ApplyAppDraft { number, .. } => format!("Applied v{number}"),
