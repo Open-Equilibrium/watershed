@@ -273,4 +273,22 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('/app opens the App picker, and ⏎ there adds the App as a View '
+      'of this Page', (tester) async {
+    await kit.show(tester, [
+      const TextPart('Plan'),
+      const AppPart('Fitness overview'),
+    ]);
+    final app = kit.fake.apps.single.id;
+    await slash(tester, 'app');
+    expect(find.byKey(const Key('app picker')), findsOneWidget);
+    expect(find.text('New App'), findsNothing);
+    await key(tester, LogicalKeyboardKey.enter);
+    final added = kit.applied(BridgeMutationKind.addAppView).single;
+    expect(
+      (added.page, added.block, added.text),
+      (kit.page, app, 'Fitness overview'),
+    );
+  });
 }

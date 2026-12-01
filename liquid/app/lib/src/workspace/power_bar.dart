@@ -15,6 +15,7 @@ import 'markdown_export.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'slash_commands.dart';
+import 'app_picker.dart';
 import 'table_pickers.dart';
 import '../rust/api/source.dart';
 import 'page_icon.dart';
@@ -292,10 +293,32 @@ class _PowerBarState extends State<PowerBar> {
     ].where((item) => item.label.toLowerCase().contains(filter)).toList();
   }
 
+  Future<void> _addApp(PageViews views, WorkspaceState state) async {
+    final app = await pickApp(Navigator.of(context).context, state);
+    if (app == null) return;
+    final focused = views.lastFocused;
+    final count = views.count ?? 0;
+    final last = count == 0 ? null : await views.viewAt(count - 1);
+    final after = focused != null && views.indexOf(focused) != null
+        ? focused
+        : last?.id;
+    await views.write(
+      mutation(
+        BridgeMutationKind.addAppView,
+        page: views.page,
+        after: after,
+        block: app.id,
+        text: app.name,
+      ),
+      const [],
+    );
+  }
+
   Future<void> _add(SlashCommand command) async {
     final views = _state.currentPage.value;
     if (views == null) return;
     final state = _state;
+    if (command.block == BridgeBlockKind.app) return _addApp(views, state);
     final picked = command.block == BridgeBlockKind.database
         ? await pickTable(Navigator.of(context).context, state, command.layout)
         : null;

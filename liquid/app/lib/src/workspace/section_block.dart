@@ -23,6 +23,7 @@ import 'section/section_links.dart';
 import 'section/section_model.dart';
 import 'section/section_outline.dart';
 import 'slash_commands.dart';
+import 'app_picker.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
 
@@ -607,6 +608,21 @@ class SectionBlockState extends State<SectionBlock> {
         return _insert(para, (after) async {
           await views.write(
             mutation(kind, page: _page, after: after),
+            const [],
+          );
+        });
+      case BridgeBlockKind.app:
+        final app = await pickApp(context, _state);
+        if (app == null || !mounted) return;
+        return _insert(para, (after) async {
+          await views.write(
+            mutation(
+              BridgeMutationKind.addAppView,
+              page: _page,
+              after: after,
+              block: app.id,
+              text: app.name,
+            ),
             const [],
           );
         });

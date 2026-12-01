@@ -107,6 +107,12 @@ const slashCommands = [
     layout: BridgeLayout.calendar,
   ),
   SlashCommand(
+    'App',
+    LucideIcons.appWindow,
+    block: BridgeBlockKind.app,
+    description: 'An existing App',
+  ),
+  SlashCommand(
     'Math',
     LucideIcons.sigma,
     block: BridgeBlockKind.math,
