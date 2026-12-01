@@ -4,14 +4,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT};
 
-use crate::agent::scope_of;
+use crate::agent::{scope_of, sensitive_kind};
 use crate::model::{self, SORT};
+use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, Capability, Changed, Created, Document, Error, Mutation,
-    Operation, Origin, Permission, ProposalId, RoleId, Workspace,
+    Operation, Origin, Permission, ProposalId, RoleId, Sensitive, Workspace,
 };
 
 const PROPOSALS: &str = "proposals";
@@ -108,6 +109,28 @@ pub(crate) fn mentioned(mutation: &Mutation) -> Vec<String> {
     found
 }
 
+fn gone(error: Error, missing: &str) -> Error {
+    match error {
+        Error::NotFound => Error::Refused(missing.into()),
+        other => other,
+    }
+}
+
+fn missing(mutation: &Mutation) -> String {
+    let noun = match scope_of(mutation) {
+        Some(Scope::Area(_)) => "The area",
+        Some(Scope::Page(_)) => "The Page",
+        Some(Scope::Table(_)) => "The Table",
+        Some(Scope::Source(_)) => "The Source",
+        _ => "The item",
+    };
+    let verb = match sensitive_kind(mutation) {
+        Some(Sensitive::Deletion) => "deletes",
+        _ => "edits",
+    };
+    format!("{noun} this change {verb} no longer exists.")
+}
+
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -120,11 +143,11 @@ impl<S: Store> Workspace<S> {
         Ok(read(self.doc(&Document::Workspace)?))
     }
 
-    fn proposal(&mut self, id: &ProposalId) -> Result<Proposal, Error> {
+    fn stored_proposal(&mut self, id: &ProposalId) -> Result<Proposal, Error> {
         self.proposals()?
             .into_iter()
             .find(|kept| kept.id == *id)
-            .ok_or(Error::NotFound)
+            .ok_or_else(|| Error::Refused("That proposal was already approved or denied.".into()))
     }
 
     pub(crate) fn propose(
@@ -231,8 +254,10 @@ impl<S: Store> Workspace<S> {
         by: &Permission,
         proposal: &ProposalId,
     ) -> Result<Applied, Error> {
-        let stored = self.proposal(proposal)?;
-        self.authorize(approver, by, &stored.mutation)?;
+        let stored = self.stored_proposal(proposal)?;
+        let missing = missing(&stored.mutation);
+        self.authorize(approver, by, &stored.mutation)
+            .map_err(|error| gone(error, &missing))?;
         let prelude = self.unpropose(proposal)?;
         self.commit(Turn {
             actor: stored.actor,
@@ -242,6 +267,7 @@ impl<S: Store> Workspace<S> {
             mutation: stored.mutation,
             prelude,
         })
+        .map_err(|error| gone(error, &missing))
     }
 
     pub fn deny(
@@ -250,8 +276,9 @@ impl<S: Store> Workspace<S> {
         by: &Permission,
         proposal: &ProposalId,
     ) -> Result<Applied, Error> {
-        let stored = self.proposal(proposal)?;
-        self.authorize(approver, by, &stored.mutation)?;
+        let stored = self.stored_proposal(proposal)?;
+        self.authorize(approver, by, &stored.mutation)
+            .map_err(|error| gone(error, &missing(&stored.mutation)))?;
         let written = self.unpropose(proposal)?;
         let id = ActionId::new()?;
         let action = Action {

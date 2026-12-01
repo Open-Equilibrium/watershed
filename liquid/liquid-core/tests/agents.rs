@@ -534,7 +534,10 @@ fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposa
         .workspace
         .approve(&owner(), &Permission::Owner, &proposal)
         .unwrap_err();
-    assert_eq!(refused, Error::NotFound);
+    assert_eq!(
+        refused,
+        Error::Refused("The Page this change deletes no longer exists.".into())
+    );
     assert_eq!(office.proposals().len(), 1);
 }
 
@@ -813,5 +816,24 @@ fn an_agent_cannot_write_a_formula_or_chart_that_reads_a_table_it_cannot_read() 
             .unwrap_err(),
         refused,
         "a formula that reads a Chart over the Table reads the Table"
+    );
+}
+
+#[test]
+fn deciding_a_proposal_twice_says_it_was_already_decided() {
+    let mut office = Office::new();
+    let page = office.page.clone();
+    let proposal = office.proposed(&agent("scribe"), Mutation::DeletePage { page });
+    office
+        .workspace
+        .deny(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+    let refused = office
+        .workspace
+        .approve(&owner(), &Permission::Owner, &proposal)
+        .unwrap_err();
+    assert_eq!(
+        refused,
+        Error::Refused("That proposal was already approved or denied.".into())
     );
 }

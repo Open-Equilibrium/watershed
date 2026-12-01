@@ -732,7 +732,10 @@ pub(crate) fn message(error: Error) -> String {
         }
         Error::Purged => "its content was deleted for good".into(),
         Error::Random => "the random source failed".into(),
-        Error::Document(message) | Error::Storage(message) | Error::App(message) => message,
+        Error::Refused(message)
+        | Error::Document(message)
+        | Error::Storage(message)
+        | Error::App(message) => message,
     }
 }
 

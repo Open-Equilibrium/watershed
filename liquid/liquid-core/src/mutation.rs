@@ -797,6 +797,7 @@ pub enum Error {
     Conflict,
     Purged,
     Random,
+    Refused(String),
     Document(String),
     Storage(String),
 }
