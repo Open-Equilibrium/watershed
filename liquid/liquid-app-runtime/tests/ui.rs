@@ -1,0 +1,257 @@
+mod common;
+
+use common::files;
+use liquid_app_runtime::{
+    AppError, AppErrorKind, AppWorker, Confinement, Host, MAX_VIEW_NODES, NoHost,
+};
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, path::Path};
+
+const WORKER: &str = env!("CARGO_BIN_EXE_liquid-app-worker");
+
+const APP: &str = "import { app } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: {}, actions: {} });\n";
+
+const COUNTER: &str = "import { Stack, Text, Button, useState } from \"liquid:app\";\n\nexport default function Counter() {\n  const [count, setCount] = useState(0);\n  return (\n    <Stack>\n      <Text>{`Count ${count}`}</Text>\n      <Button onPress={() => setCount(count + 1)}>Add</Button>\n    </Stack>\n  );\n}\n";
+
+const TODOS: &str = "import { Stack, Text, Button, TextField, useAction, useQuery, useState } from \"liquid:app\";\n\nexport default function Todos() {\n  const rows = useQuery(\"open\", {});\n  const addTask = useAction(\"addTask\");\n  const [title, setTitle] = useState(\"\");\n  const [error, setError] = useState(\"\");\n  return (\n    <Stack>\n      {rows === undefined ? <Text>Loading</Text> : rows.map((row) => <Text>{row}</Text>)}\n      <TextField value={title} onChange={setTitle} />\n      <Button onPress={async () => {\n        try {\n          await addTask({ title });\n          setTitle(\"\");\n        } catch (failure) {\n          setError(failure.message);\n        }\n      }}>Add</Button>\n      {error ? <Text>{error}</Text> : null}\n    </Stack>\n  );\n}\n";
+
+fn spawn() -> AppWorker {
+    let confinement = if cfg!(target_os = "macos") {
+        Confinement::Seatbelt
+    } else {
+        Confinement::UnconfinedForTests
+    };
+    AppWorker::spawn(Path::new(WORKER), confinement).expect("the worker starts")
+}
+
+fn app_with(ui: &str) -> BTreeMap<String, String> {
+    files(&[("app.ts", APP), ("ui.tsx", ui)])
+}
+
+fn handler_of(tree: &Value, kind: &str, prop: &str) -> u64 {
+    find_node(tree, kind)
+        .and_then(|node| node["props"][prop]["handler"].as_u64())
+        .unwrap_or_else(|| panic!("no {kind} with a {prop} handler in {tree}"))
+}
+
+fn find_node<'a>(tree: &'a Value, kind: &str) -> Option<&'a Value> {
+    if tree["type"] == kind {
+        return Some(tree);
+    }
+    match tree {
+        Value::Array(items) => items.iter().find_map(|item| find_node(item, kind)),
+        Value::Object(_) => tree["children"]
+            .as_array()?
+            .iter()
+            .find_map(|child| find_node(child, kind)),
+        _ => None,
+    }
+}
+
+struct Todos {
+    rows: Option<Value>,
+    action: Result<Value, String>,
+    seen: Vec<Value>,
+}
+
+impl Host for Todos {
+    fn request(&mut self, request: &Value) -> Result<Value, AppError> {
+        self.seen.push(request.clone());
+        match request["op"].as_str() {
+            Some("watch") => Ok(match &self.rows {
+                Some(rows) => json!({"value": rows}),
+                None => json!({"pending": true}),
+            }),
+            Some("action") => self
+                .action
+                .clone()
+                .map_err(|message| AppError::new(AppErrorKind::Run, message)),
+            _ => Err(AppError::new(AppErrorKind::Run, "refused")),
+        }
+    }
+}
+
+#[test]
+fn an_event_rerenders_the_view_with_its_state() {
+    let mut worker = spawn();
+    worker
+        .load("app.ts", app_with(COUNTER))
+        .expect("the App loads");
+    let tree = worker.open_view(1, &mut NoHost).expect("the view opens");
+    assert!(tree.to_string().contains("Count 0"), "{tree}");
+    let handler = handler_of(&tree, "Button", "onPress");
+    let tree = worker
+        .view_event(1, handler, Value::Null, &mut NoHost)
+        .expect("the event renders");
+    assert!(tree.to_string().contains("Count 1"), "{tree}");
+}
+
+#[test]
+fn two_views_of_one_app_keep_their_own_state() {
+    let mut worker = spawn();
+    worker
+        .load("app.ts", app_with(COUNTER))
+        .expect("the App loads");
+    let first = worker
+        .open_view(1, &mut NoHost)
+        .expect("the first view opens");
+    let second_open = worker
+        .open_view(2, &mut NoHost)
+        .expect("the second view opens");
+    let first_after = worker
+        .view_event(
+            1,
+            handler_of(&first, "Button", "onPress"),
+            Value::Null,
+            &mut NoHost,
+        )
+        .expect("the first view's event renders");
+    assert!(first_after.to_string().contains("Count 1"), "{first_after}");
+    let second = worker
+        .view_event(
+            2,
+            handler_of(&second_open, "Button", "onPress"),
+            Value::Null,
+            &mut NoHost,
+        )
+        .expect("the second view's event renders");
+    assert!(
+        second.to_string().contains("Count 1"),
+        "the second view counts its own events, not the first's: {second}"
+    );
+    let again = worker
+        .view_event(
+            1,
+            handler_of(&first_after, "Button", "onPress"),
+            Value::Null,
+            &mut NoHost,
+        )
+        .expect("the first view renders again");
+    assert!(again.to_string().contains("Count 2"), "{again}");
+}
+
+#[test]
+fn closing_a_view_releases_its_session() {
+    let mut worker = spawn();
+    worker
+        .load("app.ts", app_with(COUNTER))
+        .expect("the App loads");
+    let tree = worker.open_view(1, &mut NoHost).expect("the view opens");
+    worker.close_view(1);
+    let error = worker
+        .view_event(
+            1,
+            handler_of(&tree, "Button", "onPress"),
+            Value::Null,
+            &mut NoHost,
+        )
+        .expect_err("a closed view takes no events");
+    assert_eq!(error.kind(), AppErrorKind::Worker);
+    assert!(error.message().contains("not open"), "{error}");
+}
+
+#[test]
+fn a_todo_view_reads_its_rows_runs_an_action_and_shows_its_error() {
+    let mut host = Todos {
+        rows: None,
+        action: Ok(json!("added")),
+        seen: Vec::new(),
+    };
+    let mut worker = spawn();
+    worker
+        .load("app.ts", app_with(TODOS))
+        .expect("the App loads");
+    let tree = worker.open_view(1, &mut host).expect("the view opens");
+    assert!(tree.to_string().contains("Loading"), "{tree}");
+    assert_eq!(
+        host.seen.last(),
+        Some(&json!({"op": "watch", "slot": 0, "name": "open", "args": {}})),
+        "the first render subscribes to the query"
+    );
+
+    let rows = worker
+        .view_push(1, 0, json!(["Run"]), &mut host)
+        .expect("the pushed rows render");
+    assert!(rows.to_string().contains("Run"), "{rows}");
+
+    let typed = worker
+        .view_event(
+            1,
+            handler_of(&rows, "TextField", "onChange"),
+            json!("Walk"),
+            &mut host,
+        )
+        .expect("typing renders");
+    let added = worker
+        .view_event(
+            1,
+            handler_of(&typed, "Button", "onPress"),
+            Value::Null,
+            &mut host,
+        )
+        .expect("the press renders");
+    assert_eq!(
+        host.seen.last(),
+        Some(&json!({"op": "action", "name": "addTask", "args": {"title": "Walk"}})),
+    );
+    assert!(!added.to_string().contains("Loading"), "{added}");
+
+    let rows = worker
+        .view_push(1, 0, json!(["Run", "Walk"]), &mut host)
+        .expect("the live query's next result renders");
+    assert!(rows.to_string().contains("Walk"), "{rows}");
+
+    host.action = Err("the caller's Role does not allow running addTask".into());
+    let refused = worker
+        .view_event(
+            1,
+            handler_of(&rows, "Button", "onPress"),
+            Value::Null,
+            &mut host,
+        )
+        .expect("a refused action renders its error");
+    assert!(
+        refused
+            .to_string()
+            .contains("the caller's Role does not allow running addTask"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn an_html_tag_fails_the_render_and_names_its_file_and_line() {
+    let ui = "import { Text } from \"liquid:app\";\n\nexport default function View() {\n  return <div>x</div>;\n}\n";
+    let mut worker = spawn();
+    worker.load("app.ts", app_with(ui)).expect("the App loads");
+    let error = worker
+        .open_view(1, &mut NoHost)
+        .expect_err("an HTML tag is refused");
+    assert!(error.message().contains("unknown element div"), "{error}");
+    assert!(error.message().starts_with("ui.tsx:4:"), "{error}");
+}
+
+#[test]
+fn a_style_or_class_prop_fails_the_render() {
+    let ui = "import { Text } from \"liquid:app\";\n\nexport default function View() {\n  return <Text className=\"big\">x</Text>;\n}\n";
+    let mut worker = spawn();
+    worker.load("app.ts", app_with(ui)).expect("the App loads");
+    let error = worker
+        .open_view(1, &mut NoHost)
+        .expect_err("a className prop is refused");
+    assert!(error.message().contains("className"), "{error}");
+}
+
+#[test]
+fn a_view_over_the_node_cap_is_refused_and_the_cap_is_named() {
+    let ui = "import { Stack, Text } from \"liquid:app\";\n\nexport default function View() {\n  return <Stack>{Array.from({ length: 2001 }, (_, i) => <Text>{String(i)}</Text>)}</Stack>;\n}\n";
+    let mut worker = spawn();
+    worker.load("app.ts", app_with(ui)).expect("the App loads");
+    let error = worker
+        .open_view(1, &mut NoHost)
+        .expect_err("the tree is over the cap");
+    assert_eq!(error.kind(), AppErrorKind::Limit);
+    assert!(
+        error.message().contains(&MAX_VIEW_NODES.to_string()),
+        "{error}"
+    );
+}

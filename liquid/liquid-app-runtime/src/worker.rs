@@ -1,8 +1,9 @@
 use crate::{
-    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_REQUEST_BYTES,
+    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_REQUEST_BYTES, MAX_VIEW_BYTES,
+    MAX_VIEW_NODES,
     bridge::Channel,
     cache::{self, BuildCache},
-    engine::{Engine, Modules},
+    engine::{Engine, Modules, ViewCall},
     protocol::{Request, Response},
     sdk::SDK_MODULE,
     transform,
@@ -16,11 +17,14 @@ use std::{
     rc::Rc,
 };
 
+const UI_ENTRY: &str = "ui.tsx";
+
 pub fn serve(input: impl Read + 'static, output: impl Write + 'static) -> io::Result<()> {
     let channel = Rc::new(RefCell::new(Channel::new(input, output)));
     let mut session = Session {
         cache: BuildCache::new(BUILD_CACHE_BYTES),
         app: None,
+        views: BTreeMap::new(),
         channel: channel.clone(),
     };
     loop {
@@ -75,6 +79,7 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
 struct Session {
     cache: BuildCache,
     app: Option<Loaded>,
+    views: BTreeMap<u64, Engine>,
     channel: Rc<RefCell<Channel>>,
 }
 
@@ -97,6 +102,26 @@ impl Session {
             Request::Call { export, args } => self
                 .call(&export, &args)
                 .map(|value| Response::Value { value }),
+            Request::OpenView { view } => {
+                self.open_view(view).map(|tree| Response::Rendered { tree })
+            }
+            Request::ViewEvent {
+                view,
+                handler,
+                value,
+            } => self.render(view, ViewCall::Dispatch { handler, value }),
+            Request::ViewPush { view, slot, value } => {
+                self.render(view, ViewCall::Push { slot, value })
+            }
+            Request::ViewFail {
+                view,
+                slot,
+                message,
+            } => self.render(view, ViewCall::Fail { slot, message }),
+            Request::CloseView { view } => {
+                self.views.remove(&view);
+                Ok(Response::Value { value: Value::Null })
+            }
             Request::Answer { .. } | Request::Refuse { .. } => Err(AppError::new(
                 AppErrorKind::Worker,
                 "the host answered outside an App call",
@@ -168,12 +193,64 @@ impl Session {
         let modules = Rc::new(modules);
         let engine = Engine::new(modules.clone(), entry, &code, self.channel.clone())?;
         let declaration = engine.declaration().clone();
+        self.views.clear();
         self.app = Some(Loaded {
             modules,
             entry: entry.to_owned(),
             code,
         });
         Ok((rebuilt, declaration))
+    }
+
+    fn open_view(&mut self, view: u64) -> Result<Value, AppError> {
+        let loaded = self
+            .app
+            .as_ref()
+            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "no App is loaded"))?;
+        let code = loaded
+            .modules
+            .get(UI_ENTRY)
+            .map(|built| built.code.clone())
+            .ok_or_else(|| {
+                AppError::new(AppErrorKind::Build, format!("the App has no {UI_ENTRY}"))
+            })?;
+        let modules = loaded.modules.clone();
+        self.channel.borrow_mut().begin_call();
+        let mut engine = Engine::new(modules, UI_ENTRY, &code, self.channel.clone())?;
+        let tree = self.finish_view(engine.view(ViewCall::Mount))?;
+        self.views.insert(view, engine);
+        Ok(tree)
+    }
+
+    fn render(&mut self, view: u64, call: ViewCall) -> Result<Response, AppError> {
+        let mut engine = self
+            .views
+            .remove(&view)
+            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "the App view is not open"))?;
+        self.channel.borrow_mut().begin_call();
+        let outcome = self.finish_view(engine.view(call));
+        if !matches!(&outcome, Err(error) if error.kind() == AppErrorKind::Limit) {
+            self.views.insert(view, engine);
+        }
+        outcome.map(|tree| Response::Rendered { tree })
+    }
+
+    fn finish_view(&mut self, outcome: Result<Value, AppError>) -> Result<Value, AppError> {
+        self.channel.borrow_mut().take_refusal();
+        let tree = outcome?;
+        if count_nodes(&tree) > MAX_VIEW_NODES {
+            return Err(AppError::new(
+                AppErrorKind::Limit,
+                format!("the App view has more than {MAX_VIEW_NODES} nodes"),
+            ));
+        }
+        if tree.to_string().len() > MAX_VIEW_BYTES {
+            return Err(AppError::new(
+                AppErrorKind::Limit,
+                format!("the App view is over {MAX_VIEW_BYTES} bytes"),
+            ));
+        }
+        Ok(tree)
     }
 
     fn call(&mut self, export: &str, args: &[Value]) -> Result<Value, AppError> {
@@ -194,4 +271,14 @@ impl Session {
             None => outcome,
         }
     }
+}
+
+fn count_nodes(tree: &Value) -> usize {
+    1 + tree["children"].as_array().map_or(0, |children| {
+        children
+            .iter()
+            .filter(|child| child.is_object())
+            .map(count_nodes)
+            .sum()
+    })
 }

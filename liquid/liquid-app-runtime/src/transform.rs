@@ -89,6 +89,12 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
         .collect();
     imports.sort_by_key(|import| (import.line, import.column));
 
+    let parsed_names: Vec<String> = parsed
+        .module_record
+        .import_entries
+        .iter()
+        .map(|entry| entry.local_name.name.as_str().to_owned())
+        .collect();
     let mut program = parsed.program;
     let scoping = SemanticBuilder::new()
         .build(&program)
@@ -113,8 +119,22 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
             ..CodegenOptions::default()
         })
         .build(&program);
+    let mut code = generated.code;
+    if source_type.is_jsx() {
+        let imported: Vec<&str> = parsed_names.iter().map(String::as_str).collect();
+        let missing: Vec<&str> = [JSX_FACTORY, JSX_FRAGMENT]
+            .into_iter()
+            .filter(|name| !imported.contains(name))
+            .collect();
+        if !missing.is_empty() {
+            code.push_str(&format!(
+                "\nimport {{ {} }} from \"{SDK_MODULE}\";\n",
+                missing.join(", ")
+            ));
+        }
+    }
     Ok(Built {
-        code: generated.code,
+        code,
         map: generated
             .map
             .map_or_else(String::new, |map| map.to_json_string()),

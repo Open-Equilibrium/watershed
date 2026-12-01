@@ -9,3 +9,5 @@ pub const MAX_READ_ROWS_PER_CALL: usize = 5_000;
 pub const MAX_READ_BYTES_PER_CALL: usize = 4 * 1024 * 1024;
 pub const MAX_WRITES_PER_CALL: usize = 500;
 pub const MAX_WRITE_BYTES_PER_CALL: usize = 1024 * 1024;
+pub const MAX_VIEW_NODES: usize = 2_000;
+pub const MAX_VIEW_BYTES: usize = 256 * 1024;

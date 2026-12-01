@@ -1,7 +1,7 @@
 pub const SDK_MODULE: &str = "liquid:app";
 pub const JSX_FACTORY: &str = "h";
 pub const JSX_FRAGMENT: &str = "Fragment";
-pub const SDK_EXPORTS: [&str; 16] = [
+pub const SDK_EXPORTS: &[&str] = &[
     JSX_FACTORY,
     JSX_FRAGMENT,
     "app",
@@ -18,5 +18,27 @@ pub const SDK_EXPORTS: [&str; 16] = [
     "formula",
     "link",
     "connection",
+    "useState",
+    "useQuery",
+    "useAction",
+    "Stack",
+    "Row",
+    "Card",
+    "Heading",
+    "Text",
+    "Button",
+    "TextField",
+    "NumberField",
+    "DateField",
+    "Select",
+    "Checkbox",
+    "Segments",
+    "Table",
+    "Drawing",
+    "Rect",
+    "Circle",
+    "Line",
+    "Path",
+    "Label",
 ];
 pub const SDK_SOURCE: &str = include_str!("sdk.js");

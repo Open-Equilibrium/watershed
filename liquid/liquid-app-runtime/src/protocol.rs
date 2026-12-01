@@ -24,6 +24,27 @@ pub enum Request {
         kind: AppErrorKind,
         message: String,
     },
+    OpenView {
+        view: u64,
+    },
+    ViewEvent {
+        view: u64,
+        handler: u64,
+        value: Value,
+    },
+    ViewPush {
+        view: u64,
+        slot: u64,
+        value: Value,
+    },
+    ViewFail {
+        view: u64,
+        slot: u64,
+        message: String,
+    },
+    CloseView {
+        view: u64,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
@@ -36,6 +57,9 @@ pub enum Response {
     },
     Value {
         value: Value,
+    },
+    Rendered {
+        tree: Value,
     },
     Error {
         kind: AppErrorKind,

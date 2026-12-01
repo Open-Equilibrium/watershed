@@ -199,6 +199,63 @@ impl Engine {
     }
 }
 
+pub enum ViewCall {
+    Mount,
+    Dispatch { handler: u64, value: Json },
+    Push { slot: u64, value: Json },
+    Fail { slot: u64, message: String },
+}
+
+impl Engine {
+    pub fn view(&mut self, call: ViewCall) -> Result<Json, AppError> {
+        self.deadline.set(cpu_deadline());
+        self.cpu_limit_hit.set(false);
+        let modules = self.modules.clone();
+        let cpu_limit_hit = self.cpu_limit_hit.clone();
+        let namespace = self.namespace.clone();
+        self.context.with(|ctx| -> Result<Json, AppError> {
+            let fail = |error| classify(&ctx, error, &modules, &cpu_limit_hit);
+            let parse = |text: String| ctx.json_parse(text).map_err(fail);
+            let api: Object = ctx.globals().get("__liquid_view").map_err(fail)?;
+            let (method, args): (&str, Vec<Value>) = match call {
+                ViewCall::Mount => {
+                    let namespace = namespace.clone().restore(&ctx).map_err(fail)?;
+                    let component = default_member(&ctx, &namespace, "").map_err(fail)?;
+                    ("mount", vec![component])
+                }
+                ViewCall::Dispatch { handler, value } => (
+                    "dispatch",
+                    vec![parse(handler.to_string())?, parse(value.to_string())?],
+                ),
+                ViewCall::Push { slot, value } => (
+                    "push",
+                    vec![parse(slot.to_string())?, parse(value.to_string())?],
+                ),
+                ViewCall::Fail { slot, message } => (
+                    "fail",
+                    vec![
+                        parse(slot.to_string())?,
+                        parse(Json::from(message).to_string())?,
+                    ],
+                ),
+            };
+            let function: Function = api.get(method).map_err(fail)?;
+            let rendered: Value = function.call((Rest(args),)).map_err(fail)?;
+            let rendered = match rendered.as_promise() {
+                Some(promise) => promise.finish::<Value>().map_err(fail)?,
+                None => rendered,
+            };
+            match ctx.json_stringify(rendered).map_err(fail)? {
+                Some(text) => {
+                    let text = text.to_string().map_err(fail)?;
+                    serde_json::from_str(&text).map_err(|error| worker_error("the view", error))
+                }
+                None => Ok(Json::Null),
+            }
+        })
+    }
+}
+
 fn export_of<'js>(
     ctx: &Ctx<'js>,
     namespace: &Object<'js>,

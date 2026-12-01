@@ -107,18 +107,78 @@ impl AppWorker {
         args: &[Value],
         host: &mut dyn Host,
     ) -> Result<Value, AppError> {
+        self.request_with(
+            Request::Call {
+                export: export.to_owned(),
+                args: args.to_vec(),
+            },
+            host,
+        )
+    }
+
+    pub fn open_view(&mut self, view: u64, host: &mut dyn Host) -> Result<Value, AppError> {
+        self.request_with(Request::OpenView { view }, host)
+    }
+
+    pub fn view_event(
+        &mut self,
+        view: u64,
+        handler: u64,
+        value: Value,
+        host: &mut dyn Host,
+    ) -> Result<Value, AppError> {
+        self.request_with(
+            Request::ViewEvent {
+                view,
+                handler,
+                value,
+            },
+            host,
+        )
+    }
+
+    pub fn view_push(
+        &mut self,
+        view: u64,
+        slot: u64,
+        value: Value,
+        host: &mut dyn Host,
+    ) -> Result<Value, AppError> {
+        self.request_with(Request::ViewPush { view, slot, value }, host)
+    }
+
+    pub fn view_fail(
+        &mut self,
+        view: u64,
+        slot: u64,
+        message: &str,
+        host: &mut dyn Host,
+    ) -> Result<Value, AppError> {
+        self.request_with(
+            Request::ViewFail {
+                view,
+                slot,
+                message: message.to_owned(),
+            },
+            host,
+        )
+    }
+
+    pub fn close_view(&mut self, view: u64) {
+        if self.process.is_some() {
+            let mut budget = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
+            let _ = self.exchange(&Request::CloseView { view }, &mut budget);
+        }
+    }
+
+    fn request_with(&mut self, request: Request, host: &mut dyn Host) -> Result<Value, AppError> {
         self.start_if_stopped()?;
         let mut budget = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
         if !self.ready {
             self.reload(&mut budget)?;
         }
-        let mut reply = self.exchange(
-            &Request::Call {
-                export: export.to_owned(),
-                args: args.to_vec(),
-            },
-            &mut budget,
-        )?;
+        let fails_on_refusal = matches!(request, Request::Call { .. });
+        let mut reply = self.exchange(&request, &mut budget)?;
         let mut refused: Option<AppError> = None;
         loop {
             match reply {
@@ -142,9 +202,18 @@ impl AppWorker {
                         None => Ok(value),
                     };
                 }
+                Response::Rendered { tree } => {
+                    return match refused {
+                        Some(error) if fails_on_refusal => Err(error),
+                        _ => Ok(tree),
+                    };
+                }
                 Response::Error { kind, message } => {
                     self.note_failure(kind);
-                    return Err(refused.unwrap_or_else(|| AppError::new(kind, message)));
+                    return Err(match refused {
+                        Some(error) if fails_on_refusal => error,
+                        _ => AppError::new(kind, message),
+                    });
                 }
                 Response::Loaded { .. } => return Err(unexpected()),
             }
