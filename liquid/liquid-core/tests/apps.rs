@@ -751,3 +751,22 @@ fn a_call_that_hits_a_limit_leaves_the_next_call_working() {
         json!("pong")
     );
 }
+
+#[test]
+fn a_connection_alias_may_not_name_one_of_the_apps_tables() {
+    let (mut workspace, _, page) = app_workspace();
+    let source = HABITS.replace(
+        "connections: { tasks: connection() }",
+        "connections: { Habits: connection() }",
+    );
+    let message = app_error(apply(
+        &mut workspace,
+        Mutation::CreateApp {
+            page: page.clone(),
+            after: None,
+            entry: "app.ts".into(),
+            files: sources(&source),
+        },
+    ));
+    assert!(message.contains("Habits"), "{message}");
+}
