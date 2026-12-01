@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../menu.dart';
@@ -8,6 +9,7 @@ import '../theme/tokens.g.dart';
 import 'app_drawing.dart';
 import 'app_table.dart';
 import 'app_view.dart';
+import 'cell_pickers.dart';
 import 'table_cells.dart';
 
 const _spaces = [
@@ -127,7 +129,7 @@ Widget _element(BuildContext context, Object? raw, AppSend send) {
       send: send,
       numeric: true,
     ),
-    'DateField' => _Field(
+    'DateField' => _Date(
       label: label,
       value: '${props['value'] ?? ''}',
       handler: handler,
@@ -283,6 +285,101 @@ class _FieldState extends State<_Field> {
         isDense: true,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        ),
+      ),
+    );
+    return _labelled(context, widget.label, field);
+  }
+}
+
+class _Date extends StatefulWidget {
+  const _Date({
+    required this.label,
+    required this.value,
+    required this.handler,
+    required this.send,
+  });
+
+  final String? label;
+  final String value;
+  final int? handler;
+  final AppSend send;
+
+  @override
+  State<_Date> createState() => _DateState();
+}
+
+class _DateState extends State<_Date> {
+  final _typed = TextEditingController();
+  final _picks = OverlayPortalController();
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  void _send(String stored) {
+    final handler = widget.handler;
+    if (handler != null) widget.send(handler, stored);
+  }
+
+  void _close() => _picks.hide();
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final locale = intlLocale(
+      Localizations.localeOf(context),
+      DateFormat.localeExists,
+    );
+    final day = parseDay(widget.value, locale);
+    final shown = day == null ? widget.value : shownDays(locale).format(day);
+    final field = AnchoredMenu(
+      controller: _picks,
+      height: DatePicker.height,
+      onTapOutside: (_) => _close(),
+      menu: (_) => DatePicker(
+        text: _typed,
+        locale: locale,
+        onDay: (day) {
+          _send(storedDays.format(day));
+          _close();
+        },
+        onEnter: () {
+          if (parseDay(_typed.text, locale) case final day?) {
+            _send(storedDays.format(day));
+          }
+          _close();
+        },
+        onClear: () {
+          _send('');
+          _close();
+        },
+        onClose: _close,
+        onTab: (_) => _close(),
+      ),
+      child: InkWell(
+        onTap: () {
+          _typed.text = shown;
+          _picks.show();
+        },
+        child: InputDecorator(
+          decoration: InputDecoration(
+            isDense: true,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            ),
+            suffixIcon: Icon(
+              LucideIcons.calendar,
+              size: WsMetrics.iconSm,
+              color: ws.textMuted,
+            ),
+          ),
+          child: Text(
+            shown,
+            style: appType(WsMetrics.fsUi, WsMetrics.lhUi, color: ws.text),
+          ),
         ),
       ),
     );
