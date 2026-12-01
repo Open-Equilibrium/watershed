@@ -1,6 +1,7 @@
 use std::fs::{File, TryLockError};
+use std::ops::{Deref, DerefMut};
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use liquid_app_runtime::Confinement;
 use liquid_core::{
@@ -36,16 +37,53 @@ use crate::subscriptions::{AppQuery, Results, Subscriptions};
 
 #[flutter_rust_bridge::frb(opaque)]
 pub struct LiquidWorkspace {
-    inner: Mutex<Inner>,
-    _lock: Option<ReplicaLock>,
+    inner: Arc<Mutex<Inner>>,
     pub(crate) read_only: bool,
 }
 
 struct ReplicaLock(File);
 
-pub(super) struct Inner {
-    pub(super) workspace: Workspace<Replica>,
-    subscriptions: Subscriptions,
+/// Workspace state behind its lock. Dropping a guard starts the App query
+/// reruns that its changes queued, after the lock is released.
+pub(super) struct State<'a> {
+    guard: Option<MutexGuard<'a, Inner>>,
+    shared: &'a Arc<Mutex<Inner>>,
+}
+
+impl Deref for State<'_> {
+    type Target = Inner;
+
+    fn deref(&self) -> &Inner {
+        self.guard.as_deref().expect("the guard is held until drop")
+    }
+}
+
+impl DerefMut for State<'_> {
+    fn deref_mut(&mut self) -> &mut Inner {
+        self.guard
+            .as_deref_mut()
+            .expect("the guard is held until drop")
+    }
+}
+
+impl Drop for State<'_> {
+    fn drop(&mut self) {
+        let Some(mut guard) = self.guard.take() else {
+            return;
+        };
+        let claimed = guard.claim_runner();
+        drop(guard);
+        if claimed {
+            crate::app_query::spawn(Arc::clone(self.shared));
+        }
+    }
+}
+
+pub(crate) struct Inner {
+    pub(crate) workspace: Workspace<Replica>,
+    pub(crate) subscriptions: Subscriptions,
+    runner: bool,
+    _lock: Option<ReplicaLock>,
 }
 
 impl Drop for ReplicaLock {
@@ -137,11 +175,16 @@ impl LiquidWorkspace {
     }
 }
 
-const STOPPED: &str = "the Workspace stopped after an internal error; quit and reopen Liquid";
+pub(crate) const STOPPED: &str =
+    "the Workspace stopped after an internal error; quit and reopen Liquid";
 
 impl LiquidWorkspace {
-    pub(super) fn state(&self) -> Result<MutexGuard<'_, Inner>, String> {
-        self.inner.lock().map_err(|_| STOPPED.to_string())
+    pub(super) fn state(&self) -> Result<State<'_>, String> {
+        let guard = self.inner.lock().map_err(|_| STOPPED.to_string())?;
+        Ok(State {
+            guard: Some(guard),
+            shared: &self.inner,
+        })
     }
 
     pub fn open(dir: String) -> Result<LiquidWorkspace, String> {
@@ -231,11 +274,12 @@ impl LiquidWorkspace {
         };
         workspace.set_app_runtime_source(runtime);
         Ok(Self {
-            inner: Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner {
                 workspace,
                 subscriptions: Subscriptions::default(),
-            }),
-            _lock: Some(ReplicaLock(lock)),
+                runner: false,
+                _lock: Some(ReplicaLock(lock)),
+            })),
             read_only: false,
         })
     }
@@ -246,11 +290,12 @@ impl LiquidWorkspace {
         let mut workspace = Workspace::open(store).map_err(message)?;
         workspace.set_app_runtime_source(installed_app_runtime);
         Ok(Self {
-            inner: Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner {
                 workspace,
                 subscriptions: Subscriptions::default(),
-            }),
-            _lock: None,
+                runner: false,
+                _lock: None,
+            })),
             read_only: true,
         })
     }
@@ -784,6 +829,17 @@ impl LiquidWorkspace {
         Ok(())
     }
 
+    pub fn confirm_app_query(&self, subscription: i64, applied: i64) {
+        let Ok(mut inner) = self.state() else {
+            return;
+        };
+        let applied = u64::try_from(applied).unwrap_or(0);
+        if let Some(block) = inner.subscriptions.confirm(subscription, applied) {
+            inner.release_app(&block);
+        }
+        inner.release_unfollowed();
+    }
+
     pub fn run_app_action(
         &self,
         page: String,
@@ -836,6 +892,27 @@ impl LiquidWorkspace {
         inner.workspace.app_hosted(block)
     }
 
+    pub(crate) fn settle_reruns(&self) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            let idle = {
+                let inner = self
+                    .inner
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                !inner.runner && !inner.subscriptions.has_ready()
+            };
+            if idle {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the reruns never settle"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
     pub(crate) fn lifecycle_markers(&self) -> usize {
         let inner = self
             .inner
@@ -867,32 +944,8 @@ impl Inner {
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
         }
-        self.refresh_queries(changed);
-    }
-
-    fn refresh_queries(&mut self, changed: &[Changed]) {
-        for subscription in self.subscriptions.due(changed) {
-            let Some(mut query) = self.subscriptions.take_query(subscription) else {
-                continue;
-            };
-            let kept = match read_app(&mut self.workspace, &query.page, &query.block, &query.query)
-            {
-                Ok(run) => {
-                    query.reads = run.reads;
-                    (query.deliver)(Ok(run.value.to_string()))
-                }
-                Err(error) => {
-                    (query.deliver)(Err(error));
-                    false
-                }
-            };
-            if kept {
-                self.subscriptions.keep_query(subscription, query);
-            } else {
-                self.subscriptions.end(subscription);
-                self.release_app(&query.block);
-            }
-        }
+        let due = self.subscriptions.due(changed);
+        self.subscriptions.schedule(&due);
     }
 
     fn follow_query(
@@ -909,30 +962,40 @@ impl Inner {
         if self.subscriptions.is_open(subscription) {
             return Err(format!("subscription {subscription} is already open"));
         }
-        let mut live = AppQuery {
-            page,
-            block,
-            query,
-            reads: Vec::new(),
-            deliver,
-        };
-        let kept = match read_app(&mut self.workspace, &live.page, &live.block, &live.query) {
-            Ok(run) => {
-                live.reads = run.reads;
-                (live.deliver)(Ok(run.value.to_string()))
-            }
-            Err(error) => {
-                (live.deliver)(Err(error));
-                false
-            }
-        };
-        if kept {
-            self.subscriptions.keep_query(subscription, live);
-        } else {
-            self.subscriptions.end(subscription);
-            self.release_app(&live.block);
-        }
+        self.subscriptions
+            .start_query(subscription, AppQuery::new(page, block, query, deliver));
         Ok(())
+    }
+
+    pub(crate) fn claim_runner(&mut self) -> bool {
+        if self.runner || !self.subscriptions.has_ready() {
+            return false;
+        }
+        self.runner = true;
+        true
+    }
+
+    pub(crate) fn next_rerun(&mut self) -> Option<(i64, PageId, BlockId, String)> {
+        let next = self.subscriptions.next_ready();
+        if next.is_none() {
+            self.runner = false;
+        }
+        next
+    }
+
+    pub(crate) fn stop_runner(&mut self) {
+        self.runner = false;
+    }
+
+    pub(crate) fn complete_rerun(
+        &mut self,
+        subscription: i64,
+        block: &BlockId,
+        run: Result<(Vec<BlockId>, String), String>,
+    ) {
+        self.subscriptions.complete(subscription, run);
+        self.release_app(block);
+        self.release_unfollowed();
     }
 
     fn close(&mut self, subscription: i64) {
@@ -959,22 +1022,6 @@ impl Inner {
             _ => true,
         });
     }
-}
-
-fn read_app(
-    workspace: &mut Workspace<Replica>,
-    page: &PageId,
-    block: &BlockId,
-    query: &str,
-) -> Result<liquid_core::QueryRun, String> {
-    let call = AppCall {
-        actor: Actor::Person(workspace.owner().clone()),
-        permission: Permission::Owner,
-        origin: Origin::Ui,
-    };
-    workspace
-        .run_query(page, block, &call, query)
-        .map_err(message)
 }
 
 fn row_query(query: &BridgeQuery, start: usize, limit: usize) -> Result<RowQuery, String> {

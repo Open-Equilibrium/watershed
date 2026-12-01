@@ -20,9 +20,9 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_core`, `change_maybe`, `change`, `close`, `follow_query`, `has_data`, `installed_app_runtime`, `missing_with`, `notify`, `open_at`, `open_lock`, `open_with`, `read_app`, `read`, `refresh_queries`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `sidecar`, `state`, `take_lock`, `version`, `watch_app_query`, `watch`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close`, `complete_rerun`, `follow_query`, `has_data`, `installed_app_runtime`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `read`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `sidecar`, `state`, `stop_runner`, `take_lock`, `version`, `watch_app_query`, `watch`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`, `State`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref_mut`, `deref`, `drop`, `drop`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>>
 abstract class LiquidWorkspace implements RustOpaqueInterface {
@@ -45,6 +45,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
   Future<void> close({required PlatformInt64 subscription});
+
+  Future<void> confirmAppQuery({
+    required PlatformInt64 subscription,
+    required PlatformInt64 applied,
+  });
 
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,

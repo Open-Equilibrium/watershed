@@ -566,6 +566,12 @@ export default app({
   queries: {
     names: query((db) => db.table(habits).list().map((row) => row.fields.name)),
     rows: query((db) => db.table("tasks").list().length),
+    strict: query((db) => {
+      const rows = db.table("tasks").list().length;
+      if (rows === 1) throw new Error("one task");
+      return rows;
+    }),
+    any: query((db) => db.table("tasks").list().length > 0),
   },
   actions: {
     addHabit: action({ description: "Adds a habit", args: { name: text() } }, (db, args) => { db.table(habits).insert({ name: args.name }); return "added"; }),
@@ -606,14 +612,16 @@ fn add_row(workspace: &LiquidWorkspace, table: &str) {
         .unwrap();
 }
 
+type Seen = Arc<Mutex<Vec<Result<String, String>>>>;
+
 fn live_results(
     workspace: &LiquidWorkspace,
     subscription: i64,
     page: &str,
     app: &str,
     query: &str,
-) -> Arc<Mutex<Vec<Result<String, String>>>> {
-    let seen = Arc::new(Mutex::new(Vec::new()));
+) -> Seen {
+    let seen: Seen = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
     workspace
         .watch_app_query(
@@ -628,6 +636,35 @@ fn live_results(
         )
         .unwrap();
     seen
+}
+
+fn delivered(seen: &Seen) -> usize {
+    seen.lock().unwrap().len()
+}
+
+/// Lets every rerun finish, then confirms what each consumer has applied,
+/// until no more results arrive: a consumer that applies results keeps the
+/// stream moving, as Dart does.
+fn sync(workspace: &LiquidWorkspace, subscriptions: &[(i64, &Seen)]) {
+    let total = |subscriptions: &[(i64, &Seen)]| {
+        subscriptions
+            .iter()
+            .map(|(_, seen)| delivered(seen))
+            .sum::<usize>()
+    };
+    let mut before = total(subscriptions);
+    loop {
+        workspace.settle_reruns();
+        for (subscription, seen) in subscriptions {
+            workspace.confirm_app_query(*subscription, delivered(seen) as i64);
+        }
+        workspace.settle_reruns();
+        let after = total(subscriptions);
+        if after == before {
+            return;
+        }
+        before = after;
+    }
 }
 
 #[test]
@@ -669,6 +706,7 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
 
     let names = live_results(&workspace, 1, &page, &app, "names");
     let rows = live_results(&workspace, 2, &page, &app, "rows");
+    sync(&workspace, &[(1, &names), (2, &rows)]);
     assert_eq!(*names.lock().unwrap(), [Ok("[]".to_owned())]);
     assert_eq!(*rows.lock().unwrap(), [Ok("0".to_owned())]);
 
@@ -680,6 +718,7 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
             r#"{"name":"Run"}"#.into(),
         )
         .unwrap();
+    sync(&workspace, &[(1, &names), (2, &rows)]);
     assert_eq!(
         names.lock().unwrap().last(),
         Some(&Ok(r#"["Run"]"#.to_owned())),
@@ -687,19 +726,22 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
     );
 
     add_row(&workspace, &tasks);
+    sync(&workspace, &[(1, &names), (2, &rows)]);
     assert_eq!(rows.lock().unwrap().last(), Some(&Ok("1".to_owned())));
-    let before = (names.lock().unwrap().len(), rows.lock().unwrap().len());
+    let before = (delivered(&names), delivered(&rows));
     add_row(&workspace, &other);
+    sync(&workspace, &[(1, &names), (2, &rows)]);
     assert_eq!(
-        (names.lock().unwrap().len(), rows.lock().unwrap().len()),
+        (delivered(&names), delivered(&rows)),
         before,
         "an unrelated Table reruns nothing"
     );
 
     add_row(&workspace, &other);
     bind(&workspace, &page, &app, "tasks", &other);
+    sync(&workspace, &[(1, &names), (2, &rows)]);
     assert_eq!(
-        rows.lock().unwrap().len(),
+        delivered(&rows),
         before.1 + 1,
         "rebinding the alias reruns the query"
     );
@@ -708,7 +750,7 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
     assert!(workspace.app_hosted(&BlockId::parse(&app).unwrap()));
     workspace.close(1);
     workspace.close(2);
-    let closed = (names.lock().unwrap().len(), rows.lock().unwrap().len());
+    let closed = (delivered(&names), delivered(&rows));
     workspace
         .run_app_action(
             page.clone(),
@@ -718,12 +760,221 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
         )
         .unwrap();
     add_row(&workspace, &other);
+    sync(&workspace, &[(1, &names), (2, &rows)]);
     assert_eq!(
-        (names.lock().unwrap().len(), rows.lock().unwrap().len()),
+        (delivered(&names), delivered(&rows)),
         closed,
         "a closed subscription hears nothing more"
     );
     assert!(!workspace.is_loaded(&PageId::parse(&page).unwrap()));
     assert!(!workspace.is_table_loaded(&BlockId::parse(&other).unwrap()));
     assert!(!workspace.app_hosted(&BlockId::parse(&app).unwrap()));
+}
+
+#[test]
+fn a_live_query_reruns_when_its_app_block_gets_new_files() {
+    let (_folder, workspace) = open("app-live-files");
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Private".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    let page = workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Fitness".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let app = workspace
+        .apply_core(Mutation::CreateApp {
+            page: PageId::parse(&page).unwrap(),
+            after: None,
+            entry: "app.ts".into(),
+            files: BTreeMap::from([("app.ts".to_owned(), LIVE.to_owned())]),
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    let tasks = new_table(&workspace, &area, "Tasks");
+    bind(&workspace, &page, &app, "tasks", &tasks);
+    let rows = live_results(&workspace, 1, &page, &app, "rows");
+    sync(&workspace, &[(1, &rows)]);
+    let edited = LIVE.replace(
+        "db.table(\"tasks\").list().length",
+        "db.table(\"tasks\").list().length + 10",
+    );
+    workspace
+        .apply_core(Mutation::SetAppFiles {
+            page: PageId::parse(&page).unwrap(),
+            block: BlockId::parse(&app).unwrap(),
+            entry: "app.ts".into(),
+            files: BTreeMap::from([("app.ts".to_owned(), edited)]),
+            confirm: false,
+        })
+        .unwrap();
+    sync(&workspace, &[(1, &rows)]);
+    assert_eq!(rows.lock().unwrap().last(), Some(&Ok("10".to_owned())));
+    workspace.close(1);
+}
+
+#[test]
+fn a_live_query_result_waits_for_its_confirmation_and_only_the_latest_is_sent() {
+    let (_folder, workspace, page, app, tasks) = live_fixture("app-live-window");
+    let rows = live_results(&workspace, 1, &page, &app, "rows");
+    workspace.settle_reruns();
+    assert_eq!(*rows.lock().unwrap(), [Ok("0".to_owned())]);
+    for _ in 0..3 {
+        add_row(&workspace, &tasks);
+    }
+    workspace.settle_reruns();
+    assert_eq!(
+        delivered(&rows),
+        1,
+        "a result waits until the consumer has applied the one before"
+    );
+    workspace.confirm_app_query(1, 1);
+    workspace.settle_reruns();
+    assert_eq!(
+        *rows.lock().unwrap(),
+        [Ok("0".to_owned()), Ok("3".to_owned())],
+        "the intermediate results are never sent"
+    );
+    workspace.close(1);
+}
+
+#[test]
+fn a_result_equal_to_the_previous_one_is_not_sent_again() {
+    let (_folder, workspace, page, app, tasks) = live_fixture("app-live-equal");
+    let any = live_results(&workspace, 1, &page, &app, "any");
+    sync(&workspace, &[(1, &any)]);
+    add_row(&workspace, &tasks);
+    sync(&workspace, &[(1, &any)]);
+    add_row(&workspace, &tasks);
+    sync(&workspace, &[(1, &any)]);
+    assert_eq!(
+        *any.lock().unwrap(),
+        [Ok("false".to_owned()), Ok("true".to_owned())],
+        "a rerun that yields the same result sends nothing"
+    );
+    workspace.close(1);
+}
+
+#[test]
+fn a_failed_rerun_sends_its_error_and_the_next_change_reruns_the_query() {
+    let (_folder, workspace, page, app, tasks) = live_fixture("app-live-error");
+    let strict = live_results(&workspace, 1, &page, &app, "strict");
+    sync(&workspace, &[(1, &strict)]);
+    add_row(&workspace, &tasks);
+    sync(&workspace, &[(1, &strict)]);
+    add_row(&workspace, &tasks);
+    sync(&workspace, &[(1, &strict)]);
+    let seen = strict.lock().unwrap().clone();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert_eq!(seen[0], Ok("0".to_owned()));
+    assert!(
+        matches!(&seen[1], Err(message) if message.contains("one task")),
+        "{seen:?}"
+    );
+    assert_eq!(seen[2], Ok("2".to_owned()));
+    workspace.close(1);
+}
+
+#[test]
+fn a_slow_live_query_never_holds_up_a_write() {
+    let (_folder, workspace, page, app, tasks) = live_fixture_with(
+        "app-live-slow",
+        r#"import { app, query, table, text, connection } from "liquid:app";
+
+const habits = table("Habits", { name: text() });
+
+export default app({
+  tables: { habits },
+  connections: { tasks: connection() },
+  queries: {
+    slow: query((db) => {
+      const end = Date.now() + 600;
+      while (Date.now() < end) {}
+      return db.table("tasks").list().length;
+    }),
+  },
+  actions: {},
+});
+"#,
+    );
+    let slow = live_results(&workspace, 1, &page, &app, "slow");
+    add_row(&workspace, &tasks);
+    assert_eq!(
+        delivered(&slow),
+        0,
+        "the write returns before the query's first result is ready"
+    );
+    workspace.settle_reruns();
+    assert_eq!(
+        *slow.lock().unwrap(),
+        [Ok("1".to_owned())],
+        "the query reads its Table after its spin, so the write made during it counts"
+    );
+    sync(&workspace, &[(1, &slow)]);
+    add_row(&workspace, &tasks);
+    assert_eq!(
+        delivered(&slow),
+        1,
+        "a write made while the query runs returns without its result"
+    );
+    sync(&workspace, &[(1, &slow)]);
+    assert_eq!(slow.lock().unwrap().last(), Some(&Ok("2".to_owned())));
+    workspace.close(1);
+}
+
+fn live_fixture(name: &str) -> (Folder, LiquidWorkspace, String, String, String) {
+    live_fixture_with(name, LIVE)
+}
+
+fn live_fixture_with(
+    name: &str,
+    source: &str,
+) -> (Folder, LiquidWorkspace, String, String, String) {
+    let (folder, workspace) = open(name);
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Private".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    let page = workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Fitness".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let app = workspace
+        .apply_core(Mutation::CreateApp {
+            page: PageId::parse(&page).unwrap(),
+            after: None,
+            entry: "app.ts".into(),
+            files: BTreeMap::from([("app.ts".to_owned(), source.to_owned())]),
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    let tasks = new_table(&workspace, &area, "Tasks");
+    bind(&workspace, &page, &app, "tasks", &tasks);
+    (folder, workspace, page, app, tasks)
 }

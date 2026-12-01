@@ -1,25 +1,77 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use liquid_core::{BlockId, Changed, PageId, read_set_touched};
 
 use crate::api::workspace::{BridgeChange, BridgeResource};
+use crate::stream::Credit;
 
 type Deliver = Box<dyn FnMut(BridgeChange) -> bool + Send>;
 
 pub(crate) type Results = Box<dyn FnMut(Result<String, String>) -> bool + Send>;
+
+type Outcome = Result<String, String>;
+
+const WINDOW: u64 = 1;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Run {
+    Idle,
+    Queued,
+    Running { again: bool },
+}
 
 pub(crate) struct AppQuery {
     pub(crate) page: PageId,
     pub(crate) block: BlockId,
     pub(crate) query: String,
     pub(crate) reads: Vec<BlockId>,
-    pub(crate) deliver: Results,
+    deliver: Results,
+    credit: Credit,
+    sent: u64,
+    sent_value: Option<Outcome>,
+    pending: Option<Outcome>,
+    run: Run,
+}
+
+impl AppQuery {
+    pub(crate) fn new(page: PageId, block: BlockId, query: String, deliver: Results) -> Self {
+        Self {
+            page,
+            block,
+            query,
+            reads: Vec::new(),
+            deliver,
+            credit: Credit::default(),
+            sent: 0,
+            sent_value: None,
+            pending: None,
+            run: Run::Queued,
+        }
+    }
+
+    fn offer(&mut self, outcome: Outcome) -> bool {
+        self.pending = (self.sent_value.as_ref() != Some(&outcome)).then_some(outcome);
+        self.flush()
+    }
+
+    fn flush(&mut self) -> bool {
+        if self.sent.saturating_sub(self.credit.applied()) >= WINDOW {
+            return true;
+        }
+        let Some(outcome) = self.pending.take() else {
+            return true;
+        };
+        self.sent += 1;
+        self.sent_value = Some(outcome.clone());
+        (self.deliver)(outcome)
+    }
 }
 
 #[derive(Default)]
 pub(crate) struct Subscriptions {
     open: HashMap<i64, (BridgeResource, Deliver)>,
     queries: HashMap<i64, AppQuery>,
+    ready: VecDeque<i64>,
     closed: HashSet<i64>,
     ended: HashSet<i64>,
     seqs: HashMap<BridgeResource, i64>,
@@ -102,23 +154,98 @@ impl Subscriptions {
         self.closed.remove(&subscription)
     }
 
-    pub(crate) fn keep_query(&mut self, subscription: i64, query: AppQuery) {
+    pub(crate) fn start_query(&mut self, subscription: i64, query: AppQuery) {
         self.queries.insert(subscription, query);
+        self.ready.push_back(subscription);
     }
 
     pub(crate) fn take_query(&mut self, subscription: i64) -> Option<AppQuery> {
         self.queries.remove(&subscription)
     }
 
-    pub(crate) fn end(&mut self, subscription: i64) {
+    pub(crate) fn schedule(&mut self, subscriptions: &[i64]) {
+        for subscription in subscriptions {
+            let Some(query) = self.queries.get_mut(subscription) else {
+                continue;
+            };
+            match query.run {
+                Run::Idle => {
+                    query.run = Run::Queued;
+                    self.ready.push_back(*subscription);
+                }
+                Run::Running { .. } => query.run = Run::Running { again: true },
+                Run::Queued => {}
+            }
+        }
+    }
+
+    pub(crate) fn next_ready(&mut self) -> Option<(i64, PageId, BlockId, String)> {
+        while let Some(subscription) = self.ready.pop_front() {
+            let Some(query) = self.queries.get_mut(&subscription) else {
+                continue;
+            };
+            if query.run != Run::Queued {
+                continue;
+            }
+            query.run = Run::Running { again: false };
+            return Some((
+                subscription,
+                query.page.clone(),
+                query.block.clone(),
+                query.query.clone(),
+            ));
+        }
+        None
+    }
+
+    pub(crate) fn has_ready(&self) -> bool {
+        !self.ready.is_empty()
+    }
+
+    pub(crate) fn complete(
+        &mut self,
+        subscription: i64,
+        run: Result<(Vec<BlockId>, String), String>,
+    ) {
+        let Some(query) = self.queries.get_mut(&subscription) else {
+            return;
+        };
+        let kept = match run {
+            Ok((reads, value)) => {
+                query.reads = reads;
+                query.offer(Ok(value))
+            }
+            Err(error) => query.offer(Err(error)),
+        };
+        let again = query.run == Run::Running { again: true };
+        if !kept {
+            self.queries.remove(&subscription);
+            self.ended.insert(subscription);
+            return;
+        }
+        query.run = if again { Run::Queued } else { Run::Idle };
+        if again {
+            self.ready.push_back(subscription);
+        }
+    }
+
+    pub(crate) fn confirm(&mut self, subscription: i64, applied: u64) -> Option<BlockId> {
+        let query = self.queries.get_mut(&subscription)?;
+        query.credit.confirm(applied);
+        if query.flush() {
+            return None;
+        }
+        let block = self.queries.remove(&subscription)?.block;
         self.ended.insert(subscription);
+        Some(block)
     }
 
     pub(crate) fn due(&self, changed: &[Changed]) -> Vec<i64> {
         self.queries
             .iter()
             .filter(|(_, query)| {
-                read_set_touched(&query.reads, changed)
+                matches!(query.run, Run::Running { .. })
+                    || read_set_touched(&query.reads, changed)
                     || changed.contains(&Changed::Block(query.page.clone(), query.block.clone()))
             })
             .map(|(subscription, _)| *subscription)

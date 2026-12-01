@@ -1,4 +1,5 @@
 pub mod api;
+mod app_query;
 mod convert;
 #[allow(clippy::unwrap_used)]
 mod frb_generated;
