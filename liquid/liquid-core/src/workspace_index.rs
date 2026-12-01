@@ -1,3 +1,4 @@
+use crate::database_query;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_markdown::cell_text;
@@ -79,7 +80,7 @@ pub(crate) fn table_entry(table: &BlockId, name: Option<&str>) -> IndexWrite {
 
 impl<S: Store> Workspace<S> {
     pub fn search(&mut self, query: &str, found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
-        if query.chars().count() > database::MAX_FILTER_TEXT {
+        if query.chars().count() > database_query::MAX_FILTER_TEXT {
             return Err(Error::TooLong);
         }
         let words = search_words(query);
@@ -187,7 +188,7 @@ impl<S: Store> Workspace<S> {
         };
         let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
         let (_, index) = self.table_index(table)?;
-        let mut rows = database::search_rows(index, &live, only);
+        let mut rows = database_query::search_rows(index, &live, only);
         self.link_names(table, &mut rows)?;
         let mut writes: Vec<IndexWrite> = rows
             .iter()

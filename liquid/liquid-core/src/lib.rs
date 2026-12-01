@@ -4,6 +4,7 @@ mod calculation;
 mod chart;
 mod connection;
 mod database;
+mod database_query;
 mod drawing;
 mod formula;
 mod history;
@@ -54,9 +55,10 @@ pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
 pub use database::{
-    Database, Field, Filter, Group, GroupUnit, MAX_FIELDS, MAX_FILES, MAX_FILTER_TEXT, MAX_OPTIONS,
-    Match, NumberFormat, NumberStyle, Row, RowQuery, Rows, SelectOption, Sort,
+    Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,
+    SelectOption,
 };
+pub use database_query::{Filter, Group, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
 pub use drawing::{
     Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,

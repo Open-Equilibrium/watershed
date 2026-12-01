@@ -202,13 +202,13 @@ pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSe
         sorts: setup
             .sorts
             .iter()
-            .filter(|sort| !gone(crate::database::check_sort(doc, table, sort)))
+            .filter(|sort| !gone(crate::database_query::check_sort(doc, table, sort)))
             .cloned()
             .collect(),
         filters: setup
             .filters
             .iter()
-            .filter(|filter| !gone(crate::database::check_filter(doc, table, filter)))
+            .filter(|filter| !gone(crate::database_query::check_filter(doc, table, filter)))
             .cloned()
             .collect(),
         totals: setup
@@ -253,7 +253,7 @@ pub(crate) fn check(
             return Err(Error::TooMany);
         }
         for sort in &after.sorts {
-            crate::database::check_sort(doc, table, sort)?;
+            crate::database_query::check_sort(doc, table, sort)?;
         }
     }
     if !kept(|a, b| a.filters == b.filters) {
@@ -261,7 +261,7 @@ pub(crate) fn check(
             return Err(Error::TooMany);
         }
         for filter in &after.filters {
-            crate::database::check_filter(doc, table, filter)?;
+            crate::database_query::check_filter(doc, table, filter)?;
         }
     }
     if let Some(cards) = &after.cards

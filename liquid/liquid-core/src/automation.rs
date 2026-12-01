@@ -5,6 +5,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::database_query;
 use crate::model::{self, SORT};
 use crate::store::Store;
 use crate::workspace::Written;
@@ -375,7 +376,7 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::WrongKind);
             }
             if kind(self, table, &condition.field)? != FieldKind::Formula {
-                database::check_filter(self.table_doc(table)?, table, condition)?;
+                database_query::check_filter(self.table_doc(table)?, table, condition)?;
             }
         }
         for step in &setup.steps {
@@ -783,9 +784,11 @@ impl<S: Store> Workspace<S> {
             {
                 Some((_, Value::Error(_))) => false,
                 Some((_, value)) => {
-                    database::matches(computed_cell(value).as_ref(), &condition.matches)
+                    database_query::matches(computed_cell(value).as_ref(), &condition.matches)
                 }
-                None => database::matches(cells.get(condition.field.as_str()), &condition.matches),
+                None => {
+                    database_query::matches(cells.get(condition.field.as_str()), &condition.matches)
+                }
             }
         }))
     }
