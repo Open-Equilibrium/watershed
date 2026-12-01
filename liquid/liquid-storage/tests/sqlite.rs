@@ -575,11 +575,8 @@ fn a_page_s_earlier_versions_deleted_for_good_stay_gone_after_a_reopen() {
     assert_eq!(count("SELECT count(*) FROM parts"), 0);
 }
 
-#[test]
-fn an_upgrade_that_cannot_index_its_actions_is_retried_on_the_next_open() {
-    let scratch = Scratch::new("upgrade");
-    let (mut workspace, page, _) = lisbon(&scratch.db());
-    let expected: Vec<ActionId> = workspace
+fn page_actions(workspace: &mut Workspace<Sqlite>, page: &PageId) -> Vec<ActionId> {
+    workspace
         .history(None, 100)
         .unwrap()
         .into_iter()
@@ -590,42 +587,59 @@ fn an_upgrade_that_cannot_index_its_actions_is_retried_on_the_next_open() {
                 .any(|(document, _)| *document == Document::Page(page.clone()))
         })
         .map(|action| action.id)
-        .collect();
+        .collect()
+}
+
+#[test]
+fn an_upgrade_that_fails_is_retried_on_the_next_open() {
+    let scratch = Scratch::new("upgrade");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let expected = page_actions(&mut workspace, &page);
     drop(workspace);
-    let connection = keyed(&scratch.db());
-    let (seq, record): (i64, String) = connection
-        .query_row(
-            "SELECT seq, record FROM actions ORDER BY seq LIMIT 1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
+    keyed(&scratch.db())
+        .execute_batch("PRAGMA user_version = 2;")
         .unwrap();
-    connection
-        .execute_batch("DROP TABLE action_documents; PRAGMA user_version = 2;")
-        .unwrap();
-    connection
-        .execute("UPDATE actions SET record = 'torn' WHERE seq = ?1", [seq])
-        .unwrap();
-    drop(connection);
     assert!(matches!(
         Sqlite::open(&scratch.db(), &KEY),
-        Err(Error::Storage(_))
+        Err(Error::Storage(message)) if message.contains("action_documents")
     ));
 
     keyed(&scratch.db())
-        .execute(
-            "UPDATE actions SET record = ?1 WHERE seq = ?2",
-            rusqlite::params![record, seq],
-        )
+        .execute_batch("DROP TABLE action_documents;")
         .unwrap();
     let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    let actual: Vec<ActionId> = store
-        .history_of(&[Document::Page(page)], None, 100)
-        .unwrap()
-        .into_iter()
-        .map(|action| action.id)
-        .collect();
-    assert_eq!(actual, expected);
+    assert_eq!(
+        ids(store
+            .history_of(&[Document::Page(page)], None, 100)
+            .unwrap()),
+        expected
+    );
+}
+
+#[test]
+fn an_upgrade_skips_an_action_it_cannot_decode_and_indexes_the_rest() {
+    let scratch = Scratch::new("upgrade-skip");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let on_page = page_actions(&mut workspace, &page);
+    drop(workspace);
+    let skipped = on_page[0].clone();
+    let connection = keyed(&scratch.db());
+    a_newer_action(&connection, &skipped);
+    connection
+        .execute_batch("DROP TABLE action_documents; PRAGMA user_version = 2;")
+        .unwrap();
+    drop(connection);
+
+    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
+    assert_eq!(
+        ids(store
+            .history_of(&[Document::Page(page)], None, 100)
+            .unwrap()),
+        on_page
+            .into_iter()
+            .filter(|id| *id != skipped)
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]

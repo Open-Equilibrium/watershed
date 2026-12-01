@@ -212,7 +212,9 @@ fn index_actions(transaction: &rusqlite::Transaction<'_>) -> Result<(), Error> {
         .map_err(failed)?;
     for row in rows {
         let (seq, record) = row.map_err(failed)?;
-        let action: Action = serde_json::from_str(&record).map_err(failed)?;
+        let Ok(action) = serde_json::from_str::<Action>(&record) else {
+            continue;
+        };
         index_documents(transaction, seq, &action)?;
     }
     Ok(())
