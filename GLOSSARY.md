@@ -245,6 +245,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Connection alias** — The name an App's declaration gives a Table it reaches through a Connection; its App Block binds the alias to the Table's id, so renaming the Table keeps the binding (ADR-0345).
 - **Read set** — The Tables a query read in its last run; a change that names one of them touches the query (`read_set_touched`).
 - **App kit** — The Liquid components an App's UI is written against in TSX, generic controls and layout plus a Drawing primitive; Flutter draws them (ADR-0344).
+- **App view** — One open App UI: a session in its App's view driver that renders `ui.tsx` as a kit tree and takes its events; closing the view ends the session (ADR-0344).
 - **App draft** — The App code that Liquid AI or a person is editing. People keep using the current App version until a draft is applied (ADR-0338).
 - **App version** — A named point in History holding one applied state of an App's code; the one in use runs for everyone, and Restore puts an earlier one back in use (ADR-0338).
 - **Action** — One recorded Workspace mutation: actor (human/Liquid AI/external agent/Meta-Harness/system), origin (UI/CLI/API/Automation/import/sync), target, operation, before/after-or-patch, permission result, review status, `correlation_id` and revert metadata.
