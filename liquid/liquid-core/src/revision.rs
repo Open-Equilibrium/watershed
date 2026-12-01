@@ -656,6 +656,8 @@ impl<S: Store> Workspace<S> {
                     for page in self.pages(area)? {
                         ids.push((crate::Found::Page, page.id.to_string()));
                     }
+                    let sources = crate::source::live_ids(self.doc(document)?);
+                    ids.extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
                 }
                 Document::Table(table) => ids.extend(self.row_keys(table)?),
                 Document::Source(_) => {}
@@ -691,13 +693,7 @@ impl<S: Store> Workspace<S> {
             }
             index.extend(unindexed(&mut self.store, *found, id)?);
             if *found == crate::Found::Page {
-                for block in self.text_blocks(&PageId::stored(id))? {
-                    index.extend(unindexed(
-                        &mut self.store,
-                        crate::Found::Text,
-                        block.as_str(),
-                    )?);
-                }
+                index.extend(self.unindexed_page(&PageId::stored(id))?);
             }
         }
         for (found, id) in &after {
@@ -735,7 +731,7 @@ impl<S: Store> Workspace<S> {
                 for page in self.pages(area)? {
                     index.push(page_entry(&page.id, &page.title));
                 }
-                let ids = crate::source::all_ids(self.doc(document)?);
+                let ids = crate::source::live_ids(self.doc(document)?);
                 for id in ids {
                     index.push(self.source_index(&SourceId::stored(&id)));
                 }
@@ -751,7 +747,9 @@ impl<S: Store> Workspace<S> {
                 for view in self.views(page, 0, usize::MAX)? {
                     changed.push(Changed::Block(page.clone(), view.block));
                 }
-                index.extend(self.page_text(page)?);
+                if self.area_of(page).is_ok() {
+                    index.extend(self.page_text(page)?);
+                }
             }
             Document::Table(table) => {
                 changed.push(Changed::Tables);

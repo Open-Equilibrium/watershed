@@ -5,7 +5,7 @@ use crate::connection;
 use crate::model::{self, PAGES, PARENT, SORT, TITLE, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
-use crate::workspace_index::{removed, unindexed};
+use crate::workspace_index::removed;
 use crate::{AreaId, BlockId, BlockKind, Changed, Document, Error, Found, PageId, Place, ViewId};
 
 impl<S: Store> Workspace<S> {
@@ -23,7 +23,12 @@ impl<S: Store> Workspace<S> {
             ));
             model::mark_deleted(doc, &entry)?;
         }
-        crate::source::delete_under(doc, &pages)?;
+        let sources = crate::source::delete_under(doc, &pages)?;
+        written.index.extend(
+            sources
+                .iter()
+                .map(|source| removed(Found::Source, source.as_str())),
+        );
         for id in &pages {
             let views = self.views(id, 0, usize::MAX)?;
             let mut connections = Vec::new();
@@ -38,11 +43,7 @@ impl<S: Store> Workspace<S> {
             written.touched.extend(touched);
             written.changed.extend(changed);
             written.index.push(removed(Found::Page, id.as_str()));
-            for block in self.text_blocks(id)? {
-                written
-                    .index
-                    .extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
-            }
+            written.index.extend(self.unindexed_page(id)?);
         }
         self.template_deleted(&templates, &mut written)?;
         Ok(written)

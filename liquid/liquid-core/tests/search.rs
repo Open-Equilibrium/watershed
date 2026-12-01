@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use liquid_core::{
     AreaId, BlockId, Cell, Created, Document, Error, FieldKind, Found, Hit, Layout, MemoryStore,
-    Mutation, PageId, RowId, Store, ViewId,
+    Mutation, PageId, Purge, RowId, Store, ViewId,
 };
 
 struct Home {
@@ -490,5 +490,37 @@ fn media_file_names_are_found_and_leave_with_their_block() {
 
     home.edit(Mutation::RemoveView { page: trip, view })
         .unwrap();
+    assert!(home.ids("agreement", Found::Media).is_empty());
+}
+
+#[test]
+fn a_deleted_page_s_media_names_leave_search_until_undo_and_for_good_after_purge() {
+    let mut home = Home::new();
+    let trip = home.page("Trip to Lisbon");
+    let mut upload = home.workspace.begin_upload(&owner(), 7).unwrap();
+    home.workspace.upload(&mut upload, b"%PDF-1.").unwrap();
+    let attachment = home.workspace.finish_upload(upload).unwrap();
+    created(
+        &mut home.workspace,
+        Mutation::AddMediaBlock {
+            page: trip.clone(),
+            after: None,
+            name: "Rental agreement.pdf".into(),
+            media_type: "application/pdf".into(),
+            attachment: attachment.id,
+        },
+    );
+    assert_eq!(home.ids("agreement", Found::Media).len(), 1);
+
+    home.edit(Mutation::DeletePage { page: trip.clone() })
+        .unwrap();
+    assert!(home.ids("agreement", Found::Media).is_empty());
+
+    home.workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(home.ids("agreement", Found::Media).len(), 1);
+    home.workspace.redo(&owner()).unwrap().unwrap();
+    assert!(home.ids("agreement", Found::Media).is_empty());
+
+    home.workspace.purge(&owner(), &Purge::Page(trip)).unwrap();
     assert!(home.ids("agreement", Found::Media).is_empty());
 }

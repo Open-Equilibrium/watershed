@@ -946,3 +946,39 @@ fn restoring_a_removed_chart_lists_it_as_a_user_of_its_source_again() {
     private.workspace.restore(&owner(), &page, &set).unwrap();
     assert_eq!(private.workspace.source_users(&source).unwrap().len(), 1);
 }
+
+#[test]
+fn a_deleted_page_s_sources_leave_search_until_undo_and_for_good_after_purge() {
+    let folder = Folder::new("deleted-page-search");
+    let path = folder.write("bank-export.csv", BANK);
+    let mut private = Private::new();
+    let area = private.area.clone();
+    let page = private.page.clone();
+    private
+        .workspace
+        .add_source(&owner(), &area, Some(&page), path.to_str().unwrap())
+        .unwrap();
+    let found = |private: &mut Private| {
+        private
+            .workspace
+            .search("bank", Found::Source, 10)
+            .unwrap()
+            .len()
+    };
+    assert_eq!(found(&mut private), 1);
+
+    private
+        .edit(Mutation::DeletePage { page: page.clone() })
+        .unwrap();
+    assert_eq!(found(&mut private), 0);
+    private.workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(found(&mut private), 1);
+    private.workspace.redo(&owner()).unwrap().unwrap();
+    assert_eq!(found(&mut private), 0);
+
+    private
+        .workspace
+        .purge(&owner(), &Purge::Page(page))
+        .unwrap();
+    assert_eq!(found(&mut private), 0);
+}

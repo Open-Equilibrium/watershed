@@ -395,15 +395,14 @@ fn sources_map(doc: &mut AutoCommit) -> Result<automerge::ObjId, Error> {
     }
 }
 
-pub(crate) fn all_ids(doc: &AutoCommit) -> Vec<String> {
-    model::child(doc, &ROOT, SOURCES).map_or_else(Vec::new, |map| {
-        doc.map_range(&map, ..)
-            .map(|item| item.key.to_string())
-            .collect()
-    })
+pub(crate) fn live_ids(doc: &AutoCommit) -> Vec<String> {
+    model::sorted(doc, SOURCES)
+        .into_iter()
+        .map(|entry| entry.id)
+        .collect()
 }
 
-pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<(), Error> {
+pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<Vec<SourceId>, Error> {
     let map = sources_map(doc)?;
     let under: Vec<String> = model::sorted_in(doc, &map)
         .into_iter()
@@ -414,12 +413,15 @@ pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<(),
         })
         .map(|source| source.id)
         .collect();
-    for source in under {
-        if let Some(entry) = model::live_in(doc, &map, &source) {
+    for source in &under {
+        if let Some(entry) = model::live_in(doc, &map, source) {
             model::mark_deleted(doc, &entry)?;
         }
     }
-    Ok(())
+    Ok(under
+        .iter()
+        .map(|source| SourceId::stored(source))
+        .collect())
 }
 
 impl<S: Store> Workspace<S> {

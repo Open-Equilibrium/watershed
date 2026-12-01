@@ -137,6 +137,15 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
+    pub(crate) fn unindexed_page(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
+        let mut writes = Vec::new();
+        for block in self.text_blocks(page)? {
+            writes.extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
+            writes.push(removed(Found::Media, block.as_str()));
+        }
+        Ok(writes)
+    }
+
     pub(crate) fn page_text(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
         let blocks = self.text_blocks(page)?;
         let mut writes = Vec::new();

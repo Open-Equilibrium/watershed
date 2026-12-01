@@ -377,6 +377,9 @@ impl<S: Store> Workspace<S> {
         recorded.writes.extend(forgotten);
         let mut changed = Vec::new();
         let mut index = Vec::new();
+        if let Purge::Page(page) = target {
+            index.extend(self.unindexed_page(page)?);
+        }
         let shown: Vec<Document> = action
             .changes
             .iter()
