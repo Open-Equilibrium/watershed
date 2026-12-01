@@ -69,7 +69,6 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 #### M3a — Local Workspace foundation
 
-- Left from annotating (ADR-0307): a Select text tool in a document's toolbar (an I-beam; dragging with it selects text, ⌘C copies it), and a PDF over 100 MiB read page by page through a random-access PDF data provider over the decrypted attachment parts, with no plaintext copy on disk.
 - Left from Sections as rich text (ADR-0322, ADR-0329): typing on a real Mac again in the app, checking the spike's failures — ⏎ after a Space-converted candidate, ⇧ with arrows extending one selection, ↑ into an empty Paragraph, the caret's full height — and its passes.
 
 **M3a DoD:** offline, a user can create and navigate Pages/Sources, act immediately on a blank Page, edit and connect Blocks, reuse a Block through synchronized Views, arrange the Page responsively, assign a Role, run a simple Automation and recover the tested deletion cascade through History.
