@@ -18,11 +18,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 .tot b{color:var(--ws-text);font-weight:var(--ws-fw-semibold)}
 .cl{font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);color:var(--ws-text-faint)}
 .bars i{position:relative;border-radius:var(--ws-radius-sm) var(--ws-radius-sm) 0 0}
-.tip{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:var(--ws-space-1);padding:0 var(--ws-space-2);border-radius:var(--ws-radius-md);background:var(--ws-surface);box-shadow:var(--ws-shadow);color:var(--ws-text);font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);white-space:nowrap}
-.big .tot b{font-size:var(--ws-fs-h3);line-height:var(--ws-lh-h3)}
-.big .bars{height:calc(var(--ws-row-header)*4)}
-.big .tr{height:var(--ws-row-header)}
-.big .tr.hd{height:var(--ws-row-table)}
 .blk .draft{margin:var(--ws-space-2) 0}
 .draft{display:flex;align-items:center;gap:var(--ws-space-4);padding:var(--ws-space-3) var(--ws-space-4);border-radius:var(--ws-radius-lg);background:var(--ws-subtle)}
 .draft>div{display:flex;flex-direction:column;min-width:0}
@@ -32,37 +27,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 .btns{margin-left:auto;display:flex;gap:var(--ws-space-2);align-items:center;flex:none}
 .tr.hov{background:var(--ws-hover)}
 .note{margin:var(--ws-space-3) 0 0;font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact);color:var(--ws-text-muted)}
-.split{display:flex;align-items:stretch}
-.side.files{width:calc(var(--ws-width-side)*.6)}
-.side.sn{width:calc(var(--ws-width-side)*.8)}
-.cpane{flex:1;min-width:0;display:flex;flex-direction:column}
-.ch{display:flex;align-items:center;gap:var(--ws-space-3);height:var(--ws-row-header);padding:0 var(--ws-space-4);font-size:var(--ws-fs-compact);box-shadow:inset 0 -1px 0 var(--ws-border)}
-.ch .mut{margin-left:auto}
-.code{margin:0;padding:var(--ws-space-4) 0;flex:1;background:var(--ws-code);font-family:var(--ws-font-mono);font-size:var(--ws-fs-mono);line-height:var(--ws-lh-mono);counter-reset:l}
-.code>span{display:block;padding-right:var(--ws-space-4);white-space:pre}
-.code>span::before{counter-increment:l;content:counter(l);display:inline-block;width:3ch;margin-right:var(--ws-space-4);text-align:right;color:var(--ws-text-faint)}
-.k{color:var(--ws-syn-kw)}.s{color:var(--ws-syn-str)}
-.setc{flex:1;min-width:0;padding:var(--ws-space-5) var(--ws-space-6);display:flex;flex-direction:column;gap:var(--ws-space-4)}
-.hh{font-size:var(--ws-fs-h3);line-height:var(--ws-lh-h3);font-weight:var(--ws-fw-semibold)}
-.rn{display:flex;align-items:center;gap:var(--ws-space-3)}
-.rt .tr>span{padding:0 var(--ws-space-2)}
-.ck{justify-content:center}
-.cb svg{width:var(--ws-fs-caption);height:var(--ws-fs-caption);stroke-width:2}
-.acts{display:flex;flex-direction:column;gap:var(--ws-space-2);margin-left:var(--ws-space-3);padding-left:var(--ws-space-4);box-shadow:inset 1px 0 0 var(--ws-border)}
-.ah{font-size:var(--ws-fs-small);color:var(--ws-text-faint)}
-.act{display:flex;align-items:center;gap:var(--ws-space-3);min-height:var(--ws-row-side);font-size:var(--ws-fs-compact)}
-.act .cb{margin-left:auto}
 </style></head>
 <body class="theme-light chrome">
 <svg class="sprite" aria-hidden="true"><defs>
 <symbol id="i-appwin" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M1.5 6h13"/></symbol>
-<symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/></symbol>
-<symbol id="i-bot" viewBox="0 0 16 16"><rect x="3" y="5" width="10" height="8" rx="2"/><path d="M8 2.5V5"/><g fill="currentColor" stroke="none"><circle cx="6.2" cy="8.5" r=".9"/><circle cx="9.8" cy="8.5" r=".9"/></g></symbol>
 <symbol id="i-more" viewBox="0 0 16 16"><g fill="currentColor" stroke="none"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></g></symbol>
 <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
 <symbol id="i-check" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2l1.8 1.8 3.2-3.4"/></symbol>
-<symbol id="i-tick" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 5"/></symbol>
-<symbol id="i-close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
 </defs></svg>
 <div class="page">
   <div class="toolbar"><div>Theme <span class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system" class="on">System</button></span></div></div>
@@ -71,60 +42,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
     <p class="sub">Mockups for Apps (ADR-0336 to ADR-0345), drawn with the App kit; the <a href="../../concept/V-Spec_Liquid.html#apps">V-Spec</a> holds their rules.</p>
   </section>
 
-  <section>
-    <h3 class="sec">1 · App Block on a Page</h3>
-    <p class="sub">An App is a Block like a Table: it sits among the Page’s other Blocks and keeps its own controls.</p>
-    <div class="win w">
-      <div class="head"><span class="crumb"><b>Training 2026</b></span></div>
-      <div class="pad"><div class="col">
-        <div class="ttl">Training 2026</div>
-        <div class="prose"><p>Last week was the longest yet, with a long ride on Wednesday.</p></div>
-        <div class="blk">
-          <div class="bh"><span class="ico"><svg><use href="#i-appwin"/></svg></span><b>Fitness overview</b><span class="chip">v3</span><span class="end"><button class="ib" title="More actions" aria-label="More actions"><svg><use href="#i-more"/></svg></button></span></div>
-          <div class="app">
-            <div class="arow"><span class="tot mut">Total <b>642</b> min</span><span class="segs r"><button class="on">All</button><button>Run</button><button>Bike</button><button>Swim</button></span></div>
-            <div class="cl">Minutes per week</div>
-            <div class="bars"><div><i style="height:30%"></i></div><div><i style="height:35%"></i></div><div><i style="height:33%"></i></div><div><i style="height:29%"></i></div><div><i style="height:38%"></i></div><div><i style="height:35%"></i></div><div><i style="height:54%"></i></div><div><i style="height:69%"><span class="tip">Nov 23–29 · 137 min</span></i></div></div>
-            <div class="blab"><span>W41</span><span>W42</span><span>W43</span><span>W44</span><span>W45</span><span>W46</span><span>W47</span><span>W48</span></div>
-            <div class="tbl" style="--cols:1fr 1fr 96px">
-              <div class="tr hd"><span>Date</span><span>Kind</span><span class="num">Minutes</span></div>
-              <div class="tr"><span>Nov 27</span><span>Run</span><span class="num">42</span></div>
-              <div class="tr"><span>Nov 25</span><span>Bike</span><span class="num">65</span></div>
-              <div class="tr"><span>Nov 23</span><span>Swim</span><span class="num">30</span></div>
-              <div class="tr"><span>Nov 21</span><span>Run</span><span class="num">38</span></div>
-              <div class="tr"><span>Nov 18</span><span>Bike</span><span class="num">70</span></div>
-            </div>
-            <div class="arow"><button class="btn r"><svg><use href="#i-plus"/></svg>Add workout</button></div>
-          </div>
-        </div>
-      </div></div>
-    </div>
-  </section>
 
-  <section>
-    <h3 class="sec">2 · Full View</h3>
-    <p class="sub">Full View gives the App the reading width; its header switches between the App, its Code and its Versions.</p>
-    <div class="win w">
-      <div class="head"><span class="crumb">Training 2026 <span>›</span> <b>Fitness overview</b></span><span class="end"><span class="segs"><button class="on">App</button><button>Code</button><button>Versions</button></span></span></div>
-      <div class="pad"><div class="col">
-        <div class="app big">
-          <div class="arow"><span class="tot mut">Total <b>642</b> min</span><span class="segs r"><button class="on">All</button><button>Run</button><button>Bike</button><button>Swim</button></span></div>
-          <div class="cl">Minutes per week</div>
-          <div class="bars"><div><i style="height:30%"></i></div><div><i style="height:35%"></i></div><div><i style="height:33%"></i></div><div><i style="height:29%"></i></div><div><i style="height:38%"></i></div><div><i style="height:35%"></i></div><div><i style="height:54%"></i></div><div><i style="height:69%"><span class="tip">Nov 23–29 · 137 min</span></i></div></div>
-          <div class="blab"><span>W41</span><span>W42</span><span>W43</span><span>W44</span><span>W45</span><span>W46</span><span>W47</span><span>W48</span></div>
-          <div class="tbl" style="--cols:1fr 1fr 96px">
-            <div class="tr hd"><span>Date</span><span>Kind</span><span class="num">Minutes</span></div>
-            <div class="tr"><span>Nov 27</span><span>Run</span><span class="num">42</span></div>
-            <div class="tr"><span>Nov 25</span><span>Bike</span><span class="num">65</span></div>
-            <div class="tr"><span>Nov 23</span><span>Swim</span><span class="num">30</span></div>
-            <div class="tr"><span>Nov 21</span><span>Run</span><span class="num">38</span></div>
-            <div class="tr"><span>Nov 18</span><span>Bike</span><span class="num">70</span></div>
-          </div>
-          <div class="arow"><button class="btn r"><svg><use href="#i-plus"/></svg>Add workout</button></div>
-        </div>
-      </div></div>
-    </div>
-  </section>
 
   <section>
     <h3 class="sec">3 · Draft checked by Liquid AI</h3>
@@ -178,52 +96,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
     </div>
   </section>
 
-  <section>
-    <h3 class="sec">5 · Code</h3>
-    <p class="sub">Code shows the App’s own files; Liquid AI changes them only in a draft.</p>
-    <div class="win w">
-      <div class="head"><span class="crumb">Training 2026 <span>›</span> <b>Fitness overview</b></span><span class="end"><span class="segs"><button>App</button><button class="on">Code</button><button>Versions</button></span></span></div>
-      <div class="split">
-        <div class="side files">
-          <div class="nav"><span class="ico"><svg><use href="#i-doc"/></svg></span>app.ts</div>
-          <div class="nav on"><span class="ico"><svg><use href="#i-doc"/></svg></span>ui.tsx</div>
-          <div class="nav"><span class="ico"><svg><use href="#i-doc"/></svg></span>chart.tsx</div>
-        </div>
-        <div class="cpane">
-          <div class="ch"><b>ui.tsx</b><span class="mut">Liquid AI edits Apps in drafts</span></div>
-          <pre class="code"><span><span class="k">import</span> {</span><span>  h, useState, useQuery, Stack, Text, Segments, Drawing, Rect, Table, Button,</span><span>} from <span class="s">"liquid:app"</span>;</span><span><span class="k">import</span> { Workouts, addWorkout } from <span class="s">"./app"</span>;</span><span> </span><span><span class="k">const</span> KINDS = [<span class="s">"All"</span>, <span class="s">"Run"</span>, <span class="s">"Bike"</span>, <span class="s">"Swim"</span>];</span><span> </span><span><span class="k">export default function</span> Fitness() {</span><span>  <span class="k">const</span> [kind, setKind] = useState(<span class="s">"All"</span>);</span><span>  <span class="k">const</span> { weeks, total } = useQuery(Workouts.perWeek, { kind });</span><span>  <span class="k">const</span> last = useQuery(Workouts.last5, { kind });</span><span>  <span class="k">return</span> (</span><span>    &lt;Stack&gt;</span><span>      &lt;Text&gt;Total {total} min&lt;/Text&gt;</span><span>      &lt;Segments options={KINDS} value={kind} onChange={setKind} /&gt;</span><span>      &lt;Drawing height={120}&gt;</span><span>        {weeks.map((w, i) =&gt; (</span><span>          &lt;Rect x={i * 40} y={120 - w.min} width={28} height={w.min} /&gt;</span><span>        ))}</span><span>      &lt;/Drawing&gt;</span><span>      &lt;Table columns={["Date", "Kind", "Minutes"]} rows={last} /&gt;</span><span>      &lt;Button onPress={addWorkout}&gt;Add workout&lt;/Button&gt;</span><span>    &lt;/Stack&gt;</span><span>  );</span><span>}</span></pre>
-        </div>
-      </div>
-    </div>
-  </section>
 
-  <section>
-    <h3 class="sec">6 · Role grant for an App</h3>
-    <p class="sub">A Role grants an App as it grants a Table: Read opens the App, and Apply runs the actions ticked below.</p>
-    <div class="win w">
-      <div class="mh">Settings<span class="end"><button class="ib" title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button></span></div>
-      <div class="split">
-        <div class="side sn">
-          <h6>App</h6><div class="nav">Appearance</div><div class="nav">Shortcuts</div><div class="nav">Writer model</div><div class="nav">Agent hosts</div>
-          <h6>Workspace</h6><div class="nav">General</div><div class="nav on">Roles</div>
-        </div>
-        <div class="setc">
-          <div class="rn hh"><span class="ico"><svg><use href="#i-bot"/></svg></span>Agent: Training coach</div>
-          <div class="tbl rt" style="--cols:1fr repeat(5,64px)">
-            <div class="tr hd"><span>Allowed on</span><span class="ck">Read</span><span class="ck">Propose</span><span class="ck">Apply</span><span class="ck">Approve</span><span class="ck">Manage</span></div>
-            <div class="tr"><span class="rn"><span class="ico"><svg><use href="#i-doc"/></svg></span>Training 2026</span><span class="ck"><span class="cb on"><svg><use href="#i-tick"/></svg></span></span><span class="ck"><span class="cb"></span></span><span class="ck"><span class="cb"></span></span><span class="ck"><span class="cb"></span></span><span class="ck"><span class="cb"></span></span></div>
-            <div class="tr"><span class="rn"><span class="ico"><svg><use href="#i-appwin"/></svg></span>Fitness overview</span><span class="ck"><span class="cb on"><svg><use href="#i-tick"/></svg></span></span><span class="ck"><span class="cb"></span></span><span class="ck"><span class="cb on"><svg><use href="#i-tick"/></svg></span></span><span class="ck"><span class="cb"></span></span><span class="ck"><span class="cb"></span></span></div>
-          </div>
-          <div class="acts">
-            <div class="ah">Actions</div>
-            <div class="act">Add workout <span class="mut">Adds a workout with its kind and minutes</span><span class="cb on"><svg><use href="#i-tick"/></svg></span></div>
-            <div class="act">Delete workout <span class="mut">Removes a workout</span><span class="cb"></span></div>
-            <div class="act">Import week <span class="mut">Adds the workouts of one week</span><span class="cb on"><svg><use href="#i-tick"/></svg></span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
 </div>
 <script>
 let mode='system';const mq=matchMedia('(prefers-color-scheme: dark)');
