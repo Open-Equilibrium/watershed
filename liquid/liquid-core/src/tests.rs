@@ -2292,14 +2292,20 @@ fn duplicating_an_app_points_its_tables_links_and_connections_at_the_copies() {
     );
     assert_eq!(
         workspace.link_dependents(&goals_copy).unwrap(),
-        [habits_copy.clone()]
+        std::slice::from_ref(&habits_copy)
     );
     assert_eq!(
         workspace.link_dependents(&habits_copy).unwrap(),
-        [goals_copy.clone()]
+        std::slice::from_ref(&goals_copy)
     );
-    assert_eq!(workspace.link_dependents(&goals).unwrap(), [habits.clone()]);
-    assert_eq!(workspace.link_dependents(&habits).unwrap(), [goals.clone()]);
+    assert_eq!(
+        workspace.link_dependents(&goals).unwrap(),
+        std::slice::from_ref(&habits)
+    );
+    assert_eq!(
+        workspace.link_dependents(&habits).unwrap(),
+        std::slice::from_ref(&goals)
+    );
     let connections = workspace.app_summary(&page, &copy).unwrap().connections;
     assert_eq!(connections[0].table, Some(habits_copy));
 }
