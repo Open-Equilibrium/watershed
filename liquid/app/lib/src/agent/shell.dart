@@ -278,6 +278,7 @@ class _AgentShellState extends State<AgentShell> {
 
   @override
   void dispose() {
+    _cards?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     _liquidAlone?.cancel();

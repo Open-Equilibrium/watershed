@@ -216,6 +216,31 @@ class FakeWorkspace implements LiquidWorkspace {
       <({String thread, String role, String? area, int? expires})>[];
   final grantDenied = <String>[];
   final grantRevoked = <String>[];
+  var proposals = <BridgeProposal>[];
+  final approved = <String>[];
+  final proposalDenied = <String>[];
+
+  void _settleProposal(String id) {
+    proposals = [
+      for (final proposal in proposals)
+        if (proposal.id != id) proposal,
+    ];
+    announce(const BridgeResource(kind: BridgeResourceKind.proposals));
+  }
+
+  @override
+  Future<String> approve({required String proposal}) async {
+    approved.add(proposal);
+    _settleProposal(proposal);
+    return 'approved';
+  }
+
+  @override
+  Future<String> deny({required String proposal}) async {
+    proposalDenied.add(proposal);
+    _settleProposal(proposal);
+    return 'denied';
+  }
 
   void _setGrant(
     String thread,

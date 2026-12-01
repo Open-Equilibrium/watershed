@@ -3,10 +3,8 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/workspace.dart';
-import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import '../workspace/roles.dart' show agentRoleOf;
+import 'agent_card_frame.dart';
 import 'agent_cards.dart';
 import 'session_card_rows.dart';
 
@@ -54,101 +52,75 @@ class _GrantCardState extends State<GrantCard> {
 
   @override
   Widget build(BuildContext context) => switch (widget.grant.state) {
-    BridgeGrantState.requested => _asking(context),
+    BridgeGrantState.requested => _asking(),
     BridgeGrantState.allowed => _allowed(context),
-    _ => _line(context, 'Denied'),
+    _ => const CardLine('Denied'),
   };
 
-  Widget _asking(BuildContext context) {
-    final ws = context.ws;
+  Widget _asking() {
     final workspace = widget.cards.workspace;
     final role = _role ?? agentRoleOf(workspace, widget.grant.profile);
-    return Container(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: WsMetrics.space2,
-        children: [
-          Text(
-            '${widget.name} wants to work in your Workspace',
-            style: Theme.of(context).textTheme.labelMedium,
+    return AgentCardFrame(
+      title: '${widget.name} wants to work in your Workspace',
+      actions: [
+        SecondaryButton(
+          label: 'Deny',
+          onPressed: () => widget.cards.deny(widget.grant),
+        ),
+        PrimaryButton(
+          label: 'Allow',
+          onPressed: () => widget.cards.allow(
+            widget.grant,
+            role: role,
+            area: _area,
+            expires: _duration.until(widget.cards.state.clock()),
           ),
-          ListenableBuilder(
-            listenable: Listenable.merge([
-              workspace.roles,
-              workspace.agentRoles,
-              workspace.areas,
-            ]),
-            builder: (context, _) => Column(
-              children: [
-                CardChoice<String>(
-                  key: const Key('grant role'),
-                  label: 'Role',
-                  value: workspace.roleName(role),
-                  options: [
-                    for (final known in workspace.roles.value)
-                      (known.id, known.setup.name),
-                  ],
-                  onSelect: (id) => setState(() => _role = id),
-                ),
-                CardChoice<String?>(
-                  key: const Key('grant area'),
-                  label: 'Area',
-                  value: _nameOfArea(_area) ?? 'All areas',
-                  options: [
-                    (null, 'All areas'),
-                    for (final area in workspace.areas.value)
-                      (area.id, area.name),
-                  ],
-                  onSelect: (id) => setState(() => _area = id),
-                ),
-              ],
-            ),
-          ),
-          CardChoice<GrantDuration>(
-            key: const Key('grant duration'),
-            label: 'Duration',
-            value: _duration.label,
-            options: [
-              for (final duration in GrantDuration.values)
-                (duration, duration.label),
-            ],
-            onSelect: (duration) => setState(() => _duration = duration),
-          ),
-          Row(
+        ),
+      ],
+      children: [
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            workspace.roles,
+            workspace.agentRoles,
+            workspace.areas,
+          ]),
+          builder: (context, _) => Column(
             children: [
-              Icon(LucideIcons.shield, size: 12, color: ws.warning),
-              const SizedBox(width: WsMetrics.space2),
-              Text(
-                'Waiting for approval',
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsCompact,
-                ),
+              CardChoice<String>(
+                key: const Key('grant role'),
+                label: 'Role',
+                value: workspace.roleName(role),
+                options: [
+                  for (final known in workspace.roles.value)
+                    (known.id, known.setup.name),
+                ],
+                onSelect: (id) => setState(() => _role = id),
               ),
-              const Spacer(),
-              SecondaryButton(
-                label: 'Deny',
-                onPressed: () => widget.cards.deny(widget.grant),
-              ),
-              const SizedBox(width: WsMetrics.space2),
-              PrimaryButton(
-                label: 'Allow',
-                onPressed: () => widget.cards.allow(
-                  widget.grant,
-                  role: role,
-                  area: _area,
-                  expires: _duration.until(widget.cards.state.clock()),
-                ),
+              CardChoice<String?>(
+                key: const Key('grant area'),
+                label: 'Area',
+                value: _nameOfArea(_area) ?? 'All areas',
+                options: [
+                  (null, 'All areas'),
+                  for (final area in workspace.areas.value)
+                    (area.id, area.name),
+                ],
+                onSelect: (id) => setState(() => _area = id),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+        CardChoice<GrantDuration>(
+          key: const Key('grant duration'),
+          label: 'Duration',
+          value: _duration.label,
+          options: [
+            for (final duration in GrantDuration.values)
+              (duration, duration.label),
+          ],
+          onSelect: (duration) => setState(() => _duration = duration),
+        ),
+      ],
     );
   }
 
@@ -163,7 +135,14 @@ class _GrantCardState extends State<GrantCard> {
           ? 'while this thread runs'
           : 'until ${formatClockMs(until)}',
     ].join(' · ');
-    return _line(context, text, revoke: () => _revoke(context));
+    return CardLine(
+      text,
+      action: GhostButton(
+        key: const Key('revoke grant'),
+        label: 'Revoke',
+        onPressed: () => _revoke(context),
+      ),
+    );
   }
 
   String? _nameOfArea(String? id) => widget.cards.workspace.areas.value
@@ -187,28 +166,5 @@ class _GrantCardState extends State<GrantCard> {
       ),
     );
     if (revoke == true) await widget.cards.revoke(widget.grant);
-  }
-
-  Widget _line(BuildContext context, String text, {VoidCallback? revoke}) {
-    final ws = context.ws;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsCompact,
-            ),
-          ),
-        ),
-        if (revoke != null)
-          GhostButton(
-            key: const Key('revoke grant'),
-            label: 'Revoke',
-            onPressed: revoke,
-          ),
-      ],
-    );
   }
 }

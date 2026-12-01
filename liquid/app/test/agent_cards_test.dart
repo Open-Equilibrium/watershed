@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -27,9 +28,23 @@ BridgeAgentGrant _grant(
   state: state,
 );
 
+BridgeProposal _proposal(String id, String thread, String description) =>
+    BridgeProposal(
+      id: id,
+      actor: const BridgeActor(
+        kind: BridgeActorKind.agent,
+        id: 'agent-scribe',
+        person: 'Benedikt',
+      ),
+      thread: thread,
+      at: 0,
+      description: description,
+    );
+
 Future<PageKit> _chat(
   WidgetTester tester, {
   List<BridgeAgentGrant> grants = const [],
+  List<BridgeProposal> proposals = const [],
 }) async {
   final host = FakeAgentHost(session: FakeSession(id: 'thread-scribe'))
     ..agentList = [agentOf('scribe', thread: 'thread-scribe')]
@@ -47,7 +62,8 @@ Future<PageKit> _chat(
     before: () {
       kit.fake
         ..areas.add(_lisbon)
-        ..agentGrants = grants;
+        ..agentGrants = grants
+        ..proposals = proposals;
     },
   );
   return kit;
@@ -131,4 +147,43 @@ void main() {
       expectNone(find.text('Allowed as Can edit · while this thread runs'));
     },
   );
+
+  testWidgets(
+    'a proposal by this thread waits in its Chat, and Allow approves it and collapses to the change',
+    (tester) async {
+      final kit = await _chat(
+        tester,
+        proposals: [
+          _proposal('proposal-1', 'thread-scribe', 'Delete the Page “Lisbon”'),
+          _proposal('proposal-2', 'thread-other', 'Delete the Page “Porto”'),
+        ],
+      );
+
+      expectOne(find.text('scribe proposes a change'));
+      expectOne(find.text('Delete the Page “Lisbon”'));
+      expectNone(find.text('Delete the Page “Porto”'));
+
+      await tap(tester, find.text('Allow'));
+
+      expect(kit.fake.approved, ['proposal-1']);
+      expectNone(find.text('scribe proposes a change'));
+      expectOne(find.text('Allowed · Delete the Page “Lisbon”'));
+    },
+  );
+
+  testWidgets('Deny collapses a proposal to Denied with its change', (
+    tester,
+  ) async {
+    final kit = await _chat(
+      tester,
+      proposals: [
+        _proposal('proposal-1', 'thread-scribe', 'Delete the Page “Lisbon”'),
+      ],
+    );
+
+    await tap(tester, find.text('Deny'));
+
+    expect(kit.fake.proposalDenied, ['proposal-1']);
+    expectOne(find.text('Denied · Delete the Page “Lisbon”'));
+  });
 }
