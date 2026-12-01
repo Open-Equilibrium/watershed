@@ -14,7 +14,7 @@ use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
     Actor, Applied, AreaId, BlockId, Changed, ChartSource, Created, Document, Error, FieldId,
-    IndexEntry, IndexWrite, Mutation, Origin, PageId, Place, Request, SourceId, Workspace,
+    IndexEntry, IndexWrite, Mutation, Origin, PageId, Place, Request, SourceId, Target, Workspace,
 };
 
 pub const MAX_SOURCE_FILE: u64 = 50 * 1024 * 1024;
@@ -722,10 +722,9 @@ impl<S: Store> Workspace<S> {
                 let map = sources_map(doc)?;
                 let entry = model::live_in(doc, &map, source.as_str()).ok_or(Error::NotFound)?;
                 model::mark_deleted(doc, &entry)?;
-                Ok(Written::new(
-                    Document::Area(area.clone()),
-                    Changed::Pages(area),
-                ))
+                let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area));
+                self.grants_left(&[Target::Source(source.clone())], &mut written)?;
+                Ok(written)
             }
         }
     }

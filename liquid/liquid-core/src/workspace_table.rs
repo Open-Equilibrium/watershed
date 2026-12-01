@@ -7,8 +7,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_index::{removed, row_key};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document, Error, FieldId,
-    FieldKind, Formula, Found, Layout, Media, PageId, Place, RowId, TabSetup, ViewId, calculation,
-    chart, connection, database, link_index, tab,
+    FieldKind, Formula, Found, Layout, Media, PageId, Place, RowId, TabSetup, Target, ViewId,
+    calculation, chart, connection, database, link_index, tab,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,7 +212,7 @@ impl<S: Store> Workspace<S> {
                 .map(|row| removed(Found::Row, &row_key(table, row))),
         );
         self.table_deleted(table, &database, &mut written)?;
-        self.table_left_roles(table, &mut written)?;
+        self.grants_left(&[Target::Table(table.clone())], &mut written)?;
         let (touched, changed) =
             connection::disconnect(self, connection::of_table(table, &database.fields))?;
         written.changed.extend(changed);

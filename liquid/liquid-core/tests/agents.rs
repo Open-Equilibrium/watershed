@@ -837,3 +837,70 @@ fn deciding_a_proposal_twice_says_it_was_already_decided() {
         Error::Refused("That proposal was already approved or denied.".into())
     );
 }
+
+#[test]
+fn deleting_a_page_or_source_drops_the_grants_naming_it_and_undo_restores_them() {
+    let folder = Folder::new("grants");
+    let path = folder.0.join("bank-export.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
+    let mut office = Office::new();
+    let (area, page) = (office.area.clone(), office.page.clone());
+    let Created::Source(source) = office
+        .workspace
+        .add_source(&owner(), &area, None, path.to_str().unwrap())
+        .unwrap()
+        .created
+        .unwrap()
+    else {
+        panic!("a Source")
+    };
+    let reader = office.role(
+        "Reader",
+        vec![
+            Grant {
+                target: Target::Page(page.clone()),
+                allows: READ,
+            },
+            Grant {
+                target: Target::Source(source.clone()),
+                allows: READ,
+            },
+        ],
+        &Sensitive::ALL,
+    );
+    let source_grant = source.clone();
+    let grants = |office: &mut Office| -> Vec<Grant> {
+        office
+            .workspace
+            .roles()
+            .unwrap()
+            .into_iter()
+            .find(|kept| kept.id == reader)
+            .unwrap()
+            .setup
+            .grants
+    };
+    office.edit(Mutation::RemoveSource { source }).unwrap();
+    assert_eq!(
+        grants(&mut office),
+        [Grant {
+            target: Target::Page(page.clone()),
+            allows: READ,
+        }]
+    );
+    office.workspace.undo(&owner()).unwrap();
+    assert_eq!(grants(&mut office).len(), 2);
+
+    office
+        .edit(Mutation::DeletePage { page: page.clone() })
+        .unwrap();
+    assert_eq!(
+        grants(&mut office),
+        [Grant {
+            target: Target::Source(source_grant),
+            allows: READ,
+        }]
+    );
+    office.workspace.undo(&owner()).unwrap();
+    assert_eq!(grants(&mut office).len(), 2);
+}

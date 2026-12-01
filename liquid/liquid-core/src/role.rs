@@ -653,23 +653,30 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    pub(crate) fn table_left_roles(
+    pub(crate) fn grants_left(
         &mut self,
-        table: &BlockId,
+        gone: &[Target],
         written: &mut Written,
     ) -> Result<(), Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let own = Target::Table(table.clone());
         let mut touched = false;
         for mut role in read(doc) {
-            if !role.setup.grants.iter().any(|grant| grant.target == own) {
+            if !role
+                .setup
+                .grants
+                .iter()
+                .any(|grant| gone.contains(&grant.target))
+            {
                 continue;
             }
-            role.setup.grants.retain(|grant| grant.target != own);
+            role.setup
+                .grants
+                .retain(|grant| !gone.contains(&grant.target));
             put(doc, &role.id, &role.setup)?;
             touched = true;
         }
         if touched {
+            written.touched.push(Document::Workspace);
             written.changed.push(Changed::Roles);
         }
         Ok(())

@@ -6,7 +6,9 @@ use crate::model::{self, PAGES, PARENT, SORT, TITLE, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::removed;
-use crate::{AreaId, BlockId, BlockKind, Changed, Document, Error, Found, PageId, Place, ViewId};
+use crate::{
+    AreaId, BlockId, BlockKind, Changed, Document, Error, Found, PageId, Place, Target, ViewId,
+};
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn write_delete_page(&mut self, page: &PageId) -> Result<Written, Error> {
@@ -29,6 +31,12 @@ impl<S: Store> Workspace<S> {
                 .iter()
                 .map(|source| removed(Found::Source, source.as_str())),
         );
+        let gone: Vec<Target> = pages
+            .iter()
+            .map(|page| Target::Page(page.clone()))
+            .chain(sources.iter().map(|source| Target::Source(source.clone())))
+            .collect();
+        self.grants_left(&gone, &mut written)?;
         let mut apps = Vec::new();
         for id in &pages {
             let views = self.views(id, 0, usize::MAX)?;
