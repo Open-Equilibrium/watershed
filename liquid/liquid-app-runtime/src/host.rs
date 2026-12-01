@@ -90,6 +90,10 @@ impl AppWorker {
         Ok(report)
     }
 
+    pub fn loads(&self, entry: &str, files: &BTreeMap<String, String>) -> bool {
+        matches!(&self.app, Some((loaded, held)) if loaded == entry && held == files)
+    }
+
     pub fn call(&mut self, export: &str, args: &[Value]) -> Result<Value, AppError> {
         self.call_with(export, args, &mut NoHost)
     }

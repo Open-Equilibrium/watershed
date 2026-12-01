@@ -85,6 +85,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn delete_app_tables(&mut self, app: &BlockId) -> Result<Written, Error> {
+        self.app_hosts.remove(app);
         let mut written = Written::default();
         for (table, _) in self.owned_tables(app)? {
             written.absorb(self.write_delete_table(&table)?);

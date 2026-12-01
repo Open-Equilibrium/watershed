@@ -74,8 +74,14 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
 
 struct Session {
     cache: BuildCache,
-    app: Option<Engine>,
+    app: Option<Loaded>,
     channel: Rc<RefCell<Channel>>,
+}
+
+struct Loaded {
+    modules: Rc<Modules>,
+    entry: String,
+    code: String,
 }
 
 impl Session {
@@ -159,19 +165,30 @@ impl Session {
                     format!("the App has no entry file {entry}"),
                 )
             })?;
-        let engine = Engine::new(Rc::new(modules), entry, &code, self.channel.clone())?;
+        let modules = Rc::new(modules);
+        let engine = Engine::new(modules.clone(), entry, &code, self.channel.clone())?;
         let declaration = engine.declaration().clone();
-        self.app = Some(engine);
+        self.app = Some(Loaded {
+            modules,
+            entry: entry.to_owned(),
+            code,
+        });
         Ok((rebuilt, declaration))
     }
 
     fn call(&mut self, export: &str, args: &[Value]) -> Result<Value, AppError> {
         let app = self
             .app
-            .as_mut()
+            .as_ref()
             .ok_or_else(|| AppError::new(AppErrorKind::Worker, "no App is loaded"))?;
         self.channel.borrow_mut().begin_call();
-        let outcome = app.call(export, args);
+        let outcome = Engine::new(
+            app.modules.clone(),
+            &app.entry,
+            &app.code,
+            self.channel.clone(),
+        )
+        .and_then(|mut engine| engine.call(export, args));
         match self.channel.borrow_mut().take_refusal() {
             Some(refusal) => Err(refusal),
             None => outcome,

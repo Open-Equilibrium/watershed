@@ -220,3 +220,21 @@ fn a_program_that_answers_without_the_protocol_is_refused_and_stopped() {
         "the App worker sent an unexpected response"
     );
 }
+
+#[test]
+fn every_call_starts_from_the_loaded_app_while_the_worker_process_stays() {
+    let mut worker = spawn();
+    worker
+        .load(
+            "app.ts",
+            files(&[(
+                "app.ts",
+                "let calls = 0;\nexport function count(): number {\n  calls += 1;\n  return calls;\n}\n",
+            )]),
+        )
+        .expect("the App loads");
+    let pid = worker.pid();
+    assert_eq!(worker.call("count", &[]).expect("count answers"), json!(1));
+    assert_eq!(worker.call("count", &[]).expect("count answers"), json!(1));
+    assert_eq!(worker.pid(), pid);
+}

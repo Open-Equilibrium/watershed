@@ -40,29 +40,34 @@ impl<S: Store> Workspace<S> {
         self.check_call(call)?;
         let app = self.app(page, block)?;
         let area = self.area_of(page)?;
-        let (mut worker, declaration) = self.open_app(&app.entry, app.files.clone())?;
-        if !declaration.queries.iter().any(|name| name == query) {
-            return Err(Error::App(format!("the App has no query named {query}")));
-        }
-        if !self.app_allows(&call.permission, &area, block, None)?.read {
-            return Err(Error::App(format!(
-                "the caller's Role does not allow reading the App for {query}"
-            )));
-        }
-        let mut access = Access::new(
-            self,
-            call,
-            area,
-            block,
-            connections_of(&declaration, &app),
-            None,
-        )?;
-        let value = worker
-            .call_with(&format!("queries.{query}"), &[], &mut access)
-            .map_err(app_error)?;
-        Ok(QueryRun {
-            value,
-            reads: access.reads,
+        self.hosting(block, &app, |workspace, hosted| {
+            if !hosted.declaration.queries.iter().any(|name| name == query) {
+                return Err(Error::App(format!("the App has no query named {query}")));
+            }
+            if !workspace
+                .app_allows(&call.permission, &area, block, None)?
+                .read
+            {
+                return Err(Error::App(format!(
+                    "the caller's Role does not allow reading the App for {query}"
+                )));
+            }
+            let mut access = Access::new(
+                workspace,
+                call,
+                area,
+                block,
+                connections_of(&hosted.declaration, &app),
+                None,
+            )?;
+            let value = hosted
+                .worker
+                .call_with(&format!("queries.{query}"), &[], &mut access)
+                .map_err(app_error)?;
+            Ok(QueryRun {
+                value,
+                reads: access.reads,
+            })
         })
     }
 
@@ -77,38 +82,43 @@ impl<S: Store> Workspace<S> {
         self.check_call(call)?;
         let app = self.app(page, block)?;
         let area = self.area_of(page)?;
-        let (mut worker, declaration) = self.open_app(&app.entry, app.files.clone())?;
-        let declared = declaration
-            .actions
-            .iter()
-            .find(|declared| declared.name == action)
-            .ok_or_else(|| Error::App(format!("the App has no action named {action}")))?;
-        if !self
-            .app_allows(&call.permission, &area, block, Some(action))?
-            .apply
-        {
-            return Err(Error::App(format!(
-                "the caller's Role does not allow running {action}"
-            )));
-        }
-        validate_args(&declared.args, &args)?;
-        let mut access = Access::new(
-            self,
-            call,
-            area,
-            block,
-            connections_of(&declaration, &app),
-            Some(action.to_owned()),
-        )?;
-        let outcome = worker.call_with(&format!("actions.{action}"), &[args], &mut access);
-        let pending = access.into_pending();
-        let value = match outcome {
-            Ok(value) => value,
-            Err(error) => {
-                self.rollback();
-                return Err(app_error(error));
+        let (value, pending) = self.hosting(block, &app, |workspace, hosted| {
+            let declared = hosted
+                .declaration
+                .actions
+                .iter()
+                .find(|declared| declared.name == action)
+                .ok_or_else(|| Error::App(format!("the App has no action named {action}")))?;
+            if !workspace
+                .app_allows(&call.permission, &area, block, Some(action))?
+                .apply
+            {
+                return Err(Error::App(format!(
+                    "the caller's Role does not allow running {action}"
+                )));
             }
-        };
+            validate_args(&declared.args, &args)?;
+            let mut access = Access::new(
+                workspace,
+                call,
+                area,
+                block,
+                connections_of(&hosted.declaration, &app),
+                Some(action.to_owned()),
+            )?;
+            let outcome =
+                hosted
+                    .worker
+                    .call_with(&format!("actions.{action}"), &[args], &mut access);
+            let pending = access.into_pending();
+            match outcome {
+                Ok(value) => Ok((value, pending)),
+                Err(error) => {
+                    workspace.rollback();
+                    Err(app_error(error))
+                }
+            }
+        })?;
         let applied = self.commit_app_action(call, block, action, pending)?;
         Ok(ActionRun { value, applied })
     }

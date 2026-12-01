@@ -1974,3 +1974,56 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
         Some("future")
     );
 }
+
+#[test]
+fn an_app_keeps_one_worker_process_across_calls_and_releases_it_when_its_block_goes() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let program = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .and_then(std::path::Path::parent)
+        .unwrap()
+        .join("liquid-app-worker");
+    let confinement = if cfg!(target_os = "macos") {
+        liquid_app_runtime::Confinement::Seatbelt
+    } else {
+        liquid_app_runtime::Confinement::UnconfinedForTests
+    };
+    workspace.set_app_runtime(crate::AppRuntime {
+        program,
+        confinement,
+    });
+    let (_, page) = new_page(&mut workspace);
+    let source = "import { app, query } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: { ping: query(() => 1) }, actions: {} });\n";
+    let files = std::collections::BTreeMap::from([("app.ts".to_owned(), source.to_owned())]);
+    let Created::Block { block: app, view } = created(
+        &mut workspace,
+        Mutation::CreateApp {
+            page: page.clone(),
+            after: None,
+            entry: "app.ts".into(),
+            files,
+        },
+    ) else {
+        panic!("an App Block")
+    };
+    let call = crate::AppCall {
+        actor: Actor::Person(PersonId::new("benni")),
+        permission: crate::Permission::Owner,
+        origin: Origin::Ui,
+    };
+    workspace.run_query(&page, &app, &call, "ping").unwrap();
+    let pid = workspace.app_hosts[&app].worker.pid();
+    workspace.run_query(&page, &app, &call, "ping").unwrap();
+    assert_eq!(workspace.app_hosts[&app].worker.pid(), pid);
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page,
+            first: view.clone(),
+            last: view,
+        },
+    )
+    .unwrap();
+    assert!(!workspace.app_hosts.contains_key(&app));
+}

@@ -702,3 +702,52 @@ fn an_app_reaches_a_connected_table_by_its_alias_and_a_rename_keeps_the_binding(
     let message = app_error(workspace.run_query(&page, &app, &owner_call(), "count"));
     assert!(message.contains("workouts"), "{message}");
 }
+
+#[test]
+fn a_file_change_is_seen_by_the_next_call() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let hello = |workspace: &mut Workspace| {
+        workspace
+            .run_action(&page, &app, &owner_call(), "hello", json!({}))
+            .unwrap()
+            .value
+    };
+    assert_eq!(hello(&mut workspace), json!("hi"));
+    apply(
+        &mut workspace,
+        Mutation::SetAppFiles {
+            page: page.clone(),
+            block: app.clone(),
+            entry: "app.ts".into(),
+            files: sources(&HABITS.replace("\"hi\"", "\"hey\"")),
+            confirm: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(hello(&mut workspace), json!("hey"));
+}
+
+const SPIN: &str = r#"import { app, query } from "liquid:app";
+
+export default app({
+  tables: {},
+  queries: {
+    spin: query(() => { while (true) {} }),
+    ping: query(() => "pong"),
+  },
+  actions: {},
+});
+"#;
+
+#[test]
+fn a_call_that_hits_a_limit_leaves_the_next_call_working() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, SPIN);
+    let message = app_error(workspace.run_query(&page, &app, &owner_call(), "spin"));
+    assert!(message.contains("CPU time"), "{message}");
+    assert_eq!(
+        query_value(&mut workspace, &page, &app, "ping"),
+        json!("pong")
+    );
+}

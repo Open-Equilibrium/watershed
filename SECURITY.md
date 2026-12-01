@@ -182,6 +182,7 @@ Implemented in `liquid-app-runtime`, not yet shipped in a Liquid build:
 
 - App code runs only in the App worker, which its host starts with a declared Confinement; the worker refuses App code without one. On macOS the host confines it with Seatbelt through `/usr/bin/sandbox-exec`: deny by default, reads only of the worker binary, its system libraries and the root directory entry, no file writes, no network, and no process execution except the worker itself.
 - App code has no host API: no `fetch`, `require`, `process`, `std` or `os`, and imports resolve only to the App's own files and `liquid:app`.
+- Each App call runs in a fresh JavaScript context, so no state from an earlier call, by any caller, reaches a later one; the worker process and its build cache stay up between calls.
 - Memory, CPU-time, stack, message-size and wall-clock limits stop App code, and each error names its limit; the host kills a worker that does not answer in time.
 
 Accepted risks:

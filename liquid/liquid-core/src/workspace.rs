@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
 
-use crate::app::AppRuntime;
+use crate::app::{AppRuntime, Hosted};
 use crate::history::Header;
 use crate::id::random_bytes;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
@@ -27,6 +27,7 @@ pub struct Workspace<S: Store> {
     pub(crate) docs: HashMap<Document, Loaded>,
     pub(crate) reading_charts: Vec<(PageId, BlockId)>,
     pub(crate) app_runtime: Option<AppRuntime>,
+    pub(crate) app_hosts: HashMap<BlockId, Hosted>,
 }
 
 pub(crate) struct Loaded {
@@ -123,6 +124,7 @@ impl<S: Store> Workspace<S> {
             docs: HashMap::new(),
             reading_charts: Vec::new(),
             app_runtime: None,
+            app_hosts: HashMap::new(),
         };
         let action = Action {
             id: ActionId::new()?,
@@ -152,6 +154,7 @@ impl<S: Store> Workspace<S> {
             docs: HashMap::new(),
             reading_charts: Vec::new(),
             app_runtime: None,
+            app_hosts: HashMap::new(),
         };
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;

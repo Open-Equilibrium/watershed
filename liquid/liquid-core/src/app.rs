@@ -35,6 +35,11 @@ pub struct AppRuntime {
     pub confinement: Confinement,
 }
 
+pub(crate) struct Hosted {
+    pub(crate) worker: AppWorker,
+    pub(crate) declaration: Declaration,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppCall {
     pub actor: Actor,
@@ -272,6 +277,36 @@ impl<S: Store> Workspace<S> {
         })
     }
 
+    pub(crate) fn hosting<T>(
+        &mut self,
+        block: &BlockId,
+        app: &AppBlock,
+        run: impl FnOnce(&mut Self, &mut Hosted) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut hosted = match self.app_hosts.remove(block) {
+            Some(mut hosted) => {
+                if !hosted.worker.loads(&app.entry, &app.files) {
+                    let report = hosted
+                        .worker
+                        .load(&app.entry, app.files.clone())
+                        .map_err(app_error)?;
+                    hosted.declaration = Declaration::read(report.declaration)?;
+                }
+                hosted
+            }
+            None => {
+                let (worker, declaration) = self.open_app(&app.entry, app.files.clone())?;
+                Hosted {
+                    worker,
+                    declaration,
+                }
+            }
+        };
+        let outcome = run(self, &mut hosted);
+        self.app_hosts.insert(block.clone(), hosted);
+        outcome
+    }
+
     pub(crate) fn open_app(
         &self,
         entry: &str,
@@ -345,12 +380,20 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.table_doc(table)?;
         let app = self.app(page, block)?;
-        let (_, declaration) = self.open_app(&app.entry, app.files)?;
-        if !declaration.connections.iter().any(|known| known == alias) {
-            return Err(Error::App(format!(
-                "the App declares no connection named {alias}"
-            )));
-        }
+        self.hosting(block, &app, |_, hosted| {
+            if hosted
+                .declaration
+                .connections
+                .iter()
+                .any(|known| known == alias)
+            {
+                Ok(())
+            } else {
+                Err(Error::App(format!(
+                    "the App declares no connection named {alias}"
+                )))
+            }
+        })?;
         let doc = self.page_doc(page)?;
         let app = model::of_kind(doc, block.as_str(), BlockKind::App).ok_or(Error::NotFound)?;
         let map = match model::child(doc, &app, CONNECTIONS) {
