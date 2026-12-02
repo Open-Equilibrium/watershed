@@ -222,6 +222,55 @@ fn closing_the_last_view_stops_the_worker_process() {
 }
 
 #[test]
+fn a_view_over_the_node_cap_leaves_the_other_view_of_the_app_answering() {
+    let ui = r#"import { Stack, Text, Button, TextField, useState } from "liquid:app";
+
+export default function Views() {
+  const [count, setCount] = useState(0);
+  const [text, setText] = useState("");
+  return (
+    <Stack>
+      <Text>{`Count ${count}`}</Text>
+      <TextField value={text} onChange={setText} />
+      <Button onPress={() => setCount(count + 1)}>Add</Button>
+      {text === "grow" ? Array.from({ length: 2001 }, (_, i) => <Text>{String(i)}</Text>) : null}
+    </Stack>
+  );
+}
+"#;
+    let mut worker = spawn();
+    worker.load("app.ts", app_with(ui)).expect("the App loads");
+    let grow = worker
+        .open_view(1, &mut NoHost)
+        .expect("the first view opens");
+    let other = worker
+        .open_view(2, &mut NoHost)
+        .expect("the second view opens");
+    let error = worker
+        .view_event(
+            1,
+            handler_of(&grow, "TextField", "onChange"),
+            json!("grow"),
+            &mut NoHost,
+        )
+        .expect_err("the first view is over the node cap");
+    assert_eq!(error.kind(), AppErrorKind::Limit);
+    assert!(
+        error.message().contains(&MAX_VIEW_NODES.to_string()),
+        "{error}"
+    );
+    let tree = worker
+        .view_event(
+            2,
+            handler_of(&other, "Button", "onPress"),
+            Value::Null,
+            &mut NoHost,
+        )
+        .expect("the second view still answers");
+    assert!(tree.to_string().contains("Count 1"), "{tree}");
+}
+
+#[test]
 fn an_html_tag_fails_the_render_and_names_its_file_and_line() {
     let ui = "import { Text } from \"liquid:app\";\n\nexport default function View() {\n  return <div>x</div>;\n}\n";
     let mut worker = spawn();

@@ -90,6 +90,7 @@ struct Loaded {
 
 impl Session {
     fn handle(&mut self, request: Request) -> Response {
+        let resets_app = matches!(request, Request::Load { .. } | Request::Call { .. });
         let outcome = match request {
             Request::Load { entry, files } => {
                 self.load(&entry, &files)
@@ -127,7 +128,7 @@ impl Session {
             )),
         };
         outcome.unwrap_or_else(|error| {
-            if error.kind() == AppErrorKind::Limit {
+            if resets_app && error.kind() == AppErrorKind::Limit {
                 self.app = None;
             }
             Response::error(error)

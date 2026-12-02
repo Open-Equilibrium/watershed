@@ -184,7 +184,7 @@ impl AppWorker {
         if !self.ready {
             self.reload(&mut budget)?;
         }
-        let fails_on_refusal = matches!(request, Request::Call { .. });
+        let is_call = matches!(request, Request::Call { .. });
         let mut reply = self.exchange(&request, &mut budget)?;
         let mut refused: Option<AppError> = None;
         loop {
@@ -211,14 +211,16 @@ impl AppWorker {
                 }
                 Response::Rendered { tree } => {
                     return match refused {
-                        Some(error) if fails_on_refusal => Err(error),
+                        Some(error) if is_call => Err(error),
                         _ => Ok(tree),
                     };
                 }
                 Response::Error { kind, message } => {
-                    self.note_failure(kind);
+                    if is_call {
+                        self.note_failure(kind);
+                    }
                     return Err(match refused {
-                        Some(error) if fails_on_refusal => error,
+                        Some(error) if is_call => error,
                         _ => AppError::new(kind, message),
                     });
                 }
@@ -260,7 +262,7 @@ impl AppWorker {
     }
 
     pub fn lost_views(&mut self) -> bool {
-        !self.views.is_empty() && !self.running()
+        !self.views.is_empty() && (!self.ready || !self.running())
     }
 
     fn start(&mut self) -> Result<(), AppError> {
