@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
 
+use crate::Limit;
 use crate::app::{
     CONNECTIONS, ENTRY, check_files, check_size, put_connections, put_files, read_connections,
     read_files,
@@ -100,7 +101,10 @@ fn one_line(text: &str) -> Result<String, Error> {
         return Err(Error::App("a version summary is one line".into()));
     }
     if text.len() > MAX_SUMMARY_BYTES {
-        return Err(Error::TooLong);
+        return Err(Error::Limit(Limit {
+            name: "MAX_SUMMARY_BYTES",
+            value: MAX_SUMMARY_BYTES,
+        }));
     }
     Ok(text.trim().to_owned())
 }

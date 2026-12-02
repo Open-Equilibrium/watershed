@@ -8,7 +8,7 @@ use common::*;
 use liquid_app_runtime::MAX_WRITES_PER_CALL;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, BlockKind, Changed, Created,
-    Document, EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId,
+    Document, EntryQuery, Error, FieldKind, Grant, Limit, MAX_APP_BYTES, Mutation, Origin, PageId,
     Permission, PersonId, Place, Purge, Request, RoleId, RoleSetup, Sensitive, Step, Store, Target,
     Trigger, ViewId, read_set_touched,
 };
@@ -605,7 +605,13 @@ fn an_app_holds_at_most_one_mebibyte_of_files() {
         },
     )
     .unwrap_err();
-    assert_eq!(error, Error::TooLarge);
+    assert_eq!(
+        error,
+        Error::Limit(Limit {
+            name: "MAX_APP_BYTES",
+            value: MAX_APP_BYTES
+        })
+    );
 }
 
 fn role_of(call: &AppCall) -> RoleId {

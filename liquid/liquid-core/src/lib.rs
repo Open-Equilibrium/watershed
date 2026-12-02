@@ -103,8 +103,8 @@ pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
 pub use mutation::{
-    Actor, Applied, Cell, Changed, Created, Error, FieldKind, Mutation, Origin, Place, Request,
-    TextStyle,
+    Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
+    Request, TextStyle,
 };
 pub use proposal::Proposal;
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};

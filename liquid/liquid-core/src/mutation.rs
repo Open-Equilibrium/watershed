@@ -814,6 +814,12 @@ pub struct Applied {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Limit {
+    pub name: &'static str,
+    pub value: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     NotAllowed,
     NotFound,
@@ -825,6 +831,8 @@ pub enum Error {
     TooMany,
     TooLong,
     TooLarge,
+    /// A named limit that an App operation reached, with its value.
+    Limit(Limit),
     Nested,
     Formula {
         at: usize,

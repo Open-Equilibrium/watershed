@@ -13,8 +13,8 @@ use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    Actor, AreaId, BlockId, BlockKind, Changed, Created, Document, Error, FieldKind, MAX_FIELDS,
-    Origin, PageId, Permission, View, ViewId,
+    Actor, AreaId, BlockId, BlockKind, Changed, Created, Document, Error, FieldKind, Limit,
+    MAX_FIELDS, Origin, PageId, Permission, View, ViewId,
 };
 
 pub use liquid_channel::MAX_APP_BYTES;
@@ -136,7 +136,10 @@ impl Declaration {
                 return Err(Error::App(format!("two Tables are named {}", table.name)));
             }
             if table.fields.len() > MAX_FIELDS {
-                return Err(Error::TooMany);
+                return Err(Error::Limit(Limit {
+                    name: "MAX_FIELDS",
+                    value: MAX_FIELDS,
+                }));
             }
             let mut fields = HashSet::new();
             for field in &table.fields {
@@ -211,7 +214,10 @@ pub(crate) fn check_files(entry: &str, files: &BTreeMap<String, String>) -> Resu
 
 pub(crate) fn check_size(files: &BTreeMap<String, String>) -> Result<(), Error> {
     if files.values().map(String::len).sum::<usize>() > MAX_APP_BYTES {
-        return Err(Error::TooLarge);
+        return Err(Error::Limit(Limit {
+            name: "MAX_APP_BYTES",
+            value: MAX_APP_BYTES,
+        }));
     }
     Ok(())
 }

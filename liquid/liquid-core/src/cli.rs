@@ -40,6 +40,12 @@ impl From<Error> for Failure {
             Error::Conflict | Error::Changed => {
                 Failure::new("conflict", "A later change got there first.")
             }
+            Error::Limit(limit) => Failure::limit(
+                "limit",
+                format!("{} is reached: it allows {}.", limit.name, limit.value),
+                limit.value,
+                None,
+            ),
             Error::TooMany | Error::TooLong | Error::TooLarge => {
                 Failure::new("limit", "Liquid refused it: a limit is reached.")
             }
@@ -279,38 +285,52 @@ impl<S: Store> Workspace<S> {
         command: &str,
         args: Value,
     ) -> Result<(Value, Vec<Changed>), Failure> {
-        let permission = self.authority(&actor)?;
         let mut changed = Vec::new();
+        let answer = self
+            .dispatch(actor, command, args, &mut changed)
+            .map_err(|mut failure| {
+                if failure.code == "limit" {
+                    failure.command.get_or_insert_with(|| command.to_owned());
+                }
+                failure
+            })?;
+        Ok((answer, changed))
+    }
+
+    fn dispatch(
+        &mut self,
+        actor: Actor,
+        command: &str,
+        args: Value,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Value, Failure> {
+        let permission = self.authority(&actor)?;
         let answer = match command {
             "status" => self.status(&actor)?,
             "pages" => self.pages_listed(&permission)?,
             "page read" => self.page_read(&permission, &args)?,
-            "page new" => self.page_new(&actor, &permission, &args, &mut changed)?,
+            "page new" => self.page_new(&actor, &permission, &args, changed)?,
             "tables" => self.tables_listed(&permission)?,
             "table rows" => self.table_listed_rows(&permission, &args)?,
             "table read" => self.table_read(&permission, &args)?,
-            "row add" => self.row_add(&actor, &permission, &args, &mut changed)?,
-            "row set" => self.row_set(&actor, &permission, &args, &mut changed)?,
-            "row rm" => self.row_rm(&actor, &permission, &args, &mut changed)?,
+            "row add" => self.row_add(&actor, &permission, &args, changed)?,
+            "row set" => self.row_set(&actor, &permission, &args, changed)?,
+            "row rm" => self.row_rm(&actor, &permission, &args, changed)?,
             "proposals" => self.proposals_of(&actor)?,
             "history" => self.history_listed(&actor, &permission, &args)?,
             "apps" => self.apps_listed(&permission)?,
-            "app new" => self.app_new(&actor, &permission, &args, &mut changed)?,
+            "app new" => self.app_new(&actor, &permission, &args, changed)?,
             "app read" => self.app_read(&permission, &args)?,
-            "app draft write" => self.app_draft_write(&actor, &permission, &args, &mut changed)?,
-            "app draft rm" => self.app_draft_rm(&actor, &permission, &args, &mut changed)?,
-            "app draft summary" => {
-                self.app_draft_summary(&actor, &permission, &args, &mut changed)?
-            }
-            "app draft connect" => {
-                self.app_draft_connect(&actor, &permission, &args, &mut changed)?
-            }
+            "app draft write" => self.app_draft_write(&actor, &permission, &args, changed)?,
+            "app draft rm" => self.app_draft_rm(&actor, &permission, &args, changed)?,
+            "app draft summary" => self.app_draft_summary(&actor, &permission, &args, changed)?,
+            "app draft connect" => self.app_draft_connect(&actor, &permission, &args, changed)?,
             "app draft disconnect" => {
-                self.app_draft_disconnect(&actor, &permission, &args, &mut changed)?
+                self.app_draft_disconnect(&actor, &permission, &args, changed)?
             }
-            "app check" => self.app_check(&actor, &permission, &args, &mut changed)?,
+            "app check" => self.app_check(&actor, &permission, &args, changed)?,
             "app press" => self.app_press(&actor, &permission, &args)?,
-            "app run" => self.app_run(&actor, &permission, &args, &mut changed)?,
+            "app run" => self.app_run(&actor, &permission, &args, changed)?,
             other => {
                 return Err(Failure::new(
                     "unknown_command",
@@ -318,7 +338,7 @@ impl<S: Store> Workspace<S> {
                 ));
             }
         };
-        Ok((answer, changed))
+        Ok(answer)
     }
 
     pub fn import_target(

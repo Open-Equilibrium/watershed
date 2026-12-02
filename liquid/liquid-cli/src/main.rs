@@ -4,8 +4,8 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 use liquid_channel::{
-    CLIENT_WAIT, COMMANDS, Command, Failure, MAX_RESPONSE_BYTES, Operands, Request, Response,
-    TOPICS, agent_reference, topic_reference, usage_line,
+    CLIENT_WAIT, COMMANDS, Command, Failure, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Operands,
+    Request, Response, TOPICS, agent_reference, topic_reference, usage_line,
 };
 use serde_json::{Value, json};
 
@@ -256,9 +256,18 @@ fn send(path: &Path, request: &Request) -> Result<Response, Failure> {
     let mut stream = UnixStream::connect(path).map_err(|error| unreachable(path, &error))?;
     stream
         .set_read_timeout(Some(CLIENT_WAIT))
+        .and_then(|()| stream.set_write_timeout(Some(CLIENT_WAIT)))
         .map_err(|error| Failure::new("failed", error.to_string()))?;
     let mut line =
         serde_json::to_vec(request).map_err(|error| Failure::new("failed", error.to_string()))?;
+    if line.len() > MAX_REQUEST_BYTES {
+        return Err(Failure::limit(
+            "too_large",
+            format!("A request is at most {MAX_REQUEST_BYTES} bytes."),
+            MAX_REQUEST_BYTES,
+            None,
+        ));
+    }
     line.push(b'\n');
     stream
         .write_all(&line)
