@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use common::*;
 use liquid_app_runtime::MAX_WRITES_PER_CALL;
 use liquid_core::{
-    Actor, Allows, AppCall, AutomationSetup, BlockId, BlockKind, Changed, Created, Document,
+    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, BlockKind, Changed, Created, Document,
     EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId, Permission,
     PersonId, Place, Purge, Request, RoleId, RoleSetup, Sensitive, Step, Store, Target, Trigger,
     ViewId, read_set_touched,
@@ -1386,4 +1386,157 @@ fn a_copied_page_shows_the_same_app_as_a_copied_table_view_shows_the_same_table(
         query_value(&mut workspace, &page, &app, "open"),
         json!(["Run"])
     );
+}
+
+const LIST: &str = r#"import { action, app, query, table, text } from "liquid:app";
+
+const items = table("Items", { name: text() });
+
+export default app({
+  tables: { items },
+  queries: {
+    ids: query((db) => db.table(items).list().map((row) => row.id)),
+  },
+  actions: {
+    add: action({ description: "Add an item", args: { name: text() } }, (db, args) => { db.table(items).insert({ name: args.name }); return "added"; }),
+    remove: action({ description: "Remove an item", args: { id: text() } }, (db, args) => { db.table(items).remove(args.id); return "removed"; }),
+    addRemove: action({ description: "Add and remove an item", args: { name: text() } }, (db, args) => { const fresh = db.table(items).insert({ name: args.name }); db.table(items).remove(fresh); return "swapped"; }),
+  },
+});
+"#;
+
+fn agent_call(workspace: &mut Workspace, sensitive: Vec<Sensitive>, app: &BlockId) -> AppCall {
+    let Created::Role(role) = created(
+        workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Scribe's role".into(),
+                grants: vec![Grant {
+                    target: Target::App {
+                        app: app.clone(),
+                        actions: None,
+                    },
+                    allows: allow(true, true),
+                }],
+                sensitive,
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    AppCall {
+        actor: Actor::Agent {
+            profile: AgentProfileId::new("scribe"),
+            for_person: PersonId::new("benni"),
+            thread: "thread-scribe".into(),
+        },
+        permission: Permission::Agent {
+            role: role.clone(),
+            grant_role: role,
+            area: None,
+        },
+        origin: Origin::Cli,
+    }
+}
+
+fn listed_ids(workspace: &mut Workspace, page: &PageId, app: &BlockId) -> Vec<Value> {
+    query_value(workspace, page, app, "ids")
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn held_proposal(applied: Option<liquid_core::Applied>) -> liquid_core::ProposalId {
+    match applied.and_then(|applied| applied.created) {
+        Some(Created::Proposal(proposal)) => proposal,
+        other => panic!("a held Proposal, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_agent_action_that_deletes_a_row_is_held_as_one_proposal_until_approved_and_undo_restores_it() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, LIST);
+    workspace
+        .run_action(&page, &app, &owner_call(), "add", json!({"name": "Mug"}))
+        .unwrap();
+    let id = listed_ids(&mut workspace, &page, &app)[0].clone();
+    let scribe = agent_call(&mut workspace, vec![Sensitive::Deletion], &app);
+
+    let run = workspace
+        .run_action(&page, &app, &scribe, "remove", json!({"id": id.clone()}))
+        .unwrap();
+    let proposal = held_proposal(run.applied);
+    assert_eq!(listed_ids(&mut workspace, &page, &app), [id.clone()]);
+    let listed = workspace.proposals().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].description.starts_with("Run remove of "), "{}", listed[0].description);
+
+    workspace
+        .approve(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+    assert!(listed_ids(&mut workspace, &page, &app).is_empty());
+    assert!(workspace.proposals().unwrap().is_empty());
+
+    workspace
+        .undo(&owner())
+        .unwrap()
+        .expect("the approved action is undoable");
+    assert_eq!(listed_ids(&mut workspace, &page, &app), [id]);
+}
+
+#[test]
+fn denying_a_held_agent_action_leaves_its_data_as_it_was() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, LIST);
+    workspace
+        .run_action(&page, &app, &owner_call(), "add", json!({"name": "Mug"}))
+        .unwrap();
+    let id = listed_ids(&mut workspace, &page, &app)[0].clone();
+    let scribe = agent_call(&mut workspace, vec![Sensitive::Deletion], &app);
+    let run = workspace
+        .run_action(&page, &app, &scribe, "remove", json!({"id": id.clone()}))
+        .unwrap();
+    let proposal = held_proposal(run.applied);
+    workspace
+        .deny(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+    assert_eq!(listed_ids(&mut workspace, &page, &app), [id]);
+    assert!(workspace.proposals().unwrap().is_empty());
+}
+
+#[test]
+fn an_agent_action_without_a_sensitive_change_applies_at_once() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, LIST);
+    workspace
+        .run_action(&page, &app, &owner_call(), "add", json!({"name": "Mug"}))
+        .unwrap();
+    let id = listed_ids(&mut workspace, &page, &app)[0].clone();
+    let scribe = agent_call(&mut workspace, Vec::new(), &app);
+    let run = workspace
+        .run_action(&page, &app, &scribe, "remove", json!({"id": id}))
+        .unwrap();
+    assert!(run.applied.is_some_and(|applied| applied.created.is_none()));
+    assert!(listed_ids(&mut workspace, &page, &app).is_empty());
+    assert!(workspace.proposals().unwrap().is_empty());
+}
+
+#[test]
+fn one_proposal_holds_every_write_of_an_agent_action_and_approval_applies_them_together() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, LIST);
+    let scribe = agent_call(&mut workspace, vec![Sensitive::Deletion], &app);
+    let run = workspace
+        .run_action(&page, &app, &scribe, "addRemove", json!({"name": "Mug"}))
+        .unwrap();
+    let proposal = held_proposal(run.applied);
+    assert!(listed_ids(&mut workspace, &page, &app).is_empty());
+    assert_eq!(workspace.proposals().unwrap().len(), 1);
+    let before = workspace.history(None, 200).unwrap().len();
+    workspace
+        .approve(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+    assert!(listed_ids(&mut workspace, &page, &app).is_empty());
+    assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
 }

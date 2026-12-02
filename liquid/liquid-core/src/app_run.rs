@@ -2,17 +2,19 @@ use automerge::transaction::Transactable;
 use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
 use serde_json::{Map, Value, json};
 
+use crate::agent::{Gate, scope_of, sensitive_kind};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::database::Database;
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
+use crate::proposal::Staged;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_commit::trigger;
 use crate::{
     Action, ActionId, Actor, Allows, Applied, AreaId, BlockId, Capability, Cell, Changed, Created,
-    Document, Error, Field, FieldId, FieldKind, IndexWrite, Mutation, Operation, OptionId, PageId,
-    Permission, Place, Row, RowId, Trigger,
+    Document, Error, Field, FieldId, FieldKind, IndexWrite, Mutation, Operation, OptionId, Origin,
+    PageId, Permission, Place, Row, RowId, Trigger,
 };
 
 pub const APP_PAGE_ROWS: usize = 100;
@@ -208,8 +210,61 @@ impl<S: Store> Workspace<S> {
                 }
             }
         })?;
-        let applied = self.commit_app_action(call, block, action, pending)?;
+        if pending.held {
+            self.rollback();
+            let applied = self.propose_staged(
+                call.actor.clone(),
+                call.origin.clone(),
+                call.permission.clone(),
+                pending.steps,
+                Some((block.clone(), action.to_owned())),
+            )?;
+            return Ok(ActionRun {
+                value,
+                applied: Some(applied),
+            });
+        }
+        let applied = self.commit_app_action(call, block, action, pending, None)?;
         Ok(ActionRun { value, applied })
+    }
+
+    pub(crate) fn approve_run(
+        &mut self,
+        actor: Actor,
+        approver: &Actor,
+        by: &Permission,
+        app: &BlockId,
+        action: &str,
+        steps: &[Staged],
+        prelude: Written,
+    ) -> Result<Applied, Error> {
+        let call = AppCall {
+            actor,
+            permission: by.clone(),
+            origin: Origin::Ui,
+        };
+        let mut pending = Pending {
+            touched: prelude.touched,
+            changed: prelude.changed,
+            ..Pending::default()
+        };
+        let mut made: Vec<(RowId, RowId)> = Vec::new();
+        let replayed = steps.iter().try_for_each(|step| {
+            let mut mutation = step.mutation.clone();
+            for (from, to) in &made {
+                renamed(&mut mutation, from, to);
+            }
+            let created = track(self, &mut pending, &mutation)?;
+            if let (Some(from), Some(Created::Row(to))) = (&step.made, created) {
+                made.push((from.clone(), to));
+            }
+            Ok(())
+        });
+        let applied = replayed.and_then(|()| {
+            self.commit_app_action(&call, app, action, pending, Some(approver.clone()))?
+                .ok_or(Error::NoChange)
+        });
+        applied.inspect_err(|_| self.rollback())
     }
 
     fn check_call(&self, call: &AppCall) -> Result<(), Error> {
@@ -227,12 +282,14 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         action: &str,
         pending: Pending,
+        approver: Option<Actor>,
     ) -> Result<Option<Applied>, Error> {
         let Pending {
             mut touched,
             mut changed,
             index,
             fired,
+            ..
         } = pending;
         touched.sort_by_key(Document::key);
         touched.dedup();
@@ -270,7 +327,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
-            approver: None,
+            approver,
         };
         self.record(record, &touched, Vec::new(), index)?;
         let mut ran = Vec::new();
@@ -343,11 +400,40 @@ impl<S: Store> Host for Leased<'_, S> {
     }
 }
 
+#[derive(Default)]
 struct Pending {
     touched: Vec<Document>,
     changed: Vec<Changed>,
     index: Vec<IndexWrite>,
     fired: Vec<(Trigger, RowId)>,
+    steps: Vec<Staged>,
+    held: bool,
+}
+
+fn track<S: Store>(
+    workspace: &mut Workspace<S>,
+    pending: &mut Pending,
+    mutation: &Mutation,
+) -> Result<Option<Created>, Error> {
+    let written = workspace.write(mutation)?;
+    let index = workspace.index_writes(mutation, &written, None)?;
+    let created = written.created.clone();
+    pending
+        .fired
+        .extend(trigger(mutation, created.as_ref()));
+    pending.touched.extend(written.touched);
+    pending.changed.extend(written.changed);
+    pending.index.extend(index);
+    Ok(created)
+}
+
+fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
+    if let Mutation::SetCell { row, .. } | Mutation::SetCells { row, .. } | Mutation::RemoveRow { row, .. } =
+        mutation
+        && row == from
+    {
+        *row = to.clone();
+    }
 }
 
 fn connections_of(declaration: &Declaration, app: &AppBlock) -> Vec<(String, Option<BlockId>)> {
@@ -366,10 +452,7 @@ pub(crate) struct Access<'a, S: Store> {
     read: bool,
     action: Option<String>,
     reads: Vec<BlockId>,
-    touched: Vec<Document>,
-    changed: Vec<Changed>,
-    index: Vec<IndexWrite>,
-    fired: Vec<(Trigger, RowId)>,
+    pending: Pending,
 }
 
 impl<'a, S: Store> Access<'a, S> {
@@ -393,20 +476,12 @@ impl<'a, S: Store> Access<'a, S> {
             read,
             action,
             reads: Vec::new(),
-            touched: Vec::new(),
-            changed: Vec::new(),
-            index: Vec::new(),
-            fired: Vec::new(),
+            pending: Pending::default(),
         })
     }
 
     fn into_pending(self) -> Pending {
-        Pending {
-            touched: self.touched,
-            changed: self.changed,
-            index: self.index,
-            fired: self.fired,
-        }
+        self.pending
     }
 
     fn resolve(&self, name: &str) -> Result<(BlockId, bool), Error> {
@@ -455,7 +530,8 @@ impl<'a, S: Store> Access<'a, S> {
                 "a query cannot write; only an action can".into(),
             ));
         }
-        if !owned && !self.table_allows(table)?.apply {
+        let allows = self.table_allows(table)?;
+        if !owned && !allows.apply && !allows.propose {
             let table = self.name_of(table)?;
             return Err(Error::Denied {
                 capability: Capability::Apply,
@@ -594,14 +670,29 @@ impl<'a, S: Store> Access<'a, S> {
     }
 
     fn mutate(&mut self, mutation: Mutation) -> Result<Option<Created>, Error> {
-        let written: Written = self.workspace.write(&mutation)?;
-        let index = self.workspace.index_writes(&mutation, &written, None)?;
-        self.fired
-            .extend(trigger(&mutation, written.created.as_ref()));
-        self.touched.extend(written.touched);
-        self.changed.extend(written.changed);
-        self.index.extend(index);
-        Ok(written.created)
+        let held = self.holds(&mutation)?;
+        let created = track(self.workspace, &mut self.pending, &mutation)?;
+        let made = match &created {
+            Some(Created::Row(row)) => Some(row.clone()),
+            _ => None,
+        };
+        self.pending.held |= held;
+        self.pending.steps.push(Staged { mutation, made });
+        Ok(created)
+    }
+
+    fn holds(&mut self, mutation: &Mutation) -> Result<bool, Error> {
+        let owned_table = matches!(
+            scope_of(mutation),
+            Some(Scope::Table(table)) if self.owned.iter().any(|(known, _)| *known == table)
+        );
+        if owned_table {
+            return Ok(match sensitive_kind(mutation) {
+                Some(kind) => self.workspace.sensitive_in(&self.permission, kind)?,
+                None => false,
+            });
+        }
+        Ok(self.workspace.gate(&self.permission, mutation)? == Gate::Propose)
     }
 
     fn database(&mut self, table: &BlockId) -> Result<Database, Error> {

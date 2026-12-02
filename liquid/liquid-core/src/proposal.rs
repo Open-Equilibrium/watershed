@@ -3,6 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT};
+use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
 use crate::model::{self, SORT};
@@ -11,8 +12,8 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Action, ActionId, Actor, Applied, Capability, Changed, Created, Document, Error, Mutation,
-    Operation, Origin, Permission, ProposalId, Sensitive, Workspace,
+    Action, ActionId, Actor, Applied, BlockId, Capability, Changed, Created, Document, Error,
+    Mutation, Operation, Origin, Permission, ProposalId, RowId, Sensitive, Workspace,
 };
 
 const PROPOSALS: &str = "proposals";
@@ -20,8 +21,25 @@ const ACTOR: &str = "actor";
 const AT: &str = "at";
 const DESCRIPTION: &str = "description";
 const MUTATION: &str = "mutation";
+const RUN: &str = "run";
 
 pub const MAX_PROPOSALS: usize = 500;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Staged {
+    pub mutation: Mutation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<RowId>,
+}
+
+impl Staged {
+    pub(crate) fn of(mutation: Mutation) -> Self {
+        Self {
+            mutation,
+            made: None,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Proposal {
@@ -29,7 +47,8 @@ pub struct Proposal {
     pub actor: Actor,
     pub at: i64,
     pub description: String,
-    pub mutation: Mutation,
+    pub steps: Vec<Staged>,
+    pub run: Option<(BlockId, String)>,
 }
 
 fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
@@ -51,7 +70,8 @@ fn read(doc: &AutoCommit) -> Vec<Proposal> {
                 actor: serde_json::from_str(listed.get(ACTOR)?).ok()?,
                 at: listed.get(AT)?.parse().ok()?,
                 description: listed.get(DESCRIPTION)?.to_owned(),
-                mutation: serde_json::from_str(listed.get(MUTATION)?).ok()?,
+                steps: serde_json::from_str(listed.get(MUTATION)?).ok()?,
+                run: serde_json::from_str(listed.get(RUN)?).ok()?,
             })
         })
         .collect()
@@ -66,7 +86,8 @@ fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
     let last = live.last().map(|entry| entry.id.as_str());
     let sort = model::sort_after(&live, last)?;
     let actor = serde_json::to_string(&proposal.actor).map_err(|_| Error::WrongKind)?;
-    let mutation = serde_json::to_string(&proposal.mutation).map_err(|_| Error::WrongKind)?;
+    let steps = serde_json::to_string(&proposal.steps).map_err(|_| Error::WrongKind)?;
+    let run = serde_json::to_string(&proposal.run).map_err(|_| Error::WrongKind)?;
     let at = proposal.at.to_string();
     model::insert_in(
         doc,
@@ -77,7 +98,8 @@ fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
             (ACTOR, actor.as_str()),
             (AT, at.as_str()),
             (DESCRIPTION, proposal.description.as_str()),
-            (MUTATION, mutation.as_str()),
+            (MUTATION, steps.as_str()),
+            (RUN, run.as_str()),
         ],
     )?;
     Ok(())
@@ -87,6 +109,7 @@ fn retire(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
     doc.put(entry, ACTOR, "")?;
     doc.put(entry, DESCRIPTION, "")?;
     doc.put(entry, MUTATION, "")?;
+    doc.put(entry, RUN, "")?;
     model::mark_deleted(doc, entry)
 }
 
@@ -108,6 +131,13 @@ fn collect(value: &serde_json::Value, found: &mut Vec<String>) {
     }
 }
 
+fn targets(steps: &[Staged]) -> Vec<String> {
+    steps
+        .iter()
+        .flat_map(|step| mentioned(&step.mutation))
+        .collect()
+}
+
 pub(crate) fn mentioned(mutation: &Mutation) -> Vec<String> {
     let mut found = Vec::new();
     if let Ok(value) = serde_json::to_value(mutation) {
@@ -123,15 +153,16 @@ fn gone(error: Error, missing: &str) -> Error {
     }
 }
 
-fn missing(mutation: &Mutation) -> String {
-    let noun = match scope_of(mutation) {
+fn missing(steps: &[Staged]) -> String {
+    let first = steps.first().map(|step| &step.mutation);
+    let noun = match first.and_then(scope_of) {
         Some(Scope::Area(_)) => "The area",
         Some(Scope::Page(_)) => "The Page",
         Some(Scope::Table(_)) => "The Table",
         Some(Scope::Source(_)) => "The Source",
         _ => "The item",
     };
-    let verb = match sensitive_kind(mutation) {
+    let verb = match first.and_then(sensitive_kind) {
         Some(Sensitive::Deletion) => "deletes",
         _ => "edits",
     };
@@ -164,18 +195,47 @@ impl<S: Store> Workspace<S> {
         permission: Permission,
         mutation: Mutation,
     ) -> Result<Applied, Error> {
+        self.propose_staged(actor, origin, permission, vec![Staged::of(mutation)], None)
+    }
+
+    pub(crate) fn propose_staged(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        permission: Permission,
+        steps: Vec<Staged>,
+        run: Option<(BlockId, String)>,
+    ) -> Result<Applied, Error> {
         let titles = self.page_titles()?;
-        let description = self.title(
-            &Operation::Mutation(mutation.clone()),
-            &titles,
-            &HashMap::new(),
-        );
+        let summary: Vec<String> = steps
+            .iter()
+            .map(|step| {
+                self.title(
+                    &Operation::Mutation(step.mutation.clone()),
+                    &titles,
+                    &HashMap::new(),
+                )
+            })
+            .collect();
+        let summary = summary.join("; ");
+        let description = match &run {
+            Some((app, action)) => {
+                let name = self
+                    .apps()?
+                    .into_iter()
+                    .find(|entry| entry.id == *app)
+                    .map_or_else(String::new, |entry| entry.name);
+                format!("Run {action} of {name}: {summary}")
+            }
+            None => summary,
+        };
         let proposal = Proposal {
             id: ProposalId::new()?,
             actor: actor.clone(),
             at: now_ms(),
             description: description.clone(),
-            mutation,
+            steps,
+            run,
         };
         if let Err(error) = put(self.doc(&Document::Workspace)?, &proposal) {
             self.rollback();
@@ -190,7 +250,7 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Proposed {
                 proposal: proposal.id.clone(),
                 description,
-                targets: mentioned(&proposal.mutation),
+                targets: targets(&proposal.steps),
             },
             changes: Vec::new(),
             heads: Vec::new(),
@@ -222,9 +282,10 @@ impl<S: Store> Workspace<S> {
         let stale: Vec<String> = model::sorted_in(doc, &map)
             .into_iter()
             .filter(|listed| {
-                listed
-                    .get(MUTATION)
-                    .is_some_and(|json| ids.iter().any(|id| json.contains(id)))
+                [MUTATION, RUN]
+                    .iter()
+                    .filter_map(|key| listed.get(key))
+                    .any(|json| ids.iter().any(|id| json.contains(id)))
             })
             .map(|listed| listed.id)
             .collect();
@@ -262,16 +323,29 @@ impl<S: Store> Workspace<S> {
         proposal: &ProposalId,
     ) -> Result<Applied, Error> {
         let stored = self.stored_proposal(proposal)?;
-        let missing = missing(&stored.mutation);
-        self.authorize(approver, by, &stored.mutation)
-            .map_err(|error| gone(error, &missing))?;
+        let missing = missing(&stored.steps);
+        for step in &stored.steps {
+            self.authorize(approver, by, &step.mutation)
+                .map_err(|error| gone(error, &missing))?;
+        }
         let prelude = self.unpropose(proposal)?;
+        if let Some((app, action)) = stored.run {
+            return self
+                .approve_run(stored.actor, approver, by, &app, &action, &stored.steps, prelude)
+                .map_err(|error| gone(error, &missing));
+        }
+        let mutation = stored
+            .steps
+            .into_iter()
+            .next()
+            .ok_or(Error::NotFound)?
+            .mutation;
         self.commit(Turn {
             actor: stored.actor,
             origin: Origin::Ui,
             permission: by.clone(),
             approver: Some(approver.clone()),
-            mutation: stored.mutation,
+            mutation,
             prelude,
         })
         .map_err(|error| gone(error, &missing))
@@ -284,8 +358,10 @@ impl<S: Store> Workspace<S> {
         proposal: &ProposalId,
     ) -> Result<Applied, Error> {
         let stored = self.stored_proposal(proposal)?;
-        self.authorize(approver, by, &stored.mutation)
-            .map_err(|error| gone(error, &missing(&stored.mutation)))?;
+        for step in &stored.steps {
+            self.authorize(approver, by, &step.mutation)
+                .map_err(|error| gone(error, &missing(&stored.steps)))?;
+        }
         let written = self.unpropose(proposal)?;
         let id = ActionId::new()?;
         let action = Action {
@@ -296,7 +372,7 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Denied {
                 proposal: proposal.clone(),
                 description: stored.description,
-                targets: mentioned(&stored.mutation),
+                targets: targets(&stored.steps),
             },
             changes: Vec::new(),
             heads: Vec::new(),

@@ -404,12 +404,14 @@ impl<S: Store> Workspace<S> {
             required(args, "action")?,
             args.get("args").cloned().unwrap_or_else(|| json!({})),
         )?;
+        let mut answer = json!({"result": run.value});
         if let Some(applied) = &run.applied {
             changed.extend(applied.changed.iter().cloned());
+            answer["action"] = json!(applied.action.to_string());
+            if let Some(Created::Proposal(proposal)) = &applied.created {
+                answer["proposal"] = json!(proposal.to_string());
+            }
         }
-        Ok(json!({
-            "result": run.value,
-            "action": run.applied.map(|applied| applied.action.to_string()),
-        }))
+        Ok(answer)
     }
 }

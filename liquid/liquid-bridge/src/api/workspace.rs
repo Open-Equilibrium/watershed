@@ -363,7 +363,11 @@ impl BridgeProposal {
                 Actor::Agent { thread, .. } => Some(thread.clone()),
                 _ => None,
             },
-            sensitive: liquid_core::sensitive_kind(&proposal.mutation).map(BridgeSensitive::of),
+            sensitive: proposal
+                .steps
+                .iter()
+                .find_map(|step| liquid_core::sensitive_kind(&step.mutation))
+                .map(BridgeSensitive::of),
             at: proposal.at,
             description: proposal.description,
         }

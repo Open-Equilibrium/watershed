@@ -171,7 +171,7 @@ impl<S: Store> Workspace<S> {
         let pending: Vec<String> = self
             .proposals()?
             .iter()
-            .filter_map(|proposal| serde_json::to_string(&proposal.mutation).ok())
+            .filter_map(|proposal| serde_json::to_string(&proposal.steps).ok())
             .collect();
         unused.retain(|attachment| {
             !pending

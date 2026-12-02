@@ -433,7 +433,7 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    fn sensitive_in(&mut self, permission: &Permission, kind: Sensitive) -> Result<bool, Error> {
+    pub(crate) fn sensitive_in(&mut self, permission: &Permission, kind: Sensitive) -> Result<bool, Error> {
         let roles: Vec<&RoleId> = match permission {
             Permission::Owner => return Ok(false),
             Permission::Role(role) => vec![role],
