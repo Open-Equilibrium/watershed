@@ -794,6 +794,13 @@ fn a_live_query_reruns_when_its_app_block_gets_new_files() {
         })
         .unwrap();
     workspace
+        .apply_core(Mutation::SetAppDraftCheck {
+            page: page_id.clone(),
+            block: app_id.clone(),
+            summary: "Checked".into(),
+        })
+        .unwrap();
+    workspace
         .apply_core(Mutation::ApplyAppDraft {
             page: page_id,
             block: app_id,

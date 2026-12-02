@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 use common::*;
 use liquid_app_runtime::MAX_WRITES_PER_CALL;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, BlockKind, Changed, Created, Document,
-    EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId, Permission,
-    PersonId, Place, Purge, Request, RoleId, RoleSetup, Sensitive, Step, Store, Target, Trigger,
-    ViewId, read_set_touched,
+    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, BlockKind, Changed, Created,
+    Document, EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId,
+    Permission, PersonId, Place, Purge, Request, RoleId, RoleSetup, Sensitive, Step, Store, Target,
+    Trigger, ViewId, read_set_touched,
 };
 use serde_json::{Value, json};
 
@@ -857,15 +857,17 @@ fn apply_draft(
             Err(error) => panic!("{error:?}"),
         }
     }
-    apply(
+    match apply(
         workspace,
         Mutation::SetAppDraftCheck {
             page: page.clone(),
             block: app.clone(),
             summary: "Checked".into(),
         },
-    )
-    .unwrap();
+    ) {
+        Ok(_) | Err(Error::NoChange) => {}
+        Err(error) => panic!("{error:?}"),
+    }
     apply(
         workspace,
         Mutation::ApplyAppDraft {
@@ -1510,7 +1512,8 @@ fn held_proposal(applied: Option<liquid_core::Applied>) -> liquid_core::Proposal
 }
 
 #[test]
-fn an_agent_action_that_deletes_a_row_is_held_as_one_proposal_until_approved_and_undo_restores_it() {
+fn an_agent_action_that_deletes_a_row_is_held_as_one_proposal_until_approved_and_undo_restores_it()
+{
     let (mut workspace, _, page) = app_workspace();
     let (app, _) = create_app(&mut workspace, &page, LIST);
     workspace
@@ -1523,10 +1526,17 @@ fn an_agent_action_that_deletes_a_row_is_held_as_one_proposal_until_approved_and
         .run_action(&page, &app, &scribe, "remove", json!({"id": id.clone()}))
         .unwrap();
     let proposal = held_proposal(run.applied);
-    assert_eq!(listed_ids(&mut workspace, &page, &app), [id.clone()]);
+    assert_eq!(
+        listed_ids(&mut workspace, &page, &app),
+        std::slice::from_ref(&id)
+    );
     let listed = workspace.proposals().unwrap();
     assert_eq!(listed.len(), 1);
-    assert!(listed[0].description.starts_with("Run remove of "), "{}", listed[0].description);
+    assert!(
+        listed[0].description.starts_with("Run remove of "),
+        "{}",
+        listed[0].description
+    );
 
     workspace
         .approve(&owner(), &Permission::Owner, &proposal)

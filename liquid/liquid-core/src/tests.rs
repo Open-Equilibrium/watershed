@@ -1999,6 +1999,11 @@ fn two_replicas_that_each_apply_a_draft_keep_both_versions_numbered_by_time() {
                 block: app.clone(),
                 summary: summary.into(),
             },
+            Mutation::SetAppDraftCheck {
+                page: page.clone(),
+                block: app.clone(),
+                summary: "Checked".into(),
+            },
             Mutation::ApplyAppDraft {
                 page: page.clone(),
                 block: app.clone(),
@@ -2050,6 +2055,11 @@ fn replicas_that_receive_the_same_drafts_in_opposite_orders_number_the_versions_
                 page: page.clone(),
                 block: app.clone(),
                 summary: summary.into(),
+            },
+            Mutation::SetAppDraftCheck {
+                page: page.clone(),
+                block: app.clone(),
+                summary: "Checked".into(),
             },
             Mutation::ApplyAppDraft {
                 page: page.clone(),
@@ -2332,7 +2342,8 @@ fn proposed_rename(workspace: &mut Workspace<MemoryStore>) -> (PageId, ProposalI
 
 #[test]
 fn a_decided_proposal_keeps_no_content_of_its_change_only_a_deleted_entry() {
-    let cases: [(&str, fn(&mut Workspace<MemoryStore>) -> ()); 3] = [
+    type Decide = fn(&mut Workspace<MemoryStore>);
+    let cases: [(&str, Decide); 3] = [
         ("approved", |workspace| {
             let (_, proposal) = proposed_rename(workspace);
             workspace
@@ -2373,7 +2384,11 @@ fn a_decided_proposal_keeps_no_content_of_its_change_only_a_deleted_entry() {
     }
 }
 
-fn apply_as(workspace: &mut Workspace<MemoryStore>, actor: &Actor, mutation: Mutation) -> Result<(), Error> {
+fn apply_as(
+    workspace: &mut Workspace<MemoryStore>,
+    actor: &Actor,
+    mutation: Mutation,
+) -> Result<(), Error> {
     workspace
         .apply(Request {
             actor: actor.clone(),
@@ -2431,10 +2446,15 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
                 .revert(&agent, std::slice::from_ref(&action))
                 .map(drop),
         ),
-        ("restore a Page", workspace.restore(&agent, &page, &action).map(drop)),
+        (
+            "restore a Page",
+            workspace.restore(&agent, &page, &action).map(drop),
+        ),
         (
             "delete for good",
-            workspace.purge(&agent, &Purge::Page(page.clone())).map(drop),
+            workspace
+                .purge(&agent, &Purge::Page(page.clone()))
+                .map(drop),
         ),
         (
             "apply an App version",
@@ -2470,7 +2490,11 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
         ),
     ];
     for (name, attempt) in attempts {
-        assert_eq!(attempt, Err(Error::NotAllowed), "{name} is refused to an agent");
+        assert_eq!(
+            attempt,
+            Err(Error::NotAllowed),
+            "{name} is refused to an agent"
+        );
     }
     assert!(workspace.proposals().unwrap().is_empty());
 }

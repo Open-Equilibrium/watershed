@@ -143,10 +143,22 @@ void main() {
 
     await tap(tester, find.text('Apply as v3'));
     await tester.pumpAndSettle();
-    expect(kit.fake.applied, isEmpty);
+    expect(
+      kit.fake.applied.where(
+        (mutation) => mutation.kind == BridgeMutationKind.applyAppDraft,
+      ),
+      isEmpty,
+    );
 
-    await _hover(tester, 'Apply as v3');
-    expect(find.text('Check this draft first.'), findsOneWidget);
+    final tooltip = tester.widget<Tooltip>(
+      find
+          .ancestor(
+            of: find.text('Apply as v3'),
+            matching: find.byType(Tooltip),
+          )
+          .first,
+    );
+    expect(tooltip.message, 'Check this draft first.');
   });
 
   testWidgets('Apply as v3 applies the draft as the next version', (

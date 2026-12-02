@@ -662,6 +662,13 @@ fn applying_the_draft_moves_its_bindings_into_use_as_one_action() {
     let (page, block, workouts) = connected_draft(&mut workspace, &actor);
     let before = workspace.history(None, 200).unwrap().len();
     workspace
+        .apply(person(Mutation::SetAppDraftCheck {
+            page: page.clone(),
+            block: block.clone(),
+            summary: "Checked".into(),
+        }))
+        .unwrap();
+    workspace
         .apply(person(Mutation::ApplyAppDraft {
             page: page.clone(),
             block: block.clone(),
