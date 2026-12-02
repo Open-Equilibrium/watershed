@@ -168,7 +168,7 @@
       <h3>App SDK: Workspace-local functionality</h3>
       <p>A user should be able to ask, “Build an interactive fitness overview over Table X,” and receive a working App Block without knowing runtimes, SDKs, CI, builds or deployment. Liquid AI writes the App through the same reviewed mutation pipeline as a human.</p>
       <ul>
-        <li><b>Data (ADR-0336):</b> an App declares its own Tables in code and reads other Tables only through a Connection. Queries are read-only and live. An App action is declared once, with a description and typed arguments, and each call is one Action in History. A change that would drop stored data needs confirmation.</li>
+        <li><b>Data (ADR-0336):</b> an App declares its own Tables in code and reads other Tables only through a Connection, which its draft binds and applying the draft puts into use (ADR-0348). Queries are read-only and live. An App action is declared once, with a description and typed arguments, and each call is one Action in History. A change that would drop stored data needs confirmation.</li>
         <li><b>Code (ADR-0336, ADR-0337):</b> TypeScript and TSX using only the App's own files and the App SDK, with no network in M3b. oxc strips types and JSX inside Liquid, which links the files. Built code lives only in a bounded local cache and is never synced.</li>
         <li><b>UI (ADR-0344):</b> TSX with Preact-style hooks against Liquid's App kit, generic components plus a Drawing primitive, drawn by Flutter; no WebView or HTML.</li>
         <li><b>Running (ADR-0337, ADR-0339):</b> QuickJS runs the App in a worker process confined by the operating system, with memory and time limits, with or without a window.</li>
