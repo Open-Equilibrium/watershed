@@ -420,7 +420,17 @@ fn an_open_view_keeps_the_files_in_use_while_a_draft_exists() {
 fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-reopen");
     let seen = watch(&workspace, 5, &page, &app, None);
-    wait_for(&workspace, 5, &seen, |tree| !shows_text(tree, "Loading"));
+    let initial = wait_for(&workspace, 5, &seen, |tree| !shows_text(tree, "Loading"));
+    workspace
+        .send_app_event(
+            5,
+            handler(&initial, "TextField", "onChange"),
+            json!("Before").to_string(),
+        )
+        .unwrap();
+    wait_for(&workspace, 5, &seen, |tree| {
+        field_value(tree) == Some("Before")
+    });
 
     let ui = TODO_UI.replace("Add</Button>", "Save</Button>");
     let (page_id, app_id) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
@@ -458,6 +468,7 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
         shows_text(tree, "Save") && !shows_text(tree, "Loading")
     });
     assert_eq!(first_error(&seen), None, "the view failed on the change");
+    assert_eq!(field_value(&tree), Some(""));
 
     workspace
         .send_app_event(
@@ -493,6 +504,9 @@ fn a_copied_page_shows_the_same_app_through_its_own_view() {
         .app
         .unwrap();
     assert_eq!(shown.versions.len(), 1);
+    let seen = watch(&workspace, 6, &copy, &app, None);
+    wait_for(&workspace, 6, &seen, |tree| shows_text(tree, "Add"));
+    workspace.close_app_view(6);
 }
 
 #[test]

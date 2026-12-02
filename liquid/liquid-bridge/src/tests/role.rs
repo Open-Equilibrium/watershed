@@ -250,6 +250,10 @@ pub(super) fn test_app_runtime() -> AppRuntime {
         .and_then(Path::parent)
         .unwrap()
         .join("liquid-app-worker");
+    assert!(
+        program.is_file(),
+        "the App worker is missing: build it with `cargo build -p liquid-app-runtime --bin liquid-app-worker`"
+    );
     let confinement = if cfg!(target_os = "macos") {
         Confinement::Seatbelt
     } else {
