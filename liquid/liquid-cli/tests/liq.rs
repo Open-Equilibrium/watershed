@@ -449,6 +449,28 @@ fn help_for_agents_prints_the_reference_without_a_thread() {
 }
 
 #[test]
+fn help_topics_print_their_part_of_the_reference() {
+    let folder = Folder::new("topics");
+    let help = |topic: &str| {
+        Command::new(env!("CARGO_BIN_EXE_liq"))
+            .env("HOME", &folder.0)
+            .env_remove("T3CODE_THREAD_ID")
+            .args(["help", topic])
+            .output()
+            .unwrap()
+    };
+    let apps = help("apps");
+    assert!(apps.status.success());
+    let apps = String::from_utf8(apps.stdout).unwrap();
+    assert!(apps.contains("liq app check <app> [--done]"));
+    assert!(apps.contains(&liquid_core::app_limits_table()));
+    let tables = String::from_utf8(help("tables").stdout).unwrap();
+    assert!(tables.contains("liq table rows <table>"));
+    assert!(!tables.contains("liq app check"));
+    assert!(!help("everything").status.success());
+}
+
+#[test]
 fn liq_reports_channel_off_with_the_reason_liquid_recorded() {
     let folder = Folder::new("channel-off");
     let home = folder.0.join("home");

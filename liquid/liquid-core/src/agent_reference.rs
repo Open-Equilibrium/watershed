@@ -47,6 +47,22 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("app run", "liq app run <app> <action> [--args <json>]"),
 ];
 
+pub const TOPICS: &[&str] = &["workspace", "tables", "apps"];
+
+const WORKSPACE: &str = "\
+Every command runs through the thread's grant. Failures print one JSON line with an error code:
+no_grant: the person has not allowed this thread in Liquid's Chat yet; a request is waiting there.
+denied: the person denied this thread, or its Role does not allow the action. Do not retry it.
+not_allowed, not_found, conflict, limit, failed: as the message says.
+A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.
+Pages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.
+";
+
+const TABLES: &str = "\
+Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.
+A Table's fields are named by their name or id in --set field=value and --where field=value.
+";
+
 const WORKFLOW: &str = "\
 Build an App as a draft; a person reviews and applies it in Liquid. Agents never apply a draft.
 1. Write each file: liq app draft write <app> <path> --file <file> (or pipe the text on stdin).
@@ -56,6 +72,36 @@ Build an App as a draft; a person reviews and applies it in Liquid. Agents never
 5. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
 Every command prints one JSON line; a failure carries a code, the message and, for a limit, its value.
 ";
+
+fn topic_of(name: &str) -> &'static str {
+    match name.split(' ').next() {
+        Some("table" | "tables" | "row") => "tables",
+        Some("app" | "apps") => "apps",
+        _ => "workspace",
+    }
+}
+
+pub fn topic_reference(topic: &str) -> Option<String> {
+    let (prose, names): (&str, &[&str]) = match topic {
+        "workspace" => (WORKSPACE, &["workspace"]),
+        "tables" => (TABLES, &["tables"]),
+        "apps" => (WORKFLOW, &["apps"]),
+        _ => return None,
+    };
+    let mut text = format!("{prose}\nCommands:\n");
+    for (name, usage) in COMMANDS {
+        if names.contains(&topic_of(name)) {
+            text.push_str(&format!("  {usage}\n"));
+        }
+    }
+    if topic == "apps" {
+        text.push_str("\nApp SDK (app.ts and ui.tsx import from liquid:app):\n");
+        text.push_str(SDK_DECLARATIONS);
+        text.push_str("\nApp limits:\n\n");
+        text.push_str(&app_limits_table());
+    }
+    Some(text)
+}
 
 pub fn app_limits() -> Vec<(&'static str, u64, &'static str)> {
     vec![

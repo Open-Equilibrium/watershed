@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    AgentProfileId, COMMANDS, Mutation, Origin, Request, Template, agent_reference,
-    app_limits_table,
+    AgentProfileId, COMMANDS, Mutation, Origin, Request, TOPICS, Template, agent_reference,
+    app_limits_table, topic_reference,
 };
 use serde_json::json;
 
@@ -45,6 +45,22 @@ fn the_reference_names_every_command_the_app_sdk_and_every_limit() {
     }
     assert!(reference.contains("export declare function Stack"));
     assert!(reference.contains(&app_limits_table()));
+}
+
+#[test]
+fn every_command_appears_under_one_help_topic() {
+    let topics: Vec<String> = TOPICS
+        .iter()
+        .map(|topic| topic_reference(topic).unwrap())
+        .collect();
+    for (_, usage) in COMMANDS {
+        assert!(topics.iter().any(|text| text.contains(usage)), "{usage}");
+    }
+}
+
+#[test]
+fn an_unknown_help_topic_has_no_reference() {
+    assert!(topic_reference("everything").is_none());
 }
 
 #[test]
