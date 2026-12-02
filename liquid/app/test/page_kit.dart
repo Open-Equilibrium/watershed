@@ -182,6 +182,11 @@ final expenses = [
   expenseRow('r2', 'Electricity', '2026-10-30', 'home', 96, false),
 ];
 
+final expenseRows = [
+  ...expenses,
+  expenseRow('r3', 'Rent', '2026-10-27', 'home', 950, true),
+];
+
 BridgeRow namedRow(int number) => BridgeRow(
   id: 'r$number',
   cells: [
