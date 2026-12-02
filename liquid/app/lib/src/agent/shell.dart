@@ -209,12 +209,7 @@ class _AgentShellState extends State<AgentShell> {
     final shown = state?.skillsOffer.value;
     if (state == null || shown == null) return;
     state.skillsOffer.value = null;
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (_) => SkillsOfferDialog(offer: shown.$1, approve: shown.$2),
-      ),
-    );
+    unawaited(reviewLiquidSkills(context, state, shown));
   }
 
   void _overlaid() {

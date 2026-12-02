@@ -46,6 +46,18 @@ class _NoOffer implements Exception {
   const _NoOffer();
 }
 
+Future<void> reviewLiquidSkills(
+  BuildContext context,
+  SessionState state,
+  SkillsOffer shown,
+) async {
+  final approved = await showDialog<bool>(
+    context: context,
+    builder: (_) => SkillsOfferDialog(offer: shown.$1, approve: shown.$2),
+  );
+  if (approved != true) state.hideSkillsNotice();
+}
+
 class SkillsOfferDialog extends StatelessWidget {
   const SkillsOfferDialog({
     super.key,
@@ -67,7 +79,7 @@ class SkillsOfferDialog extends StatelessWidget {
         onPressed: () async {
           final navigator = Navigator.of(context);
           await approve();
-          navigator.pop();
+          navigator.pop(true);
         },
       ),
     ],

@@ -59,6 +59,8 @@ class Notice {
 
 const noticeLimit = 50;
 
+typedef SkillsOffer = (BridgeSkillsOffer, Future<void> Function());
+
 @immutable
 class HostThread {
   const HostThread({
@@ -183,8 +185,7 @@ class SessionState {
   final mention = ValueNotifier<String?>(null);
   final notice = ValueNotifier<Notice?>(null);
   final notices = ValueNotifier<List<Notice>>(const []);
-  final skillsOffer =
-      ValueNotifier<(BridgeSkillsOffer, Future<void> Function())?>(null);
+  final skillsOffer = ValueNotifier<SkillsOffer?>(null);
   final totals = ValueNotifier(const SessionTotals());
 
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
@@ -261,6 +262,16 @@ class SessionState {
   }
 
   void dismissNotice() => notice.value = null;
+
+  void hideSkillsNotice() {
+    if (notice.value?.review == null) return;
+    notice.value = null;
+    notices.value = [
+      for (final item in notices.value)
+        if (item.review == null) item,
+    ];
+  }
+
   void clearNotices() {
     notice.value = null;
     notices.value = const [];
