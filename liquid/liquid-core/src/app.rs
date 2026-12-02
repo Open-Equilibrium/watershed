@@ -647,6 +647,7 @@ impl<S: Store> Workspace<S> {
                 )))
             }
         })?;
+        self.end_checks(block);
         let doc = self.app_doc(block)?;
         crate::app_draft::mirror_connection(doc, alias, Some(table))?;
         let map = match model::child(doc, &ROOT, CONNECTIONS) {
@@ -669,6 +670,8 @@ impl<S: Store> Workspace<S> {
         if model::string(doc, &map, alias).is_none() {
             return Err(Error::NoChange);
         }
+        self.end_checks(block);
+        let doc = self.app_doc(block)?;
         crate::app_draft::mirror_connection(doc, alias, None)?;
         doc.delete(&map, alias)?;
         Ok(Written::app(block))

@@ -194,7 +194,7 @@ pub(crate) fn mirror_connection(
             }
         }
     }
-    Ok(())
+    clear_check(doc, &draft)
 }
 
 fn clear_check(doc: &mut AutoCommit, draft: &ObjId) -> Result<(), Error> {
@@ -497,18 +497,26 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.end_checks(block);
         let area = self.app_area(block)?;
-        let (action, entry, files) = self.version_files(page, block, number)?;
+        let (action, entry, files, connections) = self.version_files(page, block, number)?;
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
         let app = ROOT;
         if model::string(doc, &app, IN_USE).as_deref() == Some(action.to_string().as_str()) {
             return Err(Error::NoChange);
         }
+        for (alias, table) in &connections {
+            if self.table_name(table)?.is_none() {
+                return Err(Error::App(format!(
+                    "version v{number} binds {alias} to a Table that no longer exists"
+                )));
+            }
+        }
         let (_, declaration) = self.open_app(&entry, files.clone())?;
         let doc = self.app_doc(block)?;
         let app = ROOT;
         doc.put(&app, ENTRY, entry.as_str())?;
         put_files(doc, &app, &files)?;
+        put_connections(doc, &app, &connections)?;
         doc.put(&app, IN_USE, action.to_string())?;
         let mut written = Written::app(block);
         written.absorb(self.reconcile_app(block, &area, &declaration, confirm)?);
@@ -520,7 +528,15 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
         number: u32,
-    ) -> Result<(ActionId, String, BTreeMap<String, String>), Error> {
+    ) -> Result<
+        (
+            ActionId,
+            String,
+            BTreeMap<String, String>,
+            BTreeMap<String, BlockId>,
+        ),
+        Error,
+    > {
         let stored = {
             self.app_on(page, block)?;
             let doc = self.app_doc(block)?;
@@ -549,6 +565,7 @@ impl<S: Store> Workspace<S> {
             action,
             model::string(&then, &ROOT, ENTRY).unwrap_or_default(),
             read_files(&then, &ROOT)?,
+            read_connections(&then, &ROOT),
         ))
     }
 

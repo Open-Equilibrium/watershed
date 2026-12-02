@@ -901,6 +901,22 @@ fn a_live_binding_change_clears_the_saved_check_and_ends_an_open_one() {
     let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let (page, block, _) = connected_draft(&mut workspace, &actor);
+    workspace
+        .apply(person(Mutation::SetAppDraftCheck {
+            page: page.clone(),
+            block: block.clone(),
+            summary: "Checked".into(),
+        }))
+        .unwrap();
+    workspace
+        .apply(person(Mutation::ApplyAppDraft {
+            page: page.clone(),
+            block: block.clone(),
+            number: 2,
+            confirm: false,
+        }))
+        .unwrap();
+    write(&mut workspace, &actor, "ui.tsx", SESSIONS_UI).unwrap();
     run(&mut workspace, &actor, "app check", json!({"app": "Habits"})).unwrap();
     run(
         &mut workspace,

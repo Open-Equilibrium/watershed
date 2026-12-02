@@ -5,9 +5,9 @@ use automerge::transaction::Transactable;
 use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
 use serde_json::{Value, json};
 
-use crate::app::{ENTRY, put_connections, put_files};
+use crate::app::{Declaration, ENTRY, put_connections, put_files};
 use crate::store::Store;
-use crate::workspace::Workspace;
+use crate::workspace::{Loaded, Workspace};
 use crate::{AppCall, BlockId, Document, Error, MemoryStore, PageId};
 
 const VIEW: u64 = 1;
@@ -84,6 +84,9 @@ impl AppCheck {
             }
             Err(error) => return self.errors.push(error.message().to_owned()),
         }
+        if let Err(error) = self.reconcile() {
+            return self.errors.push(error_text(error));
+        }
         let opened = {
             let mut host = Check::new(self);
             worker.open_view(VIEW, &mut host)
@@ -93,6 +96,18 @@ impl AppCheck {
             Err(error) => self.errors.push(error.message().to_owned()),
         }
         self.worker = Some(worker);
+    }
+
+    fn reconcile(&mut self) -> Result<(), Error> {
+        let declared = Declaration::read(self.declaration.clone())?;
+        let area = self.fork.app_area(&self.block)?;
+        let written = self
+            .fork
+            .reconcile_app(&self.block, &area, &declared, true)?;
+        for (document, doc) in written.new {
+            self.fork.docs.insert(document, Loaded::new(doc, 0));
+        }
+        Ok(())
     }
 
     pub(crate) fn press(&mut self, handler: u64, value: Option<String>) -> Result<(), Error> {
@@ -197,8 +212,9 @@ impl<'a> Check<'a> {
                     worker.view_fail(VIEW, slot, &message, self)
                 }
             };
-            if let Ok(tree) = pushed {
-                latest = Some(tree);
+            match pushed {
+                Ok(tree) => latest = Some(tree),
+                Err(error) => self.errors.push(error.message().to_owned()),
             }
         }
         latest
