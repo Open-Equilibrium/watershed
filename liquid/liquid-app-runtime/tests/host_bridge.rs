@@ -110,3 +110,23 @@ fn writes_stop_at_the_write_limit_before_the_next_write_is_sent() {
         "{message}"
     );
 }
+
+#[test]
+fn reads_after_the_row_limit_is_crossed_never_reach_the_host() {
+    let spree = APP.replace(
+        "bytes: query",
+        "spree: query((db) => { for (let i = 0; i < 3; i++) { try { db.table(habits).list({ limit: 500 }); } catch (error) {} } return 1; }), bytes: query",
+    );
+    let rows: Vec<Value> = (0..3_000)
+        .map(|index| json!({"id": format!("r{index}"), "fields": {}}))
+        .collect();
+    let responses = exchange(&[
+        load("app.ts", &files(&[("app.ts", &spree)])),
+        call("queries.spree", json!([])),
+        answer(json!({"rows": rows})),
+        answer(json!({"rows": rows})),
+    ]);
+    assert_eq!(responses.len(), 4, "{responses:?}");
+    let (kind, _) = error_of(&responses[3]);
+    assert_eq!(kind, "limit", "{responses:?}");
+}
