@@ -47,9 +47,6 @@ impl Channel {
         let listener = UnixListener::bind(path).map_err(|error| error.to_string())?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
             .map_err(|error| error.to_string())?;
-        listener
-            .set_nonblocking(true)
-            .map_err(|error| error.to_string())?;
         let stop = Arc::new(AtomicBool::new(false));
         let folder = folder.to_path_buf();
         let accept = {
@@ -67,7 +64,9 @@ impl Channel {
 impl Drop for Channel {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Some(accept) = self.accept.take() {
+        if let Some(accept) = self.accept.take()
+            && UnixStream::connect(&self.path).is_ok()
+        {
             let _ = accept.join();
         }
         let _ = std::fs::remove_file(&self.path);
@@ -85,6 +84,9 @@ fn accept_loop(
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, _)) => {
+                if stop.load(Ordering::SeqCst) {
+                    break;
+                }
                 if clients.fetch_add(1, Ordering::SeqCst) >= MAX_CLIENTS {
                     clients.fetch_sub(1, Ordering::SeqCst);
                     let busy = Failure::limit(
