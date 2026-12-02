@@ -238,7 +238,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **App SDK** — The user/AI-facing contract for building Workspace-local Apps with minimal code, versioned state, declared UI/actions and explicit capabilities. It is distinct from the Block SDK.
 - **App Runtime** — Liquid's local sandbox for App code and declarative UI. Restricted JavaScript/TypeScript is the first target; WASM is a later extension.
 - **App worker** — The helper process `liquid-app-worker` that builds and runs one App's files in QuickJS. It holds no Flutter or Liquid store code and runs App code only when its host declares a Confinement (ADR-0340).
-- **Confinement** — The operating-system restriction a host declares for an App worker before sending it App code: Seatbelt on macOS. `unconfined-for-tests` is a named test path, never a product mode.
+- **Confinement** — The operating-system restriction an App host declares for an App worker before sending it App code: Seatbelt on macOS. `unconfined-for-tests` is a named test path, never a product mode.
 - **MCP adapter** — Boundary that maps an external MCP server's capabilities into typed, permissioned Liquid App actions. It may support an App Block or a headless integration.
 - **App action** — A typed capability declared by an App, invoked by its UI, a Connection, an Automation or an authorized agent through Liquid's CLI/API.
 - **App host** — Liquid's side of an App worker's channel: it answers the App's reads, refuses what the caller may not do and applies an action's writes as one Action; `liquid-core` implements it ([client architecture](docs/concept/liquid-client-architecture.md#app-code)).

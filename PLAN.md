@@ -84,13 +84,12 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 #### M3b — Apps and agent actions
 
-Built in order, as step commits of one PR. The App SDK's shape is decided (ADR-0336–ADR-0345).
+M3b part 1 is this PR. The App SDK's shape is decided (ADR-0336–ADR-0345). The open items follow, in order.
 
 1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
-3. An end-to-end run from a prompt to a checked draft that a person reviews and applies (ADR-0337), and the built-in agent profile with its instructions.
-5. Reviewing agent changes, after an approved mockup: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time.
-6. App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
-7. Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
+2. Reviewing agent changes, after an approved mockup: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time.
+3. App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
+4. Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
 
 Throughout, Liquid AI, the CLI/API, Apps and Meta-Harness integrations use the same Role, capability, mutation and History pipeline.
 
@@ -98,7 +97,7 @@ After M3b: agents annotate images and add new image versions as Media Blocks, ne
 
 After M3b: people write and edit App code in Liquid themselves, in an editor on the App's draft, and check it as agents do before applying it (ADR-0338).
 
-**M3b DoD:** a user can prompt Liquid AI to build an interactive App over connected Block data, use it without build/deploy/CI knowledge, inspect or restore its versions through History, share it within the Workspace and allow an agent to invoke only selected App actions through the CLI/API.
+**M3b DoD:** a user can prompt Liquid AI to build an interactive App over connected Block data, use it without build/deploy/CI knowledge, inspect or restore its versions through History, share it within the Workspace (waits for Roles for people, M3c) and allow an agent to invoke only selected App actions through the CLI/API.
 
 #### M3c — Central sync, mobile and headless execution
 
