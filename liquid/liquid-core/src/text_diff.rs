@@ -100,3 +100,47 @@ fn hunks(ops: &[(Op, &str)]) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::patch;
+
+    fn numbered(count: usize) -> String {
+        (1..=count).map(|n| format!("line {n}\n")).collect()
+    }
+
+    #[test]
+    fn a_one_line_edit_in_a_long_document_is_one_small_hunk() {
+        let before = numbered(2049);
+        let after = before.replace("line 1000\n", "changed\n");
+        assert_eq!(
+            patch(&before, &after),
+            "@@ -997,7 +997,7 @@\n line 997\n line 998\n line 999\n-line 1000\n+changed\n line 1001\n line 1002\n line 1003\n"
+        );
+    }
+
+    #[test]
+    fn identical_long_documents_have_no_diff() {
+        let text = numbered(2049);
+        assert_eq!(patch(&text, &text), "");
+    }
+
+    #[test]
+    fn a_line_ending_change_is_a_change() {
+        assert_eq!(patch("a\nb\n", "a\r\nb\n"), "@@ -1,2 +1,2 @@\n-a\n+a\r\n b\n");
+    }
+
+    #[test]
+    fn a_missing_final_newline_is_marked_on_the_side_that_lacks_it() {
+        assert_eq!(
+            patch("a\nb", "a\nb\n"),
+            "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n"
+        );
+    }
+
+    #[test]
+    fn an_empty_side_names_the_line_before_its_range() {
+        assert_eq!(patch("", "x\n"), "@@ -0,0 +1,1 @@\n+x\n");
+        assert_eq!(patch("x\n", ""), "@@ -1,1 +0,0 @@\n-x\n");
+    }
+}
