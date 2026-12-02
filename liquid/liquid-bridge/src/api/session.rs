@@ -120,6 +120,7 @@ pub(crate) fn run<T: Send>(future: impl Future<Output = T> + Send) -> T {
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentHost {
     pub(crate) host: Host,
+    pub(crate) local: bool,
 }
 
 impl AgentHost {
@@ -130,7 +131,7 @@ impl AgentHost {
         };
         let host = run(Host::connect(&folder, "liquid"))
             .map_err(|error| format!("{error} Liquid looked in {} ({found}).", folder.display()))?;
-        Ok(Self { host })
+        Ok(Self { host, local: true })
     }
 
     pub fn connect_remote(address: String) -> Result<Self, String> {
@@ -142,7 +143,7 @@ impl AgentHost {
             format!("Liquid holds no device token for {address}; forget that agent host and pair it again.")
         })?;
         let host = run(Host::connect_to(address, &token, "liquid"))?;
-        Ok(Self { host })
+        Ok(Self { host, local: false })
     }
 
     pub(crate) fn answers_devices(&self) -> Result<(), String> {
@@ -173,14 +174,16 @@ impl AgentHost {
     pub fn threads(&self) -> Result<Vec<BridgeHostThread>, String> {
         let at = threads::now_ms();
         let listed = run(self.host.threads())?;
-        threads::observe(
-            at,
-            listed
-                .iter()
-                .filter(|listed| !listed.thread.archived)
-                .map(|listed| listed.thread.id.clone())
-                .collect(),
-        );
+        if self.local {
+            threads::observe(
+                at,
+                listed
+                    .iter()
+                    .filter(|listed| !listed.thread.archived)
+                    .map(|listed| listed.thread.id.clone())
+                    .collect(),
+            );
+        }
         Ok(listed
             .into_iter()
             .map(|listed| BridgeHostThread {
