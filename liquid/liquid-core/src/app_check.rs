@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use automerge::ROOT;
 use automerge::transaction::Transactable;
-use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
+use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host, ViewRequest};
 use serde_json::{Value, json};
 
 use crate::app::{Declaration, ENTRY, put_connections, put_files};
@@ -223,13 +223,10 @@ impl<'a> Check<'a> {
 
 impl Host for Check<'_> {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
-        let outcome = match request["op"].as_str() {
-            Some("watch") => self.watch(request),
-            Some("action") => self.action(request),
-            _ => Err(AppError::new(
-                AppErrorKind::Run,
-                "a view reads its data through its queries",
-            )),
+        let outcome = match ViewRequest::parse(request) {
+            Ok(ViewRequest::Watch { slot, name, args }) => self.watch(slot, name, args),
+            Ok(ViewRequest::Action { name, args }) => self.action(&name, args),
+            Err(error) => Err(error),
         };
         if let Err(error) = &outcome {
             self.errors.push(error.message().to_owned());
@@ -239,29 +236,16 @@ impl Host for Check<'_> {
 }
 
 impl Check<'_> {
-    fn watch(&mut self, request: &Value) -> Result<Value, AppError> {
-        let slot = request["slot"]
-            .as_u64()
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "a watch names no slot"))?;
-        let name = request["name"]
-            .as_str()
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "a watch names no query"))?
-            .to_owned();
-        let args = request["args"].clone();
+    fn watch(&mut self, slot: u64, name: String, args: Value) -> Result<Value, AppError> {
         self.watched.insert(slot, (name.clone(), args.clone()));
         let value = self.query(&name, args).map_err(refusal)?;
         Ok(json!({"value": value}))
     }
 
-    fn action(&mut self, request: &Value) -> Result<Value, AppError> {
-        let name = request["name"]
-            .as_str()
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "an action names no action"))?
-            .to_owned();
-        let args = request["args"].clone();
+    fn action(&mut self, name: &str, args: Value) -> Result<Value, AppError> {
         let run = self
             .fork
-            .run_action(self.page, self.block, self.call, &name, args)
+            .run_action(self.page, self.block, self.call, name, args)
             .map_err(refusal)?;
         *self.actions += 1;
         self.changed = true;

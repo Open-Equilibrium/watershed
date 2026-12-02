@@ -28,6 +28,48 @@ pub trait Host {
     fn request(&mut self, request: &Value) -> Result<Value, AppError>;
 }
 
+pub enum ViewRequest {
+    Watch {
+        slot: u64,
+        name: String,
+        args: Value,
+    },
+    Action {
+        name: String,
+        args: Value,
+    },
+}
+
+impl ViewRequest {
+    pub fn parse(request: &Value) -> Result<Self, AppError> {
+        match request["op"].as_str() {
+            Some("watch") => Ok(Self::Watch {
+                slot: request["slot"]
+                    .as_u64()
+                    .ok_or_else(|| AppError::new(AppErrorKind::Worker, "a watch names no slot"))?,
+                name: request["name"]
+                    .as_str()
+                    .ok_or_else(|| AppError::new(AppErrorKind::Worker, "a watch names no query"))?
+                    .to_owned(),
+                args: request["args"].clone(),
+            }),
+            Some("action") => Ok(Self::Action {
+                name: request["name"]
+                    .as_str()
+                    .ok_or_else(|| {
+                        AppError::new(AppErrorKind::Worker, "an action names no action")
+                    })?
+                    .to_owned(),
+                args: request["args"].clone(),
+            }),
+            _ => Err(AppError::new(
+                AppErrorKind::Run,
+                "a view reads its data through its queries",
+            )),
+        }
+    }
+}
+
 pub struct NoHost;
 
 impl Host for NoHost {

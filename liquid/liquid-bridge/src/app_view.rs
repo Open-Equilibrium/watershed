@@ -4,7 +4,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 
-use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
+use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host, ViewRequest};
 use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId};
 use serde_json::{Value, json};
 
@@ -418,15 +418,7 @@ struct ViewHost<'a, 'b> {
 }
 
 impl ViewHost<'_, '_> {
-    fn watch(&mut self, request: &Value) -> Result<Value, AppError> {
-        let slot = request["slot"]
-            .as_u64()
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "a watch names no slot"))?;
-        let query = request["name"]
-            .as_str()
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "a watch names no query"))?
-            .to_owned();
-        let args = request["args"].clone();
+    fn watch(&mut self, slot: u64, query: String, args: Value) -> Result<Value, AppError> {
         let subscription = NEXT_WATCH.fetch_sub(1, Ordering::Relaxed);
         let sender = self.sender.clone();
         let view = self.view;
@@ -462,15 +454,10 @@ impl ViewHost<'_, '_> {
         Ok(json!({"pending": true}))
     }
 
-    fn action(&mut self, request: &Value) -> Result<Value, AppError> {
-        let action = request["name"]
-            .as_str()
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "an action names no action"))?
-            .to_owned();
-        let args = request["args"].clone();
+    fn action(&mut self, action: &str, args: Value) -> Result<Value, AppError> {
         let mut inner =
             state_of(self.shared).map_err(|error| AppError::new(AppErrorKind::Worker, error))?;
-        let run = run_view_action(&mut inner, self.state, &action, args);
+        let run = run_view_action(&mut inner, self.state, action, args);
         if let Err(error) = &run {
             self.state.refused = Some(error.message().to_owned());
         }
@@ -501,13 +488,9 @@ fn run_view_action(
 
 impl Host for ViewHost<'_, '_> {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
-        match request["op"].as_str() {
-            Some("watch") => self.watch(request),
-            Some("action") => self.action(request),
-            _ => Err(AppError::new(
-                AppErrorKind::Run,
-                "a view reads its data through its queries",
-            )),
+        match ViewRequest::parse(request)? {
+            ViewRequest::Watch { slot, name, args } => self.watch(slot, name, args),
+            ViewRequest::Action { name, args } => self.action(&name, args),
         }
     }
 }
