@@ -57,51 +57,38 @@ fn app_code_finds_no_fetch_require_process_std_or_os() {
 }
 
 #[test]
-fn an_endless_loop_stops_at_the_cpu_time_limit_and_names_it() {
-    let app = files(&[(
-        "app.ts",
-        "export function spin(): void {\n  while (true) {}\n}\n",
-    )]);
-    let responses = exchange(&[load("app.ts", &app), call("spin", json!([]))]);
-    let (kind, message) = error_of(&responses[1]);
-    assert_eq!(kind, "limit");
-    assert!(message.contains("CPU time limit"), "{message}");
-    assert!(
-        message.contains(&CPU_TIME_LIMIT_MS.to_string()),
-        "{message}"
-    );
-}
-
-#[test]
-fn an_allocation_bomb_stops_at_the_memory_limit_and_names_it() {
-    let app = files(&[(
-        "app.ts",
-        "export function bomb(): number {\n  const parts: string[] = [];\n  while (true) parts.push(\"x\".repeat(1 << 20));\n  return parts.length;\n}\n",
-    )]);
-    let responses = exchange(&[load("app.ts", &app), call("bomb", json!([]))]);
-    let (kind, message) = error_of(&responses[1]);
-    assert_eq!(kind, "limit");
-    assert!(message.contains("memory limit"), "{message}");
-    assert!(
-        message.contains(&MEMORY_LIMIT_BYTES.to_string()),
-        "{message}"
-    );
-}
-
-#[test]
-fn deep_recursion_stops_at_the_stack_limit_and_names_it() {
-    let app = files(&[(
-        "app.ts",
-        "export function down(n: number): number {\n  return down(n + 1) + 1;\n}\n",
-    )]);
-    let responses = exchange(&[load("app.ts", &app), call("down", json!([0]))]);
-    let (kind, message) = error_of(&responses[1]);
-    assert_eq!(kind, "limit");
-    assert!(message.contains("stack limit"), "{message}");
-    assert!(
-        message.contains(&STACK_LIMIT_BYTES.to_string()),
-        "{message}"
-    );
+fn each_resource_limit_stops_its_call_and_names_it() {
+    let cases = [
+        (
+            "export function spin(): void {\n  while (true) {}\n}\n",
+            "spin",
+            json!([]),
+            "CPU time limit",
+            CPU_TIME_LIMIT_MS.to_string(),
+        ),
+        (
+            "export function bomb(): number {\n  const parts: string[] = [];\n  while (true) parts.push(\"x\".repeat(1 << 20));\n  return parts.length;\n}\n",
+            "bomb",
+            json!([]),
+            "memory limit",
+            MEMORY_LIMIT_BYTES.to_string(),
+        ),
+        (
+            "export function down(n: number): number {\n  return down(n + 1) + 1;\n}\n",
+            "down",
+            json!([0]),
+            "stack limit",
+            STACK_LIMIT_BYTES.to_string(),
+        ),
+    ];
+    for (source, export, args, phrase, limit) in cases {
+        let app = files(&[("app.ts", source)]);
+        let responses = exchange(&[load("app.ts", &app), call(export, args)]);
+        let (kind, message) = error_of(&responses[1]);
+        assert_eq!(kind, "limit", "{export}");
+        assert!(message.contains(phrase), "{export}: {message}");
+        assert!(message.contains(&limit), "{export}: {message}");
+    }
 }
 
 #[test]

@@ -1,12 +1,29 @@
 #![allow(dead_code)]
 
-use liquid_app_runtime::serve;
+use liquid_app_runtime::{AppWorker, Confinement, serve};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     io::Cursor,
+    path::Path,
     sync::{Arc, Mutex},
 };
+
+pub fn confinement() -> Confinement {
+    if cfg!(target_os = "macos") {
+        Confinement::Seatbelt
+    } else {
+        Confinement::UnconfinedForTests
+    }
+}
+
+pub fn spawn() -> AppWorker {
+    AppWorker::spawn(
+        Path::new(env!("CARGO_BIN_EXE_liquid-app-worker")),
+        confinement(),
+    )
+    .expect("the worker starts")
+}
 
 pub fn files(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
     entries

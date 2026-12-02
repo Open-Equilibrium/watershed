@@ -1,6 +1,6 @@
 mod common;
 
-use common::files;
+use common::{confinement, files, spawn};
 use liquid_app_runtime::{
     AppErrorKind, AppWorker, CPU_TIME_LIMIT_MS, Confinement, MAX_REQUEST_BYTES, MEMORY_LIMIT_BYTES,
     WALL_CLOCK_LIMIT_MS,
@@ -9,18 +9,6 @@ use serde_json::json;
 use std::{path::Path, process::Command};
 
 const WORKER: &str = env!("CARGO_BIN_EXE_liquid-app-worker");
-
-fn confinement() -> Confinement {
-    if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
-        Confinement::UnconfinedForTests
-    }
-}
-
-fn spawn() -> AppWorker {
-    AppWorker::spawn(Path::new(WORKER), confinement()).expect("the worker starts")
-}
 
 fn hello_app() -> std::collections::BTreeMap<String, String> {
     files(&[

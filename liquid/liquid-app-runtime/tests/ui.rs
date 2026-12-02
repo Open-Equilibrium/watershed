@@ -1,28 +1,15 @@
 mod common;
 
-use common::files;
-use liquid_app_runtime::{
-    AppError, AppErrorKind, AppWorker, Confinement, Host, MAX_VIEW_NODES, NoHost,
-};
+use common::{files, spawn};
+use liquid_app_runtime::{AppError, AppErrorKind, Host, MAX_VIEW_NODES, NoHost};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, path::Path};
-
-const WORKER: &str = env!("CARGO_BIN_EXE_liquid-app-worker");
+use std::collections::BTreeMap;
 
 const APP: &str = "import { app } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: {}, actions: {} });\n";
 
 const COUNTER: &str = "import { Stack, Text, Button, useState } from \"liquid:app\";\n\nexport default function Counter() {\n  const [count, setCount] = useState(0);\n  return (\n    <Stack>\n      <Text>{`Count ${count}`}</Text>\n      <Button onPress={() => setCount(count + 1)}>Add</Button>\n    </Stack>\n  );\n}\n";
 
 const TODOS: &str = "import { Stack, Text, Button, TextField, useAction, useQuery, useState } from \"liquid:app\";\n\nexport default function Todos() {\n  const rows = useQuery(\"open\", {});\n  const addTask = useAction(\"addTask\");\n  const [title, setTitle] = useState(\"\");\n  const [error, setError] = useState(\"\");\n  return (\n    <Stack>\n      {rows === undefined ? <Text>Loading</Text> : rows.map((row) => <Text>{row}</Text>)}\n      <TextField value={title} onChange={setTitle} />\n      <Button onPress={async () => {\n        try {\n          await addTask({ title });\n          setTitle(\"\");\n        } catch (failure) {\n          setError(failure.message);\n        }\n      }}>Add</Button>\n      {error ? <Text>{error}</Text> : null}\n    </Stack>\n  );\n}\n";
-
-fn spawn() -> AppWorker {
-    let confinement = if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
-        Confinement::UnconfinedForTests
-    };
-    AppWorker::spawn(Path::new(WORKER), confinement).expect("the worker starts")
-}
 
 fn app_with(ui: &str) -> BTreeMap<String, String> {
     files(&[("app.ts", APP), ("ui.tsx", ui)])
