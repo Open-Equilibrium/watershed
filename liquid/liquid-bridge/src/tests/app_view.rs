@@ -276,6 +276,38 @@ fn a_viewer_whose_role_only_reads_gets_the_refusal_of_its_action() {
 }
 
 #[test]
+fn a_view_and_its_app_calls_recover_with_current_data_after_the_app_worker_stops() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-restart");
+    let seen = watch(&workspace, 9, &page, &app, None);
+    wait_for(&workspace, 9, &seen, |tree| !shows_text(tree, "Loading"));
+    stop_app_workers();
+    workspace
+        .run_app_action(
+            page,
+            app,
+            "addTask".into(),
+            json!({"title": "Walk"}).to_string(),
+        )
+        .unwrap();
+    wait_for(&workspace, 9, &seen, |tree| shows_text(tree, "Walk"));
+    workspace.close_app_view(9);
+}
+
+fn stop_app_workers() {
+    let pid = std::process::id().to_string();
+    let listed = std::process::Command::new("pgrep")
+        .args(["-P", &pid])
+        .output()
+        .unwrap();
+    for child in String::from_utf8_lossy(&listed.stdout).lines() {
+        std::process::Command::new("kill")
+            .args(["-9", child])
+            .status()
+            .unwrap();
+    }
+}
+
+#[test]
 fn the_code_view_lists_the_files_of_the_app() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-code");
     let listed: Value = serde_json::from_str(&workspace.app_files(page, app).unwrap()).unwrap();

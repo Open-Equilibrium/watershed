@@ -197,8 +197,17 @@ impl Driver {
         run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
     ) {
         match self.session(view, refused, run) {
-            Turn::Answered(outcome) => self.emit(view, outcome),
+            Turn::Answered(outcome) => {
+                self.emit(view, outcome);
+                self.recover();
+            }
             Turn::Reloaded => self.reopen_all(),
+        }
+    }
+
+    fn recover(&mut self) {
+        if self.worker.as_mut().is_some_and(AppWorker::lost_views) {
+            self.reopen_all();
         }
     }
 
@@ -216,10 +225,11 @@ impl Driver {
         let views: Vec<i64> = self.views.keys().copied().collect();
         for view in views {
             self.release_watches(view);
-            if let Turn::Answered(outcome) = self.session(view, None, |worker, host| {
+            match self.session(view, None, |worker, host| {
                 worker.open_view(view as u64, host)
             }) {
-                self.emit(view, outcome);
+                Turn::Answered(outcome) => self.emit(view, outcome),
+                Turn::Reloaded => return self.reopen_all(),
             }
         }
     }
@@ -237,7 +247,11 @@ impl Driver {
             return Turn::Answered(Err(ViewOutcome::Crashed("the App view is not open".into())));
         };
         state.refused = refused;
-        let turn = match worker_for(&shared, &state, self.worker.take()) {
+        let worker = self
+            .worker
+            .take()
+            .and_then(|mut worker| (!worker.lost_views()).then_some(worker));
+        let turn = match worker_for(&shared, &state, worker) {
             Err(failure) => Turn::Answered(Err(failure)),
             Ok((worker, true)) => {
                 self.worker = Some(worker);

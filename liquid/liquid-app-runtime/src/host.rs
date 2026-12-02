@@ -247,10 +247,20 @@ impl AppWorker {
     }
 
     fn start_if_stopped(&mut self) -> Result<(), AppError> {
-        if self.process.is_none() {
+        if !self.running() {
             self.start()?;
         }
         Ok(())
+    }
+
+    fn running(&mut self) -> bool {
+        self.process
+            .as_mut()
+            .is_some_and(|process| matches!(process.child.try_wait(), Ok(None)))
+    }
+
+    pub fn lost_views(&mut self) -> bool {
+        !self.views.is_empty() && !self.running()
     }
 
     fn start(&mut self) -> Result<(), AppError> {
