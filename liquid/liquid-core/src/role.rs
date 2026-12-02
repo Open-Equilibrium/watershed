@@ -617,7 +617,14 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let allows = if kept.contains(&role.id) {
-                Some(self.scope_allows(&role.id, scope)?)
+                let allows = self.scope_allows(&role.id, scope)?;
+                Some(match scope {
+                    Scope::Source(_) => Allows {
+                        read: allows.read,
+                        ..Allows::default()
+                    },
+                    _ => allows,
+                })
             } else {
                 None
             };

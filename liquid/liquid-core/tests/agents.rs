@@ -541,6 +541,53 @@ fn a_source_grant_is_read_only_and_a_protected_source_takes_its_rights_from_gran
 }
 
 #[test]
+fn a_kept_role_stays_editable_by_name_after_its_source_is_protected() {
+    let folder = Folder::new("source-protect");
+    let path = folder.0.join("bank-export.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
+    let mut office = Office::new();
+    let area = office.area.clone();
+    let Created::Source(source) = office
+        .workspace
+        .add_source(&owner(), &area, None, path.to_str().unwrap())
+        .unwrap()
+        .created
+        .unwrap()
+    else {
+        panic!("a Source")
+    };
+    let editor = office.role(
+        "Editor",
+        vec![Grant {
+            target: Target::Area(area),
+            allows: EDIT,
+        }],
+        &Sensitive::ALL,
+    );
+    office
+        .edit(Mutation::ProtectSource {
+            source,
+            roles: vec![editor.clone()],
+        })
+        .unwrap();
+    let mut setup = office
+        .workspace
+        .roles()
+        .unwrap()
+        .into_iter()
+        .find(|role| role.id == editor)
+        .unwrap()
+        .setup;
+    setup.name = "Renamed editor".into();
+    office
+        .edit(Mutation::SetRole {
+            role: editor,
+            setup,
+        })
+        .unwrap();
+}
+
+#[test]
 fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposal() {
     let mut office = Office::new();
     let scribe = office.trusted("scribe");
