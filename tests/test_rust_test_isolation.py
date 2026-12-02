@@ -107,6 +107,18 @@ class RustTestIsolationRunnerTest(unittest.TestCase):
         self.assertTrue(child_home.is_absolute())
         self.assertFalse(child_home.parent.exists())
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX signals")
+    def test_runner_names_a_signal_death_and_still_fails(self) -> None:
+        result = subprocess.run(
+            ["node", str(RUNNER), "node", "-e", "process.kill(process.pid, 'SIGSEGV')"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=DEADLINE,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("terminated by SIGSEGV", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
