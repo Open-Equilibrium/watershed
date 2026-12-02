@@ -153,6 +153,15 @@ fn tree_of(seen: &Seen) -> Option<Value> {
     serde_json::from_str(last).ok()
 }
 
+fn shown_loading(seen: &Seen) -> bool {
+    seen.lock().unwrap().iter().any(|item| match item {
+        ViewOutcome::Tree(text) => {
+            serde_json::from_str::<Value>(text).is_ok_and(|tree| shows_text(&tree, "Loading"))
+        }
+        _ => false,
+    })
+}
+
 fn outcome_where(seen: &Seen, condition: impl Fn(&ViewOutcome) -> bool) -> ViewOutcome {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
@@ -221,8 +230,11 @@ fn field_value(tree: &Value) -> Option<&str> {
 fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-todo");
     let seen = watch(&workspace, 1, &page, &app, None);
-    wait_for(&workspace, 1, &seen, |tree| shows_text(tree, "Loading"));
     let tree = wait_for(&workspace, 1, &seen, |tree| !shows_text(tree, "Loading"));
+    assert!(
+        shown_loading(&seen),
+        "the view never showed Loading before its rows"
+    );
 
     workspace
         .send_app_event(
