@@ -7,8 +7,8 @@ use crate::history::Header;
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, BlockKind, Cell, Commit,
     Created, Document, Error, FieldId, FieldKind, Found, Layout, LineSetup, LineStyle, MemoryStore,
-    Mutation, Origin, PageId, PersonId, Place, Request, RowId, SectionEdit, Store, ViewId,
-    Workspace, Write,
+    Mutation, Origin, PageId, Permission, PersonId, Place, ProposalId, Purge, Request, RowId,
+    SectionEdit, Store, ViewId, Workspace, Write,
 };
 use crate::{Allows, Grant, RoleId, RoleSetup, Sensitive, Target, Template};
 
@@ -2287,4 +2287,88 @@ fn duplicating_an_app_points_its_tables_links_and_connections_at_the_copies() {
     );
     let connections = workspace.app_summary(&page, &copy).unwrap().connections;
     assert_eq!(connections[0].table, Some(habits_copy));
+}
+
+fn stored_proposals(workspace: &mut Workspace<MemoryStore>) -> Vec<(bool, String, String, String)> {
+    let doc = workspace.doc(&Document::Workspace).unwrap();
+    let Some(map) = crate::model::child(doc, &ROOT, "proposals") else {
+        return Vec::new();
+    };
+    let keys: Vec<String> = doc
+        .map_range(&map, ..)
+        .map(|item| item.key.to_string())
+        .collect();
+    keys.iter()
+        .map(|key| {
+            let entry = crate::model::child(doc, &map, key).unwrap();
+            (
+                crate::model::deleted(doc, &entry),
+                crate::model::string(doc, &entry, "actor").unwrap_or_default(),
+                crate::model::string(doc, &entry, "description").unwrap_or_default(),
+                crate::model::string(doc, &entry, "mutation").unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+fn proposed_rename(workspace: &mut Workspace<MemoryStore>) -> (PageId, ProposalId) {
+    let (_, page) = new_page(workspace);
+    let applied = workspace
+        .propose(
+            Actor::Person(PersonId::new("benni")),
+            Origin::Ui,
+            Permission::Owner,
+            Mutation::RenamePage {
+                page: page.clone(),
+                title: "Secret plan".into(),
+            },
+        )
+        .unwrap();
+    let Some(Created::Proposal(proposal)) = applied.created else {
+        panic!("a Proposal")
+    };
+    (page, proposal)
+}
+
+#[test]
+fn a_decided_proposal_keeps_no_content_of_its_change_only_a_deleted_entry() {
+    let cases: [(&str, fn(&mut Workspace<MemoryStore>) -> ()); 3] = [
+        ("approved", |workspace| {
+            let (_, proposal) = proposed_rename(workspace);
+            workspace
+                .approve(
+                    &Actor::Person(PersonId::new("benni")),
+                    &Permission::Owner,
+                    &proposal,
+                )
+                .unwrap();
+        }),
+        ("denied", |workspace| {
+            let (_, proposal) = proposed_rename(workspace);
+            workspace
+                .deny(
+                    &Actor::Person(PersonId::new("benni")),
+                    &Permission::Owner,
+                    &proposal,
+                )
+                .unwrap();
+        }),
+        ("forgotten with its page", |workspace| {
+            let (page, _) = proposed_rename(workspace);
+            apply(workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+            workspace
+                .purge(&Actor::Person(PersonId::new("benni")), &Purge::Page(page))
+                .unwrap();
+        }),
+    ];
+    for (decision, decide) in cases {
+        let mut workspace =
+            Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+        decide(&mut workspace);
+        assert_eq!(
+            stored_proposals(&mut workspace),
+            [(true, String::new(), String::new(), String::new())],
+            "a {decision} proposal keeps none of its content"
+        );
+    }
 }

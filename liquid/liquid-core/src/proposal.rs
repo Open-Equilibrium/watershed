@@ -83,6 +83,13 @@ fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
     Ok(())
 }
 
+fn retire(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
+    doc.put(entry, ACTOR, "")?;
+    doc.put(entry, DESCRIPTION, "")?;
+    doc.put(entry, MUTATION, "")?;
+    model::mark_deleted(doc, entry)
+}
+
 fn is_id(text: &str) -> bool {
     text.len() == 32
         && text
@@ -203,7 +210,7 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&Document::Workspace)?;
         let map = model::child(doc, &ROOT, PROPOSALS).ok_or(Error::NotFound)?;
         let entry = model::live_in(doc, &map, id.as_str()).ok_or(Error::NotFound)?;
-        model::mark_deleted(doc, &entry)?;
+        retire(doc, &entry)?;
         Ok(Written::new(Document::Workspace, Changed::Proposals))
     }
 
@@ -223,7 +230,7 @@ impl<S: Store> Workspace<S> {
             .collect();
         for id in &stale {
             if let Some(entry) = model::live_in(doc, &map, id) {
-                model::mark_deleted(doc, &entry)?;
+                retire(doc, &entry)?;
             }
         }
         Ok(!stale.is_empty())
