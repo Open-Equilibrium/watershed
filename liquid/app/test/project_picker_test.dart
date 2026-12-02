@@ -113,7 +113,7 @@ void main() {
       final state = stateWith(remembered: ['/work/two']);
       await show(tester, state);
 
-      await tester.tap(find.byKey(const Key('new-thread')));
+      await chooseNewThread(tester, 'New thread');
       await tester.pumpAndSettle();
       expectOne(find.byKey(const Key('project picker')));
       expectOne(find.byKey(const Key('project no project')));
@@ -136,7 +136,7 @@ void main() {
       await show(tester, state);
       final semantics = tester.ensureSemantics();
 
-      await tester.tap(find.byKey(const Key('new-thread')));
+      await chooseNewThread(tester, 'New thread');
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
@@ -159,7 +159,7 @@ void main() {
       final state = stateWith();
       await show(tester, state);
 
-      await tester.tap(find.byKey(const Key('new-thread')));
+      await chooseNewThread(tester, 'New thread');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('project add')));
       await tester.pumpAndSettle();
@@ -235,7 +235,7 @@ void main() {
       expect(state.projects.roots.value, [acmeRoot]);
       expect(state.startRoot.value, isNull);
       expect(project.existsSync(), isTrue);
-      await tester.tap(find.byKey(const Key('new-thread')));
+      await chooseNewThread(tester, 'New thread');
       await tester.pumpAndSettle();
       expectNone(find.byKey(Key('project ${project.path}')));
     },
@@ -389,7 +389,7 @@ void main() {
       await state.startOn(studioAddress);
       await show(tester, state);
 
-      await tester.tap(find.byKey(const Key('new-thread')));
+      await chooseNewThread(tester, 'New thread');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('project /work/two')));
       await tester.pumpAndSettle();
@@ -619,6 +619,21 @@ void main() {
     },
   );
 
+  testWidgets('New thread with Liquid AI starts the thread on the built-in agent', (
+    tester,
+  ) async {
+    final state = stateWith(remembered: ['/work/two']);
+    await show(tester, state);
+
+    await chooseNewThread(tester, 'New thread with Liquid AI');
+    await tester.tap(find.byKey(Key('project $acmeRoot')));
+    await tester.pumpAndSettle();
+    expect(state.nextBuiltIn.value, isTrue);
+    await state.send('Plan the trip');
+
+    expect(host.calls.last, endsWith(' built-in'));
+  });
+
   testWidgets('New thread shows its focus ring when the keyboard reaches it', (
     tester,
   ) async {
@@ -631,6 +646,15 @@ void main() {
       Border.all(color: ws.focus, width: WsMetrics.focusWidth),
     );
   });
+}
+
+Future<void> chooseNewThread(WidgetTester tester, String label) async {
+  await tester.tap(find.byKey(const Key('new-thread')));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.descendant(of: find.byType(Menu), matching: find.text(label)),
+  );
+  await tester.pumpAndSettle();
 }
 
 const studioAddress = 'ws://studio.local:3774';

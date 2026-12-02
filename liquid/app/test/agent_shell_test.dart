@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -121,6 +122,26 @@ void main() {
       '',
     ),
   ];
+
+  testWidgets('the Thread menu offers New thread with Liquid AI', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      await show(tester);
+
+      final bar = tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar));
+      final thread = bar.menus.whereType<PlatformMenu>().firstWhere(
+        (menu) => menu.label == 'Thread',
+      );
+      expect(
+        thread.menus.whereType<PlatformMenuItem>().map((item) => item.label),
+        contains('New thread with Liquid AI'),
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   testWidgets('a thread of the built-in agent names Liquid AI in its header', (
     tester,

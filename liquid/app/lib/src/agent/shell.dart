@@ -379,6 +379,12 @@ class _AgentShellState extends State<AgentShell> {
     unawaited(_chooseThread(state));
   }
 
+  void _newBuiltInThread() {
+    final state = widget.state;
+    if (state == null) return;
+    unawaited(_chooseThread(state, builtIn: true));
+  }
+
   Future<void> _chooseThread(SessionState state, {bool builtIn = false}) async {
     if (!await pickProject(context, state) || !mounted) return;
     _showSession();
@@ -410,6 +416,7 @@ class _AgentShellState extends State<AgentShell> {
         );
       },
       Command.newSession: _newSession,
+      Command.newBuiltInThread: _newBuiltInThread,
       Command.dismissNotice: state.dismissNotice,
     },
     if (widget.workspace != null) ...{
@@ -472,7 +479,10 @@ class _AgentShellState extends State<AgentShell> {
           ],
         ),
         PlatformMenu(label: 'Page', menus: [item(Command.newPage)]),
-        PlatformMenu(label: 'Thread', menus: [item(Command.newSession)]),
+        PlatformMenu(
+          label: 'Thread',
+          menus: [item(Command.newSession), item(Command.newBuiltInThread)],
+        ),
         PlatformMenu(
           label: 'View',
           menus: [
@@ -565,6 +575,7 @@ class _AgentShellState extends State<AgentShell> {
                                 ? null
                                 : () => _powerBar.value = true,
                             onNewSession: _newSession,
+                            onNewBuiltInThread: _newBuiltInThread,
                             onShowSession: _showSession,
                             onMove: widget.state == null
                                 ? null
@@ -791,9 +802,7 @@ class _AgentShellState extends State<AgentShell> {
                 onAutomations: () => _automations.value = true,
                 onNewBuiltInThread: widget.state == null
                     ? null
-                    : () => unawaited(
-                        _chooseThread(widget.state!, builtIn: true),
-                      ),
+                    : _newBuiltInThread,
               ),
             ),
         ],
