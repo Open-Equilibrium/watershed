@@ -175,6 +175,8 @@ class SessionState {
 
   final request = ValueNotifier<BridgeRequest?>(null);
   final sessionTitle = ValueNotifier<String?>(null);
+  final nextBuiltIn = ValueNotifier(false);
+  final sessionBuiltIn = ValueNotifier(false);
 
   final draft = ValueNotifier<String?>(null);
   final runningInstances = ValueNotifier<List<RunningInstance>>(const []);

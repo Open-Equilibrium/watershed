@@ -22,6 +22,7 @@ use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
 use crate::stream::{self, attach, attach_results, until_ended};
 use crate::threads;
+use liquid_core::LIQUID_AI;
 
 const LINEAGE_SETTLE: Duration = Duration::from_millis(250);
 
@@ -227,6 +228,38 @@ impl AgentProject {
         Ok(AgentSession::new(thread, self.root.clone()))
     }
 
+    pub fn start_built_in(
+        &self,
+        text: String,
+        model: BridgeModelChoice,
+        base: Option<String>,
+        worktree: Option<String>,
+        permissions: BridgePermissions,
+    ) -> Result<AgentSession, String> {
+        self.start_built_in_in(
+            &threads::folder()?,
+            text,
+            model,
+            base,
+            worktree,
+            permissions,
+        )
+    }
+
+    pub(crate) fn start_built_in_in(
+        &self,
+        folder: &Path,
+        text: String,
+        model: BridgeModelChoice,
+        base: Option<String>,
+        worktree: Option<String>,
+        permissions: BridgePermissions,
+    ) -> Result<AgentSession, String> {
+        let session = self.start(text, model, base, worktree, permissions)?;
+        threads::remember(folder, &session.id(), LIQUID_AI)?;
+        Ok(session)
+    }
+
     pub fn open(&self, id: String) -> Result<AgentSession, String> {
         let thread = run(self.project.open(&id))?;
         Ok(AgentSession::new(thread, self.root.clone()))
@@ -357,6 +390,15 @@ impl AgentSession {
 
     pub fn id(&self) -> String {
         self.thread.id().to_owned()
+    }
+
+    pub fn built_in(&self) -> Result<bool, String> {
+        self.built_in_in(&threads::folder()?)
+    }
+
+    pub(crate) fn built_in_in(&self, folder: &Path) -> Result<bool, String> {
+        Ok(threads::profile_of(folder, &self.id())
+            .is_some_and(|profile| profile.as_str() == LIQUID_AI))
     }
 
     pub fn title(&self) -> Result<String, String> {

@@ -98,7 +98,14 @@ class AgentCards {
       .where((hosted) => hosted.agent.threads.contains(thread))
       .firstOrNull;
 
-  String nameOf(String thread) => _hostedOf(thread)?.name ?? 'The agent';
+  String nameOf(String thread) =>
+      _hostedOf(thread)?.name ??
+      (_builtInThread(thread) ? 'Liquid AI' : 'The agent');
+
+  bool _builtInThread(String thread) => workspace.agentWork.grants.value.any(
+    (grant) =>
+        grant.thread == thread && grant.profile == workspace.builtInAgent,
+  );
 
   Map<String, (String, String)> _pending() => {
     for (final grant in workspace.agentWork.grants.value)

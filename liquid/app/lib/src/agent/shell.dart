@@ -384,11 +384,11 @@ class _AgentShellState extends State<AgentShell> {
     unawaited(_chooseThread(state));
   }
 
-  Future<void> _chooseThread(SessionState state) async {
+  Future<void> _chooseThread(SessionState state, {bool builtIn = false}) async {
     if (!await pickProject(context, state) || !mounted) return;
     _showSession();
     _composerFocus.requestFocus();
-    await state.newSession();
+    await state.newSession(builtIn: builtIn);
   }
 
   void _newPage() {
@@ -794,6 +794,11 @@ class _AgentShellState extends State<AgentShell> {
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: () => _automations.value = true,
+                onNewBuiltInThread: widget.state == null
+                    ? null
+                    : () => unawaited(
+                        _chooseThread(widget.state!, builtIn: true),
+                      ),
               ),
             ),
         ],
@@ -944,6 +949,14 @@ class _Header extends StatelessWidget {
                     state: state,
                     style: Theme.of(context).textTheme.labelMedium
                         ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+                  ),
+                ),
+                Flexible(
+                  child: ListenableBuilder(
+                    listenable: state.sessionBuiltIn,
+                    builder: (context, _) => state.sessionBuiltIn.value
+                        ? chip('Liquid AI')
+                        : const SizedBox.shrink(),
                   ),
                 ),
                 Flexible(

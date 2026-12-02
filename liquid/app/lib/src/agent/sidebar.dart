@@ -534,6 +534,11 @@ class _ProjectRow extends StatelessWidget {
           unawaited(state.newSession());
           onShow?.call();
         }),
+        RowAction('New thread with Liquid AI', () {
+          state.chooseStartRoot(root, address: address);
+          unawaited(state.newSession(builtIn: true));
+          onShow?.call();
+        }),
         if (address == null &&
             root != null &&
             state.projects.canRemove(root)) ...[

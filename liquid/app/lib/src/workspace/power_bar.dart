@@ -49,6 +49,7 @@ class PowerBar extends StatefulWidget {
     required this.onNewPage,
     required this.onSettings,
     required this.onAutomations,
+    this.onNewBuiltInThread,
   });
 
   final WorkspaceState state;
@@ -56,6 +57,7 @@ class PowerBar extends StatefulWidget {
   final VoidCallback onNewPage;
   final VoidCallback onSettings;
   final VoidCallback onAutomations;
+  final VoidCallback? onNewBuiltInThread;
 
   @override
   State<PowerBar> createState() => _PowerBarState();
@@ -208,6 +210,15 @@ class _PowerBarState extends State<PowerBar> {
         keys: Keymap.of(context).label(Command.newPage),
         run: () async => widget.onNewPage(),
       ),
+      if (widget.onNewBuiltInThread case final newThread?)
+        (
+          group: 'Workspace',
+          icon: LucideIcons.sparkles,
+          label: 'New thread with Liquid AI',
+          detail: null,
+          keys: null,
+          run: () async => newThread(),
+        ),
       if (views != null) ...[
         (
           group: 'This Page',

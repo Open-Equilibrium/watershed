@@ -235,6 +235,28 @@ fn completed(n: usize) -> impl Fn(&AgentSession) -> bool {
 }
 
 #[test]
+fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let folder = fixture.0.join("threads");
+    let built = project
+        .start_built_in_in(
+            &folder,
+            "built".to_owned(),
+            scripted(),
+            Some("main".to_owned()),
+            None,
+            BridgePermissions::FullAccess,
+        )
+        .expect("session starts");
+    let ordinary = begin(&project, "ordinary");
+    assert!(built.built_in_in(&folder).unwrap());
+    assert!(!ordinary.built_in_in(&folder).unwrap());
+    stop(service);
+}
+
+#[test]
 fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);

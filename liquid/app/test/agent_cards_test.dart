@@ -34,9 +34,10 @@ BridgeAgentGrant _grant(
   String? role,
   String? area,
   int? expires,
+  String profile = 'agent-scribe',
 }) => BridgeAgentGrant(
   thread: thread,
-  profile: 'agent-scribe',
+  profile: profile,
   role: role,
   area: area,
   expires: expires,
@@ -89,9 +90,13 @@ Future<_Chat> _chat(
   List<BridgeProposal> proposals = const [],
   Map<String, BridgeApp> drafts = const {},
   List<BridgeAgent> agents = const [],
+  bool persistent = true,
 }) async {
   final host = FakeAgentHost(session: FakeSession(id: 'thread-scribe'))
-    ..agentList = [agentOf('scribe', thread: 'thread-scribe'), ...agents]
+    ..agentList = [
+      if (persistent) agentOf('scribe', thread: 'thread-scribe'),
+      ...agents,
+    ]
     ..session.current = snapshotOf(
       transcript: [userMessage(1, 'Plan the trip'), reply(1, 'Looking.')],
     )
@@ -381,6 +386,24 @@ void main() {
     await _chat(tester, drafts: {'app-habits': _checkedDraft('thread-other')});
 
     expectNone(find.text('Draft of Habits · checked'));
+  });
+
+  testWidgets('the grant of a thread on the built-in agent names Liquid AI', (
+    tester,
+  ) async {
+    await _chat(
+      tester,
+      persistent: false,
+      grants: [
+        _grant(
+          'thread-scribe',
+          BridgeGrantState.requested,
+          profile: 'liquid-ai',
+        ),
+      ],
+    );
+
+    expectOne(find.text('Liquid AI wants to work in your Workspace'));
   });
 
   testWidgets(

@@ -30,12 +30,14 @@ extension SessionActions on SessionState {
           base: fromBase,
           worktree: inWorktree,
           permissions: mode,
+          builtIn: nextBuiltIn.value,
         );
       } on Object {
         if (!project) await discardFolder(target.root);
         rethrow;
       }
       _attach(next, switchRequest, target.address, target.root);
+      nextBuiltIn.value = false;
       unawaited(loadStart());
       return true;
     } on Object catch (error) {

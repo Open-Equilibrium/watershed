@@ -31,6 +31,7 @@ void main() {
     List<BridgeTurn> turns = const [],
     List<BridgeRequest> requests = const [],
     Size size = const Size(1600, 900),
+    bool builtIn = false,
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
@@ -43,7 +44,8 @@ void main() {
       )
       ..turnList = turns
       ..chosen = choiceOf('claude-opus-5-5')
-      ..sessionTitle = 'Login work';
+      ..sessionTitle = 'Login work'
+      ..isBuiltIn = builtIn;
     state = SessionState(project);
     await state.open('thread-1', root: acmeRoot);
     await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
@@ -119,6 +121,19 @@ void main() {
       '',
     ),
   ];
+
+  testWidgets('a thread of the built-in agent names Liquid AI in its header', (
+    tester,
+  ) async {
+    await show(tester, builtIn: true);
+
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('session-header')),
+        matching: find.text('Liquid AI'),
+      ),
+    );
+  });
 
   testWidgets('the header names the session, and a reply streams '
       'in', (tester) async {

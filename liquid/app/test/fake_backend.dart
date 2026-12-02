@@ -98,10 +98,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String? base,
     String? worktree,
     required BridgePermissions permissions,
+    bool builtIn = false,
   }) async {
     startRoots.add(root);
     calls.add(
-      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}',
+      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}',
     );
     final gate = hold;
     final next = session;
@@ -629,6 +630,11 @@ class FakeSession with CallHooks implements SessionBackend {
     await hook('title');
     return sessionTitle;
   }
+
+  bool isBuiltIn = false;
+
+  @override
+  Future<bool> builtIn() async => isBuiltIn;
 
   @override
   Future<String?> worktree() async => null;

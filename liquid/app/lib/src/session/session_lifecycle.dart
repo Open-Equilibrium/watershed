@@ -10,8 +10,9 @@ extension SessionLifecycle on SessionState {
     await loadStart();
   }
 
-  Future<void> newSession() async {
+  Future<void> newSession({bool builtIn = false}) async {
     agents.composing.value = false;
+    nextBuiltIn.value = builtIn;
     _switchRequests++;
     final left = _session != null;
     final from = left ? _sessionAddress : _startHostAddress;
@@ -112,6 +113,8 @@ extension SessionLifecycle on SessionState {
           final title = await next.title();
           if (generation != _generation) return;
           sessionTitle.value = title;
+          sessionBuiltIn.value = await next.builtIn();
+          if (generation != _generation) return;
           final chosen = await next.model();
           if (generation != _generation) return;
           if (chosen != null) model.value = chosen;
@@ -144,6 +147,7 @@ extension SessionLifecycle on SessionState {
     _session?.close();
     agents.detached();
     lastVisit.value = null;
+    sessionBuiltIn.value = false;
     _sessionAddress = null;
     _sessionRoot = null;
     _sessionLost = false;
