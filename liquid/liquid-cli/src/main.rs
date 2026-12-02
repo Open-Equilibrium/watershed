@@ -318,6 +318,21 @@ fn parse_app_draft(rest: &[String]) -> Result<(String, Value), Failure> {
                 json!({"app": app, "summary": summary}),
             ))
         }
+        "connect" => {
+            let [app, alias, table] =
+                positionals(&flags(rest, &[], &[])?, "an App, an alias and a Table")?;
+            Ok((
+                "app draft connect".into(),
+                json!({"app": app, "alias": alias, "table": table}),
+            ))
+        }
+        "disconnect" => {
+            let [app, alias] = positionals(&flags(rest, &[], &[])?, "an App and an alias")?;
+            Ok((
+                "app draft disconnect".into(),
+                json!({"app": app, "alias": alias}),
+            ))
+        }
         _ => Err(usage(&format!("no app draft action {action}"))),
     }
 }

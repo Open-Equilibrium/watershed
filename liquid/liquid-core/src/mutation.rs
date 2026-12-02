@@ -484,6 +484,17 @@ pub enum Mutation {
         block: BlockId,
         alias: String,
     },
+    SetAppDraftConnection {
+        page: PageId,
+        block: BlockId,
+        alias: String,
+        table: BlockId,
+    },
+    RemoveAppDraftConnection {
+        page: PageId,
+        block: BlockId,
+        alias: String,
+    },
     AddDatabaseBlock {
         page: PageId,
         after: Option<ViewId>,

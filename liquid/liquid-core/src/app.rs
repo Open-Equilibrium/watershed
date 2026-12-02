@@ -292,6 +292,21 @@ pub(crate) fn read_files(doc: &AutoCommit, app: &ObjId) -> Result<BTreeMap<Strin
     Ok(files)
 }
 
+pub(crate) fn put_connections(
+    doc: &mut AutoCommit,
+    parent: &ObjId,
+    bindings: &BTreeMap<String, BlockId>,
+) -> Result<ObjId, Error> {
+    if model::child(doc, parent, CONNECTIONS).is_some() {
+        doc.delete(parent, CONNECTIONS)?;
+    }
+    let map = doc.put_object(parent, CONNECTIONS, ObjType::Map)?;
+    for (alias, table) in bindings {
+        doc.put(&map, alias, table.as_str())?;
+    }
+    Ok(map)
+}
+
 pub(crate) fn read_connections(doc: &AutoCommit, app: &ObjId) -> BTreeMap<String, BlockId> {
     let Some(map) = model::child(doc, app, CONNECTIONS) else {
         return BTreeMap::new();
@@ -633,6 +648,7 @@ impl<S: Store> Workspace<S> {
             }
         })?;
         let doc = self.app_doc(block)?;
+        crate::app_draft::mirror_connection(doc, alias, Some(table))?;
         let map = match model::child(doc, &ROOT, CONNECTIONS) {
             Some(map) => map,
             None => doc.put_object(ROOT, CONNECTIONS, ObjType::Map)?,
@@ -653,6 +669,7 @@ impl<S: Store> Workspace<S> {
         if model::string(doc, &map, alias).is_none() {
             return Err(Error::NoChange);
         }
+        crate::app_draft::mirror_connection(doc, alias, None)?;
         doc.delete(&map, alias)?;
         Ok(Written::app(block))
     }

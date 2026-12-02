@@ -287,6 +287,12 @@ impl<S: Store> Workspace<S> {
             "app draft summary" => {
                 self.app_draft_summary(&actor, &permission, &args, &mut changed)?
             }
+            "app draft connect" => {
+                self.app_draft_connect(&actor, &permission, &args, &mut changed)?
+            }
+            "app draft disconnect" => {
+                self.app_draft_disconnect(&actor, &permission, &args, &mut changed)?
+            }
             "app check" => self.app_check(&actor, &permission, &args, &mut changed)?,
             "app press" => self.app_press(&actor, &permission, &args)?,
             "app run" => self.app_run(&actor, &permission, &args, &mut changed)?,
@@ -481,7 +487,11 @@ impl<S: Store> Workspace<S> {
         Ok(Value::Array(listed))
     }
 
-    fn table_id(&mut self, permission: &Permission, given: &str) -> Result<BlockId, Failure> {
+    pub(crate) fn table_id(
+        &mut self,
+        permission: &Permission,
+        given: &str,
+    ) -> Result<BlockId, Failure> {
         let mut found = Vec::new();
         for table in self.tables()? {
             if self

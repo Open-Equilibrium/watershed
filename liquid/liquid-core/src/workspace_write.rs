@@ -86,6 +86,15 @@ impl<S: Store> Workspace<S> {
             Mutation::UnbindAppConnection { page, block, alias } => {
                 self.write_unbind_app_connection(page, block, alias)
             }
+            Mutation::SetAppDraftConnection {
+                page,
+                block,
+                alias,
+                table,
+            } => self.write_set_app_draft_connection(page, block, alias, table),
+            Mutation::RemoveAppDraftConnection { page, block, alias } => {
+                self.write_remove_app_draft_connection(page, block, alias)
+            }
             Mutation::RenameWorkspace { name } => self.write_workspace(NAME, name),
             Mutation::SetWorkspaceIcon { icon } => self.write_workspace(ICON, checked_icon(icon)?),
             Mutation::CreatePage {

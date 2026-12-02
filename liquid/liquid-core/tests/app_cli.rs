@@ -612,3 +612,162 @@ fn a_draft_names_the_thread_that_last_wrote_it_and_a_person_write_clears_it() {
         .unwrap();
     assert_eq!(thread(&mut workspace), None);
 }
+
+const SESSIONS_TS: &str = r#"import { app, connection, query } from "liquid:app";
+
+export default app({
+  connections: { workouts: connection() },
+  queries: {
+    count: query((db) => db.table("workouts").list().length),
+  },
+  actions: {},
+});
+"#;
+
+const SESSIONS_UI: &str = r#"import { Stack, Text, useQuery } from "liquid:app";
+
+export default function Sessions() {
+  const count = useQuery("count", {}) ?? 0;
+  return (
+    <Stack>
+      <Text>{`${count} sessions`}</Text>
+    </Stack>
+  );
+}
+"#;
+
+fn workouts_with_two_rows(workspace: &mut Workspace, page: &PageId) -> BlockId {
+    let (workouts, _) = table(workspace, page, "Workouts");
+    row(workspace, &workouts);
+    row(workspace, &workouts);
+    workouts
+}
+
+fn connected_draft(workspace: &mut Workspace, actor: &Actor) -> (PageId, BlockId, BlockId) {
+    let (page, block) = app_block(workspace, actor);
+    let workouts = workouts_with_two_rows(workspace, &page);
+    write(workspace, actor, "app.ts", SESSIONS_TS).unwrap();
+    write(workspace, actor, "ui.tsx", SESSIONS_UI).unwrap();
+    run(
+        workspace,
+        actor,
+        "app draft connect",
+        json!({"app": "Habits", "alias": "workouts", "table": "Workouts"}),
+    )
+    .unwrap();
+    (page, block, workouts)
+}
+
+#[test]
+fn an_agent_binds_its_draft_to_a_table_it_reads_and_the_check_reads_those_rows() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    connected_draft(&mut workspace, &actor);
+    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
+    assert_eq!(
+        read["draft"]["connections"],
+        json!([{"alias": "workouts", "table": "Workouts"}])
+    );
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    assert!(check["errors"].as_array().unwrap().is_empty(), "{check}");
+    assert!(text_list(&check).contains("2 sessions"), "{check}");
+}
+
+#[test]
+fn a_draft_connection_to_a_table_the_thread_cannot_read_is_refused() {
+    let (mut workspace, area, _) = workspace_with_app_runtime();
+    let work = common::area(&mut workspace, "Work");
+    let notes = common::page(&mut workspace, &work, "Notes");
+    workouts_with_two_rows(&mut workspace, &notes);
+    let grant = Request {
+        actor: owner(),
+        origin: Origin::Ui,
+        mutation: Mutation::AllowAgentGrant {
+            thread: THREAD.into(),
+            profile: AgentProfileId::new("scribe"),
+            role: Template::CanManage.id(),
+            area: Some(area),
+            expires: None,
+        },
+    };
+    workspace.apply(grant).unwrap();
+    let actor = workspace
+        .agent_actor(THREAD, Some(&AgentProfileId::new("scribe")))
+        .unwrap();
+    app_block(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", SESSIONS_TS).unwrap();
+    let refused = run(
+        &mut workspace,
+        &actor,
+        "app draft connect",
+        json!({"app": "Habits", "alias": "workouts", "table": "Workouts"}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "not_found");
+    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
+    assert!(read["draft"]["connections"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn applying_the_draft_moves_its_bindings_into_use_as_one_action() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block, workouts) = connected_draft(&mut workspace, &actor);
+    let before = workspace.history(None, 200).unwrap().len();
+    workspace
+        .apply(person(Mutation::ApplyAppDraft {
+            page: page.clone(),
+            block: block.clone(),
+            number: 2,
+            confirm: false,
+        }))
+        .unwrap();
+    assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
+    let applied = workspace.app(&page, &block).unwrap();
+    assert_eq!(applied.connections.get("workouts"), Some(&workouts));
+    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
+    assert!(read["draft"].is_null());
+    assert_eq!(read["versions"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn a_draft_binds_only_an_alias_its_app_declares_and_disconnect_drops_the_draft_binding() {
+    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block, workouts) = connected_draft(&mut workspace, &actor);
+    let undeclared = run(
+        &mut workspace,
+        &actor,
+        "app draft connect",
+        json!({"app": "Habits", "alias": "tasks", "table": "Workouts"}),
+    )
+    .unwrap_err();
+    assert_eq!(undeclared.code, "app");
+    assert!(undeclared.error.contains("tasks"), "{}", undeclared.error);
+    run(
+        &mut workspace,
+        &actor,
+        "app draft disconnect",
+        json!({"app": "Habits", "alias": "workouts"}),
+    )
+    .unwrap();
+    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
+    assert_eq!(read["draft"]["connections"], json!([]));
+    let applied = workspace.app(&page, &block).unwrap();
+    assert!(applied.connections.is_empty());
+    assert_eq!(table_of(&mut workspace, "Workouts"), workouts);
+}
+
+fn table_of(workspace: &mut Workspace, name: &str) -> BlockId {
+    let doc = workspace.tables().unwrap();
+    doc.into_iter()
+        .find(|entry| entry.name == name)
+        .map(|entry| entry.id)
+        .unwrap()
+}

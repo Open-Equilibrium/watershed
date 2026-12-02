@@ -43,6 +43,14 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "app draft summary",
         "liq app draft summary <app> <one line>",
     ),
+    (
+        "app draft connect",
+        "liq app draft connect <app> <alias> <table>",
+    ),
+    (
+        "app draft disconnect",
+        "liq app draft disconnect <app> <alias>",
+    ),
     ("app check", "liq app check <app> [--done]"),
     ("app press", "liq app press <app> #<id> [--value <value>]"),
     ("app run", "liq app run <app> <action> [--args <json>]"),
@@ -68,10 +76,11 @@ table read <table> returns its fields (name, kind, the option names of a select,
 const WORKFLOW: &str = "\
 Build an App as a draft; a person reviews and applies it in Liquid. Agents never apply a draft.
 1. Write each file: liq app draft write <app> <path> --file <file> (or pipe the text on stdin).
-2. liq app check <app>: builds the draft, runs it on test data in a copy and lists the UI with #ids.
-3. Fix every error it reports, then press through the UI: liq app press <app> #<id> [--value v].
-4. When a check runs clean: liq app check <app> --done.
-5. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
+2. An existing Table is reached through a connection the App declares (connection() in app.ts): liq app draft connect <app> <alias> <table> binds it in the draft; liq app draft disconnect <app> <alias> removes it. You must be able to read the Table. The check and the apply use the draft's bindings.
+3. liq app check <app>: builds the draft, runs it on test data in a copy and lists the UI with #ids.
+4. Fix every error it reports, then press through the UI: liq app press <app> #<id> [--value v].
+5. When a check runs clean: liq app check <app> --done.
+6. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
 Every command prints one JSON line; a failure carries a code, the message and, for a limit, its value.
 ";
 

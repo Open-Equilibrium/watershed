@@ -394,6 +394,10 @@ impl<S: Store> Workspace<S> {
                 Mutation::BindAppConnection { .. } | Mutation::UnbindAppConnection { .. } => {
                     "Changed an App's connections".into()
                 }
+                Mutation::SetAppDraftConnection { .. }
+                | Mutation::RemoveAppDraftConnection { .. } => {
+                    "Changed an App draft's connections".into()
+                }
                 Mutation::RenameWorkspace { .. } | Mutation::SetWorkspaceIcon { .. } => {
                     "Renamed the Workspace".into()
                 }

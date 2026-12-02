@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::app_check::AppCheck;
 use crate::cli::{answer, pick, required};
+use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{Actor, AppCall, BlockId, Changed, Created, Mutation, Origin, PageId, Permission};
@@ -169,15 +170,33 @@ impl<S: Store> Workspace<S> {
                 })
             })
             .collect();
-        let draft = summary.draft.map(|draft| {
-            json!({
-                "files": draft.files,
-                "summary": draft.summary,
-                "check": draft.check,
-                "author": draft.author,
-                "changed": draft.changes.iter().map(|change| change.path.clone()).collect::<Vec<_>>(),
-            })
-        });
+        let draft = match summary.draft {
+            Some(draft) => {
+                let mut connections = Vec::new();
+                for change in &draft.connections {
+                    let readable = match &change.table {
+                        Some(table) => {
+                            self.permission_allows(permission, &Scope::Table(table.clone()))?
+                                .read
+                        }
+                        None => false,
+                    };
+                    connections.push(json!({
+                        "alias": change.alias,
+                        "table": change.table_name.clone().filter(|_| readable),
+                    }));
+                }
+                Some(json!({
+                    "files": draft.files,
+                    "summary": draft.summary,
+                    "check": draft.check,
+                    "author": draft.author,
+                    "changed": draft.changes.iter().map(|change| change.path.clone()).collect::<Vec<_>>(),
+                    "connections": connections,
+                }))
+            }
+            None => None,
+        };
         Ok(json!({
             "app": block.to_string(),
             "page": page.to_string(),
@@ -224,6 +243,48 @@ impl<S: Store> Workspace<S> {
                 page,
                 block,
                 path: required(args, "path")?.to_owned(),
+            },
+            changed,
+        )?;
+        Ok(answer(&applied))
+    }
+
+    pub(crate) fn app_draft_connect(
+        &mut self,
+        actor: &Actor,
+        permission: &Permission,
+        args: &Value,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Value, Failure> {
+        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
+        let table = self.table_id(permission, required(args, "table")?)?;
+        let applied = self.write_as(
+            actor,
+            Mutation::SetAppDraftConnection {
+                page,
+                block,
+                alias: required(args, "alias")?.to_owned(),
+                table,
+            },
+            changed,
+        )?;
+        Ok(answer(&applied))
+    }
+
+    pub(crate) fn app_draft_disconnect(
+        &mut self,
+        actor: &Actor,
+        permission: &Permission,
+        args: &Value,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Value, Failure> {
+        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
+        let applied = self.write_as(
+            actor,
+            Mutation::RemoveAppDraftConnection {
+                page,
+                block,
+                alias: required(args, "alias")?.to_owned(),
             },
             changed,
         )?;
@@ -286,13 +347,16 @@ impl<S: Store> Workspace<S> {
         }
         let app = self.app(&page, &block)?;
         let (draft, _) = self.app_state(&page, &block)?;
-        let files = draft.map_or_else(|| app.files.clone(), |draft| draft.files);
+        let (files, bindings) = match draft {
+            Some(draft) => (draft.files, draft.bindings),
+            None => (app.files.clone(), app.connections.clone()),
+        };
         let session = AppCheck::open(
             self,
             page,
             block.clone(),
             Self::app_call(actor, permission),
-            &files,
+            (&files, &bindings),
             &app.entry,
         )?;
         let report = session.report();

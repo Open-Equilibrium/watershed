@@ -5,7 +5,7 @@ use automerge::transaction::Transactable;
 use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
 use serde_json::{Value, json};
 
-use crate::app::{ENTRY, put_files};
+use crate::app::{ENTRY, put_connections, put_files};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{AppCall, BlockId, Document, Error, MemoryStore, PageId};
@@ -33,10 +33,11 @@ impl AppCheck {
         page: PageId,
         block: BlockId,
         call: AppCall,
-        files: &BTreeMap<String, String>,
+        draft: (&BTreeMap<String, String>, &BTreeMap<String, BlockId>),
         entry: &str,
     ) -> Result<Self, Error> {
-        let fork = real.check_fork(&page, &block, entry, files)?;
+        let (files, bindings) = draft;
+        let fork = real.check_fork(&page, &block, entry, files, bindings)?;
         let mut check = Self {
             fork,
             page,
@@ -337,15 +338,19 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         entry: &str,
         files: &BTreeMap<String, String>,
+        bindings: &BTreeMap<String, BlockId>,
     ) -> Result<Workspace<MemoryStore>, Error> {
         let app = Document::App(block.clone());
         let mut copy = self.app_doc(block)?.fork();
         copy.put(ROOT, ENTRY, entry)?;
         put_files(&mut copy, &ROOT, files)?;
+        put_connections(&mut copy, &ROOT, bindings)?;
         let mut documents = vec![(app, copy.save())];
         let area = self.area_of(page)?;
-        let connections = self.app(page, block)?.connections.into_values();
-        let tables = self.app_tables(block)?.into_iter().chain(connections);
+        let tables = self
+            .app_tables(block)?
+            .into_iter()
+            .chain(bindings.values().cloned());
         let mut shown = vec![
             Document::Workspace,
             Document::Page(page.clone()),

@@ -135,6 +135,8 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RestoreAppVersion { .. }
         | Mutation::BindAppConnection { .. }
         | Mutation::UnbindAppConnection { .. }
+        | Mutation::SetAppDraftConnection { .. }
+        | Mutation::RemoveAppDraftConnection { .. }
         | Mutation::RequestAgentGrant { .. }
         | Mutation::AllowAgentGrant { .. }
         | Mutation::DenyAgentGrant { .. }
@@ -202,6 +204,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Mutation::BindAppConnection { table, .. }
+            | Mutation::SetAppDraftConnection { table, .. }
             | Mutation::SetFieldLink {
                 table: Some(table), ..
             } => found.push(table.clone()),
@@ -493,6 +496,8 @@ impl<S: Store> Workspace<S> {
         let allowed = match mutation {
             Mutation::SetAppDraftFile { block, .. }
             | Mutation::RemoveAppDraftFile { block, .. }
+            | Mutation::SetAppDraftConnection { block, .. }
+            | Mutation::RemoveAppDraftConnection { block, .. }
             | Mutation::SetAppDraftCheck { block, .. }
             | Mutation::SetAppDraftSummary { block, .. } => {
                 return self.draft_gate(permission, block);
