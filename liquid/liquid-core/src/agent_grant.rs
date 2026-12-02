@@ -160,8 +160,19 @@ impl<S: Store> Workspace<S> {
             }
             None if !create => return Err(Error::NotFound),
             None => {
-                if model::sorted_in(doc, &map).len() >= MAX_AGENT_GRANTS {
-                    return Err(Error::TooMany);
+                let listed = model::sorted_in(doc, &map);
+                if listed.len() >= MAX_AGENT_GRANTS {
+                    let ended = listed.iter().find(|entry| {
+                        read(entry).is_some_and(|grant| {
+                            matches!(grant.state, GrantState::Denied | GrantState::Revoked)
+                        })
+                    });
+                    let Some(ended) = ended else {
+                        return Err(Error::TooMany);
+                    };
+                    if let Some(entry) = model::live_in(doc, &map, &ended.id) {
+                        model::mark_deleted(doc, &entry)?;
+                    }
                 }
                 model::insert_in(doc, &map, thread, fields)?;
             }

@@ -650,3 +650,35 @@ fn a_formula_that_reads_a_table_the_thread_cannot_read_is_hidden_in_rows_and_pag
     let markdown = read["markdown"].as_str().unwrap();
     assert!(!markdown.contains("42"), "{markdown}");
 }
+
+#[test]
+fn a_new_request_at_the_grant_cap_replaces_the_oldest_ended_grant() {
+    let (mut workspace, _, _) = private_page("Budget");
+    let scribe = AgentProfileId::new("scribe");
+    for index in 0..liquid_core::MAX_AGENT_GRANTS {
+        let thread = format!("old-{index}");
+        workspace
+            .apply(person(Mutation::RequestAgentGrant {
+                thread: thread.clone(),
+                profile: scribe.clone(),
+            }))
+            .unwrap();
+        workspace
+            .apply(person(Mutation::DenyAgentGrant { thread }))
+            .unwrap();
+    }
+    workspace
+        .apply(person(Mutation::RequestAgentGrant {
+            thread: "new".into(),
+            profile: scribe,
+        }))
+        .unwrap();
+    let grants = workspace.agent_grants().unwrap();
+    assert_eq!(grants.len(), liquid_core::MAX_AGENT_GRANTS);
+    assert!(grants.iter().all(|grant| grant.thread != "old-0"));
+    assert!(
+        grants
+            .iter()
+            .any(|grant| grant.thread == "new" && grant.state == GrantState::Requested)
+    );
+}
