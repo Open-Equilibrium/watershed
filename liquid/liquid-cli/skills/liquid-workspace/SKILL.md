@@ -5,7 +5,7 @@ description: For any work in the person's Liquid Workspace (Pages, text, access,
 
 # Liquid Workspace
 
-Work in the Workspace through Liquid's command line, `liq`, at `{{LIQ}}` (quote the path: it contains spaces).
+Work in the Workspace with Liquid's command line, `liq`. Run each command as `"{{LIQ}}" <command>` with the path written out in full (it contains spaces, so keep the quotes): do not store it in a variable, and do not pipe or chain commands.
 
 - Start with `"{{LIQ}}" status`. It names the Workspace, your Role and your Area; act only within them.
 - Topics: `help workspace` (access, failures, Proposals), `help tables` (rows), `help apps` (Apps). Read a topic before a command you have not used. `help --agent` prints all of them.
