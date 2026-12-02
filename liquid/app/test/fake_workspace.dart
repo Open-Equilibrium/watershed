@@ -519,9 +519,12 @@ class FakeWorkspace implements LiquidWorkspace {
     _changed(_tableResource(block));
   }
 
+  Completer<void>? agentWorkGate;
+
   @override
   Future<BridgeAnswer> query({required BridgeQuery query}) async {
     asked.add(query);
+    if (query.kind == BridgeQueryKind.agentGrants) await agentWorkGate?.future;
     if (refuseQueries case final refused?) throw refused;
     if (refuseNextQuery == query.kind) {
       refuseNextQuery = null;

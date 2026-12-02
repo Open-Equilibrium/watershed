@@ -19,7 +19,7 @@ class AgentWork {
   final _appWatch = <String, StreamSubscription<BridgeChange>>{};
   bool _closed = false;
 
-  void start() {
+  Future<void> start() {
     _subscriptions
       ..add(
         _watch(
@@ -33,9 +33,14 @@ class AgentWork {
           _readProposals,
         ),
       );
+    return Future.wait([
+      _readGrants().catchError(_state.readFailed),
+      _readProposals().catchError(_state.readFailed),
+      _state.readApps().catchError(_state.readFailed),
+    ]);
   }
 
-  void watchApps(List<BridgeAppEntry> apps) {
+  Future<void> watchApps(List<BridgeAppEntry> apps) {
     final wanted = {for (final app in apps) app.id};
     for (final gone
         in _appWatch.keys.where((id) => !wanted.contains(id)).toList()) {
@@ -45,21 +50,23 @@ class AgentWork {
       for (final MapEntry(:key, :value) in drafts.value.entries)
         if (wanted.contains(key)) key: value,
     };
-    for (final app in apps) {
-      _appWatch.putIfAbsent(
-        app.id,
-        () => _watch(
-          BridgeResource(kind: BridgeResourceKind.app, block: app.id),
-          () => _readDraft(app),
-        ),
+    final added = [
+      for (final app in apps)
+        if (!_appWatch.containsKey(app.id)) app,
+    ];
+    for (final app in added) {
+      _appWatch[app.id] = _watch(
+        BridgeResource(kind: BridgeResourceKind.app, block: app.id),
+        () => _readDraft(app),
       );
     }
+    return Future.wait([for (final app in added) _readDraft(app)]);
   }
 
   StreamSubscription<BridgeChange> _watch(
     BridgeResource resource,
     Future<void> Function() read,
-  ) => follow(_state.workspace, resource).listen((_) {
+  ) => follow(_state.workspace, resource).skip(1).listen((_) {
     if (!_closed) unawaited(read().catchError(_state.readFailed));
   }, onError: _state.readFailed);
 

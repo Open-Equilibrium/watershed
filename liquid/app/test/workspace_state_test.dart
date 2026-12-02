@@ -59,6 +59,29 @@ class _GatedUndo extends FakeWorkspace {
 }
 
 void main() {
+  test('starting waits until the agent grants pending in the Workspace have loaded', () async {
+    final fake = FakeWorkspace()
+      ..agentGrants = [
+        const BridgeAgentGrant(
+          thread: 'thread-scribe',
+          profile: 'agent-scribe',
+          state: BridgeGrantState.requested,
+        ),
+      ]
+      ..agentWorkGate = Completer<void>();
+    final state = WorkspaceState(fake);
+    var started = false;
+    unawaited(state.start(show: false).then((_) => started = true));
+    await pumpEventQueue();
+    expect(started, isFalse);
+
+    fake.agentWorkGate!.complete();
+    await pumpEventQueue();
+    expect(started, isTrue);
+    expect(state.agentWork.grants.value.single.thread, 'thread-scribe');
+    await state.dispose();
+  });
+
   test('a new Workspace starts with the area Private and one blank Page, open, and a restart opens its first Page', () async {
     final fake = FakeWorkspace();
     final first = WorkspaceState(fake);

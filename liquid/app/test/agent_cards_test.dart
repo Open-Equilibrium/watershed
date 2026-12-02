@@ -14,7 +14,11 @@ import 'page_kit.dart';
 
 const _lisbon = BridgeArea(id: 'area-lisbon', name: 'Lisbon');
 
-const _habits = BridgeAppEntry(id: 'app-habits', page: 'page-1', name: 'Habits');
+const _habits = BridgeAppEntry(
+  id: 'app-habits',
+  page: 'page-1',
+  name: 'Habits',
+);
 
 class _Chat {
   _Chat(this.kit, this.host);
@@ -115,99 +119,101 @@ Future<void> _pick(WidgetTester tester, String option) => tap(
 );
 
 void main() {
-  testWidgets('a grant the thread asked for waits in its Chat, and Allow sends the chosen Role, Area and Duration', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      grants: [
-        _grant('thread-scribe', BridgeGrantState.requested),
-        _grant('thread-other', BridgeGrantState.requested),
-      ],
-    );
+  testWidgets(
+    'a grant the thread asked for waits in its Chat, and Allow sends the chosen Role, Area and Duration',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        grants: [
+          _grant('thread-scribe', BridgeGrantState.requested),
+          _grant('thread-other', BridgeGrantState.requested),
+        ],
+      );
 
-    expectOne(find.text('scribe wants to work in your Workspace'));
-    expectNone(find.text('The agent wants to work in your Workspace'));
-    Finder inRow(String key, String text) => find.descendant(
-      of: find.byKey(Key(key)),
-      matching: find.text(text),
-    );
-    expectOne(inRow('grant role', 'Can edit'));
-    expectOne(inRow('grant area', 'All areas'));
-    expectOne(inRow('grant duration', 'While this thread runs'));
+      expectOne(find.text('scribe wants to work in your Workspace'));
+      expectNone(find.text('The agent wants to work in your Workspace'));
+      Finder inRow(String key, String text) =>
+          find.descendant(of: find.byKey(Key(key)), matching: find.text(text));
+      expectOne(inRow('grant role', 'Can edit'));
+      expectOne(inRow('grant area', 'All areas'));
+      expectOne(inRow('grant duration', 'While this thread runs'));
 
-    await tap(tester, find.byKey(const Key('grant area')));
-    await _pick(tester, 'Lisbon');
-    await tap(tester, find.byKey(const Key('grant duration')));
-    await _pick(tester, 'For 1 hour');
-    await tap(tester, find.text('Allow'));
+      await tap(tester, find.byKey(const Key('grant area')));
+      await _pick(tester, 'Lisbon');
+      await tap(tester, find.byKey(const Key('grant duration')));
+      await _pick(tester, 'For 1 hour');
+      await tap(tester, find.text('Allow'));
 
-    expect(chat.kit.fake.grantAllowed.single, (
-      thread: 'thread-scribe',
-      role: canEdit,
-      area: 'area-lisbon',
-      expires: DateTime(2026, 12, 1, 11).millisecondsSinceEpoch,
-    ));
-    expectNone(find.text('scribe wants to work in your Workspace'));
-    expectOne(find.text('Allowed as Can edit in Lisbon · until 11:00'));
-  });
+      expect(chat.kit.fake.grantAllowed.single, (
+        thread: 'thread-scribe',
+        role: canEdit,
+        area: 'area-lisbon',
+        expires: DateTime(2026, 12, 1, 11).millisecondsSinceEpoch,
+      ));
+      expectNone(find.text('scribe wants to work in your Workspace'));
+      expectOne(find.text('Allowed as Can edit in Lisbon · until 11:00'));
+    },
+  );
 
-  testWidgets('Deny leaves the thread without access and the card collapses to Denied', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      grants: [_grant('thread-scribe', BridgeGrantState.requested)],
-    );
+  testWidgets(
+    'Deny leaves the thread without access and the card collapses to Denied',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        grants: [_grant('thread-scribe', BridgeGrantState.requested)],
+      );
 
-    await tap(tester, find.text('Deny'));
+      await tap(tester, find.text('Deny'));
 
-    expect(chat.kit.fake.grantDenied, ['thread-scribe']);
-    expectNone(find.text('scribe wants to work in your Workspace'));
-    expectOne(find.text('Denied'));
-  });
+      expect(chat.kit.fake.grantDenied, ['thread-scribe']);
+      expectNone(find.text('scribe wants to work in your Workspace'));
+      expectOne(find.text('Denied'));
+    },
+  );
 
-  testWidgets('an allowed grant collapses to its line, and Revoke asks in the shared dialog before it revokes', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      grants: [
-        _grant('thread-scribe', BridgeGrantState.allowed, role: canEdit),
-      ],
-    );
-    expectOne(find.text('Allowed as Can edit · while this thread runs'));
+  testWidgets(
+    'an allowed grant collapses to its line, and Revoke asks in the shared dialog before it revokes',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        grants: [
+          _grant('thread-scribe', BridgeGrantState.allowed, role: canEdit),
+        ],
+      );
+      expectOne(find.text('Allowed as Can edit · while this thread runs'));
 
-    await tap(tester, find.byKey(const Key('revoke grant')));
-    expectOne(find.text('Revoke scribe’s access?'));
-    expect(chat.kit.fake.grantRevoked, isEmpty);
-    await tap(tester, find.widgetWithText(DangerButton, 'Revoke'));
+      await tap(tester, find.byKey(const Key('revoke grant')));
+      expectOne(find.text('Revoke scribe’s access?'));
+      expect(chat.kit.fake.grantRevoked, isEmpty);
+      await tap(tester, find.widgetWithText(DangerButton, 'Revoke'));
 
-    expect(chat.kit.fake.grantRevoked, ['thread-scribe']);
-    expectNone(find.text('Allowed as Can edit · while this thread runs'));
-  });
+      expect(chat.kit.fake.grantRevoked, ['thread-scribe']);
+      expectNone(find.text('Allowed as Can edit · while this thread runs'));
+    },
+  );
 
-  testWidgets('a proposal by this thread waits in its Chat, and Allow approves it and collapses to the change', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      proposals: [
-        _proposal('proposal-1', 'thread-scribe', 'Delete the Page “Lisbon”'),
-        _proposal('proposal-2', 'thread-other', 'Delete the Page “Porto”'),
-      ],
-    );
+  testWidgets(
+    'a proposal by this thread waits in its Chat, and Allow approves it and collapses to the change',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        proposals: [
+          _proposal('proposal-1', 'thread-scribe', 'Delete the Page “Lisbon”'),
+          _proposal('proposal-2', 'thread-other', 'Delete the Page “Porto”'),
+        ],
+      );
 
-    expectOne(find.text('scribe proposes a change'));
-    expectOne(find.text('Delete the Page “Lisbon”'));
-    expectNone(find.text('Delete the Page “Porto”'));
+      expectOne(find.text('scribe proposes a change'));
+      expectOne(find.text('Delete the Page “Lisbon”'));
+      expectNone(find.text('Delete the Page “Porto”'));
 
-    await tap(tester, find.text('Allow'));
+      await tap(tester, find.text('Allow'));
 
-    expect(chat.kit.fake.approved, ['proposal-1']);
-    expectNone(find.text('scribe proposes a change'));
-    expectOne(find.text('Allowed · Delete the Page “Lisbon”'));
-  });
+      expect(chat.kit.fake.approved, ['proposal-1']);
+      expectNone(find.text('scribe proposes a change'));
+      expectOne(find.text('Allowed · Delete the Page “Lisbon”'));
+    },
+  );
 
   testWidgets('Deny collapses a proposal to Denied with its change', (
     tester,
@@ -225,91 +231,105 @@ void main() {
     expectOne(find.text('Denied · Delete the Page “Lisbon”'));
   });
 
-  testWidgets('a checked draft that this thread wrote shows in its Chat, and Review changes opens the App on its Code', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      drafts: {'app-habits': _checkedDraft('thread-scribe')},
-    );
+  testWidgets(
+    'a checked draft that this thread wrote shows in its Chat, and Review changes opens the App on its Code',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        drafts: {'app-habits': _checkedDraft('thread-scribe')},
+      );
 
-    expectOne(find.text('Draft of Habits · checked'));
-    expectOne(find.text('built, 3 actions and 5 clicks passed on test data'));
+      expectOne(find.text('Draft of Habits · checked'));
+      expectOne(find.text('built, 3 actions and 5 clicks passed on test data'));
 
-    await tap(tester, find.text('Review changes'));
+      await tap(tester, find.text('Review changes'));
 
-    expect(chat.kit.workspace.open.value?.app, 'app-habits');
-    expect(chat.kit.workspace.open.value?.review, isTrue);
-  });
+      expect(chat.kit.workspace.open.value?.app, 'app-habits');
+      expect(chat.kit.workspace.open.value?.review, isTrue);
+    },
+  );
 
-  testWidgets('Discard asks in the shared dialog, and Apply as v2 applies the draft as the next version', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      drafts: {'app-habits': _checkedDraft('thread-scribe')},
-    );
+  testWidgets(
+    'Discard asks in the shared dialog, and Apply as v2 applies the draft as the next version',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        drafts: {'app-habits': _checkedDraft('thread-scribe')},
+      );
 
-    await tap(tester, find.text('Discard'));
-    expectOne(find.text('Discard the draft?'));
-    expect(
-      chat.kit.fake.applied.map((change) => change.kind),
-      isNot(contains(BridgeMutationKind.discardAppDraft)),
-    );
-    await tap(tester, find.widgetWithText(DangerButton, 'Discard draft'));
-    expect(
-      chat.kit.fake.applied.map((change) => change.kind),
-      contains(BridgeMutationKind.discardAppDraft),
-    );
+      await tap(tester, find.text('Discard'));
+      expectOne(find.text('Discard the draft?'));
+      expect(
+        chat.kit.fake.applied.map((change) => change.kind),
+        isNot(contains(BridgeMutationKind.discardAppDraft)),
+      );
+      await tap(tester, find.widgetWithText(DangerButton, 'Discard draft'));
+      expect(
+        chat.kit.fake.applied.map((change) => change.kind),
+        contains(BridgeMutationKind.discardAppDraft),
+      );
 
-    await tap(tester, find.text('Apply as v2'));
-    expect(chat.kit.fake.applied.last.kind, BridgeMutationKind.applyAppDraft);
-    expect(chat.kit.fake.applied.last.version, 2);
-  });
+      await tap(tester, find.text('Apply as v2'));
+      expect(chat.kit.fake.applied.last.kind, BridgeMutationKind.applyAppDraft);
+      expect(chat.kit.fake.applied.last.version, 2);
+    },
+  );
 
-  testWidgets('a checked draft that this thread writes while its Chat is open appears there', (
-    tester,
-  ) async {
-    final chat = await _chat(tester);
+  testWidgets(
+    'a checked draft that this thread writes while its Chat is open appears there',
+    (tester) async {
+      final chat = await _chat(tester);
 
-    chat.kit.fake
-      ..apps.add(_habits)
-      ..appSummaries['app-habits'] = _checkedDraft('thread-scribe')
-      ..announce(const BridgeResource(kind: BridgeResourceKind.apps));
-    await tester.pumpAndSettle();
+      chat.kit.fake
+        ..apps.add(_habits)
+        ..appSummaries['app-habits'] = _checkedDraft('thread-scribe')
+        ..announce(const BridgeResource(kind: BridgeResourceKind.apps));
+      await tester.pumpAndSettle();
 
-    expectOne(find.text('Draft of Habits · checked'));
-  });
+      expectOne(find.text('Draft of Habits · checked'));
+    },
+  );
 
   testWidgets('a draft another thread wrote does not show in this Chat', (
     tester,
   ) async {
-    await _chat(
-      tester,
-      drafts: {'app-habits': _checkedDraft('thread-other')},
-    );
+    await _chat(tester, drafts: {'app-habits': _checkedDraft('thread-other')});
 
     expectNone(find.text('Draft of Habits · checked'));
   });
 
-  testWidgets('a grant asked by another thread that is not open is announced in the status bar, and Open shows that thread', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      agents: [agentOf('porto', thread: 'thread-porto')],
-    );
+  testWidgets(
+    'a grant asked by another thread that is not open is announced in the status bar, and Open shows that thread',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        agents: [agentOf('porto', thread: 'thread-porto')],
+      );
 
-    chat.kit.fake
-      ..agentGrants = [_grant('thread-porto', BridgeGrantState.requested)]
-      ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
-    await tester.pumpAndSettle();
+      chat.kit.fake
+        ..agentGrants = [_grant('thread-porto', BridgeGrantState.requested)]
+        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+      await tester.pumpAndSettle();
 
-    expectOne(find.text('porto wants to work in your Workspace'));
-    await tap(tester, find.byKey(const Key('status open')));
+      expectOne(find.text('porto wants to work in your Workspace'));
+      await tap(tester, find.byKey(const Key('status open')));
 
-    expect(chat.host.calls, contains('open thread-porto'));
-  });
+      expect(chat.host.calls, contains('open thread-porto'));
+    },
+  );
+
+  testWidgets(
+    'a grant that is pending when Liquid starts is not announced in the status bar',
+    (tester) async {
+      await _chat(
+        tester,
+        grants: [_grant('thread-porto', BridgeGrantState.requested)],
+        agents: [agentOf('porto', thread: 'thread-porto')],
+      );
+
+      expectNone(find.text('porto wants to work in your Workspace'));
+    },
+  );
 
   testWidgets('a card in the open thread is shown in its Chat, not announced', (
     tester,

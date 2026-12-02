@@ -697,7 +697,7 @@ class WorkspaceState {
   Future<void> start({bool show = true}) async {
     await _loadLayout();
     await _loadRecent();
-    agentWork.start();
+    await agentWork.start();
     final areas = _Reread(_readAreas);
     _listen(const BridgeResource(kind: BridgeResourceKind.areas), areas);
     final tables = _Reread(_readTables);
@@ -860,7 +860,7 @@ class WorkspaceState {
     final answer = await read(query(BridgeQueryKind.apps));
     if (_disposed) return;
     apps.value = answer.apps;
-    agentWork.watchApps(answer.apps);
+    await agentWork.watchApps(answer.apps);
   }
 
   Future<BridgeApp> appSummary(BridgeAppEntry app, {bool fresh = false}) {
