@@ -5,7 +5,8 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, BlockId, Created, Error, Grant, MAX_CHECK_SESSIONS, Mutation,
+    Actor, AgentProfileId, Allows, BlockId, Capability, Created, Error, Grant, MAX_CHECK_SESSIONS,
+    Mutation,
     Origin, PageId, Permission, Request, RoleId, RoleSetup, Sensitive, Target, Template,
 };
 use serde_json::{Value, json};
@@ -782,4 +783,49 @@ fn table_of(workspace: &mut Workspace, name: &str) -> BlockId {
         .find(|entry| entry.name == name)
         .map(|entry| entry.id)
         .unwrap()
+}
+
+#[test]
+fn a_draft_connection_at_the_workspace_boundary_needs_read_on_its_table() {
+    let (mut workspace, area, _) = app_workspace();
+    let work = common::area(&mut workspace, "Work");
+    let notes = common::page(&mut workspace, &work, "Notes");
+    let workouts = workouts_with_two_rows(&mut workspace, &notes);
+    workspace
+        .apply(Request {
+            actor: owner(),
+            origin: Origin::Ui,
+            mutation: Mutation::AllowAgentGrant {
+                thread: THREAD.into(),
+                profile: AgentProfileId::new("scribe"),
+                role: Template::CanManage.id(),
+                area: Some(area),
+                expires: None,
+            },
+        })
+        .unwrap();
+    let actor = workspace
+        .agent_actor(THREAD, Some(&AgentProfileId::new("scribe")))
+        .unwrap();
+    let (page, block) = app_block(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", SESSIONS_TS).unwrap();
+    let connect = workspace.apply(Request {
+        actor: actor.clone(),
+        origin: Origin::Ui,
+        mutation: Mutation::SetAppDraftConnection {
+            page: page.clone(),
+            block: block.clone(),
+            alias: "workouts".into(),
+            table: workouts,
+        },
+    });
+    assert_eq!(
+        connect.unwrap_err(),
+        Error::Denied {
+            capability: Capability::Read,
+            table: String::new(),
+        }
+    );
+    let draft = workspace.app_summary(&page, &block).unwrap().draft.unwrap();
+    assert!(draft.connections.is_empty());
 }

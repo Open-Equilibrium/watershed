@@ -661,7 +661,7 @@ fn a_copy_or_placement_of_a_table_needs_read_on_it() {
         refused,
         Error::Denied {
             capability: Capability::Read,
-            table: "Secret".into(),
+            table: String::new(),
         }
     );
     let refused = office
@@ -797,7 +797,7 @@ fn an_agent_cannot_write_a_formula_or_chart_that_reads_a_table_it_cannot_read() 
     };
     let refused = Error::Denied {
         capability: Capability::Read,
-        table: "Secret".into(),
+        table: String::new(),
     };
     let formula = |text: String| Mutation::SetFieldFormula {
         block: expenses.clone(),
@@ -998,4 +998,168 @@ fn a_file_a_pending_proposal_needs_survives_cleanup_until_the_proposal_is_decide
         .forget_unused(vec![file.id.clone()])
         .unwrap();
     assert_eq!(office.workspace.attachment_size(&file.id).unwrap(), None);
+}
+
+#[test]
+fn a_chart_or_formula_reading_a_source_or_page_outside_the_agents_reads_is_refused() {
+    let folder = Folder::new("derived-reads");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
+    let mut office = Office::new();
+    let archive = area(&mut office.workspace, "Archive");
+    let Created::Source(source) = office
+        .workspace
+        .add_source(&owner(), &archive, None, path.to_str().unwrap())
+        .unwrap()
+        .created
+        .unwrap()
+    else {
+        panic!("a Source")
+    };
+    let ledger = page(&mut office.workspace, &archive, "Ledger");
+    let (calculation, _) = block(
+        &mut office.workspace,
+        Mutation::AddCalculationBlock {
+            page: ledger.clone(),
+            after: None,
+        },
+    );
+    let line = office
+        .workspace
+        .calculation(&ledger, &calculation)
+        .unwrap()
+        .unwrap()
+        .lines[0]
+        .id
+        .clone();
+    let Created::Field(total) = created(
+        &mut office.workspace,
+        Mutation::AddField {
+            block: office.expenses.clone(),
+            place: Place::Last,
+            name: "Ledger".into(),
+            kind: FieldKind::Formula,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let Created::Block { block: chart, .. } = office
+        .edit(Mutation::AddChartBlock {
+            page: office.page.clone(),
+            after: None,
+        })
+        .unwrap()
+        .created
+        .unwrap()
+    else {
+        panic!("a Chart Block")
+    };
+    let (page, expenses) = (office.page.clone(), office.expenses.clone());
+    let set_chart = |source: ChartSource| Mutation::SetChart {
+        page: page.clone(),
+        block: chart.clone(),
+        setup: ChartSetup {
+            kind: ChartKind::Bar,
+            source: Some(source),
+            group: None,
+            value: ChartValue::Count,
+        },
+    };
+    let from_calculation = ChartSource::Calculation {
+        page: ledger.clone(),
+        block: calculation.clone(),
+    };
+    let formula = Mutation::SetFieldFormula {
+        block: expenses.clone(),
+        field: total.clone(),
+        formula: format!("{{{ledger}.{calculation}.{line}}}"),
+    };
+    let refused = Error::Denied {
+        capability: Capability::Read,
+        table: String::new(),
+    };
+
+    let editor = office.role(
+        "Editor",
+        vec![Grant {
+            target: Target::Area(office.area.clone()),
+            allows: EDIT,
+        }],
+        &Sensitive::ALL,
+    );
+    office.assign("scribe", &editor).unwrap();
+    let scribe = office.trusted("scribe");
+    assert_eq!(
+        office
+            .act(&scribe, set_chart(ChartSource::Source(source.clone())))
+            .unwrap_err(),
+        refused
+    );
+    assert_eq!(
+        office.act(&scribe, set_chart(from_calculation.clone())).unwrap_err(),
+        refused
+    );
+    assert_eq!(office.act(&scribe, formula.clone()).unwrap_err(), refused);
+
+    let reviewer = office.role(
+        "Reviewer",
+        vec![
+            Grant {
+                target: Target::Area(office.area.clone()),
+                allows: EDIT,
+            },
+            Grant {
+                target: Target::Area(archive),
+                allows: READ,
+            },
+        ],
+        &Sensitive::ALL,
+    );
+    office.assign("scribe", &reviewer).unwrap();
+    office
+        .act(&scribe, set_chart(ChartSource::Source(source)))
+        .unwrap();
+    office.act(&scribe, set_chart(from_calculation)).unwrap();
+    office.act(&scribe, formula).unwrap();
+}
+
+#[test]
+fn removing_a_field_or_an_option_is_a_sensitive_deletion_that_waits_for_approval() {
+    let mut office = Office::new();
+    let (area, expenses) = (office.area.clone(), office.expenses.clone());
+    let status = field(&mut office.workspace, &expenses, "Status", FieldKind::Select);
+    let food = option(&mut office.workspace, &expenses, &status, "Food");
+    let editor = office.role(
+        "Editor",
+        vec![Grant {
+            target: Target::Area(area),
+            allows: EDIT,
+        }],
+        &[Sensitive::Deletion],
+    );
+    office.assign("scribe", &editor).unwrap();
+    let scribe = office.trusted("scribe");
+
+    office.proposed(
+        &scribe,
+        Mutation::RemoveOption {
+            block: expenses.clone(),
+            field: status.clone(),
+            option: food,
+        },
+    );
+    office.proposed(
+        &scribe,
+        Mutation::RemoveField {
+            block: expenses.clone(),
+            field: status.clone(),
+        },
+    );
+    let database = office.workspace.database(&expenses).unwrap().unwrap();
+    let kept = database
+        .fields
+        .iter()
+        .find(|known| known.id == status)
+        .unwrap();
+    assert_eq!(kept.options.len(), 1);
 }
