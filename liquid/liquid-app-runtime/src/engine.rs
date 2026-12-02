@@ -411,3 +411,27 @@ fn take_number(text: &str) -> Option<(u32, &str)> {
     let number = text[..digits].parse().ok()?;
     Some((number, &text[digits..]))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_on_a_new_engine_shares_the_cpu_budget_its_evaluation_started() {
+        let source = "export function spin() {\n  let n = 0;\n  for (let i = 0; i < 1000000; i++) n += i;\n  return n;\n}\n";
+        let built = Built {
+            code: source.into(),
+            ..Built::default()
+        };
+        let modules: Rc<Modules> = Rc::new(BTreeMap::from([("app.ts".to_owned(), Rc::new(built))]));
+        let channel = Rc::new(RefCell::new(Channel::new(std::io::empty(), std::io::sink())));
+        let mut engine = Engine::new(modules, "app.ts", source, channel).unwrap();
+        engine
+            .deadline
+            .set(thread_cpu_nanos().saturating_sub(NANOS_PER_MILLI));
+        let Err(error) = engine.call("spin", &[]) else {
+            panic!("the evaluation spent the budget, so the call is refused")
+        };
+        assert_eq!(error.kind(), AppErrorKind::Limit);
+    }
+}

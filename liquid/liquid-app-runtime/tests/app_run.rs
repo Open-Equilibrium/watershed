@@ -168,3 +168,21 @@ fn a_tsx_module_may_declare_its_own_h_or_fragment_and_still_render_jsx() {
         json!({"status": "value", "value": ["mine", "frag"]})
     );
 }
+
+#[test]
+fn a_thrown_error_names_its_own_file_when_another_module_name_ends_the_same_way() {
+    let app = files(&[
+        (
+            "app.ts",
+            "import { boom } from \"./myapp\";\nexport function run(): never {\n  return boom();\n}\n",
+        ),
+        (
+            "myapp.ts",
+            "export function boom(): never {\n  throw new Error(\"bad\");\n}\n",
+        ),
+    ]);
+    let responses = exchange(&[load("app.ts", &app), call("run", json!([]))]);
+    let (kind, message) = error_of(&responses[1]);
+    assert_eq!(kind, "run");
+    assert!(message.starts_with("myapp.ts:2:"), "{message}");
+}
