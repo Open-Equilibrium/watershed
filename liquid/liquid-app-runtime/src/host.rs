@@ -173,19 +173,18 @@ impl AppWorker {
         if self.views.is_empty() {
             self.stop();
         } else if self.process.is_some() {
-            let mut budget = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
-            let _ = self.exchange(&Request::CloseView { view }, &mut budget);
+            let _ = self.exchange(&Request::CloseView { view }, wall_clock_deadline());
         }
     }
 
     fn request_with(&mut self, request: Request, host: &mut dyn Host) -> Result<Value, AppError> {
         self.start_if_stopped()?;
-        let mut budget = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
+        let deadline = wall_clock_deadline();
         if !self.ready {
-            self.reload(&mut budget)?;
+            self.reload(deadline)?;
         }
         let is_call = matches!(request, Request::Call { .. });
-        let mut reply = self.exchange(&request, &mut budget)?;
+        let mut reply = self.exchange(&request, deadline)?;
         let mut refused: Option<AppError> = None;
         loop {
             match reply {
@@ -201,7 +200,11 @@ impl AppWorker {
                             answer
                         }
                     };
-                    reply = self.exchange(&answer, &mut budget)?;
+                    if Instant::now() >= deadline {
+                        self.stop();
+                        return Err(wall_clock_limit());
+                    }
+                    reply = self.exchange(&answer, deadline)?;
                 }
                 Response::Value { value } => {
                     return match refused {
@@ -229,13 +232,13 @@ impl AppWorker {
         }
     }
 
-    fn reload(&mut self, budget: &mut Duration) -> Result<(), AppError> {
+    fn reload(&mut self, deadline: Instant) -> Result<(), AppError> {
         let (entry, files) = self
             .app
             .clone()
             .ok_or_else(|| AppError::new(AppErrorKind::Worker, "no App is loaded"))?;
         let request = Request::Load { entry, files };
-        match self.exchange(&request, budget)? {
+        match self.exchange(&request, deadline)? {
             Response::Loaded { .. } => {
                 self.ready = true;
                 Ok(())
@@ -335,8 +338,7 @@ impl AppWorker {
             entry: entry.to_owned(),
             files: files.clone(),
         };
-        let mut budget = Duration::from_millis(WALL_CLOCK_LIMIT_MS);
-        match self.exchange(&request, &mut budget)? {
+        match self.exchange(&request, wall_clock_deadline())? {
             Response::Loaded {
                 rebuilt,
                 declaration,
@@ -355,7 +357,7 @@ impl AppWorker {
         }
     }
 
-    fn exchange(&mut self, request: &Request, budget: &mut Duration) -> Result<Response, AppError> {
+    fn exchange(&mut self, request: &Request, deadline: Instant) -> Result<Response, AppError> {
         let payload = serde_json::to_vec(request).map_err(|error| {
             AppError::new(
                 AppErrorKind::Worker,
@@ -383,9 +385,9 @@ impl AppWorker {
                 "the App worker stopped",
             ));
         }
-        let started = Instant::now();
-        let received = process.responses.recv_timeout(*budget);
-        *budget = budget.saturating_sub(started.elapsed());
+        let received = process
+            .responses
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()));
         match received {
             Ok(Ok(payload)) => match serde_json::from_slice(&payload) {
                 Ok(response) => Ok(response),
@@ -400,12 +402,7 @@ impl AppWorker {
             }
             Err(RecvTimeoutError::Timeout) => {
                 self.stop();
-                Err(AppError::new(
-                    AppErrorKind::Limit,
-                    format!(
-                        "App did not answer within the wall-clock limit of {WALL_CLOCK_LIMIT_MS} ms"
-                    ),
-                ))
+                Err(wall_clock_limit())
             }
             Err(RecvTimeoutError::Disconnected) => {
                 self.stop();
@@ -457,6 +454,17 @@ fn in_app_bundle(directory: &Path) -> bool {
     directory.file_name() == Some(OsStr::new("MacOS"))
         && contents.and_then(Path::file_name) == Some(OsStr::new("Contents"))
         && contents.and_then(Path::parent).and_then(Path::extension) == Some(OsStr::new("app"))
+}
+
+fn wall_clock_deadline() -> Instant {
+    Instant::now() + Duration::from_millis(WALL_CLOCK_LIMIT_MS)
+}
+
+fn wall_clock_limit() -> AppError {
+    AppError::new(
+        AppErrorKind::Limit,
+        format!("App ran past the wall-clock limit of {WALL_CLOCK_LIMIT_MS} ms"),
+    )
 }
 
 fn unexpected() -> AppError {

@@ -2,11 +2,11 @@ mod common;
 
 use common::{confinement, files, spawn};
 use liquid_app_runtime::{
-    AppErrorKind, AppWorker, CPU_TIME_LIMIT_MS, Confinement, MAX_REQUEST_BYTES, MEMORY_LIMIT_BYTES,
-    WALL_CLOCK_LIMIT_MS,
+    AppError, AppErrorKind, AppWorker, CPU_TIME_LIMIT_MS, Confinement, Host, MAX_REQUEST_BYTES,
+    MEMORY_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
 };
-use serde_json::json;
-use std::{path::Path, process::Command};
+use serde_json::{Value, json};
+use std::{path::Path, process::Command, time::Duration};
 
 const WORKER: &str = env!("CARGO_BIN_EXE_liquid-app-worker");
 
@@ -58,6 +58,33 @@ fn a_limit_error_names_its_limit_and_the_next_call_reloads_the_app() {
     assert_eq!(
         worker.call("ok", &[]).expect("the app answers again"),
         json!(1)
+    );
+}
+
+struct SlowReads;
+
+impl Host for SlowReads {
+    fn request(&mut self, _: &Value) -> Result<Value, AppError> {
+        std::thread::sleep(Duration::from_secs(1));
+        Ok(json!({"rows": []}))
+    }
+}
+
+#[test]
+fn a_read_loop_that_outlasts_the_wall_clock_budget_stops_at_the_limit() {
+    let mut worker = spawn();
+    let app = files(&[(
+        "app.ts",
+        "import { app, query, table, text } from \"liquid:app\";\nconst items = table(\"Items\", { name: text() });\nexport default app({\n  tables: { items },\n  queries: {\n    spin: query((db) => { for (let i = 0; i < 15; i++) db.table(items).list({ limit: 1 }); return 1; }),\n  },\n  actions: {},\n});\n",
+    )]);
+    worker.load("app.ts", app).expect("the App loads");
+    let error = worker
+        .call_with("queries.spin", &[], &mut SlowReads)
+        .expect_err("the read loop stops at the limit");
+    assert_eq!(error.kind(), AppErrorKind::Limit);
+    assert!(
+        error.message().contains(&WALL_CLOCK_LIMIT_MS.to_string()),
+        "{error}"
     );
 }
 
