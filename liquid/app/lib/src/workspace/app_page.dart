@@ -81,6 +81,8 @@ class _AppPageState extends State<AppPage> {
     final (area, page) = _places();
     final crumbs = [area, page, widget.title.isEmpty ? 'App' : widget.title];
     final muted = TextStyle(color: ws.textMuted);
+    final draft = _summary?.draft;
+    final versions = _summary?.versions ?? const <BridgeAppVersion>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -133,6 +135,30 @@ class _AppPageState extends State<AppPage> {
             ],
           ),
         ),
+        if (draft case final draft?)
+          Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: WsMetrics.widthReading),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  WsMetrics.space7,
+                  WsMetrics.space2,
+                  WsMetrics.space7,
+                  0,
+                ),
+                child: AppDraftRow(
+                  state: widget.state,
+                  page: widget.page,
+                  block: widget.block,
+                  draft: draft,
+                  next: nextAppVersion(versions),
+                  onReview: () => setState(() => _part = _Part.code),
+                  onChanged: () => unawaited(_load(fresh: true)),
+                ),
+              ),
+            ),
+          ),
         Expanded(
           child: switch (_part) {
             _Part.code => _CodeView(
@@ -149,7 +175,7 @@ class _AppPageState extends State<AppPage> {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: WsMetrics.widthReading),
                   child: AppVersionsView(
-                    versions: _summary?.versions ?? const [],
+                    versions: versions,
                     onRestore: (version) => unawaited(
                       restoreVersion(
                         context,

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../rust/api/workspace.dart';
@@ -23,6 +21,9 @@ class DraftCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppDraftRow(
     title: 'Draft of ${app.name}',
+    state: workspace,
+    page: app.page,
+    block: app.id,
     draft: draft,
     next: next,
     onReview: () => workspace.open.value = OpenPage.app(
@@ -30,19 +31,6 @@ class DraftCard extends StatelessWidget {
       app.id,
       app.name,
       review: true,
-    ),
-    onDiscard: () => unawaited(
-      discardDraft(context, workspace, page: app.page, block: app.id),
-    ),
-    onApply: () => unawaited(
-      applyDraft(
-        context,
-        workspace,
-        page: app.page,
-        block: app.id,
-        draft: draft,
-        version: next,
-      ),
     ),
   );
 }

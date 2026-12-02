@@ -63,11 +63,6 @@ class _AppBlockState extends State<AppBlock> {
     }
   }
 
-  Future<void> _changed(Future<void> Function() change) async {
-    await change();
-    await _load(fresh: true);
-  }
-
   @override
   void dispose() {
     unawaited(_changes.cancel());
@@ -174,6 +169,9 @@ class _AppBlockState extends State<AppBlock> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
             child: AppDraftRow(
+              state: widget.views.state,
+              page: widget.views.page,
+              block: widget.view.block,
               draft: draft,
               next: next,
               onReview: () => widget.views.state.open.value = OpenPage.app(
@@ -182,28 +180,7 @@ class _AppBlockState extends State<AppBlock> {
                 widget.view.title,
                 review: true,
               ),
-              onDiscard: () => unawaited(
-                _changed(
-                  () => discardDraft(
-                    context,
-                    widget.views.state,
-                    page: widget.views.page,
-                    block: widget.view.block,
-                  ),
-                ),
-              ),
-              onApply: () => unawaited(
-                _changed(
-                  () => applyDraft(
-                    context,
-                    widget.views.state,
-                    page: widget.views.page,
-                    block: widget.view.block,
-                    draft: draft,
-                    version: next,
-                  ),
-                ),
-              ),
+              onChanged: () => unawaited(_load(fresh: true)),
             ),
           ),
         ListenableBuilder(listenable: _app, builder: (_, _) => _body()),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -21,6 +23,13 @@ int nextAppVersion(List<BridgeAppVersion> versions) =>
     );
 
 bool _drops(String error) => error.contains('confirm it to apply');
+
+String _lostNote(String error) {
+  final lost = RegExp(
+    r'would drop (.+); confirm it to apply',
+  ).firstMatch(error)?.group(1);
+  return 'This would drop ${lost ?? 'data'}.';
+}
 
 Future<String?> _sent(WorkspaceState state, BridgeMutation change) async {
   try {
@@ -70,7 +79,7 @@ Future<void> applyDraft(
   if (await _askDrop(
     context,
     'Apply as v$version?',
-    error,
+    _lostNote(error),
     'Apply as v$version',
   )) {
     if (context.mounted) {
@@ -135,7 +144,7 @@ Future<void> restoreVersion(
   if (await _askDrop(
     context,
     'Restore v${version.number}?',
-    error,
+    _lostNote(error),
     'Restore',
   )) {
     if (context.mounted) {
@@ -162,19 +171,28 @@ class AppDraftRow extends StatelessWidget {
   const AppDraftRow({
     super.key,
     this.title,
+    required this.state,
+    required this.page,
+    required this.block,
     required this.draft,
     required this.next,
     required this.onReview,
-    required this.onDiscard,
-    required this.onApply,
+    this.onChanged,
   });
 
   final String? title;
+  final WorkspaceState state;
+  final String page;
+  final String block;
   final BridgeAppDraft draft;
   final int next;
   final VoidCallback onReview;
-  final VoidCallback onDiscard;
-  final VoidCallback onApply;
+  final VoidCallback? onChanged;
+
+  Future<void> _settle(Future<void> Function() change) async {
+    await change();
+    onChanged?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -248,10 +266,30 @@ class AppDraftRow extends StatelessWidget {
             ),
           ),
           SecondaryButton(label: 'Review changes', onPressed: onReview),
-          GhostButton(label: 'Discard', onPressed: onDiscard),
+          GhostButton(
+            label: 'Discard',
+            onPressed: () => unawaited(
+              _settle(
+                () => discardDraft(context, state, page: page, block: block),
+              ),
+            ),
+          ),
           PrimaryButton(
             label: 'Apply as v$next',
-            onPressed: check == null ? null : onApply,
+            onPressed: check == null
+                ? null
+                : () => unawaited(
+                    _settle(
+                      () => applyDraft(
+                        context,
+                        state,
+                        page: page,
+                        block: block,
+                        draft: draft,
+                        version: next,
+                      ),
+                    ),
+                  ),
             disabledReason: check == null ? 'Check this draft first.' : null,
           ),
         ],
@@ -297,9 +335,18 @@ class _AppVersionsViewState extends State<AppVersionsView> {
           padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
           child: Row(
             children: [
-              SizedBox(width: 80, child: Text('Version', style: muted)),
-              SizedBox(width: 140, child: Text('Time', style: muted)),
-              SizedBox(width: 192, child: Text('Author', style: muted)),
+              SizedBox(
+                width: WsMetrics.widthVersion,
+                child: Text('Version', style: muted),
+              ),
+              SizedBox(
+                width: WsMetrics.widthTime,
+                child: Text('Time', style: muted),
+              ),
+              SizedBox(
+                width: WsMetrics.widthAuthor,
+                child: Text('Author', style: muted),
+              ),
               Expanded(child: Text('Summary', style: muted)),
             ],
           ),
@@ -322,14 +369,14 @@ class _AppVersionsViewState extends State<AppVersionsView> {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 80,
+                      width: WsMetrics.widthVersion,
                       child: Text(
                         'v${version.number}',
                         style: TextStyle(fontWeight: WsMetrics.fwMedium),
                       ),
                     ),
                     SizedBox(
-                      width: 140,
+                      width: WsMetrics.widthTime,
                       child: Text(
                         version.at == 0
                             ? ''
@@ -340,7 +387,7 @@ class _AppVersionsViewState extends State<AppVersionsView> {
                       ),
                     ),
                     SizedBox(
-                      width: 192,
+                      width: WsMetrics.widthAuthor,
                       child: Text(
                         version.author,
                         maxLines: 1,

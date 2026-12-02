@@ -192,6 +192,24 @@ void main() {
     expect(find.text('New line'), findsOneWidget);
   });
 
+  testWidgets('Review changes opens the Full View, where the draft can still be applied or discarded', (
+    tester,
+  ) async {
+    final kit = await _openDraft(tester);
+
+    await tap(tester, find.text('Review changes'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('app-header')), findsOneWidget);
+    expect(find.text('Discard'), findsOneWidget);
+    await tester.tap(find.text('Apply as v3'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pump();
+    expect(kit.fake.applied.last.kind, BridgeMutationKind.applyAppDraft);
+  });
+
   testWidgets('a draft row names the Table each connection binds or drops', (
     tester,
   ) async {
@@ -291,6 +309,11 @@ void main() {
 
     expect(find.text('Apply as v3?'), findsOneWidget);
     expect(
+      find.text('This would drop the Table Habits with its rows.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('confirm it to apply'), findsNothing);
+    expect(
       find.textContaining('Liquid did not save this change'),
       findsNothing,
     );
@@ -319,6 +342,10 @@ void main() {
     await tap(tester, find.text('Restore'));
     await tester.pumpAndSettle();
     expect(find.text('Restore v1?'), findsOneWidget);
+    expect(
+      find.text('This would drop the Table Habits with its rows.'),
+      findsOneWidget,
+    );
 
     kit.fake.refuse = null;
     await tap(tester, find.text('Restore'));
