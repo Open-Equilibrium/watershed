@@ -582,13 +582,10 @@ impl<'a, S: Store> Access<'a, S> {
         let database = self.database(table)?;
         let row = RowId::stored(text_of(request, "id")?);
         let (_, index) = self.workspace.table_index(table)?;
-        let cells: Vec<(FieldId, Cell)> = index
-            .cells(&row)
-            .ok_or(Error::NotFound)?
-            .iter()
-            .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
-            .collect();
-        Ok(json!({"rows": [row_json(&database, &row, &cells, &[], &[])]}))
+        let cells = index.cells(&row).ok_or(Error::NotFound)?.clone();
+        let shown = self.workspace.shown(table, &row, &cells)?;
+        let hidden = self.workspace.hidden_fields(&self.permission, &database)?;
+        Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
     }
 
     fn list(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {

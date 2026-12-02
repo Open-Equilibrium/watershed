@@ -1356,6 +1356,37 @@ fn a_connection_alias_may_not_name_one_of_the_apps_tables() {
     assert!(message.contains("Habits"), "{message}");
 }
 
+const FORMULA: &str = r#"import { app, query, action, table, text, formula } from "liquid:app";
+
+const habits = table("Habits", { name: text(), double: formula("2 * 2") });
+
+export default app({
+  tables: { habits },
+  queries: {
+    probe: query((db) => {
+      const habits_table = db.table(habits);
+      const listed = habits_table.list()[0];
+      return { listed: listed.fields.double, fetched: habits_table.get(listed.id).fields.double };
+    }),
+  },
+  actions: {
+    add: action({ description: "Add a habit", args: {} }, (db) => { db.table(habits).insert({ name: "a" }); return "added"; }),
+  },
+});
+"#;
+
+#[test]
+fn a_single_row_read_carries_the_same_formula_value_as_a_listing() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, FORMULA);
+    workspace
+        .run_action(&page, &app, &owner_call(), "add", json!({}))
+        .unwrap();
+    let value = query_value(&mut workspace, &page, &app, "probe");
+    assert_eq!(value["listed"].as_f64(), Some(4.0), "{value}");
+    assert_eq!(value["fetched"], value["listed"], "{value}");
+}
+
 fn listed_names(workspace: &mut Workspace) -> Vec<String> {
     workspace
         .apps()

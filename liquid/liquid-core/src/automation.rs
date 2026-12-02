@@ -793,7 +793,7 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
-    fn shown(
+    pub(crate) fn shown(
         &mut self,
         table: &BlockId,
         row: &RowId,
