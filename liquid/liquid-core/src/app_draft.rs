@@ -14,7 +14,7 @@ use crate::text_diff;
 use crate::workspace::{Workspace, Written};
 use crate::{Action, ActionId, Actor, BlockId, Created, Document, Error, Mutation, PageId};
 
-pub const MAX_SUMMARY_BYTES: usize = 200;
+pub use liquid_channel::MAX_SUMMARY_BYTES;
 
 const DRAFT: &str = "draft";
 const CHECK: &str = "check";

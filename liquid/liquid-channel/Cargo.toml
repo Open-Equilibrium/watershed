@@ -12,5 +12,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+liquid-app-runtime.workspace = true
 serde.workspace = true
 serde_json.workspace = true

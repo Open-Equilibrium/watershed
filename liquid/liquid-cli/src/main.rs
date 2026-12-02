@@ -3,7 +3,9 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
-use liquid_channel::{CLIENT_WAIT, Failure, MAX_RESPONSE_BYTES, Request, Response};
+use liquid_channel::{
+    CLIENT_WAIT, Failure, MAX_RESPONSE_BYTES, Request, Response, agent_reference, topic_reference,
+};
 use serde_json::{Value, json};
 
 const USAGE: &str = "usage: liq status | pages | page read|new|import ... | tables | table read|rows ... | row add|set|rm ... | proposals | history [--mine] [--limit n] | apps | app new|read|draft|check|press|run ... | help workspace|tables|apps|--agent";
@@ -11,12 +13,12 @@ const USAGE: &str = "usage: liq status | pages | page read|new|import ... | tabl
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().map(String::as_str).eq(["help", "--agent"]) {
-        print!("{}", liquid_core::agent_reference());
+        print!("{}", agent_reference());
         std::process::exit(0);
     }
     if let [help, topic] = args.as_slice()
         && help == "help"
-        && let Some(text) = liquid_core::topic_reference(topic)
+        && let Some(text) = topic_reference(topic)
     {
         print!("{text}");
         std::process::exit(0);

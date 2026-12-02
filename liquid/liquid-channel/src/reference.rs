@@ -1,12 +1,17 @@
 use liquid_app_runtime::{
     BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
-    MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES, MAX_VIEW_BYTES, MAX_VIEW_NODES,
+    MAX_VIEW_BYTES, MAX_VIEW_NODES, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
     MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS,
     STACK_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
 };
 
-use crate::database::MAX_FIELDS;
-use crate::{APP_PAGE_ROWS, MAX_APP_BYTES, MAX_APP_PAGE_ROWS, MAX_SUMMARY_BYTES};
+use crate::MAX_REQUEST_BYTES;
+
+pub const MAX_APP_BYTES: usize = 1024 * 1024;
+pub const MAX_SUMMARY_BYTES: usize = 200;
+pub const MAX_FIELDS: usize = 500;
+pub const APP_PAGE_ROWS: usize = 100;
+pub const MAX_APP_PAGE_ROWS: usize = 500;
 
 pub const COMMANDS: &[(&str, &str)] = &[
     ("status", "liq status"),
@@ -156,6 +161,11 @@ pub fn app_limits() -> Vec<(&'static str, u64, &'static str)> {
             "STACK_LIMIT_BYTES",
             STACK_LIMIT_BYTES as u64,
             "stack of one App worker",
+        ),
+        (
+            "MAX_REQUEST_BYTES",
+            MAX_REQUEST_BYTES as u64,
+            "bytes of one request to Liquid's channel",
         ),
         (
             "MAX_WORKER_REQUEST_BYTES",

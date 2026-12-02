@@ -1,6 +1,5 @@
 mod agent;
 mod agent_grant;
-mod agent_reference;
 mod app;
 mod app_check;
 pub use app_check::MAX_CHECK_SESSIONS;
@@ -46,9 +45,6 @@ mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, MAX_AGENT_GRANTS};
-pub use agent_reference::{
-    COMMANDS, TOPICS, agent_reference, app_limits, app_limits_table, topic_reference,
-};
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_markdown;

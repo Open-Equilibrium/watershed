@@ -467,7 +467,7 @@ fn help_for_agents_prints_the_reference_without_a_thread() {
     assert!(output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("liq app check <app> [--done]"));
-    assert!(text.contains(&liquid_core::app_limits_table()));
+    assert!(text.contains(&liquid_channel::app_limits_table()));
 }
 
 #[test]
@@ -485,7 +485,7 @@ fn help_topics_print_their_part_of_the_reference() {
     assert!(apps.status.success());
     let apps = String::from_utf8(apps.stdout).unwrap();
     assert!(apps.contains("liq app check <app> [--done]"));
-    assert!(apps.contains(&liquid_core::app_limits_table()));
+    assert!(apps.contains(&liquid_channel::app_limits_table()));
     let tables = String::from_utf8(help("tables").stdout).unwrap();
     assert!(tables.contains("liq table rows <table>"));
     assert!(!tables.contains("liq app check"));

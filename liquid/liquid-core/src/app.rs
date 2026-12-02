@@ -17,7 +17,7 @@ use crate::{
     Origin, PageId, Permission, View, ViewId,
 };
 
-pub const MAX_APP_BYTES: usize = 1024 * 1024;
+pub use liquid_channel::MAX_APP_BYTES;
 
 pub(crate) const ENTRY: &str = "entry";
 const FILES: &str = "files";

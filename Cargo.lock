@@ -1676,6 +1676,7 @@ dependencies = [
 name = "liquid-channel"
 version = "0.0.0"
 dependencies = [
+ "liquid-app-runtime",
  "serde",
  "serde_json",
 ]

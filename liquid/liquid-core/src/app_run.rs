@@ -17,8 +17,8 @@ use crate::{
     PageId, Permission, Place, Row, RowId, Trigger,
 };
 
-pub const APP_PAGE_ROWS: usize = 100;
-pub const MAX_APP_PAGE_ROWS: usize = 500;
+pub use liquid_channel::APP_PAGE_ROWS;
+pub use liquid_channel::MAX_APP_PAGE_ROWS;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueryRun {

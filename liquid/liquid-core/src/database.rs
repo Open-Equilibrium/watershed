@@ -19,7 +19,7 @@ const FORMAT: &str = "format";
 const LINK: &str = "link";
 pub const MAX_LINKS: usize = 50;
 
-pub const MAX_FIELDS: usize = 500;
+pub use liquid_channel::MAX_FIELDS;
 pub const MAX_OPTIONS: usize = 500;
 pub const MAX_DECIMALS: u8 = 8;
 

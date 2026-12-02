@@ -84,8 +84,9 @@ flowchart TD
 | `WALL_CLOCK_LIMIT_MS` | 10000 | wall-clock milliseconds of one call |
 | `MEMORY_LIMIT_BYTES` | 33554432 | memory of one App worker |
 | `STACK_LIMIT_BYTES` | 262144 | stack of one App worker |
-| `MAX_REQUEST_BYTES` | 4194304 | bytes of one request to the worker |
-| `MAX_RESPONSE_BYTES` | 1048576 | bytes of one answer from the worker |
+| `MAX_REQUEST_BYTES` | 262144 | bytes of one request to Liquid's channel |
+| `MAX_WORKER_REQUEST_BYTES` | 4194304 | bytes of one request to the worker |
+| `MAX_WORKER_RESPONSE_BYTES` | 1048576 | bytes of one answer from the worker |
 | `BUILD_CACHE_BYTES` | 16777216 | bytes of built code kept in memory |
 | `MAX_READ_ROWS_PER_CALL` | 5000 | rows one call may read |
 | `MAX_READ_BYTES_PER_CALL` | 4194304 | bytes one call may read |
