@@ -37,6 +37,13 @@ flowchart TD
 2. Requests, answers and concurrent clients are capped by constants in `liquid-channel`; a refusal names the cap. A call acts as its thread's agent actor and its grant decides what it may do ([SECURITY.md](../../SECURITY.md#liquid-workspace-access--external-agent-edits), ADR-0346). A grant a thread requests waits for the person: the Chat shows it as a card, and the bridge's grant calls allow, deny or revoke it (the card patterns are in the [design guidelines](../design/guidelines.md#patterns)).
 3. The channel is optional: a Workspace that cannot serve it still opens, keeps the reason for its status notice and writes it beside the socket as `channel-off`, which `liq` reports as `channel_off`. A thread's profile is kept beside the socket in `threads.json`; an allowed grant with the default expiry ends when a later host listing no longer holds its thread live, archived or deleted.
 
+### Agent skills and the built-in thread
+
+1. At each start Liquid points the liq link ([glossary](../../GLOSSARY.md)) at the `liq` beside its executable, creating or atomically replacing the symlink. A link already correct is left alone; a failure is the Workspace channel notice (`liquid_channel::point_liq_link`).
+2. Liquid agent skills ([glossary](../../GLOSSARY.md)) are `liquid/liquid-cli/skills/<name>/SKILL.md`, with the link's path filled in. When the Meta-Harness configuration lacks them or holds older text, Liquid files one proposal, "Add" or "Update", and withdraws its own stale one; it never files a second while one is pending. Approval installs exactly the skills shown and refuses any change since (`liquid-bridge` `api/skills.rs`). Without a Meta-Harness service nothing is filed.
+3. `liq help workspace`, `tables` and `apps` and `help --agent` print from the command table in `liquid-core`, so the skills point to them instead of repeating commands.
+4. The built-in thread is an ordinary thread started with the person's harness, model and permissions (`start_built_in`). Its id is recorded as `liquid-ai` in the support folder's `threads.json`, which each `liq` call reads to pick the profile; the header and grant card name Liquid AI.
+
 ### Rendering
 
 5. Pages build only Views that intersect the viewport plus a bounded cache extent; an arranged Page reads all its Views' places, 500 at a time, and builds only the tiles near the viewport, placed from measured tile heights (ADR-0312). Those heights persist in the replica's [device table](../../GLOSSARY.md#liquid-primitives), the oldest of its values dropped first, so an arranged Page places its tiles before they are built. A flow Page keeps each View's laid-out height there too, as its floor until the View is laid out, and a Section builds only the Paragraphs near the viewport.

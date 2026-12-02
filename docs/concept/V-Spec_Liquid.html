@@ -236,7 +236,7 @@
         <li>Each Role sets which changes are sensitive and wait for the person's approval, by default deletion, permission, grant and Automation changes (built in M3b). A grant may waive these approvals, at the discretion of the person who issues it.</li>
         <li>History records the agent as actor and the person it acts for. Revoking the session or grant makes the Sync Server refuse the agent's further changes.</li>
         <li>A subagent's authority comes from its parent's grant and is never larger; agent hosts pair and start their own processes as in <a href="V-Spec_MetaHarness.html#orchestration">Meta-Harness orchestration</a> (ADR-0253).</li>
-        <li>Liquid AI is a built-in agent profile on an agent host, local or remote, limited to Liquid actions (ADR-0229).</li>
+        <li>Liquid AI is a built-in agent profile on an agent host, local or remote, limited to Liquid actions (ADR-0229). Agents learn <code>liq</code> from Liquid's skills in the central configuration, approved once; the built-in agent is an ordinary thread whose profile is <code>liquid-ai</code> (ADR-0347).</li>
         <li>Where agents run and what they reach is the accepted agent-host risk in <a href="../../SECURITY.md#liquid-workspace-access--external-agent-edits">SECURITY.md</a> (ADR-0254).</li>
       </ul>
     </div></section>
