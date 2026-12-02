@@ -337,9 +337,9 @@ impl<S: Store> Workspace<S> {
                 .map_err(|error| gone(error, &missing))?;
         }
         let prelude = self.unpropose(proposal)?;
-        if let Some((app, action)) = stored.run {
+        if let Some(run) = stored.run {
             return self
-                .approve_run(stored.actor, approver, by, &app, &action, &stored.steps, prelude)
+                .approve_run(stored.actor, approver, by, &run, &stored.steps, prelude)
                 .map_err(|error| gone(error, &missing));
         }
         let mutation = stored

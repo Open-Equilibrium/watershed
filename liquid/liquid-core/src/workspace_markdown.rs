@@ -754,11 +754,7 @@ impl<S: Store> Workspace<S> {
         Ok(markdown::write(None, &items, &|url: &str| url.to_string()))
     }
 
-    fn table_rows(
-        &mut self,
-        table: &BlockId,
-        by: &Permission,
-    ) -> Result<Vec<Vec<String>>, Error> {
+    fn table_rows(&mut self, table: &BlockId, by: &Permission) -> Result<Vec<Vec<String>>, Error> {
         let database = self.database(table)?;
         let hidden = match &database {
             Some(database) => self.hidden_fields(by, database)?,

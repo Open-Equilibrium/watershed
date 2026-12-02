@@ -209,7 +209,10 @@ impl<S: Store> Workspace<S> {
             let mut reads = Vec::new();
             self.formula_reads(&mut pending, &mut reads)?;
             for table in reads {
-                if !self.permission_allows(permission, &Scope::Table(table))?.read {
+                if !self
+                    .permission_allows(permission, &Scope::Table(table))?
+                    .read
+                {
                     hidden.push(field.id.clone());
                     break;
                 }
@@ -460,7 +463,11 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn sensitive_in(&mut self, permission: &Permission, kind: Sensitive) -> Result<bool, Error> {
+    pub(crate) fn sensitive_in(
+        &mut self,
+        permission: &Permission,
+        kind: Sensitive,
+    ) -> Result<bool, Error> {
         let roles: Vec<&RoleId> = match permission {
             Permission::Owner => return Ok(false),
             Permission::Role(role) => vec![role],

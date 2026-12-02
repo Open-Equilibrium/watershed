@@ -233,11 +233,11 @@ impl<S: Store> Workspace<S> {
         actor: Actor,
         approver: &Actor,
         by: &Permission,
-        app: &BlockId,
-        action: &str,
+        run: &(BlockId, String),
         steps: &[Staged],
         prelude: Written,
     ) -> Result<Applied, Error> {
+        let (app, action) = run;
         let call = AppCall {
             actor,
             permission: by.clone(),
@@ -418,9 +418,7 @@ fn track<S: Store>(
     let written = workspace.write(mutation)?;
     let index = workspace.index_writes(mutation, &written, None)?;
     let created = written.created.clone();
-    pending
-        .fired
-        .extend(trigger(mutation, created.as_ref()));
+    pending.fired.extend(trigger(mutation, created.as_ref()));
     pending.touched.extend(written.touched);
     pending.changed.extend(written.changed);
     pending.index.extend(index);
@@ -428,8 +426,9 @@ fn track<S: Store>(
 }
 
 fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
-    if let Mutation::SetCell { row, .. } | Mutation::SetCells { row, .. } | Mutation::RemoveRow { row, .. } =
-        mutation
+    if let Mutation::SetCell { row, .. }
+    | Mutation::SetCells { row, .. }
+    | Mutation::RemoveRow { row, .. } = mutation
         && row == from
     {
         *row = to.clone();
