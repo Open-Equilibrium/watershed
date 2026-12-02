@@ -264,6 +264,7 @@ fn a_program_that_answers_without_the_protocol_is_refused_and_stopped() {
         error.message(),
         "the App worker sent an unexpected response"
     );
+    assert_eq!(worker.pid(), None);
 }
 
 #[test]

@@ -395,4 +395,30 @@ fn shapes_and_text_take_the_token_colours_and_render() {
         .open_view(1, &mut NoHost)
         .expect("token colours render");
     assert_eq!(find_node(&tree, "Text").unwrap()["props"]["color"], "text");
+    let kinds: Vec<&str> = find_node(&tree, "Drawing").unwrap()["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|shape| shape["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["Rect", "Circle", "Line", "Path", "Label"]);
+    let rect = find_node(&tree, "Rect").unwrap();
+    assert_eq!(rect["props"]["fill"], "data1");
+    assert_eq!(rect["props"]["stroke"], "text");
+    assert!(rect["props"]["onPress"]["handler"].is_u64());
+    assert_eq!(
+        find_node(&tree, "Circle").unwrap()["props"]["fill"],
+        "success"
+    );
+    assert_eq!(
+        find_node(&tree, "Line").unwrap()["props"]["stroke"],
+        "danger"
+    );
+    let path = find_node(&tree, "Path").unwrap();
+    assert_eq!(path["props"]["fill"], "warning");
+    assert_eq!(path["props"]["stroke"], "data2");
+    assert_eq!(
+        find_node(&tree, "Label").unwrap()["props"]["color"],
+        "textMuted"
+    );
 }
