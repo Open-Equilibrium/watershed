@@ -390,10 +390,14 @@ impl<S: Store> Workspace<S> {
         self.end_checks(block);
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NoChange)?;
-        if !draft_bindings(doc, &draft).contains_key(alias) {
+        let bound = match model::child(doc, &ROOT, DRAFT) {
+            Some(draft) => draft_bindings(doc, &draft),
+            None => read_connections(doc, &ROOT),
+        };
+        if !bound.contains_key(alias) {
             return Err(Error::NoChange);
         }
+        let draft = draft_of(doc, &ROOT)?;
         let map = draft_connections(doc, &draft)?;
         doc.delete(&map, alias)?;
         clear_check(doc, &draft)?;
