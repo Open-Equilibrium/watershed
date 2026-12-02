@@ -168,6 +168,16 @@ impl<S: Store> Workspace<S> {
         gone: &[Document],
     ) -> Result<Vec<Write>, Error> {
         let mut unused = candidates;
+        let pending: Vec<String> = self
+            .proposals()?
+            .iter()
+            .filter_map(|proposal| serde_json::to_string(&proposal.mutation).ok())
+            .collect();
+        unused.retain(|attachment| {
+            !pending
+                .iter()
+                .any(|text| text.contains(attachment.as_str()))
+        });
         for document in self.documents()? {
             if unused.is_empty() {
                 break;

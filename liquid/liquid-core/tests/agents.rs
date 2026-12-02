@@ -945,3 +945,57 @@ fn the_built_in_agent_is_listed_with_the_role_it_acts_as() {
         ]
     );
 }
+
+fn attached(workspace: &mut Workspace, file: &[u8]) -> liquid_core::Attachment {
+    let mut upload = workspace.begin_upload(&owner(), file.len() as u64).unwrap();
+    workspace.upload(&mut upload, file).unwrap();
+    workspace.finish_upload(upload).unwrap()
+}
+
+#[test]
+fn a_file_a_pending_proposal_needs_survives_cleanup_until_the_proposal_is_decided() {
+    let mut office = Office::new();
+    let area = office.area.clone();
+    let suggester = office.role(
+        "Suggester",
+        vec![Grant {
+            target: Target::Area(area),
+            allows: SUGGEST,
+        }],
+        &Sensitive::ALL,
+    );
+    office.assign("scribe", &suggester).unwrap();
+    let scribe = office.trusted("scribe");
+    let file = attached(&mut office.workspace, b"receipt");
+    let page = office.page.clone();
+    let proposal = office.proposed(
+        &scribe,
+        Mutation::AddMediaBlock {
+            page,
+            after: None,
+            name: "receipt.png".into(),
+            media_type: "image/png".into(),
+            attachment: file.id.clone(),
+        },
+    );
+    office
+        .workspace
+        .forget_unused(vec![file.id.clone()])
+        .unwrap();
+    assert!(
+        office
+            .workspace
+            .attachment_size(&file.id)
+            .unwrap()
+            .is_some()
+    );
+    office
+        .workspace
+        .deny(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+    office
+        .workspace
+        .forget_unused(vec![file.id.clone()])
+        .unwrap();
+    assert_eq!(office.workspace.attachment_size(&file.id).unwrap(), None);
+}
