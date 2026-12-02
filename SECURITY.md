@@ -182,11 +182,11 @@ This is Liquid's **workspace** action history (over Liquid's own data), not a pr
 
 ## Liquid App Runtime
 
-Implemented in `liquid-app-runtime`, not yet shipped in a Liquid build:
+Implemented in `liquid-app-runtime` and shipped in the macOS Liquid app:
 
-- App code runs only in the App worker, which its host starts with a declared Confinement; the worker refuses App code without one. On macOS the host confines it with Seatbelt through `/usr/bin/sandbox-exec`: deny by default, reads only of the worker binary, its system libraries and the root directory entry, no file writes, no network, and no process execution except the worker itself.
+- App code runs only in the App worker, which its host starts with a declared Confinement; the worker refuses App code without one. On macOS the host confines it with Seatbelt through `/usr/bin/sandbox-exec`: deny by default; reads only of the root directory entry, the worker binary, `/System` and `/usr/lib`; executable mapping only from `/System` and `/usr/lib`; `sysctl-read`; no file writes, no network, and process execution only of the worker itself.
 - App code has no host API: no `fetch`, `require`, `process`, `std` or `os`, and imports resolve only to the App's own files and `liquid:app`.
-- Each App call runs in a fresh JavaScript context, so no state from an earlier call, by any caller, reaches a later one; the worker process and its build cache stay up between calls.
+- Each App call runs in a fresh JavaScript context, so no state from an earlier call, by any caller, reaches a later one; an open App view keeps one JavaScript context for its own renders, which no call or other view shares; the worker process and its build cache stay up between calls.
 - Memory, CPU-time, stack, message-size and wall-clock limits stop App code, and each error names its limit; the host kills a worker that does not answer in time.
 
 Accepted risks:
