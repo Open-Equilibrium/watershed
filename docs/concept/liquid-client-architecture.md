@@ -78,8 +78,8 @@ flowchart TD
 | `MAX_APP_BYTES` | 1048576 | bytes of all files of one App |
 | `MAX_FIELDS` | 500 | fields of one App Table |
 | `MAX_SUMMARY_BYTES` | 200 | bytes of a draft summary |
-| `APP_PAGE_ROWS` | 100 | rows of one view page |
-| `MAX_APP_PAGE_ROWS` | 500 | rows one page may ask for |
+| `APP_PAGE_ROWS` | 100 | rows a list() returns when it sets no limit |
+| `MAX_APP_PAGE_ROWS` | 500 | rows one list() call may ask for |
 | `CPU_TIME_LIMIT_MS` | 1000 | CPU milliseconds of one call |
 | `WALL_CLOCK_LIMIT_MS` | 10000 | wall-clock milliseconds of one call |
 | `MEMORY_LIMIT_BYTES` | 33554432 | memory of one App worker |

@@ -146,7 +146,7 @@ pub const COMMANDS: &[Command] = &[
     ),
     Command::new(
         "app press",
-        "liq app press <app> #<id> [--value <value>]",
+        "liq app press <app> \"#<id>\" [--value <value>]",
         Exactly(2),
         &["value"],
         &[],
@@ -162,31 +162,109 @@ pub const COMMANDS: &[Command] = &[
 
 pub const TOPICS: &[&str] = &["workspace", "tables", "apps"];
 
-const WORKSPACE: &str = "\
-Every command runs through the thread's grant. Failures print one JSON line with an error code:
-no_grant: the person has not allowed this thread in Liquid's Chat yet; a request is waiting there.
-denied: the person denied this thread, or its Role does not allow the action. Do not retry it.
-not_allowed, not_found, conflict, limit, failed: as the message says.
-A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.
-Pages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.
-";
+/// Every error code a failure can carry, with what it means for the agent.
+pub const ERROR_CODES: &[(&str, &str)] = &[
+    (
+        "no_thread",
+        "T3CODE_THREAD_ID is not set: liq runs only inside a T3 Code agent thread",
+    ),
+    (
+        "no_grant",
+        "the person has not allowed this thread in Liquid's Chat yet; the request waits there",
+    ),
+    (
+        "denied",
+        "the person denied this thread, or its Role does not allow the action; do not retry it",
+    ),
+    ("not_allowed", "Liquid does not allow the action"),
+    ("not_found", "nothing has that id or name"),
+    (
+        "ambiguous",
+        "more than one item has that name; the message lists their ids",
+    ),
+    (
+        "conflict",
+        "a later change got there first; read again before you retry",
+    ),
+    (
+        "limit",
+        "a limit is reached; the failure names it, its value and the command",
+    ),
+    (
+        "usage",
+        "the arguments are wrong; the message shows the usage",
+    ),
+    ("bad_value", "a value does not fit its field"),
+    ("unsupported", "the field cannot be set from liq"),
+    ("unknown_command", "liq has no such command"),
+    ("refused", "Liquid refused the change; the message says why"),
+    ("no_change", "the change would change nothing"),
+    ("no_check", "check the draft first with app check"),
+    (
+        "check_failed",
+        "the check found errors; fix them and check again",
+    ),
+    ("app", "the App refused the call; the message says why"),
+    ("failed", "Liquid could not do it; the message says why"),
+    (
+        "not_running",
+        "Liquid is not running; open the Workspace in Liquid",
+    ),
+    (
+        "channel_off",
+        "Liquid's channel is off; the message gives the reason",
+    ),
+    (
+        "permission_denied",
+        "a sandbox or the file permissions deny liq the channel",
+    ),
+    (
+        "busy",
+        "the channel serves too many clients at once; try again",
+    ),
+    (
+        "too_large",
+        "a request or an answer is over the channel's limit",
+    ),
+    ("bad_request", "the channel could not read the request"),
+    (
+        "forbidden",
+        "only the account that runs Liquid may use the channel",
+    ),
+    ("closed", "the Workspace is closed"),
+    ("stopped", "Liquid stopped serving the Workspace"),
+];
+
+const WORKSPACE: &str = "Every command runs through the thread's grant. A failure prints one JSON line with an error code:\n";
+
+const WORKSPACE_RULES: &str = "A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.\n";
 
 const TABLES: &str = "\
 Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.
+table rows returns a cursor while more rows remain: pass it back as --cursor to read the next page.
 A Table's fields are named by their name or id in --set field=value and --where field=value.
 table read <table> returns its fields (name, kind, the option names of a select, and the formula text where there is one) and the Views that show it.
 ";
 
 const WORKFLOW: &str = "\
 Build an App as a draft; a person reviews and applies it in Liquid. Agents never apply a draft.
-1. Write each file: liq app draft write <app> <path> --file <file> (or pipe the text on stdin).
-2. An existing Table is reached through a connection the App declares (connection() in app.ts): liq app draft connect <app> <alias> <table> binds it in the draft; liq app draft disconnect <app> <alias> removes it. You must be able to read the Table. The check and the apply use the draft's bindings.
-3. liq app check <app>: builds the draft, runs it on test data in a copy and lists the UI with #ids.
-4. Fix every error it reports, then press through the UI: liq app press <app> #<id> [--value v].
-5. When a check runs clean: liq app check <app> --done.
-6. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
-Every command prints one JSON line; a failure carries a code, the message and, for a limit, its value.
+1. Make the App on a Page: liq app new <page> <name>. It starts as a small working App; replace its files.
+2. Write each file: liq app draft write <app> <path> --file <file>. Without --file, liq reads the text from stdin.
+3. An existing Table is reached through a connection the App declares (connection() in app.ts): liq app draft connect <app> <alias> <table> binds it in the draft; liq app draft disconnect <app> <alias> removes it. You must be able to read the Table. The check and the apply use the draft's bindings.
+4. liq app check <app>: builds the draft, runs it on test data in a copy and lists the UI with #ids. Never use liq app run while checking: it changes real data.
+5. Fix every error it reports, then press through the UI: liq app press <app> \"#<id>\" [--value v].
+6. When a check runs clean: liq app check <app> --done.
+7. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
+Every command prints one JSON line; a failure carries a code and the message, and a limit also its value and command.
 ";
+
+fn workspace() -> String {
+    let codes: String = ERROR_CODES
+        .iter()
+        .map(|(code, meaning)| format!("{code}: {meaning}\n"))
+        .collect();
+    format!("{WORKSPACE}{codes}{WORKSPACE_RULES}")
+}
 
 /// The usage line liq prints with its errors: each command's words, grouped by the first word.
 pub fn usage_line() -> String {
@@ -231,10 +309,10 @@ fn topic_of(name: &str) -> &'static str {
 }
 
 pub fn topic_reference(topic: &str) -> Option<String> {
-    let (prose, names): (&str, &[&str]) = match topic {
-        "workspace" => (WORKSPACE, &["workspace"]),
-        "tables" => (TABLES, &["tables"]),
-        "apps" => (WORKFLOW, &["apps"]),
+    let (prose, names): (String, &[&str]) = match topic {
+        "workspace" => (workspace(), &["workspace"]),
+        "tables" => (TABLES.to_owned(), &["tables"]),
+        "apps" => (WORKFLOW.to_owned(), &["apps"]),
         _ => return None,
     };
     let mut text = format!("{prose}\nCommands:\n");
@@ -268,12 +346,12 @@ pub fn app_limits() -> Vec<(&'static str, u64, &'static str)> {
         (
             "APP_PAGE_ROWS",
             APP_PAGE_ROWS as u64,
-            "rows of one view page",
+            "rows a list() returns when it sets no limit",
         ),
         (
             "MAX_APP_PAGE_ROWS",
             MAX_APP_PAGE_ROWS as u64,
-            "rows one page may ask for",
+            "rows one list() call may ask for",
         ),
         (
             "CPU_TIME_LIMIT_MS",
@@ -353,7 +431,7 @@ pub fn app_limits_table() -> String {
 }
 
 pub fn agent_reference() -> String {
-    let mut text = format!("{WORKFLOW}\nCommands:\n");
+    let mut text = format!("{}{TABLES}{WORKFLOW}\nCommands:\n", workspace());
     for command in COMMANDS {
         text.push_str(&format!("  {}\n", command.usage));
     }

@@ -14,7 +14,7 @@ export interface Row {
 }
 export interface TableRef {
   get(id: string): Row | null;
-  list(options?: { filter?: Record<string, unknown>; sort?: { field: string; desc?: boolean } }): Row[];
+  list(options?: { filter?: Record<string, unknown>; sort?: { field: string; desc?: boolean }; start?: number; limit?: number }): Row[];
   insert(values: Record<string, unknown>): string;
   update(id: string, values: Record<string, unknown>): void;
   remove(id: string): void;
@@ -59,7 +59,7 @@ interface Painted {
 interface Stroked {
   stroke?: ColorToken;
 }
-interface Layout extends Labelled {
+interface Layout {
   children?: Child;
 }
 
@@ -68,14 +68,14 @@ export declare function Row(props: Layout & { gap?: number }): Element;
 export declare function Card(props: Layout): Element;
 export declare function Heading(props: Layout): Element;
 export declare function Text(props: Layout & Coloured): Element;
-export declare function Button(props: Layout & { onPress?: () => void | Promise<void> }): Element;
+export declare function Button(props: Layout & Labelled & { onPress?: () => void | Promise<void> }): Element;
 export declare function TextField(props: Labelled & { value: string; onChange?: (value: string) => void }): Element;
 export declare function NumberField(props: Labelled & { value: number; onChange?: (value: number) => void }): Element;
 export declare function DateField(props: Labelled & { value: string; onChange?: (value: string) => void }): Element;
 export declare function Select(props: Labelled & { options: string[]; value: string; onChange?: (value: string) => void }): Element;
 export declare function Checkbox(props: Labelled & { checked: boolean; onChange?: (checked: boolean) => void }): Element;
-export declare function Segments(props: Labelled & { options: string[]; value: string; onChange?: (value: string) => void }): Element;
-export declare function Table(props: Labelled & {
+export declare function Segments(props: { options: string[]; value: string; onChange?: (value: string) => void }): Element;
+export declare function Table(props: {
   columns: string[];
   rows: (string | number | boolean | null)[][];
   onRowPress?: (index: number) => void;
