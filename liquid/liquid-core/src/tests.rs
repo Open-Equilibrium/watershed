@@ -2197,6 +2197,32 @@ fn an_app_worker_is_released_when_undo_or_revert_removes_its_block() {
     assert!(!workspace.app_hosts.contains_key(&reverted));
 }
 
+#[test]
+fn a_query_lease_keeps_its_warm_worker_over_a_duplicate_started_while_it_was_out() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, _) = app_with_worker(&mut workspace, &page);
+    let mut first = workspace
+        .lease_query(&page, &app, &owner_call(), "ping", serde_json::Value::Null)
+        .unwrap();
+    let mut first_worker = first.prepare().unwrap();
+    let warm = first_worker.pid();
+    let mut second = workspace
+        .lease_query(&page, &app, &owner_call(), "ping", serde_json::Value::Null)
+        .unwrap();
+    let mut second_worker = second.prepare().unwrap();
+    assert_ne!(second_worker.pid(), warm);
+    let second_outcome = second_worker.call("queries.ping", &[]);
+    workspace
+        .finish_query(second, Some(second_worker), second_outcome)
+        .unwrap();
+    let first_outcome = first_worker.call("queries.ping", &[]);
+    workspace
+        .finish_query(first, Some(first_worker), first_outcome)
+        .unwrap();
+    assert_eq!(workspace.app_hosts[&app].worker.pid(), warm);
+}
+
 const LINKED: &str = "import { app, table, text, link, connection } from \"liquid:app\";\n\nconst habits = table(\"Habits\", { name: text(), goal: link({ name: \"Goals\" }) });\nconst goals = table(\"Goals\", { title: text(), habit: link({ name: \"Habits\" }) });\n\nexport default app({ tables: { habits, goals }, connections: { tasks: connection() }, queries: {}, actions: {} });\n";
 
 fn owned_named<S: Store>(workspace: &mut Workspace<S>, app: &BlockId, name: &str) -> BlockId {

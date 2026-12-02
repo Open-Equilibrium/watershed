@@ -150,10 +150,13 @@ impl<S: Store> Workspace<S> {
         outcome: Result<Value, AppError>,
     ) -> Result<QueryRun, Error> {
         if let (Some(worker), Some(declaration)) = (worker, lease.declaration.take()) {
-            self.app_hosts.entry(lease.block.clone()).or_insert(Hosted {
-                worker,
-                declaration,
-            });
+            self.app_hosts.insert(
+                lease.block.clone(),
+                Hosted {
+                    worker,
+                    declaration,
+                },
+            );
         }
         let value = outcome.map_err(app_error)?;
         Ok(QueryRun {
