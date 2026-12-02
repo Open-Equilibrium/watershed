@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/app_draft.dart';
 
@@ -11,7 +12,7 @@ import 'page_kit.dart';
 const _draft = BridgeAppDraft(
   files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
   check: 'built, 3 actions and 5 clicks passed on test data',
-  author: 'Liquid AI',
+  author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
   changes: [
     BridgeAppChange(
       path: 'ui.tsx',
@@ -36,7 +37,7 @@ const _versions = [
     number: 1,
     action: 'first',
     at: 0,
-    author: 'Benedikt',
+    author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
     summary: 'First version',
     inUse: false,
   ),
@@ -44,7 +45,7 @@ const _versions = [
     number: 2,
     action: 'second',
     at: 0,
-    author: 'Benedikt',
+    author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
     summary: 'Adds a swim filter',
     inUse: true,
   ),
@@ -91,7 +92,7 @@ void main() {
   ) async {
     await _openDraft(tester);
 
-    expect(find.text('Draft by Liquid AI · checked'), findsOneWidget);
+    expect(find.text('Draft by You · checked'), findsOneWidget);
     expect(
       find.text('built, 3 actions and 5 clicks passed on test data'),
       findsOneWidget,
@@ -135,7 +136,7 @@ void main() {
       const BridgeAppDraft(
         files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
         check: null,
-        author: 'Liquid AI',
+        author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
         changes: [],
         connections: [],
       ),
@@ -295,14 +296,14 @@ void main() {
     expect(applied.confirm, isFalse);
   });
 
-  testWidgets('a refused drop asks in its dialog and shows no status notice', (
+  testWidgets('a draft that would drop data asks in its dialog first', (
     tester,
   ) async {
     final kit = PageKit(statusBar: true);
     await kit.show(tester, [
       const AppPart('Fitness overview', draft: _draft, versions: _versions),
     ]);
-    kit.fake.refuse = 'this change would drop the Table Habits with its rows; confirm it to apply';
+    kit.fake.drops = const ['the Table Habits with its rows'];
 
     await tap(tester, find.text('Apply as v3'));
     await tester.pumpAndSettle();
@@ -312,7 +313,6 @@ void main() {
       find.text('This would drop the Table Habits with its rows.'),
       findsOneWidget,
     );
-    expect(find.textContaining('confirm it to apply'), findsNothing);
     expect(
       find.textContaining('Liquid did not save this change'),
       findsNothing,
@@ -336,7 +336,7 @@ void main() {
   ) async {
     final kit = await _openDraft(tester);
     await _openVersions(tester);
-    kit.fake.refuse = 'this change would drop the Table Habits with its rows; confirm it to apply';
+    kit.fake.drops = const ['the Table Habits with its rows'];
 
     await _hover(tester, 'First version');
     await tap(tester, find.text('Restore'));
@@ -347,7 +347,6 @@ void main() {
       findsOneWidget,
     );
 
-    kit.fake.refuse = null;
     await tap(tester, find.text('Restore'));
     await tester.pumpAndSettle();
 

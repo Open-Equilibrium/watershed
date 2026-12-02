@@ -1096,7 +1096,9 @@ fn a_chart_or_formula_reading_a_source_or_page_outside_the_agents_reads_is_refus
         refused
     );
     assert_eq!(
-        office.act(&scribe, set_chart(from_calculation.clone())).unwrap_err(),
+        office
+            .act(&scribe, set_chart(from_calculation.clone()))
+            .unwrap_err(),
         refused
     );
     assert_eq!(office.act(&scribe, formula.clone()).unwrap_err(), refused);
@@ -1127,7 +1129,12 @@ fn a_chart_or_formula_reading_a_source_or_page_outside_the_agents_reads_is_refus
 fn removing_a_field_or_an_option_is_a_sensitive_deletion_that_waits_for_approval() {
     let mut office = Office::new();
     let (area, expenses) = (office.area.clone(), office.expenses.clone());
-    let status = field(&mut office.workspace, &expenses, "Status", FieldKind::Select);
+    let status = field(
+        &mut office.workspace,
+        &expenses,
+        "Status",
+        FieldKind::Select,
+    );
     let food = option(&mut office.workspace, &expenses, &status, "Food");
     let editor = office.role(
         "Editor",

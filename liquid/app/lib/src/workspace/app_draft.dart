@@ -10,10 +10,14 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_view.dart';
 import 'table_cells.dart';
+import 'history_dialog.dart' show actorName;
 import 'workspace_state.dart';
 
-String draftWriter(BridgeAppDraft draft) =>
-    draft.author.isEmpty ? 'Liquid AI' : draft.author;
+String draftWriter(WorkspaceState state, BridgeAppDraft draft) =>
+    switch (draft.author) {
+      null => 'Liquid AI',
+      final author => actorName(state, author, const []),
+    };
 
 int nextAppVersion(List<BridgeAppVersion> versions) =>
     1 +
@@ -22,18 +26,11 @@ int nextAppVersion(List<BridgeAppVersion> versions) =>
       (last, version) => version.number > last ? version.number : last,
     );
 
-bool _drops(String error) => error.contains('confirm it to apply');
-
-String _lostNote(String error) {
-  final lost = RegExp(
-    r'would drop (.+); confirm it to apply',
-  ).firstMatch(error)?.group(1);
-  return 'This would drop ${lost ?? 'data'}.';
-}
+String _lostNote(List<String> drops) => 'This would drop ${drops.join(', ')}.';
 
 Future<String?> _sent(WorkspaceState state, BridgeMutation change) async {
   try {
-    await state.apply(change, shouldReport: (error) => !_drops('$error'));
+    await state.apply(change);
     return null;
   } on Object catch (error) {
     return '$error';
@@ -63,37 +60,28 @@ Future<void> applyDraft(
   required String block,
   required BridgeAppDraft draft,
   required int version,
-  bool confirm = false,
 }) async {
-  final error = await _sent(
+  final drops = await state.workspace.appDrops(page: page, block: block);
+  if (!context.mounted) return;
+  if (drops.isNotEmpty &&
+      !await _askDrop(
+        context,
+        'Apply as v$version?',
+        _lostNote(drops),
+        'Apply as v$version',
+      )) {
+    return;
+  }
+  await _sent(
     state,
     mutation(
       BridgeMutationKind.applyAppDraft,
       page: page,
       block: block,
       version: version,
-      confirm: confirm,
+      confirm: drops.isNotEmpty,
     ),
   );
-  if (error == null || confirm || !_drops(error) || !context.mounted) return;
-  if (await _askDrop(
-    context,
-    'Apply as v$version?',
-    _lostNote(error),
-    'Apply as v$version',
-  )) {
-    if (context.mounted) {
-      await applyDraft(
-        context,
-        state,
-        page: page,
-        block: block,
-        draft: draft,
-        version: version,
-        confirm: true,
-      );
-    }
-  }
 }
 
 Future<void> discardDraft(
@@ -128,36 +116,32 @@ Future<void> restoreVersion(
   required String page,
   required String block,
   required BridgeAppVersion version,
-  bool confirm = false,
 }) async {
-  final error = await _sent(
+  final drops = await state.workspace.appDrops(
+    page: page,
+    block: block,
+    version: version.number,
+  );
+  if (!context.mounted) return;
+  if (drops.isNotEmpty &&
+      !await _askDrop(
+        context,
+        'Restore v${version.number}?',
+        _lostNote(drops),
+        'Restore',
+      )) {
+    return;
+  }
+  await _sent(
     state,
     mutation(
       BridgeMutationKind.restoreAppVersion,
       page: page,
       block: block,
       version: version.number,
-      confirm: confirm,
+      confirm: drops.isNotEmpty,
     ),
   );
-  if (error == null || confirm || !_drops(error) || !context.mounted) return;
-  if (await _askDrop(
-    context,
-    'Restore v${version.number}?',
-    _lostNote(error),
-    'Restore',
-  )) {
-    if (context.mounted) {
-      await restoreVersion(
-        context,
-        state,
-        page: page,
-        block: block,
-        version: version,
-        confirm: true,
-      );
-    }
-  }
 }
 
 String connectionLine(BridgeDraftConnection connection) {
@@ -198,7 +182,7 @@ class AppDraftRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final check = draft.check;
-    final who = title ?? 'Draft by ${draftWriter(draft)}';
+    final who = title ?? 'Draft by ${draftWriter(state, draft)}';
     return Container(
       key: const Key('app draft'),
       padding: const EdgeInsets.symmetric(
@@ -300,11 +284,13 @@ class AppDraftRow extends StatelessWidget {
 
 class AppVersionsView extends StatefulWidget {
   const AppVersionsView({
+    required this.state,
     super.key,
     required this.versions,
     required this.onRestore,
   });
 
+  final WorkspaceState state;
   final List<BridgeAppVersion> versions;
   final ValueChanged<BridgeAppVersion> onRestore;
 
@@ -389,7 +375,13 @@ class _AppVersionsViewState extends State<AppVersionsView> {
                     SizedBox(
                       width: WsMetrics.widthAuthor,
                       child: Text(
-                        version.author,
+                        version.author == null
+                            ? ''
+                            : actorName(
+                                widget.state,
+                                version.author!,
+                                const [],
+                              ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),

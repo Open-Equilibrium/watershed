@@ -20,7 +20,7 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_as`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close`, `complete_rerun`, `confirm_query`, `follow_query`, `grant_change`, `has_data`, `installed_app_runtime`, `keep_runner`, `lock_inner`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `point_liq`, `read`, `registered_profile`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `serve_or_note`, `shared`, `sidecar`, `state_of`, `state`, `stop_runner`, `take_lock`, `take_runners`, `take_views`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_as`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close`, `complete_rerun`, `confirm_query`, `end_view_driver`, `follow_query`, `grant_change`, `has_data`, `installed_app_runtime`, `keep_runner`, `lock_inner`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `point_liq`, `read`, `registered_profile`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `serve_or_note`, `shared`, `sidecar`, `state_of`, `state`, `stop_runner`, `take_lock`, `take_runners`, `take_views`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`, `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref_mut`, `deref`, `drop`, `drop`, `drop`
 
@@ -48,6 +48,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String role,
     String? area,
     PlatformInt64? expires,
+  });
+
+  Future<List<String>> appDrops({
+    required String page,
+    required String block,
+    PlatformInt64? version,
   });
 
   Future<String> appFiles({required String page, required String block});

@@ -99,7 +99,7 @@ fn a_draft_and_its_versions_round_trip_through_the_bridge() {
             (2, true, "Saves instead of adds")
         ]
     );
-    assert!(!applied.versions[1].author.is_empty());
+    assert!(applied.versions[1].author.is_some());
     assert!(!applied.versions[1].action.is_empty());
 
     workspace

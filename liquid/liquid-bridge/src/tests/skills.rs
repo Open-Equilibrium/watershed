@@ -1,6 +1,7 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use meta_harness_core::{Service, ServiceConfig};
+use meta_harness_core::{Change, Service, ServiceConfig};
 
 use crate::api::session::{AgentHost, RUNTIME, run};
 use crate::api::skills::{approve_with, offer_with};
@@ -84,5 +85,42 @@ fn approval_installs_only_the_skills_that_were_shown() {
     let offer = offer_with(&host, LIQ).unwrap().unwrap();
     assert!(approve_with(&host, MOVED, offer.number).is_err());
     assert!(run(host.host.config()).unwrap().blocks.skills.is_empty());
+    RUNTIME.block_on(service.stop());
+}
+
+#[test]
+fn a_proposal_that_mixes_a_bundled_skill_with_other_changes_stays_pending() {
+    let home = Home::new("mixed");
+    let (service, host) = start(&home.0);
+    let own = BTreeMap::from([("SKILL.md".to_owned(), "mine".to_owned())]);
+    run(host.host.propose(
+        "Edit my skills",
+        vec![
+            Change::Skill {
+                name: "liquid-apps".into(),
+                files: Some(own.clone()),
+            },
+            Change::Skill {
+                name: "my-own".into(),
+                files: Some(own),
+            },
+        ],
+    ))
+    .unwrap();
+    assert!(offer_with(&host, LIQ).unwrap().is_some());
+    assert_eq!(run(host.host.pending()).unwrap().len(), 2);
+    RUNTIME.block_on(service.stop());
+}
+
+#[test]
+fn the_offered_content_is_what_approval_installs() {
+    let home = Home::new("content");
+    let (service, host) = start(&home.0);
+    let offer = offer_with(&host, LIQ).unwrap().expect("offered");
+    approve_with(&host, LIQ, offer.number).unwrap();
+    let installed = run(host.host.config()).unwrap().blocks;
+    for skill in &offer.skills {
+        assert_eq!(installed.skills[&skill.name]["SKILL.md"], skill.content);
+    }
     RUNTIME.block_on(service.stop());
 }

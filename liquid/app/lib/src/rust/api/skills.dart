@@ -19,11 +19,16 @@ Future<void> liquidSkillsApprove({required PlatformInt64 number}) =>
 class BridgeSkill {
   final String name;
   final String description;
+  final String content;
 
-  const BridgeSkill({required this.name, required this.description});
+  const BridgeSkill({
+    required this.name,
+    required this.description,
+    required this.content,
+  });
 
   @override
-  int get hashCode => name.hashCode ^ description.hashCode;
+  int get hashCode => name.hashCode ^ description.hashCode ^ content.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -31,7 +36,8 @@ class BridgeSkill {
       other is BridgeSkill &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          description == other.description;
+          description == other.description &&
+          content == other.content;
 }
 
 class BridgeSkillsOffer {

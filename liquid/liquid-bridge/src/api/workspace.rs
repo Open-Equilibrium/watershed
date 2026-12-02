@@ -535,7 +535,7 @@ pub struct BridgeAppChange {
 pub struct BridgeAppDraft {
     pub files: Vec<BridgeAppFile>,
     pub check: Option<String>,
-    pub author: String,
+    pub author: Option<BridgeActor>,
     pub thread: Option<String>,
     pub changes: Vec<BridgeAppChange>,
     pub connections: Vec<BridgeDraftConnection>,
@@ -552,7 +552,7 @@ pub struct BridgeAppVersion {
     pub number: i64,
     pub action: String,
     pub at: i64,
-    pub author: String,
+    pub author: Option<BridgeActor>,
     pub summary: String,
     pub in_use: bool,
 }
@@ -594,7 +594,7 @@ impl BridgeApp {
                     .map(|(path, text)| BridgeAppFile { path, text })
                     .collect(),
                 check: draft.check,
-                author: draft.author,
+                author: draft.author.as_ref().map(BridgeActor::of),
                 thread: draft.thread,
                 changes: draft
                     .changes
@@ -627,7 +627,7 @@ impl BridgeApp {
                     number: i64::from(version.number),
                     action: version.action.to_string(),
                     at: version.at,
-                    author: version.author,
+                    author: version.author.as_ref().map(BridgeActor::of),
                     summary: version.summary,
                     in_use: version.in_use,
                 })

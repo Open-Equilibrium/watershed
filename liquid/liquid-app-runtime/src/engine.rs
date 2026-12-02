@@ -440,7 +440,10 @@ mod tests {
             ..Built::default()
         };
         let modules: Rc<Modules> = Rc::new(BTreeMap::from([("app.ts".to_owned(), Rc::new(built))]));
-        let channel = Rc::new(RefCell::new(Channel::new(std::io::empty(), std::io::sink())));
+        let channel = Rc::new(RefCell::new(Channel::new(
+            std::io::empty(),
+            std::io::sink(),
+        )));
         let mut engine = Engine::new(modules, "app.ts", source, channel).unwrap();
         engine
             .deadline

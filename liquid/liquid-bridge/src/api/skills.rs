@@ -24,6 +24,7 @@ pub struct BridgeSkillsOffer {
 pub struct BridgeSkill {
     pub name: String,
     pub description: String,
+    pub content: String,
 }
 
 pub fn liquid_skills_offer() -> Result<Option<BridgeSkillsOffer>, String> {
@@ -65,9 +66,16 @@ fn skills(liq: &str) -> Vec<(BridgeSkill, Change)> {
             let text = template.replace(LIQ, liq);
             let change = Change::Skill {
                 name: name.clone(),
-                files: Some(BTreeMap::from([("SKILL.md".to_owned(), text)])),
+                files: Some(BTreeMap::from([("SKILL.md".to_owned(), text.clone())])),
             };
-            (BridgeSkill { name, description }, change)
+            (
+                BridgeSkill {
+                    name,
+                    description,
+                    content: text,
+                },
+                change,
+            )
         })
         .collect()
 }
@@ -86,7 +94,14 @@ fn is_ours(name: &str) -> bool {
 }
 
 fn ours(proposal: &Proposal) -> bool {
-    matches!(&proposal.proposed, Proposed::Changes(changes) if changes_names(changes).any(is_ours))
+    let Proposed::Changes(changes) = &proposal.proposed else {
+        return false;
+    };
+    let installer = proposal.summary == ADD || proposal.summary == UPDATE;
+    installer
+        && !changes.is_empty()
+        && changes_names(changes).count() == changes.len()
+        && changes_names(changes).all(is_ours)
 }
 
 fn current(installed: &Blocks, expected: &[Change]) -> bool {

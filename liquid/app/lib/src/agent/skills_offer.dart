@@ -95,6 +95,12 @@ class SkillsOfferDialog extends StatelessWidget {
           children: [
             Text(skill.name, style: monoStyle(context)),
             Text(skill.description, style: DangerDialog.text(context)),
+            ExpansionTile(
+              title: Text('Show SKILL.md', style: monoStyle(context)),
+              children: [
+                Text(skill.content, style: monoStyle(context)),
+              ],
+            ),
           ],
         ),
     ],

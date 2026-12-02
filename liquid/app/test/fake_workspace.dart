@@ -894,6 +894,15 @@ class FakeWorkspace implements LiquidWorkspace {
     await appViews.remove(view)?.close();
   }
 
+  List<String> drops = const [];
+
+  @override
+  Future<List<String>> appDrops({
+    required String page,
+    required String block,
+    int? version,
+  }) async => drops;
+
   @override
   Future<String> appFiles({required String page, required String block}) async {
     final (entry, files) = appSources[block] ?? (throw 'no App $block');

@@ -1185,6 +1185,25 @@ impl LiquidWorkspace {
         Ok(json!({"entry": app.entry, "files": app.files}).to_string())
     }
 
+    pub fn app_drops(
+        &self,
+        page: String,
+        block: String,
+        version: Option<i64>,
+    ) -> Result<Vec<String>, String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let block = id(&Some(block), BlockId::parse, "block")?;
+        let version = version
+            .map(u32::try_from)
+            .transpose()
+            .map_err(|_| "no such version".to_owned())?;
+        let mut inner = self.state()?;
+        inner
+            .workspace
+            .app_drops(&page, &block, version)
+            .map_err(message)
+    }
+
     fn send_view(
         &self,
         inner: &mut Inner,

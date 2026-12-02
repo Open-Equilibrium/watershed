@@ -250,7 +250,11 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    fn formula_reads(&mut self, pending: &mut Vec<String>, found: &mut Vec<Scope>) -> Result<(), Error> {
+    fn formula_reads(
+        &mut self,
+        pending: &mut Vec<String>,
+        found: &mut Vec<Scope>,
+    ) -> Result<(), Error> {
         let mut seen = HashSet::new();
         while let Some(text) = pending.pop() {
             let Ok(parsed) = Formula::parse(&text) else {

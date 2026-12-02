@@ -71,7 +71,7 @@ BridgeApp _checkedDraft(
   draft: BridgeAppDraft(
     files: const [],
     check: 'built, 3 actions and 5 clicks passed on test data',
-    author: 'scribe for Benedikt',
+    author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
     thread: thread,
     changes: const [],
     connections: connections,
@@ -81,7 +81,7 @@ BridgeApp _checkedDraft(
       number: 1,
       action: 'first',
       at: 0,
-      author: 'Benedikt',
+      author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
       summary: 'First version',
       inUse: true,
     ),

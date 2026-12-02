@@ -6,8 +6,7 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AgentProfileId, Allows, BlockId, Capability, Created, Error, Grant, MAX_CHECK_SESSIONS,
-    Mutation,
-    Origin, PageId, Permission, Request, RoleId, RoleSetup, Sensitive, Target, Template,
+    Mutation, Origin, PageId, Permission, Request, RoleId, RoleSetup, Sensitive, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -876,7 +875,13 @@ fn a_press_whose_refreshed_view_fails_to_render_fails_the_check() {
     new_app(&mut workspace, &actor);
     write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
     write(&mut workspace, &actor, "ui.tsx", BROKEN_REFRESH_UI).unwrap();
-    let check = run(&mut workspace, &actor, "app check", json!({"app": "Habits"})).unwrap();
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
     assert!(check["errors"].as_array().unwrap().is_empty());
     let pressed = run(
         &mut workspace,
@@ -885,7 +890,10 @@ fn a_press_whose_refreshed_view_fails_to_render_fails_the_check() {
         json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
     )
     .unwrap();
-    assert!(!pressed["errors"].as_array().unwrap().is_empty(), "{pressed}");
+    assert!(
+        !pressed["errors"].as_array().unwrap().is_empty(),
+        "{pressed}"
+    );
     let refused = run(
         &mut workspace,
         &actor,
@@ -917,7 +925,13 @@ fn a_live_binding_change_clears_the_saved_check_and_ends_an_open_one() {
         }))
         .unwrap();
     write(&mut workspace, &actor, "ui.tsx", SESSIONS_UI).unwrap();
-    run(&mut workspace, &actor, "app check", json!({"app": "Habits"})).unwrap();
+    run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
     run(
         &mut workspace,
         &actor,
@@ -937,7 +951,13 @@ fn a_live_binding_change_clears_the_saved_check_and_ends_an_open_one() {
     let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
     assert!(read["draft"]["check"].is_null(), "{read}");
 
-    run(&mut workspace, &actor, "app check", json!({"app": "Habits"})).unwrap();
+    run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
     workspace
         .apply(person(Mutation::UnbindAppConnection {
             page,
@@ -962,7 +982,13 @@ fn a_check_runs_a_draft_that_declares_a_new_table_against_that_schema() {
     new_app(&mut workspace, &actor);
     write(&mut workspace, &actor, "app.ts", NOTES_TS).unwrap();
     write(&mut workspace, &actor, "ui.tsx", NOTES_UI).unwrap();
-    let check = run(&mut workspace, &actor, "app check", json!({"app": "Habits"})).unwrap();
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
     assert!(check["errors"].as_array().unwrap().is_empty(), "{check}");
     run(
         &mut workspace,
@@ -1025,7 +1051,11 @@ fn restoring_a_version_restores_the_bindings_it_recorded() {
         }))
         .unwrap();
     assert_eq!(
-        workspace.app(&page, &block).unwrap().connections.get("workouts"),
+        workspace
+            .app(&page, &block)
+            .unwrap()
+            .connections
+            .get("workouts"),
         Some(&other)
     );
     workspace
@@ -1037,7 +1067,11 @@ fn restoring_a_version_restores_the_bindings_it_recorded() {
         }))
         .unwrap();
     assert_eq!(
-        workspace.app(&page, &block).unwrap().connections.get("workouts"),
+        workspace
+            .app(&page, &block)
+            .unwrap()
+            .connections
+            .get("workouts"),
         Some(&workouts)
     );
 }

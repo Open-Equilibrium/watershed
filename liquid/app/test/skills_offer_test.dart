@@ -18,14 +18,17 @@ const _offer = BridgeSkillsOffer(
     BridgeSkill(
       name: 'liquid-workspace',
       description: "For any work in the person's Liquid Workspace (Pages, text, access, grants).",
+      content: 'workspace skill content',
     ),
     BridgeSkill(
       name: 'liquid-tables',
       description: 'For Liquid Tables: fields, formulas, Views, rows.',
+      content: 'tables skill content',
     ),
     BridgeSkill(
       name: 'liquid-apps',
       description: 'For building or changing Liquid Apps.',
+      content: 'apps skill content',
     ),
   ],
 );
@@ -55,6 +58,28 @@ void main() {
       expect(state.skillsOffer.value?.$1, _offer);
     },
   );
+
+  testWidgets('each skill shows the exact SKILL.md that approval installs', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) =>
+                SkillsOfferDialog(offer: _offer, approve: () async {}),
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    );
+    await tap(tester, find.text('open'));
+    expectNone(find.text('workspace skill content'));
+    await tap(tester, find.text('Show SKILL.md').first);
+    expectOne(find.text('workspace skill content'));
+  });
 
   testWidgets('the dialog lists the skills, and Approve installs them', (
     tester,

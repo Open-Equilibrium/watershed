@@ -641,7 +641,11 @@ impl<S: Store> Workspace<S> {
                 let doc = self.app_doc(block)?;
                 let app = ROOT;
                 if let Some(draft) = model::child(doc, &app, DRAFT) {
-                    doc.put(&draft, AUTHOR, serde_json::to_string(actor).unwrap_or_default())?;
+                    doc.put(
+                        &draft,
+                        AUTHOR,
+                        serde_json::to_string(actor).unwrap_or_default(),
+                    )?;
                     let thread = match actor {
                         Actor::Agent { thread, .. } => thread.as_str(),
                         _ => "",

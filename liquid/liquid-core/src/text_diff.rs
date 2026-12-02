@@ -162,7 +162,10 @@ mod tests {
 
     #[test]
     fn a_line_ending_change_is_a_change() {
-        assert_eq!(patch("a\nb\n", "a\r\nb\n"), "@@ -1,2 +1,2 @@\n-a\n+a\r\n b\n");
+        assert_eq!(
+            patch("a\nb\n", "a\r\nb\n"),
+            "@@ -1,2 +1,2 @@\n-a\n+a\r\n b\n"
+        );
     }
 
     #[test]

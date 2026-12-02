@@ -175,6 +175,7 @@ class _AppPageState extends State<AppPage> {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: WsMetrics.widthReading),
                   child: AppVersionsView(
+                    state: widget.state,
                     versions: versions,
                     onRestore: (version) => unawaited(
                       restoreVersion(
