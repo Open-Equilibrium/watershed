@@ -5,9 +5,9 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AreaId, BlockId, Created, Error, FieldKind, Grant, GrantState,
-    Layout, Mutation, OTHER_AGENTS, Origin, Permission, PersonId, Place, Request, RoleId,
-    RoleSetup, Sensitive, Target, Template, actor_label,
+    Actor, AgentProfileId, Allows, AreaId, BlockId, Cell, Created, Error, FieldKind, Grant,
+    GrantState, Layout, Mutation, OTHER_AGENTS, Origin, Permission, PersonId, Place, Request,
+    RoleId, RoleSetup, Sensitive, Target, Template, actor_label,
 };
 use serde_json::{Value, json};
 
@@ -545,5 +545,47 @@ fn a_grant_with_the_default_expiry_ends_when_its_thread_is_archived_or_gone() {
             .unwrap_err()
             .code,
         "no_grant"
+    );
+}
+
+#[test]
+fn page_read_leaves_out_a_table_the_thread_cannot_read_even_when_its_page_is_readable() {
+    let mut workspace = workspace();
+    let private = area(&mut workspace, "Private");
+    let work = area(&mut workspace, "Work");
+    let budget = page(&mut workspace, &private, "Budget");
+    let office = table(&mut workspace, &work, "Office");
+    let note = field(&mut workspace, &office, "Note", FieldKind::Text);
+    let office_row = row(&mut workspace, &office);
+    set_cell(
+        &mut workspace,
+        &office,
+        &office_row,
+        &note,
+        Cell::Text("Secret lunch".into()),
+    );
+    workspace
+        .apply(person(Mutation::AddTableView {
+            page: budget,
+            after: None,
+            table: office,
+            title: "Office".into(),
+            tabs: Vec::new(),
+        }))
+        .unwrap();
+    allow(
+        &mut workspace,
+        "t1",
+        Template::CanView.id(),
+        Some(private),
+        None,
+    );
+    let read = call(&mut workspace, "t1", "page read", json!({"page": "Budget"})).unwrap();
+    let markdown = read["markdown"].as_str().unwrap();
+    assert!(markdown.contains("Budget"));
+    assert!(!markdown.contains("Secret lunch"));
+    assert_eq!(
+        read["left_out"],
+        json!([{"kind": "database", "name": "Office"}])
     );
 }

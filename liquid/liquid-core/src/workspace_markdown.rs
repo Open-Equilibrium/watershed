@@ -3,11 +3,12 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Serialize};
 
 use crate::markdown::{self, Item, Line};
+use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
-    Mutation, PageId, Place, TextMark, View, ViewId, section,
+    Mutation, PageId, Permission, Place, TextMark, View, ViewId, section,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -548,6 +549,15 @@ impl<S: Store> Workspace<S> {
 
 impl<S: Store> Workspace<S> {
     pub fn export_markdown(&mut self, page: &PageId, subpages: bool) -> Result<Export, Error> {
+        self.export_markdown_as(&Permission::Owner, page, subpages)
+    }
+
+    pub fn export_markdown_as(
+        &mut self,
+        by: &Permission,
+        page: &PageId,
+        subpages: bool,
+    ) -> Result<Export, Error> {
         let area = self.area_of(page)?;
         let all = self.pages(&area)?;
         let root = all
@@ -591,7 +601,7 @@ impl<S: Store> Workspace<S> {
             left_out: Vec::new(),
         };
         for (id, title, path) in &paths {
-            let items = self.page_items(id, &mut export.left_out)?;
+            let items = self.page_items(id, by, &mut export.left_out)?;
             let link = |url: &str| -> String {
                 let Some(target) = url.strip_prefix(PAGE_LINK) else {
                     return url.to_string();
@@ -630,23 +640,26 @@ impl<S: Store> Workspace<S> {
         if from > to {
             return Err(Error::OutOfRange);
         }
-        let items = self.views_items(page, &views[from..=to], &mut Vec::new())?;
+        let items =
+            self.views_items(page, &views[from..=to], &Permission::Owner, &mut Vec::new())?;
         Ok(markdown::write(None, &items, &|url| url.to_string()))
     }
 
     fn page_items(
         &mut self,
         page: &PageId,
+        by: &Permission,
         left_out: &mut Vec<LeftOut>,
     ) -> Result<Vec<Item>, Error> {
         let views = self.views(page, 0, usize::MAX)?;
-        self.views_items(page, &views, left_out)
+        self.views_items(page, &views, by, left_out)
     }
 
     fn views_items(
         &mut self,
         page: &PageId,
         views: &[View],
+        by: &Permission,
         left_out: &mut Vec<LeftOut>,
     ) -> Result<Vec<Item>, Error> {
         let mut items = Vec::new();
@@ -655,7 +668,7 @@ impl<S: Store> Workspace<S> {
             if view.kind == BlockKind::Section && previous == Some(BlockKind::Section) {
                 items.push(Item::Break);
             }
-            items.extend(self.view_items(page, view, left_out)?);
+            items.extend(self.view_items(page, view, by, left_out)?);
             previous = Some(view.kind.clone());
         }
         Ok(items)
@@ -665,6 +678,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         view: &View,
+        by: &Permission,
         left_out: &mut Vec<LeftOut>,
     ) -> Result<Vec<Item>, Error> {
         let mut items = Vec::new();
@@ -695,7 +709,19 @@ impl<S: Store> Workspace<S> {
                     items.push(Item::Math(text));
                 }
             }
-            BlockKind::Database => items.push(Item::Table(self.table_rows(&view.block)?)),
+            BlockKind::Database => {
+                if self
+                    .permission_allows(by, &Scope::Table(view.block.clone()))?
+                    .read
+                {
+                    items.push(Item::Table(self.table_rows(&view.block)?));
+                } else {
+                    left_out.push(LeftOut {
+                        kind: BlockKind::Database,
+                        name: view.title.clone(),
+                    });
+                }
+            }
             kind => {
                 let name = match kind {
                     BlockKind::Media => self
@@ -717,7 +743,7 @@ impl<S: Store> Workspace<S> {
             .find(|view| &view.block == block)
             .ok_or(Error::NotFound)?;
         let mut left_out = Vec::new();
-        let items = self.view_items(page, &shown, &mut left_out)?;
+        let items = self.view_items(page, &shown, &Permission::Owner, &mut left_out)?;
         if items.is_empty() {
             return Ok(left_out
                 .into_iter()

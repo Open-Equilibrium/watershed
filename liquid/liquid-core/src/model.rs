@@ -125,6 +125,21 @@ impl BlockKind {
             other => Self::Unknown(other.unwrap_or_default().into()),
         }
     }
+
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Self::Section => "section",
+            Self::Database => "database",
+            Self::Code => "code",
+            Self::Media => "media",
+            Self::Whiteboard => "whiteboard",
+            Self::Calculation => "calculation",
+            Self::Chart => "chart",
+            Self::Math => "math",
+            Self::App => "app",
+            Self::Unknown(name) => name,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

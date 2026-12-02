@@ -403,14 +403,19 @@ impl<S: Store> Workspace<S> {
 
     fn page_read(&mut self, permission: &Permission, args: &Value) -> Result<Value, Failure> {
         let page = self.page_id(permission, required(args, "page")?)?;
-        let export = self.export_markdown(&page, false)?;
+        let export = self.export_markdown_as(permission, &page, false)?;
+        let left_out: Vec<Value> = export
+            .left_out
+            .iter()
+            .map(|left| json!({"kind": left.kind.name(), "name": left.name}))
+            .collect();
         let markdown = export
             .files
             .into_iter()
             .next()
             .map(|file| file.text)
             .unwrap_or_default();
-        Ok(json!({"page": page.to_string(), "markdown": markdown}))
+        Ok(json!({"page": page.to_string(), "markdown": markdown, "left_out": left_out}))
     }
 
     fn page_new(
