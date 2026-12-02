@@ -375,15 +375,15 @@ void main() {
     final scribe = HostAgent(address: null, agent: agentOf('Scribe'));
     expect(
       actorName(kit.workspace, agent(kit.workspace.builtInAgent), []),
-      'Liquid AI for You',
+      'Liquid AI for you',
     );
     expect(
       actorName(kit.workspace, agent('agent-Scribe'), [scribe]),
-      'Scribe for You',
+      'Scribe for you',
     );
     expect(
       actorName(kit.workspace, agent('agent-Gone'), [scribe]),
-      'An agent for You',
+      'An agent for you',
     );
   });
 }

@@ -45,12 +45,26 @@ String actorName(
                 .name ??
             'An Automation',
       BridgeActorKind.agent =>
-        '${actor.id == state.builtInAgent ? 'Liquid AI' : _agentName(agents, actor.id)} for You',
+        '${actor.id == state.builtInAgent ? 'Liquid AI' : _agentName(agents, actor.id)} for you',
     };
 
 String _agentName(List<HostAgent> agents, String id) =>
     agents.where((hosted) => hosted.agent.id == id).firstOrNull?.name ??
     'An agent';
+
+String byLine(
+  WorkspaceState state,
+  BridgeEntry entry,
+  List<HostAgent> agents,
+) {
+  final by = actorName(state, entry.actor, agents);
+  final approver = entry.approver;
+  if (approver == null) return by;
+  return '$by, approved by ${_lowerFirst(actorName(state, approver, agents))}';
+}
+
+String _lowerFirst(String text) =>
+    text.isEmpty ? text : '${text[0].toLowerCase()}${text.substring(1)}';
 
 String originName(BridgeOrigin origin) => switch (origin) {
   BridgeOrigin.app => 'App',
@@ -477,7 +491,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         _EntryRow(
           entry: entry,
           chosen: entry == _chosen,
-          by: actorName(_state, entry.actor, widget.agents),
+          by: byLine(_state, entry, widget.agents),
           onTap: () => _choose(entry),
         ),
       );
@@ -527,7 +541,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final facts = [
       (
         'By',
-        '${actorName(_state, entry.actor, widget.agents)}, ${switch (entry.origin) {
+        '${byLine(_state, entry, widget.agents)}, ${switch (entry.origin) {
           BridgeOrigin.app => 'in the app',
           BridgeOrigin.api => 'through the API',
           BridgeOrigin.automation => 'as an Automation',
