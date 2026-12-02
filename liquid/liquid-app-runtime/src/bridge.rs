@@ -70,6 +70,9 @@ impl Channel {
             request.get("op").and_then(Value::as_str),
             Some("insert" | "update" | "remove")
         );
+        if !write && let Some(error) = self.read_limit() {
+            return Err(error);
+        }
         if write {
             self.usage.writes += 1;
             self.usage.write_bytes += text.len();
@@ -120,17 +123,21 @@ impl Channel {
             .and_then(Value::as_array)
             .map_or(0, Vec::len);
         self.usage.read_bytes += value.to_string().len();
+        self.read_limit().map_or(Ok(()), Err)
+    }
+
+    fn read_limit(&self) -> Option<AppError> {
         if self.usage.rows > MAX_READ_ROWS_PER_CALL {
-            return Err(limit(format!(
+            return Some(limit(format!(
                 "App reads more than {MAX_READ_ROWS_PER_CALL} rows in one call"
             )));
         }
         if self.usage.read_bytes > MAX_READ_BYTES_PER_CALL {
-            return Err(limit(format!(
+            return Some(limit(format!(
                 "App reads more than {MAX_READ_BYTES_PER_CALL} bytes in one call"
             )));
         }
-        Ok(())
+        None
     }
 }
 
