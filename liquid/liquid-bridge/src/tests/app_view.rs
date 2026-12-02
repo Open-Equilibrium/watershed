@@ -583,3 +583,86 @@ fn dropping_the_workspace_ends_its_view_before_the_drop_returns() {
         "a background thread still holds the replica"
     );
 }
+
+const PRESS_UI: &str = r#"import { Stack, Text, Button, useAction, useQuery } from "liquid:app";
+
+export default function Press() {
+  const rows = useQuery("open", {});
+  const addTask = useAction("addTask");
+  return (
+    <Stack>
+      {rows === undefined ? <Text>Loading</Text> : rows.map((row) => <Text>{row}</Text>)}
+      <Button onPress={async () => { await addTask({ title: "pressed" }); }}>Add</Button>
+    </Stack>
+  );
+}
+"#;
+
+fn count_text(tree: &Value, text: &str) -> usize {
+    tree["children"].as_array().map_or(0, |children| {
+        children
+            .iter()
+            .map(|child| usize::from(child == text) + count_text(child, text))
+            .sum()
+    })
+}
+
+#[test]
+fn a_refused_open_leaves_the_worker_serving_the_views_already_open() {
+    let (_folder, workspace, page, app) = app_with_ui("app-view-refused-open", PRESS_UI);
+    let outsider = workspace
+        .apply(BridgeMutation {
+            role_setup: Some(BridgeRoleSetup {
+                name: "Outsider".into(),
+                sensitive: every_kind(),
+                grants: Vec::new(),
+            }),
+            ..mutation(BridgeMutationKind::CreateRole)
+        })
+        .unwrap()
+        .role
+        .unwrap();
+    let owner_seen = watch(&workspace, 2, &page, &app, None);
+    let tree = wait_for(&workspace, 2, &owner_seen, |tree| {
+        !shows_text(tree, "Loading")
+    });
+    let refused = watch(&workspace, 3, &page, &app, Some(outsider));
+    outcome_where(&refused, |item| matches!(item, ViewOutcome::Refused(_)));
+    workspace
+        .send_app_event(2, handler(&tree, "Button", "onPress"), "null".into())
+        .unwrap();
+    wait_for(&workspace, 2, &owner_seen, |tree| {
+        shows_text(tree, "pressed")
+    });
+    workspace.settle_reruns();
+    assert_eq!(count_text(&tree_of(&owner_seen).unwrap(), "pressed"), 1);
+    workspace.close_app_view(2);
+    workspace.close_app_view(3);
+}
+
+const STATIC_UI: &str = r#"import { Stack, Text } from "liquid:app";
+
+export default function Static() {
+  return (
+    <Stack>
+      <Text>Ready</Text>
+    </Stack>
+  );
+}
+"#;
+
+#[test]
+fn a_view_without_query_watches_fails_when_a_change_removes_its_app() {
+    let (_folder, workspace, page, app) = app_with_ui("app-view-removed", STATIC_UI);
+    let seen = watch(&workspace, 2, &page, &app, None);
+    wait_for(&workspace, 2, &seen, |tree| shows_text(tree, "Ready"));
+    workspace
+        .apply_core(Mutation::DeletePage {
+            page: PageId::parse(&page).unwrap(),
+        })
+        .unwrap();
+    outcome_where(&seen, |item| {
+        matches!(item, ViewOutcome::Refused(_) | ViewOutcome::Crashed(_))
+    });
+    workspace.close_app_view(2);
+}

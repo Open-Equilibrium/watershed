@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 
 use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
-use liquid_core::{AppCall, BlockId, PageId};
+use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId};
 use serde_json::{Value, json};
 
 use crate::api::replica::{Inner, STOPPED, State, state_of};
@@ -228,9 +228,16 @@ impl Driver {
     fn refresh(&mut self) {
         let views: Vec<i64> = self.views.keys().copied().collect();
         for view in views {
-            if let Turn::Reloaded = self.session(view, None, |_, _| Ok(Value::Null)) {
-                self.reopen_all();
-                return;
+            match self.session(view, None, |_, _| Ok(Value::Null)) {
+                Turn::Answered(Ok(_)) => {}
+                Turn::Answered(Err(failure)) => {
+                    self.release_watches(view);
+                    self.emit(view, Err(failure));
+                }
+                Turn::Reloaded => {
+                    self.reopen_all();
+                    return;
+                }
             }
         }
     }
@@ -266,28 +273,33 @@ impl Driver {
             return Turn::Answered(Err(ViewOutcome::Crashed("the App view is not open".into())));
         };
         state.refused = refused;
-        let worker = self
-            .worker
-            .take()
-            .and_then(|mut worker| (!worker.lost_views()).then_some(worker));
-        let turn = match worker_for(&shared, &state, worker) {
+        let turn = match checked_app(&shared, &state) {
             Err(failure) => Turn::Answered(Err(failure)),
-            Ok((worker, true)) => {
-                self.worker = Some(worker);
-                Turn::Reloaded
-            }
-            Ok((mut worker, false)) => {
-                let outcome = {
-                    let mut host = ViewHost {
-                        shared: &shared,
-                        sender: &self.sender,
-                        view,
-                        state: &mut state,
-                    };
-                    run(&mut worker, &mut host)
-                };
-                self.worker = Some(worker);
-                Turn::Answered(outcome.map_err(|error| state.failure(error)))
+            Ok((app, runtime)) => {
+                let worker = self
+                    .worker
+                    .take()
+                    .and_then(|mut worker| (!worker.lost_views()).then_some(worker));
+                match worker_for(app, runtime, worker) {
+                    Err(failure) => Turn::Answered(Err(failure)),
+                    Ok((worker, true)) => {
+                        self.worker = Some(worker);
+                        Turn::Reloaded
+                    }
+                    Ok((mut worker, false)) => {
+                        let outcome = {
+                            let mut host = ViewHost {
+                                shared: &shared,
+                                sender: &self.sender,
+                                view,
+                                state: &mut state,
+                            };
+                            run(&mut worker, &mut host)
+                        };
+                        self.worker = Some(worker);
+                        Turn::Answered(outcome.map_err(|error| state.failure(error)))
+                    }
+                }
             }
         };
         self.views.insert(view, state);
@@ -359,27 +371,31 @@ impl Driver {
     }
 }
 
-fn worker_for(
+fn checked_app(
     shared: &Arc<Mutex<Inner>>,
     state: &ViewState,
+) -> Result<(AppBlock, AppRuntime), ViewOutcome> {
+    let mut inner = state_of(shared).map_err(ViewOutcome::Crashed)?;
+    inner
+        .workspace
+        .check_app_read(&state.call, &state.page, &state.block)
+        .map_err(|error| ViewOutcome::Refused(message(error)))?;
+    let app = inner
+        .workspace
+        .app(&state.page, &state.block)
+        .map_err(|error| ViewOutcome::Crashed(message(error)))?;
+    let runtime = inner
+        .workspace
+        .app_runtime()
+        .map_err(|error| ViewOutcome::Crashed(message(error)))?;
+    Ok((app, runtime))
+}
+
+fn worker_for(
+    app: AppBlock,
+    runtime: AppRuntime,
     worker: Option<AppWorker>,
 ) -> Result<(AppWorker, bool), ViewOutcome> {
-    let (app, runtime) = {
-        let mut inner = state_of(shared).map_err(ViewOutcome::Crashed)?;
-        inner
-            .workspace
-            .check_app_read(&state.call, &state.page, &state.block)
-            .map_err(|error| ViewOutcome::Refused(message(error)))?;
-        let app = inner
-            .workspace
-            .app(&state.page, &state.block)
-            .map_err(|error| ViewOutcome::Crashed(message(error)))?;
-        let runtime = inner
-            .workspace
-            .app_runtime()
-            .map_err(|error| ViewOutcome::Crashed(message(error)))?;
-        (app, runtime)
-    };
     let mut worker = match worker {
         Some(worker) => worker,
         None => AppWorker::spawn(&runtime.program, runtime.confinement)
