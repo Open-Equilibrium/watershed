@@ -30,7 +30,7 @@ pub struct AppDraft {
     pub files: BTreeMap<String, String>,
     pub summary: Option<String>,
     pub check: Option<String>,
-    pub author: String,
+    pub author: Option<Actor>,
     pub thread: Option<String>,
     pub changes: Vec<DraftChange>,
     pub connections: Vec<DraftConnection>,
@@ -63,7 +63,7 @@ pub struct AppVersion {
     pub number: u32,
     pub action: ActionId,
     pub at: i64,
-    pub author: String,
+    pub author: Option<Actor>,
     pub summary: String,
     pub in_use: bool,
 }
@@ -259,7 +259,8 @@ impl<S: Store> Workspace<S> {
                         files,
                         summary: model::string(doc, &draft, SUMMARY),
                         check: model::string(doc, &draft, CHECK),
-                        author: model::string(doc, &draft, AUTHOR).unwrap_or_default(),
+                        author: model::string(doc, &draft, AUTHOR)
+                            .and_then(|text| serde_json::from_str(&text).ok()),
                         thread: model::string(doc, &draft, THREAD)
                             .filter(|thread| !thread.is_empty()),
                         connections: Vec::new(),
@@ -294,10 +295,7 @@ impl<S: Store> Workspace<S> {
             .map(|version| AppVersion {
                 number: version.number,
                 at: version.made.as_ref().map_or(0, |made| made.at),
-                author: version
-                    .made
-                    .as_ref()
-                    .map_or_else(String::new, |made| actor_label(&made.actor)),
+                author: version.made.as_ref().map(|made| made.actor.clone()),
                 summary: version.summary,
                 in_use: in_use.as_deref() == Some(version.action.to_string().as_str()),
                 action: version.action,
@@ -450,6 +448,32 @@ impl<S: Store> Workspace<S> {
             .ok_or_else(|| Error::App("the App has no draft to summarize".into()))?;
         doc.put(&draft, SUMMARY, summary)?;
         Ok(Written::app(block))
+    }
+
+    pub fn app_drops(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        version: Option<u32>,
+    ) -> Result<Vec<String>, Error> {
+        let (entry, files) = match version {
+            Some(number) => {
+                let (_, entry, files, _) = self.version_files(page, block, number)?;
+                (entry, files)
+            }
+            None => {
+                self.app_on(page, block)?;
+                let doc = self.app_doc(block)?;
+                let draft = model::child(doc, &ROOT, DRAFT)
+                    .ok_or_else(|| Error::App("the App has no draft to apply".into()))?;
+                (
+                    model::string(doc, &ROOT, ENTRY).unwrap_or_default(),
+                    read_files(doc, &draft)?,
+                )
+            }
+        };
+        let (_, declaration) = self.open_app(&entry, files)?;
+        self.drops_of(block, &declaration)
     }
 
     pub(crate) fn write_apply_app_draft(
@@ -617,7 +641,7 @@ impl<S: Store> Workspace<S> {
                 let doc = self.app_doc(block)?;
                 let app = ROOT;
                 if let Some(draft) = model::child(doc, &app, DRAFT) {
-                    doc.put(&draft, AUTHOR, actor_label(actor))?;
+                    doc.put(&draft, AUTHOR, serde_json::to_string(actor).unwrap_or_default())?;
                     let thread = match actor {
                         Actor::Agent { thread, .. } => thread.as_str(),
                         _ => "",

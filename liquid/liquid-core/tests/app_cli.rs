@@ -1041,3 +1041,35 @@ fn restoring_a_version_restores_the_bindings_it_recorded() {
         Some(&workouts)
     );
 }
+
+#[test]
+fn a_draft_and_a_version_keep_the_actor_that_wrote_them() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block) = app_block(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
+    let summary = workspace.app_summary(&page, &block).unwrap();
+    assert_eq!(summary.draft.unwrap().author, Some(actor.clone()));
+    assert_eq!(summary.versions[0].author, Some(actor));
+}
+
+#[test]
+fn the_tables_a_draft_would_drop_are_data_the_caller_reads_before_apply() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block) = app_block(&mut workspace, &actor);
+    let items = workspace
+        .tables()
+        .unwrap()
+        .into_iter()
+        .find(|table| table.name == "Items")
+        .unwrap()
+        .id;
+    row(&mut workspace, &items);
+    write(&mut workspace, &actor, "app.ts", NOTES_TS).unwrap();
+    write(&mut workspace, &actor, "ui.tsx", NOTES_UI).unwrap();
+    assert_eq!(
+        workspace.app_drops(&page, &block, None).unwrap(),
+        ["the Table Items with its rows"]
+    );
+}

@@ -19,13 +19,11 @@ use crate::{
 };
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn reconcile_app(
+    pub(crate) fn drops_of(
         &mut self,
         app: &BlockId,
-        area: &AreaId,
         declared: &Declaration,
-        confirm: bool,
-    ) -> Result<Written, Error> {
+    ) -> Result<Vec<String>, Error> {
         let owned = self.owned_tables(app)?;
         let mut drops = Vec::new();
         for (table, name) in &owned {
@@ -38,6 +36,18 @@ impl<S: Store> Workspace<S> {
                 Some(known) => drops.extend(self.dropped_by(table, known)?),
             }
         }
+        Ok(drops)
+    }
+
+    pub(crate) fn reconcile_app(
+        &mut self,
+        app: &BlockId,
+        area: &AreaId,
+        declared: &Declaration,
+        confirm: bool,
+    ) -> Result<Written, Error> {
+        let owned = self.owned_tables(app)?;
+        let drops = self.drops_of(app, declared)?;
         if !drops.is_empty() && !confirm {
             return Err(Error::App(format!(
                 "this change would drop {}; confirm it to apply",
