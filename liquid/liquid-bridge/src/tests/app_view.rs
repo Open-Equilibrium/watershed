@@ -1,11 +1,10 @@
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{BlockId, Mutation, PageId};
 use serde_json::{Value, json};
 
-use super::role::{every_kind, test_app_runtime};
+use super::role::{app_on_new_page, every_kind, test_app_runtime};
 use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
@@ -92,37 +91,8 @@ fn app_with_ui(name: &str, ui: &str) -> (Folder, LiquidWorkspace, String, String
     workspace
         .with_core(|core| core.set_app_runtime(test_app_runtime()))
         .unwrap();
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Private".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    let page = workspace
-        .apply(BridgeMutation {
-            area: Some(area),
-            text: Some("Todos".into()),
-            ..mutation(BridgeMutationKind::CreatePage)
-        })
-        .unwrap()
-        .page
-        .unwrap();
-    let app = workspace
-        .apply_core(Mutation::CreateApp {
-            page: PageId::parse(&page).unwrap(),
-            after: None,
-            name: String::new(),
-            entry: "app.ts".into(),
-            files: BTreeMap::from([
-                ("app.ts".to_owned(), TODO_APP.to_owned()),
-                ("ui.tsx".to_owned(), ui.to_owned()),
-            ]),
-        })
-        .unwrap()
-        .block
-        .unwrap();
+    let (_, page, app) =
+        app_on_new_page(&workspace, "Todos", &[("app.ts", TODO_APP), ("ui.tsx", ui)]);
     (folder, workspace, page, app)
 }
 

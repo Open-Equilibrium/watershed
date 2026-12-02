@@ -696,34 +696,7 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
     workspace
         .with_core(|core| core.set_app_runtime(test_app_runtime()))
         .unwrap();
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Private".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    let page = workspace
-        .apply(BridgeMutation {
-            area: Some(area.clone()),
-            text: Some("Fitness".into()),
-            ..mutation(BridgeMutationKind::CreatePage)
-        })
-        .unwrap()
-        .page
-        .unwrap();
-    let app = workspace
-        .apply_core(Mutation::CreateApp {
-            page: PageId::parse(&page).unwrap(),
-            after: None,
-            name: String::new(),
-            entry: "app.ts".into(),
-            files: BTreeMap::from([("app.ts".to_owned(), LIVE.to_owned())]),
-        })
-        .unwrap()
-        .block
-        .unwrap();
+    let (area, page, app) = app_on_new_page(&workspace, "Fitness", &[("app.ts", LIVE)]);
     let tasks = new_table(&workspace, &area, "Tasks");
     let other = new_table(&workspace, &area, "Other");
     bind(&workspace, &page, &app, "tasks", &tasks);
@@ -797,40 +770,7 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
 
 #[test]
 fn a_live_query_reruns_when_its_app_block_gets_new_files() {
-    let (_folder, workspace) = open("app-live-files");
-    workspace
-        .with_core(|core| core.set_app_runtime(test_app_runtime()))
-        .unwrap();
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Private".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    let page = workspace
-        .apply(BridgeMutation {
-            area: Some(area.clone()),
-            text: Some("Fitness".into()),
-            ..mutation(BridgeMutationKind::CreatePage)
-        })
-        .unwrap()
-        .page
-        .unwrap();
-    let app = workspace
-        .apply_core(Mutation::CreateApp {
-            page: PageId::parse(&page).unwrap(),
-            after: None,
-            name: String::new(),
-            entry: "app.ts".into(),
-            files: BTreeMap::from([("app.ts".to_owned(), LIVE.to_owned())]),
-        })
-        .unwrap()
-        .block
-        .unwrap();
-    let tasks = new_table(&workspace, &area, "Tasks");
-    bind(&workspace, &page, &app, "tasks", &tasks);
+    let (_folder, workspace, page, app, _) = live_fixture("app-live-files");
     let rows = live_results(&workspace, 1, &page, &app, "rows");
     sync(&workspace, &[(1, &rows)]);
     let edited = LIVE.replace(
@@ -975,6 +915,45 @@ export default app({
     workspace.close(1);
 }
 
+pub(super) fn app_on_new_page(
+    workspace: &LiquidWorkspace,
+    title: &str,
+    files: &[(&str, &str)],
+) -> (String, String, String) {
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Private".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    let page = workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some(title.into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let app = workspace
+        .apply_core(Mutation::CreateApp {
+            page: PageId::parse(&page).unwrap(),
+            after: None,
+            name: String::new(),
+            entry: "app.ts".into(),
+            files: files
+                .iter()
+                .map(|(path, text)| (path.to_string(), text.to_string()))
+                .collect(),
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    (area, page, app)
+}
+
 fn live_fixture(name: &str) -> (Folder, LiquidWorkspace, String, String, String) {
     live_fixture_with(name, LIVE)
 }
@@ -987,34 +966,7 @@ fn live_fixture_with(
     workspace
         .with_core(|core| core.set_app_runtime(test_app_runtime()))
         .unwrap();
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Private".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    let page = workspace
-        .apply(BridgeMutation {
-            area: Some(area.clone()),
-            text: Some("Fitness".into()),
-            ..mutation(BridgeMutationKind::CreatePage)
-        })
-        .unwrap()
-        .page
-        .unwrap();
-    let app = workspace
-        .apply_core(Mutation::CreateApp {
-            page: PageId::parse(&page).unwrap(),
-            after: None,
-            name: String::new(),
-            entry: "app.ts".into(),
-            files: BTreeMap::from([("app.ts".to_owned(), source.to_owned())]),
-        })
-        .unwrap()
-        .block
-        .unwrap();
+    let (area, page, app) = app_on_new_page(&workspace, "Fitness", &[("app.ts", source)]);
     let tasks = new_table(&workspace, &area, "Tasks");
     bind(&workspace, &page, &app, "tasks", &tasks);
     (folder, workspace, page, app, tasks)
