@@ -1530,12 +1530,6 @@ impl BridgeResource {
             .then_some(self.block.as_deref())
             .flatten()
     }
-
-    pub(crate) fn app(&self) -> Option<&str> {
-        (self.kind == BridgeResourceKind::App)
-            .then_some(self.block.as_deref())
-            .flatten()
-    }
 }
 
 pub(crate) fn window(start: i64, limit: i64) -> Result<(usize, usize), String> {
