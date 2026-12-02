@@ -14,6 +14,8 @@ use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
 
 const IDLE_CHECK: Duration = Duration::from_millis(250);
 
+const REOPEN_ATTEMPTS: u8 = 2;
+
 static NEXT_WATCH: AtomicI64 = AtomicI64::new(-1);
 
 pub(crate) enum ViewMsg {
@@ -222,6 +224,10 @@ impl Driver {
     }
 
     fn reopen_all(&mut self) {
+        self.reopen(REOPEN_ATTEMPTS);
+    }
+
+    fn reopen(&mut self, attempts: u8) {
         let views: Vec<i64> = self.views.keys().copied().collect();
         for view in views {
             self.release_watches(view);
@@ -229,7 +235,8 @@ impl Driver {
                 worker.open_view(view as u64, host)
             }) {
                 Turn::Answered(outcome) => self.emit(view, outcome),
-                Turn::Reloaded => return self.reopen_all(),
+                Turn::Reloaded if attempts > 0 => return self.reopen(attempts - 1),
+                Turn::Reloaded => {}
             }
         }
     }
