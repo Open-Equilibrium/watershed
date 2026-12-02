@@ -17,6 +17,7 @@ use crate::app_view::{self, ViewMsg};
 use crate::channel::Channel;
 use crate::replica_store::Replica;
 use crate::stream::attach_results;
+use crate::threads;
 
 use super::automation::{BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::BridgeLine;
@@ -46,6 +47,7 @@ pub struct LiquidWorkspace {
     pub(crate) read_only: bool,
     pub(crate) channel: Option<Channel>,
     pub(crate) channel_notice: Option<String>,
+    pub(crate) registry: Option<std::path::PathBuf>,
 }
 
 struct ReplicaLock(File);
@@ -213,6 +215,7 @@ impl LiquidWorkspace {
             read_only: false,
             channel: None,
             channel_notice: None,
+            registry: None,
         }
     }
 
@@ -232,6 +235,10 @@ impl LiquidWorkspace {
 
     pub fn channel_notice(&self) -> Option<String> {
         self.channel_notice.clone()
+    }
+
+    pub(crate) fn registered_profile(&self, thread: &str) -> Option<AgentProfileId> {
+        threads::profile_of(self.registry.as_deref()?, thread)
     }
 
     pub(crate) fn point_liq(&mut self) {
@@ -344,6 +351,7 @@ impl LiquidWorkspace {
             read_only: false,
             channel: None,
             channel_notice: None,
+            registry: None,
         })
     }
 
@@ -364,6 +372,7 @@ impl LiquidWorkspace {
             read_only: true,
             channel: None,
             channel_notice: None,
+            registry: None,
         })
     }
 
@@ -538,7 +547,9 @@ impl LiquidWorkspace {
         let area = area
             .map(|area| id(&Some(area), AreaId::parse, "area"))
             .transpose()?;
-        let profile = AgentProfileId::new(profile);
+        let profile = self
+            .registered_profile(&thread)
+            .unwrap_or_else(|| AgentProfileId::new(profile));
         self.change(|workspace, actor| {
             workspace.apply(Request {
                 actor: actor.clone(),
@@ -589,13 +600,20 @@ impl LiquidWorkspace {
     pub fn query(&self, query: BridgeQuery) -> Result<BridgeAnswer, String> {
         let mut inner = self.state()?;
         let (start, limit) = window(query.start, query.limit)?;
-        let result = Self::read(&mut inner.workspace, &query, start, limit);
+        let result = Self::read(
+            &mut inner.workspace,
+            self.registry.as_deref(),
+            &query,
+            start,
+            limit,
+        );
         inner.release_unfollowed();
         result
     }
 
     fn read(
         workspace: &mut Workspace<Replica>,
+        registry: Option<&Path>,
         query: &BridgeQuery,
         start: usize,
         limit: usize,
@@ -880,7 +898,14 @@ impl LiquidWorkspace {
                     .agent_grants()
                     .map_err(message)?
                     .into_iter()
-                    .map(BridgeAgentGrant::of)
+                    .map(|mut grant| {
+                        if let Some(folder) = registry
+                            && let Some(profile) = threads::profile_of(folder, &grant.thread)
+                        {
+                            grant.profile = profile;
+                        }
+                        BridgeAgentGrant::of(grant)
+                    })
                     .collect();
             }
             BridgeQueryKind::AgentRoles => {

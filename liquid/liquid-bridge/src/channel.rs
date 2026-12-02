@@ -221,6 +221,7 @@ pub(crate) fn answer(stream: &UnixStream, outcome: &Result<Value, Failure>) -> s
 
 impl LiquidWorkspace {
     pub(crate) fn serve(&mut self, path: &Path) -> Result<(), String> {
+        self.registry = Some(threads::folder_of(path));
         self.channel = Some(Channel::start(path, Arc::downgrade(&self.inner))?);
         Ok(())
     }

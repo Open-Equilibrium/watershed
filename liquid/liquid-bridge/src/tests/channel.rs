@@ -4,11 +4,14 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use liquid_channel::{MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response};
-use liquid_core::{Actor, AgentProfileId, Mutation, Origin, Request, Template};
+use liquid_core::{
+    Actor, AgentProfileId, LIQUID_AI, Mutation, OTHER_AGENTS, Origin, Request, Template,
+};
 use serde_json::json;
 
-use super::workspace::{Folder, Memory};
+use super::workspace::{Folder, Memory, query};
 use crate::api::replica::{LiquidWorkspace, state_of};
+use crate::api::workspace::BridgeQueryKind;
 use crate::channel::answer;
 use crate::threads;
 
@@ -178,4 +181,39 @@ fn a_grant_ends_when_a_later_host_listing_no_longer_holds_its_thread() {
         br#"{"thread":"kept","command":"status","args":null}"#,
     );
     assert!(kept.ok);
+}
+
+#[test]
+fn a_call_before_its_thread_is_registered_takes_the_registered_profile_once_allowed() {
+    let folder = short("registered-late");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
+            .unwrap();
+    workspace.serve(&path).unwrap();
+    let early = ask(
+        &path,
+        br#"{"thread":"early","command":"status","args":null}"#,
+    );
+    assert_eq!(early.error.unwrap().code, "no_grant");
+    threads::remember(&threads::folder_of(&path), "early", LIQUID_AI).unwrap();
+    let requested = workspace
+        .query(query(BridgeQueryKind::AgentGrants))
+        .unwrap()
+        .agent_grants;
+    assert_eq!(requested[0].profile, LIQUID_AI);
+    workspace
+        .allow_agent_grant(
+            "early".into(),
+            OTHER_AGENTS.into(),
+            Template::CanView.id().to_string(),
+            None,
+            None,
+        )
+        .unwrap();
+    let granted = ask(
+        &path,
+        br#"{"thread":"early","command":"status","args":null}"#,
+    );
+    assert_eq!(granted.result.unwrap()["agent"], LIQUID_AI);
 }
