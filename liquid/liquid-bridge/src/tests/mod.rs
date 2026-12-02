@@ -18,6 +18,7 @@ mod proposals;
 mod record;
 mod role;
 mod session;
+mod skills;
 mod source;
 mod stream;
 mod workspace;
