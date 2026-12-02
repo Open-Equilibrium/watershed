@@ -51,6 +51,11 @@ fn element(node: &Value, drawing: Option<Drawing>) -> Result<(), AppError> {
     };
     let props = &node["props"];
     colour(kind, props)?;
+    if drawing.is_some() && !SHAPES.contains(&kind) {
+        return Err(run(format!(
+            "{kind} cannot be inside a Drawing; a Drawing holds only shapes"
+        )));
+    }
     if kind == "Drawing" {
         let size = (
             number(kind, props, "width")?,
@@ -66,11 +71,6 @@ fn element(node: &Value, drawing: Option<Drawing>) -> Result<(), AppError> {
             Some(size) => shape(kind, props, size),
             None => Err(run(format!("{kind} must be inside a Drawing"))),
         };
-    }
-    if drawing.is_some() {
-        return Err(run(format!(
-            "{kind} cannot be inside a Drawing; a Drawing holds only shapes"
-        )));
     }
     children(node, None)
 }

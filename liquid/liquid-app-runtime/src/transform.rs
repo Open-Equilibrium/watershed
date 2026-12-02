@@ -6,7 +6,7 @@ use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_diagnostics::{Diagnostic, OxcDiagnostic};
 use oxc_parser::Parser;
-use oxc_semantic::SemanticBuilder;
+use oxc_semantic::{Scoping, SemanticBuilder};
 use oxc_span::SourceType;
 use oxc_syntax::module_record::ImportImportName;
 use oxc_transformer::{JsxOptions, JsxRuntime, TransformOptions, Transformer};
@@ -89,23 +89,19 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
         .collect();
     imports.sort_by_key(|import| (import.line, import.column));
 
-    let parsed_names: Vec<String> = parsed
-        .module_record
-        .import_entries
-        .iter()
-        .map(|entry| entry.local_name.name.as_str().to_owned())
-        .collect();
     let mut program = parsed.program;
     let scoping = SemanticBuilder::new()
         .build(&program)
         .semantic
         .into_scoping();
+    let factory = unused_name(&scoping, JSX_FACTORY);
+    let fragment = unused_name(&scoping, JSX_FRAGMENT);
     let mut options = TransformOptions::default();
     options.typescript.only_remove_type_imports = true;
     options.jsx = JsxOptions {
         runtime: JsxRuntime::Classic,
-        pragma: Some(JSX_FACTORY.into()),
-        pragma_frag: Some(JSX_FRAGMENT.into()),
+        pragma: Some(factory.clone().into()),
+        pragma_frag: Some(fragment.clone().into()),
         ..JsxOptions::enable()
     };
     let transformed = Transformer::new(&allocator, Path::new(path), &options)
@@ -121,17 +117,9 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
         .build(&program);
     let mut code = generated.code;
     if source_type.is_jsx() {
-        let imported: Vec<&str> = parsed_names.iter().map(String::as_str).collect();
-        let missing: Vec<&str> = [JSX_FACTORY, JSX_FRAGMENT]
-            .into_iter()
-            .filter(|name| !imported.contains(name))
-            .collect();
-        if !missing.is_empty() {
-            code.push_str(&format!(
-                "\nimport {{ {} }} from \"{SDK_MODULE}\";\n",
-                missing.join(", ")
-            ));
-        }
+        code.push_str(&format!(
+            "\nimport {{ {JSX_FACTORY} as {factory}, {JSX_FRAGMENT} as {fragment} }} from \"{SDK_MODULE}\";\n"
+        ));
     }
     Ok(Built {
         code,
@@ -207,4 +195,14 @@ pub(crate) fn error_at(path: &str, source: &str, offset: usize, message: &str) -
         AppErrorKind::Build,
         format!("{path}:{line}:{column}: {message}"),
     )
+}
+
+fn unused_name(scoping: &Scoping, name: &str) -> String {
+    let mut candidate = name.to_owned();
+    let mut taken = 0;
+    while scoping.symbol_names().any(|known| known == candidate) {
+        taken += 1;
+        candidate = format!("__liquid_{name}_{taken}");
+    }
+    candidate
 }
