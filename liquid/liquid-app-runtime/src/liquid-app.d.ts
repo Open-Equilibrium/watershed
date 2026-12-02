@@ -1,3 +1,42 @@
+export interface Field {
+  kind: string;
+  options?: string[];
+  formula?: string;
+  table?: string;
+}
+export interface AppTable {
+  name: string;
+  fields: Record<string, Field>;
+}
+export interface Row {
+  id: string;
+  fields: Record<string, unknown>;
+}
+export interface TableRef {
+  get(id: string): Row | null;
+  list(options?: { filter?: Record<string, unknown>; sort?: { field: string; desc?: boolean } }): Row[];
+  insert(values: Record<string, unknown>): string;
+  update(id: string, values: Record<string, unknown>): void;
+  remove(id: string): void;
+}
+export interface Database {
+  table(ref: AppTable | string): TableRef;
+}
+export declare function text(): Field;
+export declare function number(): Field;
+export declare function date(): Field;
+export declare function checkbox(): Field;
+export declare function file(): Field;
+export declare function button(): Field;
+export declare function select(options: string[]): Field;
+export declare function formula(expression: string): Field;
+export declare function link(target: AppTable): Field;
+export declare function connection(): { kind: "connection" };
+export declare function table(name: string, fields: Record<string, Field>): AppTable;
+export declare function query<A = Record<string, unknown>, R = unknown>(fn: (db: Database, args: A) => R): unknown;
+export declare function action<A = Record<string, unknown>, R = unknown>(spec: { description: string; args?: Record<string, Field> }, fn: (db: Database, args: A) => R): unknown;
+export declare function app(spec: { tables?: Record<string, AppTable>; connections?: Record<string, { kind: "connection" }>; queries?: Record<string, unknown>; actions?: Record<string, unknown> }): unknown;
+
 export type Child = Element | string | number | boolean | null | undefined | Child[];
 export interface Element {
   type: unknown;
