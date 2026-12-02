@@ -170,7 +170,8 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
 }
 
 fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Result<Value, Failure> {
-    let line = read_line(stream)?;
+    let mut reader = BufReader::new(stream);
+    let line = read_line(&mut reader)?;
     let request: Request = serde_json::from_slice(&line).map_err(|error| {
         Failure::new(
             "bad_request",
@@ -191,7 +192,8 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Resul
         .agent_actor(&request.thread, profile.as_ref())?;
     drop(inner);
     if request.command == "page import" {
-        return workspace.import_for(actor, &request.args);
+        let mut out = stream;
+        return workspace.import_for(actor, &request.args, &mut reader, &mut out);
     }
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
     let (value, changed) = inner.workspace.cli(actor, &request.command, request.args)?;
@@ -200,7 +202,7 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Resul
     Ok(value)
 }
 
-fn read_line(stream: &UnixStream) -> Result<Vec<u8>, Failure> {
+pub(crate) fn read_line(reader: &mut dyn BufRead) -> Result<Vec<u8>, Failure> {
     let too_large = || {
         Failure::limit(
             "too_large",
@@ -210,7 +212,7 @@ fn read_line(stream: &UnixStream) -> Result<Vec<u8>, Failure> {
         )
     };
     let mut line = Vec::new();
-    BufReader::new(Read::take(stream, MAX_REQUEST_BYTES as u64 + 1))
+    Read::take(&mut *reader, MAX_REQUEST_BYTES as u64 + 1)
         .read_until(b'\n', &mut line)
         .map_err(|error| Failure::new("bad_request", error.to_string()))?;
     if line.last() == Some(&b'\n') {

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -699,4 +699,119 @@ fn a_request_over_the_channel_cap_is_refused_at_once_and_names_the_cap() {
     );
     assert_eq!(error["code"], "too_large");
     assert_eq!(error["limit"], 256 * 1024);
+}
+
+fn liq_within(
+    cwd: &Path,
+    home: &Path,
+    args: &[&str],
+    limit: std::time::Duration,
+) -> Option<(bool, Value)> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_liq"))
+        .current_dir(cwd)
+        .env("HOME", home)
+        .env("T3CODE_THREAD_ID", THREAD)
+        .args(args)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            let mut out = String::new();
+            child
+                .stdout
+                .take()
+                .unwrap()
+                .read_to_string(&mut out)
+                .unwrap();
+            return Some((status.success(), serde_json::from_str(&out).unwrap()));
+        }
+        if started.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_named_pipe_is_refused_before_anything_is_read_or_sent() {
+    let folder = Folder::new("fifo-import");
+    let trip = folder.0.join("import");
+    std::fs::create_dir_all(&trip).unwrap();
+    let pipe = trip.join("Pipe.md");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let (success, value) = liq_within(
+        &folder.0,
+        &folder.0,
+        &["page", "import", pipe.to_str().unwrap()],
+        std::time::Duration::from_secs(5),
+    )
+    .expect("liq does not block on a named pipe");
+    assert!(!success);
+    assert_eq!(value["error"]["code"], "usage");
+    let (_, value) = liq_within(
+        &folder.0,
+        &folder.0,
+        &["page", "import", trip.to_str().unwrap()],
+        std::time::Duration::from_secs(5),
+    )
+    .expect("liq does not block on a folder with a named pipe");
+    assert_eq!(value["error"]["code"], "usage");
+}
+
+#[test]
+fn direct_paths_count_against_the_markdown_file_cap_and_the_error_names_it() {
+    let folder = Folder::new("import-cap");
+    let many = folder.0.join("many");
+    std::fs::create_dir_all(&many).unwrap();
+    let mut names = Vec::new();
+    for index in 0..=liquid_channel::MAX_IMPORT_FILES {
+        let name = format!("n{index}.md");
+        std::fs::write(many.join(&name), "# n\n").unwrap();
+        names.push(name);
+    }
+    let mut args = vec!["page", "import"];
+    args.extend(names.iter().map(String::as_str));
+    let (success, value) = liq_within(&many, &folder.0, &args, std::time::Duration::from_secs(60))
+        .expect("liq finishes the count");
+    assert!(!success);
+    assert_eq!(value["error"]["code"], "limit");
+    assert_eq!(value["error"]["limit"], liquid_channel::MAX_IMPORT_FILES);
+    assert_eq!(value["error"]["command"], "page import");
+    assert!(
+        value["error"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("MAX_IMPORT_FILES"),
+        "{value}"
+    );
+}
+
+#[test]
+fn a_page_import_carries_its_markdown_images_through_the_channel() {
+    let folder = Folder::new("import-images");
+    let (home, _host, _area) = workspace_with_page(&folder);
+    let trip = folder.0.join("trip");
+    std::fs::create_dir_all(trip.join("pics")).unwrap();
+    std::fs::write(
+        trip.join("Trip.md"),
+        "# Trip\n\n![lisbon](pics/lisbon.png)\n",
+    )
+    .unwrap();
+    std::fs::write(
+        trip.join("pics/lisbon.png"),
+        [0x89, b'P', b'N', b'G', 1, 2, 3],
+    )
+    .unwrap();
+    let imported = ok(&home, &["page", "import", trip.to_str().unwrap()]);
+    assert!(imported["page"].is_string(), "{imported}");
 }

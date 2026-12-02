@@ -132,7 +132,7 @@ fn markdown_over_the_import_cap_is_refused_before_it_is_read() {
         workspace
             .import_markdown(area, None, vec![huge.to_string_lossy().into()])
             .unwrap_err(),
-        "Liquid imports at most 64 MiB of Markdown at once."
+        "Liquid imports at most 64 MiB of Markdown at once (MAX_IMPORT_TEXT)."
     );
 }
 

@@ -9,6 +9,10 @@ mod reference;
 pub use reference::*;
 
 pub const MAX_REQUEST_BYTES: usize = 256 * 1024;
+pub const MAX_IMPORT_FILES: usize = 10_000;
+pub const MAX_IMPORT_TEXT: u64 = 64 << 20;
+pub const MAX_IMPORT_IMAGE: u64 = 256 << 20;
+pub const MAX_IMPORT_IMAGES: u64 = 1 << 30;
 pub const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_CLIENTS: usize = 4;
 pub const CLIENT_WAIT: Duration = Duration::from_secs(10);
