@@ -592,6 +592,12 @@ impl<S: Store> Workspace<S> {
             .database(&table)?
             .ok_or_else(|| Failure::new("not_found", "No such Table."))?;
         let limit = match args.get("limit").and_then(Value::as_u64) {
+            Some(0) => {
+                return Err(Failure::new(
+                    "usage",
+                    "table rows --limit takes at least 1 row.",
+                ));
+            }
             Some(limit) if limit as usize > ROWS_MAX => {
                 return Err(Failure::limit(
                     "limit",

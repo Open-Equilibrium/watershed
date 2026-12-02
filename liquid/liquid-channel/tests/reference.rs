@@ -3,7 +3,7 @@ use liquid_channel::{COMMANDS, TOPICS, agent_reference, app_limits_table, topic_
 #[test]
 fn the_reference_names_every_command_the_app_sdk_and_every_limit() {
     let reference = agent_reference();
-    for (_, usage) in COMMANDS {
+    for usage in COMMANDS.iter().map(|command| command.usage) {
         assert!(reference.contains(usage), "{usage}");
     }
     assert!(reference.contains("export declare function Stack"));
@@ -16,7 +16,7 @@ fn every_command_appears_under_one_help_topic() {
         .iter()
         .map(|topic| topic_reference(topic).unwrap())
         .collect();
-    for (_, usage) in COMMANDS {
+    for usage in COMMANDS.iter().map(|command| command.usage) {
         assert!(topics.iter().any(|text| text.contains(usage)), "{usage}");
     }
 }

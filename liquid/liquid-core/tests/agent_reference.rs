@@ -26,7 +26,11 @@ fn every_listed_command_but_the_import_the_channel_serves_is_dispatched_by_the_c
     let actor = workspace
         .agent_actor("thread-ref", Some(&AgentProfileId::new("scribe")))
         .unwrap();
-    for (name, _) in COMMANDS.iter().filter(|(name, _)| *name != "page import") {
+    for name in COMMANDS
+        .iter()
+        .map(|command| command.name)
+        .filter(|name| *name != "page import")
+    {
         let unknown = workspace
             .cli(actor.clone(), name, json!({}))
             .err()

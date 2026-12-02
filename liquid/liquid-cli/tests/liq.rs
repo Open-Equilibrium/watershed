@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -537,4 +538,97 @@ fn a_persistent_agents_thread_keeps_its_profile_across_a_restart() {
     drop(host);
     let _host = Host::open(&home, &folder.0.join("replica")).unwrap();
     assert_eq!(ok(&home, &["status"])["agent"], "scribe");
+}
+
+#[test]
+fn extra_words_are_refused_as_usage_before_anything_is_sent() {
+    let folder = Folder::new("extra-words");
+    for args in [
+        &["status", "now"][..],
+        &["row", "rm", "Expenses", "r1", "r2"],
+        &["row", "rm", "Expenses", "r1", "--set", "Amount=1"],
+        &["history", "everything"],
+    ] {
+        let error = refused(&folder.0, args);
+        assert_eq!(error["code"], "usage", "{args:?}");
+        let message = error["error"].as_str().unwrap();
+        assert!(!message.contains("no command"), "{args:?}: {message}");
+    }
+}
+
+#[test]
+fn app_run_takes_its_arguments_as_a_json_object() {
+    let folder = Folder::new("args-object");
+    for args in ["[1]", "null", "\"text\""] {
+        let error = refused(&folder.0, &["app", "run", "Items", "add", "--args", args]);
+        assert_eq!(error["code"], "usage", "{args}");
+        assert!(
+            error["error"]
+                .as_str()
+                .unwrap()
+                .starts_with("--args takes a JSON object"),
+            "{args}: {error}"
+        );
+    }
+}
+
+#[test]
+fn help_without_a_known_topic_is_a_usage_error_that_lists_the_topics() {
+    let folder = Folder::new("help-usage");
+    for args in [&["help"][..], &["help", "everything"]] {
+        let (success, value) = liq(&folder.0, Some(THREAD), args);
+        assert!(!success, "{args:?}");
+        assert_eq!(value["error"]["code"], "usage", "{args:?}");
+        let message = value["error"]["error"].as_str().unwrap();
+        assert!(message.contains("workspace, tables, apps"), "{message}");
+    }
+}
+
+#[test]
+fn a_socket_the_sandbox_denies_is_not_reported_as_liquid_not_running() {
+    let folder = Folder::new("sandboxed");
+    let home = folder.0.join("home");
+    let socket = liquid_channel::socket_path_in(&home);
+    let dir = socket.parent().unwrap();
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let error = refused(&home, &["status"]);
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(error["code"], "permission_denied");
+}
+
+#[test]
+fn table_rows_pages_by_cursor_and_refuses_a_zero_limit() {
+    let folder = Folder::new("paging");
+    let (home, host, area) = workspace_with_page(&folder);
+    let table = expenses(&host, &area);
+    for _ in 0..3 {
+        host.apply(Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        })
+        .unwrap();
+    }
+    let first = ok(&home, &["table", "rows", "Expenses", "--limit", "2"]);
+    assert_eq!(first["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(first["cursor"], "2");
+    let second = ok(
+        &home,
+        &["table", "rows", "Expenses", "--limit", "2", "--cursor", "2"],
+    );
+    let rest = second["rows"].as_array().unwrap();
+    assert_eq!(rest.len(), 1);
+    assert!(second["cursor"].is_null());
+    assert!(
+        first["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["id"] != rest[0]["id"])
+    );
+    assert_eq!(
+        refused(&home, &["table", "rows", "Expenses", "--limit", "0"])["code"],
+        "usage"
+    );
 }

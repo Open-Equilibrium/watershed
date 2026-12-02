@@ -1,3 +1,4 @@
+use Operands::{AtLeast, Exactly};
 use liquid_app_runtime::{
     BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
     MAX_VIEW_BYTES, MAX_VIEW_NODES, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
@@ -13,52 +14,150 @@ pub const MAX_FIELDS: usize = 500;
 pub const APP_PAGE_ROWS: usize = 100;
 pub const MAX_APP_PAGE_ROWS: usize = 500;
 
-pub const COMMANDS: &[(&str, &str)] = &[
-    ("status", "liq status"),
-    ("pages", "liq pages"),
-    ("page read", "liq page read <page>"),
-    ("page new", "liq page new <title> [--under <page>]"),
-    (
+/// One liq command: its words, its usage line and the operands and flags its arguments take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Command {
+    pub name: &'static str,
+    pub usage: &'static str,
+    pub operands: Operands,
+    pub valued: &'static [&'static str],
+    pub switches: &'static [&'static str],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operands {
+    Exactly(usize),
+    AtLeast(usize),
+}
+
+impl Command {
+    const fn new(
+        name: &'static str,
+        usage: &'static str,
+        operands: Operands,
+        valued: &'static [&'static str],
+        switches: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            usage,
+            operands,
+            valued,
+            switches,
+        }
+    }
+}
+
+/// The one list of liq commands: the usage line, the help and the argument parser all derive from it.
+pub const COMMANDS: &[Command] = &[
+    Command::new("status", "liq status", Exactly(0), &[], &[]),
+    Command::new("pages", "liq pages", Exactly(0), &[], &[]),
+    Command::new("page read", "liq page read <page>", Exactly(1), &[], &[]),
+    Command::new(
+        "page new",
+        "liq page new <title> [--under <page>]",
+        Exactly(1),
+        &["under"],
+        &[],
+    ),
+    Command::new(
         "page import",
         "liq page import <file-or-folder>... [--under <page>]",
+        AtLeast(1),
+        &["under"],
+        &[],
     ),
-    ("tables", "liq tables"),
-    ("table read", "liq table read <table>"),
-    (
+    Command::new("tables", "liq tables", Exactly(0), &[], &[]),
+    Command::new("table read", "liq table read <table>", Exactly(1), &[], &[]),
+    Command::new(
         "table rows",
         "liq table rows <table> [--where field=value] [--sort field[:desc]] [--limit n] [--cursor c]",
+        Exactly(1),
+        &["where", "sort", "limit", "cursor"],
+        &[],
     ),
-    ("row add", "liq row add <table> [--set field=value]..."),
-    (
+    Command::new(
+        "row add",
+        "liq row add <table> [--set field=value]...",
+        Exactly(1),
+        &["set"],
+        &[],
+    ),
+    Command::new(
         "row set",
         "liq row set <table> <row> [--set field=value]...",
+        Exactly(2),
+        &["set"],
+        &[],
     ),
-    ("row rm", "liq row rm <table> <row>"),
-    ("proposals", "liq proposals"),
-    ("history", "liq history [--mine] [--limit n]"),
-    ("apps", "liq apps"),
-    ("app new", "liq app new <page> <name>"),
-    ("app read", "liq app read <app>"),
-    (
+    Command::new("row rm", "liq row rm <table> <row>", Exactly(2), &[], &[]),
+    Command::new("proposals", "liq proposals", Exactly(0), &[], &[]),
+    Command::new(
+        "history",
+        "liq history [--mine] [--limit n]",
+        Exactly(0),
+        &["limit"],
+        &["mine"],
+    ),
+    Command::new("apps", "liq apps", Exactly(0), &[], &[]),
+    Command::new("app new", "liq app new <page> <name>", Exactly(2), &[], &[]),
+    Command::new("app read", "liq app read <app>", Exactly(1), &[], &[]),
+    Command::new(
         "app draft write",
         "liq app draft write <app> <path> [--file <file>]",
+        Exactly(2),
+        &["file"],
+        &[],
     ),
-    ("app draft rm", "liq app draft rm <app> <path>"),
-    (
+    Command::new(
+        "app draft rm",
+        "liq app draft rm <app> <path>",
+        Exactly(2),
+        &[],
+        &[],
+    ),
+    Command::new(
         "app draft summary",
         "liq app draft summary <app> <one line>",
+        Exactly(2),
+        &[],
+        &[],
     ),
-    (
+    Command::new(
         "app draft connect",
         "liq app draft connect <app> <alias> <table>",
+        Exactly(3),
+        &[],
+        &[],
     ),
-    (
+    Command::new(
         "app draft disconnect",
         "liq app draft disconnect <app> <alias>",
+        Exactly(2),
+        &[],
+        &[],
     ),
-    ("app check", "liq app check <app> [--done]"),
-    ("app press", "liq app press <app> #<id> [--value <value>]"),
-    ("app run", "liq app run <app> <action> [--args <json>]"),
+    Command::new(
+        "app check",
+        "liq app check <app> [--done]",
+        Exactly(1),
+        &[],
+        &["done"],
+    ),
+    Command::new(
+        "app press",
+        "liq app press <app> #<id> [--value <value>]",
+        Exactly(2),
+        &["value"],
+        &[],
+    ),
+    Command::new(
+        "app run",
+        "liq app run <app> <action> [--args <json>]",
+        Exactly(2),
+        &["args"],
+        &[],
+    ),
 ];
 
 pub const TOPICS: &[&str] = &["workspace", "tables", "apps"];
@@ -89,6 +188,40 @@ Build an App as a draft; a person reviews and applies it in Liquid. Agents never
 Every command prints one JSON line; a failure carries a code, the message and, for a limit, its value.
 ";
 
+/// The usage line liq prints with its errors: each command's words, grouped by the first word.
+pub fn usage_line() -> String {
+    let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
+    for command in COMMANDS {
+        let mut words = command.name.split(' ');
+        let head = words.next().unwrap_or_default();
+        let group = match groups.iter().position(|(known, _)| *known == head) {
+            Some(index) => index,
+            None => {
+                groups.push((head, Vec::new()));
+                groups.len() - 1
+            }
+        };
+        if let Some(second) = words.next() {
+            let subs = &mut groups[group].1;
+            if !subs.contains(&second) {
+                subs.push(second);
+            }
+        }
+    }
+    let commands: Vec<String> = groups
+        .iter()
+        .map(|(head, subs)| match subs.is_empty() {
+            true => (*head).to_owned(),
+            false => format!("{head} {}", subs.join("|")),
+        })
+        .collect();
+    format!(
+        "usage: liq {} | help {}|--agent",
+        commands.join(" | "),
+        TOPICS.join("|")
+    )
+}
+
 fn topic_of(name: &str) -> &'static str {
     match name.split(' ').next() {
         Some("table" | "tables" | "row") => "tables",
@@ -105,9 +238,9 @@ pub fn topic_reference(topic: &str) -> Option<String> {
         _ => return None,
     };
     let mut text = format!("{prose}\nCommands:\n");
-    for (name, usage) in COMMANDS {
-        if names.contains(&topic_of(name)) {
-            text.push_str(&format!("  {usage}\n"));
+    for command in COMMANDS {
+        if names.contains(&topic_of(command.name)) {
+            text.push_str(&format!("  {}\n", command.usage));
         }
     }
     if topic == "apps" {
@@ -221,8 +354,8 @@ pub fn app_limits_table() -> String {
 
 pub fn agent_reference() -> String {
     let mut text = format!("{WORKFLOW}\nCommands:\n");
-    for (_, usage) in COMMANDS {
-        text.push_str(&format!("  {usage}\n"));
+    for command in COMMANDS {
+        text.push_str(&format!("  {}\n", command.usage));
     }
     text.push_str("\nApp SDK (app.ts and ui.tsx import from liquid:app):\n");
     text.push_str(SDK_DECLARATIONS);
