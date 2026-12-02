@@ -753,6 +753,29 @@ fn a_draft_binds_only_an_alias_its_app_declares_and_disconnect_drops_the_draft_b
     let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let (page, block, workouts) = connected_draft(&mut workspace, &actor);
+    workspace
+        .apply(person(Mutation::SetAppDraftCheck {
+            page: page.clone(),
+            block: block.clone(),
+            summary: "Checked".into(),
+        }))
+        .unwrap();
+    workspace
+        .apply(person(Mutation::ApplyAppDraft {
+            page: page.clone(),
+            block: block.clone(),
+            number: 2,
+            confirm: false,
+        }))
+        .unwrap();
+    write(&mut workspace, &actor, "app.ts", SESSIONS_TS).unwrap();
+    run(
+        &mut workspace,
+        &actor,
+        "app draft connect",
+        json!({"app": "Habits", "alias": "workouts", "table": "Workouts"}),
+    )
+    .unwrap();
     let undeclared = run(
         &mut workspace,
         &actor,
@@ -770,9 +793,12 @@ fn a_draft_binds_only_an_alias_its_app_declares_and_disconnect_drops_the_draft_b
     )
     .unwrap();
     let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
-    assert_eq!(read["draft"]["connections"], json!([]));
+    assert_eq!(
+        read["draft"]["connections"],
+        json!([{"alias": "workouts", "table": null}])
+    );
     let applied = workspace.app(&page, &block).unwrap();
-    assert!(applied.connections.is_empty());
+    assert_eq!(applied.connections.get("workouts"), Some(&workouts));
     assert_eq!(table_of(&mut workspace, "Workouts"), workouts);
 }
 

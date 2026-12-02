@@ -258,6 +258,7 @@ fn a_query_reads_only_connected_tables_and_an_action_writes_a_connected_table_on
     let message = app_error(workspace.run_query(&page, &app, &owner_call(), "write"));
     assert!(message.contains("write"), "{message}");
     assert_eq!(query_value(&mut workspace, &page, &app, "peek"), json!(0));
+    assert_eq!(query_value(&mut workspace, &page, &app, "names"), json!([]));
 
     let apply_all = role_call(
         &mut workspace,
@@ -270,6 +271,25 @@ fn a_query_reads_only_connected_tables_and_an_action_writes_a_connected_table_on
         }],
     );
     app_error(workspace.run_action(&page, &app, &apply_all, "addTask", json!({"title": "t"})));
+
+    let read_tasks = role_call(
+        &mut workspace,
+        vec![
+            Grant {
+                target: Target::App {
+                    app: app.clone(),
+                    actions: None,
+                },
+                allows: allow(true, true),
+            },
+            Grant {
+                target: Target::Table(tasks.clone()),
+                allows: allow(true, false),
+            },
+        ],
+    );
+    app_error(workspace.run_action(&page, &app, &read_tasks, "addTask", json!({"title": "t"})));
+    assert_eq!(query_value(&mut workspace, &page, &app, "peek"), json!(0));
 
     let with_table = role_call(
         &mut workspace,

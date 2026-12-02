@@ -216,6 +216,37 @@ fn the_profile_role_and_the_grant_role_both_have_to_allow_a_write() {
     )
     .unwrap_err();
     assert_eq!(refused.code, "denied");
+    let listed = call(
+        &mut workspace,
+        "t1",
+        "table rows",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap();
+    assert_eq!(listed["rows"], json!([]));
+    workspace
+        .apply(person(Mutation::SetAgentRole {
+            agent: AgentProfileId::new("scribe"),
+            role: Template::CanEdit.id(),
+        }))
+        .unwrap();
+    allow(&mut workspace, "t2", Template::CanView.id(), None, None);
+    let refused = call(
+        &mut workspace,
+        "t2",
+        "row add",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "denied");
+    let listed = call(
+        &mut workspace,
+        "t2",
+        "table rows",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap();
+    assert_eq!(listed["rows"], json!([]));
 }
 
 #[test]
@@ -427,6 +458,15 @@ fn row_add_and_row_set_with_several_fields_make_one_action_each() {
     )
     .unwrap();
     assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
+    let added_row = call(
+        &mut workspace,
+        "t1",
+        "table rows",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap();
+    assert_eq!(added_row["rows"][0]["cells"]["Amount"], 12.0);
+    assert_eq!(added_row["rows"][0]["cells"]["Note"], "lunch");
     let before = workspace.history(None, 200).unwrap().len();
     call(
         &mut workspace,
