@@ -502,11 +502,18 @@ fn the_last_closed_view_ends_its_view_driver_and_releases_the_app_document() {
     let seen = watch(&workspace, 12, &page, &app, None);
     wait_for(&workspace, 12, &seen, |tree| !shows_text(tree, "Loading"));
     assert_eq!(workspace.view_drivers(), 1);
-    assert!(workspace.with_core(|core| core.is_app_loaded(&block)).unwrap());
+    assert!(
+        workspace
+            .with_core(|core| core.is_app_loaded(&block))
+            .unwrap()
+    );
     workspace.close_app_view(12);
     assert_eq!(workspace.view_drivers(), 0);
     let deadline = Instant::now() + Duration::from_secs(20);
-    while workspace.with_core(|core| core.is_app_loaded(&block)).unwrap() {
+    while workspace
+        .with_core(|core| core.is_app_loaded(&block))
+        .unwrap()
+    {
         assert!(Instant::now() < deadline, "the App document stays loaded");
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -531,7 +538,9 @@ fn views_of_two_apps_keep_their_own_worker_sessions() {
             json!("Walk").to_string(),
         )
         .unwrap();
-    let walked = wait_for(&workspace, 13, &first, |tree| field_value(tree) == Some("Walk"));
+    let walked = wait_for(&workspace, 13, &first, |tree| {
+        field_value(tree) == Some("Walk")
+    });
     workspace
         .send_app_event(
             14,
@@ -539,7 +548,9 @@ fn views_of_two_apps_keep_their_own_worker_sessions() {
             json!("Run").to_string(),
         )
         .unwrap();
-    wait_for(&workspace, 14, &second, |tree| field_value(tree) == Some("Run"));
+    wait_for(&workspace, 14, &second, |tree| {
+        field_value(tree) == Some("Run")
+    });
     workspace
         .send_app_event(
             13,
@@ -547,7 +558,9 @@ fn views_of_two_apps_keep_their_own_worker_sessions() {
             json!("Swim").to_string(),
         )
         .unwrap();
-    wait_for(&workspace, 13, &first, |tree| field_value(tree) == Some("Swim"));
+    wait_for(&workspace, 13, &first, |tree| {
+        field_value(tree) == Some("Swim")
+    });
     workspace.close_app_view(13);
     workspace.close_app_view(14);
 }
