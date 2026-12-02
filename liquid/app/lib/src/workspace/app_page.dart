@@ -262,6 +262,26 @@ class _CodeViewState extends State<_CodeView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    for (final connection
+                        in widget.draft?.connections ??
+                            const <BridgeDraftConnection>[])
+                      Padding(
+                        key: Key('review connection ${connection.alias}'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: WsMetrics.space3,
+                          vertical: WsMetrics.space2,
+                        ),
+                        child: Text(
+                          connectionLine(connection),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: appType(
+                            WsMetrics.fsSmall,
+                            WsMetrics.lhSmall,
+                            color: context.ws.textMuted,
+                          ),
+                        ),
+                      ),
                     for (final name in names)
                       _FileRow(
                         name: name,

@@ -151,6 +151,13 @@ Future<void> restoreVersion(
   }
 }
 
+String connectionLine(BridgeDraftConnection connection) {
+  final table = connection.table;
+  return table == null
+      ? 'Disconnects ${connection.alias}'
+      : 'Connects ${connection.alias} → $table';
+}
+
 class AppDraftRow extends StatelessWidget {
   const AppDraftRow({
     super.key,
@@ -215,6 +222,21 @@ class AppDraftRow extends StatelessWidget {
                     ),
                     child: Text(
                       check,
+                      style: appType(
+                        WsMetrics.fsSmall,
+                        WsMetrics.lhSmall,
+                        color: ws.textMuted,
+                      ),
+                    ),
+                  ),
+                for (final connection in draft.connections)
+                  Padding(
+                    key: Key('draft connection ${connection.alias}'),
+                    padding: const EdgeInsets.only(
+                      left: WsMetrics.iconMd + WsMetrics.space2,
+                    ),
+                    child: Text(
+                      connectionLine(connection),
                       style: appType(
                         WsMetrics.fsSmall,
                         WsMetrics.lhSmall,

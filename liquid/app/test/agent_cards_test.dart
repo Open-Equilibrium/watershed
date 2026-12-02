@@ -62,7 +62,10 @@ BridgeProposal _proposal(
   description: description,
 );
 
-BridgeApp _checkedDraft(String thread) => BridgeApp(
+BridgeApp _checkedDraft(
+  String thread, {
+  List<BridgeDraftConnection> connections = const [],
+}) => BridgeApp(
   actions: const [],
   connections: const [],
   draft: BridgeAppDraft(
@@ -71,6 +74,7 @@ BridgeApp _checkedDraft(String thread) => BridgeApp(
     author: 'scribe for Benedikt',
     thread: thread,
     changes: const [],
+    connections: connections,
   ),
   versions: const [
     BridgeAppVersion(
@@ -379,6 +383,24 @@ void main() {
       expectOne(find.text('Draft of Habits · checked'));
     },
   );
+
+  testWidgets('the chat draft card names the Table each connection binds', (
+    tester,
+  ) async {
+    await _chat(
+      tester,
+      drafts: {
+        'app-habits': _checkedDraft(
+          'thread-scribe',
+          connections: const [
+            BridgeDraftConnection(alias: 'workouts', table: 'Workouts'),
+          ],
+        ),
+      },
+    );
+
+    expectOne(find.text('Connects workouts → Workouts'));
+  });
 
   testWidgets('a draft another thread wrote does not show in this Chat', (
     tester,

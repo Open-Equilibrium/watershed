@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/app_draft.dart';
@@ -18,7 +19,17 @@ const _draft = BridgeAppDraft(
       patch: '@@ -1,1 +1,1 @@\n-Old line\n+New line\n',
     ),
   ],
+  connections: [],
 );
+
+BridgeAppDraft _withConnections(List<BridgeDraftConnection> connections) =>
+    BridgeAppDraft(
+      files: _draft.files,
+      check: _draft.check,
+      author: _draft.author,
+      changes: _draft.changes,
+      connections: connections,
+    );
 
 const _versions = [
   BridgeAppVersion(
@@ -39,10 +50,13 @@ const _versions = [
   ),
 ];
 
-Future<PageKit> _openDraft(WidgetTester tester) async {
+Future<PageKit> _openDraft(
+  WidgetTester tester, [
+  BridgeAppDraft draft = _draft,
+]) async {
   final kit = PageKit();
   await kit.show(tester, [
-    const AppPart('Fitness overview', draft: _draft, versions: _versions),
+    AppPart('Fitness overview', draft: draft, versions: _versions),
   ]);
   final view = kit.fake.appViews.keys.single;
   kit.fake.appViews[view]!.add(
@@ -142,6 +156,47 @@ void main() {
     expect(find.text('changed'), findsOneWidget);
     expect(find.text('Old line'), findsOneWidget);
     expect(find.text('New line'), findsOneWidget);
+  });
+
+  testWidgets('a draft row names the Table each connection binds or drops', (
+    tester,
+  ) async {
+    await _openDraft(
+      tester,
+      _withConnections(const [
+        BridgeDraftConnection(alias: 'workouts', table: 'Workouts'),
+        BridgeDraftConnection(alias: 'habits', table: null),
+      ]),
+    );
+
+    expect(find.text('Connects workouts → Workouts'), findsOneWidget);
+    expect(find.text('Disconnects habits'), findsOneWidget);
+  });
+
+  testWidgets('Review changes lists the connections the draft changes', (
+    tester,
+  ) async {
+    await _openDraft(
+      tester,
+      _withConnections(const [
+        BridgeDraftConnection(alias: 'workouts', table: 'Workouts'),
+      ]),
+    );
+
+    await tap(tester, find.text('Review changes'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('review connection workouts')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('review connection workouts')),
+        matching: find.text('Connects workouts → Workouts'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Discard asks first and then discards the draft', (tester) async {
