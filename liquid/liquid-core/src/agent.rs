@@ -158,7 +158,7 @@ pub(crate) fn copied_scope(mutation: &Mutation) -> Option<Scope> {
     }
 }
 
-pub(crate) fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
+pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
     Some(match mutation {
         Mutation::DeletePage { .. }
         | Mutation::RemoveView { .. }

@@ -15,7 +15,9 @@ use super::database::{
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::history::BridgeActor;
 use super::media::BridgeMedia;
-use super::role::{BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, role_id};
+use super::role::{
+    BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive, role_id,
+};
 use super::section::{BridgeParagraph, BridgeSectionEdit};
 
 use crate::subscriptions::ViewOutcome;
@@ -345,6 +347,7 @@ pub struct BridgeProposal {
     pub id: String,
     pub actor: BridgeActor,
     pub thread: Option<String>,
+    pub sensitive: Option<BridgeSensitive>,
     pub at: i64,
     pub description: String,
 }
@@ -358,6 +361,7 @@ impl BridgeProposal {
                 Actor::Agent { thread, .. } => Some(thread.clone()),
                 _ => None,
             },
+            sensitive: liquid_core::sensitive_kind(&proposal.mutation).map(BridgeSensitive::of),
             at: proposal.at,
             description: proposal.description,
         }

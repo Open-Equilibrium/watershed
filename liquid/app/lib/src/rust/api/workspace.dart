@@ -966,6 +966,7 @@ class BridgeProposal {
   final String id;
   final BridgeActor actor;
   final String? thread;
+  final BridgeSensitive? sensitive;
   final PlatformInt64 at;
   final String description;
 
@@ -973,6 +974,7 @@ class BridgeProposal {
     required this.id,
     required this.actor,
     this.thread,
+    this.sensitive,
     required this.at,
     required this.description,
   });
@@ -982,6 +984,7 @@ class BridgeProposal {
       id.hashCode ^
       actor.hashCode ^
       thread.hashCode ^
+      sensitive.hashCode ^
       at.hashCode ^
       description.hashCode;
 
@@ -993,6 +996,7 @@ class BridgeProposal {
           id == other.id &&
           actor == other.actor &&
           thread == other.thread &&
+          sensitive == other.sensitive &&
           at == other.at &&
           description == other.description;
 }

@@ -43,7 +43,7 @@ mod text_diff;
 mod total;
 mod workspace;
 mod workspace_commit;
-pub use agent::{LIQUID_AI, OTHER_AGENTS};
+pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, MAX_AGENT_GRANTS};
 pub use agent_reference::{COMMANDS, agent_reference, app_limits, app_limits_table};
 pub use workspace_commit::MAX_PAGE_BYTES;

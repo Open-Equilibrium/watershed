@@ -252,6 +252,7 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides_and_history_names_
         .proposals;
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].thread.as_deref(), Some("thread-scribe"));
+    assert_eq!(listed[0].sensitive, Some(BridgeSensitive::Deletion));
     assert_eq!(
         listed[0].actor,
         BridgeActor {

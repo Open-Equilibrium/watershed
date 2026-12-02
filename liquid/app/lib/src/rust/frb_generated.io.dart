@@ -374,6 +374,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSchedule dco_decode_box_autoadd_bridge_schedule(dynamic raw);
 
   @protected
+  BridgeSensitive dco_decode_box_autoadd_bridge_sensitive(dynamic raw);
+
+  @protected
   BridgeTemplate dco_decode_box_autoadd_bridge_template(dynamic raw);
 
   @protected
@@ -1419,6 +1422,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRoleSetup? dco_decode_opt_box_autoadd_bridge_role_setup(dynamic raw);
 
   @protected
+  BridgeSensitive? dco_decode_opt_box_autoadd_bridge_sensitive(dynamic raw);
+
+  @protected
   BridgeTemplate? dco_decode_opt_box_autoadd_bridge_template(dynamic raw);
 
   @protected
@@ -1833,6 +1839,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSchedule sse_decode_box_autoadd_bridge_schedule(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSensitive sse_decode_box_autoadd_bridge_sensitive(
     SseDeserializer deserializer,
   );
 
@@ -3144,6 +3155,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeSensitive? sse_decode_opt_box_autoadd_bridge_sensitive(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeTemplate? sse_decode_opt_box_autoadd_bridge_template(
     SseDeserializer deserializer,
   );
@@ -3656,6 +3672,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_schedule(
     BridgeSchedule self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_sensitive(
+    BridgeSensitive self,
     SseSerializer serializer,
   );
 
@@ -5435,6 +5457,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_role_setup(
     BridgeRoleSetup? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_sensitive(
+    BridgeSensitive? self,
     SseSerializer serializer,
   );
 

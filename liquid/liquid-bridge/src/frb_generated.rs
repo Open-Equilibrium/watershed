@@ -11819,12 +11819,15 @@ impl SseDecode for crate::api::workspace::BridgeProposal {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_actor = <crate::api::history::BridgeActor>::sse_decode(deserializer);
         let mut var_thread = <Option<String>>::sse_decode(deserializer);
+        let mut var_sensitive =
+            <Option<crate::api::role::BridgeSensitive>>::sse_decode(deserializer);
         let mut var_at = <i64>::sse_decode(deserializer);
         let mut var_description = <String>::sse_decode(deserializer);
         return crate::api::workspace::BridgeProposal {
             id: var_id,
             actor: var_actor,
             thread: var_thread,
+            sensitive: var_sensitive,
             at: var_at,
             description: var_description,
         };
@@ -14681,6 +14684,19 @@ impl SseDecode for Option<crate::api::role::BridgeRoleSetup> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::role::BridgeRoleSetup>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::role::BridgeSensitive> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::role::BridgeSensitive>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -19138,6 +19154,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeProposal {
             self.id.into_into_dart().into_dart(),
             self.actor.into_into_dart().into_dart(),
             self.thread.into_into_dart().into_dart(),
+            self.sensitive.into_into_dart().into_dart(),
             self.at.into_into_dart().into_dart(),
             self.description.into_into_dart().into_dart(),
         ]
@@ -22994,6 +23011,7 @@ impl SseEncode for crate::api::workspace::BridgeProposal {
         <String>::sse_encode(self.id, serializer);
         <crate::api::history::BridgeActor>::sse_encode(self.actor, serializer);
         <Option<String>>::sse_encode(self.thread, serializer);
+        <Option<crate::api::role::BridgeSensitive>>::sse_encode(self.sensitive, serializer);
         <i64>::sse_encode(self.at, serializer);
         <String>::sse_encode(self.description, serializer);
     }
@@ -25178,6 +25196,16 @@ impl SseEncode for Option<crate::api::role::BridgeRoleSetup> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::role::BridgeRoleSetup>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::role::BridgeSensitive> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::role::BridgeSensitive>::sse_encode(value, serializer);
         }
     }
 }

@@ -74,7 +74,7 @@ pub struct BridgeAgentRole {
 }
 
 impl BridgeSensitive {
-    fn of(kind: Sensitive) -> Self {
+    pub(crate) fn of(kind: Sensitive) -> Self {
         match kind {
             Sensitive::Deletion => Self::Deletion,
             Sensitive::Permission => Self::Permission,
