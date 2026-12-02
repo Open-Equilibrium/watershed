@@ -32,6 +32,7 @@ mod revision_changes;
 mod revision_restore;
 mod revision_undo;
 mod role;
+mod row_json;
 mod search;
 mod section;
 mod section_value;

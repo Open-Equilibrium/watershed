@@ -6,6 +6,7 @@ use crate::agent_grant::GrantState;
 use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::role::Scope;
+use crate::row_json::row_fields;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
@@ -159,65 +160,8 @@ fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
     })
 }
 
-fn cell_json(field: &Field, cell: &Cell) -> Value {
-    match cell {
-        Cell::Empty => Value::Null,
-        Cell::Text(text) | Cell::Date(text) => json!(text),
-        Cell::Number(number) => json!(number),
-        Cell::Checkbox(checked) => json!(checked),
-        Cell::Select(option) => field
-            .options
-            .iter()
-            .find(|known| known.id == *option)
-            .map_or(Value::Null, |known| json!(known.name)),
-        Cell::Files(files) => json!(
-            files
-                .iter()
-                .map(|file| file.name.clone())
-                .collect::<Vec<_>>()
-        ),
-        Cell::Links(rows) => json!(rows.iter().map(ToString::to_string).collect::<Vec<_>>()),
-    }
-}
-
-fn computed_json(value: &crate::Value) -> Value {
-    match value {
-        crate::Value::Blank => Value::Null,
-        crate::Value::Number(number) => json!(number),
-        crate::Value::Text(text) => json!(text),
-        crate::Value::Bool(flag) => json!(flag),
-        crate::Value::Error(_) => json!("error"),
-    }
-}
-
 fn row_json(database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
-    let name = |id: &FieldId| {
-        database
-            .fields
-            .iter()
-            .find(|field| field.id == *id)
-            .map(|field| field.name.clone())
-    };
-    let mut cells = serde_json::Map::new();
-    for (id, cell) in &row.cells {
-        if let (Some(field), Some(label)) = (
-            database.fields.iter().find(|field| field.id == *id),
-            name(id),
-        ) {
-            cells.insert(label, cell_json(field, cell));
-        }
-    }
-    let mut withheld = Vec::new();
-    for (id, value) in &row.computed {
-        if let Some(label) = name(id) {
-            if hidden.contains(id) {
-                withheld.push(label.clone());
-                cells.insert(label, Value::Null);
-            } else {
-                cells.insert(label, computed_json(value));
-            }
-        }
-    }
+    let (cells, withheld) = row_fields(database, row, hidden);
     let mut listed = json!({"id": row.id.to_string(), "cells": cells});
     if !withheld.is_empty() {
         listed["hidden"] = json!(withheld);

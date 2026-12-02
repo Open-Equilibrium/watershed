@@ -1,0 +1,60 @@
+use serde_json::{Map, Value, json};
+
+use crate::database::{Database, Field};
+use crate::{Cell, FieldId, Row, RowId};
+
+pub(crate) fn row_fields(
+    database: &Database,
+    row: &Row,
+    hidden: &[FieldId],
+) -> (Map<String, Value>, Vec<String>) {
+    let mut fields = Map::new();
+    let mut withheld = Vec::new();
+    for field in &database.fields {
+        let value = match row.computed.iter().find(|(id, _)| *id == field.id) {
+            Some(_) if hidden.contains(&field.id) => {
+                withheld.push(field.name.clone());
+                Value::Null
+            }
+            Some((_, value)) => value_json(value),
+            None => row
+                .cells
+                .iter()
+                .find(|(id, _)| *id == field.id)
+                .map_or(Value::Null, |(_, cell)| cell_json(field, cell)),
+        };
+        fields.insert(field.name.clone(), value);
+    }
+    (fields, withheld)
+}
+
+fn cell_json(field: &Field, cell: &Cell) -> Value {
+    match cell {
+        Cell::Empty => Value::Null,
+        Cell::Text(text) | Cell::Date(text) => json!(text),
+        Cell::Number(number) => json!(number),
+        Cell::Checkbox(checked) => json!(checked),
+        Cell::Select(option) => field
+            .options
+            .iter()
+            .find(|known| known.id == *option)
+            .map_or(Value::Null, |known| json!(known.name)),
+        Cell::Files(files) => json!(
+            files
+                .iter()
+                .map(|file| file.name.as_str())
+                .collect::<Vec<_>>()
+        ),
+        Cell::Links(rows) => json!(rows.iter().map(RowId::as_str).collect::<Vec<_>>()),
+    }
+}
+
+fn value_json(value: &crate::Value) -> Value {
+    match value {
+        crate::Value::Blank => Value::Null,
+        crate::Value::Number(number) => json!(number),
+        crate::Value::Text(text) => json!(text),
+        crate::Value::Bool(checked) => json!(checked),
+        crate::Value::Error(_) => json!(value.to_string()),
+    }
+}

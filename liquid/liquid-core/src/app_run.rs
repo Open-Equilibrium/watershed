@@ -1,6 +1,6 @@
 use automerge::transaction::Transactable;
 use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::agent::{Gate, scope_of, sensitive_kind};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
@@ -8,6 +8,7 @@ use crate::database::Database;
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::proposal::Staged;
 use crate::role::Scope;
+use crate::row_json::row_fields;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_commit::trigger;
@@ -812,66 +813,10 @@ fn option_named(field: &Field, name: &str) -> Result<OptionId, Error> {
 }
 
 fn row_json_of(database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
-    row_json(database, &row.id, &row.cells, &row.computed, hidden)
-}
-
-fn row_json(
-    database: &Database,
-    row: &RowId,
-    cells: &[(FieldId, Cell)],
-    computed: &[(FieldId, crate::Value)],
-    hidden: &[FieldId],
-) -> Value {
-    let mut fields = Map::new();
-    let mut withheld = Vec::new();
-    for field in &database.fields {
-        let value = match computed.iter().find(|(id, _)| *id == field.id) {
-            Some(_) if hidden.contains(&field.id) => {
-                withheld.push(field.name.clone());
-                Value::Null
-            }
-            Some((_, value)) => value_json(value),
-            None => cells
-                .iter()
-                .find(|(id, _)| *id == field.id)
-                .map_or(Value::Null, |(_, cell)| cell_json(field, cell)),
-        };
-        fields.insert(field.name.clone(), value);
-    }
-    let mut listed = json!({"id": row.as_str(), "fields": fields});
+    let (fields, withheld) = row_fields(database, row, hidden);
+    let mut listed = json!({"id": row.id.as_str(), "fields": fields});
     if !withheld.is_empty() {
         listed["hidden"] = json!(withheld);
     }
     listed
-}
-
-fn cell_json(field: &Field, cell: &Cell) -> Value {
-    match cell {
-        Cell::Empty => Value::Null,
-        Cell::Text(text) | Cell::Date(text) => json!(text),
-        Cell::Number(number) => json!(number),
-        Cell::Checkbox(checked) => json!(checked),
-        Cell::Select(option) => field
-            .options
-            .iter()
-            .find(|known| known.id == *option)
-            .map_or(Value::Null, |known| json!(known.name)),
-        Cell::Files(files) => json!(
-            files
-                .iter()
-                .map(|file| file.name.as_str())
-                .collect::<Vec<_>>()
-        ),
-        Cell::Links(rows) => json!(rows.iter().map(RowId::as_str).collect::<Vec<_>>()),
-    }
-}
-
-fn value_json(value: &crate::Value) -> Value {
-    match value {
-        crate::Value::Blank => Value::Null,
-        crate::Value::Number(number) => json!(number),
-        crate::Value::Text(text) => json!(text),
-        crate::Value::Bool(checked) => json!(checked),
-        crate::Value::Error(_) => json!(value.to_string()),
-    }
 }

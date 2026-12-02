@@ -631,6 +631,30 @@ fn page_read_leaves_out_a_table_the_thread_cannot_read_even_when_its_page_is_rea
 }
 
 #[test]
+fn a_formula_error_reads_as_its_error_text_through_the_cli_channel() {
+    let (mut workspace, area, _) = private_page("Budget");
+    let expenses = table(&mut workspace, &area, "Expenses");
+    let total = field(&mut workspace, &expenses, "Total", FieldKind::Formula);
+    workspace
+        .apply(person(Mutation::SetFieldFormula {
+            block: expenses.clone(),
+            field: total,
+            formula: "1 / 0".into(),
+        }))
+        .unwrap();
+    row(&mut workspace, &expenses);
+    allow(&mut workspace, "t1", Template::CanView.id(), None, None);
+    let listed = call(
+        &mut workspace,
+        "t1",
+        "table rows",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap();
+    assert_eq!(listed["rows"][0]["cells"]["Total"], "#DIV/0!");
+}
+
+#[test]
 fn a_formula_that_reads_a_table_the_thread_cannot_read_is_hidden_in_rows_and_pages() {
     let mut workspace = workspace();
     let private = area(&mut workspace, "Private");
