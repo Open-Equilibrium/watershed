@@ -511,27 +511,22 @@ impl<'a, S: Store> Access<'a, S> {
             .permission_allows(&self.permission, &Scope::Table(table.clone()))
     }
 
-    fn name_of(&mut self, table: &BlockId) -> Result<String, Error> {
-        Ok(self.workspace.table_name(table)?.unwrap_or_default())
-    }
-
-    fn may_read(&mut self, table: &BlockId, owned: bool) -> Result<(), Error> {
+    fn may_read(&mut self, table: &BlockId, owned: bool, alias: &str) -> Result<(), Error> {
         if !self.read {
             return Err(Error::App(
                 "the caller's Role does not allow reading the App".into(),
             ));
         }
         if !owned && !self.table_allows(table)?.read {
-            let table = self.name_of(table)?;
             return Err(Error::Denied {
                 capability: Capability::Read,
-                table,
+                table: alias.to_owned(),
             });
         }
         Ok(())
     }
 
-    fn may_write(&mut self, table: &BlockId, owned: bool) -> Result<(), Error> {
+    fn may_write(&mut self, table: &BlockId, owned: bool, alias: &str) -> Result<(), Error> {
         if self.action.is_none() {
             return Err(Error::App(
                 "a query cannot write; only an action can".into(),
@@ -539,10 +534,9 @@ impl<'a, S: Store> Access<'a, S> {
         }
         let allows = self.table_allows(table)?;
         if !owned && !allows.apply && !allows.propose {
-            let table = self.name_of(table)?;
             return Err(Error::Denied {
                 capability: Capability::Apply,
-                table,
+                table: alias.to_owned(),
             });
         }
         Ok(())
@@ -560,7 +554,7 @@ impl<'a, S: Store> Access<'a, S> {
             .unwrap_or_default();
         match op {
             "get" | "list" => {
-                self.may_read(&table, owned)?;
+                self.may_read(&table, owned, name)?;
                 if !self.reads.contains(&table) {
                     self.reads.push(table.clone());
                 }
@@ -571,7 +565,7 @@ impl<'a, S: Store> Access<'a, S> {
                 }
             }
             "insert" | "update" | "remove" => {
-                self.may_write(&table, owned)?;
+                self.may_write(&table, owned, name)?;
                 match op {
                     "insert" => self.insert(&table, request),
                     "update" => self.update(&table, request),

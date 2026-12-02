@@ -293,6 +293,45 @@ fn a_query_reads_only_connected_tables_and_an_action_writes_a_connected_table_on
     assert_eq!(query_value(&mut workspace, &page, &app, "peek"), json!(1));
 }
 
+#[test]
+fn a_denied_connection_names_its_alias_and_never_the_table_the_caller_cannot_read() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    let (payroll, _) = table(&mut workspace, &page, "Payroll");
+    field(&mut workspace, &payroll, "title", FieldKind::Text);
+    apply(
+        &mut workspace,
+        Mutation::BindAppConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "tasks".into(),
+            table: payroll,
+        },
+    )
+    .unwrap();
+    let reader = role_call(
+        &mut workspace,
+        vec![Grant {
+            target: Target::App {
+                app: app.clone(),
+                actions: None,
+            },
+            allows: allow(true, true),
+        }],
+    );
+    let read = app_error(workspace.run_query(&page, &app, &reader, "peek"));
+    assert!(
+        read.contains("tasks") && !read.contains("Payroll"),
+        "{read}"
+    );
+    let write =
+        app_error(workspace.run_action(&page, &app, &reader, "addTask", json!({"title": "t"})));
+    assert!(
+        write.contains("tasks") && !write.contains("Payroll"),
+        "{write}"
+    );
+}
+
 fn table_id_of(workspace: &mut Workspace, name: &str) -> Option<BlockId> {
     workspace
         .tables()
