@@ -58,8 +58,8 @@ class AppDrawing extends StatelessWidget {
                 ),
               ),
               for (final shape in shapes)
-                if (shape.label case final label?)
-                  _labelled(shape, label, ws, scale, send),
+                if (shape.press != null || shape.label != null)
+                  _target(shape, ws, scale, send),
             ],
           ),
         );
@@ -67,13 +67,7 @@ class AppDrawing extends StatelessWidget {
     );
   }
 
-  Widget _labelled(
-    _Shape shape,
-    String label,
-    WsPalette ws,
-    double scale,
-    AppSend send,
-  ) {
+  Widget _target(_Shape shape, WsPalette ws, double scale, AppSend send) {
     final bounds = shape.bounds(ws);
     final press = shape.press;
     return Positioned(
@@ -81,11 +75,59 @@ class AppDrawing extends StatelessWidget {
       top: bounds.top * scale,
       width: bounds.width * scale,
       height: bounds.height * scale,
-      child: Semantics(
-        label: label,
-        button: press != null,
-        onTap: press == null ? null : () => send(press, null),
-        child: const SizedBox.expand(),
+      child: press == null
+          ? Semantics(label: shape.label, child: const SizedBox.expand())
+          : _Press(label: shape.label, onPress: () => send(press, null)),
+    );
+  }
+}
+
+class _Press extends StatefulWidget {
+  const _Press({required this.label, required this.onPress});
+
+  final String? label;
+  final VoidCallback onPress;
+
+  @override
+  State<_Press> createState() => _PressState();
+}
+
+class _PressState extends State<_Press> {
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Semantics(
+      button: true,
+      label: widget.label,
+      onTap: widget.onPress,
+      child: Actions(
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onPress();
+              return null;
+            },
+          ),
+        },
+        child: Focus(
+          onFocusChange: (focused) => setState(() => _focused = focused),
+          child: IgnorePointer(
+            child: _focused
+                ? DecoratedBox(
+                    key: const Key('shape focus'),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: ws.focus,
+                        width: WsMetrics.focusWidth,
+                      ),
+                    ),
+                    child: const SizedBox.expand(),
+                  )
+                : const SizedBox.expand(),
+          ),
+        ),
       ),
     );
   }

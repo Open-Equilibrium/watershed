@@ -113,7 +113,7 @@ Widget _element(BuildContext context, Object? raw, AppSend send) {
       ),
     ),
     'Button' => SecondaryButton(
-      label: _plain(children),
+      label: children.isEmpty ? label ?? '' : _plain(children),
       onPressed: handler == null ? null : () => send(handler, null),
       disabledReason: handler == null ? 'This button has no action' : null,
     ),
