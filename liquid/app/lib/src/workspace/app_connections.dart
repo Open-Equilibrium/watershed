@@ -140,7 +140,7 @@ class _ConnectionRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 120,
+            width: WsMetrics.widthConnection,
             child: Text(
               connection.alias,
               maxLines: 1,

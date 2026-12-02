@@ -50,6 +50,10 @@
   --ws-row-menu: 28px;
   --ws-width-side: 240px;
   --ws-width-reading: 708px;
+  --ws-width-version: 80px;
+  --ws-width-time: 140px;
+  --ws-width-author: 192px;
+  --ws-width-connection: 120px;
   --ws-row-header: 45px;
   --ws-row-table: 34px;
   --ws-motion-fast: 120ms;

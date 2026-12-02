@@ -34,7 +34,11 @@ class AgentCardFrame extends StatelessWidget {
           Row(
             spacing: WsMetrics.space2,
             children: [
-              Icon(LucideIcons.shield, size: 12, color: ws.warning),
+              Icon(
+                LucideIcons.shield,
+                size: WsMetrics.iconSm,
+                color: ws.warning,
+              ),
               Text(
                 'Waiting for approval',
                 style: TextStyle(
