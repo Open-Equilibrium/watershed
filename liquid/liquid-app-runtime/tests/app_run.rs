@@ -154,3 +154,17 @@ fn calling_an_export_the_app_does_not_have_names_it() {
         ("run", "the App has no function export named missing")
     );
 }
+
+#[test]
+fn a_tsx_module_may_declare_its_own_h_or_fragment_and_still_render_jsx() {
+    let app = files(&[(
+        "view.tsx",
+        "import { Text } from \"liquid:app\";\nexport function h(): string {\n  return \"mine\";\n}\nexport function Fragment(): string {\n  return \"frag\";\n}\nexport function view() {\n  return <Text>{h()}</Text>;\n}\nexport function names(): string[] {\n  return [h(), Fragment()];\n}\n",
+    )]);
+    let responses = exchange(&[load("view.tsx", &app), call("names", json!([]))]);
+    assert_eq!(responses[0]["status"], "loaded", "{}", responses[0]);
+    assert_eq!(
+        responses[1],
+        json!({"status": "value", "value": ["mine", "frag"]})
+    );
+}

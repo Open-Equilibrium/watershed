@@ -220,3 +220,24 @@ fn run(message: impl Into<String>) -> AppError {
 fn fail(kind: AppErrorKind, message: impl Into<String>) -> AppError {
     AppError::new(kind, message)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::check;
+    use serde_json::{Value, json};
+
+    fn drawing(children: Value) -> Value {
+        json!({"type": "Drawing", "props": {"width": 100, "height": 100}, "children": children})
+    }
+
+    #[test]
+    fn a_drawing_inside_a_drawing_is_refused() {
+        assert!(check(&drawing(json!([drawing(json!([]))]))).is_err());
+    }
+
+    #[test]
+    fn a_drawing_under_a_layout_element_is_accepted() {
+        let tree = json!({"type": "Stack", "props": {}, "children": [drawing(json!([]))]});
+        assert!(check(&tree).is_ok());
+    }
+}
