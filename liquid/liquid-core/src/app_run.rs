@@ -587,7 +587,7 @@ impl<'a, S: Store> Access<'a, S> {
             .iter()
             .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
             .collect();
-        Ok(json!({"rows": [row_json(&database, &row, &cells, &[])]}))
+        Ok(json!({"rows": [row_json(&database, &row, &cells, &[], &[])]}))
     }
 
     fn list(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
@@ -612,10 +612,11 @@ impl<'a, S: Store> Access<'a, S> {
             totals: Vec::new(),
         };
         let page = self.workspace.rows(table, &query)?;
+        let hidden = self.workspace.hidden_fields(&self.permission, &database)?;
         let rows: Vec<Value> = page
             .rows
             .iter()
-            .map(|row| row_json_of(&database, row))
+            .map(|row| row_json_of(&database, row, &hidden))
             .collect();
         Ok(json!({"rows": rows}))
     }
@@ -808,8 +809,8 @@ fn option_named(field: &Field, name: &str) -> Result<OptionId, Error> {
         .ok_or_else(|| Error::App(format!("field {} has no option named {name}", field.name)))
 }
 
-fn row_json_of(database: &Database, row: &Row) -> Value {
-    row_json(database, &row.id, &row.cells, &row.computed)
+fn row_json_of(database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
+    row_json(database, &row.id, &row.cells, &row.computed, hidden)
 }
 
 fn row_json(
@@ -817,10 +818,16 @@ fn row_json(
     row: &RowId,
     cells: &[(FieldId, Cell)],
     computed: &[(FieldId, crate::Value)],
+    hidden: &[FieldId],
 ) -> Value {
     let mut fields = Map::new();
+    let mut withheld = Vec::new();
     for field in &database.fields {
         let value = match computed.iter().find(|(id, _)| *id == field.id) {
+            Some(_) if hidden.contains(&field.id) => {
+                withheld.push(field.name.clone());
+                Value::Null
+            }
             Some((_, value)) => value_json(value),
             None => cells
                 .iter()
@@ -829,7 +836,11 @@ fn row_json(
         };
         fields.insert(field.name.clone(), value);
     }
-    json!({"id": row.as_str(), "fields": fields})
+    let mut listed = json!({"id": row.as_str(), "fields": fields});
+    if !withheld.is_empty() {
+        listed["hidden"] = json!(withheld);
+    }
+    listed
 }
 
 fn cell_json(field: &Field, cell: &Cell) -> Value {

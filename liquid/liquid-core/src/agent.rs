@@ -191,6 +191,33 @@ fn app_denied() -> Error {
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn hidden_fields(
+        &mut self,
+        permission: &Permission,
+        database: &crate::database::Database,
+    ) -> Result<Vec<crate::FieldId>, Error> {
+        if !matches!(permission, Permission::Agent { .. }) {
+            return Ok(Vec::new());
+        }
+        let mut hidden = Vec::new();
+        for field in database
+            .fields
+            .iter()
+            .filter(|field| field.kind == crate::FieldKind::Formula)
+        {
+            let mut pending = vec![field.formula.clone()];
+            let mut reads = Vec::new();
+            self.formula_reads(&mut pending, &mut reads)?;
+            for table in reads {
+                if !self.permission_allows(permission, &Scope::Table(table))?.read {
+                    hidden.push(field.id.clone());
+                    break;
+                }
+            }
+        }
+        Ok(hidden)
+    }
+
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<BlockId>, Error> {
         let mut found = Vec::new();
         let mut pending = Vec::new();

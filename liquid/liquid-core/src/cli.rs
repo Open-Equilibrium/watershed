@@ -179,7 +179,7 @@ fn computed_json(value: &crate::Value) -> Value {
     }
 }
 
-fn row_json(database: &Database, row: &Row) -> Value {
+fn row_json(database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
     let name = |id: &FieldId| {
         database
             .fields
@@ -196,12 +196,22 @@ fn row_json(database: &Database, row: &Row) -> Value {
             cells.insert(label, cell_json(field, cell));
         }
     }
+    let mut withheld = Vec::new();
     for (id, value) in &row.computed {
         if let Some(label) = name(id) {
-            cells.insert(label, computed_json(value));
+            if hidden.contains(id) {
+                withheld.push(label.clone());
+                cells.insert(label, Value::Null);
+            } else {
+                cells.insert(label, computed_json(value));
+            }
         }
     }
-    json!({"id": row.id.to_string(), "cells": cells})
+    let mut listed = json!({"id": row.id.to_string(), "cells": cells});
+    if !withheld.is_empty() {
+        listed["hidden"] = json!(withheld);
+    }
+    listed
 }
 
 impl<S: Store> Workspace<S> {
@@ -626,10 +636,11 @@ impl<S: Store> Workspace<S> {
             totals: Vec::new(),
         };
         let page = self.rows(&table, &query)?;
+        let hidden = self.hidden_fields(permission, &database)?;
         let next = start + page.rows.len();
         let cursor = (next < page.count).then(|| next.to_string());
         Ok(json!({
-            "rows": page.rows.iter().map(|row| row_json(&database, row)).collect::<Vec<_>>(),
+            "rows": page.rows.iter().map(|row| row_json(&database, row, &hidden)).collect::<Vec<_>>(),
             "count": page.count,
             "cursor": cursor,
         }))

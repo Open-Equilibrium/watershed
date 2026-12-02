@@ -589,3 +589,64 @@ fn page_read_leaves_out_a_table_the_thread_cannot_read_even_when_its_page_is_rea
         json!([{"kind": "database", "name": "Office"}])
     );
 }
+
+#[test]
+fn a_formula_that_reads_a_table_the_thread_cannot_read_is_hidden_in_rows_and_pages() {
+    let mut workspace = workspace();
+    let private = area(&mut workspace, "Private");
+    let work = area(&mut workspace, "Work");
+    let budget = page(&mut workspace, &private, "Budget");
+    let expenses = table(&mut workspace, &private, "Expenses");
+    let secret = table(&mut workspace, &work, "Secret");
+    let amount = field(&mut workspace, &secret, "Amount", FieldKind::Number);
+    let secret_row = row(&mut workspace, &secret);
+    set_cell(
+        &mut workspace,
+        &secret,
+        &secret_row,
+        &amount,
+        Cell::Number(42.0),
+    );
+    let total = field(&mut workspace, &expenses, "Total", FieldKind::Formula);
+    workspace
+        .apply(person(Mutation::SetFieldFormula {
+            block: expenses.clone(),
+            field: total,
+            formula: format!("SUM({{{}.{}}})", secret, amount),
+        }))
+        .unwrap();
+    row(&mut workspace, &expenses);
+    let owners = workspace.rows(&expenses, &all()).unwrap();
+    assert!(matches!(
+        owners.rows[0].computed[0].1,
+        liquid_core::Value::Number(number) if number == 42.0
+    ));
+    workspace
+        .apply(person(Mutation::AddTableView {
+            page: budget,
+            after: None,
+            table: expenses.clone(),
+            title: "Expenses".into(),
+            tabs: Vec::new(),
+        }))
+        .unwrap();
+    allow(
+        &mut workspace,
+        "t1",
+        Template::CanView.id(),
+        Some(private),
+        None,
+    );
+    let listed = call(
+        &mut workspace,
+        "t1",
+        "table rows",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap();
+    assert!(listed["rows"][0]["cells"]["Total"].is_null());
+    assert_eq!(listed["rows"][0]["hidden"], json!(["Total"]));
+    let read = call(&mut workspace, "t1", "page read", json!({"page": "Budget"})).unwrap();
+    let markdown = read["markdown"].as_str().unwrap();
+    assert!(!markdown.contains("42"), "{markdown}");
+}

@@ -714,7 +714,7 @@ impl<S: Store> Workspace<S> {
                     .permission_allows(by, &Scope::Table(view.block.clone()))?
                     .read
                 {
-                    items.push(Item::Table(self.table_rows(&view.block)?));
+                    items.push(Item::Table(self.table_rows(&view.block, by)?));
                 } else {
                     left_out.push(LeftOut {
                         kind: BlockKind::Database,
@@ -754,11 +754,17 @@ impl<S: Store> Workspace<S> {
         Ok(markdown::write(None, &items, &|url: &str| url.to_string()))
     }
 
-    fn table_rows(&mut self, table: &BlockId) -> Result<Vec<Vec<String>>, Error> {
-        let fields = self
-            .database(table)?
-            .map(|database| database.fields)
-            .unwrap_or_default();
+    fn table_rows(
+        &mut self,
+        table: &BlockId,
+        by: &Permission,
+    ) -> Result<Vec<Vec<String>>, Error> {
+        let database = self.database(table)?;
+        let hidden = match &database {
+            Some(database) => self.hidden_fields(by, database)?,
+            None => Vec::new(),
+        };
+        let fields = database.map(|database| database.fields).unwrap_or_default();
         let query = crate::RowQuery {
             sorts: Vec::new(),
             filters: Vec::new(),
@@ -775,6 +781,9 @@ impl<S: Store> Workspace<S> {
                 fields
                     .iter()
                     .map(|field| {
+                        if hidden.contains(&field.id) {
+                            return "hidden".to_owned();
+                        }
                         row.computed
                             .iter()
                             .find(|(id, _)| id == &field.id)
