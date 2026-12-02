@@ -1,7 +1,7 @@
 mod common;
 
 use common::{call, error_of, exchange, files, frame, load, run};
-use liquid_app_runtime::MAX_REQUEST_BYTES;
+use liquid_app_runtime::MAX_WORKER_REQUEST_BYTES;
 use serde_json::json;
 
 #[test]
@@ -34,13 +34,13 @@ fn a_call_before_any_load_is_refused() {
 
 #[test]
 fn an_oversize_request_frame_is_refused_and_ends_the_session() {
-    let header = ((MAX_REQUEST_BYTES + 1) as u32).to_be_bytes();
+    let header = ((MAX_WORKER_REQUEST_BYTES + 1) as u32).to_be_bytes();
     let (responses, result) = run(header.to_vec());
     assert!(result.is_err());
     let (kind, message) = error_of(&responses[0]);
     assert_eq!(kind, "limit");
     assert!(
-        message.contains(&MAX_REQUEST_BYTES.to_string()),
+        message.contains(&MAX_WORKER_REQUEST_BYTES.to_string()),
         "{message}"
     );
 }

@@ -1,6 +1,10 @@
+#[cfg(feature = "worker")]
 pub const SDK_MODULE: &str = "liquid:app";
+#[cfg(feature = "worker")]
 pub const JSX_FACTORY: &str = "h";
+#[cfg(feature = "worker")]
 pub const JSX_FRAGMENT: &str = "Fragment";
+#[cfg(feature = "worker")]
 pub const SDK_EXPORTS: &[&str] = &[
     JSX_FACTORY,
     JSX_FRAGMENT,
@@ -41,5 +45,6 @@ pub const SDK_EXPORTS: &[&str] = &[
     "Path",
     "Label",
 ];
+#[cfg(feature = "worker")]
 pub const SDK_SOURCE: &str = include_str!("sdk.js");
 pub const SDK_DECLARATIONS: &str = include_str!("liquid-app.d.ts");

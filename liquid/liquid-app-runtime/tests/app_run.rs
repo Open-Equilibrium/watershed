@@ -2,7 +2,7 @@ mod common;
 
 use common::{call, error_of, exchange, files, load};
 use liquid_app_runtime::{
-    CPU_TIME_LIMIT_MS, MAX_RESPONSE_BYTES, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES,
+    CPU_TIME_LIMIT_MS, MAX_WORKER_RESPONSE_BYTES, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES,
 };
 use serde_json::json;
 
@@ -105,7 +105,7 @@ fn a_result_over_the_message_cap_is_refused_and_the_worker_keeps_answering() {
     let (kind, message) = error_of(&responses[1]);
     assert_eq!(kind, "limit");
     assert!(
-        message.contains(&MAX_RESPONSE_BYTES.to_string()),
+        message.contains(&MAX_WORKER_RESPONSE_BYTES.to_string()),
         "{message}"
     );
     assert_eq!(responses[2], json!({"status": "value", "value": 1}));

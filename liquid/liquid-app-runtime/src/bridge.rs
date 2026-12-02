@@ -1,6 +1,7 @@
 use crate::{
-    AppError, AppErrorKind, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL, MAX_REQUEST_BYTES,
-    MAX_RESPONSE_BYTES, MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL,
+    AppError, AppErrorKind, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
+    MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES, MAX_WRITE_BYTES_PER_CALL,
+    MAX_WRITES_PER_CALL,
     protocol::{self, Request, Response},
 };
 use serde_json::{Value, json};
@@ -35,7 +36,7 @@ impl Channel {
     }
 
     pub(crate) fn read_request(&mut self) -> io::Result<Option<Vec<u8>>> {
-        protocol::read_frame(&mut self.input, MAX_REQUEST_BYTES)
+        protocol::read_frame(&mut self.input, MAX_WORKER_REQUEST_BYTES)
     }
 
     pub(crate) fn send(&mut self, response: &Response) -> io::Result<()> {
@@ -93,13 +94,13 @@ impl Channel {
                 format!("the host request does not serialize: {error}"),
             )
         })?;
-        if frame.len() > MAX_RESPONSE_BYTES {
+        if frame.len() > MAX_WORKER_RESPONSE_BYTES {
             return Err(limit(format!(
-                "request exceeds the message limit of {MAX_RESPONSE_BYTES} bytes"
+                "request exceeds the message limit of {MAX_WORKER_RESPONSE_BYTES} bytes"
             )));
         }
         protocol::write_frame(&mut self.output, &frame).map_err(channel_error)?;
-        let payload = protocol::read_frame(&mut self.input, MAX_REQUEST_BYTES)
+        let payload = protocol::read_frame(&mut self.input, MAX_WORKER_REQUEST_BYTES)
             .map_err(channel_error)?
             .ok_or_else(|| AppError::new(AppErrorKind::Worker, "the host closed the App call"))?;
         match serde_json::from_slice::<Request>(&payload) {
@@ -155,7 +156,7 @@ fn limit(message: String) -> AppError {
 fn channel_error(error: io::Error) -> AppError {
     if error.kind() == io::ErrorKind::InvalidData {
         limit(format!(
-            "the host answer exceeds the message limit of {MAX_REQUEST_BYTES} bytes"
+            "the host answer exceeds the message limit of {MAX_WORKER_REQUEST_BYTES} bytes"
         ))
     } else {
         AppError::new(

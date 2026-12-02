@@ -7,6 +7,7 @@ destination="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH"
 ship() {
     package=$1
     binary=$2
+    features=${3:+--features $3}
     target="$destination/$binary"
     rm -f "$target"
     set --
@@ -19,7 +20,7 @@ ship() {
         built="$target_dir/$triple/release/$binary"
         rm -f "$built"
         cargo build --release --locked --manifest-path "$root/Cargo.toml" \
-            -p "$package" --bin "$binary" --target "$triple"
+            -p "$package" --bin "$binary" $features --target "$triple"
         if [ ! -x "$built" ]; then
             echo "cargo did not build $built" >&2
             exit 1
@@ -42,5 +43,5 @@ ship() {
     fi
 }
 
-ship liquid-app-runtime liquid-app-worker
+ship liquid-app-runtime liquid-app-worker worker
 ship liquid-cli liq

@@ -1,6 +1,6 @@
 use liquid_app_runtime::{
     BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
-    MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, MAX_VIEW_BYTES, MAX_VIEW_NODES,
+    MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES, MAX_VIEW_BYTES, MAX_VIEW_NODES,
     MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS,
     STACK_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
 };
@@ -158,13 +158,13 @@ pub fn app_limits() -> Vec<(&'static str, u64, &'static str)> {
             "stack of one App worker",
         ),
         (
-            "MAX_REQUEST_BYTES",
-            MAX_REQUEST_BYTES as u64,
+            "MAX_WORKER_REQUEST_BYTES",
+            MAX_WORKER_REQUEST_BYTES as u64,
             "bytes of one request to the worker",
         ),
         (
-            "MAX_RESPONSE_BYTES",
-            MAX_RESPONSE_BYTES as u64,
+            "MAX_WORKER_RESPONSE_BYTES",
+            MAX_WORKER_RESPONSE_BYTES as u64,
             "bytes of one answer from the worker",
         ),
         (

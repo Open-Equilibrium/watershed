@@ -1,9 +1,13 @@
-use crate::{AppError, AppErrorKind, MAX_RESPONSE_BYTES};
+use crate::AppErrorKind;
+#[cfg(feature = "worker")]
+use crate::{AppError, MAX_WORKER_RESPONSE_BYTES};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(feature = "worker")]
+use std::io::Write;
 use std::{
     collections::BTreeMap,
-    io::{self, Read, Write},
+    io::{self, Read},
 };
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -71,6 +75,7 @@ pub enum Response {
 }
 
 impl Response {
+    #[cfg(feature = "worker")]
     pub fn error(error: AppError) -> Self {
         Self::Error {
             kind: error.kind(),
@@ -79,6 +84,7 @@ impl Response {
     }
 }
 
+#[cfg(feature = "worker")]
 pub fn write_frame(output: &mut impl Write, payload: &[u8]) -> io::Result<()> {
     let len = u32::try_from(payload.len())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "message too large"))?;
@@ -106,12 +112,15 @@ pub fn read_frame(input: &mut impl Read, max: usize) -> io::Result<Option<Vec<u8
     Ok(Some(payload))
 }
 
+#[cfg(feature = "worker")]
 pub fn send(output: &mut impl Write, response: &Response) -> io::Result<()> {
     let mut payload = serde_json::to_vec(response)?;
-    if payload.len() > MAX_RESPONSE_BYTES {
+    if payload.len() > MAX_WORKER_RESPONSE_BYTES {
         payload = serde_json::to_vec(&Response::Error {
             kind: AppErrorKind::Limit,
-            message: format!("result exceeds the message limit of {MAX_RESPONSE_BYTES} bytes"),
+            message: format!(
+                "result exceeds the message limit of {MAX_WORKER_RESPONSE_BYTES} bytes"
+            ),
         })?;
     }
     write_frame(output, &payload)

@@ -58,13 +58,19 @@ FAKE_CARGO = """#!/bin/sh
 set -eu
 triple=""
 binary=""
+features=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --target) triple=$2; shift ;;
         --bin) binary=$2; shift ;;
+        --features) features=$2; shift ;;
     esac
     shift
 done
+if [ "$binary" = liquid-app-worker ] && [ "$features" != worker ]; then
+    echo "error: target \`liquid-app-worker\` requires the features: worker" >&2
+    exit 101
+fi
 if [ -z "${FAKE_CARGO_SKIP:-}" ]; then
     out="${CARGO_TARGET_DIR:-$FAKE_DEFAULT_TARGET}/$triple/release"
     mkdir -p "$out"
@@ -116,6 +122,12 @@ class AppWorkerBuildScript(unittest.TestCase):
         self.assertEqual((self.products / "liq").read_text(), "built liq\n")
 
     def test_without_a_cargo_target_dir_the_repository_target_is_used(self):
+        started = self.build()
+
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual((self.products / "liquid-app-worker").read_text(), "built liquid-app-worker\n")
+
+    def test_the_worker_is_built_with_its_worker_feature_as_cargo_requires(self):
         started = self.build()
 
         self.assertEqual(started.returncode, 0, started.stderr)

@@ -1,5 +1,5 @@
 use crate::{
-    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_REQUEST_BYTES,
+    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_WORKER_REQUEST_BYTES,
     bridge::Channel,
     cache::{self, BuildCache},
     engine::{Engine, Modules, ViewCall},
@@ -35,7 +35,9 @@ pub fn serve(input: impl Read + 'static, output: impl Write + 'static) -> io::Re
                 if error.kind() == io::ErrorKind::InvalidData {
                     channel.borrow_mut().send(&Response::error(AppError::new(
                         AppErrorKind::Limit,
-                        format!("request exceeds the message limit of {MAX_REQUEST_BYTES} bytes"),
+                        format!(
+                            "request exceeds the message limit of {MAX_WORKER_REQUEST_BYTES} bytes"
+                        ),
                     )))?;
                 }
                 return Err(error);

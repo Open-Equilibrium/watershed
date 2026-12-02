@@ -24,11 +24,12 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [dev-dependencies]
+liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]
 # Test-only helpers for the liq end-to-end tests; the app never enables it.
-test-harness = []
+test-harness = ["liquid-app-runtime/unconfined-for-tests"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)', 'cfg(feature, values("test-harness"))'] }

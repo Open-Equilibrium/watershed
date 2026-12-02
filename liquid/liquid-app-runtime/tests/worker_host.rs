@@ -2,8 +2,8 @@ mod common;
 
 use common::{confinement, files, spawn};
 use liquid_app_runtime::{
-    AppError, AppErrorKind, AppWorker, CPU_TIME_LIMIT_MS, Confinement, Host, MAX_REQUEST_BYTES,
-    MEMORY_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
+    AppError, AppErrorKind, AppWorker, CPU_TIME_LIMIT_MS, Confinement, Host,
+    MAX_WORKER_REQUEST_BYTES, MEMORY_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
 };
 use serde_json::{Value, json};
 use std::{path::Path, process::Command, time::Duration};
@@ -92,7 +92,7 @@ struct Oversize;
 
 impl Host for Oversize {
     fn request(&mut self, _: &Value) -> Result<Value, AppError> {
-        Ok(json!({"rows": [{"id": "a", "fields": {"name": "x".repeat(MAX_REQUEST_BYTES)}}]}))
+        Ok(json!({"rows": [{"id": "a", "fields": {"name": "x".repeat(MAX_WORKER_REQUEST_BYTES)}}]}))
     }
 }
 
@@ -121,13 +121,15 @@ fn an_oversize_request_is_refused_by_the_host_and_the_worker_survives() {
     let mut worker = spawn();
     worker.load("app.ts", hello_app()).expect("the App loads");
     let pid = worker.pid();
-    let big = "x".repeat(MAX_REQUEST_BYTES);
+    let big = "x".repeat(MAX_WORKER_REQUEST_BYTES);
     let refused = worker
         .call("total", &[json!(big)])
         .expect_err("the request is refused");
     assert_eq!(refused.kind(), AppErrorKind::Limit);
     assert!(
-        refused.message().contains(&MAX_REQUEST_BYTES.to_string()),
+        refused
+            .message()
+            .contains(&MAX_WORKER_REQUEST_BYTES.to_string()),
         "{refused}"
     );
     assert_eq!(worker.pid(), pid);

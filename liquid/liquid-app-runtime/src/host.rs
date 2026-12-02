@@ -1,5 +1,6 @@
 use crate::{
-    AppError, AppErrorKind, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, WALL_CLOCK_LIMIT_MS,
+    AppError, AppErrorKind, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
+    WALL_CLOCK_LIMIT_MS,
     protocol::{self, Request, Response},
     sandbox::{self, Confinement},
 };
@@ -313,7 +314,7 @@ impl AppWorker {
         thread::spawn(move || {
             let mut stdout = BufReader::new(stdout);
             loop {
-                match protocol::read_frame(&mut stdout, MAX_RESPONSE_BYTES) {
+                match protocol::read_frame(&mut stdout, MAX_WORKER_RESPONSE_BYTES) {
                     Ok(Some(payload)) => {
                         if responses.send(Ok(payload)).is_err() {
                             break;
@@ -371,10 +372,10 @@ impl AppWorker {
                 format!("the request does not serialize: {error}"),
             )
         })?;
-        if payload.len() > MAX_REQUEST_BYTES {
+        if payload.len() > MAX_WORKER_REQUEST_BYTES {
             return Err(AppError::new(
                 AppErrorKind::Limit,
-                format!("request exceeds the message limit of {MAX_REQUEST_BYTES} bytes"),
+                format!("request exceeds the message limit of {MAX_WORKER_REQUEST_BYTES} bytes"),
             ));
         }
         let mut frame = (payload.len() as u32).to_be_bytes().to_vec();
@@ -485,7 +486,7 @@ fn frame_error(error: io::Error) -> AppError {
     if error.kind() == io::ErrorKind::InvalidData {
         AppError::new(
             AppErrorKind::Limit,
-            format!("result exceeds the message limit of {MAX_RESPONSE_BYTES} bytes"),
+            format!("result exceeds the message limit of {MAX_WORKER_RESPONSE_BYTES} bytes"),
         )
     } else {
         AppError::new(

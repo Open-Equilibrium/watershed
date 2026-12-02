@@ -11,25 +11,50 @@ publish.workspace = true
 [lib]
 path = "src/lib.rs"
 
+# Only the App worker process builds and runs App code; the host side needs none of these.
 [[bin]]
 name = "liquid-app-worker"
 path = "src/bin/liquid-app-worker.rs"
+required-features = ["worker"]
 
 [lints]
 workspace = true
 
+[features]
+default = []
+# The App worker: QuickJS, the TypeScript and JSX builder and the build cache (ADR-0339).
+worker = [
+    "dep:oxc_allocator",
+    "dep:oxc_codegen",
+    "dep:oxc_diagnostics",
+    "dep:oxc_parser",
+    "dep:oxc_semantic",
+    "dep:oxc_sourcemap",
+    "dep:oxc_span",
+    "dep:oxc_syntax",
+    "dep:oxc_transformer",
+    "dep:rquickjs",
+    "dep:rustix",
+    "dep:sha2",
+]
+# Lets a test build run App code unconfined; the shipped worker refuses this token.
+unconfined-for-tests = []
+
 [dependencies]
-oxc_allocator.workspace = true
-oxc_codegen.workspace = true
-oxc_diagnostics.workspace = true
-oxc_parser.workspace = true
-oxc_semantic.workspace = true
-oxc_sourcemap.workspace = true
-oxc_span.workspace = true
-oxc_syntax.workspace = true
-oxc_transformer.workspace = true
-rquickjs.workspace = true
-rustix = { workspace = true, features = ["time"] }
+oxc_allocator = { workspace = true, optional = true }
+oxc_codegen = { workspace = true, optional = true }
+oxc_diagnostics = { workspace = true, optional = true }
+oxc_parser = { workspace = true, optional = true }
+oxc_semantic = { workspace = true, optional = true }
+oxc_sourcemap = { workspace = true, optional = true }
+oxc_span = { workspace = true, optional = true }
+oxc_syntax = { workspace = true, optional = true }
+oxc_transformer = { workspace = true, optional = true }
+rquickjs = { workspace = true, optional = true }
+rustix = { workspace = true, features = ["time"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
+sha2 = { workspace = true, optional = true }
+
+[dev-dependencies]
+liquid-app-runtime = { path = ".", features = ["worker", "unconfined-for-tests"] }

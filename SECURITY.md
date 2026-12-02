@@ -192,7 +192,7 @@ Implemented in `liquid-app-runtime` and shipped in the macOS Liquid app:
 Accepted risks:
 
 - QuickJS-NG is a C engine, so a memory-safety flaw in it is possible. Confinement limits what such a flaw can reach (ADR-0339).
-- Linux and Windows have no App worker confinement yet, so App code runs there only through the named test path `unconfined-for-tests`, which is not a product mode.
+- Linux and Windows have no App worker confinement yet. The shipped worker refuses the `unconfined-for-tests` token; the token exists only in test builds (the `unconfined-for-tests` Cargo feature, which dev-dependencies enable), so no product build runs App code unconfined.
 - The confined worker can list the names of the entries in `/`, because it must read that directory entry to start. It reads no file contents there.
 
 ## Supply chain
