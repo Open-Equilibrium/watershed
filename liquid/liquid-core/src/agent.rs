@@ -166,6 +166,8 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveView { .. }
         | Mutation::RemoveViews { .. }
         | Mutation::DeleteTable { .. }
+        | Mutation::RemoveField { .. }
+        | Mutation::RemoveOption { .. }
         | Mutation::RemoveRow { .. }
         | Mutation::RemoveSource { .. } => Sensitive::Deletion,
         Mutation::RemoveRole { .. }
@@ -190,13 +192,20 @@ fn app_denied() -> Error {
     Error::App("the caller's Role does not allow changing that App".into())
 }
 
+fn unreadable() -> Error {
+    Error::Denied {
+        capability: Capability::Read,
+        table: String::new(),
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn hidden_fields(
         &mut self,
         permission: &Permission,
         database: &crate::database::Database,
     ) -> Result<Vec<crate::FieldId>, Error> {
-        if !matches!(permission, Permission::Agent { .. }) {
+        if matches!(permission, Permission::Owner) {
             return Ok(Vec::new());
         }
         let mut hidden = Vec::new();
@@ -208,11 +217,8 @@ impl<S: Store> Workspace<S> {
             let mut pending = vec![field.formula.clone()];
             let mut reads = Vec::new();
             self.formula_reads(&mut pending, &mut reads)?;
-            for table in reads {
-                if !self
-                    .permission_allows(permission, &Scope::Table(table))?
-                    .read
-                {
+            for scope in reads {
+                if !self.permission_allows(permission, &scope)?.read {
                     hidden.push(field.id.clone());
                     break;
                 }
@@ -221,7 +227,7 @@ impl<S: Store> Workspace<S> {
         Ok(hidden)
     }
 
-    pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<BlockId>, Error> {
+    pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
         let mut found = Vec::new();
         let mut pending = Vec::new();
         match mutation {
@@ -237,18 +243,14 @@ impl<S: Store> Workspace<S> {
             | Mutation::SetAppDraftConnection { table, .. }
             | Mutation::SetFieldLink {
                 table: Some(table), ..
-            } => found.push(table.clone()),
+            } => found.push(Scope::Table(table.clone())),
             _ => {}
         }
         self.formula_reads(&mut pending, &mut found)?;
         Ok(found)
     }
 
-    fn formula_reads(
-        &mut self,
-        pending: &mut Vec<String>,
-        found: &mut Vec<BlockId>,
-    ) -> Result<(), Error> {
+    fn formula_reads(&mut self, pending: &mut Vec<String>, found: &mut Vec<Scope>) -> Result<(), Error> {
         let mut seen = HashSet::new();
         while let Some(text) = pending.pop() {
             let Ok(parsed) = Formula::parse(&text) else {
@@ -274,7 +276,7 @@ impl<S: Store> Workspace<S> {
                     .find(|field| field.id.as_str() == link)
                     .and_then(|field| field.link.clone())
                 {
-                    found.push(target);
+                    found.push(Scope::Table(target));
                 }
             }
             for ids in &refs {
@@ -286,6 +288,7 @@ impl<S: Store> Workspace<S> {
                                 let (doc, _) = self.page(&page)?;
                                 let source =
                                     chart::stored(doc, &block).and_then(|setup| setup.source);
+                                found.push(Scope::Page(page));
                                 if let Some(source) = source {
                                     self.chart_reads(source, &mut seen, pending, found)?;
                                 }
@@ -295,7 +298,7 @@ impl<S: Store> Workspace<S> {
                                     continue;
                                 };
                                 if self.table_name(&table)?.is_some() {
-                                    found.push(table);
+                                    found.push(Scope::Table(table));
                                 }
                             }
                         }
@@ -304,7 +307,7 @@ impl<S: Store> Workspace<S> {
                         if let (Some(page), Some(block)) =
                             (PageId::parse(page), BlockId::parse(block))
                         {
-                            self.calculation_reads(&page, &block, &mut seen, pending)?;
+                            self.calculation_reads(&page, &block, &mut seen, pending, found)?;
                         }
                     }
                     _ => {}
@@ -319,14 +322,14 @@ impl<S: Store> Workspace<S> {
         source: ChartSource,
         seen: &mut HashSet<String>,
         pending: &mut Vec<String>,
-        found: &mut Vec<BlockId>,
+        found: &mut Vec<Scope>,
     ) -> Result<(), Error> {
         match source {
-            ChartSource::Table(table) => found.push(table),
+            ChartSource::Table(table) => found.push(Scope::Table(table)),
             ChartSource::Calculation { page, block } => {
-                self.calculation_reads(&page, &block, seen, pending)?;
+                self.calculation_reads(&page, &block, seen, pending, found)?;
             }
-            ChartSource::Source(_) => {}
+            ChartSource::Source(source) => found.push(Scope::Source(source)),
         }
         Ok(())
     }
@@ -337,7 +340,9 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         seen: &mut HashSet<String>,
         pending: &mut Vec<String>,
+        found: &mut Vec<Scope>,
     ) -> Result<(), Error> {
+        found.push(Scope::Page(page.clone()));
         if !seen.insert(format!("{page}/{block}")) {
             return Ok(());
         }
@@ -489,32 +494,23 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
     ) -> Result<Gate, Error> {
         let Some(scope) = scope_of(mutation) else {
-            return self.app_gate(permission, mutation);
+            let gate = self.app_gate(permission, mutation)?;
+            self.check_derived_reads(permission, mutation)?;
+            return Ok(gate);
         };
         let allows = self.permission_allows(permission, &scope)?;
         if !allows.apply && !allows.propose {
             return Err(Error::Denied {
                 capability: Capability::Apply,
-                table: self.scope_name(&scope)?,
+                table: self.denied_name(permission, &scope)?,
             });
         }
         if let Some(copied) = copied_scope(mutation)
             && !self.permission_allows(permission, &copied)?.read
         {
-            return Err(Error::Denied {
-                capability: Capability::Read,
-                table: self.scope_name(&copied)?,
-            });
+            return Err(unreadable());
         }
-        for table in self.derived_reads(mutation)? {
-            let scope = Scope::Table(table);
-            if !self.permission_allows(permission, &scope)?.read {
-                return Err(Error::Denied {
-                    capability: Capability::Read,
-                    table: self.scope_name(&scope)?,
-                });
-            }
-        }
+        self.check_derived_reads(permission, mutation)?;
         let sensitive = match sensitive_kind(mutation) {
             Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
@@ -523,6 +519,27 @@ impl<S: Store> Workspace<S> {
             Gate::Apply
         } else {
             Gate::Propose
+        })
+    }
+
+    fn check_derived_reads(
+        &mut self,
+        permission: &Permission,
+        mutation: &Mutation,
+    ) -> Result<(), Error> {
+        for scope in self.derived_reads(mutation)? {
+            if !self.permission_allows(permission, &scope)?.read {
+                return Err(unreadable());
+            }
+        }
+        Ok(())
+    }
+
+    fn denied_name(&mut self, permission: &Permission, scope: &Scope) -> Result<String, Error> {
+        Ok(if self.permission_allows(permission, scope)?.read {
+            self.scope_name(scope)?
+        } else {
+            String::new()
         })
     }
 

@@ -27,7 +27,11 @@ impl From<Error> for Failure {
             }
             Error::Denied { capability, table } => Failure::new(
                 "denied",
-                format!("The agent's Role does not allow {capability} on {table}."),
+                if table.is_empty() {
+                    format!("The agent's Role does not allow {capability} on that item.")
+                } else {
+                    format!("The agent's Role does not allow {capability} on {table}.")
+                },
             ),
             Error::Refused(message) => Failure::new("refused", message),
             Error::App(message) => Failure::new("app", message),
