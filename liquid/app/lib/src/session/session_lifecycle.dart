@@ -43,10 +43,8 @@ extension SessionLifecycle on SessionState {
   bool isNoProjectRoot(String root) =>
       (folders?.holds(root) ?? false) || ThreadFolders.isNoProjectFolder(root);
 
-  Future<void> openRelated(String id) => open(
-    id,
-    address: _sessionAddress,
-    root:
+  Future<void> openRelated(String id) async {
+    final root =
         recent.value
             .where(
               (listed) =>
@@ -54,8 +52,16 @@ extension SessionLifecycle on SessionState {
             )
             .firstOrNull
             ?.root ??
-        _sessionRoot!,
-  );
+        _sessionRoot;
+    if (root == null) {
+      notify(
+        NoticeLevel.error,
+        'Could not open that thread: its folder is unknown.',
+      );
+      return;
+    }
+    await open(id, address: _sessionAddress, root: root);
+  }
 
   Future<void> draftFor(BridgeCheckedOut checked) async {
     await newSession();

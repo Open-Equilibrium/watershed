@@ -253,8 +253,9 @@ extension SessionActions on SessionState {
       notify(NoticeLevel.error, 'Could not merge back: $error');
       return;
     }
-    if (target != null && generation == _generation) {
-      await open(target, address: _sessionAddress, root: _sessionRoot!);
+    final root = _sessionRoot;
+    if (target != null && generation == _generation && root != null) {
+      await open(target, address: _sessionAddress, root: root);
     }
   }
 
