@@ -513,6 +513,46 @@ fn the_last_closed_view_ends_its_view_driver_and_releases_the_app_document() {
 }
 
 #[test]
+fn views_of_two_apps_keep_their_own_worker_sessions() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-two-apps");
+    let (_, other_page, other_app) = app_on_new_page(
+        &workspace,
+        "Other",
+        &[("app.ts", TODO_APP), ("ui.tsx", TODO_UI)],
+    );
+    let first = watch(&workspace, 13, &page, &app, None);
+    let second = watch(&workspace, 14, &other_page, &other_app, None);
+    let first_tree = wait_for(&workspace, 13, &first, |tree| !shows_text(tree, "Loading"));
+    let second_tree = wait_for(&workspace, 14, &second, |tree| !shows_text(tree, "Loading"));
+    workspace
+        .send_app_event(
+            13,
+            handler(&first_tree, "TextField", "onChange"),
+            json!("Walk").to_string(),
+        )
+        .unwrap();
+    let walked = wait_for(&workspace, 13, &first, |tree| field_value(tree) == Some("Walk"));
+    workspace
+        .send_app_event(
+            14,
+            handler(&second_tree, "TextField", "onChange"),
+            json!("Run").to_string(),
+        )
+        .unwrap();
+    wait_for(&workspace, 14, &second, |tree| field_value(tree) == Some("Run"));
+    workspace
+        .send_app_event(
+            13,
+            handler(&walked, "TextField", "onChange"),
+            json!("Swim").to_string(),
+        )
+        .unwrap();
+    wait_for(&workspace, 13, &first, |tree| field_value(tree) == Some("Swim"));
+    workspace.close_app_view(13);
+    workspace.close_app_view(14);
+}
+
+#[test]
 fn dropping_the_workspace_ends_its_view_before_the_drop_returns() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-drop");
     let seen = watch(&workspace, 10, &page, &app, None);
