@@ -1,13 +1,25 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use super::app_view::TODO_UI;
 use super::app_view::todo_fixture;
-use super::workspace::{mutation, query_on, resource};
+use super::workspace::{Folder, mutation, open, query_on, resource};
+use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{
-    BridgeApp, BridgeAppChangeKind, BridgeMutation, BridgeMutationKind, BridgeQueryKind,
-    BridgeResource, BridgeResourceKind,
+    BridgeApp, BridgeAppChangeKind, BridgeDraftConnection, BridgeMutation, BridgeMutationKind,
+    BridgeQueryKind, BridgeResource, BridgeResourceKind,
 };
 use liquid_core::{BlockId, Mutation, PageId};
+
+const CONNECTED_APP: &str = r#"import { app, connection, query } from "liquid:app";
+
+export default app({
+  connections: { workouts: connection() },
+  queries: {
+    count: query((db) => db.table("workouts").list().length),
+  },
+});
+"#;
 
 fn summary(workspace: &crate::api::replica::LiquidWorkspace, page: &str, app: &str) -> BridgeApp {
     workspace
@@ -150,4 +162,122 @@ fn a_draft_written_through_the_core_reaches_the_app_block_subscribers() {
     let after = seen.lock().unwrap().clone();
     assert!(after.len() > before, "{after:?}");
     assert!(after.last().is_some_and(|seq| *seq > 0), "{after:?}");
+}
+
+fn connected_app(name: &str) -> (Folder, LiquidWorkspace, String, String, String) {
+    let (folder, workspace) = open(name);
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Private".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    let page = workspace
+        .apply(BridgeMutation {
+            area: Some(area.clone()),
+            text: Some("Fitness".into()),
+            ..mutation(BridgeMutationKind::CreatePage)
+        })
+        .unwrap()
+        .page
+        .unwrap();
+    let table = workspace
+        .apply(BridgeMutation {
+            area: Some(area),
+            text: Some("Workouts".into()),
+            ..mutation(BridgeMutationKind::CreateTable)
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    let app = workspace
+        .apply_core(Mutation::CreateApp {
+            page: PageId::parse(&page).unwrap(),
+            after: None,
+            name: "Habits".into(),
+            entry: "app.ts".into(),
+            files: BTreeMap::from([("app.ts".to_owned(), CONNECTED_APP.to_owned())]),
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    (folder, workspace, page, app, table)
+}
+
+fn draft_connection(alias: &str, table: Option<&str>) -> BridgeDraftConnection {
+    BridgeDraftConnection {
+        alias: alias.into(),
+        table: table.map(str::to_owned),
+    }
+}
+
+#[test]
+fn a_draft_connection_reaches_the_bridge_as_the_table_it_binds_or_drops() {
+    let (_folder, workspace, page, app, table) = connected_app("app-draft-connection-bridge");
+    let on = |kind| BridgeMutation {
+        page: Some(page.clone()),
+        block: Some(app.clone()),
+        ..mutation(kind)
+    };
+
+    workspace
+        .apply(BridgeMutation {
+            text: Some("workouts".into()),
+            table: Some(table.clone()),
+            ..on(BridgeMutationKind::BindAppConnection)
+        })
+        .unwrap();
+    workspace
+        .apply(BridgeMutation {
+            text: Some("workouts".into()),
+            ..on(BridgeMutationKind::RemoveAppDraftConnection)
+        })
+        .unwrap();
+    assert_eq!(
+        summary(&workspace, &page, &app).draft.unwrap().connections,
+        [draft_connection("workouts", None)]
+    );
+
+    workspace
+        .apply(BridgeMutation {
+            text: Some("workouts".into()),
+            table: Some(table.clone()),
+            ..on(BridgeMutationKind::SetAppDraftConnection)
+        })
+        .unwrap();
+    assert_eq!(
+        summary(&workspace, &page, &app).draft.unwrap().connections,
+        []
+    );
+}
+
+#[test]
+fn a_draft_connection_to_a_deleted_table_is_labelled_by_the_table() {
+    let (_folder, workspace, page, app, table) = connected_app("app-draft-connection-deleted");
+    workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            block: Some(app.clone()),
+            text: Some("workouts".into()),
+            table: Some(table.clone()),
+            ..mutation(BridgeMutationKind::SetAppDraftConnection)
+        })
+        .unwrap();
+    assert_eq!(
+        summary(&workspace, &page, &app).draft.unwrap().connections,
+        [draft_connection("workouts", Some("Workouts"))]
+    );
+    workspace
+        .apply(BridgeMutation {
+            block: Some(table.clone()),
+            ..mutation(BridgeMutationKind::DeleteTable)
+        })
+        .unwrap();
+
+    assert_eq!(
+        summary(&workspace, &page, &app).draft.unwrap().connections,
+        [draft_connection("workouts", Some(&table))]
+    );
 }

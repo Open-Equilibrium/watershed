@@ -19,7 +19,7 @@ import 'section.dart';
 import 'source.dart';
 
 // These functions are ignored because they are not marked as `pub`: `app`, `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `tree`, `units`, `window`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAgentGrant {
   final String thread;
@@ -298,6 +298,7 @@ class BridgeAppDraft {
   final String author;
   final String? thread;
   final List<BridgeAppChange> changes;
+  final List<BridgeDraftConnection> connections;
 
   const BridgeAppDraft({
     required this.files,
@@ -305,6 +306,7 @@ class BridgeAppDraft {
     required this.author,
     this.thread,
     required this.changes,
+    required this.connections,
   });
 
   @override
@@ -313,7 +315,8 @@ class BridgeAppDraft {
       check.hashCode ^
       author.hashCode ^
       thread.hashCode ^
-      changes.hashCode;
+      changes.hashCode ^
+      connections.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -324,7 +327,8 @@ class BridgeAppDraft {
           check == other.check &&
           author == other.author &&
           thread == other.thread &&
-          changes == other.changes;
+          changes == other.changes &&
+          connections == other.connections;
 }
 
 class BridgeAppEntry {
@@ -571,6 +575,24 @@ enum BridgeDependentKind {
   calculation,
   ownAutomation,
   workspaceAutomation,
+}
+
+class BridgeDraftConnection {
+  final String alias;
+  final String? table;
+
+  const BridgeDraftConnection({required this.alias, this.table});
+
+  @override
+  int get hashCode => alias.hashCode ^ table.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeDraftConnection &&
+          runtimeType == other.runtimeType &&
+          alias == other.alias &&
+          table == other.table;
 }
 
 enum BridgeFound { page, table, text, source, row, media }
@@ -914,6 +936,8 @@ enum BridgeMutationKind {
   copyBlock,
   bindAppConnection,
   unbindAppConnection,
+  setAppDraftConnection,
+  removeAppDraftConnection,
   setAppDraftFile,
   removeAppDraftFile,
   setAppDraftCheck,

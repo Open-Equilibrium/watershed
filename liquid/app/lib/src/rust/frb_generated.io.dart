@@ -573,6 +573,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDirection dco_decode_bridge_direction(dynamic raw);
 
   @protected
+  BridgeDraftConnection dco_decode_bridge_draft_connection(dynamic raw);
+
+  @protected
   BridgeDrawing dco_decode_bridge_drawing(dynamic raw);
 
   @protected
@@ -1094,6 +1097,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeDependent> dco_decode_list_bridge_dependent(dynamic raw);
+
+  @protected
+  List<BridgeDraftConnection> dco_decode_list_bridge_draft_connection(
+    dynamic raw,
+  );
 
   @protected
   List<BridgeElement> dco_decode_list_bridge_element(dynamic raw);
@@ -2097,6 +2105,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDirection sse_decode_bridge_direction(SseDeserializer deserializer);
 
   @protected
+  BridgeDraftConnection sse_decode_bridge_draft_connection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeDrawing sse_decode_bridge_drawing(SseDeserializer deserializer);
 
   @protected
@@ -2716,6 +2729,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeDependent> sse_decode_list_bridge_dependent(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeDraftConnection> sse_decode_list_bridge_draft_connection(
     SseDeserializer deserializer,
   );
 
@@ -4054,6 +4072,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_draft_connection(
+    BridgeDraftConnection self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_drawing(BridgeDrawing self, SseSerializer serializer);
 
   @protected
@@ -4893,6 +4917,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_dependent(
     List<BridgeDependent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_draft_connection(
+    List<BridgeDraftConnection> self,
     SseSerializer serializer,
   );
 

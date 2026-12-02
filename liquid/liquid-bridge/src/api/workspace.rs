@@ -119,6 +119,8 @@ pub enum BridgeMutationKind {
     CopyBlock,
     BindAppConnection,
     UnbindAppConnection,
+    SetAppDraftConnection,
+    RemoveAppDraftConnection,
     SetAppDraftFile,
     RemoveAppDraftFile,
     SetAppDraftCheck,
@@ -532,6 +534,13 @@ pub struct BridgeAppDraft {
     pub author: String,
     pub thread: Option<String>,
     pub changes: Vec<BridgeAppChange>,
+    pub connections: Vec<BridgeDraftConnection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeDraftConnection {
+    pub alias: String,
+    pub table: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -594,6 +603,16 @@ impl BridgeApp {
                             liquid_core::ChangeKind::Removed => BridgeAppChangeKind::Removed,
                         },
                         patch: change.patch,
+                    })
+                    .collect(),
+                connections: draft
+                    .connections
+                    .into_iter()
+                    .map(|connection| BridgeDraftConnection {
+                        alias: connection.alias,
+                        table: connection.table.map(|table| {
+                            connection.table_name.unwrap_or_else(|| table.to_string())
+                        }),
                     })
                     .collect(),
             }),
@@ -1308,6 +1327,17 @@ impl BridgeMutation {
                 table: id(&self.table, BlockId::parse, "table")?,
             },
             BridgeMutationKind::UnbindAppConnection => Mutation::UnbindAppConnection {
+                page: page()?,
+                block: block()?,
+                alias: text()?,
+            },
+            BridgeMutationKind::SetAppDraftConnection => Mutation::SetAppDraftConnection {
+                page: page()?,
+                block: block()?,
+                alias: text()?,
+                table: id(&self.table, BlockId::parse, "table")?,
+            },
+            BridgeMutationKind::RemoveAppDraftConnection => Mutation::RemoveAppDraftConnection {
                 page: page()?,
                 block: block()?,
                 alias: text()?,

@@ -8726,14 +8726,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAppDraft dco_decode_bridge_app_draft(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BridgeAppDraft(
       files: dco_decode_list_bridge_app_file(arr[0]),
       check: dco_decode_opt_String(arr[1]),
       author: dco_decode_String(arr[2]),
       thread: dco_decode_opt_String(arr[3]),
       changes: dco_decode_list_bridge_app_change(arr[4]),
+      connections: dco_decode_list_bridge_draft_connection(arr[5]),
     );
   }
 
@@ -9166,6 +9167,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeDirection dco_decode_bridge_direction(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeDirection.values[raw as int];
+  }
+
+  @protected
+  BridgeDraftConnection dco_decode_bridge_draft_connection(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeDraftConnection(
+      alias: dco_decode_String(arr[0]),
+      table: dco_decode_opt_String(arr[1]),
+    );
   }
 
   @protected
@@ -11219,6 +11232,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeDraftConnection> dco_decode_list_bridge_draft_connection(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_bridge_draft_connection)
+        .toList();
+  }
+
+  @protected
   List<BridgeElement> dco_decode_list_bridge_element(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_element).toList();
@@ -13041,12 +13064,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_author = sse_decode_String(deserializer);
     var var_thread = sse_decode_opt_String(deserializer);
     var var_changes = sse_decode_list_bridge_app_change(deserializer);
+    var var_connections = sse_decode_list_bridge_draft_connection(deserializer);
     return BridgeAppDraft(
       files: var_files,
       check: var_check,
       author: var_author,
       thread: var_thread,
       changes: var_changes,
+      connections: var_connections,
     );
   }
 
@@ -13500,6 +13525,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return BridgeDirection.values[inner];
+  }
+
+  @protected
+  BridgeDraftConnection sse_decode_bridge_draft_connection(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_alias = sse_decode_String(deserializer);
+    var var_table = sse_decode_opt_String(deserializer);
+    return BridgeDraftConnection(alias: var_alias, table: var_table);
   }
 
   @protected
@@ -16009,6 +16044,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeDependent>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_dependent(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeDraftConnection> sse_decode_list_bridge_draft_connection(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeDraftConnection>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_draft_connection(deserializer));
     }
     return ans_;
   }
@@ -18700,6 +18749,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.author, serializer);
     sse_encode_opt_String(self.thread, serializer);
     sse_encode_list_bridge_app_change(self.changes, serializer);
+    sse_encode_list_bridge_draft_connection(self.connections, serializer);
   }
 
   @protected
@@ -19085,6 +19135,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_draft_connection(
+    BridgeDraftConnection self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.alias, serializer);
+    sse_encode_opt_String(self.table, serializer);
   }
 
   @protected
@@ -20999,6 +21059,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_dependent(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_draft_connection(
+    List<BridgeDraftConnection> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_draft_connection(item, serializer);
     }
   }
 
