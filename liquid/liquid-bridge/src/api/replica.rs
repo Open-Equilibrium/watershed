@@ -1106,6 +1106,20 @@ impl LiquidWorkspace {
         let _ = self.send_view(&mut inner, &block, ViewMsg::Confirm { view, applied });
     }
 
+    #[cfg(test)]
+    pub(crate) fn crash_app_view_worker(&self, view: i64) {
+        let Ok(inner) = self.state() else {
+            return;
+        };
+        if let Some(sender) = inner
+            .view_owner
+            .get(&view)
+            .and_then(|block| inner.views.get(block))
+        {
+            let _ = sender.send(ViewMsg::Crash);
+        }
+    }
+
     pub fn close_app_view(&self, view: i64) {
         let Ok(mut inner) = self.state() else {
             return;
@@ -1282,6 +1296,11 @@ impl Inner {
         let sender = app_view::spawn(Arc::downgrade(shared));
         self.views.insert(block.clone(), sender.clone());
         sender
+    }
+
+    #[cfg(test)]
+    pub(crate) fn runner_claimed(&self) -> bool {
+        self.runner
     }
 
     pub(crate) fn claim_runner(&mut self) -> bool {

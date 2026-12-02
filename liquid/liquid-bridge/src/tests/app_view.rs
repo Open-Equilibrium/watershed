@@ -280,7 +280,7 @@ fn a_view_and_its_app_calls_recover_with_current_data_after_the_app_worker_stops
     let (_folder, workspace, page, app) = todo_fixture("app-view-restart");
     let seen = watch(&workspace, 9, &page, &app, None);
     wait_for(&workspace, 9, &seen, |tree| !shows_text(tree, "Loading"));
-    stop_app_workers();
+    workspace.crash_app_view_worker(9);
     workspace
         .run_app_action(
             page,
@@ -291,20 +291,6 @@ fn a_view_and_its_app_calls_recover_with_current_data_after_the_app_worker_stops
         .unwrap();
     wait_for(&workspace, 9, &seen, |tree| shows_text(tree, "Walk"));
     workspace.close_app_view(9);
-}
-
-fn stop_app_workers() {
-    let pid = std::process::id().to_string();
-    let listed = std::process::Command::new("pgrep")
-        .args(["-P", &pid])
-        .output()
-        .unwrap();
-    for child in String::from_utf8_lossy(&listed.stdout).lines() {
-        std::process::Command::new("kill")
-            .args(["-9", child])
-            .status()
-            .unwrap();
-    }
 }
 
 #[test]

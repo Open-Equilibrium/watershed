@@ -45,6 +45,8 @@ pub(crate) enum ViewMsg {
         view: i64,
     },
     Changed,
+    #[cfg(test)]
+    Crash,
 }
 
 pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> Sender<ViewMsg> {
@@ -181,6 +183,12 @@ impl Driver {
             }
             ViewMsg::Changed => self.refresh(),
             ViewMsg::Close { view } => self.close(view),
+            #[cfg(test)]
+            ViewMsg::Crash => {
+                if let Some(pid) = self.worker.as_ref().and_then(AppWorker::pid) {
+                    let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+                }
+            }
         }
     }
 

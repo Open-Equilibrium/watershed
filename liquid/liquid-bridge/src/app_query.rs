@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use liquid_app_runtime::{AppError, AppErrorKind, Host};
 use liquid_core::{BlockId, QueryLease};
@@ -7,6 +7,8 @@ use serde_json::Value;
 use crate::api::replica::{Inner, STOPPED};
 use crate::api::workspace::message;
 use crate::subscriptions::Rerun;
+
+const ABANDONED: &str = "the App query stopped";
 
 pub(crate) fn spawn(shared: Arc<Mutex<Inner>>) {
     let fallback = Arc::clone(&shared);
@@ -20,20 +22,51 @@ pub(crate) fn spawn(shared: Arc<Mutex<Inner>>) {
     }
 }
 
+fn lock(shared: &Arc<Mutex<Inner>>) -> MutexGuard<'_, Inner> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn drain(shared: Arc<Mutex<Inner>>) {
+    drain_with(shared, execute);
+}
+
+pub(crate) fn drain_with(
+    shared: Arc<Mutex<Inner>>,
+    run: impl Fn(&Arc<Mutex<Inner>>, &Rerun) -> Result<(Vec<BlockId>, String), String>,
+) {
     loop {
-        let Ok(mut inner) = shared.lock() else {
+        let next = lock(&shared).next_rerun();
+        let Some(rerun) = next else {
             return;
         };
-        let Some(rerun) = inner.next_rerun() else {
+        let mut taken = Taken {
+            shared: &shared,
+            rerun: Some((rerun.subscription, rerun.block.clone())),
+        };
+        let outcome = run(&shared, &rerun);
+        taken.rerun = None;
+        lock(&shared).complete_rerun(rerun.subscription, &rerun.block, outcome);
+    }
+}
+
+struct Taken<'a> {
+    shared: &'a Arc<Mutex<Inner>>,
+    rerun: Option<(i64, BlockId)>,
+}
+
+impl Drop for Taken<'_> {
+    fn drop(&mut self) {
+        let Some((subscription, block)) = self.rerun.take() else {
             return;
         };
+        let mut inner = lock(self.shared);
+        inner.complete_rerun(subscription, &block, Err(ABANDONED.to_owned()));
+        inner.stop_runner();
+        let claimed = inner.claim_runner();
         drop(inner);
-        let run = execute(&shared, &rerun);
-        let Ok(mut inner) = shared.lock() else {
-            return;
-        };
-        inner.complete_rerun(rerun.subscription, &rerun.block, run);
+        if claimed {
+            spawn(Arc::clone(self.shared));
+        }
     }
 }
 

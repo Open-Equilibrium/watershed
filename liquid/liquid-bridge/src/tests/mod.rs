@@ -1,5 +1,6 @@
 mod agent;
 mod app_draft;
+mod app_query;
 mod app_view;
 mod automation;
 mod calculation;
