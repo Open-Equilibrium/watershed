@@ -5,10 +5,10 @@ use automerge::{AutoCommit, ROOT, ReadDoc};
 
 use crate::history::Header;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, BlockKind, Cell, Commit,
-    Created, Document, Error, FieldId, FieldKind, Found, Layout, LineSetup, LineStyle, MemoryStore,
-    Mutation, Origin, PageId, Permission, PersonId, Place, ProposalId, Purge, Request, RowId,
-    SectionEdit, Store, ViewId, Workspace, Write,
+    Action, ActionId, Actor, AgentProfileId, Applied, AreaId, AttachmentId, BlockId, BlockKind,
+    Cell, Commit, Created, Document, Error, FieldId, FieldKind, Found, Layout, LineSetup,
+    LineStyle, MemoryStore, Mutation, Origin, PageId, Permission, PersonId, Place, ProposalId,
+    Purge, Request, RowId, SectionEdit, Store, ViewId, Workspace, Write,
 };
 use crate::{Allows, Grant, RoleId, RoleSetup, Sensitive, Target, Template};
 
@@ -2371,4 +2371,106 @@ fn a_decided_proposal_keeps_no_content_of_its_change_only_a_deleted_entry() {
             "a {decision} proposal keeps none of its content"
         );
     }
+}
+
+fn apply_as(workspace: &mut Workspace<MemoryStore>, actor: &Actor, mutation: Mutation) -> Result<(), Error> {
+    workspace
+        .apply(Request {
+            actor: actor.clone(),
+            origin: Origin::Cli,
+            mutation,
+        })
+        .map(drop)
+}
+
+#[test]
+fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_proposal() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::AllowAgentGrant {
+            thread: "t1".into(),
+            profile: AgentProfileId::new("scribe"),
+            role: Template::CanManage.id(),
+            area: None,
+            expires: None,
+        },
+    )
+    .unwrap();
+    let agent = Actor::Agent {
+        profile: AgentProfileId::new("scribe"),
+        for_person: PersonId::new("benni"),
+        thread: "t1".into(),
+    };
+    let page = PageId::stored(&"a".repeat(32));
+    let app = BlockId::stored(&"b".repeat(32));
+    let action = ActionId::new().unwrap();
+    let apply_version = Mutation::ApplyAppDraft {
+        page: page.clone(),
+        block: app.clone(),
+        number: 2,
+        confirm: true,
+    };
+    let restore_version = Mutation::RestoreAppVersion {
+        page: page.clone(),
+        block: app.clone(),
+        number: 1,
+        confirm: true,
+    };
+    let as_agent = Permission::Agent {
+        role: Template::CanManage.id(),
+        grant_role: Template::CanManage.id(),
+        area: None,
+    };
+    let attempts = [
+        ("undo", workspace.undo(&agent).map(drop)),
+        ("redo", workspace.redo(&agent).map(drop)),
+        (
+            "revert",
+            workspace
+                .revert(&agent, std::slice::from_ref(&action))
+                .map(drop),
+        ),
+        ("restore a Page", workspace.restore(&agent, &page, &action).map(drop)),
+        (
+            "delete for good",
+            workspace.purge(&agent, &Purge::Page(page.clone())).map(drop),
+        ),
+        (
+            "apply an App version",
+            apply_as(&mut workspace, &agent, apply_version.clone()),
+        ),
+        (
+            "restore an App version",
+            apply_as(&mut workspace, &agent, restore_version.clone()),
+        ),
+        (
+            "propose an App version",
+            workspace
+                .propose_staged(
+                    agent.clone(),
+                    Origin::Cli,
+                    as_agent.clone(),
+                    vec![crate::proposal::Staged::of(apply_version.clone())],
+                    None,
+                )
+                .map(drop),
+        ),
+        (
+            "propose a run that restores an App version",
+            workspace
+                .propose_staged(
+                    agent.clone(),
+                    Origin::Cli,
+                    as_agent,
+                    vec![crate::proposal::Staged::of(restore_version)],
+                    Some((app, "run".into())),
+                )
+                .map(drop),
+        ),
+    ];
+    for (name, attempt) in attempts {
+        assert_eq!(attempt, Err(Error::NotAllowed), "{name} is refused to an agent");
+    }
+    assert!(workspace.proposals().unwrap().is_empty());
 }

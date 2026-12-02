@@ -206,6 +206,14 @@ impl<S: Store> Workspace<S> {
         steps: Vec<Staged>,
         run: Option<(BlockId, String)>,
     ) -> Result<Applied, Error> {
+        if steps.iter().any(|step| {
+            matches!(
+                step.mutation,
+                Mutation::ApplyAppDraft { .. } | Mutation::RestoreAppVersion { .. }
+            )
+        }) {
+            return Err(Error::NotAllowed);
+        }
         let titles = self.page_titles()?;
         let summary: Vec<String> = steps
             .iter()

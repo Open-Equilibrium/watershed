@@ -682,3 +682,29 @@ fn a_new_request_at_the_grant_cap_replaces_the_oldest_ended_grant() {
             .any(|grant| grant.thread == "new" && grant.state == GrantState::Requested)
     );
 }
+
+#[test]
+fn liq_has_no_command_that_undoes_restores_purges_or_applies_a_version() {
+    let (mut workspace, _, _) = private_page("Budget");
+    allow(&mut workspace, "t1", Template::CanManage.id(), None, None);
+    let actor = workspace
+        .agent_actor("t1", Some(&AgentProfileId::new("scribe")))
+        .unwrap();
+    for command in [
+        "undo",
+        "redo",
+        "revert",
+        "restore",
+        "purge",
+        "page restore",
+        "history undo",
+        "app apply",
+        "app restore",
+        "app draft apply",
+    ] {
+        let failure = workspace
+            .cli(actor.clone(), command, json!({}))
+            .unwrap_err();
+        assert_eq!(failure.code, "unknown_command", "{command}");
+    }
+}
