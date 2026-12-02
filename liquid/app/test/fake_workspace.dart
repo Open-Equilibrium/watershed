@@ -76,8 +76,13 @@ class FakeWorkspace implements LiquidWorkspace {
 
   String? offReason;
 
+  String? linkReason;
+
   @override
   Future<String?> channelNotice() async => offReason;
+
+  @override
+  Future<String?> liqNotice() async => linkReason;
 
   @override
   String builtInAgent() => 'liquid-ai';

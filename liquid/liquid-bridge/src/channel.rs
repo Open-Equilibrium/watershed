@@ -17,6 +17,12 @@ use serde_json::Value;
 use crate::api::replica::{Inner, LiquidWorkspace, state_of};
 use crate::threads;
 
+pub(crate) fn link_liq(link: &Path, bundled: &Path) -> Option<String> {
+    liquid_channel::point_liq_link(link, bundled)
+        .err()
+        .map(|reason| format!("Liquid could not link liq: {reason}"))
+}
+
 pub(crate) struct Channel {
     path: PathBuf,
     stop: Arc<AtomicBool>,

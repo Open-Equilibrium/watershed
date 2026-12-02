@@ -47,6 +47,7 @@ pub struct LiquidWorkspace {
     pub(crate) read_only: bool,
     pub(crate) channel: Option<Channel>,
     pub(crate) channel_notice: Option<String>,
+    pub(crate) liq_notice: Option<String>,
     pub(crate) registry: Option<std::path::PathBuf>,
 }
 
@@ -215,6 +216,7 @@ impl LiquidWorkspace {
             read_only: false,
             channel: None,
             channel_notice: None,
+            liq_notice: None,
             registry: None,
         }
     }
@@ -242,16 +244,19 @@ impl LiquidWorkspace {
     }
 
     pub(crate) fn point_liq(&mut self) {
-        let linked = liquid_channel::liq_link().and_then(|link| {
-            let bundled = std::env::current_exe()
-                .map_err(|error| error.to_string())?
-                .with_file_name("liq");
-            liquid_channel::point_liq_link(&link, &bundled)
-        });
-        if let Err(reason) = linked {
-            self.channel_notice
-                .get_or_insert(format!("liq could not be linked: {reason}"));
-        }
+        self.liq_notice = match liquid_channel::liq_link() {
+            Ok(link) => match std::env::current_exe() {
+                Ok(executable) => {
+                    crate::channel::link_liq(&link, &executable.with_file_name("liq"))
+                }
+                Err(error) => Some(format!("Liquid could not link liq: {error}")),
+            },
+            Err(reason) => Some(format!("Liquid could not link liq: {reason}")),
+        };
+    }
+
+    pub fn liq_notice(&self) -> Option<String> {
+        self.liq_notice.clone()
     }
 
     #[flutter_rust_bridge::frb(sync)]
@@ -351,6 +356,7 @@ impl LiquidWorkspace {
             read_only: false,
             channel: None,
             channel_notice: None,
+            liq_notice: None,
             registry: None,
         })
     }
@@ -372,6 +378,7 @@ impl LiquidWorkspace {
             read_only: true,
             channel: None,
             channel_notice: None,
+            liq_notice: None,
             registry: None,
         })
     }

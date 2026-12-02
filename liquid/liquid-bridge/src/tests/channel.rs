@@ -12,7 +12,7 @@ use serde_json::json;
 use super::workspace::{Folder, Memory, query};
 use crate::api::replica::{LiquidWorkspace, state_of};
 use crate::api::workspace::BridgeQueryKind;
-use crate::channel::answer;
+use crate::channel::{answer, link_liq};
 use crate::threads;
 
 fn short(name: &str) -> Folder {
@@ -208,7 +208,7 @@ fn a_call_before_its_thread_is_registered_takes_the_registered_profile_once_allo
             OTHER_AGENTS.into(),
             Template::CanView.id().to_string(),
             None,
-            None,
+            Some(threads::now_ms() + 3_600_000),
         )
         .unwrap();
     let granted = ask(
@@ -216,4 +216,17 @@ fn a_call_before_its_thread_is_registered_takes_the_registered_profile_once_allo
         br#"{"thread":"early","command":"status","args":null}"#,
     );
     assert_eq!(granted.result.unwrap()["agent"], LIQUID_AI);
+}
+
+#[test]
+fn a_liq_link_that_cannot_be_made_is_its_own_notice() {
+    let folder = short("liq-link");
+    let blocked = folder.0.join("blocked");
+    std::fs::write(&blocked, b"a file").unwrap();
+    let notice = link_liq(&blocked.join("bin/liq"), &folder.0.join("liq")).unwrap();
+    assert!(
+        notice.starts_with("Liquid could not link liq: "),
+        "{notice}"
+    );
+    assert!(link_liq(&folder.0.join("bin/liq"), &folder.0.join("liq")).is_none());
 }

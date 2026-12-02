@@ -449,7 +449,22 @@ class WorkspaceState {
     );
   }
 
-  void Function(NoticeLevel level, String text, {VoidCallback? undo})? notify;
+  void Function(NoticeLevel level, String text, {VoidCallback? undo})? _sink;
+  final _queued = <(NoticeLevel, String)>[];
+
+  void Function(NoticeLevel level, String text, {VoidCallback? undo})?
+  get notify => _sink;
+
+  set notify(
+    void Function(NoticeLevel level, String text, {VoidCallback? undo})? sink,
+  ) {
+    _sink = sink;
+    if (sink == null) return;
+    for (final (level, text) in _queued) {
+      sink(level, text);
+    }
+    _queued.clear();
+  }
 
   final problem = ValueNotifier<String?>(null);
 
@@ -621,7 +636,12 @@ class WorkspaceState {
 
   void _notify(NoticeLevel level, String text, {VoidCallback? undo}) {
     if (_disposed) return;
-    notify?.call(level, text, undo: undo);
+    final sink = _sink;
+    if (sink == null) {
+      _queued.add((level, text));
+      return;
+    }
+    sink(level, text, undo: undo);
   }
 
   void report(String problem) => _notify(NoticeLevel.error, problem);

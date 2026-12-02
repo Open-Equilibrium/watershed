@@ -224,5 +224,10 @@ Future<(WorkspaceState, String?)> startWorkspace(
     return (state, 'The Workspace did not load: $error');
   }
   final channel = await workspace.channelNotice();
-  return (state, channel == null ? null : 'The Workspace channel is off: $channel');
+  final link = await workspace.liqNotice();
+  if (link != null) state.report(link);
+  return (
+    state,
+    channel == null ? null : 'The Workspace channel is off: $channel',
+  );
 }
