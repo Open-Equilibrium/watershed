@@ -335,9 +335,6 @@ void main() {
       ['Spent 3'],
     ]);
     expect(find.byType(FormulaField), findsNothing);
-    expect(sections(), [
-      ['Spent 3'],
-    ]);
     expect(editorOf(tester, 0).caret, (para: 0, offset: 7), reason: 'after the value');
   });
 
