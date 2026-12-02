@@ -257,6 +257,54 @@ fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
 }
 
 #[test]
+fn a_built_in_start_whose_registry_write_fails_leaves_no_thread_behind() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let blocked = fixture.0.join("blocked");
+    std::fs::write(&blocked, "a file, not a folder").unwrap();
+    let failed = project.start_built_in_in(
+        &blocked,
+        "built".to_owned(),
+        scripted(),
+        None,
+        None,
+        BridgePermissions::FullAccess,
+    );
+    assert!(failed.is_err());
+    assert!(host.threads().unwrap().is_empty());
+    stop(service);
+}
+
+#[test]
+fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let root = fixture.repo().to_string_lossy().into_owned();
+    let blocked = fixture.0.join("blocked");
+    std::fs::write(&blocked, "a file, not a folder").unwrap();
+    let failed = host.agent_start_in(
+        &blocked,
+        root.clone(),
+        scripted(),
+        BridgePermissions::FullAccess,
+        "hello".to_owned(),
+    );
+    assert!(failed.is_err());
+    assert!(host.agents().unwrap().is_empty());
+    host.agent_start_in(
+        &fixture.0.join("threads"),
+        root,
+        scripted(),
+        BridgePermissions::FullAccess,
+        "hello".to_owned(),
+    )
+    .unwrap();
+    assert_eq!(host.agents().unwrap().len(), 1);
+    stop(service);
+}
+
+#[test]
 fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);

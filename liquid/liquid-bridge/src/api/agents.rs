@@ -74,6 +74,17 @@ impl AgentHost {
         permissions: BridgePermissions,
         request: String,
     ) -> Result<BridgeAgent, String> {
+        self.agent_start_in(&threads::folder()?, root, model, permissions, request)
+    }
+
+    pub(crate) fn agent_start_in(
+        &self,
+        folder: &std::path::Path,
+        root: String,
+        model: BridgeModelChoice,
+        permissions: BridgePermissions,
+        request: String,
+    ) -> Result<BridgeAgent, String> {
         let created = run(self.host.agent_create(NewAgent {
             name: None,
             root,
@@ -82,7 +93,10 @@ impl AgentHost {
             instructions: String::new(),
             request: Some(request),
         }))?;
-        threads::remember(&threads::folder()?, &created.thread, &created.id)?;
+        if let Err(error) = threads::remember(folder, &created.thread, &created.id) {
+            let _ = run(self.host.agent_remove(&created.name));
+            return Err(error);
+        }
         Ok(agent(created))
     }
 

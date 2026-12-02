@@ -258,8 +258,12 @@ impl AgentProject {
         worktree: Option<String>,
         permissions: BridgePermissions,
     ) -> Result<AgentSession, String> {
+        let created_worktree = base.is_some();
         let session = self.start(text, model, base, worktree, permissions)?;
-        threads::remember(folder, &session.id(), LIQUID_AI)?;
+        if let Err(error) = threads::remember(folder, &session.id(), LIQUID_AI) {
+            let _ = self.delete(session.id(), created_worktree);
+            return Err(error);
+        }
         Ok(session)
     }
 
