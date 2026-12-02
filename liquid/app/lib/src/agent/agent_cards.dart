@@ -85,6 +85,7 @@ class AgentCards {
             app: app,
             draft: draft,
             next: nextAppVersion(summary.versions),
+            agents: state.agents.list.value,
           );
         }
       }

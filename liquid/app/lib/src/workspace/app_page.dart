@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../diff/diff_lines.dart';
 import '../diff/diff_model.dart';
 import '../rust/api/workspace.dart';
+import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -21,6 +22,7 @@ class AppPage extends StatefulWidget {
   const AppPage({
     super.key,
     required this.state,
+    required this.agents,
     required this.page,
     required this.block,
     required this.title,
@@ -28,6 +30,7 @@ class AppPage extends StatefulWidget {
   });
 
   final WorkspaceState state;
+  final List<HostAgent> agents;
   final String page;
   final String block;
   final String title;
@@ -149,6 +152,7 @@ class _AppPageState extends State<AppPage> {
                 ),
                 child: AppDraftRow(
                   state: widget.state,
+                  agents: widget.agents,
                   page: widget.page,
                   block: widget.block,
                   draft: draft,
@@ -176,6 +180,7 @@ class _AppPageState extends State<AppPage> {
                   constraints: BoxConstraints(maxWidth: WsMetrics.widthReading),
                   child: AppVersionsView(
                     state: widget.state,
+                    agents: widget.agents,
                     versions: versions,
                     onRestore: (version) => unawaited(
                       restoreVersion(

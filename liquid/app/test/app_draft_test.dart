@@ -2,9 +2,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/workspace/app_draft.dart';
 
+import 'fake_backend.dart';
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -87,6 +90,36 @@ Future<void> _hover(WidgetTester tester, String text) async {
 }
 
 void main() {
+  testWidgets('a draft by a persistent agent shows the agent name', (
+    tester,
+  ) async {
+    final kit = PageKit(statusBar: true);
+    await kit.show(tester, [
+      AppPart(
+        'Fitness overview',
+        draft: BridgeAppDraft(
+          files: _draft.files,
+          check: _draft.check,
+          author: const BridgeActor(
+            kind: BridgeActorKind.agent,
+            id: 'agent-Scribe',
+          ),
+          changes: _draft.changes,
+          connections: const [],
+        ),
+        versions: _versions,
+      ),
+    ]);
+    final shell = tester.widget<AgentShell>(find.byType(AgentShell));
+    shell.state!.agents.list.value = [
+      HostAgent(address: null, agent: agentOf('Scribe')),
+    ];
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Review changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Draft by Scribe for you · checked'), findsOneWidget);
+  });
+
   testWidgets('a draft row shows its writer, check and the apply target', (
     tester,
   ) async {

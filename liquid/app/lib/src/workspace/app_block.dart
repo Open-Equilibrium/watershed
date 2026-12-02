@@ -170,6 +170,7 @@ class _AppBlockState extends State<AppBlock> {
             padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
             child: AppDraftRow(
               state: widget.views.state,
+              agents: const [],
               page: widget.views.page,
               block: widget.view.block,
               draft: draft,

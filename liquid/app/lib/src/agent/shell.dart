@@ -601,6 +601,7 @@ class _AgentShellState extends State<AgentShell> {
                               null => ListenableBuilder(
                                 listenable: Listenable.merge([
                                   ?widget.workspace?.open,
+                                  ?widget.state?.agents.list,
                                 ]),
                                 builder: (context, agent) {
                                   final open = widget.workspace?.open.value;
@@ -632,6 +633,13 @@ class _AgentShellState extends State<AgentShell> {
                                                   open.review,
                                                 )),
                                                 state: widget.workspace!,
+                                                agents:
+                                                    widget
+                                                        .state
+                                                        ?.agents
+                                                        .list
+                                                        .value ??
+                                                    const [],
                                                 page: open.page,
                                                 block: app,
                                                 title: open.title,

@@ -10,14 +10,18 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_view.dart';
 import 'table_cells.dart';
+import '../session/agents_state.dart' show HostAgent;
 import 'history_dialog.dart' show actorName;
 import 'workspace_state.dart';
 
-String draftWriter(WorkspaceState state, BridgeAppDraft draft) =>
-    switch (draft.author) {
-      null => 'Liquid AI',
-      final author => actorName(state, author, const []),
-    };
+String draftWriter(
+  WorkspaceState state,
+  BridgeAppDraft draft,
+  List<HostAgent> agents,
+) => switch (draft.author) {
+  null => 'Liquid AI',
+  final author => actorName(state, author, agents),
+};
 
 int nextAppVersion(List<BridgeAppVersion> versions) =>
     1 +
@@ -156,6 +160,7 @@ class AppDraftRow extends StatelessWidget {
     super.key,
     this.title,
     required this.state,
+    required this.agents,
     required this.page,
     required this.block,
     required this.draft,
@@ -166,6 +171,7 @@ class AppDraftRow extends StatelessWidget {
 
   final String? title;
   final WorkspaceState state;
+  final List<HostAgent> agents;
   final String page;
   final String block;
   final BridgeAppDraft draft;
@@ -182,7 +188,7 @@ class AppDraftRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final check = draft.check;
-    final who = title ?? 'Draft by ${draftWriter(state, draft)}';
+    final who = title ?? 'Draft by ${draftWriter(state, draft, agents)}';
     return Container(
       key: const Key('app draft'),
       padding: const EdgeInsets.symmetric(
@@ -285,12 +291,14 @@ class AppDraftRow extends StatelessWidget {
 class AppVersionsView extends StatefulWidget {
   const AppVersionsView({
     required this.state,
+    required this.agents,
     super.key,
     required this.versions,
     required this.onRestore,
   });
 
   final WorkspaceState state;
+  final List<HostAgent> agents;
   final List<BridgeAppVersion> versions;
   final ValueChanged<BridgeAppVersion> onRestore;
 
@@ -380,7 +388,7 @@ class _AppVersionsViewState extends State<AppVersionsView> {
                             : actorName(
                                 widget.state,
                                 version.author!,
-                                const [],
+                                widget.agents,
                               ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
