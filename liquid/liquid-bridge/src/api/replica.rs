@@ -3,7 +3,8 @@ use std::fs::{File, TryLockError};
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
 
 use liquid_app_runtime::Confinement;
 use liquid_core::{
@@ -13,7 +14,7 @@ use liquid_core::{
 };
 use liquid_storage::Sqlite;
 
-use crate::app_view::{self, ViewMsg};
+use crate::app_view::{self, ViewMsg, ViewThread};
 use crate::channel::Channel;
 use crate::replica_store::Replica;
 use crate::stream::attach_results;
@@ -49,6 +50,36 @@ pub struct LiquidWorkspace {
     pub(crate) channel_notice: Option<String>,
     pub(crate) liq_notice: Option<String>,
     pub(crate) registry: Option<std::path::PathBuf>,
+    pub(crate) owns_threads: bool,
+}
+
+impl Drop for LiquidWorkspace {
+    fn drop(&mut self) {
+        if !self.owns_threads {
+            return;
+        }
+        self.channel = None;
+        let views = lock_inner(&self.inner).take_views();
+        for view in &views {
+            let _ = view.sender.send(ViewMsg::Shutdown);
+        }
+        for view in views {
+            let _ = view.thread.join();
+        }
+        loop {
+            let runners = lock_inner(&self.inner).take_runners();
+            if runners.is_empty() {
+                break;
+            }
+            for runner in runners {
+                let _ = runner.join();
+            }
+        }
+    }
+}
+
+fn lock_inner(shared: &Arc<Mutex<Inner>>) -> MutexGuard<'_, Inner> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct ReplicaLock(File);
@@ -90,7 +121,7 @@ impl Drop for State<'_> {
         let claimed = guard.claim_runner();
         drop(guard);
         if claimed {
-            crate::app_query::spawn(Arc::clone(self.shared));
+            crate::app_query::start(self.shared);
         }
     }
 }
@@ -99,7 +130,8 @@ pub(crate) struct Inner {
     pub(crate) workspace: Workspace<Replica>,
     pub(crate) subscriptions: Subscriptions,
     runner: bool,
-    views: HashMap<BlockId, Sender<ViewMsg>>,
+    views: HashMap<BlockId, ViewThread>,
+    runners: Vec<JoinHandle<()>>,
     view_owner: HashMap<i64, BlockId>,
     _lock: Option<ReplicaLock>,
 }
@@ -218,6 +250,7 @@ impl LiquidWorkspace {
             channel_notice: None,
             liq_notice: None,
             registry: None,
+            owns_threads: false,
         }
     }
 
@@ -350,6 +383,7 @@ impl LiquidWorkspace {
                 subscriptions: Subscriptions::default(),
                 runner: false,
                 views: HashMap::new(),
+                runners: Vec::new(),
                 view_owner: HashMap::new(),
                 _lock: Some(ReplicaLock(lock)),
             })),
@@ -358,6 +392,7 @@ impl LiquidWorkspace {
             channel_notice: None,
             liq_notice: None,
             registry: None,
+            owns_threads: true,
         })
     }
 
@@ -372,6 +407,7 @@ impl LiquidWorkspace {
                 subscriptions: Subscriptions::default(),
                 runner: false,
                 views: HashMap::new(),
+                runners: Vec::new(),
                 view_owner: HashMap::new(),
                 _lock: None,
             })),
@@ -380,6 +416,7 @@ impl LiquidWorkspace {
             channel_notice: None,
             liq_notice: None,
             registry: None,
+            owns_threads: true,
         })
     }
 
@@ -1118,12 +1155,12 @@ impl LiquidWorkspace {
         let Ok(inner) = self.state() else {
             return;
         };
-        if let Some(sender) = inner
+        if let Some(driver) = inner
             .view_owner
             .get(&view)
             .and_then(|block| inner.views.get(block))
         {
-            let _ = sender.send(ViewMsg::Crash);
+            let _ = driver.sender.send(ViewMsg::Crash);
         }
     }
 
@@ -1152,7 +1189,7 @@ impl LiquidWorkspace {
         message: ViewMsg,
     ) -> Result<(), String> {
         inner
-            .view_driver(block, &self.inner)
+            .view_driver(block, &self.inner)?
             .send(message)
             .map_err(|_| "the App view stopped; open it again".to_owned())
     }
@@ -1268,9 +1305,9 @@ impl Inner {
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
             if let Changed::Block(_, block) | Changed::App(block) = change
-                && let Some(driver) = self.views.get(block)
+                && let Some(view) = self.views.get(block)
             {
-                let _ = driver.send(ViewMsg::Changed);
+                let _ = view.sender.send(ViewMsg::Changed);
             }
         }
         let due = self.subscriptions.due(changed);
@@ -1296,13 +1333,27 @@ impl Inner {
         &mut self,
         block: &BlockId,
         shared: &Arc<Mutex<Inner>>,
-    ) -> Sender<ViewMsg> {
-        if let Some(sender) = self.views.get(block) {
-            return sender.clone();
+    ) -> Result<Sender<ViewMsg>, String> {
+        if let Some(view) = self.views.get(block) {
+            return Ok(view.sender.clone());
         }
-        let sender = app_view::spawn(Arc::downgrade(shared));
-        self.views.insert(block.clone(), sender.clone());
-        sender
+        let view = app_view::spawn(Arc::downgrade(shared)).map_err(|error| error.to_string())?;
+        let sender = view.sender.clone();
+        self.views.insert(block.clone(), view);
+        Ok(sender)
+    }
+
+    pub(crate) fn take_views(&mut self) -> Vec<ViewThread> {
+        self.views.drain().map(|(_, view)| view).collect()
+    }
+
+    pub(crate) fn keep_runner(&mut self, runner: JoinHandle<()>) {
+        self.runners.retain(|thread| !thread.is_finished());
+        self.runners.push(runner);
+    }
+
+    pub(crate) fn take_runners(&mut self) -> Vec<JoinHandle<()>> {
+        std::mem::take(&mut self.runners)
     }
 
     #[cfg(test)]

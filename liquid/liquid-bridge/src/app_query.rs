@@ -10,15 +10,14 @@ use crate::subscriptions::Rerun;
 
 const ABANDONED: &str = "the App query stopped";
 
-pub(crate) fn spawn(shared: Arc<Mutex<Inner>>) {
-    let fallback = Arc::clone(&shared);
-    let started = std::thread::Builder::new()
+pub(crate) fn start(shared: &Arc<Mutex<Inner>>) {
+    let runner = Arc::clone(shared);
+    match std::thread::Builder::new()
         .name("liquid-app-reruns".into())
-        .spawn(move || drain(shared));
-    if started.is_err()
-        && let Ok(mut inner) = fallback.lock()
+        .spawn(move || drain(runner))
     {
-        inner.stop_runner();
+        Ok(thread) => lock(shared).keep_runner(thread),
+        Err(_) => lock(shared).stop_runner(),
     }
 }
 
@@ -65,7 +64,7 @@ impl Drop for Taken<'_> {
         let claimed = inner.claim_runner();
         drop(inner);
         if claimed {
-            spawn(Arc::clone(self.shared));
+            start(self.shared);
         }
     }
 }

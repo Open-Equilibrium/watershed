@@ -498,3 +498,22 @@ fn a_copied_page_shows_the_same_app_through_its_own_view() {
         .unwrap();
     assert_eq!(shown.versions.len(), 1);
 }
+
+#[test]
+fn dropping_the_workspace_ends_its_view_before_the_drop_returns() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-drop");
+    let seen = watch(&workspace, 10, &page, &app, None);
+    wait_for(&workspace, 10, &seen, |tree| !shows_text(tree, "Loading"));
+    let replica = Arc::clone(&workspace.inner);
+    drop(workspace);
+    assert_eq!(
+        Arc::weak_count(&replica),
+        0,
+        "a view driver still holds the replica"
+    );
+    assert_eq!(
+        Arc::strong_count(&replica),
+        1,
+        "a background thread still holds the replica"
+    );
+}

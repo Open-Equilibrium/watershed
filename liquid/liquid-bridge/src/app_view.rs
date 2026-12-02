@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::thread::JoinHandle;
 
 use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
 use liquid_core::{AppCall, BlockId, PageId};
@@ -11,8 +11,6 @@ use serde_json::{Value, json};
 use crate::api::replica::{Inner, STOPPED, State, state_of};
 use crate::api::workspace::message;
 use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
-
-const IDLE_CHECK: Duration = Duration::from_millis(250);
 
 const REOPEN_ATTEMPTS: u8 = 2;
 
@@ -45,11 +43,17 @@ pub(crate) enum ViewMsg {
         view: i64,
     },
     Changed,
+    Shutdown,
     #[cfg(test)]
     Crash,
 }
 
-pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> Sender<ViewMsg> {
+pub(crate) struct ViewThread {
+    pub(crate) sender: Sender<ViewMsg>,
+    pub(crate) thread: JoinHandle<()>,
+}
+
+pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> std::io::Result<ViewThread> {
     let (sender, inbox) = mpsc::channel();
     let driver = Driver {
         shared,
@@ -57,11 +61,10 @@ pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> Sender<ViewMsg> {
         worker: None,
         views: HashMap::new(),
     };
-    std::thread::Builder::new()
+    let thread = std::thread::Builder::new()
         .name("liquid-app-views".into())
-        .spawn(move || driver.run(inbox))
-        .ok();
-    sender
+        .spawn(move || driver.run(inbox))?;
+    Ok(ViewThread { sender, thread })
 }
 
 struct Driver {
@@ -97,16 +100,16 @@ enum Turn {
 
 impl Driver {
     fn run(mut self, inbox: Receiver<ViewMsg>) {
-        loop {
-            match inbox.recv_timeout(IDLE_CHECK) {
-                Ok(message) => self.handle(message),
-                Err(RecvTimeoutError::Timeout) => {
-                    if self.shared.upgrade().is_none() {
-                        return;
-                    }
-                }
-                Err(RecvTimeoutError::Disconnected) => return,
+        while let Ok(message) = inbox.recv() {
+            let stop = matches!(message, ViewMsg::Shutdown);
+            self.handle(message);
+            if stop {
+                break;
             }
+        }
+        let views: Vec<i64> = self.views.keys().copied().collect();
+        for view in views {
+            self.close(view);
         }
     }
 
@@ -183,6 +186,7 @@ impl Driver {
             }
             ViewMsg::Changed => self.refresh(),
             ViewMsg::Close { view } => self.close(view),
+            ViewMsg::Shutdown => {}
             #[cfg(test)]
             ViewMsg::Crash => {
                 if let Some(pid) = self.worker.as_ref().and_then(AppWorker::pid) {

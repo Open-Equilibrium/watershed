@@ -81,6 +81,7 @@ fn accept_loop(
     folder: PathBuf,
 ) {
     let clients = Arc::new(AtomicUsize::new(0));
+    let mut serving: Vec<(UnixStream, JoinHandle<()>)> = Vec::new();
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, _)) => {
@@ -95,16 +96,26 @@ fn accept_loop(
                     let _ = answer(&stream, &Err(busy));
                     continue;
                 }
+                let Ok(handle) = stream.try_clone() else {
+                    clients.fetch_sub(1, Ordering::SeqCst);
+                    continue;
+                };
                 let state = state.clone();
                 let clients = Arc::clone(&clients);
                 let folder = folder.clone();
-                std::thread::spawn(move || {
+                let thread = std::thread::spawn(move || {
                     serve(&stream, &state, &folder);
                     clients.fetch_sub(1, Ordering::SeqCst);
                 });
+                serving.retain(|(_, thread)| !thread.is_finished());
+                serving.push((handle, thread));
             }
             Err(_) => std::thread::sleep(Duration::from_millis(20)),
         }
+    }
+    for (handle, thread) in serving {
+        let _ = handle.shutdown(std::net::Shutdown::Both);
+        let _ = thread.join();
     }
 }
 
