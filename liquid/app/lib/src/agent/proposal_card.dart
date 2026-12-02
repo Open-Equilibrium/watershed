@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../rust/api/role.dart';
 import '../rust/api/workspace.dart';
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
@@ -27,11 +28,29 @@ class ProposalCard extends StatelessWidget {
         label: 'Deny',
         onPressed: () => cards.denyProposal(thread, proposal),
       ),
-      PrimaryButton(
-        label: 'Allow',
-        onPressed: () => cards.approve(thread, proposal),
-      ),
+      PrimaryButton(label: 'Allow', onPressed: () => _allow(context)),
     ],
     children: [Text(proposal.description)],
   );
+
+  Future<void> _allow(BuildContext context) async {
+    final kind = proposal.sensitive;
+    if (kind == BridgeSensitive.deletion ||
+        kind == BridgeSensitive.permission) {
+      final allow = await showDialog<bool>(
+        context: context,
+        builder: (context) => DangerDialog(
+          title: kind == BridgeSensitive.deletion
+              ? 'Allow this deletion?'
+              : 'Allow this permission change?',
+          action: 'Allow',
+          children: [
+            Text(proposal.description, style: DangerDialog.text(context)),
+          ],
+        ),
+      );
+      if (allow != true || !context.mounted) return;
+    }
+    await cards.approve(thread, proposal);
+  }
 }

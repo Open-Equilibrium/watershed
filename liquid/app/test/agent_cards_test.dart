@@ -4,6 +4,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -42,18 +43,23 @@ BridgeAgentGrant _grant(
   state: state,
 );
 
-BridgeProposal _proposal(String id, String thread, String description) =>
-    BridgeProposal(
-      id: id,
-      actor: const BridgeActor(
-        kind: BridgeActorKind.agent,
-        id: 'agent-scribe',
-        person: 'Benedikt',
-      ),
-      thread: thread,
-      at: 0,
-      description: description,
-    );
+BridgeProposal _proposal(
+  String id,
+  String thread,
+  String description, {
+  BridgeSensitive? sensitive,
+}) => BridgeProposal(
+  id: id,
+  actor: const BridgeActor(
+    kind: BridgeActorKind.agent,
+    id: 'agent-scribe',
+    person: 'Benedikt',
+  ),
+  thread: thread,
+  sensitive: sensitive,
+  at: 0,
+  description: description,
+);
 
 BridgeApp _checkedDraft(String thread) => BridgeApp(
   actions: const [],
@@ -193,13 +199,23 @@ void main() {
   );
 
   testWidgets(
-    'a proposal by this thread waits in its Chat, and Allow approves it and collapses to the change',
+    'a proposal by this thread waits in its Chat, and Allow on a deletion asks first and then approves it',
     (tester) async {
       final chat = await _chat(
         tester,
         proposals: [
-          _proposal('proposal-1', 'thread-scribe', 'Delete the Page “Lisbon”'),
-          _proposal('proposal-2', 'thread-other', 'Delete the Page “Porto”'),
+          _proposal(
+            'proposal-1',
+            'thread-scribe',
+            'Delete the Page “Lisbon”',
+            sensitive: BridgeSensitive.deletion,
+          ),
+          _proposal(
+            'proposal-2',
+            'thread-other',
+            'Delete the Page “Porto”',
+            sensitive: BridgeSensitive.deletion,
+          ),
         ],
       );
 
@@ -208,10 +224,79 @@ void main() {
       expectNone(find.text('Delete the Page “Porto”'));
 
       await tap(tester, find.text('Allow'));
+      expectOne(find.text('Allow this deletion?'));
+      expect(chat.kit.fake.approved, isEmpty);
+      await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
 
       expect(chat.kit.fake.approved, ['proposal-1']);
       expectNone(find.text('scribe proposes a change'));
       expectOne(find.text('Allowed · Delete the Page “Lisbon”'));
+    },
+  );
+
+  testWidgets('Cancel in the deletion dialog leaves the proposal waiting', (
+    tester,
+  ) async {
+    final chat = await _chat(
+      tester,
+      proposals: [
+        _proposal(
+          'proposal-1',
+          'thread-scribe',
+          'Delete the Page “Lisbon”',
+          sensitive: BridgeSensitive.deletion,
+        ),
+      ],
+    );
+
+    await tap(tester, find.text('Allow'));
+    await tap(tester, find.text('Cancel'));
+
+    expect(chat.kit.fake.approved, isEmpty);
+    expectOne(find.text('scribe proposes a change'));
+  });
+
+  testWidgets(
+    'allowing a permission change asks first in a dialog named for it',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        proposals: [
+          _proposal(
+            'proposal-1',
+            'thread-scribe',
+            'Protect the Page “Lisbon”',
+            sensitive: BridgeSensitive.permission,
+          ),
+        ],
+      );
+
+      await tap(tester, find.text('Allow'));
+      expectOne(find.text('Allow this permission change?'));
+      expect(chat.kit.fake.approved, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'allowing a change that is neither a deletion nor a permission change applies at once',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        proposals: [
+          _proposal(
+            'proposal-1',
+            'thread-scribe',
+            'Add the Automation “Weekly”',
+            sensitive: BridgeSensitive.automation,
+          ),
+        ],
+      );
+
+      await tap(tester, find.text('Allow'));
+
+      expect(chat.kit.fake.approved, ['proposal-1']);
+      expectNone(find.textContaining('Allow this'));
+      expectOne(find.text('Allowed · Add the Automation “Weekly”'));
     },
   );
 
