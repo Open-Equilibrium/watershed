@@ -200,11 +200,18 @@ impl AppWorker {
                             answer
                         }
                     };
-                    if Instant::now() >= deadline {
-                        self.stop();
-                        return Err(wall_clock_limit());
-                    }
-                    reply = self.exchange(&answer, deadline)?;
+                    let sent = if Instant::now() < deadline {
+                        self.exchange(&answer, deadline)
+                    } else {
+                        Err(wall_clock_limit())
+                    };
+                    reply = match sent {
+                        Ok(reply) => reply,
+                        Err(error) => {
+                            self.stop();
+                            return Err(error);
+                        }
+                    };
                 }
                 Response::Value { value } => {
                     return match refused {

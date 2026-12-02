@@ -88,6 +88,34 @@ fn a_read_loop_that_outlasts_the_wall_clock_budget_stops_at_the_limit() {
     );
 }
 
+struct Oversize;
+
+impl Host for Oversize {
+    fn request(&mut self, _: &Value) -> Result<Value, AppError> {
+        Ok(json!({"rows": [{"id": "a", "fields": {"name": "x".repeat(MAX_REQUEST_BYTES)}}]}))
+    }
+}
+
+#[test]
+fn an_oversize_host_answer_stops_the_call_and_the_next_call_answers() {
+    let mut worker = spawn();
+    let app = files(&[(
+        "app.ts",
+        "import { app, query, table, text } from \"liquid:app\";\nconst items = table(\"Items\", { name: text() });\nexport default app({\n  tables: { items },\n  queries: {\n    big: query((db) => { db.table(items).list({ limit: 1 }); return 1; }),\n    ok: query(() => 1),\n  },\n  actions: {},\n});\n",
+    )]);
+    worker.load("app.ts", app).expect("the App loads");
+    let refused = worker
+        .call_with("queries.big", &[], &mut Oversize)
+        .expect_err("the oversize answer is refused");
+    assert_eq!(refused.kind(), AppErrorKind::Limit);
+    assert_eq!(
+        worker
+            .call("queries.ok", &[])
+            .expect("the next call gets its own answer"),
+        json!(1)
+    );
+}
+
 #[test]
 fn an_oversize_request_is_refused_by_the_host_and_the_worker_survives() {
     let mut worker = spawn();
