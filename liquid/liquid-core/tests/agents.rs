@@ -184,30 +184,6 @@ impl Office {
 }
 
 #[test]
-fn an_agent_without_an_assignment_adds_a_row_as_can_edit_and_history_names_it() {
-    let mut office = Office::new();
-    let scribe = office.trusted("scribe");
-    let expenses = office.expenses.clone();
-    office
-        .act(
-            &scribe,
-            Mutation::AddRow {
-                block: expenses,
-                place: Place::Last,
-                cells: Vec::new(),
-            },
-        )
-        .unwrap();
-    assert_eq!(office.rows(), 1);
-    let newest = office.workspace.history(None, 1).unwrap().remove(0);
-    assert_eq!(newest.actor, scribe);
-    assert!(matches!(
-        &newest.permission,
-        Permission::Agent { role, area: None, .. } if *role == Template::CanEdit.id()
-    ));
-}
-
-#[test]
 fn an_agent_deleting_a_page_proposes_and_approval_deletes_it_and_undo_restores_it() {
     let mut office = Office::new();
     let scribe = office.trusted("scribe");

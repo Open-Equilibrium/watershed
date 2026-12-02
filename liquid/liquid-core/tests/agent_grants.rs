@@ -6,8 +6,8 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AreaId, BlockId, Created, Error, FieldKind, Grant, GrantState,
-    Layout, Mutation, OTHER_AGENTS, Origin, PersonId, Place, Request, RoleId, RoleSetup, Sensitive,
-    Target, Template, actor_label,
+    Layout, Mutation, OTHER_AGENTS, Origin, Permission, PersonId, Place, Request, RoleId,
+    RoleSetup, Sensitive, Target, Template, actor_label,
 };
 use serde_json::{Value, json};
 
@@ -134,6 +134,10 @@ fn an_allowed_grant_lets_the_thread_add_a_row_that_history_names_as_the_agent_fr
     let newest = workspace.history(None, 1).unwrap().remove(0);
     assert_eq!(actor_label(&newest.actor), "scribe for benni");
     assert_eq!(newest.origin, Origin::Cli);
+    assert!(matches!(
+        &newest.permission,
+        Permission::Agent { role, area: None, .. } if *role == Template::CanEdit.id()
+    ));
 }
 
 #[test]

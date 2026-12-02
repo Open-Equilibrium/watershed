@@ -1697,34 +1697,6 @@ fn a_section_value_restored_in_its_old_form_is_migrated_and_follows_its_table() 
 }
 
 #[test]
-fn a_section_value_migrated_on_open_follows_its_table() {
-    let mut old = old_form();
-    old.store.drop_index();
-    let mut workspace = Workspace::open(old.store).unwrap();
-    assert_eq!(
-        value_marks(&mut workspace, &old.page, &old.section),
-        vec![vec![crate::TextMark::Value {
-            formula: old.formula.clone(),
-            shown: "900".into(),
-        }]]
-    );
-    apply(
-        &mut workspace,
-        Mutation::SetCell {
-            block: old.expenses.clone(),
-            row: old.rent.clone(),
-            field: old.amount.clone(),
-            value: Cell::Number(50.0),
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        text_of(&mut workspace, &old.page, &old.section).as_deref(),
-        Some("Spent: 50 total")
-    );
-}
-
-#[test]
 fn an_undo_that_brings_back_a_section_value_in_its_old_form_migrates_it_and_follows_its_table() {
     let old = old_form();
     let mut workspace = Workspace::open(old.store).unwrap();

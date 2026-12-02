@@ -3,15 +3,14 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 use common::*;
-use liquid_app_runtime::{Confinement, MAX_WRITES_PER_CALL};
+use liquid_app_runtime::MAX_WRITES_PER_CALL;
 use liquid_core::{
-    Actor, Allows, AppCall, AppRuntime, AreaId, AutomationSetup, BlockId, BlockKind, Changed,
-    Created, Document, EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin,
-    PageId, Permission, PersonId, Place, Purge, Request, RoleId, RoleSetup, Sensitive, Step, Store,
-    Target, Trigger, ViewId, read_set_touched,
+    Actor, Allows, AppCall, AutomationSetup, BlockId, BlockKind, Changed, Created, Document,
+    EntryQuery, Error, FieldKind, Grant, MAX_APP_BYTES, Mutation, Origin, PageId, Permission,
+    PersonId, Place, Purge, Request, RoleId, RoleSetup, Sensitive, Step, Store, Target, Trigger,
+    ViewId, read_set_touched,
 };
 use serde_json::{Value, json};
 
@@ -51,37 +50,6 @@ export default app({
 "#;
 
 const NO_TABLES: &str = "import { app } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: {}, actions: {} });\n";
-
-fn worker_program() -> PathBuf {
-    let exe = std::env::current_exe().expect("the test executable");
-    let target = exe
-        .parent()
-        .and_then(Path::parent)
-        .expect("the target directory");
-    let program = target.join("liquid-app-worker");
-    assert!(
-        program.exists(),
-        "build the App worker first: cargo build -p liquid-app-runtime"
-    );
-    program
-}
-
-fn confinement() -> Confinement {
-    if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
-        Confinement::UnconfinedForTests
-    }
-}
-
-fn app_workspace() -> (Workspace, AreaId, PageId) {
-    let (mut workspace, area, page) = private_page("Habits");
-    workspace.set_app_runtime(AppRuntime {
-        program: worker_program(),
-        confinement: confinement(),
-    });
-    (workspace, area, page)
-}
 
 fn sources(source: &str) -> BTreeMap<String, String> {
     BTreeMap::from([("app.ts".to_owned(), source.to_owned())])
@@ -332,40 +300,6 @@ fn table_id_of(workspace: &mut Workspace, name: &str) -> Option<BlockId> {
         .into_iter()
         .find(|table| table.name == name)
         .map(|table| table.id)
-}
-
-#[test]
-fn deleting_an_app_deletes_its_tables_and_undo_restores_both() {
-    let (mut workspace, _, page) = app_workspace();
-    let (app, view) = create_app(&mut workspace, &page, HABITS);
-    workspace
-        .run_action(
-            &page,
-            &app,
-            &owner_call(),
-            "addHabit",
-            json!({"name": "Run"}),
-        )
-        .unwrap();
-    apply(
-        &mut workspace,
-        Mutation::RemoveViews {
-            page: page.clone(),
-            first: view.clone(),
-            last: view,
-        },
-    )
-    .unwrap();
-    assert!(table_id_of(&mut workspace, "Habits").is_none());
-    workspace
-        .undo(&owner())
-        .unwrap()
-        .expect("the deletion is undoable");
-    assert!(table_id_of(&mut workspace, "Habits").is_some());
-    assert_eq!(
-        query_value(&mut workspace, &page, &app, "open"),
-        json!(["Run"])
-    );
 }
 
 #[test]
@@ -1272,29 +1206,6 @@ fn only_the_page_owner_changes_an_app_draft() {
     assert!(workspace.app_summary(&page, &app).unwrap().draft.is_none());
 }
 
-#[test]
-fn an_applied_draft_is_seen_by_the_next_call() {
-    let (mut workspace, _, page) = app_workspace();
-    let (app, _) = create_app(&mut workspace, &page, HABITS);
-    let hello = |workspace: &mut Workspace| {
-        workspace
-            .run_action(&page, &app, &owner_call(), "hello", json!({}))
-            .unwrap()
-            .value
-    };
-    assert_eq!(hello(&mut workspace), json!("hi"));
-    draft_file(
-        &mut workspace,
-        &page,
-        &app,
-        "app.ts",
-        &HABITS.replace("\"hi\"", "\"hey\""),
-    );
-    assert_eq!(hello(&mut workspace), json!("hi"));
-    apply_draft(&mut workspace, &page, &app, 2, "Says hey", false).unwrap();
-    assert_eq!(hello(&mut workspace), json!("hey"));
-}
-
 const SPIN: &str = r#"import { app, query } from "liquid:app";
 
 export default app({
@@ -1396,43 +1307,6 @@ fn the_app_listing_follows_a_rename_a_deletion_and_undo() {
 }
 
 #[test]
-fn restoring_a_page_restores_its_apps_in_the_listing() {
-    let (mut workspace, _, page) = app_workspace();
-    let created = apply(
-        &mut workspace,
-        Mutation::CreateApp {
-            page: page.clone(),
-            after: None,
-            name: String::new(),
-            entry: "app.ts".into(),
-            files: sources(HABITS),
-        },
-    )
-    .unwrap();
-    let Some(Created::Block { view, .. }) = created.created else {
-        panic!("an App Block")
-    };
-    apply(
-        &mut workspace,
-        Mutation::RemoveViews {
-            page: page.clone(),
-            first: view.clone(),
-            last: view,
-        },
-    )
-    .unwrap();
-    assert!(workspace.apps().unwrap().is_empty());
-    workspace
-        .restore(&owner(), &page, &created.action)
-        .expect("the Page restores");
-    let listed = workspace.apps().unwrap();
-    assert_eq!(
-        listed.iter().map(|app| &app.page).collect::<Vec<_>>(),
-        [&page]
-    );
-}
-
-#[test]
 fn restoring_a_page_restores_the_tables_its_apps_deleted_with_it() {
     let (mut workspace, _, page) = app_workspace();
     let (app, view) = create_app(&mut workspace, &page, HABITS);
@@ -1460,6 +1334,15 @@ fn restoring_a_page_restores_the_tables_its_apps_deleted_with_it() {
         .restore(&owner(), &page, &kept)
         .expect("the Page restores");
     assert!(table_id_of(&mut workspace, "Habits").is_some());
+    assert_eq!(
+        workspace
+            .apps()
+            .unwrap()
+            .iter()
+            .map(|app| &app.page)
+            .collect::<Vec<_>>(),
+        [&page]
+    );
     assert_eq!(
         query_value(&mut workspace, &page, &app, "open"),
         json!(["Run"])

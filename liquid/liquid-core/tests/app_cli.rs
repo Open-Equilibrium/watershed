@@ -2,14 +2,11 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
-
 use common::*;
-use liquid_app_runtime::Confinement;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppRuntime, AreaId, BlockId, Created, Error, Grant, Mutation,
-    Origin, PageId, Permission, Request, RoleId, RoleSetup, Sensitive, Target, Template,
+    Actor, AgentProfileId, Allows, BlockId, Created, Error, Grant, Mutation, Origin, PageId,
+    Permission, Request, RoleId, RoleSetup, Sensitive, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -49,37 +46,6 @@ export default function Items() {
 const BROKEN_APP_TS: &str = "import { app } from \"liquid:app\";\nconst x = ;\nexport default app({ tables: {}, queries: {}, actions: {} });\n";
 
 const THREAD: &str = "thread-app";
-
-fn worker_program() -> PathBuf {
-    let exe = std::env::current_exe().expect("the test executable");
-    let program = exe
-        .parent()
-        .and_then(Path::parent)
-        .expect("the target directory")
-        .join("liquid-app-worker");
-    assert!(
-        program.exists(),
-        "build the App worker first: cargo build -p liquid-app-runtime"
-    );
-    program
-}
-
-fn confinement() -> Confinement {
-    if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
-        Confinement::UnconfinedForTests
-    }
-}
-
-fn workspace_with_app_runtime() -> (Workspace, AreaId, PageId) {
-    let (mut workspace, area, page) = private_page("Habits");
-    workspace.set_app_runtime(AppRuntime {
-        program: worker_program(),
-        confinement: confinement(),
-    });
-    (workspace, area, page)
-}
 
 fn person(mutation: Mutation) -> Request {
     Request {
@@ -184,7 +150,7 @@ fn button_id(check: &Value) -> u64 {
 
 #[test]
 fn app_new_makes_a_working_app_with_one_table_one_action_and_one_button() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let (page, block) = app_block(&mut workspace, &actor);
     let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
@@ -210,7 +176,7 @@ fn app_new_makes_a_working_app_with_one_table_one_action_and_one_button() {
 
 #[test]
 fn a_draft_with_a_build_error_names_the_file_and_line_and_done_refuses() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     new_app(&mut workspace, &actor);
     write(&mut workspace, &actor, "app.ts", BROKEN_APP_TS).unwrap();
@@ -237,7 +203,7 @@ fn a_draft_with_a_build_error_names_the_file_and_line_and_done_refuses() {
 
 #[test]
 fn a_press_runs_on_test_data_in_a_copy_and_done_records_a_clean_check() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let (page, block) = app_block(&mut workspace, &actor);
     write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
@@ -276,7 +242,7 @@ fn a_press_runs_on_test_data_in_a_copy_and_done_records_a_clean_check() {
 
 #[test]
 fn a_draft_edit_ends_the_check_session() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     new_app(&mut workspace, &actor);
     let check = run(
@@ -299,7 +265,7 @@ fn a_draft_edit_ends_the_check_session() {
 
 #[test]
 fn done_refuses_after_a_runtime_error_in_the_check_and_records_no_check() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     new_app(&mut workspace, &actor);
     let failing = APP_TS.replace(
@@ -340,7 +306,7 @@ fn done_refuses_after_a_runtime_error_in_the_check_and_records_no_check() {
 
 #[test]
 fn run_applies_for_real_and_an_apply_grant_narrowed_to_one_action_refuses_the_others() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let (page, block) = app_block(&mut workspace, &actor);
     write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
@@ -425,7 +391,7 @@ fn role(workspace: &mut Workspace, grants: Vec<Grant>) -> RoleId {
 
 #[test]
 fn an_agent_never_applies_a_draft_and_a_draft_edit_is_one_action() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let (_, block) = app_block(&mut workspace, &actor);
     let page = workspace.apps().unwrap()[0].page.clone();
@@ -447,31 +413,6 @@ fn an_agent_never_applies_a_draft_and_a_draft_edit_is_one_action() {
     assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
 }
 
-#[test]
-fn a_role_without_apply_on_the_app_cannot_write_its_draft() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
-    let actor = agent(&mut workspace, THREAD);
-    new_app(&mut workspace, &actor);
-    let reader = role(
-        &mut workspace,
-        vec![Grant {
-            target: Target::Workspace,
-            allows: Allows {
-                read: true,
-                ..Allows::default()
-            },
-        }],
-    );
-    workspace
-        .apply(person(Mutation::SetAgentRole {
-            agent: AgentProfileId::new("scribe"),
-            role: reader,
-        }))
-        .unwrap();
-    let refused = write(&mut workspace, &actor, "app.ts", APP_TS).unwrap_err();
-    assert_eq!(refused.code, "app");
-}
-
 fn grant(target: Target, allows: Allows) -> Grant {
     Grant { target, allows }
 }
@@ -488,7 +429,7 @@ fn set_agent_role(workspace: &mut Workspace, grants: Vec<Grant>) {
 
 #[test]
 fn a_draft_write_needs_propose_or_apply_on_the_app_area_or_a_page_naming_the_app() {
-    let (mut workspace, area, page) = workspace_with_app_runtime();
+    let (mut workspace, area, page) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let app = BlockId::parse(&new_app(&mut workspace, &actor)).unwrap();
     let reads = Allows {
@@ -549,7 +490,7 @@ fn a_draft_write_needs_propose_or_apply_on_the_app_area_or_a_page_naming_the_app
 
 #[test]
 fn apps_lists_each_app_with_its_version_and_draft_state() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let id = new_app(&mut workspace, &actor);
     write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
@@ -579,7 +520,7 @@ fn apps_lists_each_app_with_its_version_and_draft_state() {
 
 #[test]
 fn app_new_is_one_action_that_names_the_app() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let before = workspace.history(None, 200).unwrap().len();
     new_app(&mut workspace, &actor);
@@ -589,7 +530,7 @@ fn app_new_is_one_action_that_names_the_app() {
 
 #[test]
 fn a_draft_names_the_thread_that_last_wrote_it_and_a_person_write_clears_it() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let (page, block) = app_block(&mut workspace, &actor);
     write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
@@ -660,7 +601,7 @@ fn connected_draft(workspace: &mut Workspace, actor: &Actor) -> (PageId, BlockId
 
 #[test]
 fn an_agent_binds_its_draft_to_a_table_it_reads_and_the_check_reads_those_rows() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     connected_draft(&mut workspace, &actor);
     let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
@@ -681,7 +622,7 @@ fn an_agent_binds_its_draft_to_a_table_it_reads_and_the_check_reads_those_rows()
 
 #[test]
 fn a_draft_connection_to_a_table_the_thread_cannot_read_is_refused() {
-    let (mut workspace, area, _) = workspace_with_app_runtime();
+    let (mut workspace, area, _) = app_workspace();
     let work = common::area(&mut workspace, "Work");
     let notes = common::page(&mut workspace, &work, "Notes");
     workouts_with_two_rows(&mut workspace, &notes);
@@ -716,7 +657,7 @@ fn a_draft_connection_to_a_table_the_thread_cannot_read_is_refused() {
 
 #[test]
 fn applying_the_draft_moves_its_bindings_into_use_as_one_action() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let (page, block, workouts) = connected_draft(&mut workspace, &actor);
     let before = workspace.history(None, 200).unwrap().len();
@@ -738,7 +679,7 @@ fn applying_the_draft_moves_its_bindings_into_use_as_one_action() {
 
 #[test]
 fn a_draft_binds_only_an_alias_its_app_declares_and_disconnect_drops_the_draft_binding() {
-    let (mut workspace, _, _) = workspace_with_app_runtime();
+    let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
     let (page, block, workouts) = connected_draft(&mut workspace, &actor);
     let undeclared = run(
