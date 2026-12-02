@@ -32,6 +32,7 @@ impl From<Error> for Failure {
             Error::Refused(message) => Failure::new("refused", message),
             Error::App(message) => Failure::new("app", message),
             Error::NoChange => Failure::new("no_change", "Nothing would change."),
+            Error::NoCheck => Failure::new("no_check", "Check this draft first."),
             Error::Conflict | Error::Changed => {
                 Failure::new("conflict", "A later change got there first.")
             }

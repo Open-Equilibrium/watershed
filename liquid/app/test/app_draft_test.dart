@@ -127,6 +127,28 @@ void main() {
     },
   );
 
+  testWidgets('an unchecked draft cannot be applied and says why on hover', (
+    tester,
+  ) async {
+    final kit = await _openDraft(
+      tester,
+      const BridgeAppDraft(
+        files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
+        check: null,
+        author: 'Liquid AI',
+        changes: [],
+        connections: [],
+      ),
+    );
+
+    await tap(tester, find.text('Apply as v3'));
+    await tester.pumpAndSettle();
+    expect(kit.fake.applied, isEmpty);
+
+    await _hover(tester, 'Apply as v3');
+    expect(find.text('Check this draft first.'), findsOneWidget);
+  });
+
   testWidgets('Apply as v3 applies the draft as the next version', (
     tester,
   ) async {

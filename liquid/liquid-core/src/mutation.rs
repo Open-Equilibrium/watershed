@@ -819,6 +819,7 @@ pub enum Error {
     NotFound,
     OutOfRange,
     NoChange,
+    NoCheck,
     SectionBoundary,
     WrongKind,
     TooMany,

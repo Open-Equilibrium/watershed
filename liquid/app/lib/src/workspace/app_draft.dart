@@ -249,7 +249,11 @@ class AppDraftRow extends StatelessWidget {
           ),
           SecondaryButton(label: 'Review changes', onPressed: onReview),
           GhostButton(label: 'Discard', onPressed: onDiscard),
-          PrimaryButton(label: 'Apply as v$next', onPressed: onApply),
+          PrimaryButton(
+            label: 'Apply as v$next',
+            onPressed: check == null ? null : onApply,
+            disabledReason: check == null ? 'Check this draft first.' : null,
+          ),
         ],
       ),
     );

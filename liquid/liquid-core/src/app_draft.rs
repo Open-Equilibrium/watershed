@@ -473,6 +473,9 @@ impl<S: Store> Workspace<S> {
         let app = ROOT;
         let draft = model::child(doc, &app, DRAFT)
             .ok_or_else(|| Error::App("the App has no draft to apply".into()))?;
+        if model::string(doc, &draft, CHECK).is_none() {
+            return Err(Error::NoCheck);
+        }
         let files = read_files(doc, &draft)?;
         let entry = model::string(doc, &app, ENTRY).unwrap_or_default();
         check_files(&entry, &files)?;

@@ -859,6 +859,15 @@ fn apply_draft(
     }
     apply(
         workspace,
+        Mutation::SetAppDraftCheck {
+            page: page.clone(),
+            block: app.clone(),
+            summary: "Checked".into(),
+        },
+    )
+    .unwrap();
+    apply(
+        workspace,
         Mutation::ApplyAppDraft {
             page: page.clone(),
             block: app.clone(),
@@ -866,6 +875,53 @@ fn apply_draft(
             confirm,
         },
     )
+}
+
+#[test]
+fn a_draft_applies_only_once_a_check_is_recorded_on_it() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HABITS);
+    draft_file(
+        &mut workspace,
+        &page,
+        &app,
+        "app.ts",
+        &HABITS.replace("\"hi\"", "\"hey\""),
+    );
+    let refused = apply(
+        &mut workspace,
+        Mutation::ApplyAppDraft {
+            page: page.clone(),
+            block: app.clone(),
+            number: 2,
+            confirm: false,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(refused, Error::NoCheck);
+    assert_eq!(liquid_channel::Failure::from(refused).code, "no_check");
+    assert_eq!(hello_of(&mut workspace, &page, &app), json!("hi"));
+
+    apply(
+        &mut workspace,
+        Mutation::SetAppDraftCheck {
+            page: page.clone(),
+            block: app.clone(),
+            summary: "Checked".into(),
+        },
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::ApplyAppDraft {
+            page: page.clone(),
+            block: app.clone(),
+            number: 2,
+            confirm: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(hello_of(&mut workspace, &page, &app), json!("hey"));
 }
 
 fn restore_version(
