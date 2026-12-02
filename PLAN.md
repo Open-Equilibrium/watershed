@@ -96,6 +96,8 @@ Throughout, Liquid AI, the CLI/API, Apps and Meta-Harness integrations use the s
 
 After M3b: agents annotate images and add new image versions as Media Blocks, never changing a file (ADR-0305), with `liq` media commands and a `liquid-media` skill.
 
+After M3b: people write and edit App code in Liquid themselves, in an editor on the App's draft, and check it as agents do before applying it (ADR-0338).
+
 **M3b DoD:** a user can prompt Liquid AI to build an interactive App over connected Block data, use it without build/deploy/CI knowledge, inspect or restore its versions through History, share it within the Workspace and allow an agent to invoke only selected App actions through the CLI/API.
 
 #### M3c — Central sync, mobile and headless execution
