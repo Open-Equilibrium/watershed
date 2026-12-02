@@ -474,4 +474,44 @@ void main() {
     expectOne(find.text('scribe wants to work in your Workspace'));
     expectNone(find.byKey(const Key('status open')));
   });
+
+  testWidgets(
+    'a grant asked by a thread with no hosted agent is announced in the status bar, and Open shows that thread',
+    (tester) async {
+      final chat = await _chat(tester);
+
+      chat.kit.fake
+        ..agentGrants = [_grant('thread-plain', BridgeGrantState.requested)]
+        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+      await tester.pumpAndSettle();
+
+      expectOne(find.text('The agent wants to work in your Workspace'));
+      await tap(tester, find.byKey(const Key('status open')));
+
+      expect(chat.host.calls, contains('open thread-plain'));
+    },
+  );
+
+  testWidgets(
+    'a grant asked by the Liquid AI thread while another Chat is open is announced in the status bar',
+    (tester) async {
+      final chat = await _chat(tester, persistent: false);
+
+      chat.kit.fake
+        ..agentGrants = [
+          _grant(
+            'thread-liquid',
+            BridgeGrantState.requested,
+            profile: 'liquid-ai',
+          ),
+        ]
+        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+      await tester.pumpAndSettle();
+
+      expectOne(find.text('Liquid AI wants to work in your Workspace'));
+      await tap(tester, find.byKey(const Key('status open')));
+
+      expect(chat.host.calls, contains('open thread-liquid'));
+    },
+  );
 }

@@ -150,13 +150,16 @@ class AgentCards {
 
   void _notify(String thread, String text) {
     final hosted = _hostedOf(thread);
-    if (hosted == null) return;
     state.notify(
       NoticeLevel.info,
       text,
       open: () {
         workspace.open.value = null;
-        unawaited(state.agents.show(hosted, thread));
+        unawaited(
+          hosted == null
+              ? state.openRelated(thread)
+              : state.agents.show(hosted, thread),
+        );
       },
     );
   }
