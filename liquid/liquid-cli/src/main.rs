@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use liquid_channel::{CLIENT_WAIT, Failure, MAX_RESPONSE_BYTES, Request, Response};
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage: liq status | pages | page read|new|import ... | tables | table rows ... | row add|set|rm ... | proposals | history [--mine] [--limit n] | apps | app new|read|draft|check|press|run ... | help workspace|tables|apps|--agent";
+const USAGE: &str = "usage: liq status | pages | page read|new|import ... | tables | table read|rows ... | row add|set|rm ... | proposals | history [--mine] [--limit n] | apps | app new|read|draft|check|press|run ... | help workspace|tables|apps|--agent";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -181,6 +181,10 @@ fn parse_table(rest: &[String]) -> Result<(String, Value), Failure> {
     let (action, rest) = rest
         .split_first()
         .ok_or_else(|| usage("table needs an action"))?;
+    if action == "read" {
+        let table = one_positional(&flags(rest, &[], &[])?, "a Table")?;
+        return Ok(("table read".into(), json!({"table": table})));
+    }
     if action != "rows" {
         return Err(usage(&format!("no table action {action}")));
     }

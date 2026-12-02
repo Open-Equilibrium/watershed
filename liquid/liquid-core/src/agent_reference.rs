@@ -18,6 +18,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "liq page import <file-or-folder>... [--under <page>]",
     ),
     ("tables", "liq tables"),
+    ("table read", "liq table read <table>"),
     (
         "table rows",
         "liq table rows <table> [--where field=value] [--sort field[:desc]] [--limit n] [--cursor c]",
@@ -61,6 +62,7 @@ Pages and text are Markdown: page read returns a Page as Markdown, page import t
 const TABLES: &str = "\
 Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.
 A Table's fields are named by their name or id in --set field=value and --where field=value.
+table read <table> returns its fields (name, kind, the option names of a select, and the formula text where there is one) and the Views that show it.
 ";
 
 const WORKFLOW: &str = "\

@@ -28,7 +28,7 @@ pub enum Layout {
 }
 
 impl Layout {
-    fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Table => "table",
             Self::Board => "board",

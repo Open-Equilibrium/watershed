@@ -6,8 +6,8 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AreaId, BlockId, Created, Error, FieldKind, Grant, GrantState,
-    Mutation, OTHER_AGENTS, Origin, PersonId, Place, Request, RoleId, RoleSetup, Sensitive, Target,
-    Template, actor_label,
+    Layout, Mutation, OTHER_AGENTS, Origin, PersonId, Place, Request, RoleId, RoleSetup, Sensitive,
+    Target, Template, actor_label,
 };
 use serde_json::{Value, json};
 
@@ -441,6 +441,59 @@ fn row_add_and_row_set_with_several_fields_make_one_action_each() {
     .unwrap();
     assert_eq!(listed["rows"][0]["cells"]["Amount"], 13.0);
     assert_eq!(listed["rows"][0]["cells"]["Note"], "dinner");
+}
+
+#[test]
+fn table_read_names_each_field_with_its_kind_options_formula_and_the_views_that_show_it() {
+    let (mut workspace, _, page) = private_page("Workouts");
+    let (workouts, _) = block(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            page: page.clone(),
+            after: None,
+            name: "Workouts".into(),
+            layout: Layout::Table,
+        },
+    );
+    field(&mut workspace, &workouts, "minutes", FieldKind::Number);
+    let kind = field(&mut workspace, &workouts, "kind", FieldKind::Select);
+    option(&mut workspace, &workouts, &kind, "Run");
+    option(&mut workspace, &workouts, &kind, "Lift");
+    let doubled = field(&mut workspace, &workouts, "doubled", FieldKind::Formula);
+    workspace
+        .apply(person(Mutation::SetFieldFormula {
+            block: workouts.clone(),
+            field: doubled,
+            formula: "minutes * 2".into(),
+        }))
+        .unwrap();
+    allow(&mut workspace, "t1", Template::CanView.id(), None, None);
+    let read = call(
+        &mut workspace,
+        "t1",
+        "table read",
+        json!({"table": "Workouts"}),
+    )
+    .unwrap();
+    assert_eq!(read["name"], "Workouts");
+    let fields = read["fields"].as_array().unwrap();
+    assert_eq!(
+        fields
+            .iter()
+            .map(|field| field["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Name", "minutes", "kind", "doubled"]
+    );
+    assert_eq!(fields[1]["kind"], "number");
+    assert!(fields[1].get("formula").is_none() && fields[1].get("options").is_none());
+    assert_eq!(fields[2]["kind"], "select");
+    assert_eq!(fields[2]["options"], json!(["Run", "Lift"]));
+    assert_eq!(fields[3]["kind"], "formula");
+    assert_eq!(fields[3]["formula"], "minutes * 2");
+    let views = read["views"].as_array().unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0]["page"], page.to_string());
+    assert_eq!(views[0]["tabs"][0]["layout"], "table");
 }
 
 #[test]

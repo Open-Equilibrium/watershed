@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 
 use crate::agent::{Gate, OTHER_AGENTS};
 use crate::agent_grant::GrantState;
-use crate::database::{Database, Field};
+use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::role::Scope;
 use crate::store::Store;
@@ -273,6 +273,7 @@ impl<S: Store> Workspace<S> {
             "page new" => self.page_new(&actor, &permission, &args, &mut changed)?,
             "tables" => self.tables_listed(&permission)?,
             "table rows" => self.table_listed_rows(&permission, &args)?,
+            "table read" => self.table_read(&permission, &args)?,
             "row add" => self.row_add(&actor, &permission, &args, &mut changed)?,
             "row set" => self.row_set(&actor, &permission, &args, &mut changed)?,
             "row rm" => self.row_rm(&actor, &permission, &args, &mut changed)?,
@@ -492,6 +493,63 @@ impl<S: Store> Workspace<S> {
         }
         let chosen = pick(given, "Table", &found)?;
         BlockId::parse(&chosen).ok_or_else(|| Failure::new("not_found", "No such Table."))
+    }
+
+    fn table_read(&mut self, permission: &Permission, args: &Value) -> Result<Value, Failure> {
+        let table = self.table_id(permission, required(args, "table")?)?;
+        let database = self
+            .database(&table)?
+            .ok_or_else(|| Failure::new("not_found", "No such Table."))?;
+        let fields: Vec<Value> = database
+            .fields
+            .iter()
+            .map(|field| {
+                let mut value = json!({
+                    "id": field.id.to_string(),
+                    "name": field.name,
+                    "kind": database::kind_name(field.kind),
+                });
+                if !field.options.is_empty() {
+                    value["options"] = json!(
+                        field
+                            .options
+                            .iter()
+                            .map(|option| option.name.clone())
+                            .collect::<Vec<_>>()
+                    );
+                }
+                if !field.formula.is_empty() {
+                    value["formula"] = json!(field.formula);
+                }
+                value
+            })
+            .collect();
+        let mut views = Vec::new();
+        for (page, _) in self.readable_pages(permission)? {
+            let count = self.view_count(&page)?;
+            for view in self.views(&page, 0, count)? {
+                if view.block != table {
+                    continue;
+                }
+                let tabs: Vec<Value> = view
+                    .tabs
+                    .iter()
+                    .map(|tab| json!({"name": tab.setup.name, "layout": tab.setup.layout.key()}))
+                    .collect();
+                views.push(json!({
+                    "id": view.id.to_string(),
+                    "page": page.to_string(),
+                    "title": view.title,
+                    "tabs": tabs,
+                }));
+            }
+        }
+        Ok(json!({
+            "id": table.to_string(),
+            "name": database.name,
+            "fields": fields,
+            "views": views,
+        }))
     }
 
     fn table_listed_rows(

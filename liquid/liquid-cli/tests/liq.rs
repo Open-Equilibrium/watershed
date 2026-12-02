@@ -434,6 +434,28 @@ fn an_app_is_built_checked_pressed_and_marked_done_through_liq() {
 }
 
 #[test]
+fn table_read_returns_the_fields_and_the_views_of_a_table_through_the_channel() {
+    let folder = Folder::new("table-read");
+    let (home, host, area) = workspace_with_page(&folder);
+    let table = expenses(&host, &area);
+    host.apply(Mutation::AddField {
+        block: table,
+        place: Place::Last,
+        name: "Amount".into(),
+        kind: FieldKind::Number,
+    })
+    .unwrap();
+    let read = ok(&home, &["table", "read", "Expenses"]);
+    assert_eq!(read["name"], "Expenses");
+    let fields = read["fields"].as_array().unwrap();
+    assert!(
+        fields
+            .iter()
+            .any(|field| field["name"] == "Amount" && field["kind"] == "number")
+    );
+}
+
+#[test]
 fn help_for_agents_prints_the_reference_without_a_thread() {
     let folder = Folder::new("help");
     let output = Command::new(env!("CARGO_BIN_EXE_liq"))

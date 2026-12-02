@@ -195,7 +195,7 @@ impl Index {
     }
 }
 
-fn kind_name(kind: FieldKind) -> &'static str {
+pub(crate) fn kind_name(kind: FieldKind) -> &'static str {
     match kind {
         FieldKind::Text => "text",
         FieldKind::Number => "number",
