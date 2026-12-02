@@ -14,7 +14,6 @@ pub const MAX_FIELDS: usize = 500;
 pub const APP_PAGE_ROWS: usize = 100;
 pub const MAX_APP_PAGE_ROWS: usize = 500;
 
-/// One liq command: its words, its usage line and the operands and flags its arguments take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Command {
     pub name: &'static str,
@@ -48,7 +47,6 @@ impl Command {
     }
 }
 
-/// The one list of liq commands: the usage line, the help and the argument parser all derive from it.
 pub const COMMANDS: &[Command] = &[
     Command::new("status", "liq status", Exactly(0), &[], &[]),
     Command::new("pages", "liq pages", Exactly(0), &[], &[]),
@@ -162,7 +160,6 @@ pub const COMMANDS: &[Command] = &[
 
 pub const TOPICS: &[&str] = &["workspace", "tables", "apps"];
 
-/// Every error code a failure can carry, with what it means for the agent.
 pub const ERROR_CODES: &[(&str, &str)] = &[
     (
         "no_thread",
@@ -266,7 +263,6 @@ fn workspace() -> String {
     format!("{WORKSPACE}{codes}{WORKSPACE_RULES}")
 }
 
-/// The usage line liq prints with its errors: each command's words, grouped by the first word.
 pub fn usage_line() -> String {
     let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
     for command in COMMANDS {

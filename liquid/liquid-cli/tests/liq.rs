@@ -639,40 +639,16 @@ fn a_limit_failure_names_the_limit_its_value_and_the_command() {
     let (home, _host, _area) = workspace_with_page(&folder);
     let created = ok(&home, &["app", "new", "Habits", "Tracker"]);
     let app = created["app"].as_str().unwrap().to_owned();
-    let chunk = folder.0.join("chunk.ts");
-    std::fs::write(&chunk, "x".repeat(210 * 1024)).unwrap();
-    for index in 1..=4 {
-        let path = format!("part{index}.ts");
-        ok(
-            &home,
-            &[
-                "app",
-                "draft",
-                "write",
-                &app,
-                &path,
-                "--file",
-                chunk.to_str().unwrap(),
-            ],
-        );
-    }
-    let error = refused(
-        &home,
-        &[
-            "app",
-            "draft",
-            "write",
-            &app,
-            "part5.ts",
-            "--file",
-            chunk.to_str().unwrap(),
-        ],
-    );
+    let summary = "x".repeat(201);
+    let error = refused(&home, &["app", "draft", "summary", &app, &summary]);
     assert_eq!(error["code"], "limit");
-    assert_eq!(error["limit"], 1024 * 1024);
-    assert_eq!(error["command"], "app draft write");
+    assert_eq!(error["limit"], 200);
+    assert_eq!(error["command"], "app draft summary");
     assert!(
-        error["error"].as_str().unwrap().contains("MAX_APP_BYTES"),
+        error["error"]
+            .as_str()
+            .unwrap()
+            .contains("MAX_SUMMARY_BYTES"),
         "{error}"
     );
 }
