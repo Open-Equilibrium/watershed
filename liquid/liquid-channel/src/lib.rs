@@ -18,9 +18,35 @@ const SUPPORT_DIR: &str = "Library/Application Support/Liquid";
 const SOCKET_DIR: &str = "cli";
 const SOCKET_FILE: &str = "channel.sock";
 const OFF_FILE: &str = "channel-off";
+const LINK_DIR: &str = "bin";
+const LINK_FILE: &str = "liq";
 
 pub fn socket_path_in(home: &Path) -> PathBuf {
     home.join(SUPPORT_DIR).join(SOCKET_DIR).join(SOCKET_FILE)
+}
+
+pub fn liq_link_in(home: &Path) -> PathBuf {
+    home.join(SUPPORT_DIR).join(LINK_DIR).join(LINK_FILE)
+}
+
+pub fn liq_link() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    Ok(liq_link_in(Path::new(&home)))
+}
+
+pub fn point_liq_link(link: &Path, bundled: &Path) -> Result<(), String> {
+    if std::fs::read_link(link).is_ok_and(|target| target == bundled) {
+        return Ok(());
+    }
+    let folder = link.parent().ok_or("the liq link has no folder")?;
+    std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    let temp = folder.join(format!(".liq-{}.tmp", std::process::id()));
+    let _ = std::fs::remove_file(&temp);
+    std::os::unix::fs::symlink(bundled, &temp).map_err(|error| error.to_string())?;
+    std::fs::rename(&temp, link).map_err(|error| {
+        let _ = std::fs::remove_file(&temp);
+        error.to_string()
+    })
 }
 
 pub fn off_path(socket: &Path) -> PathBuf {

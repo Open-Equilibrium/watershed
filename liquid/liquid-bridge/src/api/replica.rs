@@ -203,6 +203,7 @@ impl LiquidWorkspace {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let mut workspace = Self::open_with(dir, &Keychain)?;
         workspace.serve_or_note(liquid_channel::socket_path());
+        workspace.point_liq();
         Ok(workspace)
     }
 
@@ -231,6 +232,19 @@ impl LiquidWorkspace {
 
     pub fn channel_notice(&self) -> Option<String> {
         self.channel_notice.clone()
+    }
+
+    pub(crate) fn point_liq(&mut self) {
+        let linked = liquid_channel::liq_link().and_then(|link| {
+            let bundled = std::env::current_exe()
+                .map_err(|error| error.to_string())?
+                .with_file_name("liq");
+            liquid_channel::point_liq_link(&link, &bundled)
+        });
+        if let Err(reason) = linked {
+            self.channel_notice
+                .get_or_insert(format!("liq could not be linked: {reason}"));
+        }
     }
 
     #[flutter_rust_bridge::frb(sync)]
