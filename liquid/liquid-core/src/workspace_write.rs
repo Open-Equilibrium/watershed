@@ -589,10 +589,14 @@ impl<S: Store> Workspace<S> {
                 expires,
             } => self.write_allow_agent_grant(thread, profile, role, area.as_ref(), *expires),
             Mutation::DenyAgentGrant { thread } => {
-                self.write_agent_grant_state(thread, GrantState::Denied)
+                let written = self.write_agent_grant_state(thread, GrantState::Denied)?;
+                self.end_unlive_checks();
+                Ok(written)
             }
             Mutation::RevokeAgentGrant { thread } => {
-                self.write_agent_grant_state(thread, GrantState::Revoked)
+                let written = self.write_agent_grant_state(thread, GrantState::Revoked)?;
+                self.end_unlive_checks();
+                Ok(written)
             }
         }
     }

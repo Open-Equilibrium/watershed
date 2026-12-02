@@ -12,11 +12,14 @@ use crate::{AppCall, BlockId, Document, Error, MemoryStore, PageId};
 
 const VIEW: u64 = 1;
 
+pub const MAX_CHECK_SESSIONS: usize = 8;
+
 pub(crate) struct AppCheck {
     fork: Workspace<MemoryStore>,
     page: PageId,
     block: BlockId,
     call: AppCall,
+    opened: u64,
     worker: Option<AppWorker>,
     built: bool,
     declaration: Value,
@@ -43,6 +46,7 @@ impl AppCheck {
             page,
             block,
             call,
+            opened: 0,
             worker: None,
             built: false,
             declaration: Value::Null,
@@ -368,5 +372,37 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn end_checks(&mut self, block: &BlockId) {
         self.checks.retain(|(_, known), _| known != block);
+    }
+
+    pub(crate) fn admit_check(&mut self, key: (String, BlockId), mut session: AppCheck) {
+        self.end_unlive_checks();
+        self.checks.remove(&key);
+        while self.checks.len() >= MAX_CHECK_SESSIONS {
+            let Some(oldest) = self
+                .checks
+                .iter()
+                .min_by_key(|(_, check)| check.opened)
+                .map(|(key, _)| key.clone())
+            else {
+                break;
+            };
+            self.checks.remove(&oldest);
+        }
+        session.opened = self
+            .checks
+            .values()
+            .map(|check| check.opened)
+            .max()
+            .map_or(0, |last| last + 1);
+        self.checks.insert(key, session);
+    }
+
+    pub(crate) fn end_unlive_checks(&mut self) {
+        let keys: Vec<(String, BlockId)> = self.checks.keys().cloned().collect();
+        for key in keys {
+            if !matches!(self.live_agent_grant(&key.0), Ok(Some(_))) {
+                self.checks.remove(&key);
+            }
+        }
     }
 }

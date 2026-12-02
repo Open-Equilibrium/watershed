@@ -3,6 +3,7 @@ mod agent_grant;
 mod agent_reference;
 mod app;
 mod app_check;
+pub use app_check::MAX_CHECK_SESSIONS;
 mod app_cli;
 mod app_draft;
 mod app_run;

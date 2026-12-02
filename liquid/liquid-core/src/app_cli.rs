@@ -360,7 +360,7 @@ impl<S: Store> Workspace<S> {
             &app.entry,
         )?;
         let report = session.report();
-        self.checks.insert((thread, block), session);
+        self.admit_check((thread, block), session);
         Ok(report)
     }
 

@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, BlockId, Created, Error, Grant, Mutation, Origin, PageId,
-    Permission, Request, RoleId, RoleSetup, Sensitive, Target, Template,
+    Actor, AgentProfileId, Allows, BlockId, Created, Error, Grant, MAX_CHECK_SESSIONS, Mutation,
+    Origin, PageId, Permission, Request, RoleId, RoleSetup, Sensitive, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -261,6 +261,70 @@ fn a_draft_edit_ends_the_check_session() {
     )
     .unwrap_err();
     assert_eq!(refused.code, "no_check");
+}
+
+#[test]
+fn a_check_session_ends_when_its_thread_grant_is_revoked() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &actor);
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    workspace
+        .apply(person(Mutation::RevokeAgentGrant {
+            thread: THREAD.into(),
+        }))
+        .unwrap();
+    allow(&mut workspace, THREAD, Template::CanManage.id());
+    let refused = run(
+        &mut workspace,
+        &actor,
+        "app press",
+        json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "no_check");
+}
+
+#[test]
+fn check_sessions_are_capped_and_the_oldest_ends_first() {
+    let (mut workspace, _, _) = app_workspace();
+    let creator = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &creator);
+    let mut sessions = Vec::new();
+    for index in 0..=MAX_CHECK_SESSIONS {
+        let actor = agent(&mut workspace, &format!("thread-{index}"));
+        let check = run(
+            &mut workspace,
+            &actor,
+            "app check",
+            json!({"app": "Habits"}),
+        )
+        .unwrap();
+        sessions.push((actor, check));
+    }
+    let (oldest, oldest_check) = &sessions[0];
+    let refused = run(
+        &mut workspace,
+        oldest,
+        "app press",
+        json!({"app": "Habits", "element": format!("#{}", button_id(oldest_check))}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "no_check");
+    let (newest, newest_check) = sessions.last().unwrap();
+    run(
+        &mut workspace,
+        newest,
+        "app press",
+        json!({"app": "Habits", "element": format!("#{}", button_id(newest_check))}),
+    )
+    .expect("the newest session still presses");
 }
 
 #[test]
