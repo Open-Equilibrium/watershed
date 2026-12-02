@@ -228,6 +228,7 @@ impl Session {
             .remove(&view)
             .ok_or_else(|| AppError::new(AppErrorKind::Worker, "the App view is not open"))?;
         self.channel.borrow_mut().begin_call();
+        engine.start_cpu_window();
         let outcome = self.finish_view(engine.view(call));
         if !matches!(&outcome, Err(error) if error.kind() == AppErrorKind::Limit) {
             self.views.insert(view, engine);

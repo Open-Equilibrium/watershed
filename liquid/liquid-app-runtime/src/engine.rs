@@ -159,9 +159,12 @@ impl Engine {
         &self.declaration
     }
 
-    pub fn call(&mut self, export: &str, args: &[Json]) -> Result<Json, AppError> {
+    pub fn start_cpu_window(&mut self) {
         self.deadline.set(cpu_deadline());
         self.cpu_limit_hit.set(false);
+    }
+
+    pub fn call(&mut self, export: &str, args: &[Json]) -> Result<Json, AppError> {
         let modules = self.modules.clone();
         let cpu_limit_hit = self.cpu_limit_hit.clone();
         let namespace = self.namespace.clone();
@@ -208,8 +211,6 @@ pub enum ViewCall {
 
 impl Engine {
     pub fn view(&mut self, call: ViewCall) -> Result<Json, AppError> {
-        self.deadline.set(cpu_deadline());
-        self.cpu_limit_hit.set(false);
         let modules = self.modules.clone();
         let cpu_limit_hit = self.cpu_limit_hit.clone();
         let namespace = self.namespace.clone();
@@ -382,28 +383,43 @@ fn describe<'js>(ctx: &Ctx<'js>, exception: &Value<'js>) -> (String, String, Str
 fn locate(stack: &str, modules: &Modules) -> Option<String> {
     for line in stack.lines() {
         for (name, built) in modules {
-            let needle = format!("{name}:");
-            let Some(start) = line.find(&needle) else {
+            let Some(rest) = frame_rest(line, name) else {
                 continue;
             };
-            let rest = &line[start + needle.len()..];
-            let (generated_line, rest) = take_number(rest)?;
-            let (generated_column, _) = take_number(rest.strip_prefix(':')?)?;
-            let map = oxc_sourcemap::SourceMap::from_json_string(&built.map).ok()?;
-            let table = map.generate_lookup_table();
-            let token = map.lookup_token(
-                &table,
-                generated_line.checked_sub(1)?,
-                generated_column.checked_sub(1)?,
-            )?;
-            return Some(format!(
-                "{name}:{}:{}: ",
-                token.get_src_line() + 1,
-                token.get_src_col() + 1
-            ));
+            if let Some(located) = locate_in(built, name, rest) {
+                return Some(located);
+            }
         }
     }
     None
+}
+
+fn frame_rest<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    let needle = format!("{name}:");
+    line.match_indices(&needle)
+        .find(|(at, _)| {
+            line[..*at].chars().next_back().is_none_or(|before| {
+                !(before.is_alphanumeric() || matches!(before, '_' | '.' | '/' | '-'))
+            })
+        })
+        .map(|(at, _)| &line[at + needle.len()..])
+}
+
+fn locate_in(built: &Built, name: &str, rest: &str) -> Option<String> {
+    let (generated_line, rest) = take_number(rest)?;
+    let (generated_column, _) = take_number(rest.strip_prefix(':')?)?;
+    let map = oxc_sourcemap::SourceMap::from_json_string(&built.map).ok()?;
+    let table = map.generate_lookup_table();
+    let token = map.lookup_token(
+        &table,
+        generated_line.checked_sub(1)?,
+        generated_column.checked_sub(1)?,
+    )?;
+    Some(format!(
+        "{name}:{}:{}: ",
+        token.get_src_line() + 1,
+        token.get_src_col() + 1
+    ))
 }
 
 fn take_number(text: &str) -> Option<(u32, &str)> {
