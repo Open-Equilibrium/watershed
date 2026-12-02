@@ -829,3 +829,199 @@ fn a_draft_connection_at_the_workspace_boundary_needs_read_on_its_table() {
     let draft = workspace.app_summary(&page, &block).unwrap().draft.unwrap();
     assert!(draft.connections.is_empty());
 }
+
+const BROKEN_REFRESH_UI: &str = r#"import { Button, Stack, Table, useAction, useQuery } from "liquid:app";
+
+export default function Items() {
+  const names = useQuery("names") ?? [];
+  const add = useAction("add");
+  return (
+    <Stack>
+      <Button label="Add item" onPress={() => add({ name: "New item" })} />
+      <Table columns={["Name"]} rows={names.map((name) => [name.missing.value])} />
+    </Stack>
+  );
+}
+"#;
+
+const NOTES_TS: &str = r#"import { app, query, table, text } from "liquid:app";
+
+const notes = table("Notes", { body: text() });
+
+export default app({
+  tables: { notes },
+  queries: {
+    bodies: query((db) => db.table(notes).list().map((row) => row.fields.body)),
+  },
+  actions: {},
+});
+"#;
+
+const NOTES_UI: &str = r#"import { Stack, Table, useQuery } from "liquid:app";
+
+export default function Notes() {
+  const bodies = useQuery("bodies") ?? [];
+  return (
+    <Stack>
+      <Table columns={["Body"]} rows={bodies.map((body) => [body])} />
+    </Stack>
+  );
+}
+"#;
+
+#[test]
+fn a_press_whose_refreshed_view_fails_to_render_fails_the_check() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
+    write(&mut workspace, &actor, "ui.tsx", BROKEN_REFRESH_UI).unwrap();
+    let check = run(&mut workspace, &actor, "app check", json!({"app": "Habits"})).unwrap();
+    assert!(check["errors"].as_array().unwrap().is_empty());
+    let pressed = run(
+        &mut workspace,
+        &actor,
+        "app press",
+        json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
+    )
+    .unwrap();
+    assert!(!pressed["errors"].as_array().unwrap().is_empty(), "{pressed}");
+    let refused = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits", "done": true}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "check_failed");
+}
+
+#[test]
+fn a_live_binding_change_clears_the_saved_check_and_ends_an_open_one() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block, _) = connected_draft(&mut workspace, &actor);
+    run(&mut workspace, &actor, "app check", json!({"app": "Habits"})).unwrap();
+    run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits", "done": true}),
+    )
+    .unwrap();
+    let (other, _) = table(&mut workspace, &page, "Other");
+    workspace
+        .apply(person(Mutation::BindAppConnection {
+            page: page.clone(),
+            block: block.clone(),
+            alias: "workouts".into(),
+            table: other,
+        }))
+        .unwrap();
+    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
+    assert!(read["draft"]["check"].is_null(), "{read}");
+
+    run(&mut workspace, &actor, "app check", json!({"app": "Habits"})).unwrap();
+    workspace
+        .apply(person(Mutation::UnbindAppConnection {
+            page,
+            block,
+            alias: "workouts".into(),
+        }))
+        .unwrap();
+    let refused = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits", "done": true}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "no_check");
+}
+
+#[test]
+fn a_check_runs_a_draft_that_declares_a_new_table_against_that_schema() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &actor);
+    write(&mut workspace, &actor, "app.ts", NOTES_TS).unwrap();
+    write(&mut workspace, &actor, "ui.tsx", NOTES_UI).unwrap();
+    let check = run(&mut workspace, &actor, "app check", json!({"app": "Habits"})).unwrap();
+    assert!(check["errors"].as_array().unwrap().is_empty(), "{check}");
+    run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits", "done": true}),
+    )
+    .unwrap();
+    let live: Vec<String> = workspace
+        .tables()
+        .unwrap()
+        .into_iter()
+        .map(|table| table.name)
+        .collect();
+    assert!(!live.iter().any(|name| name == "Notes"), "{live:?}");
+}
+
+#[test]
+fn restoring_a_version_restores_the_bindings_it_recorded() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    let (page, block, workouts) = connected_draft(&mut workspace, &actor);
+    workspace
+        .apply(person(Mutation::SetAppDraftCheck {
+            page: page.clone(),
+            block: block.clone(),
+            summary: "Checked".into(),
+        }))
+        .unwrap();
+    workspace
+        .apply(person(Mutation::ApplyAppDraft {
+            page: page.clone(),
+            block: block.clone(),
+            number: 2,
+            confirm: false,
+        }))
+        .unwrap();
+    let (other, _) = table(&mut workspace, &page, "Other");
+    workspace
+        .apply(person(Mutation::SetAppDraftConnection {
+            page: page.clone(),
+            block: block.clone(),
+            alias: "workouts".into(),
+            table: other.clone(),
+        }))
+        .unwrap();
+    workspace
+        .apply(person(Mutation::SetAppDraftCheck {
+            page: page.clone(),
+            block: block.clone(),
+            summary: "Checked".into(),
+        }))
+        .unwrap();
+    workspace
+        .apply(person(Mutation::ApplyAppDraft {
+            page: page.clone(),
+            block: block.clone(),
+            number: 3,
+            confirm: false,
+        }))
+        .unwrap();
+    assert_eq!(
+        workspace.app(&page, &block).unwrap().connections.get("workouts"),
+        Some(&other)
+    );
+    workspace
+        .apply(person(Mutation::RestoreAppVersion {
+            page: page.clone(),
+            block: block.clone(),
+            number: 2,
+            confirm: false,
+        }))
+        .unwrap();
+    assert_eq!(
+        workspace.app(&page, &block).unwrap().connections.get("workouts"),
+        Some(&workouts)
+    );
+}
