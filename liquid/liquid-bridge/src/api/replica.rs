@@ -39,7 +39,7 @@ use super::workspace::{
 };
 use crate::frb_generated::StreamSink;
 use crate::keys::{DATABASE_FILE, Keychain, Keys, held_key, random_hex, replica_key};
-use crate::subscriptions::{AppQuery, Rerun, Subscriptions, ViewOutcome};
+use crate::subscriptions::{AppQuery, Rerun, Settled, Subscriptions, ViewOutcome};
 use serde_json::{Value, json};
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -1420,12 +1420,7 @@ impl Inner {
         self.runner = false;
     }
 
-    pub(crate) fn complete_rerun(
-        &mut self,
-        subscription: i64,
-        block: &BlockId,
-        run: Result<(Vec<BlockId>, String), String>,
-    ) {
+    pub(crate) fn complete_rerun(&mut self, subscription: i64, block: &BlockId, run: Settled) {
         self.subscriptions.complete(subscription, run);
         self.release_app(block);
         self.release_unfollowed();

@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::api::replica::{Inner, STOPPED};
 use crate::api::workspace::message;
-use crate::subscriptions::Rerun;
+use crate::subscriptions::{Rerun, Settled};
 
 const ABANDONED: &str = "the App query stopped";
 
@@ -31,7 +31,7 @@ fn drain(shared: Arc<Mutex<Inner>>) {
 
 pub(crate) fn drain_with(
     shared: Arc<Mutex<Inner>>,
-    run: impl Fn(&Arc<Mutex<Inner>>, &Rerun) -> Result<(Vec<BlockId>, String), String>,
+    run: impl Fn(&Arc<Mutex<Inner>>, &Rerun) -> Settled,
 ) {
     loop {
         let next = lock(&shared).next_rerun();
@@ -59,7 +59,7 @@ impl Drop for Taken<'_> {
             return;
         };
         let mut inner = lock(self.shared);
-        inner.complete_rerun(subscription, &block, Err(ABANDONED.to_owned()));
+        inner.complete_rerun(subscription, &block, (None, Err(ABANDONED.to_owned())));
         inner.stop_runner();
         let claimed = inner.claim_runner();
         drop(inner);
@@ -69,22 +69,31 @@ impl Drop for Taken<'_> {
     }
 }
 
-fn execute(shared: &Arc<Mutex<Inner>>, rerun: &Rerun) -> Result<(Vec<BlockId>, String), String> {
+fn execute(shared: &Arc<Mutex<Inner>>, rerun: &Rerun) -> Settled {
     let query = rerun.query.as_str();
-    let mut lease = {
-        let mut inner = shared.lock().map_err(|_| STOPPED.to_owned())?;
-        inner
-            .workspace
-            .lease_query(
-                &rerun.page,
-                &rerun.block,
-                &rerun.call,
-                query,
-                rerun.args.clone(),
-            )
-            .map_err(message)?
+    let leased = shared
+        .lock()
+        .map_err(|_| STOPPED.to_owned())
+        .and_then(|mut inner| {
+            inner
+                .workspace
+                .lease_query(
+                    &rerun.page,
+                    &rerun.block,
+                    &rerun.call,
+                    query,
+                    rerun.args.clone(),
+                )
+                .map_err(message)
+        });
+    let mut lease = match leased {
+        Ok(lease) => lease,
+        Err(error) => return (None, Err(error)),
     };
-    let mut worker = lease.prepare().map_err(message)?;
+    let mut worker = match lease.prepare() {
+        Ok(worker) => worker,
+        Err(error) => return (None, Err(message(error))),
+    };
     let outcome = {
         let mut host = Reads {
             shared,
@@ -96,12 +105,20 @@ fn execute(shared: &Arc<Mutex<Inner>>, rerun: &Rerun) -> Result<(Vec<BlockId>, S
             &mut host,
         )
     };
-    let mut inner = shared.lock().map_err(|_| STOPPED.to_owned())?;
-    let run = inner
-        .workspace
-        .finish_query(lease, Some(worker), outcome)
-        .map_err(message)?;
-    Ok((run.reads, run.value.to_string()))
+    let reads = lease.reads().to_vec();
+    let finished = shared
+        .lock()
+        .map_err(|_| STOPPED.to_owned())
+        .and_then(|mut inner| {
+            inner
+                .workspace
+                .finish_query(lease, Some(worker), outcome)
+                .map_err(message)
+        });
+    match finished {
+        Ok(run) => (Some(run.reads), Ok(run.value.to_string())),
+        Err(error) => (Some(reads), Err(error)),
+    }
 }
 
 struct Reads<'a> {

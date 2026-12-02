@@ -369,6 +369,10 @@ impl QueryLease {
         self.args.clone()
     }
 
+    pub fn reads(&self) -> &[BlockId] {
+        &self.reads
+    }
+
     pub fn prepare(&mut self) -> Result<AppWorker, Error> {
         let mut worker = match self.worker.take() {
             Some(worker) => worker,

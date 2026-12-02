@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex};
 use liquid_core::{BlockId, PageId};
 use serde_json::json;
 
-use super::app_view::todo_fixture;
+use super::app_view::{TODO_UI, todo_fixture};
+use super::role::{app_on_new_page, test_app_runtime};
+use super::workspace::open;
 use crate::api::workspace::{BridgeResource, BridgeResourceKind};
 use crate::app_query;
 use crate::subscriptions::AppQuery;
@@ -64,4 +66,69 @@ fn an_app_worker_is_released_when_its_last_query_closes_while_a_change_feed_foll
     assert!(workspace.with_core(|core| core.app_hosted(&block)).unwrap());
     workspace.close(2);
     assert!(!workspace.with_core(|core| core.app_hosted(&block)).unwrap());
+}
+
+const STRICT_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
+
+const items = table("Items", { title: text() });
+
+export default app({
+  tables: { items },
+  queries: {
+    open: query((db) => {
+      const rows = db.table(items).list();
+      if (rows.length === 0) throw new Error("no items yet");
+      return rows.map((row) => row.fields.title);
+    }),
+  },
+  actions: {
+    addTask: action({ description: "Adds a task", args: { title: text() } }, (db, args) => {
+      db.table(items).insert({ title: args.title });
+      return "added";
+    }),
+  },
+});
+"#;
+
+#[test]
+fn a_failed_query_reruns_when_a_table_it_read_before_failing_changes() {
+    let (_folder, workspace) = open("app-query-failed-read");
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let (_, page, app) = app_on_new_page(
+        &workspace,
+        "Todos",
+        &[("app.ts", STRICT_APP), ("ui.tsx", TODO_UI)],
+    );
+    let delivered: Arc<Mutex<Vec<Result<String, String>>>> = Arc::default();
+    let sink = delivered.clone();
+    workspace
+        .watch_app_query(
+            2,
+            page.clone(),
+            app.clone(),
+            "open".into(),
+            move |outcome| {
+                sink.lock().unwrap().push(outcome);
+                true
+            },
+        )
+        .unwrap();
+    workspace.settle_reruns();
+    assert!(delivered.lock().unwrap()[0].is_err());
+    workspace.confirm_app_query(2, 1);
+    workspace
+        .run_app_action(
+            page,
+            app,
+            "addTask".into(),
+            json!({"title": "first"}).to_string(),
+        )
+        .unwrap();
+    workspace.settle_reruns();
+    assert_eq!(
+        delivered.lock().unwrap().last(),
+        Some(&Ok("[\"first\"]".to_owned()))
+    );
 }

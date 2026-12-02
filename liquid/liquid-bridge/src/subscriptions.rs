@@ -23,6 +23,8 @@ pub(crate) enum ViewOutcome {
 
 const WINDOW: u64 = 1;
 
+pub(crate) type Settled = (Option<Vec<BlockId>>, Result<String, String>);
+
 pub(crate) struct Rerun {
     pub(crate) subscription: i64,
     pub(crate) page: PageId,
@@ -251,21 +253,14 @@ impl Subscriptions {
         !self.ready.is_empty()
     }
 
-    pub(crate) fn complete(
-        &mut self,
-        subscription: i64,
-        run: Result<(Vec<BlockId>, String), String>,
-    ) {
+    pub(crate) fn complete(&mut self, subscription: i64, (reads, outcome): Settled) {
         let Some(query) = self.queries.get_mut(&subscription) else {
             return;
         };
-        let kept = match run {
-            Ok((reads, value)) => {
-                query.reads = reads;
-                query.latest.offer(Ok(value))
-            }
-            Err(error) => query.latest.offer(Err(error)),
-        };
+        if let Some(reads) = reads {
+            query.reads = reads;
+        }
+        let kept = query.latest.offer(outcome);
         let again = query.run == Run::Running { again: true };
         if !kept {
             self.queries.remove(&subscription);
