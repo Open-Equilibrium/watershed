@@ -219,6 +219,31 @@ fn a_call_before_its_thread_is_registered_takes_the_registered_profile_once_allo
 }
 
 #[test]
+fn concurrent_remembers_keep_every_thread() {
+    let folder = short("remember");
+    std::thread::scope(|scope| {
+        for writer in 0..8 {
+            let root = folder.0.clone();
+            scope.spawn(move || {
+                for entry in 0..16 {
+                    threads::remember(&root, &format!("thread-{writer}-{entry}"), "scribe")
+                        .unwrap();
+                }
+            });
+        }
+    });
+    for writer in 0..8 {
+        for entry in 0..16 {
+            let thread = format!("thread-{writer}-{entry}");
+            assert!(
+                threads::profile_of(&folder.0, &thread).is_some(),
+                "{thread} was lost"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_liq_link_that_cannot_be_made_is_its_own_notice() {
     let folder = short("liq-link");
     let blocked = folder.0.join("blocked");
