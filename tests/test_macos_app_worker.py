@@ -2,6 +2,7 @@ import os
 import platform
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -51,6 +52,85 @@ class AppWorkerHelper(unittest.TestCase):
         reference = run(str(LIQ), "help", "--agent")
         self.assertEqual(reference.returncode, 0)
         self.assertIn("liq app draft write", reference.stdout)
+
+
+FAKE_CARGO = """#!/bin/sh
+set -eu
+triple=""
+binary=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --target) triple=$2; shift ;;
+        --bin) binary=$2; shift ;;
+    esac
+    shift
+done
+if [ -z "${FAKE_CARGO_SKIP:-}" ]; then
+    out="${CARGO_TARGET_DIR:-$FAKE_DEFAULT_TARGET}/$triple/release"
+    mkdir -p "$out"
+    printf 'built %s\n' "$binary" > "$out/$binary"
+    chmod +x "$out/$binary"
+fi
+"""
+
+
+class AppWorkerBuildScript(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.project = self.root / "repo" / "liquid" / "app"
+        self.project.mkdir(parents=True)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        (self.bin / "cargo").write_text(FAKE_CARGO)
+        (self.bin / "cargo").chmod(0o755)
+        self.products = self.root / "Debug" / "Liquid.app" / "Contents" / "MacOS"
+        self.products.mkdir(parents=True)
+        self.env = {
+            **os.environ,
+            "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+            "PROJECT_DIR": str(self.project),
+            "TARGET_BUILD_DIR": str(self.root / "Debug"),
+            "EXECUTABLE_FOLDER_PATH": "Liquid.app/Contents/MacOS",
+            "ARCHS": "arm64",
+            "CODE_SIGNING_ALLOWED": "NO",
+            "FAKE_DEFAULT_TARGET": str(self.root / "target"),
+        }
+        self.env.pop("CARGO_TARGET_DIR", None)
+        self.env.pop("FAKE_CARGO_SKIP", None)
+
+    def build(self, **changes):
+        env = {**self.env, **changes}
+        return subprocess.run(
+            ["sh", str(ROOT / "scripts" / "build-macos-app-worker.sh")],
+            env=env, capture_output=True, text=True, timeout=60,
+        )
+
+    def test_the_helper_and_liq_ship_from_the_cargo_target_dir_that_is_set(self):
+        custom = self.root / "custom"
+        started = self.build(CARGO_TARGET_DIR=str(custom))
+
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual((self.products / "liquid-app-worker").read_text(), "built liquid-app-worker\n")
+        self.assertEqual((self.products / "liq").read_text(), "built liq\n")
+
+    def test_without_a_cargo_target_dir_the_repository_target_is_used(self):
+        started = self.build()
+
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual((self.products / "liquid-app-worker").read_text(), "built liquid-app-worker\n")
+
+    def test_a_helper_cargo_does_not_produce_fails_instead_of_shipping_an_earlier_one(self):
+        custom = self.root / "custom" / "aarch64-apple-darwin" / "release"
+        custom.mkdir(parents=True)
+        (custom / "liquid-app-worker").write_text("stale\n")
+        (custom / "liquid-app-worker").chmod(0o755)
+
+        started = self.build(CARGO_TARGET_DIR=str(self.root / "custom"), FAKE_CARGO_SKIP="1")
+
+        self.assertNotEqual(started.returncode, 0)
+        self.assertFalse((self.products / "liquid-app-worker").exists())
 
 
 if __name__ == "__main__":

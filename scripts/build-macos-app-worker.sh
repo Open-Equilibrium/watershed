@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 root="$PROJECT_DIR/../../.."
+target_dir="${CARGO_TARGET_DIR:-$root/target}"
 destination="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH"
 
 ship() {
@@ -15,9 +16,15 @@ ship() {
             x86_64) triple=x86_64-apple-darwin ;;
             *) echo "no Rust target for $binary on $arch" >&2; exit 1 ;;
         esac
+        built="$target_dir/$triple/release/$binary"
+        rm -f "$built"
         cargo build --release --locked --manifest-path "$root/Cargo.toml" \
             -p "$package" --bin "$binary" --target "$triple"
-        set -- "$@" "$root/target/$triple/release/$binary"
+        if [ ! -x "$built" ]; then
+            echo "cargo did not build $built" >&2
+            exit 1
+        fi
+        set -- "$@" "$built"
     done
     if [ "$#" -eq 1 ]; then
         cp "$1" "$target"
