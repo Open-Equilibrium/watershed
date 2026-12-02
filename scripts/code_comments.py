@@ -68,6 +68,7 @@ C_LIKE = {
     ".js": JAVASCRIPT,
     ".cjs": JAVASCRIPT,
     ".mjs": JAVASCRIPT,
+    ".ts": JAVASCRIPT,
     ".swift": SWIFT,
 }
 SHELL_TOKEN = re.compile(
@@ -158,6 +159,13 @@ def _shell_comments(text: str) -> list[tuple[int, str]]:
     return found
 
 
+def _powershell_comments(text: str) -> list[tuple[int, str]]:
+    token = re.compile(
+        r"""'(?:[^']|'')*'|"(?:`.|[^"`])*"|<#.*?#>|(?<![^\s;|&(){}])\#[^\n]*""", re.DOTALL
+    )
+    return [(match.start(), match[0]) for match in token.finditer(text) if match[0][0] in "<#"]
+
+
 def _python_comments(text: str) -> list[tuple[int, str]]:
     lines = text.splitlines(keepends=True)
     starts = [0]
@@ -184,6 +192,8 @@ def find_comments(path: str, text: str) -> list[tuple[int, str]]:
         found = _python_comments(text)
     elif suffix == ".sh":
         found = _shell_comments(text)
+    elif suffix == ".ps1":
+        found = _powershell_comments(text)
     elif suffix in C_LIKE:
         _scan_code(text, C_LIKE[suffix], 0, found, False)
     return [
@@ -195,7 +205,7 @@ def find_comments(path: str, text: str) -> list[tuple[int, str]]:
 
 def is_checked(path: str) -> bool:
     suffix = PurePosixPath(path).suffix
-    return suffix in {*C_LIKE, ".py", ".sh"} and not NOT_CHECKED.search(path)
+    return suffix in {*C_LIKE, ".py", ".sh", ".ps1"} and not NOT_CHECKED.search(path)
 
 
 def repository_comments(root: Path) -> list[str]:

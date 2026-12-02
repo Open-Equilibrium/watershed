@@ -51,6 +51,24 @@ CASES = {
         """,
         ["/// item", "/* one /* two */ */"],
     ),
+    "typescript": (
+        "a.ts",
+        """
+        type T = { a: string }; // one
+        const s = '// s'; /* two */
+        """,
+        ["// one", "/* two */"],
+    ),
+    "powershell": (
+        "a.ps1",
+        """
+        <# block # #>
+        $a = 'x # s' # one
+        $b = "# s"
+        # two
+        """,
+        ["<# block # #>", "# one", "# two"],
+    ),
     "python": (
         "a.py",
         '#!/usr/bin/env python3\n"""module"""\n'
