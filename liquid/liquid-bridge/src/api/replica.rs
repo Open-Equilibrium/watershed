@@ -1172,6 +1172,9 @@ impl LiquidWorkspace {
             return;
         };
         let _ = self.send_view(&mut inner, &block, ViewMsg::Close { view });
+        if !inner.view_owner.values().any(|owner| *owner == block) {
+            inner.end_view_driver(&block);
+        }
     }
 
     pub fn app_files(&self, page: String, block: String) -> Result<String, String> {
@@ -1251,6 +1254,15 @@ impl LiquidWorkspace {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.workspace.app_hosted(block)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn view_drivers(&self) -> usize {
+        let inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inner.views.len()
     }
 
     pub(crate) fn settle_reruns(&self) {
@@ -1345,6 +1357,14 @@ impl Inner {
 
     pub(crate) fn take_views(&mut self) -> Vec<ViewThread> {
         self.views.drain().map(|(_, view)| view).collect()
+    }
+
+    fn end_view_driver(&mut self, block: &BlockId) {
+        if let Some(view) = self.views.remove(block) {
+            let _ = view.sender.send(ViewMsg::Shutdown);
+        }
+        self.release_app(block);
+        self.release_unfollowed();
     }
 
     pub(crate) fn keep_runner(&mut self, runner: JoinHandle<()>) {

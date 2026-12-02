@@ -496,6 +496,23 @@ fn a_copied_page_shows_the_same_app_through_its_own_view() {
 }
 
 #[test]
+fn the_last_closed_view_ends_its_view_driver_and_releases_the_app_document() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-release");
+    let block = BlockId::parse(&app).unwrap();
+    let seen = watch(&workspace, 12, &page, &app, None);
+    wait_for(&workspace, 12, &seen, |tree| !shows_text(tree, "Loading"));
+    assert_eq!(workspace.view_drivers(), 1);
+    assert!(workspace.with_core(|core| core.is_app_loaded(&block)).unwrap());
+    workspace.close_app_view(12);
+    assert_eq!(workspace.view_drivers(), 0);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while workspace.with_core(|core| core.is_app_loaded(&block)).unwrap() {
+        assert!(Instant::now() < deadline, "the App document stays loaded");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
 fn dropping_the_workspace_ends_its_view_before_the_drop_returns() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-drop");
     let seen = watch(&workspace, 10, &page, &app, None);

@@ -224,6 +224,10 @@ impl<S: Store> Workspace<S> {
         self.docs.contains_key(&Document::Table(table.clone()))
     }
 
+    pub fn is_app_loaded(&self, block: &BlockId) -> bool {
+        self.docs.contains_key(&Document::App(block.clone()))
+    }
+
     pub fn close_page(&mut self, page: &PageId) {
         self.docs.remove(&Document::Page(page.clone()));
     }
