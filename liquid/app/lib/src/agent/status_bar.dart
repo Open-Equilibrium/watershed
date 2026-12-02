@@ -58,7 +58,11 @@ class _StatusBarState extends State<StatusBar> {
   void _noticed() {
     _fade?.cancel();
     final notice = widget.state.notice.value;
-    if (notice == null || notice.level == NoticeLevel.error) return;
+    if (notice == null ||
+        notice.level == NoticeLevel.error ||
+        notice.review != null) {
+      return;
+    }
     _fade = Timer(noticeFade, widget.state.dismissNotice);
   }
 
@@ -170,6 +174,17 @@ class _StatusBarState extends State<StatusBar> {
                   onTap: open,
                   child: Text(
                     'Open',
+                    style: text.copyWith(color: context.ws.accent),
+                  ),
+                ),
+              ],
+              if (notice?.review case final review?) ...[
+                const SizedBox(width: WsMetrics.space3),
+                InkWell(
+                  key: const Key('status review'),
+                  onTap: review,
+                  child: Text(
+                    'Review',
                     style: text.copyWith(color: context.ws.accent),
                   ),
                 ),

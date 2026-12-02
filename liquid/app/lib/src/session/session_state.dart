@@ -10,6 +10,7 @@ import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/moves.dart';
 import '../rust/api/session.dart';
+import '../rust/api/skills.dart';
 import '../rust/api/thread.dart';
 import 'agent_host_set.dart';
 import 'agents_state.dart';
@@ -39,13 +40,21 @@ enum NoticeLevel { info, warning, error }
 
 @immutable
 class Notice {
-  const Notice(this.level, this.text, this.at, {this.undo, this.open});
+  const Notice(
+    this.level,
+    this.text,
+    this.at, {
+    this.undo,
+    this.open,
+    this.review,
+  });
 
   final NoticeLevel level;
   final String text;
   final DateTime at;
   final VoidCallback? undo;
   final VoidCallback? open;
+  final VoidCallback? review;
 }
 
 const noticeLimit = 50;
@@ -172,6 +181,8 @@ class SessionState {
   final mention = ValueNotifier<String?>(null);
   final notice = ValueNotifier<Notice?>(null);
   final notices = ValueNotifier<List<Notice>>(const []);
+  final skillsOffer =
+      ValueNotifier<(BridgeSkillsOffer, Future<void> Function())?>(null);
   final totals = ValueNotifier(const SessionTotals());
 
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
@@ -232,8 +243,16 @@ class SessionState {
     String text, {
     VoidCallback? undo,
     VoidCallback? open,
+    VoidCallback? review,
   }) {
-    final next = Notice(level, text, DateTime.now(), undo: undo, open: open);
+    final next = Notice(
+      level,
+      text,
+      DateTime.now(),
+      undo: undo,
+      open: open,
+      review: review,
+    );
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;

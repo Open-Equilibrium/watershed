@@ -28,6 +28,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/source_page.dart';
+import 'skills_offer.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/page_history.dart';
@@ -169,6 +170,7 @@ class _AgentShellState extends State<AgentShell> {
       state.draft.addListener(_applyDraft);
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
+      state.skillsOffer.addListener(_offeredSkills);
       unawaited(state.loadStart());
     }
     widget.workspace?.open.addListener(_pageOpened);
@@ -200,6 +202,19 @@ class _AgentShellState extends State<AgentShell> {
     } else if (_saveFailure.value?.settings == settings) {
       _saveFailure.value = null;
     }
+  }
+
+  void _offeredSkills() {
+    final state = widget.state;
+    final shown = state?.skillsOffer.value;
+    if (state == null || shown == null) return;
+    state.skillsOffer.value = null;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => SkillsOfferDialog(offer: shown.$1, approve: shown.$2),
+      ),
+    );
   }
 
   void _overlaid() {
@@ -290,6 +305,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.state?.draft.removeListener(_applyDraft);
     widget.state?.mention.removeListener(_applyMention);
     widget.state?.request.removeListener(_requestChanged);
+    widget.state?.skillsOffer.removeListener(_offeredSkills);
     _composer.dispose();
     _composerFocus.dispose();
     _diffOpen.dispose();
