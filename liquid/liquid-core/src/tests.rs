@@ -2223,6 +2223,48 @@ fn a_query_lease_keeps_its_warm_worker_over_a_duplicate_started_while_it_was_out
     assert_eq!(workspace.app_hosts[&app].worker.pid(), warm);
 }
 
+#[test]
+fn a_query_finished_after_its_app_was_released_does_not_host_it_again() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, _) = app_with_worker(&mut workspace, &page);
+    let mut lease = workspace
+        .lease_query(&page, &app, &owner_call(), "ping", serde_json::Value::Null)
+        .unwrap();
+    let mut worker = lease.prepare().unwrap();
+    let outcome = worker.call("queries.ping", &[]);
+    workspace.release_app(&app);
+    workspace
+        .finish_query(lease, Some(worker), outcome)
+        .unwrap();
+    assert!(!workspace.app_hosts.contains_key(&app));
+}
+
+#[test]
+fn a_query_finished_after_its_app_view_was_removed_does_not_host_it_again() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, view) = app_with_worker(&mut workspace, &page);
+    let mut lease = workspace
+        .lease_query(&page, &app, &owner_call(), "ping", serde_json::Value::Null)
+        .unwrap();
+    let mut worker = lease.prepare().unwrap();
+    let outcome = worker.call("queries.ping", &[]);
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page: page.clone(),
+            first: view.clone(),
+            last: view,
+        },
+    )
+    .unwrap();
+    workspace
+        .finish_query(lease, Some(worker), outcome)
+        .unwrap();
+    assert!(!workspace.app_hosts.contains_key(&app));
+}
+
 const LINKED: &str = "import { app, table, text, link, connection } from \"liquid:app\";\n\nconst habits = table(\"Habits\", { name: text(), goal: link({ name: \"Goals\" }) });\nconst goals = table(\"Goals\", { title: text(), habit: link({ name: \"Habits\" }) });\n\nexport default app({ tables: { habits, goals }, connections: { tasks: connection() }, queries: {}, actions: {} });\n";
 
 fn owned_named<S: Store>(workspace: &mut Workspace<S>, app: &BlockId, name: &str) -> BlockId {

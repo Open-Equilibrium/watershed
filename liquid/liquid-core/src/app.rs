@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
 use automerge::transaction::Transactable;
@@ -11,7 +11,7 @@ use crate::app_draft::{AppDraft, AppVersion};
 use crate::model::{self, APP, APPS, AREA, NAME, PAGE, SORT, TABLES, TITLE, VIEWS};
 use crate::order::Order;
 use crate::store::Store;
-use crate::workspace::{Workspace, Written};
+use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     Actor, AreaId, BlockId, BlockKind, Changed, Created, Document, Error, FieldKind, Limit,
     MAX_FIELDS, Origin, PageId, Permission, View, ViewId,
@@ -371,6 +371,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn release_app(&mut self, block: &BlockId) {
+        self.host_epoch += 1;
         self.app_hosts.remove(block);
     }
 
@@ -685,13 +686,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn release_absent_apps(&mut self) {
         let docs = &self.docs;
-        self.app_hosts.retain(|block, _| {
-            docs.get(&Document::App(block.clone()))
-                .is_some_and(|loaded| {
-                    model::child(&loaded.doc, &ROOT, VIEWS)
-                        .is_some_and(|views| !model::sorted_in(&loaded.doc, &views).is_empty())
-                })
-        });
+        self.app_hosts.retain(|block, _| app_live(docs, block));
     }
 
     pub(crate) fn app_tables(&mut self, app: &BlockId) -> Result<Vec<BlockId>, Error> {
@@ -721,4 +716,12 @@ impl<S: Store> Workspace<S> {
             })
             .collect())
     }
+}
+
+pub(crate) fn app_live(docs: &HashMap<Document, Loaded>, block: &BlockId) -> bool {
+    docs.get(&Document::App(block.clone()))
+        .is_some_and(|loaded| {
+            model::child(&loaded.doc, &ROOT, VIEWS)
+                .is_some_and(|views| !model::sorted_in(&loaded.doc, &views).is_empty())
+        })
 }

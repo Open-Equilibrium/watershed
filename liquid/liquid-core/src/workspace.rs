@@ -28,6 +28,7 @@ pub struct Workspace<S: Store> {
     pub(crate) reading_charts: Vec<(PageId, BlockId)>,
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
+    pub(crate) host_epoch: u64,
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
 }
 
@@ -130,6 +131,7 @@ impl<S: Store> Workspace<S> {
             reading_charts: Vec::new(),
             app_runtime: None,
             app_hosts: HashMap::new(),
+            host_epoch: 0,
             checks: HashMap::new(),
         };
         let action = Action {
@@ -162,6 +164,7 @@ impl<S: Store> Workspace<S> {
             reading_charts: Vec::new(),
             app_runtime: None,
             app_hosts: HashMap::new(),
+            host_epoch: 0,
             checks: HashMap::new(),
         };
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)

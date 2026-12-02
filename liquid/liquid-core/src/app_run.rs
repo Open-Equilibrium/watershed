@@ -112,6 +112,7 @@ impl<S: Store> Workspace<S> {
             worker,
             declaration,
             reads: Vec::new(),
+            epoch: self.host_epoch,
         })
     }
 
@@ -149,7 +150,10 @@ impl<S: Store> Workspace<S> {
         worker: Option<AppWorker>,
         outcome: Result<Value, AppError>,
     ) -> Result<QueryRun, Error> {
-        if let (Some(worker), Some(declaration)) = (worker, lease.declaration.take()) {
+        if let (Some(worker), Some(declaration)) = (worker, lease.declaration.take())
+            && lease.epoch == self.host_epoch
+            && crate::app::app_live(&self.docs, &lease.block)
+        {
             self.app_hosts.insert(
                 lease.block.clone(),
                 Hosted {
@@ -357,6 +361,7 @@ pub struct QueryLease {
     worker: Option<AppWorker>,
     declaration: Option<Declaration>,
     reads: Vec<BlockId>,
+    epoch: u64,
 }
 
 impl QueryLease {
