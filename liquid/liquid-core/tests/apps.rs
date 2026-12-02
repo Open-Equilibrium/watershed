@@ -1165,7 +1165,10 @@ fn a_draft_names_each_changed_and_added_file_with_its_lines() {
         .find(|change| change.path == "notes.ts")
         .unwrap();
     assert_eq!(added.kind, liquid_core::ChangeKind::Added);
-    assert_eq!(added.patch, "@@ -1,0 +1,1 @@\n+export const notes = 1;\n");
+    assert_eq!(
+        added.patch,
+        "@@ -0,0 +1,1 @@\n+export const notes = 1;\n\\ No newline at end of file\n"
+    );
 }
 
 #[test]

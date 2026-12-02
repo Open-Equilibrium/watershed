@@ -25,6 +25,13 @@ const SUMMARY: &str = "summary";
 const IN_USE: &str = "version";
 const FIRST: &str = "First version";
 
+type VersionFiles = (
+    ActionId,
+    String,
+    BTreeMap<String, String>,
+    BTreeMap<String, BlockId>,
+);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppDraft {
     pub files: BTreeMap<String, String>,
@@ -552,15 +559,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
         number: u32,
-    ) -> Result<
-        (
-            ActionId,
-            String,
-            BTreeMap<String, String>,
-            BTreeMap<String, BlockId>,
-        ),
-        Error,
-    > {
+    ) -> Result<VersionFiles, Error> {
         let stored = {
             self.app_on(page, block)?;
             let doc = self.app_doc(block)?;

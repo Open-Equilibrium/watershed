@@ -100,8 +100,8 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
     options.typescript.only_remove_type_imports = true;
     options.jsx = JsxOptions {
         runtime: JsxRuntime::Classic,
-        pragma: Some(factory.clone().into()),
-        pragma_frag: Some(fragment.clone().into()),
+        pragma: Some(factory.clone()),
+        pragma_frag: Some(fragment.clone()),
         ..JsxOptions::enable()
     };
     let transformed = Transformer::new(&allocator, Path::new(path), &options)
