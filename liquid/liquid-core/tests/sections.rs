@@ -4,8 +4,8 @@ mod common;
 
 use common::{Workspace, apply, owner, paragraphs, private_page, section, splice};
 use liquid_core::{
-    BlockId, BlockKind, Cell, Code, Created, Error, Found, Mutation, PageId, Paragraph,
-    SectionEdit, TextMark, TextStyle, ViewId,
+    ActionId, BlockId, BlockKind, Cell, Code, Created, Error, FieldId, Found, Mutation, PageId,
+    Paragraph, RowId, SectionEdit, TextMark, TextStyle, ViewId,
 };
 
 fn edit(page: &PageId, block: &BlockId, edits: Vec<SectionEdit>) -> Mutation {
@@ -678,46 +678,76 @@ fn pasted_markdown_puts_code_and_math_blocks_between_sections_in_one_action() {
     );
 }
 
-#[test]
-fn a_formula_in_a_section_shows_its_value_and_follows_the_table_it_reads() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let (expenses, _) = common::table(&mut workspace, &budget, "Expenses");
-    let amount = common::field(
-        &mut workspace,
-        &expenses,
-        "Amount",
-        liquid_core::FieldKind::Number,
-    );
-    let rent = common::row(&mut workspace, &expenses);
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(900.0),
-    );
-    let food = common::row(&mut workspace, &expenses);
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &food,
-        &amount,
-        Cell::Number(384.5),
-    );
-    let (block, _) = section(&mut workspace, &budget, None, "Spent: ");
-    let formula = format!("SUM({{{expenses}.{amount}}})");
-    apply(
-        &mut workspace,
+struct Expenses {
+    table: BlockId,
+    amount: FieldId,
+    rent: RowId,
+}
+
+impl Expenses {
+    fn on(workspace: &mut Workspace, page: &PageId) -> Self {
+        let (table, _) = common::table(workspace, page, "Expenses");
+        let amount = common::field(workspace, &table, "Amount", liquid_core::FieldKind::Number);
+        let rent = common::row(workspace, &table);
+        let expenses = Self {
+            table,
+            amount,
+            rent,
+        };
+        expenses.set(workspace, 900.0);
+        expenses
+    }
+
+    fn sum(&self) -> String {
+        format!("SUM({{{}.{}}})", self.table, self.amount)
+    }
+
+    fn set(&self, workspace: &mut Workspace, value: f64) {
+        common::set_cell(
+            workspace,
+            &self.table,
+            &self.rent,
+            &self.amount,
+            Cell::Number(value),
+        );
+    }
+}
+
+fn spend(
+    workspace: &mut Workspace,
+    budget: &PageId,
+    expenses: &Expenses,
+    text: &str,
+) -> (BlockId, ViewId, ActionId) {
+    let (block, view) = section(workspace, budget, None, text);
+    let applied = apply(
+        workspace,
         edit(
-            &budget,
+            budget,
             &block,
             vec![SectionEdit::Value {
                 at: 8,
-                formula: formula.clone(),
+                formula: expenses.sum(),
             }],
         ),
     )
     .unwrap();
+    (block, view, applied.action)
+}
+
+#[test]
+fn a_formula_in_a_section_shows_its_value_and_follows_the_table_it_reads() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let expenses = Expenses::on(&mut workspace, &budget);
+    let food = common::row(&mut workspace, &expenses.table);
+    common::set_cell(
+        &mut workspace,
+        &expenses.table,
+        &food,
+        &expenses.amount,
+        Cell::Number(384.5),
+    );
+    let (block, _, _) = spend(&mut workspace, &budget, &expenses, "Spent: ");
     assert_eq!(
         paragraphs(&mut workspace, &budget, &block).unwrap(),
         ["Spent: 1284.5"]
@@ -726,19 +756,13 @@ fn a_formula_in_a_section_shows_its_value_and_follows_the_table_it_reads() {
     assert_eq!(
         shown.runs[1].marks,
         [TextMark::Value {
-            formula: formula.clone(),
+            formula: expenses.sum(),
             shown: "1284.5".into(),
         }],
         "the value is one run marked with its formula and result"
     );
 
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(100.0),
-    );
+    expenses.set(&mut workspace, 100.0);
     assert_eq!(
         paragraphs(&mut workspace, &budget, &block).unwrap(),
         ["Spent: 484.5"],
@@ -747,12 +771,18 @@ fn a_formula_in_a_section_shows_its_value_and_follows_the_table_it_reads() {
     let export = workspace.export_markdown(&budget, false).unwrap();
     assert!(export.files[0].text.contains("Spent: 484.5"));
 
-    common::set_cell(&mut workspace, &expenses, &rent, &amount, Cell::Empty);
+    common::set_cell(
+        &mut workspace,
+        &expenses.table,
+        &expenses.rent,
+        &expenses.amount,
+        Cell::Empty,
+    );
     apply(
         &mut workspace,
         Mutation::RemoveField {
-            block: expenses.clone(),
-            field: amount.clone(),
+            block: expenses.table.clone(),
+            field: expenses.amount.clone(),
         },
     )
     .unwrap();
@@ -766,42 +796,16 @@ fn a_formula_in_a_section_shows_its_value_and_follows_the_table_it_reads() {
 #[test]
 fn a_section_value_recalculates_without_moving_the_text_after_it() {
     let (mut workspace, _, budget) = private_page("Budget");
-    let (expenses, _) = common::table(&mut workspace, &budget, "Expenses");
-    let amount = common::field(
-        &mut workspace,
-        &expenses,
-        "Amount",
-        liquid_core::FieldKind::Number,
-    );
-    let rent = common::row(&mut workspace, &expenses);
+    let expenses = Expenses::on(&mut workspace, &budget);
+    let food = common::row(&mut workspace, &expenses.table);
     common::set_cell(
         &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(900.0),
-    );
-    let food = common::row(&mut workspace, &expenses);
-    common::set_cell(
-        &mut workspace,
-        &expenses,
+        &expenses.table,
         &food,
-        &amount,
+        &expenses.amount,
         Cell::Number(384.5),
     );
-    let (block, _) = section(&mut workspace, &budget, None, "Spent:  and more");
-    apply(
-        &mut workspace,
-        edit(
-            &budget,
-            &block,
-            vec![SectionEdit::Value {
-                at: 8,
-                formula: format!("SUM({{{expenses}.{amount}}})"),
-            }],
-        ),
-    )
-    .unwrap();
+    let (block, _, _) = spend(&mut workspace, &budget, &expenses, "Spent:  and more");
     assert_eq!(
         runs(&read(&mut workspace, &budget, &block)[0])[1].0,
         "\u{fffc}",
@@ -812,13 +816,7 @@ fn a_section_value_recalculates_without_moving_the_text_after_it() {
         ["Spent: 1284.5 and more"]
     );
 
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(100.0),
-    );
+    expenses.set(&mut workspace, 100.0);
     assert_eq!(
         paragraphs(&mut workspace, &budget, &block).unwrap(),
         ["Spent: 484.5 and more"],
@@ -829,6 +827,97 @@ fn a_section_value_recalculates_without_moving_the_text_after_it() {
         paragraphs(&mut workspace, &budget, &block).unwrap(),
         ["Spent: 484.5! and more"],
         "text at the offset after the value lands after it"
+    );
+}
+
+#[test]
+fn a_section_value_follows_its_table_past_writes_to_other_blocks() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let expenses = Expenses::on(&mut workspace, &budget);
+    let (block, _, _) = spend(&mut workspace, &budget, &expenses, "Spent: ");
+    let (note, _) = section(&mut workspace, &budget, None, "Plan");
+    apply(&mut workspace, splice(&budget, &note, 1, 0, "Our ")).unwrap();
+    expenses.set(&mut workspace, 50.0);
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 50"]
+    );
+}
+
+#[test]
+fn a_section_value_keeps_following_its_table_after_undo_and_reopen() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let expenses = Expenses::on(&mut workspace, &budget);
+    let (block, view, _) = spend(&mut workspace, &budget, &expenses, "Spent: ");
+    apply(
+        &mut workspace,
+        Mutation::RemoveView {
+            page: budget.clone(),
+            view,
+        },
+    )
+    .unwrap();
+    workspace.undo(&owner()).unwrap().expect("an undo");
+    let mut workspace = Workspace::open(workspace.into_store()).unwrap();
+    expenses.set(&mut workspace, 50.0);
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 50"]
+    );
+}
+
+#[test]
+fn a_copied_page_s_section_values_follow_the_table_they_read() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let expenses = Expenses::on(&mut workspace, &budget);
+    let (block, _, _) = spend(&mut workspace, &budget, &expenses, "Spent: ");
+    let Some(Created::Page(copy)) = apply(
+        &mut workspace,
+        Mutation::DuplicatePage {
+            page: budget.clone(),
+            template: false,
+        },
+    )
+    .unwrap()
+    .created
+    else {
+        panic!("a Page")
+    };
+    let copied = workspace
+        .views(&copy, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.kind == BlockKind::Section)
+        .unwrap()
+        .block;
+    expenses.set(&mut workspace, 50.0);
+    assert_eq!(
+        paragraphs(&mut workspace, &copy, &copied).unwrap(),
+        ["Spent: 50"]
+    );
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 50"]
+    );
+}
+
+#[test]
+fn restoring_a_page_s_section_shows_the_table_it_reads_as_it_stands_now() {
+    let (mut workspace, area, budget) = private_page("Budget");
+    let ledger = common::page(&mut workspace, &area, "Ledger");
+    let expenses = Expenses::on(&mut workspace, &ledger);
+    let (block, _, inserted) = spend(&mut workspace, &budget, &expenses, "Spent: ");
+    expenses.set(&mut workspace, 50.0);
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 50"]
+    );
+
+    workspace.restore(&owner(), &budget, &inserted).unwrap();
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 50"],
+        "the restored Section reads the table as it stands, which the restore does not change"
     );
 }
 
@@ -917,226 +1006,6 @@ fn a_section_value_that_cannot_be_read_is_refused_and_inserts_nothing() {
     assert_eq!(
         paragraphs(&mut workspace, &budget, &block).unwrap(),
         ["Spent: "]
-    );
-}
-
-#[test]
-fn a_section_value_follows_its_table_past_writes_to_other_blocks() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let (expenses, _) = common::table(&mut workspace, &budget, "Expenses");
-    let amount = common::field(
-        &mut workspace,
-        &expenses,
-        "Amount",
-        liquid_core::FieldKind::Number,
-    );
-    let rent = common::row(&mut workspace, &expenses);
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(900.0),
-    );
-    let (block, _) = section(&mut workspace, &budget, None, "Spent: ");
-    apply(
-        &mut workspace,
-        edit(
-            &budget,
-            &block,
-            vec![SectionEdit::Value {
-                at: 8,
-                formula: format!("SUM({{{expenses}.{amount}}})"),
-            }],
-        ),
-    )
-    .unwrap();
-    let (note, _) = section(&mut workspace, &budget, None, "Plan");
-    apply(&mut workspace, splice(&budget, &note, 1, 0, "Our ")).unwrap();
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(50.0),
-    );
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"]
-    );
-}
-
-#[test]
-fn a_section_value_keeps_following_its_table_after_undo_and_reopen() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let (expenses, _) = common::table(&mut workspace, &budget, "Expenses");
-    let amount = common::field(
-        &mut workspace,
-        &expenses,
-        "Amount",
-        liquid_core::FieldKind::Number,
-    );
-    let rent = common::row(&mut workspace, &expenses);
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(900.0),
-    );
-    let (block, view) = section(&mut workspace, &budget, None, "Spent: ");
-    apply(
-        &mut workspace,
-        edit(
-            &budget,
-            &block,
-            vec![SectionEdit::Value {
-                at: 8,
-                formula: format!("SUM({{{expenses}.{amount}}})"),
-            }],
-        ),
-    )
-    .unwrap();
-    apply(
-        &mut workspace,
-        Mutation::RemoveView {
-            page: budget.clone(),
-            view,
-        },
-    )
-    .unwrap();
-    workspace.undo(&owner()).unwrap().expect("an undo");
-    let mut workspace = Workspace::open(workspace.into_store()).unwrap();
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(50.0),
-    );
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"]
-    );
-}
-
-#[test]
-fn a_copied_page_s_section_values_follow_the_table_they_read() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let (expenses, _) = common::table(&mut workspace, &budget, "Expenses");
-    let amount = common::field(
-        &mut workspace,
-        &expenses,
-        "Amount",
-        liquid_core::FieldKind::Number,
-    );
-    let rent = common::row(&mut workspace, &expenses);
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(900.0),
-    );
-    let (block, _) = section(&mut workspace, &budget, None, "Spent: ");
-    apply(
-        &mut workspace,
-        edit(
-            &budget,
-            &block,
-            vec![SectionEdit::Value {
-                at: 8,
-                formula: format!("SUM({{{expenses}.{amount}}})"),
-            }],
-        ),
-    )
-    .unwrap();
-    let Some(Created::Page(copy)) = apply(
-        &mut workspace,
-        Mutation::DuplicatePage {
-            page: budget.clone(),
-            template: false,
-        },
-    )
-    .unwrap()
-    .created
-    else {
-        panic!("a Page")
-    };
-    let copied = workspace
-        .views(&copy, 0, usize::MAX)
-        .unwrap()
-        .into_iter()
-        .find(|view| view.kind == BlockKind::Section)
-        .unwrap()
-        .block;
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(50.0),
-    );
-    assert_eq!(
-        paragraphs(&mut workspace, &copy, &copied).unwrap(),
-        ["Spent: 50"]
-    );
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"]
-    );
-}
-
-#[test]
-fn restoring_a_page_s_section_shows_the_table_it_reads_as_it_stands_now() {
-    let (mut workspace, area, budget) = private_page("Budget");
-    let ledger = common::page(&mut workspace, &area, "Ledger");
-    let (expenses, _) = common::table(&mut workspace, &ledger, "Expenses");
-    let amount = common::field(
-        &mut workspace,
-        &expenses,
-        "Amount",
-        liquid_core::FieldKind::Number,
-    );
-    let rent = common::row(&mut workspace, &expenses);
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(900.0),
-    );
-    let (block, _) = section(&mut workspace, &budget, None, "Spent: ");
-    let inserted = apply(
-        &mut workspace,
-        edit(
-            &budget,
-            &block,
-            vec![SectionEdit::Value {
-                at: 8,
-                formula: format!("SUM({{{expenses}.{amount}}})"),
-            }],
-        ),
-    )
-    .unwrap()
-    .action;
-    common::set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(50.0),
-    );
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"]
-    );
-
-    workspace.restore(&owner(), &budget, &inserted).unwrap();
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"],
-        "the restored Section reads the table as it stands, which the restore does not change"
     );
 }
 
