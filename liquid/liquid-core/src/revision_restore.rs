@@ -189,6 +189,14 @@ impl<S: Store> Workspace<S> {
         to: &ActionId,
     ) -> Result<Applied, Error> {
         self.permit(actor)?;
+        let restored = self.restoring(actor, page, to);
+        if restored.is_err() {
+            self.rollback();
+        }
+        restored
+    }
+
+    fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
         let documents = self.page_documents_at(page, to)?;
         let mut targets = Vec::new();
         for (document, target) in self.heads_at(&documents, to)? {
@@ -221,10 +229,7 @@ impl<S: Store> Workspace<S> {
                 .into_iter()
                 .filter(|patch| !hidden.contains(&patch.obj))
                 .collect();
-            if let Err(error) = patch::apply(doc, &mut patch::Ids::default(), patches) {
-                self.rollback();
-                return Err(error);
-            }
+            patch::apply(doc, &mut patch::Ids::default(), patches)?;
             touched.push(document);
         }
         if touched.is_empty() {

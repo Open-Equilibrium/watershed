@@ -103,6 +103,7 @@ struct Flaky {
     inner: MemoryStore,
     failing: bool,
     index_failing: bool,
+    indexed_failing: bool,
     history_failing: bool,
     unreadable: Option<Document>,
     discarded: Vec<String>,
@@ -207,6 +208,9 @@ impl Store for Flaky {
     }
 
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
+        if self.indexed_failing {
+            return Err(Error::Storage("index unreadable".into()));
+        }
         self.inner.indexed(found, id)
     }
 
@@ -644,6 +648,31 @@ fn an_undo_the_store_refuses_leaves_the_text_as_it_was() {
         text_of(&mut workspace, &page, &block).unwrap(),
         "Our Five days"
     );
+}
+
+#[test]
+fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let point = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Five days".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let (later, _) = add_text(&mut workspace, &page, None, "Later");
+    workspace.store.indexed_failing = true;
+    let owner = Actor::Person(PersonId::new("benni"));
+    assert_eq!(
+        workspace.restore(&owner, &page, &point).unwrap_err(),
+        Error::Storage("index unreadable".into())
+    );
+    workspace.store.indexed_failing = false;
+    assert_eq!(text_of(&mut workspace, &page, &later).unwrap(), "Later");
 }
 
 #[test]
