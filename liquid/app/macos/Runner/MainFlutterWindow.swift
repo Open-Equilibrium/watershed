@@ -277,9 +277,9 @@ private func annotatedCopy(of document: PDFDocument, notes: [[String: Any]]) -> 
       for at in stride(from: 2, to: values.count - 1, by: 2) {
         path.line(to: CGPoint(x: values[at], y: values[at + 1]))
       }
-      let ink = PDFAnnotation(
-        bounds: path.bounds.insetBy(dx: -width, dy: -width), forType: .ink,
-        withProperties: nil)
+      let bounds = path.bounds.insetBy(dx: -width, dy: -width)
+      path.transform(using: AffineTransform(translationByX: -bounds.minX, byY: -bounds.minY))
+      let ink = PDFAnnotation(bounds: bounds, forType: .ink, withProperties: nil)
       ink.add(path)
       ink.color = notesColor(stroke["color"], alpha: stroke["alpha"] as? Double ?? 1)
       let border = PDFBorder()
