@@ -257,7 +257,7 @@ impl<S: Store> Workspace<S> {
         let Some(oldest) = recent.iter().rposition(|action| ids.contains(&action.id)) else {
             return Ok(None);
         };
-        let mut undoes: Vec<(Document, HashSet<(automerge::ObjId, String)>)> = Vec::new();
+        let mut undoes: HashMap<Document, HashSet<(automerge::ObjId, String)>> = HashMap::new();
         for (document, hash) in recent
             .iter()
             .filter(|action| ids.contains(&action.id))
@@ -269,14 +269,14 @@ impl<S: Store> Workspace<S> {
             };
             let deps = change.deps().to_vec();
             let keys = crate::patch::touched(&doc.diff(&deps, &[*hash]));
-            undoes.push((document.clone(), keys.into_iter().collect()));
+            undoes.entry(document.clone()).or_default().extend(keys);
         }
         for action in recent[..oldest].iter().rev() {
             if ids.contains(&action.id) {
                 continue;
             }
             for (document, hash) in &action.changes {
-                let Some((_, keys)) = undoes.iter().find(|(known, _)| known == document) else {
+                let Some(keys) = undoes.get(document) else {
                     continue;
                 };
                 let doc = self.doc(document)?;

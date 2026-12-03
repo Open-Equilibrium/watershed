@@ -6,7 +6,7 @@ use common::*;
 use liquid_core::{
     Action, ActionId, Actor, Applied, AutomationSetup, BlockId, BlockKind, Cell, Changed, Created,
     Entry, EntryQuery, Error, FieldId, FieldKind, Mutation, Operation, Origin, PageId, PersonId,
-    Purge, Request, RevertKind, RowId, RowQuery, SectionEdit, Step, Trigger,
+    Purge, Request, RevertKind, RowId, RowQuery, SectionEdit, Step, Trigger, ViewId,
 };
 
 struct Budget {
@@ -806,6 +806,32 @@ fn a_refused_revert_names_the_later_change_and_history_filters_by_block() {
             .iter()
             .all(|entry| !entry.actions.contains(&first))
     );
+}
+
+#[test]
+fn a_refused_revert_of_two_edits_on_one_page_names_a_later_change_to_either() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let (_, plan) = section(&mut workspace, &page, None, "Plan");
+    let (_, ideas) = section(&mut workspace, &page, Some(&plan), "Ideas");
+    let rename = |view: &ViewId, title: &str| Mutation::RenameView {
+        page: page.clone(),
+        view: view.clone(),
+        title: title.into(),
+    };
+    let first = apply(&mut workspace, rename(&plan, "Trip plan"))
+        .unwrap()
+        .action;
+    let second = apply(&mut workspace, rename(&ideas, "Trip ideas"))
+        .unwrap()
+        .action;
+    let later = apply(&mut workspace, rename(&plan, "Trip itinerary"))
+        .unwrap()
+        .action;
+    let (id, _) = workspace
+        .later_change(&[first, second])
+        .unwrap()
+        .expect("the later change");
+    assert_eq!(id, later);
 }
 
 #[test]
