@@ -818,3 +818,18 @@ fn a_version_marks_what_restoring_it_brings_back_changes_and_removes() {
     assert_eq!(marks.returning.len(), 1);
     assert_eq!(marks.leaving, 1);
 }
+
+#[test]
+fn an_edit_past_the_first_characters_of_a_long_section_still_shows_as_a_change() {
+    let mut budget = Budget::new();
+    let then = budget.typed(0, &"a".repeat(400));
+    let edit = budget.typed(350, "X");
+    let changes = budget
+        .workspace
+        .changes(std::slice::from_ref(&edit))
+        .unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, "Text");
+    let marks = budget.workspace.version_marks(&budget.page, &then).unwrap();
+    assert_eq!(marks.changing, [budget.text.clone()]);
+}

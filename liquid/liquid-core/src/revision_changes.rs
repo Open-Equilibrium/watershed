@@ -156,41 +156,29 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> 
                     out.join(", ")
                 }
             };
-            Some((kind, clip(text)))
+            Some((kind, text))
         }
         Target::Page(page) => {
             let obj = object(doc, &[PAGES, page])?;
-            Some((
-                "Page",
-                clip(model::string(doc, &obj, TITLE).unwrap_or_default()),
-            ))
+            Some(("Page", model::string(doc, &obj, TITLE).unwrap_or_default()))
         }
         Target::Row(table, row) => {
             let obj = object(doc, &[BLOCKS, table, "rows", row])?;
             let mut out = Vec::new();
             scalars(doc, &obj, &mut out);
-            Some(("Row", clip(out.join(", "))))
+            Some(("Row", out.join(", ")))
         }
         Target::Field(table, field) => {
             let obj = object(doc, &[BLOCKS, table, "fields", field])?;
-            Some((
-                "Field",
-                clip(model::string(doc, &obj, NAME).unwrap_or_default()),
-            ))
+            Some(("Field", model::string(doc, &obj, NAME).unwrap_or_default()))
         }
         Target::Table(table) => {
             let obj = object(doc, &[TABLES, table]).or_else(|| object(doc, &[BLOCKS, table]))?;
-            Some((
-                "Table",
-                clip(model::string(doc, &obj, NAME).unwrap_or_default()),
-            ))
+            Some(("Table", model::string(doc, &obj, NAME).unwrap_or_default()))
         }
         Target::Area(area) => {
             let obj = object(doc, &[AREAS, area])?;
-            Some((
-                "Area",
-                clip(model::string(doc, &obj, NAME).unwrap_or_default()),
-            ))
+            Some(("Area", model::string(doc, &obj, NAME).unwrap_or_default()))
         }
     }
 }
@@ -238,7 +226,7 @@ impl<S: Store> Workspace<S> {
                     let name = after
                         .as_ref()
                         .or(before.as_ref())
-                        .map(|found| found.1.chars().take(60).collect())
+                        .map(|found| found.1.trim().chars().take(60).collect())
                         .unwrap_or_default();
                     match changes.iter_mut().find(|(known, _)| *known == target) {
                         Some((_, change)) => change.after = after.map(|found| found.1),
@@ -259,6 +247,11 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .map(|(_, change)| change)
             .filter(|change| change.before != change.after)
+            .map(|change| ObjectChange {
+                before: change.before.map(clip),
+                after: change.after.map(clip),
+                ..change
+            })
             .collect())
     }
 
