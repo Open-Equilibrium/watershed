@@ -244,6 +244,18 @@ void main() {
     }
   });
 
+  test('a command the App menu runs keeps every fixed key, in any area', () {
+    const commandF = Keys(LogicalKeyboardKey.keyF, meta: true);
+    const commandK = Keys(LogicalKeyboardKey.keyK, meta: true);
+    expect(reserved(Command.newSession, commandF), 'Find in the document');
+    expect(reserved(Command.chat, commandK), 'Add or edit a link');
+    expect(
+      reserved(Command.powerBar, commandF),
+      isNull,
+      reason: 'PowerBar is no menu item',
+    );
+  });
+
   test('a default the user’s own binding takes stays unbound', () {
     const commandU = Keys(LogicalKeyboardKey.keyU, meta: true);
     final json = ShortcutSettings.standard()
