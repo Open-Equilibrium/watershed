@@ -230,6 +230,9 @@ impl<S: Store> Workspace<S> {
                 .filter(|patch| !hidden.contains(&patch.obj))
                 .collect();
             patch::apply(doc, &mut patch::Ids::default(), patches)?;
+            for view in &hidden {
+                model::mark_deleted(doc, view)?;
+            }
             touched.push(document);
         }
         if touched.is_empty() {

@@ -835,6 +835,59 @@ fn a_refused_revert_of_two_edits_on_one_page_names_a_later_change_to_either() {
 }
 
 #[test]
+fn restoring_a_version_hides_a_view_that_showed_a_deleted_table_as_its_preview_does() {
+    let (mut workspace, area, page) = private_page("Trip");
+    let (expenses, shown) = table(&mut workspace, &page, "Expenses");
+    let point = apply(
+        &mut workspace,
+        Mutation::RenameView {
+            page: page.clone(),
+            view: shown.clone(),
+            title: "Costs".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let Created::Table(income) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area,
+            name: "Income".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetViewTable {
+            page: page.clone(),
+            view: shown,
+            table: income,
+        },
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::DeleteTable {
+            block: expenses.clone(),
+        },
+    )
+    .unwrap();
+    let databases = |workspace: &mut Workspace| {
+        workspace
+            .views(&page, 0, usize::MAX)
+            .unwrap()
+            .into_iter()
+            .filter(|view| view.kind == BlockKind::Database)
+            .count()
+    };
+    let mut preview = workspace.preview(&page, &point).unwrap();
+    assert_eq!(databases(&mut preview), 0);
+    workspace.restore(&owner(), &page, &point).unwrap();
+    assert_eq!(databases(&mut workspace), 0);
+}
+
+#[test]
 fn a_version_marks_what_restoring_it_brings_back_changes_and_removes() {
     let (mut workspace, _, page) = private_page("Trip");
     let (plan, _) = section(&mut workspace, &page, None, "Plan");
