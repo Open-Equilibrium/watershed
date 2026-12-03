@@ -1155,3 +1155,51 @@ fn a_moved_row_keeps_its_cells_at_its_new_place() {
     assert_eq!(sheet.ids(&all()), [c.clone(), b, a]);
     assert_eq!(sheet.cells(&all(), &name)[0], Cell::Text("Rent".into()));
 }
+
+#[test]
+fn rows_moved_and_removed_among_many_keep_their_own_cells() {
+    let mut sheet = Sheet::new();
+    let amount = sheet.field("Amount", FieldKind::Text);
+    let mut rows = Vec::new();
+    for at in 0..200 {
+        let row = sheet.row(rows.last());
+        sheet
+            .set(&row, &amount, Cell::Text(at.to_string()))
+            .unwrap();
+        rows.push(row);
+    }
+    let block = sheet.block.clone();
+    sheet
+        .edit(Mutation::MoveRow {
+            block: block.clone(),
+            row: rows[0].clone(),
+            place: Place::After(rows[199].clone()),
+            group: None,
+        })
+        .unwrap();
+    sheet
+        .edit(Mutation::RemoveRow {
+            block: block.clone(),
+            row: rows[100].clone(),
+        })
+        .unwrap();
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block,
+            field: amount.clone(),
+            kind: FieldKind::Number,
+        })
+        .unwrap();
+    sheet.set(&rows[150], &amount, Cell::Number(-1.0)).unwrap();
+    let mut expected: Vec<Cell> = (1..200)
+        .filter(|at| *at != 100)
+        .map(|at| Cell::Number(at as f64))
+        .collect();
+    expected.push(Cell::Number(0.0));
+    let changed = expected
+        .iter()
+        .position(|cell| *cell == Cell::Number(150.0))
+        .unwrap();
+    expected[changed] = Cell::Number(-1.0);
+    assert_eq!(sheet.cells(&all(), &amount), expected);
+}
