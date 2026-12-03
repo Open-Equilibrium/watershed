@@ -24,6 +24,12 @@ fn trigger(mutation: &Mutation, created: Option<&Created>) -> Option<(crate::Tri
             }
             | Mutation::SetFirstCell {
                 block, row, field, ..
+            }
+            | Mutation::MoveRow {
+                block,
+                row,
+                group: Some((field, _)),
+                ..
             },
             _,
         ) => Some((

@@ -232,6 +232,36 @@ fn a_change_that_meets_the_conditions_runs_the_steps_as_the_automation() {
 }
 
 #[test]
+fn a_row_moved_into_a_group_runs_the_field_changed_automations() {
+    let mut budget = Budget::new();
+    let (expenses, category, review) = (
+        budget.expenses.clone(),
+        budget.category.clone(),
+        budget.review.clone(),
+    );
+    budget
+        .create(setup(
+            "Echo",
+            Trigger::FieldChanged(expenses.clone(), category.clone()),
+            vec![notify("Category changed")],
+        ))
+        .unwrap();
+    let rent = budget.expense();
+    let bus = budget.expense();
+    let moved = budget
+        .edit(Mutation::MoveRow {
+            block: expenses,
+            row: rent.clone(),
+            place: Place::After(bus),
+            group: Some((category.clone(), Cell::Select(review.clone()))),
+        })
+        .unwrap();
+    assert_eq!(moved.ran.len(), 1);
+    assert_eq!(moved.ran[0].notices, ["Category changed"]);
+    assert_eq!(budget.cell(&rent, &category), Cell::Select(review));
+}
+
+#[test]
 fn a_new_row_runs_the_automations_of_its_table_and_a_step_adds_rows_elsewhere() {
     let mut budget = Budget::new();
     let note = setup(
