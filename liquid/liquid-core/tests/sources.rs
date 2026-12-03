@@ -2,14 +2,15 @@
 
 mod common;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use common::*;
 use liquid_core::{
     Actor, Applied, AreaId, BlockId, BlockKind, Chart, ChartKind, ChartPoint, ChartSetup,
     ChartSource, ChartValue, Created, Document, EntryQuery, Error, Failure, Found, LineSetup,
-    LineStyle, Mutation, PageId, PersonId, Place, Purge, Shown, SourceId, SourceKind, SourceTable,
-    Store, Value,
+    LineStyle, MAX_FIELDS, MAX_SOURCE_CELLS, Mutation, PageId, PersonId, Place, Purge, Shown,
+    SourceId, SourceKind, SourceTable, Store, Value,
 };
 
 struct Folder(PathBuf);
@@ -660,6 +661,44 @@ fn a_single_column_csv_keeps_quoted_empty_rows_and_skips_blank_lines() {
     let source = private.add(&path);
     let table = private.table(&source);
     assert_eq!(table.rows, [[""], ["Bob"], [""]]);
+}
+
+#[test]
+fn a_csv_with_more_columns_than_a_table_holds_is_refused() {
+    let folder = Folder::new("wide");
+    let header: Vec<String> = (0..=MAX_FIELDS).map(|at| format!("c{at}")).collect();
+    let path = folder.write("wide.csv", format!("{}\n1\n", header.join(",")));
+    let mut private = Private::new();
+    let source = private.add(&path);
+    assert_eq!(
+        private.workspace.source_file(&source, "").unwrap_err(),
+        Error::TooLarge
+    );
+}
+
+#[test]
+fn a_small_csv_that_would_pad_to_too_many_cells_is_refused() {
+    let folder = Folder::new("padded");
+    let header: Vec<String> = (0..MAX_FIELDS).map(|at| format!("c{at}")).collect();
+    let rows = "1\n".repeat(MAX_SOURCE_CELLS / MAX_FIELDS + 1);
+    let path = folder.write("padded.csv", format!("{}\n{rows}", header.join(",")));
+    let mut private = Private::new();
+    let source = private.add(&path);
+    assert_eq!(
+        private.workspace.source_file(&source, "").unwrap_err(),
+        Error::TooLarge
+    );
+}
+
+#[test]
+fn repeated_column_names_each_keep_an_id_of_their_own() {
+    let folder = Folder::new("repeated");
+    let path = folder.write("repeat.csv", "a,a,a#2,a,a\n1,2,3,4,5\n");
+    let mut private = Private::new();
+    let source = private.add(&path);
+    let table = private.table(&source);
+    let ids: HashSet<_> = table.columns.iter().map(|column| &column.id).collect();
+    assert_eq!(ids.len(), 5);
 }
 
 #[test]

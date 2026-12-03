@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -14,10 +14,12 @@ use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
     Actor, Applied, AreaId, BlockId, Changed, ChartSource, Created, Document, Error, FieldId,
-    IndexEntry, IndexWrite, Mutation, Origin, PageId, Place, Request, SourceId, Workspace,
+    IndexEntry, IndexWrite, MAX_FIELDS, Mutation, Origin, PageId, Place, Request, SourceId,
+    Workspace,
 };
 
 pub const MAX_SOURCE_FILE: u64 = 50 * 1024 * 1024;
+pub const MAX_SOURCE_CELLS: usize = 1_000_000;
 
 pub(crate) const SOURCES: &str = "sources";
 const USED: &str = "used:";
@@ -112,28 +114,19 @@ pub(crate) fn column_id(name: &str) -> FieldId {
 }
 
 fn column_ids(names: &[String]) -> Vec<FieldId> {
+    let mut taken: HashSet<FieldId> = names.iter().map(|name| column_id(name)).collect();
     let mut seen = HashSet::new();
-    let firsts: Vec<bool> = names
-        .iter()
-        .map(|name| seen.insert(name.as_str()))
-        .collect();
-    let mut taken: HashSet<FieldId> = names
-        .iter()
-        .zip(&firsts)
-        .filter(|(_, first)| **first)
-        .map(|(name, _)| column_id(name))
-        .collect();
+    let mut copies: HashMap<&str, usize> = HashMap::new();
     names
         .iter()
-        .zip(firsts)
-        .map(|(name, first)| {
-            if first {
+        .map(|name| {
+            if seen.insert(name.as_str()) {
                 return column_id(name);
             }
-            let mut copy = 1;
+            let copy = copies.entry(name.as_str()).or_insert(2);
             loop {
-                copy += 1;
                 let id = column_id(&format!("{name}#{copy}"));
+                *copy += 1;
                 if taken.insert(id.clone()) {
                     return id;
                 }
@@ -215,7 +208,7 @@ fn parse_csv(text: &str, separator: char) -> Vec<Vec<String>> {
     rows
 }
 
-pub(crate) fn table(text: &str, tab: bool) -> SourceTable {
+pub(crate) fn table(text: &str, tab: bool) -> Result<SourceTable, Error> {
     let first = text.lines().next().unwrap_or_default();
     let header_width = |separator| parse_csv(first, separator).first().map_or(0, Vec::len);
     let separator = if tab {
@@ -233,6 +226,9 @@ pub(crate) fn table(text: &str, tab: bool) -> SourceTable {
         rows.remove(0)
     };
     let width = rows.iter().map(Vec::len).fold(header.len(), usize::max);
+    if width > MAX_FIELDS || (rows.len() + 1) * width > MAX_SOURCE_CELLS {
+        return Err(Error::TooLarge);
+    }
     for row in &mut rows {
         row.resize(width, String::new());
     }
@@ -260,11 +256,11 @@ pub(crate) fn table(text: &str, tab: bool) -> SourceTable {
             Column { id, name, number }
         })
         .collect();
-    SourceTable {
+    Ok(SourceTable {
         columns,
         rows,
         comma,
-    }
+    })
 }
 
 fn extension(path: &Path) -> String {
@@ -316,7 +312,7 @@ fn shown(path: &Path, size: u64) -> Result<Shown, Error> {
     let extension = extension(path);
     let text = |path: &Path| read_capped(path).map(|bytes| decode(&bytes));
     Ok(match extension.as_str() {
-        "csv" | "tsv" => Shown::Table(table(&text(path)?, extension == "tsv")),
+        "csv" | "tsv" => Shown::Table(table(&text(path)?, extension == "tsv")?),
         "txt" | "md" | "markdown" => Shown::Text(text(path)?),
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "pdf" if size > MAX_SOURCE_FILE => {
             return Err(Error::TooLarge);
