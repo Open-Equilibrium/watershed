@@ -833,3 +833,38 @@ fn an_edit_past_the_first_characters_of_a_long_section_still_shows_as_a_change()
     let marks = budget.workspace.version_marks(&budget.page, &then).unwrap();
     assert_eq!(marks.changing, [budget.text.clone()]);
 }
+
+#[test]
+fn an_action_that_adds_many_blocks_lists_each_once_with_nothing_before() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let mut after = None;
+    for n in 1..=40 {
+        let (_, view) = section(
+            &mut workspace,
+            &page,
+            after.as_ref(),
+            &format!("Paragraph {n}"),
+        );
+        after = Some(view);
+    }
+    let copied = apply(
+        &mut workspace,
+        Mutation::DuplicatePage {
+            page: page.clone(),
+            template: false,
+        },
+    )
+    .unwrap()
+    .action;
+    let changes = workspace.changes(&[copied]).unwrap();
+    let blocks: Vec<_> = changes
+        .iter()
+        .filter(|change| change.kind == "Text")
+        .collect();
+    assert_eq!(blocks.len(), 40);
+    assert!(
+        blocks
+            .iter()
+            .all(|change| change.before.is_none() && change.after.is_some())
+    );
+}
