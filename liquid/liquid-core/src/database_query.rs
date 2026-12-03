@@ -665,6 +665,19 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
     }
 }
 
+fn kind_rank(cell: &Cell) -> u8 {
+    match cell {
+        Cell::Empty => 0,
+        Cell::Number(_) => 1,
+        Cell::Date(_) => 2,
+        Cell::Text(_) => 3,
+        Cell::Checkbox(_) => 4,
+        Cell::Select(_) => 5,
+        Cell::Files(_) => 6,
+        Cell::Links(_) => 7,
+    }
+}
+
 fn compare(a: &Cell, b: &Cell, positions: &HashMap<&str, usize>) -> Ordering {
     match (a, b) {
         (Cell::Text(a), Cell::Text(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
@@ -674,6 +687,6 @@ fn compare(a: &Cell, b: &Cell, positions: &HashMap<&str, usize>) -> Ordering {
         (Cell::Select(a), Cell::Select(b)) => {
             positions.get(a.as_str()).cmp(&positions.get(b.as_str()))
         }
-        _ => Ordering::Equal,
+        _ => kind_rank(a).cmp(&kind_rank(b)),
     }
 }

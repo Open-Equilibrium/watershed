@@ -413,6 +413,45 @@ fn rows_sort_and_filter_in_windows() {
 }
 
 #[test]
+fn a_column_that_kept_text_after_a_conversion_sorts_numbers_first() {
+    let mut sheet = Sheet::new();
+    let amount = sheet.field("Amount", FieldKind::Text);
+    let mut last = None;
+    for value in ["5", "pending", "1", "x"] {
+        let added = sheet.row(last.as_ref());
+        sheet
+            .set(&added, &amount, Cell::Text(value.into()))
+            .unwrap();
+        last = Some(added);
+    }
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: amount.clone(),
+            kind: FieldKind::Number,
+        })
+        .unwrap();
+    assert_eq!(
+        sheet.cells(&sorted_by(&amount, false), &amount),
+        [
+            Cell::Number(1.0),
+            Cell::Number(5.0),
+            Cell::Text("pending".into()),
+            Cell::Text("x".into()),
+        ]
+    );
+    assert_eq!(
+        sheet.cells(&sorted_by(&amount, true), &amount),
+        [
+            Cell::Text("x".into()),
+            Cell::Text("pending".into()),
+            Cell::Number(5.0),
+            Cell::Number(1.0),
+        ]
+    );
+}
+
+#[test]
 fn removed_rows_and_fields_disappear_and_renames_show() {
     let mut sheet = Sheet::new();
     let amount = sheet.field("Amount", FieldKind::Number);

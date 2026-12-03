@@ -1179,6 +1179,35 @@ fn a_formula_field_filters_sorts_and_groups_the_rows_by_its_values() {
         [Value::Number(90.0), Value::Number(38.45)]
     );
 
+    let size = home.field("Size", FieldKind::Formula);
+    home.set_formula(
+        &size,
+        format!("IF({{{amount}}} > 500, \"big\", {{{amount}}})"),
+    )
+    .unwrap();
+    let by_size = RowQuery {
+        sorts: vec![Sort {
+            field: size.clone(),
+            descending: false,
+        }],
+        ..query(Vec::new())
+    };
+    let rows = home.workspace.rows(&table, &by_size).unwrap();
+    assert_eq!(
+        rows.rows
+            .iter()
+            .map(|row| row
+                .computed
+                .iter()
+                .find(|(id, _)| *id == size)
+                .unwrap()
+                .1
+                .clone())
+            .collect::<Vec<_>>(),
+        [Value::Number(384.5), Value::Text("big".into())],
+        "numbers sort before text"
+    );
+
     let groups = home
         .workspace
         .groups(&table, &by_tip(None, None), &tip)
