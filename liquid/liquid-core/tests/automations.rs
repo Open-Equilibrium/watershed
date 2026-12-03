@@ -447,6 +447,34 @@ fn a_setup_must_name_fields_of_the_right_kind_and_stay_within_bounds() {
 }
 
 #[test]
+fn a_condition_on_a_formula_takes_only_finite_numbers_so_it_is_kept() {
+    let mut budget = Budget::new();
+    let expenses = budget.expenses.clone();
+    let formula = field(&mut budget.workspace, &expenses, "Left", FieldKind::Formula);
+    for matches in [
+        Match::Is(Cell::Number(f64::NAN)),
+        Match::IsNot(Cell::Number(f64::INFINITY)),
+        Match::Above(Cell::Number(f64::NEG_INFINITY)),
+        Match::Below(Cell::Number(f64::NAN)),
+    ] {
+        let mut setup = budget.flag_large();
+        setup.conditions = vec![Filter {
+            field: formula.clone(),
+            matches,
+        }];
+        assert_eq!(budget.create(setup), Err(Error::WrongKind));
+    }
+    let mut setup = budget.flag_large();
+    setup.conditions = vec![Filter {
+        field: formula,
+        matches: Match::Above(Cell::Number(100.0)),
+    }];
+    let kept = budget.create(setup).unwrap();
+    let stored = budget.workspace.automations().unwrap();
+    assert!(stored.iter().any(|automation| automation.id == kept));
+}
+
+#[test]
 fn deleting_a_table_takes_its_own_automations_and_turns_off_those_that_use_it() {
     let mut budget = Budget::new();
     let flag = budget.create(budget.flag_large()).unwrap();

@@ -375,7 +375,18 @@ impl<S: Store> Workspace<S> {
             if matches!(condition.matches, Match::Between(..)) {
                 return Err(Error::WrongKind);
             }
-            if kind(self, table, &condition.field)? != FieldKind::Formula {
+            if kind(self, table, &condition.field)? == FieldKind::Formula {
+                if matches!(
+                    condition.matches,
+                    Match::Is(Cell::Number(number))
+                        | Match::IsNot(Cell::Number(number))
+                        | Match::Above(Cell::Number(number))
+                        | Match::Below(Cell::Number(number))
+                        if !number.is_finite()
+                ) {
+                    return Err(Error::WrongKind);
+                }
+            } else {
                 database_query::check_filter(self.table_doc(table)?, table, condition)?;
             }
         }
