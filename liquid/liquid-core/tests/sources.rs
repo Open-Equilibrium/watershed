@@ -701,6 +701,29 @@ fn repeated_column_names_each_keep_an_id_of_their_own() {
     assert_eq!(ids.len(), 5);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_named_pipe_named_like_a_csv_is_refused_without_waiting_for_a_writer() {
+    let folder = Folder::new("pipe");
+    let path = folder.0.join("x.csv");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let (sent, received) = std::sync::mpsc::channel();
+    let root = folder.0.clone();
+    std::thread::spawn(move || {
+        let _ = sent.send(liquid_core::read_source(&root, "x.csv"));
+    });
+    let read = received
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the pipe was opened and waited for a writer");
+    assert_eq!(read.unwrap_err(), Error::WrongKind);
+}
+
 #[test]
 fn a_chart_picks_the_second_of_two_columns_with_the_same_header() {
     let folder = Folder::new("duplicate-headers");

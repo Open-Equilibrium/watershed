@@ -1519,6 +1519,7 @@ dependencies = [
  "encoding_rs",
  "getrandom 0.4.3",
  "pulldown-cmark",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

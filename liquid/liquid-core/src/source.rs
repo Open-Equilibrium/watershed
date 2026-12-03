@@ -276,7 +276,17 @@ fn modified(metadata: &std::fs::Metadata) -> Option<i64> {
 }
 
 fn read_capped(path: &Path) -> Result<Vec<u8>, Error> {
-    let file = std::fs::File::open(path).map_err(|_| Error::NotFound)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        rustix::fs::OFlags::NONBLOCK.bits() as i32,
+    );
+    let file = options.open(path).map_err(|_| Error::NotFound)?;
+    if !file.metadata().map_err(|_| Error::NotFound)?.is_file() {
+        return Err(Error::WrongKind);
+    }
     let mut bytes = Vec::new();
     file.take(MAX_SOURCE_FILE + 1)
         .read_to_end(&mut bytes)
@@ -375,7 +385,7 @@ pub fn list_source(root: &Path, inside: &str) -> Result<Vec<FileEntry>, Error> {
 pub fn read_source(root: &Path, inside: &str) -> Result<SourceFile, Error> {
     let path = within(root, inside)?;
     let metadata = std::fs::metadata(&path).map_err(|_| Error::NotFound)?;
-    if metadata.is_dir() {
+    if !metadata.is_file() {
         return Err(Error::WrongKind);
     }
     Ok(SourceFile {
