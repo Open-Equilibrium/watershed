@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use liquid_core::{
     Action, ActionId, Actor, Applied, AutomationSetup, BlockId, BlockKind, Cell, Changed, Created,
-    Entry, EntryQuery, Error, FieldId, FieldKind, Mutation, Operation, PageId, PersonId, Purge,
-    RevertKind, RowId, RowQuery, SectionEdit, Step, Trigger,
+    Entry, EntryQuery, Error, FieldId, FieldKind, Mutation, Operation, Origin, PageId, PersonId,
+    Purge, Request, RevertKind, RowId, RowQuery, SectionEdit, Step, Trigger,
 };
 
 struct Budget {
@@ -265,6 +265,25 @@ fn undo_takes_back_the_last_pause_of_typing_and_redo_brings_it_again() {
     budget.row();
     budget.undo();
     assert!(budget.amounts().is_empty());
+}
+
+#[test]
+fn undo_takes_back_only_the_newest_pause_when_another_origin_edited_the_text_between() {
+    let mut budget = Budget::new();
+    budget.typed(0, "Rent");
+    budget
+        .workspace
+        .apply(Request {
+            actor: owner(),
+            origin: Origin::Automation,
+            mutation: splice(&budget.page, &budget.text, 1, 0, "!"),
+        })
+        .unwrap();
+    budget.typed(5, "s");
+    assert_eq!(budget.text(), "!Rents");
+
+    budget.workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(budget.text(), "!Rent");
 }
 
 #[test]
