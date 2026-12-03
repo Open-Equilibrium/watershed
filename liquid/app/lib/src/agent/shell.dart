@@ -218,8 +218,11 @@ class _AgentShellState extends State<AgentShell> {
 
   void _requestChanged() {
     if (widget.state!.request.value != null) {
-      _settings.value = null;
+      _showSession();
       _powerBar.value = false;
+      _automations.value = false;
+      widget.workspace?.history.value = null;
+      widget.workspace?.pageHistory.value = null;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } else if (_shortcuts.firstStart && ModalRoute.of(context)!.isCurrent) {
       unawaited(_askProfile());

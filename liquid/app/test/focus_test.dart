@@ -16,6 +16,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
+import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -31,6 +32,7 @@ void main() {
   Future<void> show(
     WidgetTester tester, {
     List<BridgeThreadSummary> threads = const [],
+    WorkspaceState? workspace,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     sequence = 0;
@@ -40,7 +42,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(Brightness.light),
-        home: AgentShell(state: state, parseDiff: parsePatch),
+        home: AgentShell(
+          state: state,
+          workspace: workspace,
+          parseDiff: parsePatch,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -303,5 +309,23 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await resolve(tester, 'q1');
     expect(focused(tester, const Key('composer')), isTrue);
+  });
+
+  testWidgets('a question shows the chat over an open Page and History', (
+    tester,
+  ) async {
+    final workspace = WorkspaceState(FakeWorkspace());
+    addTearDown(workspace.dispose);
+    await workspace.start(show: true);
+    await show(tester, workspace: workspace);
+    expect(workspace.open.value, isNotNull);
+    workspace.history.value = (block: null, name: '');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('history')), findsOneWidget);
+
+    await ask(tester, 'q1', 'Your name');
+    expect(workspace.open.value, isNull);
+    expect(workspace.history.value, isNull);
+    expect(find.byKey(const Key('history')), findsNothing);
   });
 }
