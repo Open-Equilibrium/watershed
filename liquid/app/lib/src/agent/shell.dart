@@ -276,6 +276,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     _liquidAlone?.cancel();
+    widget.workspace?.history.removeListener(_overlaid);
     widget.workspace?.pageHistory.removeListener(_overlaid);
     _powerBar.dispose();
     _automations.dispose();
