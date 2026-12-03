@@ -544,6 +544,7 @@ fn rows_read_the_same_after_their_page_is_loaded_again() {
         .unwrap();
     let before = sheet.rows(&all());
     sheet.workspace.close_page(&sheet.page);
+    sheet.workspace.retain_loaded(|_| false);
     assert_eq!(sheet.rows(&all()), before);
     let third = sheet.row(Some(&first));
     assert_eq!(sheet.ids(&all()), [first, third, second]);
