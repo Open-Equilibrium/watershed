@@ -753,7 +753,7 @@ fn a_view_takes_only_a_sort_and_filter_its_table_can_answer() {
         (&amount, Match::Is(Cell::Number(f64::NAN)), Error::WrongKind),
         (&amount, Match::Is(Cell::Empty), Error::WrongKind),
         (&amount, Match::Contains("5".into()), Error::WrongKind),
-        (&files, Match::Is(Cell::Files(Vec::new())), Error::WrongKind),
+        (&files, Match::Contains("x".into()), Error::WrongKind),
         (
             &note,
             Match::Contains("x".repeat(MAX_FILTER_TEXT + 1)),
@@ -764,6 +764,9 @@ fn a_view_takes_only_a_sort_and_filter_its_table_can_answer() {
         assert_eq!(sheet.set_filter(&id, field, matches).unwrap_err(), error);
     }
     sheet.set_filter(&id, &files, Match::NotEmpty).unwrap();
+    sheet
+        .set_filter(&id, &files, Match::Is(Cell::Files(Vec::new())))
+        .unwrap();
     sheet
         .set_filter(&id, &note, Match::Contains("x".into()))
         .unwrap();

@@ -418,6 +418,7 @@ pub(crate) fn check_filter(
     match (kind, &filter.matches) {
         (FieldKind::Button | FieldKind::Link, _) => Err(Error::WrongKind),
         (_, Match::Empty | Match::NotEmpty) => Ok(()),
+        (FieldKind::File, Match::Is(Cell::Files(files))) if files.is_empty() => Ok(()),
         (_, Match::IsNot(value)) => check_filter(
             doc,
             block,
