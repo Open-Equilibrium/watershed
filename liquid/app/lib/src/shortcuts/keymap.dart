@@ -393,12 +393,24 @@ enum Profile {
   final String label;
 }
 
+const _menuCommands = {
+  Command.settings,
+  Command.newSession,
+  Command.newPage,
+  Command.chat,
+  Command.diff,
+  Command.sessionDetails,
+  Command.statistics,
+  Command.focusInput,
+};
+
 String? reserved(Command command, Keys keys) {
   final menu = keys.withoutLiquid;
+  final inMenu = keys.meta && _menuCommands.contains(command);
   for (final (area, reserved, use) in _reserved) {
     if (area == null
         ? reserved == menu
-        : area == command.area && reserved == keys) {
+        : (inMenu || area == command.area) && reserved == keys) {
       return use;
     }
   }

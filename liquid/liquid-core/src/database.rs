@@ -94,6 +94,7 @@ impl Row {
 
 pub(crate) struct Index {
     pub(crate) rows: Vec<Indexed>,
+    positions: HashMap<RowId, usize>,
 }
 
 pub(crate) struct Indexed {
@@ -119,7 +120,12 @@ impl Index {
                 id: RowId::stored(&row.id),
             })
             .collect();
-        Ok(Self { rows })
+        let mut index = Self {
+            rows,
+            positions: HashMap::new(),
+        };
+        index.reposition(0);
+        Ok(index)
     }
 
     pub(crate) fn entries(&self) -> impl Iterator<Item = (&RowId, &HashMap<String, Cell>)> {
@@ -139,7 +145,13 @@ impl Index {
     }
 
     fn position(&self, row: &RowId) -> Option<usize> {
-        self.rows.iter().position(|indexed| &indexed.id == row)
+        self.positions.get(row).copied()
+    }
+
+    fn reposition(&mut self, from: usize) {
+        for (at, row) in self.rows.iter().enumerate().skip(from) {
+            self.positions.insert(row.id.clone(), at);
+        }
     }
 
     fn key_at(&self, place: Place<&RowId>) -> Result<String, Error> {
@@ -152,6 +164,7 @@ impl Index {
             .partition_point(|row| (&row.sort, &row.id) < (&sort, &id));
         let cells = HashMap::new();
         self.rows.insert(index, Indexed { sort, id, cells });
+        self.reposition(index);
     }
 
     fn move_to(&mut self, row: &RowId, place: Place<&RowId>) -> Result<String, Error> {
@@ -174,12 +187,15 @@ impl Index {
                 ..moved
             },
         );
+        self.reposition(at.min(index));
         Ok(sort)
     }
 
     fn remove(&mut self, row: &RowId) {
         if let Some(index) = self.position(row) {
             self.rows.remove(index);
+            self.positions.remove(row);
+            self.reposition(index);
         }
     }
 

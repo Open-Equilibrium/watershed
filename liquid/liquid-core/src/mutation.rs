@@ -577,6 +577,62 @@ pub enum Mutation {
 }
 
 impl Mutation {
+    pub(crate) fn page(&self) -> Option<&PageId> {
+        match self {
+            Self::RenamePage { page, .. }
+            | Self::SetPageIcon { page, .. }
+            | Self::AddSection { page, .. }
+            | Self::EditSection { page, .. }
+            | Self::BreakSection { page, .. }
+            | Self::JoinSection { page, .. }
+            | Self::EditText { page, .. }
+            | Self::RemoveView { page, .. }
+            | Self::RemoveViews { page, .. }
+            | Self::SetTile { page, .. }
+            | Self::MoveViews { page, .. }
+            | Self::AddTab { page, .. }
+            | Self::RenameTab { page, .. }
+            | Self::SetTabLayout { page, .. }
+            | Self::SetTabGroup { page, .. }
+            | Self::SetTabGroupUnit { page, .. }
+            | Self::SetTabWeek { page, .. }
+            | Self::SetTabCards { page, .. }
+            | Self::SetTabDate { page, .. }
+            | Self::SetTabSort { page, .. }
+            | Self::SetTabFilter { page, .. }
+            | Self::SetTabTotal { page, .. }
+            | Self::SetTabFolded { page, .. }
+            | Self::MoveTab { page, .. }
+            | Self::RemoveTab { page, .. }
+            | Self::TurnIntoCode { page, .. }
+            | Self::TurnIntoText { page, .. }
+            | Self::TurnIntoMath { page, .. }
+            | Self::DuplicatePage { page, .. }
+            | Self::DeletePage { page, .. }
+            | Self::MovePage { page, .. }
+            | Self::InsertTemplate { page, .. }
+            | Self::CopyBlock { page, .. }
+            | Self::PasteMarkdown { page, .. }
+            | Self::SetCodeLanguage { page, .. }
+            | Self::AddMediaBlock { page, .. }
+            | Self::AddWhiteboardBlock { page, .. }
+            | Self::AddCalculationBlock { page, .. }
+            | Self::AddChartBlock { page, .. }
+            | Self::SetChart { page, .. }
+            | Self::AddLine { page, .. }
+            | Self::SetLine { page, .. }
+            | Self::RemoveLine { page, .. }
+            | Self::SetDrawingStyle { page, .. }
+            | Self::EditDrawing { page, .. }
+            | Self::AddDatabaseBlock { page, .. }
+            | Self::DuplicateTable { page, .. }
+            | Self::AddTableView { page, .. }
+            | Self::RenameView { page, .. }
+            | Self::SetViewTable { page, .. } => Some(page),
+            _ => None,
+        }
+    }
+
     pub(crate) fn recorded(self) -> Self {
         match self {
             Self::ImportMarkdown {

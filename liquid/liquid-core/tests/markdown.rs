@@ -674,3 +674,19 @@ fn history_keeps_an_import_s_file_names_without_their_text() {
     assert!(!records.contains("hunter2"));
     assert!(records.contains("Lisbon.md"));
 }
+
+#[test]
+fn an_imported_table_s_rows_are_found() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    import(
+        &mut workspace,
+        &home,
+        vec![file(
+            "Trip.md",
+            "| City | Days |\n| --- | --- |\n| Lisbon | 5 |\n",
+        )],
+        vec![],
+    );
+    assert_eq!(workspace.search("lisbon", Found::Row, 10).unwrap().len(), 1);
+}

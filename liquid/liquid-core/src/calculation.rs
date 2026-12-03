@@ -249,7 +249,7 @@ struct Values<'w, S: Store> {
     read_columns: HashMap<(BlockId, FieldId), Rc<[Value]>>,
     tables: HashMap<BlockId, Option<Rc<Snapshot>>>,
     sources: HashMap<SourceId, Option<Rc<(String, SourceTable)>>>,
-    series: HashMap<(PageId, BlockId), Option<Rc<[Value]>>>,
+    series: HashMap<(PageId, BlockId), Operand>,
     known: HashMap<RowId, Vec<(FieldId, Cell)>>,
     depth: usize,
     cuts: usize,
@@ -328,7 +328,7 @@ impl<'w, S: Store> Values<'w, S> {
         self.sources[&source].clone()
     }
 
-    fn series(&mut self, page: &PageId, chart: &BlockId) -> Option<Rc<[Value]>> {
+    fn series(&mut self, page: &PageId, chart: &BlockId) -> Operand {
         let key = (page.clone(), chart.clone());
         if let Some(read) = self.series.get(&key) {
             self.uses.insert(Used::Block(page.clone(), chart.clone()));
@@ -336,21 +336,29 @@ impl<'w, S: Store> Values<'w, S> {
         }
         if self.workspace.reading_charts.contains(&key) {
             self.cuts += 1;
-            return None;
+            return Operand::Value(MISSING);
         }
         self.workspace.reading_charts.push(key.clone());
         let drawn = crate::chart::read(self.workspace, page, chart);
         self.workspace.reading_charts.pop();
-        let read: Option<Rc<[Value]>> = drawn.ok().flatten().map(|drawn| {
-            drawn
-                .points
-                .iter()
-                .map(|point| Value::Number(point.value))
-                .collect()
-        });
-        if read.is_some() {
-            self.uses.insert(Used::Block(page.clone(), chart.clone()));
-        }
+        let read = match drawn {
+            Ok(Some(drawn)) => {
+                self.uses.extend(drawn.uses);
+                self.uses.insert(Used::Block(page.clone(), chart.clone()));
+                if drawn.broken {
+                    Operand::Value(MISSING)
+                } else {
+                    Operand::Range(
+                        drawn
+                            .points
+                            .iter()
+                            .map(|point| Value::Number(point.value))
+                            .collect(),
+                    )
+                }
+            }
+            _ => Operand::Value(MISSING),
+        };
         self.series.insert(key, read.clone());
         read
     }
@@ -647,10 +655,7 @@ impl<'w, S: Store> Values<'w, S> {
         if let (Some(page), Some(chart)) = (PageId::parse(table), BlockId::parse(field))
             && self.chart_name(&page, &chart).is_some()
         {
-            return match self.series(&page, &chart) {
-                Some(points) => Operand::Range(points),
-                None => Operand::Value(MISSING),
-            };
+            return self.series(&page, &chart);
         }
         let Some(table) = BlockId::parse(table) else {
             return Operand::Value(MISSING);

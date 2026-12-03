@@ -342,6 +342,10 @@ impl<S: Store> Workspace<S> {
                         writes.push(page_entry(&entry.id, &entry.title));
                     }
                 }
+                whole.extend(written.changed.iter().filter_map(|changed| match changed {
+                    Changed::Table(table) => Some(table.clone()),
+                    _ => None,
+                }));
             }
             (Mutation::AddSource { name, .. }, Some(Created::Source(source)))
             | (Mutation::RenameSource { source, name }, _) => {

@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
@@ -31,7 +33,7 @@ pub struct VersionMarks {
     pub leaving: usize,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum Target {
     Block(String),
     Page(String),
@@ -156,41 +158,29 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> 
                     out.join(", ")
                 }
             };
-            Some((kind, clip(text)))
+            Some((kind, text))
         }
         Target::Page(page) => {
             let obj = object(doc, &[PAGES, page])?;
-            Some((
-                "Page",
-                clip(model::string(doc, &obj, TITLE).unwrap_or_default()),
-            ))
+            Some(("Page", model::string(doc, &obj, TITLE).unwrap_or_default()))
         }
         Target::Row(table, row) => {
             let obj = object(doc, &[BLOCKS, table, "rows", row])?;
             let mut out = Vec::new();
             scalars(doc, &obj, &mut out);
-            Some(("Row", clip(out.join(", "))))
+            Some(("Row", out.join(", ")))
         }
         Target::Field(table, field) => {
             let obj = object(doc, &[BLOCKS, table, "fields", field])?;
-            Some((
-                "Field",
-                clip(model::string(doc, &obj, NAME).unwrap_or_default()),
-            ))
+            Some(("Field", model::string(doc, &obj, NAME).unwrap_or_default()))
         }
         Target::Table(table) => {
             let obj = object(doc, &[TABLES, table]).or_else(|| object(doc, &[BLOCKS, table]))?;
-            Some((
-                "Table",
-                clip(model::string(doc, &obj, NAME).unwrap_or_default()),
-            ))
+            Some(("Table", model::string(doc, &obj, NAME).unwrap_or_default()))
         }
         Target::Area(area) => {
             let obj = object(doc, &[AREAS, area])?;
-            Some((
-                "Area",
-                clip(model::string(doc, &obj, NAME).unwrap_or_default()),
-            ))
+            Some(("Area", model::string(doc, &obj, NAME).unwrap_or_default()))
         }
     }
 }
@@ -207,6 +197,7 @@ impl<S: Store> Workspace<S> {
         };
         let deps = change.deps().to_vec();
         let mut found: Vec<(Target, Vec<ChangeHash>)> = Vec::new();
+        let mut seen: HashSet<Target> = HashSet::new();
         for patch in doc.diff(&deps, &[*hash]) {
             let last = match &patch.action {
                 automerge::PatchAction::PutMap { key, .. }
@@ -214,7 +205,7 @@ impl<S: Store> Workspace<S> {
                 _ => None,
             };
             if let Some(target) = target(document, &keys(&patch.path, last))
-                && !found.iter().any(|(known, _)| *known == target)
+                && seen.insert(target.clone())
             {
                 found.push((target, deps.clone()));
             }
@@ -224,13 +215,20 @@ impl<S: Store> Workspace<S> {
 
     pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
         let actions = self.actions(ids)?;
-        let mut changes: Vec<(Target, ObjectChange)> = Vec::new();
+        let mut changes: Vec<ObjectChange> = Vec::new();
+        let mut position: HashMap<Target, usize> = HashMap::new();
         for action in actions.iter().rev() {
             for (document, hash) in &action.changes {
-                for (target, deps) in self.targets(document, hash)? {
-                    let doc = self.doc(document)?;
-                    let before = summary(&doc.fork_at(&deps)?, &target);
-                    let after = summary(&doc.fork_at(&[*hash])?, &target);
+                let found = self.targets(document, hash)?;
+                let Some((_, deps)) = found.first() else {
+                    continue;
+                };
+                let doc = self.doc(document)?;
+                let past = doc.fork_at(deps)?;
+                let now = doc.fork_at(&[*hash])?;
+                for (target, _) in &found {
+                    let before = summary(&past, target);
+                    let after = summary(&now, target);
                     let kind = after
                         .as_ref()
                         .or(before.as_ref())
@@ -238,27 +236,31 @@ impl<S: Store> Workspace<S> {
                     let name = after
                         .as_ref()
                         .or(before.as_ref())
-                        .map(|found| found.1.chars().take(60).collect())
+                        .map(|found| found.1.trim().chars().take(60).collect())
                         .unwrap_or_default();
-                    match changes.iter_mut().find(|(known, _)| *known == target) {
-                        Some((_, change)) => change.after = after.map(|found| found.1),
-                        None => changes.push((
-                            target,
-                            ObjectChange {
+                    match position.get(target) {
+                        Some(&index) => changes[index].after = after.map(|found| found.1),
+                        None => {
+                            position.insert(target.clone(), changes.len());
+                            changes.push(ObjectChange {
                                 kind: kind.into(),
                                 name,
                                 before: before.map(|found| found.1),
                                 after: after.map(|found| found.1),
-                            },
-                        )),
+                            });
+                        }
                     }
                 }
             }
         }
         Ok(changes
             .into_iter()
-            .map(|(_, change)| change)
             .filter(|change| change.before != change.after)
+            .map(|change| ObjectChange {
+                before: change.before.map(clip),
+                after: change.after.map(clip),
+                ..change
+            })
             .collect())
     }
 

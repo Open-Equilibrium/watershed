@@ -680,3 +680,17 @@ fn restoring_a_link_field_makes_a_rename_refresh_the_rows_that_link_to_it() {
         [row_key(&places, &lisbon), row_key(&trips, &day)],
     );
 }
+
+#[test]
+fn text_moved_into_a_new_section_when_a_paragraph_turns_into_code_is_found() {
+    let mut home = Home::new();
+    let trip = home.page("Trip");
+    let (_, view) = home.text(&trip, "Intro\nTurn me\nTrailing moved words");
+    home.edit(Mutation::TurnIntoCode {
+        page: trip,
+        view,
+        at: 6,
+    })
+    .unwrap();
+    assert_eq!(home.ids("trailing", Found::Text).len(), 1);
+}

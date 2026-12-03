@@ -202,7 +202,14 @@ pub(crate) fn groups(
         FieldKind::Text | FieldKind::Number | FieldKind::Date
     ) {
         let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
-        return Ok(value_groups(&database, &live, index, query, field));
+        return Ok(value_groups(
+            &database,
+            grouped.kind,
+            &live,
+            index,
+            query,
+            field,
+        ));
     }
     let values: Vec<Cell> = match grouped.kind {
         FieldKind::Select => std::iter::once(Cell::Empty)
@@ -268,6 +275,7 @@ fn usable(doc: &AutoCommit, block: &BlockId, query: &RowQuery) -> RowQuery {
 
 fn value_groups(
     database: &Database,
+    kind: FieldKind,
     live: &[&FieldId],
     index: &Index,
     query: &RowQuery,
@@ -277,17 +285,12 @@ fn value_groups(
     let mut at: HashMap<String, usize> = HashMap::new();
     let mut empty = (0, Vec::new());
     for row in matching(database, live, index, query, query.limit > 0) {
-        let value = match cell(live, row, field) {
-            Some(Cell::Text(text)) if !text.is_empty() => Cell::Text(text.clone()),
-            Some(Cell::Number(number)) => Cell::Number(*number + 0.0),
-            Some(Cell::Date(date)) => Cell::Date(query.unit.start(date)),
-            _ => {
-                if empty.0 >= query.start && empty.1.len() < query.limit {
-                    empty.1.push(shown(live, row));
-                }
-                empty.0 += 1;
-                continue;
+        let Some(value) = stored_key(kind, cell(live, row, field), query.unit) else {
+            if empty.0 >= query.start && empty.1.len() < query.limit {
+                empty.1.push(shown(live, row));
             }
+            empty.0 += 1;
+            continue;
         };
         let slot = *at.entry(format!("{value:?}")).or_insert_with(|| {
             groups.push((value, 0, Vec::new()));
@@ -415,6 +418,7 @@ pub(crate) fn check_filter(
     match (kind, &filter.matches) {
         (FieldKind::Button | FieldKind::Link, _) => Err(Error::WrongKind),
         (_, Match::Empty | Match::NotEmpty) => Ok(()),
+        (FieldKind::File, Match::Is(Cell::Files(files))) if files.is_empty() => Ok(()),
         (_, Match::IsNot(value)) => check_filter(
             doc,
             block,
@@ -570,8 +574,14 @@ pub(crate) fn sort_rows(database: &Database, rows: &mut [Row], sorts: &[Sort]) {
 }
 
 fn group_key(row: &Row, field: &FieldId, kind: FieldKind, unit: GroupUnit) -> Option<Cell> {
-    match (kind, row.cell(field)) {
-        (FieldKind::Formula, _) => cell_of(row, field, true),
+    match kind {
+        FieldKind::Formula => cell_of(row, field, true),
+        kind => stored_key(kind, row.cell(field), unit),
+    }
+}
+
+fn stored_key(kind: FieldKind, cell: Option<&Cell>, unit: GroupUnit) -> Option<Cell> {
+    match (kind, cell) {
         (FieldKind::Text, Some(Cell::Text(text))) if !text.is_empty() => {
             Some(Cell::Text(text.clone()))
         }
@@ -665,6 +675,19 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
     }
 }
 
+fn kind_rank(cell: &Cell) -> u8 {
+    match cell {
+        Cell::Empty => 0,
+        Cell::Number(_) => 1,
+        Cell::Date(_) => 2,
+        Cell::Text(_) => 3,
+        Cell::Checkbox(_) => 4,
+        Cell::Select(_) => 5,
+        Cell::Files(_) => 6,
+        Cell::Links(_) => 7,
+    }
+}
+
 fn compare(a: &Cell, b: &Cell, positions: &HashMap<&str, usize>) -> Ordering {
     match (a, b) {
         (Cell::Text(a), Cell::Text(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
@@ -674,6 +697,6 @@ fn compare(a: &Cell, b: &Cell, positions: &HashMap<&str, usize>) -> Ordering {
         (Cell::Select(a), Cell::Select(b)) => {
             positions.get(a.as_str()).cmp(&positions.get(b.as_str()))
         }
-        _ => Ordering::Equal,
+        _ => kind_rank(a).cmp(&kind_rank(b)),
     }
 }

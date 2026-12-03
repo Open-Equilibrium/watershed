@@ -277,10 +277,11 @@ impl<S: Store> Workspace<S> {
     fn own_newest_first(
         &mut self,
         actor: &Actor,
-        mut visit: impl FnMut(&Action, &HashSet<ActionId>, bool) -> Visit,
+        mut visit: impl FnMut(&Action, &HashSet<ActionId>, bool, &HashSet<Document>) -> Visit,
     ) -> Result<Option<Action>, Error> {
         self.permit(actor)?;
         let mut undone = HashSet::new();
+        let mut foreign: HashSet<Document> = HashSet::new();
         let mut before: Option<ActionId> = None;
         loop {
             let page = self.store.history(before.as_ref(), HISTORY_BATCH)?;
@@ -295,10 +296,13 @@ impl<S: Store> Workspace<S> {
                     undone.extend(reverted.iter().cloned());
                 }
                 if action.actor != *actor || action.origin != Origin::Ui {
+                    foreign.extend(action.changes.iter().map(|(document, _)| document.clone()));
                     continue;
                 }
                 let kept = self.kept(&action);
-                match visit(&action, &undone, kept) {
+                let verdict = visit(&action, &undone, kept, &foreign);
+                foreign.clear();
+                match verdict {
                     Visit::Next => {}
                     Visit::Take => return Ok(Some(action)),
                     Visit::Stop => return Ok(None),
@@ -309,7 +313,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn undo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
         let mut group: Vec<Action> = Vec::new();
-        self.own_newest_first(actor, |action, undone, kept| {
+        self.own_newest_first(actor, |action, undone, kept, foreign| {
             let counts = kept
                 && !undone.contains(&action.id)
                 && match &action.operation {
@@ -317,10 +321,16 @@ impl<S: Store> Workspace<S> {
                     Operation::Revert { kind, .. } => *kind != RevertKind::Undo,
                     _ => false,
                 };
+            let shared = group
+                .iter()
+                .flat_map(|member| &member.changes)
+                .any(|(document, _)| foreign.contains(document));
             match group.last() {
                 None if counts => group.push(action.clone()),
                 None => {}
-                Some(newer) if counts && together(newer, action) => group.push(action.clone()),
+                Some(newer) if counts && !shared && together(newer, action) => {
+                    group.push(action.clone());
+                }
                 Some(_) => return Visit::Stop,
             }
             Visit::Next
@@ -333,7 +343,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
-        let target = self.own_newest_first(actor, |action, undone, kept| {
+        let target = self.own_newest_first(actor, |action, undone, kept, _| {
             if undone.contains(&action.id) {
                 return Visit::Next;
             }

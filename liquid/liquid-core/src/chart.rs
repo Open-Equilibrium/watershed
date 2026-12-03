@@ -9,8 +9,8 @@ use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    BlockId, BlockKind, Cell, Document, Error, FieldId, FieldKind, Formula, LineStyle, PageId,
-    RowQuery, SourceId, SourceTable, Used, Value, Workspace,
+    BlockId, BlockKind, Cell, Document, Error, Failure, FieldId, FieldKind, Formula, LineStyle,
+    PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
 };
 
 const SETUP: &str = "chart";
@@ -62,6 +62,7 @@ pub struct Chart {
     pub uses: Vec<Used>,
     pub used_by: Vec<Used>,
     pub columns: Vec<crate::Column>,
+    pub(crate) broken: bool,
 }
 
 pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error> {
@@ -170,6 +171,7 @@ pub(crate) fn read<S: Store>(
     };
     let mut uses = Vec::new();
     let mut columns = Vec::new();
+    let mut broken = false;
     let (source_name, mut points) = match &setup.source {
         None => (None, Vec::new()),
         Some(ChartSource::Table(table)) => match workspace.database(table)? {
@@ -198,6 +200,10 @@ pub(crate) fn read<S: Store>(
                 None => (None, Vec::new()),
                 Some(calculation) => (
                     {
+                        broken = calculation.lines.iter().any(|line| {
+                            line.style == LineStyle::Plain
+                                && line.value == Value::Error(Failure::Ref)
+                        });
                         uses.extend(calculation.uses);
                         uses.push(Used::Block(page.clone(), block.clone()));
                         name
@@ -228,6 +234,7 @@ pub(crate) fn read<S: Store>(
         uses,
         used_by: Vec::new(),
         columns,
+        broken,
     }))
 }
 

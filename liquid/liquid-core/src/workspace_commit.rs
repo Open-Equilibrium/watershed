@@ -24,6 +24,12 @@ fn trigger(mutation: &Mutation, created: Option<&Created>) -> Option<(crate::Tri
             }
             | Mutation::SetFirstCell {
                 block, row, field, ..
+            }
+            | Mutation::MoveRow {
+                block,
+                row,
+                group: Some((field, _)),
+                ..
             },
             _,
         ) => Some((
@@ -41,6 +47,9 @@ fn is_oversized(document: &Document, loaded: &Loaded) -> bool {
 impl<S: Store> Workspace<S> {
     pub fn apply(&mut self, request: Request) -> Result<Applied, Error> {
         let permission = self.permit(&request.actor)?;
+        if let Some(page) = request.mutation.page() {
+            self.area_of(page)?;
+        }
         let id = ActionId::new()?;
         let leaving = self.leaving(&request.mutation);
         let mut written = match self.write(&request.mutation) {

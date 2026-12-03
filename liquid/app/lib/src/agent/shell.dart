@@ -218,8 +218,11 @@ class _AgentShellState extends State<AgentShell> {
 
   void _requestChanged() {
     if (widget.state!.request.value != null) {
-      _settings.value = null;
+      _showSession();
       _powerBar.value = false;
+      _automations.value = false;
+      widget.workspace?.history.value = null;
+      widget.workspace?.pageHistory.value = null;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } else if (_shortcuts.firstStart && ModalRoute.of(context)!.isCurrent) {
       unawaited(_askProfile());
@@ -276,6 +279,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     _liquidAlone?.cancel();
+    widget.workspace?.history.removeListener(_overlaid);
     widget.workspace?.pageHistory.removeListener(_overlaid);
     _powerBar.dispose();
     _automations.dispose();

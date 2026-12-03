@@ -41,7 +41,8 @@ Typing in the app, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profi
 | Peak memory footprint of the pipeline process, before the Database (2026-11-02, `e095071`) | 19.4 MB | 17.8 MB | 17.8 MB |
 | Adding a Database row at the end, before the workload change (2026-11-03, `6aa3f03`) | median 55.7 µs, p99 90.2 µs, max 13.0 ms | median 53.7 µs, p99 82.5 µs, max 12.7 ms | median 52.7 µs, p99 85.6 µs, max 12.6 ms |
 | … added last (2026-11-22, `6de4f29d`) | median 51.3 µs, p99 64.4 µs, max 0.15 ms | median 49.7 µs, p99 59.0 µs, max 0.15 ms | median 50.0 µs, p99 61.3 µs, max 0.15 ms |
-| Setting one cell | median 36.2 µs, p99 50.9 µs | median 35.9 µs, p99 50.4 µs | median 35.4 µs, p99 51.0 µs |
+| Setting one cell in the 5,000-row Database, before the row position map (2026-12-03, `cb6f5356`, same session, load average 3–9) | median 90.0 µs, p99 121 µs | median 90.1 µs, p99 130 µs | median 124.7 µs, p99 603 µs |
+| … with the row position map (2026-12-03, `7327f424`) | median 88.6 µs, p99 168 µs | median 80.0 µs, p99 113 µs | median 116.7 µs, p99 333 µs |
 | A filtered, sorted window of 100 of the 5,000 rows | 1.91 ms | 1.01 ms | 2.03 ms |
 | Both groups with their first 50 rows each, sorted | 2.90 ms | 2.19 ms | 3.35 ms |
 | Peak memory footprint of the pipeline process, with the Database and Sections (2026-11-30, `f5395bb4`) | 115.0 MB | 110.9 MB | 113.2 MB |

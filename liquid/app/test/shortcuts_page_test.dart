@@ -188,6 +188,15 @@ void main() {
     );
   });
 
+  testWidgets('the Page group lists the Block shortcuts', (tester) async {
+    await show(tester, ShortcutSettings.standard());
+    await openSettings(tester);
+
+    expect(find.text('Move the selected Block up'), findsOneWidget);
+    expect(find.text('Move the selected Block down'), findsOneWidget);
+    expect(find.text('Delete the selected Block'), findsOneWidget);
+  });
+
   testWidgets('the first start asks for a profile', (tester) async {
     await show(tester, null);
 
