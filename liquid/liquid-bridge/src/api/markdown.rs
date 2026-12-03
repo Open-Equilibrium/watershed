@@ -290,7 +290,7 @@ impl LiquidWorkspace {
                 text,
             });
         }
-        let mut images = Vec::new();
+        let mut sized = Vec::new();
         let mut room = MAX_IMAGES;
         for (path, disk, root) in wanted {
             let Some(real) = inside(&disk, root) else {
@@ -300,19 +300,16 @@ impl LiquidWorkspace {
                 return Err("Liquid copies at most 1 GiB of images in one import.".into());
             }
             room -= real.size;
-            if let Some(media) = self.image(&real)? {
-                images.push(MarkdownImage { path, media });
-            }
+            sized.push((path, real));
         }
-        let copied: Vec<AttachmentId> = images
-            .iter()
-            .map(|image| image.media.attachment.clone())
-            .collect();
-        let applied = self.apply_core(Mutation::ImportMarkdown {
-            area,
-            parent,
-            files,
-            images,
+        let mut copied = Vec::new();
+        let applied = self.copy_images(sized, &mut copied).and_then(|images| {
+            self.apply_core(Mutation::ImportMarkdown {
+                area,
+                parent,
+                files,
+                images,
+            })
         });
         if applied.is_err()
             && !copied.is_empty()
@@ -325,15 +322,34 @@ impl LiquidWorkspace {
             .ok_or_else(|| "the import made no Page".into())
     }
 
-    fn image(&self, image: &Image) -> Result<Option<Media>, String> {
+    fn copy_images(
+        &self,
+        wanted: Vec<(String, Image)>,
+        copied: &mut Vec<AttachmentId>,
+    ) -> Result<Vec<MarkdownImage>, String> {
+        let mut images = Vec::new();
+        for (path, real) in wanted {
+            if let Some(media) = self.image(&real, copied)? {
+                images.push(MarkdownImage { path, media });
+            }
+        }
+        Ok(images)
+    }
+
+    fn image(
+        &self,
+        image: &Image,
+        copied: &mut Vec<AttachmentId>,
+    ) -> Result<Option<Media>, String> {
         let mut attachment = None;
         self.add_file_with(image.path.to_string_lossy().into_owned(), |upload| {
-            if upload.attachment.is_some() {
-                attachment = upload.attachment;
+            if let Some(id) = upload.attachment.as_deref().and_then(AttachmentId::parse) {
+                copied.push(id.clone());
+                attachment = Some(id);
             }
             true
         })?;
-        let Some(attachment) = attachment.as_deref().and_then(AttachmentId::parse) else {
+        let Some(attachment) = attachment else {
             return Ok(None);
         };
         Ok(Some(Media {
