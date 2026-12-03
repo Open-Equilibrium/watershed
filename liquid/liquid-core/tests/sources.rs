@@ -653,6 +653,16 @@ fn a_semicolon_csv_with_commas_inside_a_quoted_header_keeps_its_columns() {
 }
 
 #[test]
+fn a_single_column_csv_keeps_quoted_empty_rows_and_skips_blank_lines() {
+    let folder = Folder::new("quoted-empty");
+    let path = folder.write("names.csv", "Name\n\"\"\n\nBob\n\"\"");
+    let mut private = Private::new();
+    let source = private.add(&path);
+    let table = private.table(&source);
+    assert_eq!(table.rows, [[""], ["Bob"], [""]]);
+}
+
+#[test]
 fn a_chart_picks_the_second_of_two_columns_with_the_same_header() {
     let folder = Folder::new("duplicate-headers");
     let path = folder.write("double.csv", "Amount,Amount\n1,2\n3,4\n");

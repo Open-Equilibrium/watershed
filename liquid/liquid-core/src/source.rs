@@ -181,6 +181,7 @@ fn parse_csv(text: &str, separator: char) -> Vec<Vec<String>> {
     let mut row = Vec::new();
     let mut cell = String::new();
     let mut quoted = false;
+    let mut explicit = false;
     let mut chars = text.chars().peekable();
     while let Some(next) = chars.next() {
         match next {
@@ -189,11 +190,17 @@ fn parse_csv(text: &str, separator: char) -> Vec<Vec<String>> {
                 cell.push('"');
             }
             '"' if quoted => quoted = false,
-            '"' if cell.is_empty() => quoted = true,
+            '"' if cell.is_empty() => {
+                quoted = true;
+                explicit = true;
+            }
             '\r' if !quoted => {}
             '\n' if !quoted => {
-                row.push(std::mem::take(&mut cell));
-                rows.push(std::mem::take(&mut row));
+                if explicit || !row.is_empty() || !cell.is_empty() {
+                    row.push(std::mem::take(&mut cell));
+                    rows.push(std::mem::take(&mut row));
+                }
+                explicit = false;
             }
             separator_char if !quoted && separator_char == separator => {
                 row.push(std::mem::take(&mut cell));
@@ -201,11 +208,10 @@ fn parse_csv(text: &str, separator: char) -> Vec<Vec<String>> {
             other => cell.push(other),
         }
     }
-    if !cell.is_empty() || !row.is_empty() {
+    if explicit || !cell.is_empty() || !row.is_empty() {
         row.push(cell);
         rows.push(row);
     }
-    rows.retain(|row| !(row.len() == 1 && row[0].is_empty()));
     rows
 }
 
