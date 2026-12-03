@@ -1083,7 +1083,11 @@ fn a_formula_reads_a_chart_s_series_and_the_chart_lists_its_readers_as_used_by()
     assert_eq!(home.lines(&other, &reader), shown(&[("Spent", "2569")]));
     assert_eq!(
         home.calc(&other, &reader).uses,
-        [Used::Block(page.clone(), chart.clone())]
+        [
+            Used::Table(table.clone()),
+            Used::Block(page.clone(), chart.clone())
+        ],
+        "a reader of a chart also depends on the Table the chart draws"
     );
 
     let doubled = home.field("Doubled", FieldKind::Formula);
