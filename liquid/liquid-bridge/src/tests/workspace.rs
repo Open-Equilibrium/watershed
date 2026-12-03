@@ -28,6 +28,7 @@ struct Scripted<'a> {
     inner: Option<&'a Memory>,
     key: Option<[u8; 32]>,
     refuse_write: bool,
+    refuse_delete: bool,
     unreadable: Option<String>,
 }
 
@@ -51,6 +52,9 @@ impl Keys for Scripted<'_> {
     }
 
     fn delete(&self, name: &str) -> Result<(), String> {
+        if self.refuse_delete {
+            return Err("the keychain refused the delete".into());
+        }
         self.inner.map_or(Ok(()), |inner| inner.delete(name))
     }
 }
@@ -451,6 +455,20 @@ fn a_key_filed_under_the_folder_path_moves_to_a_key_name_once() {
     assert_eq!(keys.read(&path).unwrap(), None);
     assert!(folder.0.join(KEY_NAME_FILE).is_file());
     assert!(LiquidWorkspace::open_with(&folder.0, &keys).is_ok());
+}
+
+#[test]
+fn a_legacy_key_the_keychain_cannot_delete_still_opens_the_workspace() {
+    let folder = Folder::new("migrate-delete");
+    let keys = filed_under_path(&folder);
+
+    let refusing = Scripted {
+        inner: Some(&keys),
+        refuse_delete: true,
+        ..Scripted::default()
+    };
+    let workspace = LiquidWorkspace::open_with(&folder.0, &refusing).unwrap();
+    assert_eq!(areas(&workspace), 1);
 }
 
 #[test]
