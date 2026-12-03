@@ -789,6 +789,41 @@ fn a_replica_without_its_index_finds_its_table_rows_once_opened() {
 }
 
 #[test]
+fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (broken, _) = new_page(&mut workspace);
+    let Created::Area(area) = created(
+        &mut workspace,
+        Mutation::CreateArea {
+            name: "Work".into(),
+        },
+    ) else {
+        panic!("an area")
+    };
+    let Created::Page(page) = created(
+        &mut workspace,
+        Mutation::CreatePage {
+            area,
+            parent: None,
+            title: "Report".into(),
+        },
+    ) else {
+        panic!("a page")
+    };
+    let mut store = workspace.into_store();
+    store.spoil(&Document::Area(broken));
+    let mut workspace = Workspace::open(store).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::RenamePage {
+            page,
+            title: "Summary".into(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
 fn an_unreadable_area_does_not_stop_the_open() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut workspace);

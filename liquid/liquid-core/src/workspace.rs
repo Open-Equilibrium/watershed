@@ -243,7 +243,9 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn area_of(&mut self, page: &PageId) -> Result<AreaId, Error> {
         for area in model::areas(self.doc(&Document::Workspace)?) {
-            let area_doc = self.doc(&Document::Area(area.id.clone()))?;
+            let Ok(area_doc) = self.doc(&Document::Area(area.id.clone())) else {
+                continue;
+            };
             if model::live(area_doc, PAGES, page.as_str()).is_some() {
                 return Ok(area.id);
             }
