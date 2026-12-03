@@ -941,6 +941,42 @@ fn changing_a_field_s_kind_converts_its_values_and_keeps_the_rest_as_text() {
 }
 
 #[test]
+fn leftover_text_in_a_number_column_groups_with_the_blank_cells() {
+    let mut sheet = Sheet::new();
+    let amount = sheet.field("Amount", FieldKind::Text);
+    let first = sheet.row(None);
+    let second = sheet.row(Some(&first));
+    sheet
+        .set(&first, &amount, Cell::Text("84.2".into()))
+        .unwrap();
+    sheet
+        .set(&second, &amount, Cell::Text("about 5".into()))
+        .unwrap();
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: amount.clone(),
+            kind: FieldKind::Number,
+        })
+        .unwrap();
+    let groups = sheet
+        .workspace
+        .groups(&sheet.block, &all(), &amount)
+        .unwrap();
+    assert_eq!(
+        groups
+            .iter()
+            .map(|group| (group.value.clone(), group.count))
+            .collect::<Vec<_>>(),
+        [(Cell::Empty, 1), (Cell::Number(84.2), 1)]
+    );
+    assert_eq!(
+        groups[0].rows.iter().map(|row| &row.id).collect::<Vec<_>>(),
+        [&second]
+    );
+}
+
+#[test]
 fn a_text_field_with_no_values_takes_the_kind_of_its_first_value_in_one_write() {
     let mut sheet = Sheet::new();
     let note = sheet.field("Note", FieldKind::Text);
