@@ -165,20 +165,6 @@ impl Projection {
         })
     }
 
-    pub fn queued_with_attachments(&self) -> bool {
-        self.runs
-            .iter()
-            .filter(|run| run["status"] == "queued")
-            .any(|run| {
-                self.messages.iter().any(|message| {
-                    message["id"] == run["userMessageId"]
-                        && message["attachments"]
-                            .as_array()
-                            .is_some_and(|attachments| !attachments.is_empty())
-                })
-            })
-    }
-
     pub fn prompts(&self) -> HashMap<&str, &str> {
         let items = self
             .turn_items

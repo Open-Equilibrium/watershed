@@ -98,14 +98,6 @@ fn the_agents_are_merged_into_the_settings_and_no_temporary_file_is_left() {
     assert_eq!(files, ["settings.json"]);
 }
 
-#[test]
-fn a_remote_name_with_a_slash_is_removed_whole_before_the_branch_is_compared() {
-    use crate::host::projects::tracking_reason;
-    let tracks = Some("refs/remotes/team/origin/topic");
-    assert_eq!(tracking_reason("topic", "team/origin", tracks), None);
-    assert!(tracking_reason("origin/topic", "team/origin", tracks).is_some());
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_never_lists_its_projects_fails_within_the_wait() {
     let fake = Fake::start(|_, _, _| Vec::new()).await;

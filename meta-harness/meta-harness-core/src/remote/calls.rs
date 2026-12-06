@@ -1,9 +1,9 @@
 use crate::api::{
-    self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus,
+    self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
 use crate::config::{Change, Current, LogEntry, Proposal};
 use crate::hosts::{Access, ClientKind, HostList};
-use crate::{Arrival, HostProject, HostThread, Landing, ModelChoice, Provider};
+use crate::{HostProject, HostThread, ModelChoice, Provider};
 
 use super::Host;
 
@@ -34,28 +34,6 @@ impl Host {
 
     pub async fn projects(&self) -> Result<Vec<HostProject>, String> {
         self.call(Call::Host(HostCall::Projects)).await
-    }
-
-    pub async fn preflight(&self, root: &str, branch: &str) -> Result<Landing, String> {
-        self.call(Call::Host(HostCall::Preflight {
-            root: root.to_owned(),
-            branch: branch.to_owned(),
-        }))
-        .await
-    }
-
-    pub async fn move_status(&self, transfer: &str) -> Result<Arrival, String> {
-        self.call(Call::Host(HostCall::MoveStatus {
-            transfer: transfer.to_owned(),
-        }))
-        .await
-    }
-
-    pub async fn move_abort(&self, transfer: &str) -> Result<Arrival, String> {
-        self.call(Call::Host(HostCall::MoveAbort {
-            transfer: transfer.to_owned(),
-        }))
-        .await
     }
 
     pub async fn add_project(&self, root: &str) -> Result<HostProject, String> {
@@ -130,8 +108,20 @@ impl Host {
         self.call(Call::Invite { kind, access }).await
     }
 
-    pub async fn t3_pairing(&self) -> Result<String, String> {
+    pub async fn t3_pairing(&self) -> Result<T3Pairing, String> {
         self.call(Call::Hosts(HostsCall::T3Pairing)).await
+    }
+
+    pub(crate) async fn adopt_agent(
+        &self,
+        thread: &str,
+        carry: crate::agents::AgentCarry,
+    ) -> Result<(), String> {
+        self.call(Call::Hosts(HostsCall::Carry {
+            thread: thread.to_owned(),
+            carry,
+        }))
+        .await
     }
 
     pub async fn revoke_client(&self, name: &str) -> Result<(), String> {

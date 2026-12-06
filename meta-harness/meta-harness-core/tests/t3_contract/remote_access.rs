@@ -44,25 +44,6 @@ async fn remote_access_refuses_port_zero_and_binds_a_busy_port_once_it_is_free()
     let port = remote_on_free(&local).await;
     drop(local);
     service.stop().await;
-    exec_sql(
-        &meta,
-        "INSERT INTO peer (name, address, token, access, tunnel_port, linked_ms, client) \
-         VALUES ('bad', 'ws://127.0.0.1:1', 'token', 'unknown', 1, NULL, 'client')",
-    );
-    let failed = Service::start_with_remote(
-        service_config(&meta),
-        Some(vec![std::net::Ipv4Addr::LOCALHOST.into()]),
-    )
-    .await;
-    assert!(
-        failed.is_err(),
-        "a linked host with an unknown access level"
-    );
-    assert!(
-        std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
-        "nothing listens after the failed start"
-    );
-    exec_sql(&meta, "DELETE FROM peer WHERE name = 'bad'");
     let holder = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
     let (service, local) = start_service(&meta).await;
     let waiting = local.remote_status().await.unwrap().expect("still on");
@@ -152,7 +133,7 @@ async fn a_device_pairs_once_keeps_its_access_across_a_restart_and_ends_with_rem
         host.status().await.is_err(),
         "a host asks for a T3 pairing code only"
     );
-    assert!(!host.t3_pairing().await.unwrap().is_empty());
+    assert!(!host.t3_pairing().await.unwrap().code.is_empty());
     assert!(!connects(&url, &"0".repeat(64), "other").await);
 
     let tablet = remote::Host::connect_to(&url, &tablet_token, "tablet")

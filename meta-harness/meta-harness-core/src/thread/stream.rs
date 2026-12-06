@@ -147,7 +147,8 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
             }
         }
         Change::Message(true) => vec![AgentEvent::TurnsChanged],
-        Change::Thread | Change::Message(false) | Change::Other => Vec::new(),
+        Change::Thread => vec![AgentEvent::ThreadChanged],
+        Change::Message(false) | Change::Other => Vec::new(),
     }
 }
 
@@ -188,5 +189,6 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
             .iter()
             .filter_map(|item| pending(projection, item))
             .collect(),
+        handoff: serde_json::from_value(projection.thread["handoff"].clone()).ok(),
     }
 }

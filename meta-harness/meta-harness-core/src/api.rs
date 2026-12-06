@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::Change;
-use crate::host_move::{MoveFinish, MovePackage};
 use crate::hosts::{Access, ClientKind};
 use crate::{GitActionRequest, ModelChoice, Permissions, StartThread, ThreadSummary};
 
@@ -11,9 +10,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const TUNNEL_HEADER: &str = "meta-harness-tunnel";
-
-pub const API_VERSION: u32 = 2;
+pub const API_VERSION: u32 = 3;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -22,6 +19,15 @@ pub struct Pairing {
     pub name: String,
     pub token: String,
     pub access: Access,
+}
+
+/// What a host hands another host so that T3 can link to it: its T3 address, a T3 pairing code
+/// and its T3 environment id.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct T3Pairing {
+    pub url: String,
+    pub code: String,
+    pub environment: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -117,9 +123,6 @@ pub(crate) enum HostCall {
     Threads,
     CloneProject { remote_url: String, path: String },
     AddProject { root: String },
-    MoveStatus { transfer: String },
-    MoveAbort { transfer: String },
-    Preflight { root: String, branch: String },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -134,6 +137,10 @@ pub(crate) enum RemoteCall {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum HostsCall {
     T3Pairing,
+    Carry {
+        thread: String,
+        carry: crate::agents::AgentCarry,
+    },
     Revoke(String),
     Add {
         address: String,
@@ -150,7 +157,6 @@ pub(crate) enum HostsCall {
 pub(crate) enum ProjectCall {
     Threads,
     Start(StartThread),
-    MoveIn(MovePackage),
     Open(String),
     OnlyThreadInWorktree(ThreadSummary),
     Delete {
@@ -226,20 +232,13 @@ pub(crate) enum ThreadCall {
     MergeBack,
     Disconnect,
     StopSubagent(String),
-    MoveCheck,
-    MoveOut {
-        transfer: String,
-        target_address: String,
-        target_name: String,
-        target_environment: String,
-        commit: bool,
-        message: Option<String>,
+    HandoffOptions,
+    HandoffStart {
+        environment_id: String,
+        project_id: Option<String>,
     },
-    MoveFinish {
-        transfer: String,
-        finish: MoveFinish,
-    },
-    MoveRecord,
+    HandoffCancel,
+    HandoffAdopt,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

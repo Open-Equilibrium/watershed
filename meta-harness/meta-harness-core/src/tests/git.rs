@@ -157,27 +157,6 @@ async fn watch_reports_each_change_of_the_status_and_ends_when_dropped() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_local_branch_past_the_first_page_of_refs_is_found() {
-    let (fake, git) = checkout(|_, payload, id| {
-        let page = match payload["cursor"].as_u64() {
-            Some(0) => json!({"refs": [{"name": "dev-a"}], "nextCursor": 100, "totalCount": 2}),
-            _ => json!({"refs": [{"name": "dev", "upstreamRef": "refs/remotes/origin/dev"}], "totalCount": 2}),
-        };
-        vec![ok(id, page)]
-    })
-    .await;
-    let found = git.local_branch("dev").await.unwrap().unwrap();
-    assert_eq!(found.upstream.as_deref(), Some("refs/remotes/origin/dev"));
-    assert_eq!(
-        fake.payloads("vcs.listRefs"),
-        vec![
-            json!({"cwd": CWD, "cursor": 0, "limit": 100, "query": "dev", "refresh": true}),
-            json!({"cwd": CWD, "cursor": 100, "limit": 100, "query": "dev"}),
-        ]
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn refs_are_listed_a_page_at_a_time_with_the_worktrees_they_are_in() {
     let page = json!({
         "refs": [

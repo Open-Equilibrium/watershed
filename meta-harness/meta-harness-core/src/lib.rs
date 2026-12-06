@@ -6,7 +6,6 @@ mod event;
 mod git;
 mod handoff;
 mod host;
-mod host_move;
 mod hosts;
 mod platform;
 pub mod remote;
@@ -15,7 +14,6 @@ mod statistics;
 mod store;
 mod t3;
 mod thread;
-mod tunnel;
 mod util;
 mod visible;
 
@@ -37,13 +35,11 @@ pub use git::{
     GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
 };
 pub use git::{PullRequestCheck, PullRequestDetail};
+pub use handoff::{Handoff, HandoffOption, ProjectChoice};
 pub use host::projects::HostProject;
 pub use host::{
     AcpAgent, Host, HostConfig, HostThread, Model, ModelChoice, ModelOption, Permissions, Project,
     Provider, StartThread, ThreadSummary, Workspace,
-};
-pub use host_move::{
-    Arrival, Harness, Landing, MoveCheck, MoveFinish, MovePackage, MovePhase, MoveRecord, Moving,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use platform::write_atomic;

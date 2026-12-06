@@ -32,7 +32,10 @@ impl Caller {
                     | Call::Config(_)
                     | Call::Agents(_)
             ),
-            Self::Host(_) => matches!(call, Call::Hosts(HostsCall::T3Pairing)),
+            Self::Host(_) => matches!(
+                call,
+                Call::Hosts(HostsCall::T3Pairing | HostsCall::Carry { .. })
+            ),
         }
     }
 
@@ -50,7 +53,6 @@ impl Caller {
 
 pub(super) enum Admission {
     Session(Caller, Option<String>),
-    Tunnel(String, Access),
     Paired(String, Access),
 }
 
@@ -112,15 +114,7 @@ pub(super) fn admit(
                     .map_err(|error| refuse(StatusCode::INTERNAL_SERVER_ERROR, error))?,
                 None => None,
             };
-            let tunnel = header(request, api::TUNNEL_HEADER).is_some();
             match client {
-                Some((ClientKind::Device, _, _)) if tunnel => Err(refuse(
-                    StatusCode::FORBIDDEN,
-                    "Only another host may tunnel to this computer's T3 Code.",
-                )),
-                Some((ClientKind::Host, access, name)) if tunnel => {
-                    Ok(Admission::Tunnel(name, access))
-                }
                 Some((ClientKind::Device, _, name)) => {
                     Ok(Admission::Session(Caller::Device, Some(name)))
                 }

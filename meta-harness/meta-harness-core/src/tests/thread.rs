@@ -552,6 +552,10 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
                 checkpoint: Some("3".to_owned())
             },
             AgentEvent::RolledBack,
+            AgentEvent::ThreadChanged,
+            AgentEvent::ThreadChanged,
+            AgentEvent::ThreadChanged,
+            AgentEvent::ThreadChanged,
             AgentEvent::TurnCompleted {
                 turn: TurnId(2),
                 checkpoint: Some("2".to_owned())
@@ -829,61 +833,6 @@ async fn a_late_branch_answer_keeps_the_newer_branch_t3_already_sent() {
     .await;
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(thread.worktree(), newer);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_message_is_sent_once_by_its_stable_id_and_a_returned_one_queues_behind_the_turn() {
-    let (fake, thread) = follow(
-        projection(json!({"messages": [{"id": "queued-tr-0", "text": "first"}]})),
-        1,
-    )
-    .await;
-    thread
-        .send_once("queued-tr-0", "first", false)
-        .await
-        .unwrap();
-    assert!(fake.payloads(COMMAND).is_empty(), "a repeat sends nothing");
-    thread
-        .send_once("queued-tr-1", "second", false)
-        .await
-        .unwrap();
-    let sent = fake
-        .payloads(COMMAND)
-        .pop()
-        .expect("the new message is sent");
-    assert_eq!(sent["messageId"], "queued-tr-1");
-    assert_eq!(sent["text"], "second");
-
-    thread.requeue_once("returned-tr-1", "first").await.unwrap();
-    assert_eq!(
-        command(&fake),
-        json!({"type": "message.dispatch", "threadId": "thread-1", "text": "first",
-            "attachments": [], "createdBy": "user", "creationSource": "web",
-            "dispatchMode": {"type": "queue_after_active"}})
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_handoff_run_that_was_aborted_does_not_settle_the_move() {
-    let thread_record = json!({
-        "id": "thread-1", "title": "Build it", "branch": "feature/x",
-        "worktreePath": "/repo/feature-x", "runtimeMode": "full-access",
-        "modelSelection": {"instanceId": "scripted", "model": "scripted", "options": []},
-    });
-    let (_fake, thread) = follow(
-        projection(json!({
-            "thread": thread_record,
-            "runs": [{"id": "run-1", "ordinal": 1, "status": "interrupted",
-                "userMessageId": "handoff-tr-1"}],
-        })),
-        1,
-    )
-    .await;
-    let settled = crate::host::projects::settled(&thread, "tr-1", "handoff").await;
-    assert!(
-        settled.is_err(),
-        "a handoff run that was aborted must not let the move land"
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

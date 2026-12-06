@@ -10,11 +10,11 @@ use crate::event::{
     AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Request, RequestId,
     TurnId,
 };
+use crate::handoff::{Handoff, HandoffOption};
 use crate::t3::{Client, Projection, fresh_id};
 
 pub(crate) mod details;
 pub(crate) mod lineage;
-pub(crate) mod move_out;
 mod record;
 mod stream;
 
@@ -23,9 +23,13 @@ pub use details::{
     Automation, LocalServer, Pace, RunStatus, Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
 pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
-use record::{active, predecessor, ready_checkpoint, run_id, turn_status, turns};
+use record::{active, predecessor, ready_checkpoint, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 use stream::{apply, restore, snapshot};
+
+fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
+    serde_json::from_value(value).map_err(|e| format!("T3 sent a thread handoff unexpectedly: {e}"))
+}
 
 const BACKLOG: usize = 4096;
 
@@ -81,6 +85,7 @@ pub struct Snapshot {
     pub turns: Vec<Turn>,
     pub transcript: Vec<ChatItem>,
     pub requests: Vec<PendingRequest>,
+    pub handoff: Option<Handoff>,
 }
 
 struct State {
@@ -176,10 +181,6 @@ impl Thread {
         &self.id
     }
 
-    pub(crate) fn root(&self) -> &str {
-        &self.root
-    }
-
     pub fn git(&self) -> crate::Git {
         let cwd = self.worktree().map_or_else(
             || self.root.clone(),
@@ -244,6 +245,42 @@ impl Thread {
         turns(&self.state().projection)
     }
 
+    /// The linked environments this thread can move to, as T3 lists them.
+    pub async fn handoff_options(&self) -> Result<Vec<HandoffOption>, String> {
+        let reply = self
+            .client
+            .call("threadHandoff.options", json!({"threadId": self.id}))
+            .await?;
+        decode(reply["options"].clone())
+    }
+
+    /// Starts moving the thread to `environment_id`; T3 owns the move from here on.
+    pub async fn handoff_start(
+        &self,
+        environment_id: &str,
+        project_id: Option<&str>,
+    ) -> Result<Handoff, String> {
+        let mut payload = json!({"threadId": self.id, "environmentId": environment_id});
+        if let Some(project) = project_id {
+            payload["projectId"] = json!(project);
+        }
+        decode(self.client.call("threadHandoff.start", payload).await?)
+    }
+
+    pub async fn handoff_cancel(&self) -> Result<(), String> {
+        self.client
+            .call("threadHandoff.cancel", json!({"threadId": self.id}))
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn handoff_adopt(&self) -> Result<(), String> {
+        self.client
+            .call("threadHandoff.adopt", json!({"threadId": self.id}))
+            .await
+            .map(|_| ())
+    }
+
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
         self.post(&fresh_id("msg"), text, steer, false, None).await
     }
@@ -253,31 +290,6 @@ impl Thread {
             return Ok(());
         }
         self.post(id, text, steer, false, None).await
-    }
-
-    pub(crate) fn message_status(&self, id: &str) -> Option<TurnStatus> {
-        self.state()
-            .projection
-            .runs
-            .iter()
-            .find(|run| run["userMessageId"] == id)
-            .map(turn_status)
-    }
-
-    pub(crate) fn queued_turn(&self, id: &str) -> Option<u64> {
-        self.state()
-            .projection
-            .runs
-            .iter()
-            .find(|run| run["userMessageId"] == id && run["status"] == "queued")
-            .and_then(|run| run["ordinal"].as_u64())
-    }
-
-    pub(crate) async fn requeue_once(&self, id: &str, text: &str) -> Result<(), String> {
-        if self.state().projection.prompts().contains_key(id) {
-            return Ok(());
-        }
-        self.post(id, text, false, true, None).await
     }
 
     async fn post(

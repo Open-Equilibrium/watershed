@@ -15,21 +15,19 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 
 mod admit;
 mod agents;
+mod carry;
 pub(crate) mod listener;
-pub(crate) mod moves;
-pub(crate) mod transfers;
 
 use crate::api::{
     self, Call, Checkout, ConfigCall, GitCall, HostCall, HostsCall, ProjectCall, Reply, Stream,
     ThreadCall,
 };
 use crate::config::{Homes, Proposed, provider_instances};
-use crate::host_move;
-use crate::hosts::{self, Links};
+use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 
 use crate::util::IDLE;
-use crate::{AcpAgent, Host, HostConfig, Project, Thread, ThreadSummary, Watch, tunnel};
+use crate::{AcpAgent, Host, HostConfig, Project, Thread, Watch};
 use admit::{Admission, Caller, Listener, admit, header, revoked};
 
 pub const CONNECTION_FILE: &str = "connection.json";
@@ -50,8 +48,6 @@ const LINKS_OFF: &str =
     "Agents from other hosts are off here. Turn them on first: meta host agents on.";
 
 const REVOKED: usize = 64;
-
-const RELINK_EVERY: std::time::Duration = std::time::Duration::from_secs(3600);
 
 pub fn default_home() -> Result<PathBuf, String> {
     match std::env::var_os("META_HARNESS_HOME") {
@@ -76,9 +72,7 @@ pub struct Service {
     host: Arc<Host>,
     shared: Arc<Shared>,
     accept: JoinHandle<()>,
-    relink: JoinHandle<()>,
     retry: JoinHandle<()>,
-    pauses: JoinHandle<()>,
     stopping: tokio::sync::watch::Sender<bool>,
     connection_file: PathBuf,
 }
@@ -101,9 +95,6 @@ struct Shared {
     links: Links,
     local_handshakes: Arc<tokio::sync::Semaphore>,
     remote_handshakes: Arc<tokio::sync::Semaphore>,
-    sign_ins: Arc<tokio::sync::RwLock<()>>,
-    moves: tokio::sync::RwLock<()>,
-    transfers: transfers::TransferLocks,
     detached: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
 }
 
@@ -179,13 +170,9 @@ impl Service {
             links,
             local_handshakes: Arc::new(tokio::sync::Semaphore::new(HANDSHAKES)),
             remote_handshakes: Arc::new(tokio::sync::Semaphore::new(HANDSHAKES)),
-            sign_ins: Arc::new(tokio::sync::RwLock::new(())),
-            moves: tokio::sync::RwLock::default(),
-            transfers: transfers::TransferLocks::default(),
             detached: std::sync::Mutex::default(),
         });
         let remembered = hosts::remote_port(&shared.store.db())?;
-        shared.links.start_tunnels(&shared.store).await?;
         if let Some(port) = remembered
             && let Err(error) = listener::start(&shared, port).await
         {
@@ -197,8 +184,6 @@ impl Service {
             Listener::Local,
             shared.stopping.clone(),
         ));
-        let relink = tokio::spawn(relink(shared.clone()));
-        let pauses = tokio::spawn(moves::retry_pauses(shared.clone()));
         agents::start_all(&shared);
         let retry = tokio::spawn(listener::retry(shared.clone()));
         Ok(Self {
@@ -207,9 +192,7 @@ impl Service {
             host,
             shared,
             accept,
-            relink,
             retry,
-            pauses,
             stopping,
             connection_file,
         })
@@ -225,13 +208,10 @@ impl Service {
 impl Drop for Service {
     fn drop(&mut self) {
         self.accept.abort();
-        self.relink.abort();
         self.retry.abort();
-        self.pauses.abort();
         for task in crate::util::lock(&self.shared.detached).drain(..) {
             task.abort();
         }
-        self.shared.links.stop();
         self.shared.agents.stop_all();
         drop(crate::util::lock(&self.shared.remote).listening.take());
         let _ = self.stopping.send(true);
@@ -261,13 +241,6 @@ fn take_lock(home: &Path) -> Result<std::fs::File, String> {
 pub(crate) fn write_private(path: &Path, text: &str) -> Result<(), String> {
     crate::platform::write_atomic(path, text.as_bytes(), true)
         .map_err(|e| format!("Could not write {}: {e}", path.display()))
-}
-
-async fn relink(shared: Arc<Shared>) {
-    loop {
-        shared.links.relink_due(&shared.store).await;
-        tokio::time::sleep(RELINK_EVERY).await;
-    }
 }
 
 async fn accept(
@@ -302,7 +275,7 @@ async fn serve(
 ) {
     let mut client = String::new();
     let mut admission = None;
-    let mut revocations = shared.revoked.subscribe();
+    let revocations = shared.revoked.subscribe();
     let check = |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
         admission = Some(admit(&shared, listener, request)?);
         client = hosts::printable(header(request, api::CLIENT_HEADER).unwrap_or("unnamed"));
@@ -327,20 +300,6 @@ async fn serve(
                 threads: Mutex::default(),
             });
             converse(socket, session, owner, ends, revocations).await;
-        }
-        Some(Admission::Tunnel(owner, access)) => {
-            let mut ends = ends.clone();
-            tokio::select! {
-                () = tunnel::serve(
-                    socket,
-                    shared.host.t3_address().to_owned(),
-                    owner.clone(),
-                    access,
-                    shared.sign_ins.clone(),
-                ) => {}
-                () = revoked(&mut revocations, Some(&owner)) => {}
-                _ = ends.wait_for(|stopped| *stopped) => {}
-            }
         }
         Some(Admission::Paired(token, access)) => {
             let answer = serde_json::to_string(&api::Pairing {
@@ -487,24 +446,6 @@ pub(crate) async fn answer(
     let _ = out.send(frame_of(&Reply::End { id, end: () })).await;
 }
 
-fn open_listing<T>(
-    db: &rusqlite::Connection,
-    threads: Vec<T>,
-    summary: impl Fn(&mut T) -> &mut ThreadSummary,
-) -> Result<Vec<T>, String> {
-    let sealed = host_move::sealed_threads(db)?;
-    let mut open = Vec::with_capacity(threads.len());
-    for mut item in threads {
-        let thread = summary(&mut item);
-        if sealed.contains(&thread.id) {
-            continue;
-        }
-        thread.moving = host_move::open_move(db, &thread.id)?;
-        open.push(item);
-    }
-    Ok(open)
-}
-
 fn to(value: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|e| e.to_string())
 }
@@ -538,20 +479,6 @@ impl Session {
         let project = self.host().project(Path::new(root)).await?;
         projects.insert(root.to_owned(), project.clone());
         Ok(project)
-    }
-
-    async fn writable(
-        &self,
-        thread: &Thread,
-        sealed_too: bool,
-    ) -> Result<tokio::sync::RwLockReadGuard<'_, ()>, String> {
-        let gate = self.shared.moves.read().await;
-        match host_move::state(&self.shared.store.db(), thread.id())? {
-            Some(state) if sealed_too || state == host_move::State::Moving => {
-                Err(host_move::refusal(state).to_owned())
-            }
-            _ => Ok(gate),
-        }
     }
 
     async fn thread(&self, root: &str, id: &str) -> Result<Thread, String> {
@@ -609,20 +536,37 @@ impl Session {
     async fn hosts_call(&self, call: HostsCall) -> Result<Value, String> {
         let shared = &self.shared;
         match call {
-            HostsCall::T3Pairing => to(shared.links.pairing_code(self.caller.access()).await?),
+            HostsCall::T3Pairing => {
+                let environment = self.host().environment_id().await?;
+                let url = self.host().origin().to_owned();
+                to(shared
+                    .links
+                    .pairing_code(self.caller.access(), url, environment)
+                    .await?)
+            }
+            HostsCall::Carry { thread, carry } => {
+                if self.caller.access() == Access::ReadOnly {
+                    return Err(REFUSED_CALL.to_owned());
+                }
+                let root = self
+                    .host()
+                    .threads()
+                    .await?
+                    .into_iter()
+                    .find(|listed| listed.thread.id == thread)
+                    .map(|listed| listed.root)
+                    .ok_or("The thread moved here is not listed.")?;
+                let handle = self.thread(&root, &thread).await?;
+                agents::adopt(shared, &root, &handle, carry).await?;
+                to(())
+            }
             HostsCall::Revoke(name) => {
                 let had_client = hosts::revoke(&shared.store.db(), &name)?;
-                let ended = {
-                    let _sign_ins = shared.sign_ins.write().await;
-                    let _ = shared.revoked.send(name.clone());
-                    shared.links.end_sessions(&name).await
-                };
-                match ended {
-                    Ok(ended) if had_client || ended > 0 => to(()),
-                    Ok(_) => Err(format!("There is no client named {name}.")),
-                    Err(error) => Err(format!(
-                        "{error} The client's T3 sessions did not all end; run \"meta host revoke {name}\" again."
-                    )),
+                let _ = shared.revoked.send(name.clone());
+                if had_client {
+                    to(())
+                } else {
+                    Err(format!("There is no client named {name}."))
                 }
             }
             HostsCall::Add {
@@ -658,26 +602,11 @@ impl Session {
             HostCall::EnvironmentMachine => to(host.environment_machine().await?),
             HostCall::EnvironmentId => to(host.environment_id().await?),
             HostCall::Projects => to(host.projects().await?),
-            HostCall::Threads => {
-                let listed = host.threads().await?;
-                to(open_listing(&self.shared.store.db(), listed, |listed| {
-                    &mut listed.thread
-                })?)
-            }
+            HostCall::Threads => to(host.threads().await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
             }
             HostCall::AddProject { root } => to(host.add_project(&root).await?),
-            HostCall::MoveStatus { transfer } => {
-                to(moves::move_status(&self.shared, &transfer).await?)
-            }
-            HostCall::MoveAbort { transfer } => {
-                to(moves::move_abort(&self.shared, &transfer).await?)
-            }
-            HostCall::Preflight { root, branch } => {
-                let sealed = host_move::sealed_threads(&self.shared.store.db())?;
-                to(host.preflight(&root, &branch, &sealed).await?)
-            }
             HostCall::WriterModel => to(host.writer_model().await?),
             HostCall::SetWriterModel(choice) => to(host.set_writer_model(&choice).await?),
         }
@@ -686,13 +615,7 @@ impl Session {
     async fn project_call(&self, root: &str, call: ProjectCall) -> Result<Value, String> {
         let project = self.project(root).await?;
         match call {
-            ProjectCall::Threads => {
-                let threads = project.threads().await?;
-                to(open_listing(&self.shared.store.db(), threads, |thread| {
-                    thread
-                })?)
-            }
-            ProjectCall::MoveIn(package) => self.move_in(root, &project, package).await,
+            ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Start(start) => {
                 let thread = project.start(start).await?;
                 let id = thread.id().to_owned();
@@ -704,8 +627,6 @@ impl Session {
                 to(project.only_thread_in_worktree(&thread).await?)
             }
             ProjectCall::Delete { thread, worktree } => {
-                let handle = self.thread(root, &thread.id).await?;
-                let _gate = self.writable(&handle, false).await?;
                 self.threads
                     .lock()
                     .await
@@ -713,8 +634,6 @@ impl Session {
                 to(project.delete(&thread, worktree).await?)
             }
             ProjectCall::Archive { thread, archived } => {
-                let handle = self.thread(root, &thread).await?;
-                let _gate = self.writable(&handle, false).await?;
                 to(project.archive(&thread, archived).await?)
             }
         }
@@ -752,31 +671,15 @@ impl Session {
     ) -> Result<Value, String> {
         let thread = self.thread(root, id).await?;
         match call {
-            ThreadCall::MoveCheck => self.move_check(&thread).await,
-            ThreadCall::MoveOut {
-                transfer,
-                target_address,
-                target_name,
-                target_environment,
-                commit,
-                message,
+            ThreadCall::HandoffStart {
+                environment_id,
+                project_id,
             } => {
-                self.move_out(
-                    &thread,
-                    transfer,
-                    (target_address, target_name, target_environment),
-                    commit,
-                    message,
-                )
-                .await
-            }
-            ThreadCall::MoveFinish { transfer, finish } => {
-                self.move_finish(&thread, transfer, finish).await
-            }
-            ThreadCall::MoveRecord => to(host_move::record(&self.shared.store.db(), id)?),
-            call if writes(&call) => {
-                let _gate = self.writable(&thread, true).await?;
-                thread_call(&thread, call).await
+                let state = thread
+                    .handoff_start(&environment_id, project_id.as_deref())
+                    .await?;
+                carry::once_departed(self.shared.clone(), thread, environment_id);
+                to(state)
             }
             call => thread_call(&thread, call).await,
         }
@@ -837,25 +740,6 @@ impl Session {
     }
 }
 
-fn writes(call: &ThreadCall) -> bool {
-    !matches!(
-        call,
-        ThreadCall::Title
-            | ThreadCall::Worktree
-            | ThreadCall::Ended
-            | ThreadCall::Snapshot
-            | ThreadCall::Turns
-            | ThreadCall::Statistics
-            | ThreadCall::Context
-            | ThreadCall::Model
-            | ThreadCall::Record
-            | ThreadCall::Diff { .. }
-            | ThreadCall::Stop
-            | ThreadCall::Lineage
-            | ThreadCall::UsageLimits
-    )
-}
-
 async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String> {
     use crate::RequestId;
     match call {
@@ -906,10 +790,10 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         ThreadCall::MergeBack => to(thread.merge_back().await?),
         ThreadCall::Disconnect => to(thread.disconnect().await?),
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
-        ThreadCall::MoveCheck
-        | ThreadCall::MoveOut { .. }
-        | ThreadCall::MoveFinish { .. }
-        | ThreadCall::MoveRecord => Err("The service answers a move call itself.".to_owned()),
+        ThreadCall::HandoffOptions => to(thread.handoff_options().await?),
+        ThreadCall::HandoffStart { .. } => Err("The service starts a handoff itself.".to_owned()),
+        ThreadCall::HandoffCancel => to(thread.handoff_cancel().await?),
+        ThreadCall::HandoffAdopt => to(thread.handoff_adopt().await?),
     }
 }
 

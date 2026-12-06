@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use crate::store::failed;
 use crate::util::hex;
 
-pub(crate) use links::Links;
 pub use links::{HostList, LinkedHostInfo};
+pub(crate) use links::{Links, linked_environment};
 pub use pairing::ClientInfo;
 pub(crate) use pairing::{client, fitted, invite, pair, printable, revoke};
 
@@ -22,9 +22,9 @@ CREATE TABLE IF NOT EXISTS pairing (
 CREATE TABLE IF NOT EXISTS client (
     token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, access TEXT NOT NULL, name TEXT NOT NULL,
     created_ms INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS peer (
-    name TEXT PRIMARY KEY, address TEXT NOT NULL, token TEXT NOT NULL, access TEXT NOT NULL,
-    tunnel_port INTEGER NOT NULL, linked_ms INTEGER, client TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS host_link (
+    name TEXT PRIMARY KEY, address TEXT NOT NULL UNIQUE, token TEXT NOT NULL, access TEXT NOT NULL,
+    environment TEXT NOT NULL, client TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 

@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 pub(crate) mod projects;
 
 use crate::git::text;
-use crate::host_move::Harness;
 use crate::t3::{Client, Server};
 use crate::thread::Thread;
 
@@ -45,8 +44,9 @@ impl Host {
         })
     }
 
-    pub(crate) fn t3_address(&self) -> &str {
-        self.origin.trim_start_matches("http://")
+    /// Where this host's T3 answers, as another T3 reaches it (for example a peer link).
+    pub(crate) fn origin(&self) -> &str {
+        &self.origin
     }
 
     async fn config(&self) -> Result<Value, String> {
@@ -306,11 +306,6 @@ fn thread_summary(t: &Value) -> ThreadSummary {
         worktree: t["worktreePath"].as_str().map(PathBuf::from),
         running: !t["activeRunId"].is_null(),
         archived: !t["archivedAt"].is_null(),
-        harness: t["modelSelection"]["instanceId"]
-            .as_str()
-            .and_then(Harness::of_instance),
-        harness_known: true,
-        moving: None,
         visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
     }
 }
@@ -357,9 +352,6 @@ pub struct ThreadSummary {
     pub worktree: Option<PathBuf>,
     pub running: bool,
     pub archived: bool,
-    pub harness: Option<Harness>,
-    pub harness_known: bool,
-    pub moving: Option<crate::host_move::Moving>,
     pub visited_ms: Option<u64>,
 }
 

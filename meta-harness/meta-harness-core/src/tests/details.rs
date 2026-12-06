@@ -212,27 +212,3 @@ async fn the_usage_limits_of_the_thread_provider_show_remaining_room_pace_and_no
         Some("This account has no subscription limits.")
     );
 }
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_moved_session_pauses_its_enabled_scheduled_tasks_and_no_others() {
-    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
-        TASKS => vec![chunk(
-            id,
-            vec![json!({"tasks": [
-                {"id": "task-1", "title": "Nightly", "threadId": "thread-1", "enabled": true,
-                 "schedule": {"type": "interval", "everyMs": 3_600_000}},
-                {"id": "task-2", "title": "Paused", "threadId": "thread-1", "enabled": false,
-                 "schedule": {"type": "interval", "everyMs": 3_600_000}},
-                {"id": "task-3", "title": "Other", "threadId": "thread-2", "enabled": true,
-                 "schedule": {"type": "interval", "everyMs": 3_600_000}},
-            ]})],
-        )],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    thread.pause_automations().await.unwrap();
-    assert_eq!(
-        fake.payloads("scheduledTasks.setEnabled"),
-        vec![json!({"id": "task-1", "enabled": false})]
-    );
-}

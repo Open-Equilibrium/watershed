@@ -146,14 +146,6 @@ pub struct CarriedFile {
     pub bytes: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct AgentMoveFacts {
-    pub name: String,
-    pub memory_bytes: u64,
-    pub routines: u32,
-    pub earlier: u32,
-}
-
 pub(crate) fn free_name(db: &Connection, home: &Path, name: &str) -> Result<String, String> {
     if get(db, home, name)?.is_none() {
         return Ok(name.to_owned());
@@ -205,13 +197,6 @@ pub(crate) fn memory_files(folder: &Path) -> Result<Vec<(String, PathBuf, u64)>,
     }
     found.sort();
     Ok(found)
-}
-
-pub(crate) fn memory_bytes(agent: &Agent) -> Result<u64, String> {
-    Ok(memory_files(&agent.memory)?
-        .iter()
-        .map(|(_, _, size)| size)
-        .sum())
 }
 
 pub(crate) fn too_large(bytes: u64) -> Option<String> {

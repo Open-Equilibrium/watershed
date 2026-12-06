@@ -59,16 +59,6 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(crate) async fn until(limit: Duration, poll: Duration, done: impl Fn() -> bool) -> bool {
-    tokio::time::timeout(limit, async {
-        while !done() {
-            tokio::time::sleep(poll).await;
-        }
-    })
-    .await
-    .is_ok()
-}
-
 pub fn rfc3339_millis(text: &str) -> Option<i64> {
     let (date, time) = text.split_once('T')?;
     let [year, month, day] = date.split('-').collect::<Vec<_>>()[..] else {
@@ -160,4 +150,15 @@ where
             Some(_) = connections.join_next(), if !connections.is_empty() => {}
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) async fn until(limit: Duration, poll: Duration, done: impl Fn() -> bool) -> bool {
+    tokio::time::timeout(limit, async {
+        while !done() {
+            tokio::time::sleep(poll).await;
+        }
+    })
+    .await
+    .is_ok()
 }

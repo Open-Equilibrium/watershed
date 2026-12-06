@@ -78,7 +78,11 @@ async fn a_move_to_a_host_without_the_repository_asks_for_the_project_and_clones
     let options = thread.handoff_options().await.unwrap();
     assert_eq!(options[0].project_id, None);
     assert!(
-        options[0].reason.as_deref().unwrap_or_default().contains("Add it there first"),
+        options[0]
+            .reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("Add it there first"),
         "{options:?}"
     );
     assert_refused(
@@ -122,10 +126,7 @@ async fn a_persistent_agent_carries_its_memory_and_routines_once_its_thread_depa
     let id = departed(&snapshot).unwrap();
 
     let arrived = settle(&link.b.1, "the agent arrived", |host| async move {
-        host.agents()
-            .await
-            .ok()
-            .filter(|agents| !agents.is_empty())
+        host.agents().await.ok().filter(|agents| !agents.is_empty())
     })
     .await;
     assert_eq!(
@@ -139,5 +140,12 @@ async fn a_persistent_agent_carries_its_memory_and_routines_once_its_thread_depa
     let routines = link.b.1.agent_routines("news-bot").await.unwrap();
     let titles: Vec<&str> = routines.iter().map(|r| r.title.as_str()).collect();
     assert_eq!(titles, ["Morning"]);
-    assert!(project_b.threads().await.unwrap().iter().any(|t| t.id == id));
+    assert!(
+        project_b
+            .threads()
+            .await
+            .unwrap()
+            .iter()
+            .any(|t| t.id == id)
+    );
 }

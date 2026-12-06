@@ -6,10 +6,10 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, Context, GitActionRequest, GitProgress, GitStatus, Lineage, LineageChanges,
-    LocalServer, ModelChoice, MoveCheck, MoveFinish, MovePackage, MoveRecord, Permissions,
-    PullRequestDetail, Refs, RequestId, ResolvedPullRequest, Snapshot, StartThread, Statistics,
-    ThreadEvent, ThreadSummary, Turn, UsageLimits, Watch,
+    Automation, Context, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, Lineage,
+    LineageChanges, LocalServer, ModelChoice, Permissions, PullRequestDetail, Refs, RequestId,
+    ResolvedPullRequest, Snapshot, StartThread, Statistics, ThreadEvent, ThreadSummary, Turn,
+    UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -54,11 +54,6 @@ impl Project {
 
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
         let id: String = self.call(ProjectCall::Start(start)).await?;
-        Ok(self.thread(id))
-    }
-
-    pub async fn move_in(&self, package: MovePackage) -> Result<Thread, String> {
-        let id: String = self.call(ProjectCall::MoveIn(package)).await?;
         Ok(self.thread(id))
     }
 
@@ -196,40 +191,30 @@ reads! {
 }
 
 impl Thread {
-    pub async fn move_check(&self) -> Result<MoveCheck, String> {
-        self.call(ThreadCall::MoveCheck).await
+    pub async fn handoff_options(&self) -> Result<Vec<HandoffOption>, String> {
+        self.call(ThreadCall::HandoffOptions).await
     }
 
-    pub async fn move_out(
+    /// Starts moving the thread to the linked environment `environment_id`. T3 owns the move;
+    /// a persistent agent's memory and routines follow once T3 reports it departed.
+    pub async fn handoff_start(
         &self,
-        transfer: &str,
-        target_address: &str,
-        target_name: &str,
-        target_environment: &str,
-        commit: bool,
-        message: Option<String>,
-    ) -> Result<MovePackage, String> {
-        self.call(ThreadCall::MoveOut {
-            transfer: transfer.to_owned(),
-            target_address: target_address.to_owned(),
-            target_name: target_name.to_owned(),
-            target_environment: target_environment.to_owned(),
-            commit,
-            message,
+        environment_id: &str,
+        project_id: Option<&str>,
+    ) -> Result<Handoff, String> {
+        self.call(ThreadCall::HandoffStart {
+            environment_id: environment_id.to_owned(),
+            project_id: project_id.map(str::to_owned),
         })
         .await
     }
 
-    pub async fn move_finish(&self, transfer: &str, finish: MoveFinish) -> Result<(), String> {
-        self.call(ThreadCall::MoveFinish {
-            transfer: transfer.to_owned(),
-            finish,
-        })
-        .await
+    pub async fn handoff_cancel(&self) -> Result<(), String> {
+        self.call(ThreadCall::HandoffCancel).await
     }
 
-    pub async fn move_record(&self) -> Result<Option<MoveRecord>, String> {
-        self.call(ThreadCall::MoveRecord).await
+    pub async fn handoff_adopt(&self) -> Result<(), String> {
+        self.call(ThreadCall::HandoffAdopt).await
     }
 
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {

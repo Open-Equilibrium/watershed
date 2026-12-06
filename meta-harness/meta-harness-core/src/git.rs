@@ -188,52 +188,6 @@ impl Git {
         self.list_refs(query, cursor, limit, false).await
     }
 
-    pub(crate) async fn local_branch(&self, name: &str) -> Result<Option<Ref>, String> {
-        let mut cursor = 0;
-        loop {
-            let page = self.list_refs(name, cursor, 100, cursor == 0).await?;
-            if let Some(found) = page
-                .refs
-                .into_iter()
-                .find(|known| known.name == name && known.remote.is_none())
-            {
-                return Ok(Some(found));
-            }
-            match page.next {
-                Some(next) => cursor = next,
-                None => return Ok(None),
-            }
-        }
-    }
-
-    pub(crate) async fn one_remote(&self) -> Result<Option<String>, String> {
-        let mut cursor = 0;
-        let mut names = std::collections::BTreeSet::new();
-        loop {
-            let result = self
-                .client
-                .call(
-                    "vcs.listRefs",
-                    json!({"cwd": self.cwd, "refKind": "remote", "includeMatchingRemoteRefs": true, "cursor": cursor, "limit": 100}),
-                )
-                .await?;
-            names.extend(
-                result["refs"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|r| r["remoteName"].as_str().map(str::to_owned)),
-            );
-            if names.len() > 1 {
-                return Ok(None);
-            }
-            match result["nextCursor"].as_u64() {
-                Some(next) => cursor = next,
-                None => return Ok(names.pop_first()),
-            }
-        }
-    }
-
     async fn list_refs(
         &self,
         query: &str,

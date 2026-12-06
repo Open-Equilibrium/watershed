@@ -183,82 +183,6 @@ pub(crate) async fn until_running(thread: &remote::Thread) {
     .await;
 }
 
-pub(crate) async fn hold_turn(thread: &remote::Thread) {
-    thread.send("wait", false).await.unwrap();
-    until_running(thread).await;
-}
-
-pub(crate) async fn send_queued(thread: &remote::Thread, text: &str) {
-    thread.send(text, false).await.unwrap();
-    wait(thread, |s| {
-        s.turns
-            .iter()
-            .any(|t| t.status == TurnStatus::Queued && t.prompt == text)
-    })
-    .await;
-}
-
-pub(crate) async fn ran(thread: &remote::Thread, text: &str) {
-    wait(thread, |s| {
-        s.turns.iter().any(|t| {
-            t.prompt == text && matches!(t.status, TurnStatus::Running | TurnStatus::Completed)
-        })
-    })
-    .await;
-}
-
-pub(crate) async fn move_out(
-    thread: &remote::Thread,
-    transfer: &str,
-    note: Option<&str>,
-) -> Result<MovePackage, String> {
-    thread
-        .move_out(
-            transfer,
-            "host-b",
-            "studio",
-            "environment-target",
-            true,
-            note.map(str::to_owned),
-        )
-        .await
-}
-
-pub(crate) async fn handoff(thread: &remote::Thread) -> MovePackage {
-    move_out(thread, &transfer(), Some("Append")).await.unwrap()
-}
-
-pub(crate) async fn arrival(host: &remote::Host, transfer: &str) -> Arrival {
-    host.move_status(transfer).await.unwrap()
-}
-
-pub(crate) async fn withdraw(host: &remote::Host, transfer: &str) -> Arrival {
-    host.move_abort(transfer).await.unwrap()
-}
-
-pub(crate) async fn release(thread: &remote::Thread, transfer: &str) {
-    thread
-        .move_finish(transfer, MoveFinish::Release)
-        .await
-        .unwrap();
-}
-
-pub(crate) async fn appended(project: &remote::Project) -> remote::Thread {
-    let thread = project.start(codex_start("append first")).await.unwrap();
-    wait(&thread, completed(1)).await;
-    thread
-}
-
-pub(crate) fn pushed_branch(repo: &Path, name: &str) {
-    git(repo, &["checkout", "-q", "-b", name]);
-    git(repo, &["push", "-q", "-u", "origin", name]);
-}
-
-pub(crate) fn local_from_origin(repo: &Path, name: &str) {
-    git(repo, &["fetch", "-q", "origin"]);
-    git(repo, &["branch", name, &format!("origin/{name}")]);
-}
-
 pub(crate) async fn settle<'a, A, T, F, Fut>(arg: &'a A, what: &str, mut step: F) -> T
 where
     F: FnMut(&'a A) -> Fut,
@@ -337,73 +261,6 @@ pub(crate) fn pushed_subject(origin: &Path, branch: &str) -> String {
     String::from_utf8_lossy(&log.stdout).trim().to_owned()
 }
 
-pub(crate) async fn start_codex(home: &Path) -> (Service, remote::Host) {
-    let mut config = service_config(home);
-    for agent in &mut config.acp_agents {
-        agent.id = "codex".to_owned();
-    }
-    start_with(config, home).await
-}
-
-pub(crate) fn codex_start(text: &str) -> StartThread {
-    let mut thread = start(text, Workspace::Checkout, Permissions::FullAccess);
-    thread.model.instance = "codex".to_owned();
-    thread
-}
-
-pub(crate) async fn codex_host(dir: &tempdir::Dir) -> (PathBuf, Service, remote::Host) {
-    let (origin, url) = shared_remote(dir.path());
-    let repo = clone_project(dir.path(), &origin, &url, "a");
-    let (service, host) = start_codex(&dir.path().join("host-a")).await;
-    (repo, service, host)
-}
-
-pub(crate) struct Pair {
-    pub(crate) dir: tempdir::Dir,
-    pub(crate) origin: PathBuf,
-    pub(crate) url: String,
-    pub(crate) repo_a: PathBuf,
-    pub(crate) repo_b: PathBuf,
-    pub(crate) service_a: Service,
-    pub(crate) host_a: remote::Host,
-    pub(crate) service_b: Service,
-    pub(crate) host_b: remote::Host,
-}
-
-impl Pair {
-    pub(crate) async fn codex() -> Self {
-        let dir = tempdir::Dir::new();
-        let (origin, url) = shared_remote(dir.path());
-        let repo_a = clone_project(dir.path(), &origin, &url, "a");
-        let repo_b = clone_project(dir.path(), &origin, &url, "b");
-        let (service_a, host_a) = start_codex(&dir.path().join("host-a")).await;
-        let (service_b, host_b) = start_codex(&dir.path().join("host-b")).await;
-        Self {
-            dir,
-            origin,
-            url,
-            repo_a,
-            repo_b,
-            service_a,
-            host_a,
-            service_b,
-            host_b,
-        }
-    }
-
-    pub(crate) async fn projects(&self) -> (remote::Project, remote::Project) {
-        (
-            self.host_a.project(&self.repo_a).await.unwrap(),
-            self.host_b.project(&self.repo_b).await.unwrap(),
-        )
-    }
-
-    pub(crate) async fn stop(self) {
-        self.service_a.stop().await;
-        self.service_b.stop().await;
-    }
-}
-
 pub(crate) struct Hosts {
     pub(crate) a: (Service, remote::Host),
     pub(crate) b: (Service, remote::Host),
@@ -424,21 +281,6 @@ pub(crate) async fn two_hosts(
         (b_service, b),
         format!("ws://127.0.0.1:{port_b}"),
     )
-}
-
-pub(crate) fn db(home: &Path) -> rusqlite::Connection {
-    rusqlite::Connection::open(home.join("meta-harness.sqlite")).unwrap()
-}
-
-pub(crate) fn exec_sql(home: &Path, sql: &str) {
-    db(home).execute_batch(sql).unwrap();
-}
-
-pub(crate) fn refuse(home: &Path, name: &str, on: &str) {
-    exec_sql(
-        home,
-        &format!("CREATE TRIGGER {name} {on} BEGIN SELECT RAISE(ABORT, 'refused'); END;"),
-    );
 }
 
 pub(crate) fn json_file(path: &Path) -> serde_json::Value {
@@ -481,31 +323,6 @@ pub(crate) async fn assert_handshake_cap(address: &str) {
     drop(idle);
 }
 
-pub(crate) fn peer_row(home: &Path, name: &str) -> (u16, Option<i64>) {
-    db(home)
-        .query_row(
-            "SELECT tunnel_port, linked_ms FROM peer WHERE name = ?1",
-            [name],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .unwrap()
-}
-
-pub(crate) fn tunnel_addr(home: &Path, name: &str) -> String {
-    format!("127.0.0.1:{}", peer_row(home, name).0)
-}
-
-pub(crate) async fn connect_paired(
-    on: &remote::Host,
-    url: &str,
-    kind: ClientKind,
-    name: &str,
-) -> remote::Host {
-    let code = invite(on, kind, Access::Auto).await;
-    let token = remote::pair(url, &code, name).await.unwrap().token;
-    remote::Host::connect_to(url, &token, name).await.unwrap()
-}
-
 pub(crate) async fn invite(host: &remote::Host, kind: ClientKind, access: Access) -> String {
     host.invite(kind, access).await.unwrap()
 }
@@ -533,17 +350,6 @@ pub(crate) async fn linked(dir: &Path) -> (Hosts, String) {
         .await
         .unwrap();
     (link, name)
-}
-
-pub(crate) async fn host_client_names(on: &remote::Host) -> Vec<String> {
-    on.hosts()
-        .await
-        .unwrap()
-        .clients
-        .into_iter()
-        .filter(|client| client.kind == ClientKind::Host)
-        .map(|client| client.name)
-        .collect()
 }
 
 pub(crate) fn t3_environments(home: &Path) -> Vec<serde_json::Value> {

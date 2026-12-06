@@ -271,26 +271,6 @@ async fn mentions(shared: &Shared, source: &str) -> Result<Value, String> {
     to(mentions)
 }
 
-pub(super) async fn move_facts(
-    shared: &Shared,
-    thread: &Thread,
-) -> Result<Option<crate::agents::AgentMoveFacts>, String> {
-    let Some(agent) = agents::of_thread(&shared.store.db(), &shared.home, thread.id())? else {
-        return Ok(None);
-    };
-    Ok(Some(crate::agents::AgentMoveFacts {
-        memory_bytes: agents::memory_bytes(&agent)?,
-        routines: u32::try_from(thread.routine_tasks().await?.len()).unwrap_or(u32::MAX),
-        earlier: u32::try_from(
-            agents::threads(&shared.store.db(), &agent.id)?
-                .len()
-                .saturating_sub(1),
-        )
-        .unwrap_or(u32::MAX),
-        name: agent.name,
-    }))
-}
-
 pub(super) async fn carry(
     shared: &Shared,
     thread: &Thread,
@@ -362,16 +342,6 @@ pub(super) async fn adopt(
         )
         .await?;
     shared.agents.start(shared, &agent.id);
-    Ok(())
-}
-
-pub(super) async fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
-    let _serial = shared.agents.serial.lock().await;
-    let agent = agents::of_thread(&shared.store.db(), &shared.home, thread)?;
-    if let Some(agent) = agent {
-        agents::remove(&shared.store.db(), &agent.id)?;
-        shared.agents.stop(&agent.id);
-    }
     Ok(())
 }
 
@@ -750,17 +720,8 @@ async fn watch(shared: Arc<Shared>, id: String) {
 
 async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
     loop {
-        let agent = agents::get(&shared.store.db(), &shared.home, id)?;
-        let Some(agent) = agent else {
+        if agents::get(&shared.store.db(), &shared.home, id)?.is_none() {
             return Ok(());
-        };
-        let sealed = crate::host_move::state(&shared.store.db(), &agent.thread)?
-            == Some(crate::host_move::State::Sealed);
-        if sealed {
-            return match existing(shared, &agent.root, &agent.thread).await? {
-                Some(thread) => moved_away(shared, &thread).await,
-                None => agents::remove(&shared.store.db(), &agent.id),
-            };
         }
         let thread = {
             let _serial = shared.agents.serial.lock().await;
