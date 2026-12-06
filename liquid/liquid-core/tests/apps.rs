@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 use common::*;
 use liquid_app_runtime::MAX_WRITES_PER_CALL;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, BlockKind, Changed, Created,
-    Document, EntryQuery, Error, FieldKind, Grant, Limit, MAX_APP_BYTES, Mutation, Origin, PageId,
-    Permission, PersonId, Place, Purge, Request, RoleId, RoleSetup, Sensitive, Step, Store, Target,
-    Trigger, ViewId, read_set_touched,
+    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, BlockKind, Cell, Changed,
+    Created, Document, EntryQuery, Error, FieldKind, Grant, Limit, MAX_APP_BYTES, Mutation, Origin,
+    PageId, Permission, PersonId, Place, Purge, Request, RoleId, RoleSetup, RowId, Sensitive, Step,
+    Store, Target, Trigger, ViewId, read_set_touched,
 };
 use serde_json::{Value, json};
 
@@ -1781,4 +1781,82 @@ fn a_sort_or_filter_on_a_field_the_caller_cannot_read_is_refused_in_an_app() {
             .value,
         json!(0)
     );
+}
+
+const HOSTS: &str = r#"import { action, app, link, query, table, text } from "liquid:app";
+
+const people = table("People", { name: text() });
+const trips = table("Trips", { title: text(), host: link(people) });
+
+export default app({
+  tables: { people, trips },
+  queries: {
+    trips: query((db) => db.table(trips).list().length),
+  },
+  actions: {
+    addPerson: action({ description: "Add a person", args: { name: text() } }, (db, args) => { db.table(people).insert({ name: args.name }); return "added"; }),
+    hostNew: action({ description: "Add a person and a trip they host", args: { name: text(), gone: text() } }, (db, args) => {
+      const fresh = db.table(people).insert({ name: args.name });
+      db.table(trips).insert({ title: "Trip", host: [fresh] });
+      db.table(people).remove(args.gone);
+      return "hosted";
+    }),
+  },
+});
+"#;
+
+#[test]
+fn an_approved_held_action_links_the_rows_it_inserted_to_the_rows_they_became() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, HOSTS);
+    workspace
+        .run_action(
+            &page,
+            &app,
+            &owner_call(),
+            "addPerson",
+            json!({"name": "Old"}),
+        )
+        .unwrap();
+    let people = table_id(&mut workspace, "People");
+    let trips = table_id(&mut workspace, "Trips");
+    let gone = workspace.rows(&people, &all()).unwrap().rows[0].id.clone();
+    let scribe = agent_call(&mut workspace, vec![Sensitive::Deletion], &app);
+    let run = workspace
+        .run_action(
+            &page,
+            &app,
+            &scribe,
+            "hostNew",
+            json!({"name": "Ana", "gone": gone.as_str()}),
+        )
+        .unwrap();
+    let proposal = held_proposal(run.applied);
+    workspace
+        .approve(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+
+    let host = workspace
+        .database(&trips)
+        .unwrap()
+        .unwrap()
+        .fields
+        .iter()
+        .find(|field| field.name == "host")
+        .unwrap()
+        .id
+        .clone();
+    let trip = workspace.rows(&trips, &all()).unwrap().rows[0].clone();
+    let Some(Cell::Links(linked)) = trip.cell(&host).cloned() else {
+        panic!("a Links cell")
+    };
+    let known: Vec<RowId> = workspace
+        .rows(&people, &all())
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(linked.len(), 1);
+    assert!(known.contains(&linked[0]), "{linked:?} is not a People row");
 }

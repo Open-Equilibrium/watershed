@@ -439,12 +439,30 @@ fn track<S: Store>(
 }
 
 fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
-    if let Mutation::SetCell { row, .. }
-    | Mutation::SetCells { row, .. }
-    | Mutation::RemoveRow { row, .. } = mutation
-        && row == from
-    {
-        *row = to.clone();
+    let rename_row = |row: &mut RowId| {
+        if row == from {
+            *row = to.clone();
+        }
+    };
+    let rename_cell = |cell: &mut Cell| {
+        if let Cell::Links(rows) = cell {
+            rows.iter_mut().for_each(|row| rename_row(row));
+        }
+    };
+    match mutation {
+        Mutation::SetCell { row, value, .. } => {
+            rename_row(row);
+            rename_cell(value);
+        }
+        Mutation::SetCells { row, cells, .. } => {
+            rename_row(row);
+            cells.iter_mut().for_each(|(_, cell)| rename_cell(cell));
+        }
+        Mutation::AddRow { cells, .. } => {
+            cells.iter_mut().for_each(|(_, cell)| rename_cell(cell));
+        }
+        Mutation::RemoveRow { row, .. } => rename_row(row),
+        _ => {}
     }
 }
 
