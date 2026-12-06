@@ -891,6 +891,7 @@ impl<S: Store> Workspace<S> {
             .cloned()
             .unwrap_or_default();
         let mut writes = Vec::new();
+        let role = Permission::Role(automation.role.clone());
         for step in &automation.setup.steps {
             match step {
                 Step::Set { field, value } => {
@@ -943,7 +944,7 @@ impl<S: Store> Workspace<S> {
                     changed.extend(written.changed);
                 }
                 Step::Notify { message } => {
-                    notices.push(self.render(&table, row, message)?);
+                    notices.push(self.render(&role, &table, row, message)?);
                     last.notified += 1;
                 }
             }
@@ -974,11 +975,18 @@ impl<S: Store> Workspace<S> {
         Ok(id)
     }
 
-    fn render(&mut self, table: &BlockId, row: &RowId, message: &str) -> Result<String, Error> {
+    fn render(
+        &mut self,
+        role: &Permission,
+        table: &BlockId,
+        row: &RowId,
+        message: &str,
+    ) -> Result<String, Error> {
         if tokens(message).next().is_none() {
             return Ok(message.to_string());
         }
         let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let hidden = self.hidden_fields(role, table, &database)?;
         let (_, index) = self.database_index(table)?;
         let cells = index.cells(row).ok_or(Error::NotFound)?.clone();
         let mut shown = vec![self.shown(table, row, &cells)?];
@@ -988,6 +996,7 @@ impl<S: Store> Workspace<S> {
             .iter()
             .map(|field| {
                 let text = match field.kind {
+                    _ if hidden.contains(&field.id) => "hidden".to_owned(),
                     FieldKind::Link => shown[0]
                         .links
                         .iter()
