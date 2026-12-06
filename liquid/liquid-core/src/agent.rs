@@ -9,8 +9,9 @@ use crate::role::{Allows, Scope};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartSource, Document, Error,
-    Mutation, PageId, Permission, RoleId, Sensitive, Template, Workspace, calculation, chart,
+    Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartSetup, ChartSource,
+    ChartValue, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission, RoleId,
+    Sensitive, SourceId, Template, Workspace, calculation, chart,
 };
 
 const AGENTS: &str = "agents";
@@ -199,10 +200,31 @@ fn unreadable() -> Error {
     }
 }
 
+enum Context {
+    Row(BlockId),
+    Line(PageId, BlockId),
+}
+
+enum Root {
+    Table(BlockId),
+    Field(BlockId, FieldId),
+    Formula(Context, String),
+    Chart(ChartSetup),
+    Calculation(PageId, BlockId),
+}
+
+#[derive(Default)]
+struct Walk {
+    pending: Vec<Root>,
+    seen: HashSet<String>,
+    found: Vec<Scope>,
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn hidden_fields(
         &mut self,
         permission: &Permission,
+        table: &BlockId,
         database: &crate::database::Database,
     ) -> Result<Vec<crate::FieldId>, Error> {
         if matches!(permission, Permission::Owner) {
@@ -212,12 +234,9 @@ impl<S: Store> Workspace<S> {
         for field in database
             .fields
             .iter()
-            .filter(|field| field.kind == crate::FieldKind::Formula)
+            .filter(|field| matches!(field.kind, FieldKind::Formula | FieldKind::Link))
         {
-            let mut pending = vec![field.formula.clone()];
-            let mut reads = Vec::new();
-            self.formula_reads(&mut pending, &mut reads)?;
-            for scope in reads {
+            for scope in self.reads(Root::Field(table.clone(), field.id.clone()))? {
                 if !self.permission_allows(permission, &scope)?.read {
                     hidden.push(field.id.clone());
                     break;
@@ -228,130 +247,222 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
-        let mut found = Vec::new();
-        let mut pending = Vec::new();
-        match mutation {
-            Mutation::SetFieldFormula { formula, .. } => pending.push(formula.clone()),
-            Mutation::AddLine { line, .. } => pending.push(line.formula.clone()),
-            Mutation::SetLine { setup, .. } => pending.push(setup.formula.clone()),
-            Mutation::SetChart { setup, .. } => {
-                if let Some(source) = setup.source.clone() {
-                    self.chart_reads(source, &mut HashSet::new(), &mut pending, &mut found)?;
-                }
+        let root = match mutation {
+            Mutation::SetFieldFormula { block, formula, .. } => {
+                Root::Formula(Context::Row(block.clone()), formula.clone())
             }
+            Mutation::AddLine {
+                page, block, line, ..
+            } => Root::Formula(
+                Context::Line(page.clone(), block.clone()),
+                line.formula.clone(),
+            ),
+            Mutation::SetLine {
+                page, block, setup, ..
+            } => Root::Formula(
+                Context::Line(page.clone(), block.clone()),
+                setup.formula.clone(),
+            ),
+            Mutation::SetChart { setup, .. } => Root::Chart(setup.clone()),
             Mutation::BindAppConnection { table, .. }
             | Mutation::SetAppDraftConnection { table, .. }
             | Mutation::SetFieldLink {
                 table: Some(table), ..
-            } => found.push(Scope::Table(table.clone())),
-            _ => {}
-        }
-        self.formula_reads(&mut pending, &mut found)?;
-        Ok(found)
+            } => Root::Table(table.clone()),
+            _ => return Ok(Vec::new()),
+        };
+        self.reads(root)
     }
 
-    fn formula_reads(
-        &mut self,
-        pending: &mut Vec<String>,
-        found: &mut Vec<Scope>,
-    ) -> Result<(), Error> {
-        let mut seen = HashSet::new();
-        while let Some(text) = pending.pop() {
-            let Ok(parsed) = Formula::parse(&text) else {
-                continue;
-            };
-            let refs: Vec<Vec<String>> = parsed
-                .references()
-                .map(|reference| reference.ids().to_vec())
-                .collect();
-            for (link, _) in parsed.links() {
-                let [table, link] = refs[*link].as_slice() else {
-                    continue;
-                };
-                let Some(table) = BlockId::parse(table) else {
-                    continue;
-                };
-                let Some(database) = self.database(&table)? else {
-                    continue;
-                };
-                if let Some(target) = database
-                    .fields
-                    .iter()
-                    .find(|field| field.id.as_str() == link)
-                    .and_then(|field| field.link.clone())
-                {
-                    found.push(Scope::Table(target));
-                }
+    fn reads(&mut self, root: Root) -> Result<Vec<Scope>, Error> {
+        let mut walk = Walk {
+            pending: vec![root],
+            ..Walk::default()
+        };
+        while let Some(root) = walk.pending.pop() {
+            match root {
+                Root::Table(table) => self.table_scope(table, &mut walk)?,
+                Root::Field(table, field) => self.field_reads(table, field, &mut walk)?,
+                Root::Formula(context, text) => self.formula_reads(&context, &text, &mut walk)?,
+                Root::Chart(setup) => self.chart_reads(setup, &mut walk)?,
+                Root::Calculation(page, block) => self.calculation_reads(page, block, &mut walk)?,
             }
-            for ids in &refs {
-                match ids.as_slice() {
-                    [first, second] => {
-                        let chart = PageId::parse(first).zip(BlockId::parse(second));
-                        match chart {
-                            Some((page, block)) if self.page(&page).is_ok() => {
-                                let (doc, _) = self.page(&page)?;
-                                let source =
-                                    chart::stored(doc, &block).and_then(|setup| setup.source);
-                                found.push(Scope::Page(page));
-                                if let Some(source) = source {
-                                    self.chart_reads(source, &mut seen, pending, found)?;
-                                }
-                            }
-                            _ => {
-                                let Some(table) = BlockId::parse(first) else {
-                                    continue;
-                                };
-                                if self.table_name(&table)?.is_some() {
-                                    found.push(Scope::Table(table));
-                                }
-                            }
-                        }
-                    }
-                    [page, block, _] => {
-                        if let (Some(page), Some(block)) =
-                            (PageId::parse(page), BlockId::parse(block))
-                        {
-                            self.calculation_reads(&page, &block, &mut seen, pending, found)?;
-                        }
-                    }
-                    _ => {}
-                }
-            }
+        }
+        Ok(walk.found)
+    }
+
+    fn table_scope(&mut self, table: BlockId, walk: &mut Walk) -> Result<(), Error> {
+        if self.table_name(&table)?.is_some() {
+            walk.found.push(Scope::Table(table));
         }
         Ok(())
     }
 
-    fn chart_reads(
+    fn source_scope(&mut self, source: SourceId, walk: &mut Walk) {
+        if self.area_of_source(&source).is_ok() {
+            walk.found.push(Scope::Source(source));
+        }
+    }
+
+    fn field_reads(
         &mut self,
-        source: ChartSource,
-        seen: &mut HashSet<String>,
-        pending: &mut Vec<String>,
-        found: &mut Vec<Scope>,
+        table: BlockId,
+        field: FieldId,
+        walk: &mut Walk,
     ) -> Result<(), Error> {
-        match source {
-            ChartSource::Table(table) => found.push(Scope::Table(table)),
-            ChartSource::Calculation { page, block } => {
-                self.calculation_reads(&page, &block, seen, pending, found)?;
+        if !walk.seen.insert(format!("field {table} {field}")) {
+            return Ok(());
+        }
+        let Some(database) = self.database(&table)? else {
+            return Ok(());
+        };
+        walk.found.push(Scope::Table(table.clone()));
+        let Some(known) = database.fields.iter().find(|known| known.id == field) else {
+            return Ok(());
+        };
+        match known.kind {
+            FieldKind::Formula => walk
+                .pending
+                .push(Root::Formula(Context::Row(table), known.formula.clone())),
+            FieldKind::Link => {
+                if let Some(target) = known.link.clone() {
+                    self.table_scope(target, walk)?;
+                }
             }
-            ChartSource::Source(source) => found.push(Scope::Source(source)),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn formula_reads(
+        &mut self,
+        context: &Context,
+        text: &str,
+        walk: &mut Walk,
+    ) -> Result<(), Error> {
+        let Ok(formula) = Formula::parse(text) else {
+            return Ok(());
+        };
+        let refs: Vec<Vec<String>> = formula
+            .references()
+            .map(|reference| reference.ids().to_vec())
+            .collect();
+        let targets: HashSet<usize> = formula.links().iter().map(|(_, target)| *target).collect();
+        for (holder_at, target_at) in formula.links() {
+            let holder = match refs[*holder_at].as_slice() {
+                [table, link] => BlockId::parse(table).map(|table| (table, link.clone())),
+                [link] => match context {
+                    Context::Row(table) => Some((table.clone(), link.clone())),
+                    Context::Line(..) => None,
+                },
+                _ => None,
+            };
+            let Some((table, link)) = holder else {
+                continue;
+            };
+            let Some(database) = self.database(&table)? else {
+                continue;
+            };
+            let target = database
+                .fields
+                .iter()
+                .find(|known| known.id.as_str() == link)
+                .filter(|known| known.kind == FieldKind::Link)
+                .and_then(|known| known.link.clone());
+            if let (Some(target), [field]) = (target, refs[*target_at].as_slice()) {
+                walk.pending
+                    .push(Root::Field(target, FieldId::stored(field)));
+            }
+        }
+        for (at, ids) in refs.iter().enumerate() {
+            if targets.contains(&at) {
+                continue;
+            }
+            match ids.as_slice() {
+                [field] => {
+                    if let Context::Row(table) = context {
+                        walk.pending
+                            .push(Root::Field(table.clone(), FieldId::stored(field)));
+                    }
+                }
+                [first, second] => self.pair_reads(first, second, walk)?,
+                [page, block, _] => {
+                    if let (Some(page), Some(block)) = (PageId::parse(page), BlockId::parse(block))
+                    {
+                        walk.pending.push(Root::Calculation(page, block));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Context::Line(page, block) = context
+            && formula.above()
+        {
+            walk.pending
+                .push(Root::Calculation(page.clone(), block.clone()));
+        }
+        Ok(())
+    }
+
+    fn pair_reads(&mut self, first: &str, second: &str, walk: &mut Walk) -> Result<(), Error> {
+        let page = PageId::parse(first).filter(|page| self.page(page).is_ok());
+        if let Some(page) = page {
+            let (doc, _) = self.page(&page)?;
+            if let Some(block) = BlockId::parse(second)
+                && let Some(setup) = chart::stored(doc, &block)
+            {
+                walk.found.push(Scope::Page(page));
+                walk.pending.push(Root::Chart(setup));
+            }
+        } else if let Some(source) =
+            SourceId::parse(first).filter(|source| self.area_of_source(source).is_ok())
+        {
+            walk.found.push(Scope::Source(source));
+        } else if let Some(table) = BlockId::parse(first) {
+            walk.pending
+                .push(Root::Field(table, FieldId::stored(second)));
+        }
+        Ok(())
+    }
+
+    fn chart_reads(&mut self, setup: ChartSetup, walk: &mut Walk) -> Result<(), Error> {
+        match &setup.source {
+            None => {}
+            Some(ChartSource::Table(table)) => {
+                self.table_scope(table.clone(), walk)?;
+                let value = match &setup.value {
+                    ChartValue::Count => None,
+                    ChartValue::Sum(field) | ChartValue::Average(field) => Some(field),
+                };
+                for field in setup.group.iter().chain(value) {
+                    walk.pending.push(Root::Field(table.clone(), field.clone()));
+                }
+            }
+            Some(ChartSource::Source(source)) => self.source_scope(source.clone(), walk),
+            Some(ChartSource::Calculation { page, block }) => walk
+                .pending
+                .push(Root::Calculation(page.clone(), block.clone())),
         }
         Ok(())
     }
 
     fn calculation_reads(
         &mut self,
-        page: &PageId,
-        block: &BlockId,
-        seen: &mut HashSet<String>,
-        pending: &mut Vec<String>,
-        found: &mut Vec<Scope>,
+        page: PageId,
+        block: BlockId,
+        walk: &mut Walk,
     ) -> Result<(), Error> {
-        found.push(Scope::Page(page.clone()));
-        if !seen.insert(format!("{page}/{block}")) {
+        if !walk.seen.insert(format!("calculation {page} {block}")) || self.page(&page).is_err() {
             return Ok(());
         }
-        let (doc, _) = self.page(page)?;
-        pending.extend(calculation::formulas(doc, block));
+        walk.found.push(Scope::Page(page.clone()));
+        let (doc, _) = self.page(&page)?;
+        for formula in calculation::formulas(doc, &block) {
+            walk.pending.push(Root::Formula(
+                Context::Line(page.clone(), block.clone()),
+                formula,
+            ));
+        }
         Ok(())
     }
 }

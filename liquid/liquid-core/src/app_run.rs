@@ -589,14 +589,19 @@ impl<'a, S: Store> Access<'a, S> {
         let (_, index) = self.workspace.table_index(table)?;
         let cells = index.cells(&row).ok_or(Error::NotFound)?.clone();
         let shown = self.workspace.shown(table, &row, &cells)?;
-        let hidden = self.workspace.hidden_fields(&self.permission, &database)?;
+        let hidden = self
+            .workspace
+            .hidden_fields(&self.permission, table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
     }
 
     fn list(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
         let database = self.database(table)?;
-        let filters = filters_of(&database, request.get("filter"))?;
-        let sorts = sorts_of(&database, request.get("sort"))?;
+        let hidden = self
+            .workspace
+            .hidden_fields(&self.permission, table, &database)?;
+        let filters = filters_of(&database, &hidden, request.get("filter"))?;
+        let sorts = sorts_of(&database, &hidden, request.get("sort"))?;
         let start = request.get("start").and_then(Value::as_u64).unwrap_or(0);
         let limit = request
             .get("limit")
@@ -615,7 +620,6 @@ impl<'a, S: Store> Access<'a, S> {
             totals: Vec::new(),
         };
         let page = self.workspace.rows(table, &query)?;
-        let hidden = self.workspace.hidden_fields(&self.permission, &database)?;
         let rows: Vec<Value> = page
             .rows
             .iter()
@@ -735,7 +739,25 @@ fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Erro
         .ok_or_else(|| Error::App(format!("the Table has no field named {name}")))
 }
 
-fn filters_of(database: &Database, value: Option<&Value>) -> Result<Vec<Filter>, Error> {
+fn readable_field<'a>(
+    database: &'a Database,
+    hidden: &[FieldId],
+    name: &str,
+) -> Result<&'a Field, Error> {
+    let field = field_named(database, name)?;
+    if hidden.contains(&field.id) {
+        return Err(Error::App(format!(
+            "the caller's Role does not allow read on {name}, so rows cannot be sorted or filtered by it"
+        )));
+    }
+    Ok(field)
+}
+
+fn filters_of(
+    database: &Database,
+    hidden: &[FieldId],
+    value: Option<&Value>,
+) -> Result<Vec<Filter>, Error> {
     let Some(value) = value.filter(|value| !value.is_null()) else {
         return Ok(Vec::new());
     };
@@ -745,7 +767,7 @@ fn filters_of(database: &Database, value: Option<&Value>) -> Result<Vec<Filter>,
     object
         .iter()
         .map(|(name, given)| {
-            let field = field_named(database, name)?;
+            let field = readable_field(database, hidden, name)?;
             let matches = if given.is_null() {
                 Match::Empty
             } else {
@@ -759,11 +781,15 @@ fn filters_of(database: &Database, value: Option<&Value>) -> Result<Vec<Filter>,
         .collect()
 }
 
-fn sorts_of(database: &Database, value: Option<&Value>) -> Result<Vec<Sort>, Error> {
+fn sorts_of(
+    database: &Database,
+    hidden: &[FieldId],
+    value: Option<&Value>,
+) -> Result<Vec<Sort>, Error> {
     let Some(value) = value.filter(|value| !value.is_null()) else {
         return Ok(Vec::new());
     };
-    let field = field_named(database, text_of(value, "field")?)?;
+    let field = readable_field(database, hidden, text_of(value, "field")?)?;
     Ok(vec![Sort {
         field: field.id.clone(),
         descending: value.get("desc").and_then(Value::as_bool).unwrap_or(false),

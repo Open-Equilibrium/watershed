@@ -68,6 +68,7 @@ pub struct Formula {
     expr: Expr,
     references: Vec<Reference>,
     links: Vec<(usize, usize)>,
+    above: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,6 +111,7 @@ impl Formula {
             depth: 0,
             references: Vec::new(),
             links: Vec::new(),
+            above: false,
         };
         let expr = parser.compare()?;
         match parser.tokens.get(parser.next) {
@@ -118,6 +120,7 @@ impl Formula {
                 expr,
                 references: parser.references,
                 links: parser.links,
+                above: parser.above,
             }),
         }
     }
@@ -128,6 +131,10 @@ impl Formula {
 
     pub fn links(&self) -> &[(usize, usize)] {
         &self.links
+    }
+
+    pub fn above(&self) -> bool {
+        self.above
     }
 
     pub fn evaluate(&self, resolver: &mut dyn Resolve) -> Value {
@@ -264,6 +271,7 @@ struct Parser {
     depth: usize,
     references: Vec<Reference>,
     links: Vec<(usize, usize)>,
+    above: bool,
 }
 
 impl Parser {
@@ -446,7 +454,10 @@ impl Parser {
             Token::Name(name) => Ok(match name.as_str() {
                 "TRUE" => Expr::Value(Value::Bool(true)),
                 "FALSE" => Expr::Value(Value::Bool(false)),
-                "ABOVE" => Expr::Above,
+                "ABOVE" => {
+                    self.above = true;
+                    Expr::Above
+                }
                 _ => Expr::Name,
             }),
             _ => Err(error),

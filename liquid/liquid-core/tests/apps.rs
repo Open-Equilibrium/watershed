@@ -1705,3 +1705,80 @@ fn one_proposal_holds_every_write_of_an_agent_action_and_approval_applies_them_t
     assert!(listed_ids(&mut workspace, &page, &app).is_empty());
     assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
 }
+
+const TASKS: &str = r#"import { app, query, connection } from "liquid:app";
+
+export default app({
+  connections: { tasks: connection() },
+  queries: {
+    byTitle: query((db) => db.table("tasks").list({ sort: { field: "title" } }).length),
+    sorted: query((db) => db.table("tasks").list({ sort: { field: "Total" } }).length),
+    filtered: query((db) => db.table("tasks").list({ filter: { Total: 1 } }).length),
+  },
+});
+"#;
+
+#[test]
+fn a_sort_or_filter_on_a_field_the_caller_cannot_read_is_refused_in_an_app() {
+    let (mut workspace, area, page) = app_workspace();
+    let Created::Table(secret) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Secret".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let amount = field(&mut workspace, &secret, "Amount", FieldKind::Number);
+    let (app, _) = create_app(&mut workspace, &page, TASKS);
+    let (tasks, _) = table(&mut workspace, &page, "Tasks");
+    field(&mut workspace, &tasks, "title", FieldKind::Text);
+    let total = field(&mut workspace, &tasks, "Total", FieldKind::Formula);
+    apply(
+        &mut workspace,
+        Mutation::SetFieldFormula {
+            block: tasks.clone(),
+            field: total,
+            formula: format!("SUM({{{secret}.{amount}}})"),
+        },
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::BindAppConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "tasks".into(),
+            table: tasks.clone(),
+        },
+    )
+    .unwrap();
+    let reader = role_call(
+        &mut workspace,
+        vec![
+            Grant {
+                target: Target::App {
+                    app: app.clone(),
+                    actions: None,
+                },
+                allows: allow(true, false),
+            },
+            Grant {
+                target: Target::Table(tasks.clone()),
+                allows: allow(true, false),
+            },
+        ],
+    );
+    for query in ["sorted", "filtered"] {
+        let message = app_error(workspace.run_query(&page, &app, &reader, query));
+        assert!(message.contains("sorted or filtered"), "{query}: {message}");
+    }
+    assert_eq!(
+        workspace
+            .run_query(&page, &app, &reader, "byTitle")
+            .unwrap()
+            .value,
+        json!(0)
+    );
+}

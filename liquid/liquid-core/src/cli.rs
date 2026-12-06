@@ -579,10 +579,11 @@ impl<S: Store> Workspace<S> {
                 .map_err(|_| Failure::new("usage", "The cursor is not one from table rows."))?,
             None => 0,
         };
+        let hidden = self.hidden_fields(permission, &table, &database)?;
         let mut filters = Vec::new();
         for pair in strings(args, "where")? {
             let (name, value) = split(&pair, '=')?;
-            let field = field_named(&database, name)?;
+            let field = readable_field(&database, &hidden, name)?;
             filters.push(Filter {
                 field: field.id.clone(),
                 matches: Match::Is(cell_of(field, value)?),
@@ -596,7 +597,7 @@ impl<S: Store> Workspace<S> {
                 None => (spec.clone(), false),
             };
             sorts.push(Sort {
-                field: field_named(&database, &name)?.id.clone(),
+                field: readable_field(&database, &hidden, &name)?.id.clone(),
                 descending,
             });
         }
@@ -611,7 +612,6 @@ impl<S: Store> Workspace<S> {
             totals: Vec::new(),
         };
         let page = self.rows(&table, &query)?;
-        let hidden = self.hidden_fields(permission, &database)?;
         let next = start + page.rows.len();
         let cursor = (next < page.count).then(|| next.to_string());
         Ok(json!({
@@ -784,6 +784,24 @@ fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Fail
         .iter()
         .find(|field| field.id.as_str() == name || field.name == name)
         .ok_or_else(|| Failure::new("not_found", format!("No field named {name}.")))
+}
+
+fn readable_field<'a>(
+    database: &'a Database,
+    hidden: &[FieldId],
+    name: &str,
+) -> Result<&'a Field, Failure> {
+    let field = field_named(database, name)?;
+    if hidden.contains(&field.id) {
+        return Err(Failure::new(
+            "denied",
+            format!(
+                "The agent's Role does not allow read on {}, so rows cannot be sorted or filtered by it.",
+                field.name
+            ),
+        ));
+    }
+    Ok(field)
 }
 
 fn set_cells(database: &Database, args: &Value) -> Result<Vec<(FieldId, Cell)>, Failure> {

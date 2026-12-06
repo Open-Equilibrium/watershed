@@ -4,11 +4,13 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, ChartKind, ChartSetup,
-    ChartSource, ChartValue, Created, Error, FieldKind, Grant, LIQUID_AI, Mutation, OTHER_AGENTS,
-    Operation, Origin, PageId, Permission, PersonId, Place, Proposal, ProposalId, Purge, Request,
-    RoleId, RoleSetup, Sensitive, Target, Template,
+    Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, Cell, ChartKind,
+    ChartSetup, ChartSource, ChartValue, Created, Error, FieldId, FieldKind, Grant, LIQUID_AI,
+    LineId, LineSetup, LineStyle, Mutation, OTHER_AGENTS, Operation, Origin, PageId, Permission,
+    PersonId, Place, Proposal, ProposalId, Purge, Request, RoleId, RoleSetup, Sensitive, Shown,
+    SourceId, Target, Template,
 };
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 const READ: Allows = Allows {
@@ -1216,4 +1218,489 @@ fn removing_a_field_or_an_option_is_a_sensitive_deletion_that_waits_for_approval
         .find(|known| known.id == status)
         .unwrap();
     assert_eq!(kept.options.len(), 1);
+}
+
+struct Reading {
+    office: Office,
+    scribe: Actor,
+    expenses: BlockId,
+    secret: BlockId,
+    secret_amount: FieldId,
+    ledger: BlockId,
+    ledger_inner: FieldId,
+    entry: FieldId,
+    spend_inner: FieldId,
+    source: SourceId,
+    source_amount: String,
+    chart_secret: BlockId,
+    chart_inner: BlockId,
+    calc: BlockId,
+    calc_line: LineId,
+    _folder: Folder,
+}
+
+fn chart_on(office: &mut Office, page: &PageId, source: ChartSource, value: ChartValue) -> BlockId {
+    let Created::Block { block, .. } = office
+        .edit(Mutation::AddChartBlock {
+            page: page.clone(),
+            after: None,
+        })
+        .unwrap()
+        .created
+        .unwrap()
+    else {
+        panic!("a Chart Block")
+    };
+    office
+        .edit(Mutation::SetChart {
+            page: page.clone(),
+            block: block.clone(),
+            setup: ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(source),
+                group: None,
+                value,
+            },
+        })
+        .unwrap();
+    block
+}
+
+impl Reading {
+    fn new() -> Self {
+        let mut office = Office::new();
+        let folder = Folder::new("reads");
+        let work = area(&mut office.workspace, "Work");
+        let secret = table(&mut office.workspace, &work, "Secret");
+        let secret_amount = field(&mut office.workspace, &secret, "Amount", FieldKind::Number);
+        let payroll = row(&mut office.workspace, &secret);
+        set_cell(
+            &mut office.workspace,
+            &secret,
+            &payroll,
+            &secret_amount,
+            Cell::Number(42.0),
+        );
+        let path = folder.0.join("ledger.csv");
+        std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
+        let Created::Source(source) = office
+            .workspace
+            .add_source(&owner(), &work, None, path.to_str().unwrap())
+            .unwrap()
+            .created
+            .unwrap()
+        else {
+            panic!("a Source")
+        };
+        let Shown::Table(csv) = office.workspace.source_file(&source, "").unwrap().shown else {
+            panic!("a table")
+        };
+        let source_amount = csv.columns[1].id.to_string();
+
+        let area = office.area.clone();
+        let ledger = table(&mut office.workspace, &area, "Ledger");
+        let ledger_inner = field(&mut office.workspace, &ledger, "Inner", FieldKind::Formula);
+        office
+            .edit(Mutation::SetFieldFormula {
+                block: ledger.clone(),
+                field: ledger_inner.clone(),
+                formula: format!("SUM({{{secret}.{secret_amount}}})"),
+            })
+            .unwrap();
+
+        let expenses = office.expenses.clone();
+        row(&mut office.workspace, &expenses);
+        let entry = field(&mut office.workspace, &expenses, "Entry", FieldKind::Link);
+        office
+            .edit(Mutation::SetFieldLink {
+                block: expenses.clone(),
+                field: entry.clone(),
+                table: Some(ledger.clone()),
+            })
+            .unwrap();
+        let spend_inner = field(
+            &mut office.workspace,
+            &expenses,
+            "Inner",
+            FieldKind::Formula,
+        );
+        office
+            .edit(Mutation::SetFieldFormula {
+                block: expenses.clone(),
+                field: spend_inner.clone(),
+                formula: format!("SUM({{{secret}.{secret_amount}}})"),
+            })
+            .unwrap();
+
+        let page = office.page.clone();
+        let chart_secret = chart_on(
+            &mut office,
+            &page,
+            ChartSource::Table(secret.clone()),
+            ChartValue::Count,
+        );
+        let chart_inner = chart_on(
+            &mut office,
+            &page,
+            ChartSource::Table(ledger.clone()),
+            ChartValue::Sum(ledger_inner.clone()),
+        );
+        let (calc, _) = block(
+            &mut office.workspace,
+            Mutation::AddCalculationBlock {
+                page: page.clone(),
+                after: None,
+            },
+        );
+        let calc_line = office
+            .workspace
+            .calculation(&page, &calc)
+            .unwrap()
+            .unwrap()
+            .lines[0]
+            .id
+            .clone();
+        office
+            .edit(Mutation::SetLine {
+                page: page.clone(),
+                block: calc.clone(),
+                line: calc_line.clone(),
+                setup: LineSetup {
+                    label: "Secret".into(),
+                    formula: format!("SUM({{{secret}.{secret_amount}}})"),
+                    style: LineStyle::Plain,
+                },
+            })
+            .unwrap();
+
+        let editor = office.role(
+            "Editor",
+            vec![Grant {
+                target: Target::Area(area),
+                allows: EDIT,
+            }],
+            &Sensitive::ALL,
+        );
+        office.assign("scribe", &editor).unwrap();
+        let scribe = office.trusted("scribe");
+        Self {
+            office,
+            scribe,
+            expenses,
+            secret,
+            secret_amount,
+            ledger,
+            ledger_inner,
+            entry,
+            spend_inner,
+            source,
+            source_amount,
+            chart_secret,
+            chart_inner,
+            calc,
+            calc_line,
+            _folder: folder,
+        }
+    }
+
+    fn call(&mut self, command: &str, args: Value) -> Result<Value, liquid_channel::Failure> {
+        let scribe = self.scribe.clone();
+        self.office
+            .workspace
+            .cli(scribe, command, args)
+            .map(|(value, _)| value)
+    }
+
+    fn probe(&mut self, name: &str, formula: &str) -> FieldId {
+        let expenses = self.expenses.clone();
+        let probe = field(
+            &mut self.office.workspace,
+            &expenses,
+            name,
+            FieldKind::Formula,
+        );
+        self.office
+            .edit(Mutation::SetFieldFormula {
+                block: expenses,
+                field: probe.clone(),
+                formula: formula.into(),
+            })
+            .unwrap();
+        probe
+    }
+}
+
+#[test]
+fn a_non_owner_gets_no_value_built_from_a_table_it_cannot_read_by_any_reference_kind() {
+    let mut reading = Reading::new();
+    let page = reading.office.page.clone();
+    let refused = Error::Denied {
+        capability: Capability::Read,
+        table: String::new(),
+    };
+    let kinds = [
+        ("a same-row field", format!("{{{}}}", reading.spend_inner)),
+        (
+            "a column of another table's formula field",
+            format!("SUM({{{}.{}}})", reading.ledger, reading.ledger_inner),
+        ),
+        (
+            "a lookup through a link to a formula field",
+            format!(
+                "SUM({{{}.{}}}.{{{}}})",
+                reading.expenses, reading.entry, reading.ledger_inner
+            ),
+        ),
+        (
+            "a same-row link lookup",
+            format!("SUM({{{}}}.{{{}}})", reading.entry, reading.ledger_inner),
+        ),
+        (
+            "a column of a Source",
+            format!("SUM({{{}.{}}})", reading.source, reading.source_amount),
+        ),
+        (
+            "a chart series of a table it cannot read",
+            format!("SUM({{{page}.{}}})", reading.chart_secret),
+        ),
+        (
+            "a chart series valued by a formula field",
+            format!("SUM({{{page}.{}}})", reading.chart_inner),
+        ),
+        (
+            "a calculation line",
+            format!("SUM({{{page}.{}.{}}})", reading.calc, reading.calc_line),
+        ),
+    ];
+    for (index, (kind, text)) in kinds.into_iter().enumerate() {
+        let name = format!("Probe {index}");
+        let expenses = reading.expenses.clone();
+        let probe = field(
+            &mut reading.office.workspace,
+            &expenses,
+            &name,
+            FieldKind::Formula,
+        );
+        assert_eq!(
+            reading
+                .office
+                .act(
+                    &reading.scribe,
+                    Mutation::SetFieldFormula {
+                        block: expenses.clone(),
+                        field: probe.clone(),
+                        formula: text.clone(),
+                    },
+                )
+                .unwrap_err(),
+            refused,
+            "{kind} is written"
+        );
+        reading
+            .office
+            .edit(Mutation::SetFieldFormula {
+                block: expenses.clone(),
+                field: probe.clone(),
+                formula: text.clone(),
+            })
+            .unwrap();
+        let listed = reading
+            .call("table rows", json!({"table": "Expenses"}))
+            .unwrap();
+        assert!(
+            listed["rows"][0]["cells"][name.as_str()].is_null(),
+            "{kind}"
+        );
+        assert!(
+            listed["rows"][0]["hidden"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(name)),
+            "{kind}"
+        );
+        for args in [
+            json!({"table": "Expenses", "sort": [name]}),
+            json!({"table": "Expenses", "where": [format!("{name}=1")]}),
+        ] {
+            assert_eq!(
+                reading.call("table rows", args).unwrap_err().code,
+                "denied",
+                "{kind} sorts or filters"
+            );
+        }
+    }
+    let above = Mutation::AddLine {
+        page,
+        block: reading.calc.clone(),
+        after: Some(reading.calc_line.clone()),
+        line: LineSetup {
+            label: "Above".into(),
+            formula: "SUM(ABOVE)".into(),
+            style: LineStyle::Plain,
+        },
+    };
+    assert_eq!(
+        reading.office.act(&reading.scribe, above).unwrap_err(),
+        refused,
+        "a line summing the lines above"
+    );
+}
+
+#[test]
+fn a_cycle_of_reads_terminates_and_the_loop_still_hides_its_hidden_source() {
+    let mut reading = Reading::new();
+    let expenses = reading.expenses.clone();
+    let first = field(
+        &mut reading.office.workspace,
+        &expenses,
+        "Loop A",
+        FieldKind::Formula,
+    );
+    let second = field(
+        &mut reading.office.workspace,
+        &expenses,
+        "Loop B",
+        FieldKind::Formula,
+    );
+    reading
+        .office
+        .edit(Mutation::SetFieldFormula {
+            block: expenses.clone(),
+            field: first.clone(),
+            formula: format!("{{{second}}}"),
+        })
+        .unwrap();
+    reading
+        .office
+        .edit(Mutation::SetFieldFormula {
+            block: expenses.clone(),
+            field: second.clone(),
+            formula: format!(
+                "{{{first}}}+SUM({{{}.{}}})",
+                reading.secret, reading.secret_amount
+            ),
+        })
+        .unwrap();
+    let listed = reading
+        .call("table rows", json!({"table": "Expenses"}))
+        .unwrap();
+    let hidden = listed["rows"][0]["hidden"].as_array().unwrap();
+    assert!(hidden.contains(&json!("Loop A")), "{hidden:?}");
+    assert!(hidden.contains(&json!("Loop B")), "{hidden:?}");
+
+    let page = reading.office.page.clone();
+    let (loop_calc, _) = block(
+        &mut reading.office.workspace,
+        Mutation::AddCalculationBlock {
+            page: page.clone(),
+            after: None,
+        },
+    );
+    let loop_chart = chart_on(
+        &mut reading.office,
+        &page,
+        ChartSource::Calculation {
+            page: page.clone(),
+            block: loop_calc.clone(),
+        },
+        ChartValue::Count,
+    );
+    let loop_line = reading
+        .office
+        .workspace
+        .calculation(&page, &loop_calc)
+        .unwrap()
+        .unwrap()
+        .lines[0]
+        .id
+        .clone();
+    reading
+        .office
+        .edit(Mutation::SetLine {
+            page: page.clone(),
+            block: loop_calc,
+            line: loop_line,
+            setup: LineSetup {
+                label: "Loop".into(),
+                formula: format!("SUM({{{page}.{loop_chart}}})"),
+                style: LineStyle::Plain,
+            },
+        })
+        .unwrap();
+    reading.probe("Loop probe", &format!("SUM({{{page}.{loop_chart}}})"));
+    let listed = reading
+        .call("table rows", json!({"table": "Expenses"}))
+        .unwrap();
+    assert!(
+        !listed["rows"][0]["hidden"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Loop probe"))
+    );
+}
+
+#[test]
+fn a_link_cell_naming_rows_of_a_table_the_thread_cannot_read_is_hidden_in_page_read() {
+    let mut reading = Reading::new();
+    let area = reading.office.area.clone();
+    let page = reading.office.page.clone();
+    let owners = table(&mut reading.office.workspace, &area, "Owners");
+    let holder = field(
+        &mut reading.office.workspace,
+        &owners,
+        "Holder",
+        FieldKind::Link,
+    );
+    reading
+        .office
+        .edit(Mutation::SetFieldLink {
+            block: owners.clone(),
+            field: holder.clone(),
+            table: Some(reading.secret.clone()),
+        })
+        .unwrap();
+    let name = reading
+        .office
+        .workspace
+        .database(&reading.secret)
+        .unwrap()
+        .unwrap()
+        .fields[0]
+        .id
+        .clone();
+    let payroll = row(&mut reading.office.workspace, &reading.secret);
+    set_cell(
+        &mut reading.office.workspace,
+        &reading.secret,
+        &payroll,
+        &name,
+        Cell::Text("Payroll".into()),
+    );
+    let line = row(&mut reading.office.workspace, &owners);
+    set_cell(
+        &mut reading.office.workspace,
+        &owners,
+        &line,
+        &holder,
+        Cell::Links(vec![payroll]),
+    );
+    reading
+        .office
+        .edit(Mutation::AddTableView {
+            page,
+            after: None,
+            table: owners,
+            title: "Owners".into(),
+            tabs: Vec::new(),
+        })
+        .unwrap();
+    let listed = reading
+        .call("table rows", json!({"table": "Owners"}))
+        .unwrap();
+    assert_eq!(listed["rows"][0]["hidden"], json!(["Holder"]));
+    let read = reading
+        .call("page read", json!({"page": "Budget"}))
+        .unwrap();
+    let markdown = read["markdown"].as_str().unwrap();
+    assert!(!markdown.contains("Payroll"), "{markdown}");
 }

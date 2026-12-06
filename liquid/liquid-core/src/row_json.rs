@@ -11,17 +11,18 @@ pub(crate) fn row_fields(
     let mut fields = Map::new();
     let mut withheld = Vec::new();
     for field in &database.fields {
-        let value = match row.computed.iter().find(|(id, _)| *id == field.id) {
-            Some(_) if hidden.contains(&field.id) => {
-                withheld.push(field.name.clone());
-                Value::Null
+        let value = if hidden.contains(&field.id) {
+            withheld.push(field.name.clone());
+            Value::Null
+        } else {
+            match row.computed.iter().find(|(id, _)| *id == field.id) {
+                Some((_, value)) => value_json(value),
+                None => row
+                    .cells
+                    .iter()
+                    .find(|(id, _)| *id == field.id)
+                    .map_or(Value::Null, |(_, cell)| cell_json(field, cell)),
             }
-            Some((_, value)) => value_json(value),
-            None => row
-                .cells
-                .iter()
-                .find(|(id, _)| *id == field.id)
-                .map_or(Value::Null, |(_, cell)| cell_json(field, cell)),
         };
         fields.insert(field.name.clone(), value);
     }
