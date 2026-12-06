@@ -4,28 +4,15 @@ import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
-import '../rust/api/moves.dart' as moves;
+import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
 import 'project_handles.dart';
 
-class MoveConnectionLost implements Exception {
-  const MoveConnectionLost(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
 typedef HostOpener = Future<HostBackend> Function(String? address);
 
-abstract interface class CarriedMove {
-  String get transfer;
-}
-
 abstract interface class ConfigurationChanges {
-  List<moves.BridgeConfigChange> get changes;
+  List<handoff.BridgeConfigChange> get changes;
 }
 
 abstract interface class HostBackend {
@@ -53,35 +40,22 @@ abstract interface class HostBackend {
 
   Future<String> environmentName();
 
-  Future<moves.BridgeMoveCheck> moveCheck(String root, String id);
   Future<String> environmentId();
-  Future<CarriedMove> moveOut(
+
+  Future<List<handoff.BridgeHandoffOption>> handoffOptions(String root, String id);
+  Future<handoff.BridgeHandoff> handoffStart(
     String root,
     String id, {
-    required String transfer,
-    required String targetAddress,
-    required String targetName,
-    required String targetEnvironment,
-    required bool commit,
+    required String environment,
+    String? project,
   });
-  Future<void> moveFinish(
-    String root,
-    String id,
-    String transfer,
-    String? toHost,
-  );
-  Future<moves.BridgeArrival> moveStatus(String transfer);
-  Future<moves.BridgeArrival> moveAbort(String transfer);
-  Future<moves.BridgeLanding> preflight(String root, String branch);
+  Future<void> handoffCancel(String root, String id);
 
-  Future<moves.BridgeMoveRecord?> moveRecord(String root, String id);
-
-  Future<List<moves.BridgeHostProject>> hostProjects();
-  Future<moves.BridgeHostProject> addProject(String root);
-  Future<moves.BridgeHostProject> cloneProject(String remoteUrl, String path);
+  Future<List<handoff.BridgeHostProject>> hostProjects();
+  Future<handoff.BridgeHostProject> addProject(String root);
+  Future<handoff.BridgeHostProject> cloneProject(String remoteUrl, String path);
   Future<ConfigurationChanges> configurationChanges(HostBackend from);
   Future<void> bringConfiguration(HostBackend from, ConfigurationChanges shown);
-  Future<SessionBackend> moveIn(CarriedMove move, {required String root});
   Future<String> environmentMachine();
 
   Future<List<BridgeAgent>> agents();
@@ -247,68 +221,44 @@ class RustHostBackend implements HostBackend {
   Future<List<BridgeHostThread>> threads() => _host.threads();
 
   @override
-  Future<moves.BridgeMoveCheck> moveCheck(String root, String id) => _projects
-      .use(root, (project) async => (await project.open(id: id)).moveCheck());
-  @override
   Future<String> environmentId() => _host.environmentId();
 
   @override
-  Future<CarriedMove> moveOut(
-    String root,
-    String id, {
-    required String transfer,
-    required String targetAddress,
-    required String targetName,
-    required String targetEnvironment,
-    required bool commit,
-  }) async {
-    final package = await _projects.use(
-      root,
-      (project) async => (await project.open(id: id)).moveOut(
-        transfer: transfer,
-        targetAddress: targetAddress,
-        targetName: targetName,
-        targetEnvironment: targetEnvironment,
-        commit: commit,
-      ),
-    );
-    return _RustCarriedMove(package, await package.transfer());
-  }
-
-  @override
-  Future<void> moveFinish(
+  Future<List<handoff.BridgeHandoffOption>> handoffOptions(
     String root,
     String id,
-    String transfer,
-    String? toHost,
   ) => _projects.use(
     root,
-    (project) async =>
-        (await project.open(id: id))
-            .moveFinish(transfer: transfer, toHost: toHost),
+    (project) async => (await project.open(id: id)).handoffOptions(),
   );
+
   @override
-  Future<moves.BridgeArrival> moveStatus(String transfer) =>
-      _host.moveStatus(transfer: transfer);
+  Future<handoff.BridgeHandoff> handoffStart(
+    String root,
+    String id, {
+    required String environment,
+    String? project,
+  }) => _projects.use(
+    root,
+    (host) async => (await host.open(id: id)).handoffStart(
+      environmentId: environment,
+      projectId: project,
+    ),
+  );
+
   @override
-  Future<moves.BridgeArrival> moveAbort(String transfer) =>
-      _host.moveAbort(transfer: transfer);
+  Future<void> handoffCancel(String root, String id) => _projects.use(
+    root,
+    (project) async => (await project.open(id: id)).handoffCancel(),
+  );
+
   @override
-  Future<moves.BridgeLanding> preflight(String root, String branch) =>
-      _host.preflight(root: root, branch: branch);
+  Future<List<handoff.BridgeHostProject>> hostProjects() => _host.hostProjects();
   @override
-  Future<moves.BridgeMoveRecord?> moveRecord(String root, String id) =>
-      _projects.use(
-        root,
-        (project) async => (await project.open(id: id)).moveRecord(),
-      );
-  @override
-  Future<List<moves.BridgeHostProject>> hostProjects() => _host.hostProjects();
-  @override
-  Future<moves.BridgeHostProject> addProject(String root) =>
+  Future<handoff.BridgeHostProject> addProject(String root) =>
       _host.addHostProject(root: root);
   @override
-  Future<moves.BridgeHostProject> cloneProject(String remoteUrl, String path) =>
+  Future<handoff.BridgeHostProject> cloneProject(String remoteUrl, String path) =>
       _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
   @override
   Future<ConfigurationChanges> configurationChanges(HostBackend from) async {
@@ -326,22 +276,6 @@ class RustHostBackend implements HostBackend {
     from: (from as RustHostBackend)._host,
     shown: (shown as _RustConfigurationChanges).plan,
   );
-  @override
-  Future<SessionBackend> moveIn(
-    CarriedMove move, {
-    required String root,
-  }) async {
-    final package = (move as _RustCarriedMove).package;
-    final arrival = await _host.moveIn(root: root, package: package);
-    final thread = arrival.thread;
-    if (thread == null) {
-      if (arrival.lost) throw MoveConnectionLost(arrival.message);
-      throw arrival.message;
-    }
-    return RustSessionBackend.of(
-      await _projects.use(root, (project) => project.open(id: thread)),
-    );
-  }
 
   @override
   Future<String> environmentMachine() => _host.environmentMachine();
@@ -480,17 +414,9 @@ class RustHostBackend implements HostBackend {
 class _RustConfigurationChanges implements ConfigurationChanges {
   _RustConfigurationChanges(this.plan, this.changes);
 
-  final moves.BridgeConfigChanges plan;
+  final handoff.BridgeConfigChanges plan;
   @override
-  final List<moves.BridgeConfigChange> changes;
-}
-
-class _RustCarriedMove implements CarriedMove {
-  _RustCarriedMove(this.package, this.transfer);
-
-  final moves.BridgeMovePackage package;
-  @override
-  final String transfer;
+  final List<handoff.BridgeConfigChange> changes;
 }
 
 class RustSessionBackend implements SessionBackend {

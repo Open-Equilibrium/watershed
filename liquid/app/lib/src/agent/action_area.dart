@@ -15,7 +15,8 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'mention_menu.dart';
-import 'moving_notice.dart';
+import 'handoff_notice.dart';
+import 'handoff_dialog.dart';
 import 'question_card.dart';
 import 'start_page.dart';
 
@@ -82,12 +83,30 @@ class _ActionAreaState extends State<ActionArea> {
           child: ListenableBuilder(
             listenable: Listenable.merge([
               state.request,
-              state.moving,
-              state.moveWaits,
+              state.handoff,
             ]),
             builder: (context, _) {
-              final move = state.moving.value;
-              if (move != null) return MovingNotice(state: state, move: move);
+              final move = state.handoff.value;
+              if (move != null) {
+                return HandoffNotice(
+                  state: state,
+                  handoff: move,
+                  onRetry: () {
+                    final listed = state.handoffListing;
+                    if (listed != null) {
+                      unawaited(
+                        handoffSession(
+                          context,
+                          state,
+                          listed,
+                          nameOf: (address) =>
+                              state.hostLabel?.call(address) ?? 'Agent host',
+                        ),
+                      );
+                    }
+                  },
+                );
+              }
               final request = state.request.value;
               return request != null && request.approval == null
                   ? QuestionCard(

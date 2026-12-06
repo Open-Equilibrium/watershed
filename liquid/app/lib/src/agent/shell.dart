@@ -43,7 +43,7 @@ import '../workspace/missing_workspace.dart';
 import '../workspace/workspace_state.dart';
 import 'action_area.dart';
 import 'chat_view.dart';
-import 'move_dialog.dart';
+import 'handoff_dialog.dart';
 import 'project_picker.dart';
 import 'session_card_area.dart';
 import 'session_card_layout.dart';
@@ -584,7 +584,7 @@ class _AgentShellState extends State<AgentShell> {
                             onMove: widget.state == null
                                 ? null
                                 : (listed) => unawaited(
-                                    moveSession(
+                                    handoffSession(
                                       context,
                                       widget.state!,
                                       listed,

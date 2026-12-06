@@ -614,7 +614,6 @@ class _SessionRow extends StatelessWidget {
   (String, Color) _label(BuildContext context) {
     final ws = context.ws;
     if (thread.archived) return ('archived', ws.textFaint);
-    if (thread.moving != null) return ('Moving', ws.textFaint);
     if (status != RunStatus.idle) return statusLabel(context, status);
     final updated = thread.updatedMs;
     return (
@@ -632,12 +631,8 @@ class _SessionRow extends StatelessWidget {
         if (selected)
           RowAction('Export record', () => exportSessionRecord(state)),
         RowAction(
-          'Move to host…',
+          'Continue on another agent host…',
           () => onMove?.call(listed),
-          enabled: listed.thread.movable,
-          disabledReason: listed.thread.harnessKnown
-              ? 'Only Claude Code and Codex threads can move.'
-              : 'This host needs a newer Meta-Harness',
         ),
         RowAction(
           thread.archived ? 'Unarchive' : 'Archive thread',

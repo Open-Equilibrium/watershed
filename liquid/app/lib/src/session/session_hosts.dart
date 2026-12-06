@@ -58,7 +58,6 @@ extension SessionHosts on SessionState {
         });
       recent.value = [for (final (_, listed) in sorted) listed];
       unawaited(agents.load());
-      unawaited(recoverMoves());
     }
     try {
       final view = _viewProject;

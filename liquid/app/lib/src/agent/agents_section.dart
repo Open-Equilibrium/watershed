@@ -178,10 +178,9 @@ class _AgentRow extends StatelessWidget {
     return RowMenu(
       actions: [
         RowAction(
-          'Move to host…',
+          'Continue on another agent host…',
           () => onMove?.call(listed!),
-          enabled: listed != null && listed.thread.movable && onMove != null,
-          disabledReason: 'Only Claude Code and Codex agents can move.',
+          enabled: listed != null && onMove != null,
         ),
         null,
         RowAction(

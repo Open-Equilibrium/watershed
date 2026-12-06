@@ -6,26 +6,9 @@ extension SessionEvents on SessionState {
     _sequence = snapshot.sequence;
     _held = null;
     _byId.clear();
-    final record = _moveRecord;
-    _prefix = record == null
-        ? const []
-        : [
-            for (var index = 0; index < record.transcript.length; index++)
-              _carriedView(record.transcript[index], index),
-            ItemView(
-              id: _moveMarkerId,
-              kind: BridgeItemKind.assistantMessage,
-              turn: 0,
-              marker:
-                  'Moved from ${_labelOf(record.fromHost)} to ${_labelOf(record.toHost)} · ${formatClockMs(record.atMs)}',
-            ),
-          ];
-    final transcript =
-        record != null &&
-            snapshot.transcript.firstOrNull?.item.kind ==
-                BridgeItemKind.userMessage
-        ? snapshot.transcript.skip(1)
-        : snapshot.transcript;
+    _prefix = const [];
+    handoff.value = snapshot.handoff;
+    final transcript = snapshot.transcript;
     for (final entry in transcript) {
       _byId[_view(entry.item, entry.turn).id] = _settled(
         _view(entry.item, entry.turn),
@@ -187,6 +170,8 @@ extension SessionEvents on SessionState {
       case BridgeEventKind.modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);
         unawaited(readStatistics());
+      case BridgeEventKind.threadChanged:
+        unawaited(readHandoff());
       case BridgeEventKind.requestOpened:
         _requests[event.request!.id] = event.request!;
       case BridgeEventKind.requestResolved:

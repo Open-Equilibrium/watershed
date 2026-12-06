@@ -95,7 +95,6 @@ extension SessionLifecycle on SessionState {
             .firstOrNull
             ?.thread
             .visitedMs;
-        _syncMoving();
         _sessionLost = false;
         _updateSessionProblem();
         final generation = ++_generation;
@@ -103,7 +102,6 @@ extension SessionLifecycle on SessionState {
           _setGit(next.git());
           final subscribed = await next.subscribe();
           if (generation != _generation) return;
-          _moveRecord = await _recordOf(host, root, next.id);
           if (generation != _generation) return;
           _restore(subscribed.snapshot);
           final events = next.events(subscribed.id);
@@ -142,7 +140,7 @@ extension SessionLifecycle on SessionState {
 
   Future<void> _detach() async {
     _generation++;
-    _moveRecord = null;
+    handoff.value = null;
     _prefix = const [];
     await _subscription?.cancel();
     _subscription = null;
@@ -163,7 +161,6 @@ extension SessionLifecycle on SessionState {
     limits.value = null;
     hostName.value = null;
     _session = null;
-    _syncMoving();
     _updateSessionProblem();
     _sequence = 0;
     _applied = 0;
