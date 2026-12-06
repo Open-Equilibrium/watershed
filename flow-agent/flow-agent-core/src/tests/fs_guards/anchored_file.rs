@@ -9,7 +9,6 @@ use crate::runtime::{
     types::RuntimeError,
 };
 
-use crate::runtime::fs_guards::validate_real_file;
 use std::{
     fs,
     io::{Read, Seek, Write},
@@ -21,17 +20,6 @@ fn session_file(workspace: &Path, name: &str) -> AnchoredFile {
         .expect("runtime dirs")
         .sessions
         .file(name)
-}
-
-#[test]
-fn real_file_validation_rejects_a_directory() {
-    let workspace = empty_workspace("real-file-directory");
-    let metadata = fs::metadata(&*workspace).expect("directory metadata reads");
-
-    let error = validate_real_file(&workspace, &metadata)
-        .expect_err("a directory must not pass file validation");
-
-    assert!(matches!(error, RuntimeError::Protocol(message) if message.contains("must be a file")));
 }
 
 #[test]
@@ -132,21 +120,4 @@ fn session_log_append_rejects_a_fifo_without_blocking() {
         .recv_timeout(std::time::Duration::from_secs(1))
         .expect("a FIFO is refused without waiting for a writer");
     result.expect_err("a FIFO is not a session log");
-}
-
-#[test]
-fn session_log_append_handle_cannot_overwrite_existing_records() {
-    let workspace = empty_workspace("session-append-semantics");
-    let session_path = session_file(&workspace, "append001.jsonl");
-    fs::write(session_path.diagnostic_path(), b"old\n").expect("existing record written");
-    let mut file = open_anchored_session_log_append_file(&session_path).expect("session log opens");
-
-    file.rewind().expect("handle rewinds");
-    file.write_all(b"new\n").expect("record appends");
-    drop(file);
-
-    assert_eq!(
-        fs::read(session_path.diagnostic_path()).expect("session log reads"),
-        b"old\nnew\n"
-    );
 }

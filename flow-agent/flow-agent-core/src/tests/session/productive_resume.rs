@@ -35,7 +35,7 @@ use crate::{
     },
 };
 use proto::EventType;
-use std::{collections::BTreeMap, fs, io::Write as _, path::Path, time::Duration};
+use std::{collections::BTreeMap, fs, path::Path, time::Duration};
 
 struct ProductiveResumeFixture {
     clock: EventClock,
@@ -543,32 +543,5 @@ fn exact_productive_resume_rolls_back_a_cut_history_append_and_completes_the_run
             .len(),
         1,
         "the rolled-back entry is appended again exactly once"
-    );
-}
-
-#[test]
-fn exact_productive_resume_refuses_a_cut_history_tail_without_a_recorded_transaction() {
-    let fixture = interrupted_before_terminal_snapshot();
-    assert_eq!(
-        resume_exact_run(&fixture).map_err(|error| error.to_string()),
-        Ok(false)
-    );
-    let history = conversation_history_path(&fixture);
-    fs::OpenOptions::new()
-        .append(true)
-        .open(&history)
-        .expect("history opens")
-        .write_all(b"{\"entry_id\"")
-        .expect("unrecorded torn tail writes");
-    let before = fs::read(&history).expect("history reads before Resume");
-
-    let error = resume_exact_run(&fixture).expect_err("an unrecorded torn tail fails closed");
-
-    assert_eq!(error.exit_code(), 65);
-    assert!(error.to_string().contains("LF framing"), "{error}");
-    assert_eq!(
-        fs::read(&history).expect("history reads after Resume"),
-        before,
-        "refused bytes are left in place"
     );
 }

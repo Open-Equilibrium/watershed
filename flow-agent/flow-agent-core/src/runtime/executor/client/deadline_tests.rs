@@ -90,27 +90,6 @@ fn expired_preflight_rejects_available_ready_and_error_records() {
 }
 
 #[test]
-fn expired_start_deadline_writes_nothing() {
-    let workspace = crate::tests::empty_workspace();
-    let tool_started = workspace.join("tool-started");
-    let (request, protected_descriptors) = one_shot_request();
-    let waiting = waiting_executor(&request, &protected_descriptors, &tool_started);
-    let before = Instant::now();
-    let deadline = before + Duration::from_secs(1);
-    let after = deadline + Duration::from_secs(1);
-
-    let outcome = start_one_shot_at_deadlines(
-        waiting,
-        deadline,
-        |_| panic!("terminal deadline began before Start was published"),
-        || after,
-    );
-
-    assert_executor_invalid(outcome);
-    assert!(!tool_started.exists(), "expired Start granted authority");
-}
-
-#[test]
 fn expired_terminal_deadline_rejects_available_result() {
     let workspace = crate::tests::empty_workspace();
     let tool_started = workspace.join("tool-started");

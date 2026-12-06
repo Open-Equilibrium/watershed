@@ -186,8 +186,6 @@ fn cleanup_new_empty_conversation(
             "new conversation {conversation_id} identity changed before cleanup"
         )));
     }
-    #[cfg(test)]
-    super::observe_conversation_root_cleanup(&conversation.path);
     let lifecycle_marker =
         super::super::contract::conversation_lifecycle_identity_marker_name(expected);
     for entry in conversation

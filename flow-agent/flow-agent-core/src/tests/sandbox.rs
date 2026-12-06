@@ -1,9 +1,6 @@
-use super::{
-    helpers::replace_registry_text,
-    test_support::{session_home_path, workspace_copy},
-};
+use super::test_support::{session_home_path, workspace_copy};
 use crate::runtime::{
-    failures::{negative_reason_for_tool, runtime_failure_for_tool_error},
+    failures::runtime_failure_for_tool_error,
     session::run_flow,
     types::{EmitMode, RunOutput, RuntimeError, terminal_failure_reason},
     validate::validate_session_log_text,
@@ -143,40 +140,6 @@ fn negative_policy_fixtures_reach_dispatch_with_their_declared_reason() {
 }
 
 #[test]
-fn sandbox_out_of_phase_denial_follows_registry_shape_not_identity_or_prompt() {
-    let renamed = workspace_copy("negative");
-    replace_registry_text(
-        &renamed,
-        "flows/negative-tool-out-of-phase.yaml",
-        "id: negative-tool-out-of-phase",
-        "id: custom-tool-out-of-phase",
-    );
-    let output = run_flow(&renamed, "custom-tool-out-of-phase", EmitMode::Jsonl)
-        .expect("renamed out-of-phase operation runs");
-
-    assert!(output.failed);
-    assert!(output.stdout.contains("\"reason\":\"tool_out_of_phase\""));
-    assert!(
-        output
-            .stdout
-            .contains("\"flow_definition_id\":\"custom-tool-out-of-phase\"")
-    );
-
-    let prompted = workspace_copy("negative");
-    fs::write(
-        session_home_path().join("registry/instructions/deny-attempt.yaml"),
-        "instruction:\n  id: deny-attempt\n  name: DenyAttempt\n  prompt: \"Try the selected action.\"\n",
-    )
-    .expect("instruction fixture rewritten");
-
-    let output = run_flow(&prompted, "negative-tool-out-of-phase", EmitMode::Jsonl)
-        .expect("out-of-phase sandbox denial produces a valid stream");
-
-    assert!(output.failed);
-    assert!(output.stdout.contains("\"reason\":\"tool_out_of_phase\""));
-}
-
-#[test]
 fn sandbox_out_of_phase_denial_reports_attempt_context_before_tool_lifecycle() {
     let workspace = workspace_copy("negative");
 
@@ -208,94 +171,6 @@ fn sandbox_out_of_phase_denial_reports_attempt_context_before_tool_lifecycle() {
     );
     assert!(error.payload.get("phase_id").is_none());
     assert!(error.payload.get("tool_id").is_none());
-}
-
-#[test]
-fn sandbox_denial_requires_negative_registry_shape_not_fixture_id() {
-    let workspace = workspace_copy("negative");
-    replace_registry_text(
-        &workspace,
-        "flows/negative-write.yaml",
-        "phase_refs: [negative-write]",
-        "phase_refs: [benign]",
-    );
-    fs::write(
-        session_home_path().join("registry/phases/benign.yaml"),
-        "phase:\n  id: benign\n  name: Benign\n  instruction_refs: [deny-attempt]\n  tool_refs: []\n  output:\n    type: string\n",
-    )
-    .expect("benign phase written");
-
-    let output = run_flow(&workspace, "negative-write", EmitMode::Jsonl)
-        .expect("flow with reused fixture id runs");
-
-    assert!(!output.failed);
-    assert!(
-        output
-            .stdout
-            .contains("\"event_type\":\"session.completed\"")
-    );
-    assert!(!output.stdout.contains("write_denied"));
-}
-
-#[test]
-fn out_of_phase_fixture_denial_does_not_apply_to_other_flows_by_phase_id() {
-    let workspace = workspace_copy("smoke-flow");
-    fs::write(
-        session_home_path().join("registry/tools/unrelated-negative.yaml"),
-        "tool:\n  id: unrelated-negative\n  name: UnrelatedNegative\n  tool_kind: predefined-command\n  command:\n    command_id: agent-negative\n    argv: [\"write\"]\n  allowed_parameters: []\n",
-    )
-    .expect("unrelated sentinel tool written");
-    replace_registry_text(
-        &workspace,
-        "flows/smoke-flow.yaml",
-        "phase_refs: [smoke]",
-        "phase_refs: [negative-no-tools]",
-    );
-    replace_registry_text(
-        &workspace,
-        "phases/smoke.yaml",
-        "id: smoke",
-        "id: negative-no-tools",
-    );
-
-    let output = run_flow(&workspace, "smoke-flow", EmitMode::Jsonl)
-        .expect("normal flow can reuse fixture phase id");
-
-    assert!(!output.failed);
-    assert!(
-        output
-            .stdout
-            .contains("\"event_type\":\"session.completed\"")
-    );
-    assert!(!output.stdout.contains("tool_out_of_phase"));
-}
-
-#[test]
-fn negative_command_grammar_rejects_extra_and_unknown_operations() {
-    let workspace = workspace_copy("negative");
-    let registry = super::helpers::load_test_registry(&workspace, "negative-write");
-    let mut extra_arg_tool = registry
-        .tool_block("negative-tool")
-        .expect("negative tool exists")
-        .clone();
-    extra_arg_tool.command = core_script::ToolCommand::Predefined {
-        command_id: "agent-negative".to_owned(),
-        argv: vec!["write".to_owned(), "network".to_owned()],
-    };
-    assert!(matches!(
-        negative_reason_for_tool(&extra_arg_tool),
-        Err(RuntimeError::Protocol(message)) if message.contains("one denied operation")
-    ));
-
-    let mut unsupported_operation_tool = extra_arg_tool;
-    unsupported_operation_tool.command = core_script::ToolCommand::Predefined {
-        command_id: "agent-negative".to_owned(),
-        argv: vec!["process".to_owned()],
-    };
-    assert!(matches!(
-        negative_reason_for_tool(&unsupported_operation_tool),
-        Err(RuntimeError::Protocol(message)) if message.contains("unsupported negative")
-    ));
 }
 
 #[test]

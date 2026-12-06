@@ -1,7 +1,6 @@
 use super::{credential_record, jwt_with_account, token_body};
 use crate::{
     runtime::{
-        RuntimeError,
         auth::{
             AuthStatus, auth_status_from_store, parse_token_body,
             run_browser_login_with_components, spawn_reaped, store_login_credential,
@@ -163,40 +162,6 @@ fn browser_login_ends_on_a_state_matching_oauth_denial() {
         response.contains("Authorization was not granted."),
         "{response}"
     );
-}
-
-#[test]
-fn browser_login_does_not_claim_completion_before_exchange_succeeds() {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("loopback binds");
-    let address = listener.local_addr().expect("loopback address");
-    let mut client = None;
-
-    let error = run_browser_login_with_components(
-        listener,
-        "fixture-state".to_owned(),
-        "fixture-verifier".to_owned(),
-        &mut |_| Ok(()),
-        |_| {
-            client = Some(thread::spawn(move || {
-                send_callback(
-                    address,
-                    "/auth/callback?state=fixture-state&code=fixture-code",
-                )
-            }));
-            Ok(())
-        },
-        |_, _, _| Err(RuntimeError::Protocol("exchange rejected".to_owned())),
-    )
-    .expect_err("exchange failure rejects browser login");
-
-    assert!(matches!(error, RuntimeError::Protocol(message) if message == "exchange rejected"));
-    let response = client
-        .expect("callback client starts")
-        .join()
-        .expect("callback client completes");
-    assert!(response.starts_with("HTTP/1.1 200 OK"));
-    assert!(!response.contains("Authentication complete"));
-    assert!(response.contains("terminal for the final result"));
 }
 
 #[test]

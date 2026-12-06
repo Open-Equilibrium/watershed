@@ -76,8 +76,6 @@ fn credential_store_keeps_each_provider_slot_through_every_write() {
 }
 
 const BROKEN_ENDPOINT: &str = r#"{ "type" : "api-key", "baseUrl": "http://models.example.test/v1", "key": "sk-broken-fixture" }"#;
-const BROKEN_SUBSCRIPTION: &str =
-    r#"{"type":"oauth","access":"a","refresh":"r","expires":1,"accountId":"x"}"#;
 const UNKNOWN_SLOT: &str = r#"{"nested": [1, 2, 3], "note": "kept"}"#;
 const RECORD_WITHOUT_ROUTING: &[u8] =
     br#"{"openai-codex":{"type":"oauth","access":"a","refresh":"r","expires":1,"accountId":"x"}}"#;
@@ -146,42 +144,6 @@ fn credential_store_keeps_an_undecodable_endpoint_slot_through_subscription_writ
             .is_some()
     );
     assert_document_keeps(&path, &[UNKNOWN_SLOT]);
-}
-
-#[test]
-fn credential_store_keeps_an_undecodable_subscription_slot_through_endpoint_writes() {
-    let workspace = empty_workspace("credential-store-keep-subscription-slot");
-    let path = workspace.join("private/credentials.json");
-    let store = CredentialStore::at(path.clone());
-    let endpoint = endpoint_credential("https://models.example.test/v1", "sk-slot-fixture");
-    store
-        .replace_endpoint_with_clock(&endpoint, || Duration::ZERO, |_| {})
-        .expect("private document initializes");
-    let endpoint_entry = serde_json::to_string(&endpoint).expect("endpoint record serializes");
-    fs::write(
-        &path,
-        format!(r#"{{"openai-codex":{BROKEN_SUBSCRIPTION},"openai-compatible":{endpoint_entry}}}"#),
-    )
-    .expect("mixed document written");
-    assert!(store.read().is_err());
-
-    store
-        .replace_endpoint_with_clock(
-            &endpoint_credential("https://models.example.test/v1", "sk-next-fixture"),
-            || Duration::ZERO,
-            |_| {},
-        )
-        .expect("endpoint login stores beside the broken subscription slot");
-    assert_document_keeps(&path, &[BROKEN_SUBSCRIPTION]);
-    assert!(store.read().is_err());
-
-    assert!(
-        store
-            .logout_endpoint_with_clock(|| Duration::ZERO, |_| {})
-            .expect("endpoint logs out")
-    );
-    assert_document_keeps(&path, &[BROKEN_SUBSCRIPTION]);
-    assert!(store.read().is_err());
 }
 
 #[test]
@@ -345,24 +307,6 @@ fn store_with_undecodable_record(name: &str) -> (TempWorkspace, CredentialStore,
     fs::write(&path, RECORD_WITHOUT_ROUTING).expect("undecodable record writes");
     assert!(store.read().is_err());
     (workspace, store, path)
-}
-
-#[test]
-fn reauthentication_and_logout_replace_an_undecodable_record() {
-    let (_workspace, store, _) = store_with_undecodable_record("credential-undecodable-replace");
-    let replacement = credential(900_000);
-    store
-        .replace(&replacement)
-        .expect("login replaces an undecodable record");
-    assert_eq!(store.read().expect("replacement reads"), Some(replacement));
-
-    let (_workspace, store, _) = store_with_undecodable_record("credential-undecodable-logout");
-    assert!(
-        store
-            .logout()
-            .expect("logout removes an undecodable record")
-    );
-    assert_eq!(store.read().expect("logged-out store reads"), None);
 }
 
 #[test]

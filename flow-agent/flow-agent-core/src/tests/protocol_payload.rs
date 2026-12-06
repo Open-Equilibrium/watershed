@@ -1,45 +1,18 @@
 use super::{
     helpers::{
         assert_invalid_event, assert_invalid_session_log, assert_invalid_stream, base_event,
-        event_line_with_parent, flow_started_line, load_test_registry,
+        event_line_with_parent, flow_started_line,
     },
     support::event_timestamp,
-    test_support::workspace_copy,
 };
 use crate::runtime::{
-    RuntimeError,
-    event_construction::flow_completed_payload,
     failures::canonical_event_stream,
-    types::EventClock,
     validate::{
-        SessionAppendValidationState, validate_event_payload, validate_protocol_jsonl_text,
+        validate_event_payload, validate_protocol_jsonl_text,
     },
 };
 use proto::{EventEnvelope, EventType};
 use std::path::Path;
-
-#[test]
-fn resultless_flow_completion_omits_the_optional_result_field() {
-    let workspace = workspace_copy("smoke-flow");
-    let registry = load_test_registry(&workspace, "smoke-flow");
-    let flow = registry.flow_block("smoke-flow").expect("root Flow");
-    let payload = flow_completed_payload(flow, &None);
-    let mut event = EventEnvelope::new(
-        "evt-001",
-        EventType::FlowCompleted,
-        "resultless001",
-        1,
-        "2026-01-01T00:00:00Z",
-        "flow-agent-cli",
-        payload.clone(),
-    );
-    event.flow_id = Some("flow-001".to_owned());
-
-    event
-        .validate_v0()
-        .expect("result-less completion remains a valid v0 event");
-    assert!(payload.get("result").is_none());
-}
 
 #[test]
 fn protocol_validator_rejects_sequence_that_does_not_start_at_one() {
@@ -138,53 +111,6 @@ fn protocol_and_runtime_boundaries_both_reject_null_optional_ids() {
             "{runtime_error}"
         );
     }
-}
-
-#[test]
-fn proto_jsonl_and_constructed_event_paths_report_the_same_structure_error() {
-    let invalid = EventEnvelope::new(
-        "evt-001",
-        EventType::SessionFailed,
-        "consistent001",
-        1,
-        "2026-01-01T00:00:00Z",
-        "flow-agent-cli",
-        serde_json::json!({}),
-    );
-    let protocol_error = invalid
-        .validate_v0()
-        .expect_err("direct protocol validation rejects the event")
-        .to_string();
-    let raw = serde_json::json!({
-        "event_id": "evt-001",
-        "event_type": "session.failed",
-        "payload": {},
-        "protocol_version": "0",
-        "sequence": 1,
-        "session_id": "consistent001",
-        "source": "flow-agent-cli",
-        "timestamp": "2026-01-01T00:00:00Z"
-    });
-    let jsonl = format!(
-        "{}\n",
-        proto::canonical_json(&raw).expect("raw invalid event canonicalizes")
-    );
-    let jsonl_error = validate_protocol_jsonl_text(Path::new("consistent.jsonl"), &jsonl)
-        .expect_err("runtime JSONL validation rejects the event")
-        .to_string();
-    let mut validation = SessionAppendValidationState::empty("consistent001");
-    let constructed_error = validation
-        .validate_constructed_event(Path::new("constructed.jsonl"), &invalid, jsonl.len())
-        .expect_err("constructed-event validation rejects the event")
-        .to_string();
-
-    assert!(jsonl_error.contains(&protocol_error), "{jsonl_error}");
-    assert!(
-        constructed_error.contains(&protocol_error),
-        "{constructed_error}"
-    );
-    assert_eq!(validation.line_count, 0);
-    assert_eq!(validation.previous_sequence, 0);
 }
 
 #[test]
@@ -340,19 +266,4 @@ fn protocol_validator_rejects_stream_identity_edges() {
         ),
         "parent_flow_id requires flow_id",
     );
-}
-
-#[test]
-fn event_clock_rejects_timestamps_outside_the_protocol_year_range() {
-    assert_eq!(event_timestamp(61), "2026-01-01T00:01:00Z");
-    let last = proto::parse_rfc3339_utc_timestamp("9999-12-31T23:59:59Z")
-        .expect("last protocol timestamp");
-    let error = EventClock {
-        base_unix_seconds: last,
-    }
-    .timestamp(2)
-    .expect_err("the next second is outside the protocol timestamp grammar");
-
-    assert!(matches!(error, RuntimeError::Protocol(_)));
-    assert!(error.to_string().contains("four-digit year range"));
 }

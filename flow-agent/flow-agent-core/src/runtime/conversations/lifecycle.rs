@@ -15,37 +15,9 @@ pub(crate) use creation::{
     set_productive_run_creation_observer,
 };
 pub(super) use reclamation::remove_unpublished_productive_run_marker;
-#[cfg(test)]
-pub(crate) use reclamation::set_run_sibling_scan_observer;
 pub(crate) use reclamation::{reclaim_productive_run_creation, reclaim_unpublished_productive_run};
 #[cfg(test)]
 pub(crate) use recovery::set_conversation_lifecycle_cleanup_observer;
-
-#[cfg(test)]
-type ConversationRootCleanupObserver = Box<dyn FnOnce(&std::path::Path)>;
-
-#[cfg(test)]
-std::thread_local! {
-    static CONVERSATION_ROOT_CLEANUP_OBSERVER:
-        std::cell::RefCell<Option<ConversationRootCleanupObserver>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-#[cfg(test)]
-pub(crate) fn set_conversation_root_cleanup_observer(
-    observer: impl FnOnce(&std::path::Path) + 'static,
-) {
-    CONVERSATION_ROOT_CLEANUP_OBSERVER.with(|slot| slot.replace(Some(Box::new(observer))));
-}
-
-#[cfg(test)]
-fn observe_conversation_root_cleanup(path: &std::path::Path) {
-    CONVERSATION_ROOT_CLEANUP_OBSERVER.with(|slot| {
-        if let Some(observer) = slot.replace(None) {
-            observer(path);
-        }
-    });
-}
 
 pub(super) fn reconcile_releases(
     run: Result<(), RuntimeError>,

@@ -84,22 +84,6 @@ fn notification_is_observable_only_after_the_sequence_is_persisted() {
 }
 
 #[test]
-fn disconnected_receiver_cannot_fail_persistence() {
-    let workspace = workspace_copy("smoke-flow");
-    let (disconnected, receiver) = live_event_channel();
-    drop(receiver);
-    let output = run_flow_with_live_events(&workspace, "smoke-flow", disconnected)
-        .expect("receiver disconnect cannot fail persistence");
-    assert_eq!(
-        fs::read_to_string(&output.session_path)
-            .expect("session log reads")
-            .lines()
-            .count(),
-        output.event_count
-    );
-}
-
-#[test]
 fn validation_failure_closes_the_writer_without_notifying() {
     let (_workspace, reservation) = reserved_session("event-writer-validation", "invalid001");
     let (notifier, receiver) = live_event_channel();

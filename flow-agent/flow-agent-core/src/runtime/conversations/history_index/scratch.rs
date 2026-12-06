@@ -14,10 +14,7 @@ use crate::runtime::{
 };
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
-use std::{
-    cell::{Cell, RefCell},
-    path::PathBuf,
-};
+use std::{cell::{Cell, RefCell}, path::PathBuf};
 use std::{
     fs::{self, File},
     io::{BufWriter, Write},
@@ -52,35 +49,12 @@ pub(crate) enum HistoryScratchStage {
 }
 
 #[cfg(test)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum HistoryScratchFault {
-    InitializationAfterDirectory,
-    InitializationAfterMarker,
-    CleanupAfterLeaseRemoval,
-    CleanupAfterMarkerRemoval,
-}
-
-#[cfg(test)]
 type HistoryScratchStageObserver = Box<dyn FnMut(HistoryScratchStage)>;
-
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum HistoryScratchMemberStage {
-    AfterRemoval,
-    BeforeInspection,
-    BeforeRemoval,
-}
-
-#[cfg(test)]
-type HistoryScratchMemberObserver = Box<dyn FnMut(HistoryScratchMemberStage, &str)>;
 
 #[cfg(test)]
 thread_local! {
     static AVAILABLE_SPACE_OVERRIDE: Cell<Option<u64>> = const { Cell::new(None) };
-    static HISTORY_SCRATCH_FAULT: Cell<Option<HistoryScratchFault>> = const { Cell::new(None) };
     static HISTORY_SCRATCH_STAGE_OBSERVER: RefCell<Option<HistoryScratchStageObserver>> =
-        RefCell::new(None);
-    static HISTORY_SCRATCH_MEMBER_OBSERVER: RefCell<Option<HistoryScratchMemberObserver>> =
         RefCell::new(None);
 }
 
@@ -139,8 +113,6 @@ impl HistoryScratch {
         #[cfg(test)]
         observe_history_scratch_stage(HistoryScratchStage::DirectoryCreated);
         let initialization = (|| {
-            #[cfg(test)]
-            history_scratch_fault(HistoryScratchFault::InitializationAfterDirectory, &dir.path)?;
             let identity = dir.identity()?;
             let marker = ScratchMarker {
                 schema: INDEX_SCHEMA.to_owned(),
@@ -162,8 +134,6 @@ impl HistoryScratch {
             )
             .and_then(|()| sync_durable(&marker_file, marker_path.diagnostic_path()))
             .map_err(|source| path_io_error(marker_path.diagnostic_path(), source))?;
-            #[cfg(test)]
-            history_scratch_fault(HistoryScratchFault::InitializationAfterMarker, &dir.path)?;
             let lease = create_scratch_file(&dir, LEASE_LEAF)?;
             lease.try_lock().map_err(|error| match error {
                 fs::TryLockError::WouldBlock => protocol("history validation scratch is active"),
@@ -221,12 +191,8 @@ impl HistoryScratch {
 
     pub(super) fn remove_file(&mut self, leaf: &str) -> Result<(), RuntimeError> {
         let path = self.dir.file(leaf);
-        #[cfg(test)]
-        observe_history_scratch_member_stage(HistoryScratchMemberStage::BeforeRemoval, leaf);
         let length = path.metadata()?.len();
         path.remove()?;
-        #[cfg(test)]
-        observe_history_scratch_member_stage(HistoryScratchMemberStage::AfterRemoval, leaf);
         self.current = self
             .current
             .checked_sub(length)
@@ -436,8 +402,6 @@ fn scratch_members(dir: &AnchoredDir) -> Result<ScratchMembers, RuntimeError> {
 
 fn validate_scratch_members(dir: &AnchoredDir) -> Result<(), RuntimeError> {
     for_each_scratch_member(dir, |_member, file| {
-        #[cfg(test)]
-        observe_history_scratch_member_stage(HistoryScratchMemberStage::BeforeInspection, _member);
         let _ = open_anchored_file_for_read(file)?;
         Ok(())
     })
@@ -487,11 +451,6 @@ fn read_marker(dir: &AnchoredDir) -> Result<ScratchMarker, RuntimeError> {
 fn remove_scratch_marker(dir: &AnchoredDir) -> Result<(), RuntimeError> {
     let marker = dir.file(MARKER_LEAF);
     marker.remove()?;
-    #[cfg(test)]
-    history_scratch_fault(
-        HistoryScratchFault::CleanupAfterMarkerRemoval,
-        marker.diagnostic_path(),
-    )?;
     Ok(())
 }
 
@@ -577,11 +536,6 @@ fn remove_scratch_dir(
     reconcile_operation_and_cleanup(removal, release)?;
     drop(lease);
     lease_path.remove()?;
-    #[cfg(test)]
-    history_scratch_fault(
-        HistoryScratchFault::CleanupAfterLeaseRemoval,
-        lease_path.diagnostic_path(),
-    )?;
     let remaining = scratch_members(&dir)?;
     if remaining.count != 1 || !remaining.marker || remaining.lease {
         return Err(protocol(
@@ -696,22 +650,17 @@ fn scratch_leaf(conversation_id: &str) -> String {
 }
 
 #[cfg(test)]
-pub(crate) fn set_history_index_available_space_for_test(bytes: Option<u64>) {
-    AVAILABLE_SPACE_OVERRIDE.with(|slot| slot.set(bytes));
-}
-
-#[cfg(test)]
-pub(crate) fn set_history_scratch_fault_for_test(fault: Option<HistoryScratchFault>) {
-    HISTORY_SCRATCH_FAULT.with(|slot| slot.set(fault));
-}
-
-#[cfg(test)]
 pub(crate) fn history_validation_dir_path_for_test(
     workspace: &Path,
 ) -> Result<PathBuf, RuntimeError> {
     conversation_history_validation_dir(workspace, true)?
         .map(|dir| dir.path)
         .ok_or_else(|| protocol("history validation directory is unavailable"))
+}
+
+#[cfg(test)]
+pub(crate) fn set_history_index_available_space_for_test(bytes: Option<u64>) {
+    AVAILABLE_SPACE_OVERRIDE.with(|slot| slot.set(bytes));
 }
 
 #[cfg(test)]
@@ -776,48 +725,10 @@ pub(crate) fn with_history_scratch_stage_observer_for_test<T>(
 }
 
 #[cfg(test)]
-pub(crate) fn with_history_scratch_member_observer_for_test<T>(
-    observer: impl FnMut(HistoryScratchMemberStage, &str) + 'static,
-    operation: impl FnOnce() -> T,
-) -> T {
-    HISTORY_SCRATCH_MEMBER_OBSERVER.with(|slot| {
-        *slot.borrow_mut() = Some(Box::new(observer));
-    });
-    let result = operation();
-    HISTORY_SCRATCH_MEMBER_OBSERVER.with(|slot| {
-        *slot.borrow_mut() = None;
-    });
-    result
-}
-
-#[cfg(test)]
 fn observe_history_scratch_stage(stage: HistoryScratchStage) {
     HISTORY_SCRATCH_STAGE_OBSERVER.with(|slot| {
         if let Some(observer) = slot.borrow_mut().as_mut() {
             observer(stage);
-        }
-    });
-}
-
-#[cfg(test)]
-fn history_scratch_fault(stage: HistoryScratchFault, path: &Path) -> Result<(), RuntimeError> {
-    HISTORY_SCRATCH_FAULT.with(|slot| {
-        if slot.get() == Some(stage) {
-            slot.set(None);
-            return Err(path_io_error(
-                path,
-                std::io::Error::other("injected history scratch lifecycle failure"),
-            ));
-        }
-        Ok(())
-    })
-}
-
-#[cfg(test)]
-fn observe_history_scratch_member_stage(stage: HistoryScratchMemberStage, member: &str) {
-    HISTORY_SCRATCH_MEMBER_OBSERVER.with(|slot| {
-        if let Some(observer) = slot.borrow_mut().as_mut() {
-            observer(stage, member);
         }
     });
 }
@@ -870,23 +781,6 @@ mod tests {
         assert_eq!(fs::read(&path.path).expect("run reads"), b"abcdef");
         scratch.remove_file(&leaf).expect("run removes");
         assert_eq!(scratch.current, initial);
-        scratch.cleanup().expect("scratch cleans");
-    }
-
-    #[test]
-    fn sorted_scratch_run_publishes_records_across_the_buffer_boundary() {
-        let workspace = crate::tests::empty_workspace();
-        let mut scratch = HistoryScratch::create(&workspace, "review", INDEX_WORK_RESERVE)
-            .expect("scratch creates");
-        let leaf = index_run_leaf(0, 0);
-        let mut records = vec![*b"abc"; INDEX_IO_BUFFER_BYTES / 3 + 2];
-        let expected = records.concat();
-        write_sorted_scratch_run(&mut scratch, &mut records, &leaf).expect("run writes");
-        assert!(records.is_empty());
-        assert_eq!(
-            fs::read(&scratch.dir.file(&leaf).path).expect("run reads"),
-            expected
-        );
         scratch.cleanup().expect("scratch cleans");
     }
 

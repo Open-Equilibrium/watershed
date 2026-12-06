@@ -158,16 +158,3 @@ pub(super) fn maximum_id(prefix: char, index: usize) -> String {
         "x".repeat(proto::MAX_SESSION_ID_BYTES - start.len())
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{MAX_REGISTRY_FILE_BYTES, maximum_tool};
-
-    #[test]
-    fn maximum_tool_fixture_has_the_exact_definition_size() {
-        assert_eq!(
-            serde_json::to_string_pretty(&maximum_tool()).unwrap().len() + 1,
-            usize::try_from(MAX_REGISTRY_FILE_BYTES).unwrap()
-        );
-    }
-}

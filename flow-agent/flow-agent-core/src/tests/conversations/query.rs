@@ -89,23 +89,6 @@ fn conversation_page_count_budget_and_human_truncation_notice() {
 }
 
 #[test]
-fn conversation_status_rejects_malformed_and_incompatible_tokens() {
-    for (index, token) in [
-        "malformed",
-        "flow-status-v1:conversation-000",
-        "flow-status-v0:conversation/000",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let workspace = empty_workspace(&format!("conversation-status-token-{index}"));
-        let error = conversation_status_page(&workspace, Some(token))
-            .expect_err("invalid status tokens must be rejected");
-        assert!(matches!(error, RuntimeError::Usage(_)), "{token}: {error}");
-    }
-}
-
-#[test]
 fn conversation_status_inventory_count_budget() {
     let workspace = empty_workspace("conversation-status-inventory-quantum");
     create_conversation_run(

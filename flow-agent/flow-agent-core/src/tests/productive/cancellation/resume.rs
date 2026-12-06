@@ -6,32 +6,24 @@ use crate::{
     },
 };
 
-fn cancel_during_preflight() {
-    assert_eq!(
-        crate::request_productive_interrupt(),
-        crate::ProductiveInterruptAction::Cancel
-    );
-}
-
-fn cancel_then_platform_error() -> Result<(), RuntimeError> {
-    cancel_during_preflight();
-    Err(RuntimeError::ProductiveExecutionUnavailable)
-}
-
-fn cancel_then_preflight_success() -> Result<(), RuntimeError> {
-    cancel_during_preflight();
-    Ok(())
-}
-
 #[test]
 fn resume_cancellation_wins_over_preflight_outcome() {
-    for (name, preflight) in [
-        (
-            "platform preflight error",
-            cancel_then_platform_error as fn() -> Result<(), RuntimeError>,
-        ),
-        ("workspace preflight success", cancel_then_preflight_success),
-    ] {
+    fn cancel() {
+        let action = crate::request_productive_interrupt();
+        assert_eq!(action, crate::ProductiveInterruptAction::Cancel);
+    }
+    let preflights: [fn() -> Result<(), RuntimeError>; 2] = [
+        || {
+            cancel();
+            Err(RuntimeError::ProductiveExecutionUnavailable)
+        },
+        || {
+            cancel();
+            Ok(())
+        },
+    ];
+
+    for preflight in preflights {
         let workspace = workspace_copy("smoke-flow");
         write_productive_workspace_config(&workspace);
         let mut provider = FakeProvider::default();
@@ -40,13 +32,10 @@ fn resume_cancellation_wins_over_preflight_outcome() {
             preflight,
             &mut provider,
         )
-        .expect_err(name);
+        .expect_err("cancellation wins over the preflight outcome");
 
-        assert!(
-            matches!(error, RuntimeError::Cancelled),
-            "{name}: {error:?}"
-        );
-        assert!(provider.bodies.is_empty(), "{name}");
-        assert!(!crate::settle_productive_operation(), "{name}");
+        assert!(matches!(error, RuntimeError::Cancelled), "{error:?}");
+        assert!(provider.bodies.is_empty());
+        assert!(!crate::settle_productive_operation());
     }
 }

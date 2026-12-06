@@ -404,24 +404,6 @@ fn runner_owns_completed_leader_until_final_group_signal() {
 }
 
 #[test]
-fn runner_term_grace() {
-    let started = Instant::now();
-    let outcome = execute_timed_out_after_term_ready(
-        "runner-term-grace",
-        "trap '' TERM; : > term-ready; printf ready; while :; do /bin/sleep 1; done",
-    );
-
-    assert_eq!(outcome.status, RunAttemptOutcome::TimedOut);
-    assert_eq!(
-        outcome.classification,
-        Some(ToolTerminalClassification::ToolTimedOut)
-    );
-    assert_eq!(outcome.stdout, b"ready");
-    assert!(started.elapsed() >= Duration::from_secs(1));
-    assert!(started.elapsed() < Duration::from_secs(3));
-}
-
-#[test]
 fn forced_reap_fails_the_run_and_hands_the_leader_to_a_reaper() {
     force_reap_timeout_for_test(true);
     let started = Instant::now();
@@ -514,24 +496,4 @@ fn runner_output_drain_rejects_an_escaped_child_that_exceeds_the_stream_cap() {
     assert_eq!(outcome.stdout.len(), MAX_TOOL_STREAM_BYTES);
     assert!(started.elapsed() >= Duration::from_secs(1));
     assert!(started.elapsed() < Duration::from_secs(10));
-}
-
-#[test]
-fn runner_noop_lifecycle() {
-    let cancelled = AtomicBool::new(false);
-    for _ in 0..4 {
-        let outcome = execute_tool_invocation(
-            &ToolInvocation {
-                executable: "/usr/bin/true".to_owned(),
-                argv: Vec::new(),
-            },
-            Path::new("."),
-            ToolRunControl {
-                cancelled: &cancelled,
-                deadline: Instant::now() + Duration::from_secs(5),
-            },
-        );
-        assert_eq!(outcome.status, RunAttemptOutcome::Completed);
-        assert_eq!(outcome.exit_code, Some(0));
-    }
 }

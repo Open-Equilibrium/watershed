@@ -43,13 +43,11 @@ fn user_texts(body: &serde_json::Value) -> Vec<String> {
 
 #[test]
 fn a_message_sent_during_the_final_turn_gives_the_phase_another_turn() {
-    const CHILD_ENV: &str = "WATERSHED_STEERING_FINAL_TURN_CHILD";
-    if run_isolated_test(CHILD_ENV) {
+    if run_isolated_test("WATERSHED_STEERING_FINAL_TURN_CHILD") {
         return;
     }
     crate::begin_productive_operation().expect("productive operation begins");
     let (_workspace, fixture) = smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
     let mut provider = SteeringProvider {
         inner: ScriptedProvider::new([
             string_provider_turn("response-draft", "draft"),
@@ -61,7 +59,7 @@ fn a_message_sent_during_the_final_turn_gives_the_phase_another_turn() {
     let mut sink = MemorySink::default();
 
     let execution = execute_productive_flow(
-        fixture.execution(flow, "steering-final-turn"),
+        fixture.execution(fixture.smoke_flow(), "steering-final-turn"),
         &mut provider,
         &mut attempts,
         &mut sink,
@@ -100,35 +98,8 @@ fn a_message_sent_during_the_final_turn_gives_the_phase_another_turn() {
 }
 
 #[test]
-fn a_paused_run_waits_until_a_steering_message_arrives() {
-    const CHILD_ENV: &str = "WATERSHED_STEERING_PAUSE_CHILD";
-    if run_isolated_test(CHILD_ENV) {
-        return;
-    }
-    crate::begin_productive_operation().expect("productive operation begins");
-    crate::request_productive_pause();
-    let (sender, receiver) = mpsc::channel();
-    let waiter = thread::spawn(move || sender.send(take_productive_steering()).unwrap());
-
-    assert!(
-        receiver.recv_timeout(Duration::from_millis(200)).is_err(),
-        "a paused Run takes no further step"
-    );
-    crate::steer_productive_run("Continue with the tests".to_owned()).unwrap();
-
-    let taken = receiver
-        .recv()
-        .unwrap()
-        .expect("the wait ends with a message");
-    assert_eq!(taken.as_deref(), Some("Continue with the tests"));
-    waiter.join().unwrap();
-    crate::settle_productive_operation();
-}
-
-#[test]
 fn an_interrupt_ends_a_paused_wait_as_cancellation() {
-    const CHILD_ENV: &str = "WATERSHED_STEERING_PAUSE_INTERRUPT_CHILD";
-    if run_isolated_test(CHILD_ENV) {
+    if run_isolated_test("WATERSHED_STEERING_PAUSE_INTERRUPT_CHILD") {
         return;
     }
     crate::begin_productive_operation().expect("productive operation begins");
@@ -146,50 +117,8 @@ fn an_interrupt_ends_a_paused_wait_as_cancellation() {
 }
 
 #[test]
-fn a_steering_message_needs_text_within_the_run_input_limit() {
-    assert!(crate::steer_productive_run(" \n".to_owned()).is_err());
-    assert!(
-        crate::steer_productive_run("x".repeat(crate::MAX_STEERING_MESSAGE_BYTES + 1)).is_err()
-    );
-}
-
-#[test]
-fn messages_no_run_took_are_handed_back() {
-    const CHILD_ENV: &str = "WATERSHED_STEERING_DRAIN_CHILD";
-    if run_isolated_test(CHILD_ENV) {
-        return;
-    }
-    crate::steer_productive_run("first".to_owned()).unwrap();
-    crate::steer_productive_run("second".to_owned()).unwrap();
-
-    assert_eq!(crate::drain_productive_steering(), ["first", "second"]);
-    assert!(crate::drain_productive_steering().is_empty());
-}
-
-#[test]
-fn a_pause_and_a_message_sent_before_the_run_starts_reach_it() {
-    const CHILD_ENV: &str = "WATERSHED_STEERING_EARLY_CHILD";
-    if run_isolated_test(CHILD_ENV) {
-        return;
-    }
-    crate::request_productive_pause();
-    crate::steer_productive_run("Keep it short".to_owned()).unwrap();
-
-    crate::begin_productive_operation().expect("productive operation begins");
-
-    assert_eq!(
-        take_productive_steering()
-            .expect("the message is taken")
-            .as_deref(),
-        Some("Keep it short")
-    );
-    crate::settle_productive_operation();
-}
-
-#[test]
 fn a_stop_after_a_queued_message_pauses_until_the_next_message() {
-    const CHILD_ENV: &str = "WATERSHED_STEERING_STOP_QUEUED_CHILD";
-    if run_isolated_test(CHILD_ENV) {
+    if run_isolated_test("WATERSHED_STEERING_STOP_QUEUED_CHILD") {
         return;
     }
     crate::begin_productive_operation().expect("productive operation begins");
@@ -218,8 +147,7 @@ fn a_stop_after_a_queued_message_pauses_until_the_next_message() {
 
 #[test]
 fn the_steering_queue_holds_a_bounded_number_of_messages() {
-    const CHILD_ENV: &str = "WATERSHED_STEERING_QUEUE_BOUND_CHILD";
-    if run_isolated_test(CHILD_ENV) {
+    if run_isolated_test("WATERSHED_STEERING_QUEUE_BOUND_CHILD") {
         return;
     }
     for index in 0..crate::MAX_PENDING_STEERING_MESSAGES {

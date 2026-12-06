@@ -10,7 +10,6 @@ pub(in super::super) struct MemoryAttempts {
     pub(in super::super) objects: Vec<ContextObject>,
     pub(in super::super) results: Vec<(RunAttemptKind, String, String, Option<String>)>,
     pub(in super::super) terminal_results: Vec<RunAttemptResult>,
-    pub(in super::super) timestamps: Vec<String>,
 }
 
 impl ProductiveAttemptLog for MemoryAttempts {
@@ -25,7 +24,6 @@ impl ProductiveAttemptLog for MemoryAttempts {
             intent.attempt_id.clone(),
             intent.tool_id.clone(),
         ));
-        self.timestamps.push(intent.timestamp.clone());
         Ok(())
     }
 

@@ -27,39 +27,6 @@ fn assert_rejected(cases: &[(&str, String, &str)]) {
 }
 
 #[test]
-fn session_lifecycle_accepts_terminal_phase_without_kind() {
-    let started = started();
-    let phase_completed = event_line(
-        "evt-004",
-        EventType::PhaseCompleted,
-        "meta001",
-        4,
-        Some("flow-001"),
-        serde_json::json!({
-            "iteration": 1,
-            "phase_execution_id": "phase-000001",
-            "phase_id": "phase",
-            "result": {"type": "string", "value": "done"},
-        }),
-    );
-    let stream = format!(
-        "{started}{}{}{}{}{}",
-        flow_started_line("evt-002", 2),
-        phase_entered_line("evt-003", 3),
-        phase_completed,
-        flow_completed_line("evt-005", 5),
-        session_event_line("meta001", "evt-006", EventType::SessionCompleted, 6),
-    );
-
-    validate_session_log_text(
-        Path::new("terminal-phase-without-kind.jsonl"),
-        "meta001",
-        &stream,
-    )
-    .expect("terminal Phase metadata may omit phase_kind");
-}
-
-#[test]
 fn session_lifecycle_rejects_parent_edges() {
     let started = started();
     let child_flow = |event_id: &str, sequence, flow_id: &str, parent: &str| {

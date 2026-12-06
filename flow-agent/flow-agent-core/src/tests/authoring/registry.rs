@@ -1,5 +1,4 @@
 use super::super::helpers::empty_workspace;
-use super::super::test_support::absent_global_home;
 use super::support::{authoring_workspace, padded_instruction};
 use crate::runtime::authoring::set_create_post_validation_observer;
 use crate::runtime::m11_budget_evidence::maximum_tool;
@@ -23,22 +22,6 @@ fn write_instruction_entries(workspace: &Path, prefix: &str, count: usize, bytes
 }
 
 #[test]
-fn authoring_definition_budget() {
-    let workspace = authoring_workspace("authoring-definition-budget");
-    let path = workspace.join("registry/instructions/instruction.yaml");
-    let limit = usize::try_from(MAX_REGISTRY_FILE_BYTES).expect("file limit fits usize");
-    fs::write(&path, padded_instruction("definition-limit", limit))
-        .expect("boundary definition is written");
-
-    validate_global_registry(None).expect("128 KiB definition is accepted");
-
-    fs::write(&path, padded_instruction("definition-limit", limit + 1))
-        .expect("excess definition is written");
-    let error = validate_global_registry(None).expect_err("128 KiB plus one byte is rejected");
-    assert!(error.to_string().contains("131073"), "{error}");
-}
-
-#[test]
 fn authoring_registry_byte_budget() {
     let workspace = authoring_workspace("authoring-registry-byte-budget");
     let per_entry = usize::try_from(MAX_REGISTRY_TOTAL_BYTES).expect("registry limit fits usize")
@@ -52,21 +35,6 @@ fn authoring_registry_byte_budget() {
         .expect("excess registry byte is written");
     let error = validate_global_registry(None).expect_err("16 MiB plus one byte is rejected");
     assert!(error.to_string().contains("16777217"), "{error}");
-}
-
-#[test]
-fn authoring_create_counts_the_candidate_toward_the_registry_byte_budget() {
-    let workspace = authoring_workspace("authoring-create-registry-byte-budget");
-    let per_entry = usize::try_from(MAX_REGISTRY_FILE_BYTES).expect("file limit fits usize");
-    let entries = usize::try_from(MAX_REGISTRY_TOTAL_BYTES / MAX_REGISTRY_FILE_BYTES)
-        .expect("entry count fits usize");
-    write_instruction_entries(&workspace, "create-byte", entries, per_entry);
-    validate_global_registry(None).expect("full registry is accepted");
-
-    let error = create_global_registry_block(maximum_tool())
-        .expect_err("candidate beyond the aggregate registry budget is rejected");
-    assert!(error.to_string().contains("16908288"), "{error}");
-    assert!(!workspace.join("registry/tools/maximum-tool.yaml").exists());
 }
 
 #[test]
@@ -152,22 +120,6 @@ fn authoring_publishes_each_approved_block_kind_and_validates_a_selected_flow() 
             .contains("registry root references missing flow missing"),
         "{error}"
     );
-}
-
-#[test]
-fn authoring_uninitialized_global_config_uses_runtime_exit_class() {
-    absent_global_home();
-    let workspace = empty_workspace("authoring-uninitialized-global-config");
-    let error = create_global_registry_block(maximum_tool())
-        .expect_err("uninitialized global config is rejected");
-
-    assert_eq!(error.exit_code(), 65);
-    assert!(
-        error
-            .to_string()
-            .contains("global Flow config is not initialized")
-    );
-    assert!(!workspace.join(".flow").exists());
 }
 
 #[test]

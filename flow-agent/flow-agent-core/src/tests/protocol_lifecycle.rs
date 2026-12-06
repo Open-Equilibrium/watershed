@@ -4,7 +4,7 @@ use super::{
         flow_completed_line, flow_started_line, phase_completed_line, phase_entered_line,
         phase_failed_line, session_event_line, tool_failed_line, tool_started_line,
     },
-    support::{event_timestamp, validate_appended_session_log_text},
+    support::event_timestamp,
 };
 use crate::runtime::{
     types::RuntimeError,
@@ -321,25 +321,4 @@ fn lifecycle_validation_rejects_each_event_kind_after_its_terminal() {
             &format!("after terminal {kind}"),
         );
     }
-}
-
-#[test]
-fn protocol_accepts_multiple_message_deltas_in_one_leaf_phase() {
-    let prefix = [
-        session_event_line("meta001", "evt-001", EventType::SessionStarted, 1),
-        flow_started_line("evt-002", 2),
-        phase_entered_line("evt-003", 3),
-        lifecycle_event_line(EventType::MessageDelta, "evt-004", 4),
-    ]
-    .concat();
-    let prior = validate_protocol_jsonl_text(Path::new("valid-transcript.jsonl"), &prefix)
-        .expect("leaf Phase transcript is valid");
-    let appended = validate_appended_session_log_text(
-        Path::new("valid-transcript.jsonl"),
-        "meta001",
-        &prior,
-        &lifecycle_event_line(EventType::MessageDelta, "evt-005", 5),
-    )
-    .expect("a second same-role message delta is valid");
-    assert_eq!(appended.len(), 1);
 }

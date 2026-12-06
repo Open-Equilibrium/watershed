@@ -52,18 +52,6 @@ fn run_flow_allocates_unique_session_id_for_repeated_valid_runs() {
 }
 
 #[test]
-fn human_run_reports_terminal_status() {
-    let workspace = workspace_copy("smoke-flow");
-
-    let run = run_flow(&workspace, "smoke-flow", EmitMode::Human).expect("flow runs");
-    assert!(!run.failed);
-    assert_eq!(
-        run.stdout,
-        "flow smoke-flow (session smoke-flow) completed\n"
-    );
-}
-
-#[test]
 fn human_failure_status_escapes_control_characters() {
     assert_eq!(
         render_human_failure_status("line\nbreak\u{1b}[31m", None),

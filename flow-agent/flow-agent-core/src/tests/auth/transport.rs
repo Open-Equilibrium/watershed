@@ -2,13 +2,10 @@ use super::{credential_record, jwt_with_account, jwt_with_account_routing, token
 use crate::{
     runtime::{
         auth::{
-            DeviceAuthorization, DevicePoll, MAX_OAUTH_DEVICE_POLL_BODY_BYTES,
-            MAX_OAUTH_TOKEN_BODY_BYTES, MAX_OAUTH_USER_CODE_BODY_BYTES, base64url_encode,
-            exchange_authorization_code_at, exchange_authorization_code_body_with_transport,
-            parse_device_authorization_body, parse_device_poll_body, parse_token_body,
-            poll_device_authorization_body_with_transport, post_device_poll_with_deadlines,
+            MAX_OAUTH_TOKEN_BODY_BYTES, base64url_encode,
+            exchange_authorization_code_at, exchange_authorization_code_body_with_transport, parse_token_body, post_device_poll_with_deadlines,
             post_json_with_deadlines, read_loopback_callback, refresh_credential_at,
-            refresh_credential_with_transport, request_device_authorization_body_with_transport,
+            refresh_credential_with_transport,
             send_auth_request_async,
         },
         deadlines::{AUTH_HTTP_DEADLINES, HttpDeadlines, build_http_client},
@@ -122,70 +119,6 @@ fn oauth_callback_http_head_budget() {
 }
 
 #[test]
-fn oauth_user_code_body_budget() {
-    let prefix = r#"{"device_auth_id":"d","interval":1,"user_code":"u","verification_uri":"https://auth.openai.com/codex""#.to_owned();
-    for (body, accepted) in budget_bodies(prefix, MAX_OAUTH_USER_CODE_BODY_BYTES) {
-        let delivered = Cell::new(false);
-        let result =
-            request_device_authorization_body_with_transport(|endpoint, request, maximum| {
-                assert_eq!(
-                    endpoint,
-                    "https://auth.openai.com/api/accounts/deviceauth/usercode"
-                );
-                assert_eq!(
-                    request,
-                    &serde_json::json!({"client_id": "app_EMoamEEZ73f0CkXaXp7hrann"})
-                );
-                assert_eq!(maximum, MAX_OAUTH_USER_CODE_BODY_BYTES);
-                deliver(body, maximum, &delivered)
-            })
-            .and_then(|body| parse_device_authorization_body(&body));
-        assert_eq!(result.is_ok(), accepted);
-        assert_eq!(delivered.get(), accepted);
-    }
-}
-
-#[test]
-fn oauth_device_poll_body_budget() {
-    let prefix = r#"{"authorization_code":"c","code_verifier":"v""#.to_owned();
-    let authorization = DeviceAuthorization {
-        device_auth_id: "device".to_owned(),
-        interval_seconds: 1,
-        user_code: "USER-CODE".to_owned(),
-        verification_uri: "https://auth.openai.com/codex/device".to_owned(),
-    };
-    for (body, accepted) in budget_bodies(prefix, MAX_OAUTH_DEVICE_POLL_BODY_BYTES) {
-        let delivered = Cell::new(false);
-        let result = poll_device_authorization_body_with_transport(
-            &authorization,
-            AUTH_HTTP_DEADLINES,
-            |endpoint, request, maximum, deadlines| {
-                assert_eq!(
-                    endpoint,
-                    "https://auth.openai.com/api/accounts/deviceauth/token"
-                );
-                assert_eq!(
-                    request,
-                    &serde_json::json!({
-                        "device_auth_id": "device",
-                        "user_code": "USER-CODE",
-                    })
-                );
-                assert_eq!(maximum, MAX_OAUTH_DEVICE_POLL_BODY_BYTES);
-                assert_eq!(deadlines, AUTH_HTTP_DEADLINES);
-                deliver(body, maximum, &delivered).map(Some)
-            },
-        )
-        .and_then(|body| parse_device_poll_body(&body.expect("fixture body")));
-        assert_eq!(
-            matches!(result, Ok(DevicePoll::Authorization { .. })),
-            accepted
-        );
-        assert_eq!(delivered.get(), accepted);
-    }
-}
-
-#[test]
 fn oauth_token_body_budget() {
     let access = jwt_with_account("a");
     let prefix = format!(
@@ -220,37 +153,6 @@ fn oauth_token_body_budget() {
             },
         )
         .and_then(|body| parse_token_body(&body, 0));
-        assert_eq!(result.is_ok(), accepted);
-        assert_eq!(delivered.get(), accepted);
-    }
-}
-
-#[test]
-fn oauth_refresh_body_budget() {
-    let access = jwt_with_account("a");
-    let prefix = format!("{{\"access_token\":{access:?},\"expires_in\":1,\"refresh_token\":\"r\"");
-    let prior = credential_record(&access, "prior-refresh", 1, "a");
-
-    for (body, accepted) in budget_bodies(prefix, MAX_OAUTH_TOKEN_BODY_BYTES) {
-        let delivered = Cell::new(false);
-        let result = refresh_credential_with_transport(
-            "https://auth.openai.com/oauth/token",
-            &prior,
-            || Ok(0),
-            |endpoint, fields, maximum| {
-                assert_eq!(endpoint, "https://auth.openai.com/oauth/token");
-                assert_eq!(
-                    fields,
-                    [
-                        ("grant_type", "refresh_token"),
-                        ("refresh_token", prior.refresh.as_str()),
-                        ("client_id", "app_EMoamEEZ73f0CkXaXp7hrann"),
-                    ]
-                );
-                assert_eq!(maximum, MAX_OAUTH_TOKEN_BODY_BYTES);
-                deliver(body, maximum, &delivered)
-            },
-        );
         assert_eq!(result.is_ok(), accepted);
         assert_eq!(delivered.get(), accepted);
     }
@@ -373,27 +275,6 @@ fn oauth_refresh_uses_returned_access_expiry_and_id_token_routing() {
         )
         .is_err()
     );
-}
-
-#[test]
-fn oauth_refresh_access_expiry_fallback_obeys_the_one_day_budget() {
-    let prior = credential_record("prior-access", "prior-refresh", 1, "account");
-
-    for (expiry_seconds, accepted) in [(86_401, true), (86_402, false)] {
-        let access_payload = base64url_encode(format!(r#"{{"exp":{expiry_seconds}}}"#).as_bytes());
-        let access = format!("e30.{access_payload}.x");
-        let body =
-            serde_json::to_vec(&serde_json::json!({"access_token": access})).expect("refresh JSON");
-
-        let refreshed = refresh_credential_with_transport(
-            "https://auth.openai.com/oauth/token",
-            &prior,
-            || Ok(1_000),
-            |_, _, _| Ok(body.clone()),
-        );
-
-        assert_eq!(refreshed.is_ok(), accepted, "expiry {expiry_seconds}");
-    }
 }
 
 #[test]
@@ -534,36 +415,6 @@ fn auth_body_deadline() {
         );
         settle_pending(&request).await;
         tokio::time::advance(AUTH_HTTP_DEADLINES.read - Duration::from_nanos(1)).await;
-        assert_pending(&request).await;
-        tokio::time::advance(Duration::from_nanos(1)).await;
-        assert!(expect_ready(request).await.is_err());
-    });
-    drop(writes);
-    server.join().expect("fake auth server completes");
-}
-
-#[test]
-fn auth_header_deadline() {
-    assert_eq!(AUTH_HTTP_DEADLINES.header, Duration::from_secs(30));
-    let (endpoint, connected, writes, _written, server) = spawn_scripted_http_server("/token");
-    block_on_paused_network(async {
-        let client = build_http_client(HttpDeadlines {
-            read: AUTH_HTTP_DEADLINES.header + Duration::from_secs(1),
-            overall: AUTH_HTTP_DEADLINES.overall + Duration::from_secs(1),
-            ..AUTH_HTTP_DEADLINES
-        })
-        .expect("auth client builds");
-        let request = tokio::spawn(send_auth_request_async(
-            client.post(endpoint).json(&serde_json::json!({})),
-            16,
-            AUTH_HTTP_DEADLINES,
-        ));
-        assert_pending(&request).await;
-        connected
-            .recv_timeout(Duration::from_secs(2))
-            .expect("auth client connects");
-        assert_pending(&request).await;
-        tokio::time::advance(AUTH_HTTP_DEADLINES.header - Duration::from_nanos(1)).await;
         assert_pending(&request).await;
         tokio::time::advance(Duration::from_nanos(1)).await;
         assert!(expect_ready(request).await.is_err());

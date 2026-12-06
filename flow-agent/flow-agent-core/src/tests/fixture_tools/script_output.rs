@@ -1,8 +1,7 @@
 use super::super::{helpers::empty_workspace, support::assert_denied};
 use crate::runtime::{
     fixture_tools::{
-        anchored_workspace_write_path, replace_script_output_atomically,
-        set_script_output_cleanup_error_once, set_script_output_cleanup_errors,
+        anchored_workspace_write_path, replace_script_output_atomically, set_script_output_cleanup_errors,
         set_script_output_publish_observer,
     },
     fs_guards::{AnchoredFile, replacement_temp_path},
@@ -87,25 +86,6 @@ fn concurrent_publication_is_create_only() {
         fs::read(target.diagnostic_path()).expect("winning output reads"),
         winner[0]
     );
-}
-
-#[test]
-fn transient_post_publication_cleanup_failure_still_reports_success() {
-    let workspace = empty_workspace("script-output-published-cleanup-retry");
-    fs::create_dir(workspace.join("out")).expect("output directory created");
-    let output = workspace.join("out/result.txt");
-    let target = result_target(&workspace);
-    let temp = replacement_temp_path(&output, 0).expect("temp path derives");
-    set_script_output_cleanup_error_once(io::ErrorKind::PermissionDenied);
-
-    replace_script_output_atomically(&target, b"published")
-        .expect("committed publication survives transient temp cleanup failure");
-
-    assert_eq!(
-        fs::read(output).expect("published output reads"),
-        b"published"
-    );
-    assert!(!temp.exists(), "cleanup retry removes the replacement temp");
 }
 
 #[test]

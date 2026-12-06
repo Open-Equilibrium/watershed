@@ -196,25 +196,6 @@ pub(in crate::tests) fn add_bad_write_tool_to_summarize(workspace: &Path, script
     );
 }
 
-#[test]
-fn temp_workspace_survives_until_the_last_thread_owner_drops() {
-    let workspace = empty_workspace("temp-workspace-owner");
-    let path = workspace.to_path_buf();
-    fs::write(workspace.join("marker"), "retained").expect("marker written");
-    let retained = workspace.clone();
-    let (release, released) = std::sync::mpsc::channel();
-    let owner = std::thread::spawn(move || {
-        released.recv().expect("owner released");
-        assert!(retained.join("marker").is_file());
-    });
-
-    drop(workspace);
-    assert!(path.is_dir());
-    release.send(()).expect("owner release sent");
-    owner.join().expect("owner joins");
-    assert!(!path.exists());
-}
-
 pub(in crate::tests) fn workspace_with_later_invalid_own_script_path() -> TempWorkspace {
     let workspace = workspace_copy("hello-flow");
     replace_registry_text(

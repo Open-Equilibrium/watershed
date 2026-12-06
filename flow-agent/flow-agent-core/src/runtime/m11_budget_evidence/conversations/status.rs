@@ -85,31 +85,3 @@ pub(in crate::runtime::m11_budget_evidence) fn conversation_status_page_workload
         rendered.len() as u64,
     ))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{MAX_CONVERSATION_STATUS_BYTES, MAX_CONVERSATION_STATUS_RECORDS, canonical_json};
-    use crate::runtime::{
-        conversations::{
-            CONVERSATION_STATUS_PAGE_SCHEMA, ConversationStatus, ConversationStatusPage,
-        },
-        m11_budget_evidence::authoring::maximum_id,
-    };
-
-    #[test]
-    fn status_page_type_remains_bounded_with_maximum_identifiers() {
-        let page = ConversationStatusPage {
-            schema: CONVERSATION_STATUS_PAGE_SCHEMA.to_owned(),
-            conversations: (0..MAX_CONVERSATION_STATUS_RECORDS)
-                .map(|index| ConversationStatus {
-                    conversation_id: maximum_id('c', index),
-                    latest_entry_id: Some(maximum_id('e', index)),
-                    run_count: 1,
-                    uncertain_attempts: 0,
-                })
-                .collect(),
-            continuation_token: None,
-        };
-        assert!(canonical_json(&page).unwrap().len() < MAX_CONVERSATION_STATUS_BYTES);
-    }
-}

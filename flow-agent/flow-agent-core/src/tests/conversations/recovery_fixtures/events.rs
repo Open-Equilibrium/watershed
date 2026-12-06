@@ -173,36 +173,20 @@ pub(in crate::tests::conversations) fn message_completed_event() -> EventEnvelop
 }
 
 pub(in crate::tests::conversations) fn second_message_delta_event() -> EventEnvelope {
-    let mut event = EventEnvelope::new(
-        "evt-006",
-        EventType::MessageDelta,
-        "review-1",
-        6,
-        "2026-07-30T12:00:05Z",
-        "flow-agent-cli",
-        serde_json::json!({
-            "content_delta": "again",
-            "message_id": "message-2",
-            "role": "assistant",
-        }),
-    );
-    event.flow_id = Some("flow-1".to_owned());
+    let mut event = message_delta_event();
+    event.event_id = "evt-006".to_owned();
+    event.sequence = 6;
+    event.timestamp = "2026-07-30T12:00:05Z".to_owned();
+    event.payload["content_delta"] = serde_json::json!("again");
+    event.payload["message_id"] = serde_json::json!("message-2");
     event
 }
 
 pub(in crate::tests::conversations) fn second_message_completed_event() -> EventEnvelope {
-    let mut event = EventEnvelope::new(
-        "evt-007",
-        EventType::MessageCompleted,
-        "review-1",
-        7,
-        "2026-07-30T12:00:06Z",
-        "flow-agent-cli",
-        serde_json::json!({
-            "message_id": "message-2",
-            "role": "assistant",
-        }),
-    );
-    event.flow_id = Some("flow-1".to_owned());
+    let mut event = message_completed_event();
+    event.event_id = "evt-007".to_owned();
+    event.sequence = 7;
+    event.timestamp = "2026-07-30T12:00:06Z".to_owned();
+    event.payload["message_id"] = serde_json::json!("message-2");
     event
 }

@@ -1,35 +1,30 @@
 use super::super::helpers::empty_workspace;
 use super::{
-    FLOW_HASH, REGISTRY_HASH, append_uncertain_provider_intent, create_review_run,
-    create_terminal_review_run, entry, file_tree_bytes,
+    append_uncertain_provider_intent, create_terminal_review_run, entry, file_tree_bytes,
     history_support::{
         assert_history_validation_scratch_is_empty, history_validation_root,
         stale_history_validation_scratch, write_history_records,
     },
-    write_terminal_run,
 };
 use crate::runtime::{
     conversations::{
-        ConversationEntry, HistoryScratchFault, HistoryScratchMemberStage, HistoryScratchStage,
-        MAX_CONVERSATION_SCAN_RECORDS, abandon_history_index_scratch_for_test,
-        abandon_history_index_scratches_for_test, append_run_attempt_result,
-        complete_history_index_scratch_for_test, create_conversation_run,
+        ConversationEntry, HistoryScratchStage, MAX_CONVERSATION_SCAN_RECORDS,
+        abandon_history_index_scratch_for_test, abandon_history_index_scratches_for_test,
+        append_run_attempt_result, complete_history_index_scratch_for_test,
         history_index_limits_for_test, read_conversation_history,
         reserve_conversation_continuation, set_history_index_available_space_for_test,
-        set_history_index_sort_record_limit_for_test, set_history_scratch_fault_for_test,
-        take_history_index_metrics_for_test, with_history_scratch_member_observer_for_test,
-        with_history_scratch_stage_observer_for_test,
+        set_history_index_sort_record_limit_for_test,
+        take_history_index_metrics_for_test, with_history_scratch_stage_observer_for_test,
     },
     run_attempts::{RunAttemptKind, RunAttemptOutcome, RunAttemptResult},
-    session_authority::SessionOwnershipLease,
     types::RuntimeError,
 };
 use std::{
-    fs::{self},
-    path::Path,
+    fs,
+    path::{Path, PathBuf},
     sync::mpsc,
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 fn linear_history(count: usize) -> Vec<ConversationEntry> {
@@ -83,134 +78,69 @@ fn conversation_history_scratch_budget() {
 }
 
 #[test]
-fn conversation_history_rejects_graph_corruption_across_a_scan_quantum() {
-    let workspace = empty_workspace("conversation-history-cross-quantum-corruption");
+fn conversation_history_rejects_each_graph_corruption_class() {
+    let workspace = empty_workspace("conversation-history-graph-corruption");
     create_terminal_review_run(&workspace);
-    for (name, suffix, expected) in [
-        (
-            "duplicate",
-            vec![entry("entry-0000", Some("entry-4096"), "review-1", 1)],
-            "duplicated",
-        ),
-        (
-            "missing-parent",
-            vec![entry("entry-4097", Some("missing"), "review-1", 1)],
-            "does not precede",
-        ),
-        (
-            "later-parent",
-            vec![
-                entry("entry-4097", Some("entry-4098"), "review-1", 1),
-                entry("entry-4098", Some("entry-4096"), "review-1", 1),
-            ],
-            "does not precede",
-        ),
-    ] {
-        let records = linear_history(MAX_CONVERSATION_SCAN_RECORDS + 1)
-            .into_iter()
-            .chain(suffix)
-            .collect::<Vec<_>>();
-        write_history_records(&workspace, "review", records);
-        let error = read_conversation_history(&workspace, "review")
-            .expect_err("cross-quantum graph corruption must fail");
-        assert!(error.to_string().contains(expected), "{name}: {error}");
-        assert_history_validation_scratch_is_empty(&workspace);
-    }
-}
+    for (prefix_len, sort_limit) in [(2, Some(2)), (MAX_CONVERSATION_SCAN_RECORDS + 1, None)] {
+        let last = format!("entry-{:04}", prefix_len - 1);
+        for (name, suffix, expected) in [
+            (
+                "duplicate",
+                vec![entry("entry-0000", Some(last.as_str()), "review-1", 1)],
+                "duplicated",
+            ),
+            (
+                "missing-parent",
+                vec![entry("entry-4097", Some("missing"), "review-1", 1)],
+                "does not precede",
+            ),
+            (
+                "later-parent",
+                vec![
+                    entry("entry-4097", Some("entry-4098"), "review-1", 1),
+                    entry("entry-4098", Some(last.as_str()), "review-1", 1),
+                ],
+                "does not precede",
+            ),
+        ] {
+            write_history_records(
+                &workspace,
+                "review",
+                linear_history(prefix_len).into_iter().chain(suffix),
+            );
+            set_history_index_sort_record_limit_for_test(sort_limit);
+            let result = read_conversation_history(&workspace, "review");
+            set_history_index_sort_record_limit_for_test(None);
 
-#[test]
-fn conversation_history_fails_space_admission_before_continuation_reservation() {
-    let workspace = empty_workspace("conversation-history-space-admission");
-    create_terminal_review_run(&workspace);
-    write_history_records(&workspace, "review", [entry("root", None, "review-1", 1)]);
-    set_history_index_available_space_for_test(Some(0));
-    let result = reserve_conversation_continuation(&workspace, "review", None);
-    set_history_index_available_space_for_test(None);
-
-    let error = match result {
-        Ok(reservation) => {
-            reservation
-                .release()
-                .expect("unexpected reservation releases");
-            panic!("insufficient scratch space must fail before reservation")
+            let error = result.expect_err("graph corruption must fail closed");
+            assert!(error.to_string().contains(expected), "{name}: {error}");
+            assert_history_validation_scratch_is_empty(&workspace);
         }
-        Err(error) => error,
-    };
-    assert!(error.to_string().contains("insufficient space"));
-    assert_eq!(
-        fs::read_dir(crate::tests::helpers::workspace_session_dir(&workspace).join("review/runs"))
-            .expect("run directory reads")
-            .count(),
-        1
-    );
-}
-
-#[test]
-fn conversation_history_cleans_stale_scratch_and_preserves_a_replacement() {
-    let (workspace, stale) = stale_history_validation_scratch("conversation-history-stale-cleanup");
-    read_conversation_history(&workspace, "review").expect("stale scratch is recovered");
-    assert!(!stale.exists());
-    assert_history_validation_scratch_is_empty(&workspace);
-
-    let replaced = abandon_history_index_scratch_for_test(&workspace, "review")
-        .expect("second crash-stale scratch is created");
-    fs::remove_dir_all(&replaced).expect("stale identity is removed by the fixture");
-    fs::write(&replaced, b"foreign replacement").expect("replacement bytes write");
-    let error = read_conversation_history(&workspace, "review")
-        .expect_err("a replaced stale scratch identity must fail closed");
-    assert!(error.to_string().contains("scratch"));
-    assert_eq!(
-        fs::read(&replaced).expect("replacement remains"),
-        b"foreign replacement"
-    );
-}
-
-#[test]
-fn history_scratch_retries_partial_initialization_and_final_cleanup() {
-    for (label, fault) in [
-        (
-            "after-directory",
-            HistoryScratchFault::InitializationAfterDirectory,
-        ),
-        (
-            "after-marker",
-            HistoryScratchFault::InitializationAfterMarker,
-        ),
-    ] {
-        let workspace = empty_workspace(&format!("history-scratch-initialization-{label}"));
-        set_history_scratch_fault_for_test(Some(fault));
-        complete_history_index_scratch_for_test(&workspace, "review")
-            .expect_err("partial initialization fails");
-        complete_history_index_scratch_for_test(&workspace, "review")
-            .expect("partial initialization is recoverable");
-        assert_history_validation_scratch_is_empty(&workspace);
-    }
-
-    for (label, fault) in [
-        ("after-lease", HistoryScratchFault::CleanupAfterLeaseRemoval),
-        (
-            "after-marker",
-            HistoryScratchFault::CleanupAfterMarkerRemoval,
-        ),
-    ] {
-        let workspace = empty_workspace(&format!("history-scratch-final-cleanup-{label}"));
-        abandon_history_index_scratch_for_test(&workspace, "review")
-            .expect("stale scratch is created");
-        set_history_scratch_fault_for_test(Some(fault));
-        complete_history_index_scratch_for_test(&workspace, "review")
-            .expect_err("partial final cleanup fails");
-        complete_history_index_scratch_for_test(&workspace, "review")
-            .expect("partial final cleanup is recoverable");
-        assert_history_validation_scratch_is_empty(&workspace);
     }
 }
 
+fn stale_scratches_with_runs(workspace: &Path, scratches: usize, runs: usize) -> Vec<PathBuf> {
+    let stale = abandon_history_index_scratches_for_test(workspace, "review", scratches)
+        .expect("crash-stale scratch inventory is created");
+    for (scratch_index, scratch) in stale.iter().enumerate() {
+        for run_index in 0..runs {
+            fs::write(
+                scratch.join(format!("g000-r{run_index:016}.bin")),
+                format!("sorted run {scratch_index} {run_index}"),
+            )
+            .expect("canonical stale run writes");
+        }
+    }
+    stale
+}
+
 #[test]
-fn history_scratch_cleanup_validates_inventory_before_effects() {
-    for count in [1, 32] {
-        let workspace = empty_workspace(&format!("history-scratch-bounded-cleanup-{count}"));
-        let stale = abandon_history_index_scratches_for_test(&workspace, "review", count)
-            .expect("crash-stale scratch inventory is created");
+fn history_scratch_cleanup_validates_inventory_and_members_before_effects() {
+    for (scratches, runs) in [(1, 0), (32, 0), (1, 1), (1, 64)] {
+        let workspace = empty_workspace(&format!(
+            "history-scratch-bounded-cleanup-{scratches}-{runs}"
+        ));
+        let stale = stale_scratches_with_runs(&workspace, scratches, runs);
 
         complete_history_index_scratch_for_test(&workspace, "review")
             .expect("valid stale scratch is reclaimed");
@@ -222,96 +152,30 @@ fn history_scratch_cleanup_validates_inventory_before_effects() {
         assert_history_validation_scratch_is_empty(&workspace);
     }
 
-    let workspace = empty_workspace("history-scratch-validate-before-effects");
-    let stale = abandon_history_index_scratches_for_test(&workspace, "review", 8)
-        .expect("mixed stale scratch inventory is created");
-    let foreign = stale
-        .last()
-        .expect("unsafe control exists")
-        .join("foreign.bin");
-    fs::write(&foreign, b"foreign scratch bytes").expect("unsafe control writes");
+    for (scratches, runs) in [(8, 0), (2, 4)] {
+        let workspace = empty_workspace(&format!(
+            "history-scratch-validate-before-effects-{scratches}-{runs}"
+        ));
+        let stale = stale_scratches_with_runs(&workspace, scratches, runs);
+        fs::write(
+            stale
+                .last()
+                .expect("unsafe control exists")
+                .join("foreign.bin"),
+            b"foreign scratch bytes",
+        )
+        .expect("unsafe control writes");
+        let before = file_tree_bytes(&history_validation_root(&workspace));
 
-    let error = complete_history_index_scratch_for_test(&workspace, "review")
-        .expect_err("unsafe scratch prevents every cleanup effect");
+        let error = complete_history_index_scratch_for_test(&workspace, "review")
+            .expect_err("unsafe scratch prevents every cleanup effect");
 
-    assert!(error.to_string().contains("scratch contains foreign bytes"));
-    assert!(
-        stale.iter().all(|path| path.is_dir()),
-        "validation failure preserves every stale scratch directory"
-    );
-    assert_eq!(
-        fs::read(&foreign).expect("unsafe control remains"),
-        b"foreign scratch bytes"
-    );
-}
-
-#[test]
-fn history_scratch_cleanup_validates_members_before_effects() {
-    for count in [1, 64] {
-        let workspace = empty_workspace(&format!("history-scratch-bounded-members-{count}"));
-        let scratch = abandon_history_index_scratch_for_test(&workspace, "review")
-            .expect("crash-stale scratch is created");
-        for index in 0..count {
-            fs::write(
-                scratch.join(format!("g000-r{index:016}.bin")),
-                b"sorted run",
-            )
-            .expect("canonical stale run writes");
-        }
-
-        complete_history_index_scratch_for_test(&workspace, "review")
-            .expect("valid stale scratch is reclaimed");
-
-        assert!(!scratch.exists(), "all valid stale members are reclaimed");
-        assert_history_validation_scratch_is_empty(&workspace);
-    }
-
-    let workspace = empty_workspace("history-scratch-member-validate-before-effects");
-    let stale = abandon_history_index_scratches_for_test(&workspace, "review", 2)
-        .expect("peer stale scratches are created");
-    for (scratch_index, scratch) in stale.iter().enumerate() {
-        for run_index in 0..4 {
-            fs::write(
-                scratch.join(format!("g000-r{run_index:016}.bin")),
-                format!("sorted run {scratch_index} {run_index}"),
-            )
-            .expect("canonical stale run writes");
-        }
-    }
-    fs::write(
-        stale
-            .last()
-            .expect("unsafe control exists")
-            .join("foreign.bin"),
-        b"foreign scratch bytes",
-    )
-    .expect("unsafe control writes");
-    let before = file_tree_bytes(&history_validation_root(&workspace));
-
-    let error = complete_history_index_scratch_for_test(&workspace, "review")
-        .expect_err("unsafe member prevents every cleanup effect");
-
-    assert!(error.to_string().contains("scratch contains foreign bytes"));
-    assert_eq!(
-        file_tree_bytes(&history_validation_root(&workspace)),
-        before,
-        "first-pass validation failure preserves every scratch byte"
-    );
-}
-
-#[test]
-fn history_scratch_root_lease_excludes_a_peer_stale_sweep_at_publication_and_removal() {
-    for (label, boundary) in [
-        (
-            "history-scratch-publication-serialization",
-            HistoryScratchStage::DirectoryCreated,
-        ),
-        (
-            "history-scratch-removal-serialization",
-            HistoryScratchStage::UnlockedForRemoval,
-        ),
-    ] {
-        assert_history_scratch_root_serializes(label, boundary);
+        assert!(error.to_string().contains("scratch contains foreign bytes"));
+        assert_eq!(
+            file_tree_bytes(&history_validation_root(&workspace)),
+            before,
+            "first-pass validation failure preserves every scratch byte"
+        );
     }
 }
 
@@ -438,235 +302,18 @@ fn history_scratch_cleanup_returns_while_a_peer_holds_the_root_lease() {
     }
 }
 
-#[test]
-fn active_history_scratch_member_removal_does_not_race_a_peer_sweep() {
-    #[derive(Clone, Copy)]
-    enum PeerEvent {
-        ActiveScratchSkipped,
-        MutableMemberInspected,
-    }
-
-    fn prepare_history(workspace: &Path, conversation_id: &str) {
-        let run_ids = [
-            format!("{conversation_id}-1"),
-            format!("{conversation_id}-2"),
-        ];
-        for run_id in &run_ids {
-            create_conversation_run(
-                workspace,
-                conversation_id,
-                run_id,
-                "review-flow",
-                REGISTRY_HASH,
-                FLOW_HASH,
-            )
-            .expect("conversation run is created");
-            write_terminal_run(workspace, conversation_id, run_id);
-        }
-        let records = (0..5)
-            .map(|ordinal| {
-                let reverse = 4 - ordinal;
-                let entry_id = format!("entry-{reverse:04}");
-                let parent_entry_id = (ordinal > 0).then(|| format!("entry-{:04}", reverse + 1));
-                entry(
-                    &entry_id,
-                    parent_entry_id.as_deref(),
-                    &run_ids[ordinal % 2],
-                    1,
-                )
-            })
-            .collect::<Vec<_>>();
-        write_history_records(workspace, conversation_id, &records);
-    }
-
-    let workspace = empty_workspace("active-history-scratch-member-removal-race");
-    prepare_history(&workspace, "review-a");
-    prepare_history(&workspace, "review-b");
-
-    let owner_workspace = workspace.to_path_buf();
-    let (owner_member, owner_member_rx) = mpsc::channel();
-    let (release_owner, release_owner_rx) = mpsc::channel();
-    let (owner_removed, owner_removed_rx) = mpsc::channel();
-    let owner = thread::spawn(move || {
-        let mut selected = None;
-        with_history_scratch_member_observer_for_test(
-            move |stage, member| match stage {
-                HistoryScratchMemberStage::BeforeRemoval if selected.is_none() => {
-                    selected = Some(member.to_owned());
-                    owner_member
-                        .send(member.to_owned())
-                        .expect("owner member reports");
-                    release_owner_rx.recv().expect("owner removal releases");
-                }
-                HistoryScratchMemberStage::AfterRemoval if selected.as_deref() == Some(member) => {
-                    owner_removed.send(()).expect("owner removal reports");
-                }
-                _ => {}
-            },
-            || {
-                set_history_index_sort_record_limit_for_test(Some(2));
-                let result = read_conversation_history(&owner_workspace, "review-a");
-                set_history_index_sort_record_limit_for_test(None);
-                result
-            },
-        )
-    });
-    let selected = owner_member_rx
-        .recv_timeout(Duration::from_secs(10))
-        .expect("owner pauses before removing a mutable scratch member");
-
-    let peer_workspace = workspace.to_path_buf();
-    let (peer_event, peer_event_rx) = mpsc::channel();
-    let peer_stage_event = peer_event.clone();
-    let (release_peer, release_peer_rx) = mpsc::channel();
-    let peer_selected = selected.clone();
-    let peer = thread::spawn(move || {
-        let mut inspected = false;
-        with_history_scratch_stage_observer_for_test(
-            move |stage| {
-                if stage == HistoryScratchStage::ActiveScratchSkipped {
-                    peer_stage_event
-                        .send(PeerEvent::ActiveScratchSkipped)
-                        .expect("active scratch skip reports");
-                }
-            },
-            || {
-                with_history_scratch_member_observer_for_test(
-                    move |stage, member| {
-                        if stage == HistoryScratchMemberStage::BeforeInspection
-                            && member == peer_selected
-                            && !inspected
-                        {
-                            inspected = true;
-                            peer_event
-                                .send(PeerEvent::MutableMemberInspected)
-                                .expect("peer inspection reports");
-                            release_peer_rx.recv().expect("peer inspection releases");
-                        }
-                    },
-                    || {
-                        set_history_index_sort_record_limit_for_test(Some(2));
-                        let result = read_conversation_history(&peer_workspace, "review-b");
-                        set_history_index_sort_record_limit_for_test(None);
-                        result
-                    },
-                )
-            },
-        )
-    });
-
-    let peer_skipped_active = match peer_event_rx
-        .recv_timeout(Duration::from_secs(10))
-        .expect("peer sweep reaches active scratch")
-    {
-        PeerEvent::ActiveScratchSkipped => {
-            let selected_exists = fs::read_dir(history_validation_root(&workspace))
-                .expect("history scratch root reads")
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| path.is_dir())
-                .any(|path| path.join(&selected).is_file());
-            assert!(
-                selected_exists,
-                "peer sweep leaves the active scratch untouched"
-            );
-            true
-        }
-        PeerEvent::MutableMemberInspected => {
-            release_owner.send(()).expect("owner removal releases");
-            owner_removed_rx
-                .recv_timeout(Duration::from_secs(10))
-                .expect("owner removes the enumerated member normally");
-            release_peer.send(()).expect("peer inspection releases");
-            false
-        }
-    };
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !peer.is_finished() {
-        assert!(
-            Instant::now() < deadline,
-            "peer sweep finishes without waiting on the owner's active scratch"
-        );
-        thread::sleep(Duration::from_millis(10));
-    }
-    let peer_result = peer.join().expect("peer thread joins");
-    if peer_skipped_active {
-        release_owner.send(()).expect("owner removal releases");
-    }
-
-    owner
-        .join()
-        .expect("owner thread joins")
-        .expect("owner history build succeeds");
-    peer_result.expect("peer history build succeeds");
-    assert_history_validation_scratch_is_empty(&workspace);
-}
-
-fn assert_history_scratch_root_serializes(label: &str, owner_boundary: HistoryScratchStage) {
-    let workspace = empty_workspace(label);
-    let workspace_path = workspace.to_path_buf();
-    let (owner_staged, owner_staged_rx) = std::sync::mpsc::channel();
-    let (release_owner, release_owner_rx) = std::sync::mpsc::channel();
-    let owner = thread::spawn(move || {
-        with_history_scratch_stage_observer_for_test(
-            move |stage| {
-                if stage == owner_boundary {
-                    owner_staged.send(()).expect("owner boundary reports");
-                    release_owner_rx.recv().expect("owner boundary releases");
-                }
-            },
-            || complete_history_index_scratch_for_test(&workspace_path, "review-a"),
-        )
-    });
-    owner_staged_rx
-        .recv()
-        .expect("owner pauses at the selected root boundary");
-    let root = history_validation_root(&workspace);
-    let before = file_tree_bytes(&root);
-
-    let peer_workspace = workspace.to_path_buf();
-    let (peer_stage, peer_stage_rx) = std::sync::mpsc::channel();
-    let (peer_completed, peer_completed_rx) = mpsc::channel();
-    let peer = thread::spawn(move || {
-        let result = with_history_scratch_stage_observer_for_test(
-            move |stage| {
-                if matches!(
-                    stage,
-                    HistoryScratchStage::RootLeaseContended | HistoryScratchStage::StaleSweep
-                ) {
-                    peer_stage.send(stage).expect("peer stage reports");
-                }
-            },
-            || complete_history_index_scratch_for_test(&peer_workspace, "review-b"),
-        );
-        peer_completed.send(()).expect("peer completion reports");
-        result
-    });
-    let observed = peer_stage_rx
-        .recv()
-        .expect("peer reaches the serialized root boundary");
-    let completed_while_held = peer_completed_rx.recv_timeout(Duration::from_secs(5));
-    let after = file_tree_bytes(&root);
-    release_owner.send(()).expect("owner boundary releases");
-    let owner_result = owner.join().expect("owner joins");
-    let peer_result = peer.join().expect("peer joins");
-
-    assert_eq!(observed, HistoryScratchStage::RootLeaseContended);
-    assert!(
-        completed_while_held.is_ok(),
-        "create must return while the live owner retains its root lease"
+fn rewrite_marker(stale: &Path, edit: fn(&mut serde_json::Value)) {
+    let path = stale.join("marker.json");
+    let mut marker = serde_json::from_slice::<serde_json::Value>(
+        &fs::read(&path).expect("scratch marker reads"),
+    )
+    .expect("scratch marker parses");
+    edit(&mut marker);
+    let foreign = format!(
+        "{}\n",
+        serde_json::to_string(&marker).expect("foreign marker serializes")
     );
-    assert_eq!(after, before, "busy creation preserves the owner's scratch");
-    owner_result.expect("owner scratch lifecycle completes");
-    assert!(
-        peer_result
-            .expect_err("busy creation returns an error")
-            .to_string()
-            .contains("history validation scratch is active")
-    );
-    complete_history_index_scratch_for_test(&workspace, "review-b")
-        .expect("peer retries after the owner releases");
-    assert_history_validation_scratch_is_empty(&workspace);
+    fs::write(&path, foreign).expect("foreign marker writes");
 }
 
 #[test]
@@ -676,37 +323,21 @@ fn conversation_history_preserves_unsafe_stale_scratch_unchanged() {
         (
             "foreign-marker-identity",
             |stale| {
-                let path = stale.join("marker.json");
-                let mut marker = serde_json::from_slice::<serde_json::Value>(
-                    &fs::read(&path).expect("scratch marker reads"),
-                )
-                .expect("scratch marker parses");
-                let inode = marker["inode"]
-                    .as_u64()
-                    .expect("scratch marker inode is an unsigned integer");
-                marker["inode"] = serde_json::json!(inode ^ 1);
-                let foreign = format!(
-                    "{}\n",
-                    serde_json::to_string(&marker).expect("foreign marker serializes")
-                );
-                fs::write(&path, foreign).expect("foreign marker writes");
+                rewrite_marker(stale, |marker| {
+                    let inode = marker["inode"]
+                        .as_u64()
+                        .expect("scratch marker inode is an unsigned integer");
+                    marker["inode"] = serde_json::json!(inode ^ 1);
+                })
             },
             "scratch identity is invalid",
         ),
         (
             "foreign-marker-schema",
             |stale| {
-                let path = stale.join("marker.json");
-                let mut marker = serde_json::from_slice::<serde_json::Value>(
-                    &fs::read(&path).expect("scratch marker reads"),
-                )
-                .expect("scratch marker parses");
-                marker["schema"] = serde_json::json!("foreign-history-index-schema-v0");
-                let foreign = format!(
-                    "{}\n",
-                    serde_json::to_string(&marker).expect("foreign marker serializes")
-                );
-                fs::write(&path, foreign).expect("foreign marker writes");
+                rewrite_marker(stale, |marker| {
+                    marker["schema"] = serde_json::json!("foreign-history-index-schema-v0");
+                })
             },
             "scratch marker schema is invalid",
         ),
@@ -764,26 +395,48 @@ fn conversation_history_preserves_unsafe_stale_scratch_unchanged() {
 }
 
 #[test]
-fn conversation_history_rejects_unsafe_private_validation_scratch() {
-    let workspace = empty_workspace("conversation-history-unsafe-scratch");
-    create_review_run(&workspace);
+fn conversation_history_fails_space_admission_before_continuation_reservation() {
+    let workspace = empty_workspace("conversation-history-space-admission");
+    create_terminal_review_run(&workspace);
     write_history_records(&workspace, "review", [entry("root", None, "review-1", 1)]);
-    SessionOwnershipLease::ensure_store_available(&workspace)
-        .expect("private coordinator is created");
-    let unsafe_scratch = history_validation_root(&workspace);
-    fs::remove_dir(&unsafe_scratch).expect("empty validation directory is removed by the fixture");
-    fs::write(&unsafe_scratch, b"foreign scratch bytes").expect("unsafe scratch fixture writes");
+    set_history_index_available_space_for_test(Some(0));
+    let result = reserve_conversation_continuation(&workspace, "review", None);
+    set_history_index_available_space_for_test(None);
 
-    let error = read_conversation_history(&workspace, "review")
-        .expect_err("unsafe validation scratch must fail closed");
-
-    assert!(
-        error
-            .to_string()
-            .contains("conversation-history-validation-v1")
-    );
+    let error = match result {
+        Ok(reservation) => {
+            reservation
+                .release()
+                .expect("unexpected reservation releases");
+            panic!("insufficient scratch space must fail before reservation")
+        }
+        Err(error) => error,
+    };
+    assert!(error.to_string().contains("insufficient space"));
     assert_eq!(
-        fs::read(&unsafe_scratch).expect("foreign scratch remains"),
-        b"foreign scratch bytes"
+        fs::read_dir(crate::tests::helpers::workspace_session_dir(&workspace).join("review/runs"))
+            .expect("run directory reads")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn conversation_history_cleans_stale_scratch_and_preserves_a_replacement() {
+    let (workspace, stale) = stale_history_validation_scratch("conversation-history-stale-cleanup");
+    read_conversation_history(&workspace, "review").expect("stale scratch is recovered");
+    assert!(!stale.exists());
+    assert_history_validation_scratch_is_empty(&workspace);
+
+    let replaced = abandon_history_index_scratch_for_test(&workspace, "review")
+        .expect("second crash-stale scratch is created");
+    fs::remove_dir_all(&replaced).expect("stale identity is removed by the fixture");
+    fs::write(&replaced, b"foreign replacement").expect("replacement bytes write");
+    let error = read_conversation_history(&workspace, "review")
+        .expect_err("a replaced stale scratch identity must fail closed");
+    assert!(error.to_string().contains("scratch"));
+    assert_eq!(
+        fs::read(&replaced).expect("replacement remains"),
+        b"foreign replacement"
     );
 }

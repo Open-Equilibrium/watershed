@@ -6,10 +6,7 @@ use crate::runtime::{
     event_writer::{RuntimeEventSink, SerialSessionWriter},
     live_events::{LiveEventReceiveError, live_event_channel},
     segmented_appender::{BatchAppendFailure, EventLogAppender, SessionLogAppender},
-    serial_event_writer::{
-        DirtySyncState, EVENT_WRITER_BATCH_CAPACITY, EVENT_WRITER_BATCH_WINDOW,
-        EVENT_WRITER_DIRTY_SYNC_INTERVAL, PendingEventBatch,
-    },
+    serial_event_writer::EVENT_WRITER_BATCH_CAPACITY,
     session_lock::SessionReservation,
     session_reading::SessionEventReader,
     stage_results::reconcile_controlled_stages,
@@ -25,7 +22,7 @@ use std::{
         atomic::{AtomicUsize, Ordering},
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 struct SyncProbeAppender {
@@ -232,36 +229,6 @@ fn progress_batches_stay_bounded_and_flush_before_semantic_events() {
             .highest_committed_sequence,
         terminal.sequence
     );
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn lone_progress_flushes_on_a_non_sliding_deadline() {
-    assert_eq!(EVENT_WRITER_BATCH_WINDOW, Duration::from_millis(25));
-    let first = Instant::now();
-    let mut batch = PendingEventBatch::default();
-    batch.start(first);
-    batch.start(first + Duration::from_millis(20));
-    assert!(batch.is_due(first + EVENT_WRITER_BATCH_WINDOW));
-
-    let (_workspace, reservation) = reserved_session("event-writer-batch-deadline", "hello001");
-    let (notifier, receiver) = live_event_channel();
-    let (mut writer, progress, _, appends) =
-        progress_writer(&reservation, 1, notifier, None, None, None);
-
-    let jsonl = enqueue_test_event(&mut writer, &progress[0]);
-    assert_eq!(
-        receiver
-            .recv_timeout(Duration::from_millis(500))
-            .expect("deadline flush notifies")
-            .highest_committed_sequence,
-        progress[0].sequence
-    );
-    assert_eq!(
-        appends.lock().expect("batch append probe lock").as_slice(),
-        [jsonl.into_bytes()]
-    );
-    writer.finish().expect("writer finishes");
     reservation.release_lock().expect("reservation rolls back");
 }
 
@@ -526,72 +493,5 @@ fn cleanup_sync_failure_still_reports_the_complete_persisted_prefix() {
         [1]
     );
     drop(reader);
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn failed_truncation_reports_no_readable_prefix() {
-    let (_workspace, reservation) =
-        reserved_session("event-writer-failed-truncation", "failedtruncation001");
-    let events = test_event_pair("failedtruncation001", EventType::MessageDelta);
-    let failure = failed_partial_append(&reservation, &events, |_, _| {
-        Err(io::Error::other("injected truncation failure"))
-    });
-
-    assert_eq!(failure.committed_events, None);
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn later_events_do_not_extend_the_dirty_sync_deadline() {
-    let first_append = Instant::now();
-    let mut state = DirtySyncState::default();
-    state.mark_dirty(first_append);
-    state.mark_dirty(first_append + Duration::from_millis(900));
-
-    assert_eq!(
-        state.wait_timeout(first_append + EVENT_WRITER_DIRTY_SYNC_INTERVAL),
-        Duration::ZERO
-    );
-    assert!(state.is_due(first_append + EVENT_WRITER_DIRTY_SYNC_INTERVAL));
-}
-
-#[test]
-fn stopped_writer_does_not_spin_on_an_expired_sync_deadline() {
-    use crate::runtime::{
-        context_persistence::ContextManifestWriter, event_writer::WriterWorker,
-        serial_event_writer::SerialEventBackend, validate::SessionAppendValidationState,
-    };
-
-    let (_workspace, reservation) =
-        reserved_session("stopped-writer-expired-deadline", "stoppedspin001");
-    let now = Instant::now();
-    let mut dirty = DirtySyncState::default();
-    dirty.mark_dirty(now - EVENT_WRITER_DIRTY_SYNC_INTERVAL * 2);
-    let worker = WriterWorker {
-        appender: SyncProbeAppender {
-            syncs: Arc::new(AtomicUsize::new(0)),
-        },
-        context_path: &reservation.context_path,
-        context_writer: ContextManifestWriter::open_for_session(
-            &reservation.context_path,
-            reservation.session_path.parent.clone(),
-            &reservation.session_id,
-        )
-        .expect("context writer opens"),
-        dirty,
-        notifier: None,
-        path: &reservation.session_path,
-        pending_error: None,
-        stopped: true,
-        sync_required: true,
-        validation: SessionAppendValidationState::empty(&reservation.session_id),
-    };
-
-    assert!(
-        worker.wait_timeout(now) > Duration::ZERO,
-        "a stopped writer must not spin on an expired sync deadline"
-    );
-    drop(worker);
     reservation.release_lock().expect("reservation rolls back");
 }

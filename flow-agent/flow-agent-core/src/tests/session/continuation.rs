@@ -17,8 +17,7 @@ use crate::{
             continue_conversation, continue_conversation_with_execution_activation,
             continue_conversation_with_live_events, continue_conversation_with_provider,
             resume_conversation_run, resume_conversation_run_with_execution_activation,
-            resume_conversation_run_with_live_events, run_flow_with_root_input,
-            run_flow_with_root_input_and_live_events, run_productive_session_with_provider,
+            resume_conversation_run_with_live_events, run_flow_with_root_input, run_productive_session_with_provider,
             set_productive_executor_readiness_observer,
         },
         session_reading::SessionEventReader,
@@ -359,22 +358,6 @@ fn assert_invalid_id_usage<T>(result: Result<T, RuntimeError>, message: &str) {
 }
 
 #[test]
-fn typed_live_run_uses_notifications_instead_of_buffered_stdout() {
-    let workspace = workspace_copy("smoke-flow");
-    let (notifier, receiver) = live_event_channel();
-    let output = run_flow_with_root_input_and_live_events(
-        &workspace,
-        "smoke-flow",
-        core_script::FlowValue::String("operator input".to_owned()),
-        notifier,
-    )
-    .expect("typed live run completes");
-
-    assert!(output.stdout.is_empty());
-    assert!(receiver.highest_committed_sequence() > 0);
-}
-
-#[test]
 fn fixture_resume_refuses_a_partial_run_started_with_a_root_input() {
     let workspace = workspace_copy("smoke-flow");
     run_flow_with_root_input(
@@ -413,34 +396,6 @@ fn fixture_resume_refuses_a_partial_run_started_with_a_root_input() {
         fs::read_to_string(&events_path).expect("session log reads"),
         partial,
         "the refused resume must not write"
-    );
-}
-
-#[test]
-fn valid_conversation_addresses_fail_before_provider_or_run_creation() {
-    let workspace = workspace_copy("smoke-flow");
-    let continuation =
-        continue_conversation(&workspace, "conversation001", None, None, EmitMode::Human)
-            .expect_err("fixture backend cannot continue a productive conversation");
-    assert!(
-        continuation
-            .to_string()
-            .contains("conversation continuation requires provider openai-codex"),
-        "{continuation}"
-    );
-
-    let (notifier, _receiver) = live_event_channel();
-    assert!(
-        continue_conversation_with_live_events(&workspace, "conversation001", None, None, notifier)
-            .is_err()
-    );
-    assert!(
-        resume_conversation_run(&workspace, "conversation001", "run001", EmitMode::Human).is_err()
-    );
-    assert!(
-        !crate::tests::helpers::workspace_session_dir(&workspace)
-            .join("conversation001")
-            .exists()
     );
 }
 

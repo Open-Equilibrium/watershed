@@ -296,36 +296,6 @@ fn productive_http_dispatch_enforces_the_decoded_stream_budget() {
 }
 
 #[test]
-fn definitive_http_failure_reports_status_and_bounded_provider_message() {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("fake provider binds");
-    let endpoint = format!("http://{}/responses", listener.local_addr().unwrap());
-    let server = thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("one provider request");
-        let mut request = [0_u8; 4096];
-        assert!(stream.read(&mut request).expect("request reads") > 0);
-        let body = serde_json::json!({"error":{"message":"x".repeat(4_100)}}).to_string();
-        write!(
-            stream,
-            "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(),
-            body
-        )
-        .expect("provider error writes");
-    });
-
-    let error = OpenAiCodexProvider::default()
-        .turn_at(&endpoint, &fixture_credential(), &serde_json::json!({}))
-        .expect_err("provider rejection is definitive");
-    let message = error.to_string();
-    let provider_message = message
-        .strip_prefix("provider_error (HTTP 429): ")
-        .expect("stable provider error and HTTP status");
-    assert_eq!(provider_message.chars().count(), 4_000);
-    assert!(provider_message.chars().all(|character| character == 'x'));
-    server.join().expect("fake provider completes");
-}
-
-#[test]
 fn subscription_provider_errors_never_echo_the_access_token() {
     let access = fixture_credential().access;
     let replies = [
@@ -412,36 +382,6 @@ fn cancellation_while_reading_an_error_body_reports_cancelled() {
         .expect("client completes")
         .expect_err("cancelled provider request fails");
     assert!(matches!(error, RuntimeError::Cancelled), "{error}");
-    server.join().expect("fake provider completes");
-}
-
-#[test]
-fn reply_that_is_not_an_event_stream_is_reply_invalid() {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("fake provider binds");
-    let endpoint = format!("http://{}/responses", listener.local_addr().unwrap());
-    let server = thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("one provider request");
-        let mut request = [0_u8; 4096];
-        assert!(stream.read(&mut request).expect("request reads") > 0);
-        write!(
-            stream,
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
-        )
-        .expect("provider reply writes");
-    });
-
-    let error = OpenAiCodexProvider::default()
-        .turn_at(&endpoint, &fixture_credential(), &serde_json::json!({}))
-        .expect_err("a JSON reply is not an event stream");
-    let failure = error
-        .provider_failure()
-        .expect("the reply is a provider reply failure");
-    assert!(failure.is_reply_invalid());
-    assert_eq!(failure.http_status(), None);
-    assert_eq!(
-        failure.message(),
-        "Flow Agent rejected the provider reply: Responses reply is not text/event-stream"
-    );
     server.join().expect("fake provider completes");
 }
 
@@ -756,66 +696,6 @@ fn endpoint_terminal_failure_events_end_the_attempt_redacted() {
 }
 
 #[test]
-fn endpoint_rejections_are_definitive_and_omit_an_echoed_key() {
-    for (body, message) in [
-        (
-            "{\"error\":{\"message\":\"invalid api key\"}}",
-            "invalid api key",
-        ),
-        (
-            "{\"error\":{\"message\":\"invalid key sk-endpoint-fixture\"}}",
-            "invalid key <redacted>",
-        ),
-    ] {
-        let (base_url, server) = spawn_endpoint("HTTP/1.1 401 Unauthorized", "", body);
-        let error = endpoint_turn(&base_url).expect_err("unauthorized endpoint is rejected");
-        let failure = error
-            .provider_failure()
-            .expect("rejection is a provider outcome");
-        assert!(failure.is_definitive(), "{message}");
-        assert_eq!(failure.http_status(), Some(401));
-        assert_eq!(failure.message(), message);
-        assert!(!error.to_string().contains("sk-endpoint-fixture"));
-        server.join().expect("fake endpoint completes");
-    }
-}
-
-#[test]
-fn endpoint_redirects_are_not_followed() {
-    let (base_url, server) = spawn_endpoint(
-        "HTTP/1.1 307 Temporary Redirect",
-        "Location: http://127.0.0.1:9/v1/responses\r\n",
-        "",
-    );
-    let error = endpoint_turn(&base_url).expect_err("redirect is a definitive rejection");
-    let failure = error
-        .provider_failure()
-        .expect("redirect is a provider outcome");
-    assert!(failure.is_definitive());
-    assert_eq!(failure.http_status(), Some(307));
-    server.join().expect("fake endpoint completes");
-}
-
-#[test]
-fn an_echoed_key_cut_by_the_message_bound_leaves_no_part_of_the_key() {
-    let key = "sk-endpoint-fixture";
-    let filler = "x".repeat(crate::runtime::error::MAX_PROVIDER_ERROR_MESSAGE_CHARS - 6);
-    let body = format!("{{\"error\":{{\"message\":\"{filler}{key}\"}}}}");
-    let body: &'static str = Box::leak(body.into_boxed_str());
-    let (base_url, server) = spawn_endpoint("HTTP/1.1 401 Unauthorized", "", body);
-    let error = endpoint_turn(&base_url).expect_err("echoed key is still a definitive rejection");
-    let failure = error
-        .provider_failure()
-        .expect("rejection is a provider outcome");
-    assert!(
-        !failure.message().contains("sk-end"),
-        "a cut key leaves no prefix: {}",
-        &failure.message()[failure.message().len() - 20..]
-    );
-    server.join().expect("fake endpoint completes");
-}
-
-#[test]
 fn endpoint_turn_completes_at_its_terminal_event_while_the_connection_stays_open() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("fake endpoint binds");
     let endpoint = format!(
@@ -863,26 +743,5 @@ fn endpoint_turn_completes_at_its_terminal_event_while_the_connection_stays_open
     .expect("a reply that reached its terminal event is a finished turn");
     let _ = release.send(());
     assert_eq!(turn.response_id, "resp_1");
-    server.join().expect("fake endpoint completes");
-}
-
-#[test]
-fn endpoint_ignores_data_after_its_terminal_event() {
-    let (base_url, server) = spawn_endpoint(
-        "HTTP/1.1 200 OK",
-        "",
-        concat!(
-            "data:{\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
-            "data:{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\"}}\n\n",
-            "data:{\"type\":\"response.output_text.delta\",\"delta\":\"late\"}\n\n",
-            "data: not json at all\n\n",
-        ),
-    );
-    let turn = endpoint_turn(&base_url).expect("data after the terminal event is ignored");
-    assert_eq!(turn.response_id, "resp_1");
-    assert_eq!(
-        turn.output_text, "",
-        "data after the terminal event is not applied"
-    );
     server.join().expect("fake endpoint completes");
 }

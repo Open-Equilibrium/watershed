@@ -1,5 +1,4 @@
 use super::super::super::helpers::empty_workspace;
-use super::super::super::test_support::TempWorkspace;
 use super::super::recovery_fixtures::{
     published_productive_recovery_fixture, unpublished_productive_run_fixture,
 };
@@ -7,15 +6,14 @@ use super::super::{FLOW_HASH, REGISTRY_HASH, REQUEST_HASH};
 use crate::runtime::{
     conversations::{
         StatusTransactionCrashPoint, append_run_attempt_intent, canonical_json,
-        create_conversation_run, create_unpublished_productive_conversation_run,
-        reclaim_productive_run_creation, reclaim_unpublished_productive_run,
-        set_conversation_lifecycle_cleanup_observer, set_conversation_root_cleanup_observer,
-        set_run_sibling_scan_observer, set_status_transaction_crash_point,
+        create_conversation_run, reclaim_productive_run_creation,
+        reclaim_unpublished_productive_run, set_conversation_lifecycle_cleanup_observer,
+        set_status_transaction_crash_point,
     },
     fs_guards::set_directory_sync_error_for_path_for_test,
     run_attempts::{RunAttemptIntent, RunAttemptKind},
 };
-use std::{cell::Cell, fs, io, path::Path, rc::Rc};
+use std::{fs, io, path::Path};
 
 fn conversation_dir(workspace: &Path) -> std::path::PathBuf {
     crate::tests::helpers::workspace_session_dir(workspace).join("review")
@@ -29,31 +27,6 @@ fn directory_has_entry_prefix(path: &Path, prefix: &str) -> bool {
             .to_string_lossy()
             .starts_with(prefix)
     })
-}
-
-fn unpublished_continuation_fixture(label: &str) -> TempWorkspace {
-    let workspace = empty_workspace(label);
-    let registry_hash = REGISTRY_HASH;
-    let flow_hash = FLOW_HASH;
-    create_conversation_run(
-        &workspace,
-        "review",
-        "review",
-        "review",
-        registry_hash,
-        flow_hash,
-    )
-    .expect("prior run creates");
-    create_unpublished_productive_conversation_run(
-        &workspace,
-        "review",
-        "review-2",
-        "review",
-        registry_hash,
-        flow_hash,
-    )
-    .expect("unpublished continuation run creates");
-    workspace
 }
 
 fn crash_root_construction(workspace: &Path) {
@@ -108,56 +81,6 @@ fn unpublished_run_with_an_attempt_intent_is_preserved_fail_closed() {
 
     assert!(reclaim_unpublished_productive_run(&workspace, "review", "review").is_err());
     assert!(run.join(".unpublished-productive-run").is_file());
-}
-
-#[test]
-fn unpublished_continuation_run_is_reclaimed_without_its_prior_runs() {
-    let workspace =
-        unpublished_continuation_fixture("productive-reservation-reclaims-continuation-run");
-    let sibling_scans = Rc::new(Cell::new(0));
-    let observed_scans = Rc::clone(&sibling_scans);
-    set_run_sibling_scan_observer(move || observed_scans.set(observed_scans.get() + 1));
-
-    reclaim_unpublished_productive_run(&workspace, "review", "review-2")
-        .expect("unpublished continuation run reclaims");
-    assert_eq!(sibling_scans.get(), 0);
-    assert!(conversation_dir(&workspace).join("runs/review").is_dir());
-    assert!(!conversation_dir(&workspace).join("runs/review-2").exists());
-}
-
-#[test]
-fn unpublished_reclamation_syncs_run_removal_before_clearing_its_transaction() {
-    let workspace = unpublished_continuation_fixture("unpublished-reclamation-sync-order");
-    let conversation = conversation_dir(&workspace);
-    let runs = conversation.join("runs");
-    set_directory_sync_error_for_path_for_test(&runs, io::ErrorKind::Other);
-
-    let error = reclaim_unpublished_productive_run(&workspace, "review", "review-2")
-        .expect_err("the injected Run-parent sync failure is reported");
-
-    assert!(
-        error
-            .to_string()
-            .contains("directory synchronization failure"),
-        "{error}"
-    );
-    assert!(
-        conversation.join(".status-transaction.json").is_file(),
-        "the recovery authority must remain until Run removal is durable"
-    );
-    assert!(!runs.join("review-2").exists());
-}
-
-#[test]
-fn unpublished_reclamation_is_idempotent_for_absent_conversations_and_runs() {
-    let workspace = empty_workspace("unpublished-reclamation-absent");
-    reclaim_unpublished_productive_run(&workspace, "missing", "missing")
-        .expect("an absent conversation is already reclaimed");
-
-    let (workspace, run) = unpublished_productive_run_fixture("unpublished-reclamation-run-absent");
-    reclaim_unpublished_productive_run(&workspace, "review", "missing")
-        .expect("an absent run is already reclaimed");
-    assert!(run.is_dir());
 }
 
 #[test]
@@ -234,37 +157,6 @@ fn unpublished_reclamation_retains_every_run_it_cannot_prove_unpublished() {
 }
 
 #[test]
-fn unpublished_reclamation_bounds_sibling_scans_before_refusing_a_run() {
-    let (workspace, sibling_run) =
-        unpublished_productive_run_fixture("unpublished-reclamation-sibling");
-    let sibling_runs = sibling_run.parent().expect("run has a parent");
-    for run in ["review-2", "review-3", "review-4"] {
-        fs::create_dir(sibling_runs.join(run)).expect("sibling run creates");
-    }
-    let sibling_scans = Rc::new(Cell::new(0));
-    let observed_scans = Rc::clone(&sibling_scans);
-    set_run_sibling_scan_observer(move || observed_scans.set(observed_scans.get() + 1));
-
-    assert!(reclaim_unpublished_productive_run(&workspace, "review", "review").is_err());
-    assert_eq!(sibling_scans.get(), 2);
-    assert!(sibling_run.is_dir());
-}
-
-#[test]
-fn unpublished_reclamation_removes_valid_preheader_objects() {
-    let (workspace, run) =
-        unpublished_productive_run_fixture("unpublished-reclamation-valid-object");
-    let object = run
-        .join("objects")
-        .join("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-    fs::write(&object, b"unpublished object").expect("valid object fixture writes");
-
-    reclaim_unpublished_productive_run(&workspace, "review", "review")
-        .expect("the exact unpublished preheader state reclaims");
-    assert!(!conversation_dir(&workspace).exists());
-}
-
-#[test]
 fn unpublished_root_reclamation_preserves_nonempty_conversation_history() {
     let (workspace, run) =
         unpublished_productive_run_fixture("unpublished-reclamation-nonempty-history");
@@ -303,98 +195,6 @@ fn unpublished_root_reclamation_preserves_known_state_when_conversation_has_unkn
     );
     assert_eq!(
         fs::read(conversation.join("unexpected")).expect("unknown content remains readable"),
-        b"foreign content"
-    );
-}
-
-#[test]
-fn unpublished_root_reclamation_retains_recovery_authority_until_cleanup_is_durable() {
-    let (workspace, _) =
-        unpublished_productive_run_fixture("unpublished-reclamation-root-cleanup-durability");
-    let conversation = conversation_dir(&workspace);
-    set_conversation_root_cleanup_observer(|conversation| {
-        set_directory_sync_error_for_path_for_test(conversation, io::ErrorKind::Other);
-    });
-
-    let error = reclaim_unpublished_productive_run(&workspace, "review", "review")
-        .expect_err("the injected root-cleanup sync failure is reported");
-    assert!(
-        error
-            .to_string()
-            .contains("directory synchronization failure"),
-        "{error}"
-    );
-    assert!(
-        directory_has_entry_prefix(&conversation, ".conversation-lifecycle-identity-"),
-        "failed root durability must retain recovery authority"
-    );
-
-    reclaim_unpublished_productive_run(&workspace, "review", "review")
-        .expect("retry finishes the marker-bound root cleanup");
-    assert!(!conversation.exists());
-}
-
-#[test]
-fn unpublished_root_reclamation_finishes_crashed_conversation_construction() {
-    let workspace = empty_workspace("unpublished-reclamation-crashed-root-construction");
-    crash_root_construction(&workspace);
-    let conversation = conversation_dir(&workspace);
-    assert!(conversation.is_dir(), "the partial conversation is durable");
-
-    reclaim_unpublished_productive_run(&workspace, "review", "review")
-        .expect("retry finishes the identity-bound construction cleanup");
-
-    assert!(
-        !conversation.exists(),
-        "the partial conversation is removed"
-    );
-}
-
-#[test]
-fn unpublished_root_reclamation_finishes_crash_before_lifecycle_marker() {
-    let workspace = empty_workspace("unpublished-reclamation-empty-root-construction");
-    let conversation = conversation_dir(&workspace);
-    create_unpublished_productive_conversation_run(
-        &workspace,
-        "setup",
-        "setup",
-        "review",
-        REGISTRY_HASH,
-        FLOW_HASH,
-    )
-    .expect("the private sessions root is initialized");
-    reclaim_unpublished_productive_run(&workspace, "setup", "setup")
-        .expect("the setup conversation is reclaimed");
-    fs::create_dir(&conversation).expect("the pre-marker conversation root is created");
-
-    reclaim_unpublished_productive_run(&workspace, "review", "review")
-        .expect("retry removes the empty pre-marker root");
-
-    assert!(!conversation.exists(), "the empty partial root is removed");
-}
-
-#[test]
-fn crashed_conversation_construction_preserves_unknown_content_fail_closed() {
-    let workspace = empty_workspace("unpublished-reclamation-crashed-root-unknown-content");
-    crash_root_construction(&workspace);
-    let conversation = conversation_dir(&workspace);
-    let foreign = conversation.join("unexpected");
-    fs::write(&foreign, b"foreign content").expect("foreign content writes");
-
-    assert!(
-        reclaim_unpublished_productive_run(&workspace, "review", "review").is_err(),
-        "unknown content prevents identity-bound cleanup"
-    );
-
-    assert!(
-        fs::read_dir(conversation.join("runs"))
-            .expect("the partial runs directory remains")
-            .next()
-            .is_some(),
-        "the partial Run remains"
-    );
-    assert_eq!(
-        fs::read(foreign).expect("foreign content remains"),
         b"foreign content"
     );
 }

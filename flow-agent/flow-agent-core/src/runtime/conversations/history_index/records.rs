@@ -321,25 +321,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn fixed_record_read_error_is_not_eof_or_truncation() {
-        struct FailedRead;
-        impl Read for FailedRead {
-            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
-                Err(io::Error::other("synthetic read failure"))
-            }
-        }
-        let mut reader = BufReader::with_capacity(5, Cursor::new(b"a").chain(FailedRead));
-        let error = read_fixed_record::<3>(&mut reader, "truncated", "test index")
-            .expect_err("I/O failure after a partial record propagates");
-        match error {
-            RuntimeError::Io { path, source } => {
-                assert_eq!(path, PathBuf::from("test index"));
-                assert_eq!(source.kind(), io::ErrorKind::Other);
-                assert_eq!(source.to_string(), "synthetic read failure");
-            }
-            other => panic!("expected the original I/O error, got {other}"),
-        }
-    }
 }

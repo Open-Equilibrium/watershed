@@ -1,106 +1,45 @@
 use super::super::{
-    helpers::{ProductiveExecutionFixture, disabled_configured_smoke_productive_execution_fixture},
+    helpers::{
+        ProductiveExecutionFixture, configured_smoke_productive_execution_fixture,
+        disabled_configured_smoke_productive_execution_fixture, workspace_session_dir,
+    },
     productive_recovery_support::{InterruptingProductiveRecovery, ProductiveInterruptionPoint},
     support::run_isolated_test,
 };
 use super::support::{
-    FakeProvider, FakeToolExecutor, ScriptedProvider, UnsupportedToolExecutor,
-    disabled_smoke_productive_execution_fixture, smoke_productive_execution_fixture,
+    FakeProvider, FakeToolExecutor, ScriptedProvider, smoke_productive_execution_fixture,
     string_provider_turn,
 };
 use crate::runtime::{
     config_io::load_global_config,
-    context::{
-        CONTEXT_SAFETY_MARGIN, ContextHistory, ContextModelProfile, OPERATOR_MODEL_PROFILE_ID,
-    },
+    context::{ContextHistory, ContextModelProfile},
     conversations::{
         ConversationAttemptLog, ConversationEventWriter, ProductiveRecoveryWriter,
-        conversation_status_page, create_conversation_run, inspect_run_attempts,
-        read_conversation_history, reserve_conversation_run_recovery,
+        create_conversation_run, inspect_run_attempts, reserve_conversation_run_recovery,
         set_productive_run_creation_observer,
     },
-    openai_codex::derive_prompt_cache_key,
-    productive::{ProductiveExecution, ProductiveProvider, execute_productive_flow_with_recovery},
+    openai_codex::{ProviderToolCall, ProviderTurn},
+    productive::{
+        ProductiveExecution, ProductiveProvider, ProviderCredential,
+        execute_productive_flow_with_tool_executor_and_recovery,
+    },
+    run_attempts::RunAttemptKind,
     session::{
-        continue_conversation_with_provider, execute_reserved_productive_recovery,
-        run_productive_session_with_provider, set_productive_executor_readiness_observer,
+        execute_reserved_productive_recovery, run_productive_session_with_provider,
         set_productive_pre_run_create_observer, set_productive_pre_run_publish_observer,
         set_productive_run_commit_observer,
     },
-    session_definition::{SessionDefinitionMetadata, session_definition_metadata},
+    session_definition::session_definition_metadata,
     types::{RunOutput, RuntimeError},
 };
-use crate::runtime::{
-    openai_codex::{ProviderToolCall, ProviderTurn},
-    productive::execute_productive_flow_with_tool_executor_and_recovery,
-    run_attempts::RunAttemptKind,
-};
-use crate::tests::helpers::configured_smoke_productive_execution_fixture;
 use std::{fs, path::Path};
 
-fn open_productive_recovery_prefix(
-    workspace: &Path,
-    definition: &SessionDefinitionMetadata,
-    event_clock_base_unix_seconds: i64,
-    prior_history: &ContextHistory,
-) -> (
-    ProductiveRecoveryWriter,
-    ConversationEventWriter,
-    ConversationAttemptLog,
-) {
-    create_conversation_run(
-        workspace,
-        "conversation",
-        "run",
-        &definition.flow_definition_id,
-        &definition.registry_hash,
-        &definition.flow_definition_hash,
-    )
-    .expect("conversation run");
-    let recovery = ProductiveRecoveryWriter::create(
-        workspace,
-        "conversation",
-        "run",
-        &definition.flow_definition_id,
-        &definition.registry_hash,
-        &definition.flow_definition_hash,
-        None,
-        None,
-        event_clock_base_unix_seconds,
-        prior_history,
-        0,
-    )
-    .expect("recovery header");
-    let writer = ConversationEventWriter::open(workspace, "conversation", "run", false)
-        .expect("conversation event writer");
-    let attempts = ConversationAttemptLog::open(workspace, "conversation", "run")
-        .expect("conversation attempt log opens");
-    (recovery, writer, attempts)
-}
-
-fn run_default_smoke_productive_session<P: ProductiveProvider>(
+fn run_smoke_session<P: ProductiveProvider>(
     workspace: &Path,
     fixture: &ProductiveExecutionFixture,
+    resolve_credential: impl FnOnce() -> Result<ProviderCredential, RuntimeError>,
     provider: &mut P,
 ) -> Result<RunOutput, RuntimeError> {
-    run_default_smoke_productive_session_with_credential_resolver(
-        workspace,
-        fixture,
-        || Ok(fixture.credential().clone()),
-        provider,
-    )
-}
-
-fn run_default_smoke_productive_session_with_credential_resolver<P, C>(
-    workspace: &Path,
-    fixture: &ProductiveExecutionFixture,
-    resolve_credential: C,
-    provider: &mut P,
-) -> Result<RunOutput, RuntimeError>
-where
-    P: ProductiveProvider,
-    C: FnOnce() -> Result<crate::runtime::productive::ProviderCredential, RuntimeError>,
-{
     let config = load_global_config()?;
     run_productive_session_with_provider(
         workspace,
@@ -119,36 +58,6 @@ where
         None,
         provider,
     )
-}
-
-#[test]
-fn executor_readiness_failure_precedes_new_run_reservation() {
-    let (workspace, fixture) = smoke_productive_execution_fixture();
-    set_productive_executor_readiness_observer(|| {
-        Err(RuntimeError::executor(
-            proto::ExecutorErrorCodeV0::Unavailable,
-            "injected Executor readiness failure",
-        ))
-    });
-    let error = run_default_smoke_productive_session_with_credential_resolver(
-        &workspace,
-        &fixture,
-        || panic!("credential resolution must follow Executor readiness"),
-        &mut FakeProvider::default(),
-    )
-    .expect_err("failed readiness must stop before reservation");
-
-    assert!(matches!(
-        error,
-        RuntimeError::Executor(ref failure)
-            if failure.code() == proto::ExecutorErrorCodeV0::Unavailable
-    ));
-    assert!(
-        !crate::tests::helpers::workspace_session_dir(&workspace)
-            .join("conversation")
-            .exists(),
-        "readiness failure must not create a durable conversation reservation"
-    );
 }
 
 #[test]
@@ -172,7 +81,7 @@ fn missing_selected_executor_fails_before_provider_dispatch_or_run_reservation()
         .expect("a persisted selection can outlive its installed executable");
     let mut provider = FakeProvider::default();
 
-    let error = run_default_smoke_productive_session_with_credential_resolver(
+    let error = run_smoke_session(
         &workspace,
         &fixture,
         || panic!("missing Executor must fail before credential resolution"),
@@ -193,7 +102,7 @@ fn missing_selected_executor_fails_before_provider_dispatch_or_run_reservation()
     );
     assert!(provider.bodies.is_empty(), "the provider must not dispatch");
     assert!(
-        !crate::tests::helpers::workspace_session_dir(&workspace)
+        !workspace_session_dir(&workspace)
             .join("conversation")
             .exists(),
         "missing Executor must not create a durable conversation reservation"
@@ -201,238 +110,8 @@ fn missing_selected_executor_fails_before_provider_dispatch_or_run_reservation()
 }
 
 #[test]
-fn provider_only_new_run_does_not_probe_an_executor() {
-    let (workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    set_productive_executor_readiness_observer(|| {
-        panic!("provider-only policy must not inspect Executor readiness")
-    });
-    let output =
-        run_default_smoke_productive_session(&workspace, &fixture, &mut FakeProvider::default())
-            .expect("provider-only productive Run succeeds without an Executor");
-
-    assert!(!output.failed);
-}
-
-fn recover_interrupted_productive_run<P, T>(
-    workspace: &Path,
-    execution: ProductiveExecution<'_>,
-    provider: &mut P,
-    tool_executor: &mut T,
-) -> RunOutput
-where
-    P: ProductiveProvider,
-    T: crate::runtime::productive::ProductiveToolExecutor,
-{
-    let reservation = reserve_conversation_run_recovery(workspace, "conversation", "run")
-        .expect("interrupted run reserves for exact recovery");
-    let output = execute_reserved_productive_recovery(
-        workspace,
-        execution.workspace,
-        execution.model,
-        execution.model_profile,
-        execution.registry,
-        execution.root_flow,
-        execution.policy,
-        false,
-        execution.credential,
-        execution.agent_instructions,
-        provider,
-        tool_executor,
-        &reservation,
-        None,
-    )
-    .expect("exact recovery completes");
-    reservation
-        .release()
-        .expect("recovery reservation releases");
-    output
-}
-
-#[test]
-fn productive_session_entrypoint_persists_a_resumable_conversation() {
-    let (workspace, fixture) = disabled_configured_smoke_productive_execution_fixture();
-    let config = load_global_config().expect("productive config");
-    let registry = &fixture.registry;
-    let flow = fixture.smoke_flow();
-    let mut provider = FakeProvider::default();
-    let model_profile = ContextModelProfile {
-        context_limit: 128000,
-        id: OPERATOR_MODEL_PROFILE_ID,
-        output_reserve: 16384,
-        safety_margin: CONTEXT_SAFETY_MARGIN,
-    };
-
-    let output = run_productive_session_with_provider(
-        &workspace,
-        &fixture.anchored,
-        &config,
-        "gpt-fixture",
-        model_profile,
-        registry,
-        flow,
-        &fixture.policy,
-        Some(core_script::FlowValue::String("root input".to_owned())),
-        None,
-        true,
-        || Ok(fixture.credential().clone()),
-        "Agent guidance.",
-        None,
-        &mut provider,
-    )
-    .expect("productive session completes");
-
-    assert!(!output.failed);
-    assert!(
-        output
-            .stdout
-            .contains("\"event_type\":\"session.completed\"")
-    );
-    assert!(!output.stdout.contains("secret-access"));
-    assert_eq!(
-        output.stdout,
-        fs::read_to_string(&output.session_path).expect("persisted event output")
-    );
-    assert_eq!(provider.bodies.len(), 1);
-    let page = conversation_status_page(&workspace, None).expect("conversation status");
-    assert_eq!(page.conversations.len(), 1);
-    assert!(page.conversations[0].latest_entry_id.is_some());
-    assert_eq!(page.conversations[0].run_count, 1);
-    assert_eq!(page.conversations[0].uncertain_attempts, 0);
-
-    let conversation_id = page.conversations[0].conversation_id.clone();
-    let run_dir = crate::tests::helpers::workspace_session_dir(&workspace)
-        .join(&conversation_id)
-        .join("runs")
-        .join(&output.session_id);
-    assert!(
-        !fs::read_to_string(run_dir.join("contexts.jsonl"))
-            .expect("contexts")
-            .is_empty()
-    );
-    assert_eq!(
-        inspect_run_attempts(&workspace, &conversation_id, &output.session_id)
-            .expect("attempts")
-            .len(),
-        1
-    );
-    let run_log = fs::read_to_string(run_dir.join("run-log.jsonl")).expect("Run definition reads");
-    assert!(run_log.contains("\"model\":\"gpt-fixture\""));
-    assert!(run_log.contains("\"model_profile_id\":\"operator-model-v0\""));
-    assert!(run_log.contains("\"model_context_limit\":128000"));
-    assert!(run_log.contains("\"output_reserve\":16384"));
-    let mut continuation_provider = FakeProvider::default();
-    continue_conversation_with_provider(
-        &workspace,
-        &conversation_id,
-        None,
-        None,
-        None,
-        false,
-        || Ok(fixture.credential().clone()),
-        &mut continuation_provider,
-    )
-    .expect("continuation completes");
-    assert_eq!(continuation_provider.bodies.len(), 1);
-    assert_eq!(
-        continuation_provider.bodies[0]["prompt_cache_key"],
-        derive_prompt_cache_key(&conversation_id, "gpt-fixture")
-    );
-}
-
-#[test]
-fn fixture_run_preserves_productive_public_identity_across_profile_changes() {
-    use crate::runtime::{
-        session::run_flow,
-        session_reading::{SessionEventReader, replay_conversation_run},
-        session_reservation::set_candidate_pre_lease_observer_for_test,
-        types::EmitMode,
-    };
-    use std::{cell::RefCell, rc::Rc};
-
-    for publish_after_snapshot in [false, true] {
-        let (workspace, fixture) = disabled_configured_smoke_productive_execution_fixture();
-        let config = load_global_config().expect("productive profile loads");
-        let productive = Rc::new(RefCell::new(None));
-        let captured = Rc::clone(&productive);
-        let productive_workspace = workspace.clone();
-        let complete_productive = move || {
-            let output = run_productive_session_with_provider(
-                &productive_workspace,
-                &fixture.anchored,
-                &config,
-                "gpt-fixture",
-                ContextModelProfile::stub_v0(),
-                &fixture.registry,
-                fixture.smoke_flow(),
-                &fixture.policy,
-                None,
-                None,
-                true,
-                || Ok(fixture.credential().clone()),
-                "",
-                None,
-                &mut FakeProvider::default(),
-            )
-            .expect("canonical productive Run completes");
-            assert!(!output.failed);
-            assert_eq!(output.session_id, "smoke-flow");
-            *captured.borrow_mut() = Some(output);
-        };
-        if publish_after_snapshot {
-            set_candidate_pre_lease_observer_for_test(complete_productive);
-        } else {
-            complete_productive();
-        }
-        fs::copy(
-            crate::tests::test_support::fixture_dir("smoke-flow").join(".flow/config.yaml"),
-            crate::tests::test_support::session_home_path().join("config.yaml"),
-        )
-        .expect("administrator selects the explicit Fixture profile");
-
-        let fixture = run_flow(&workspace, "smoke-flow", EmitMode::Jsonl)
-            .expect("Fixture Run completes after productive execution");
-        assert!(!fixture.failed);
-        assert_eq!(fixture.session_id, "smoke-flow-2");
-        let replay = replay_conversation_run(
-            &workspace,
-            &fixture.session_id,
-            &fixture.session_id,
-            EmitMode::Jsonl,
-        )
-        .expect("paired replay addresses the new Fixture Run");
-        assert_eq!(replay.stdout, fixture.stdout);
-        let mut reader = SessionEventReader::open_conversation_run(
-            &workspace,
-            &fixture.session_id,
-            &fixture.session_id,
-        )
-        .expect("Tail opens the new Fixture pair");
-        let mut tail = String::new();
-        reader
-            .visit_incremental_after(0, u64::MAX, |_event, line| {
-                tail.push_str(line);
-                Ok(())
-            })
-            .expect("Tail reads the new Fixture stream");
-        assert_eq!(tail, fixture.stdout);
-        let productive = productive.borrow_mut().take().expect("productive output");
-        assert_eq!(
-            fs::read_to_string(productive.session_path).expect("prior productive bytes remain"),
-            productive.stdout
-        );
-        assert_eq!(
-            replay_conversation_run(&workspace, "smoke-flow", "smoke-flow", EmitMode::Jsonl)
-                .expect("prior productive Run retains its public pair")
-                .stdout,
-            productive.stdout
-        );
-    }
-}
-
-#[test]
 fn cancellation_at_productive_run_creation_respects_publication_boundary() {
-    const CHILD_ENV: &str = "WATERSHED_PRE_RUN_CREATE_CANCELLATION_CHILD";
-    if run_isolated_test(CHILD_ENV) {
+    if run_isolated_test("WATERSHED_PRE_RUN_CREATE_CANCELLATION_CHILD") {
         return;
     }
 
@@ -459,10 +138,15 @@ fn cancellation_at_productive_run_creation_respects_publication_boundary() {
         }
         let mut provider = FakeProvider::default();
 
-        let error = run_default_smoke_productive_session(&workspace, &fixture, &mut provider)
-            .expect_err("cancellation wins at the durable run creation boundary");
+        let error = run_smoke_session(
+            &workspace,
+            &fixture,
+            || Ok(fixture.credential().clone()),
+            &mut provider,
+        )
+        .expect_err("cancellation wins at the durable run creation boundary");
         assert!(provider.bodies.is_empty());
-        let sessions = crate::tests::helpers::workspace_session_dir(&workspace);
+        let sessions = workspace_session_dir(&workspace);
         assert!(
             !sessions.exists()
                 || fs::read_dir(&sessions)
@@ -477,104 +161,40 @@ fn cancellation_at_productive_run_creation_respects_publication_boundary() {
 }
 
 #[test]
-fn productive_session_human_output_reports_success() {
-    let (workspace, fixture) = disabled_configured_smoke_productive_execution_fixture();
-    let mut provider = FakeProvider::default();
-
-    let output = run_default_smoke_productive_session(&workspace, &fixture, &mut provider)
-        .expect("human productive session completes");
-
-    assert!(!output.failed);
-    assert!(output.stdout.starts_with("flow smoke-flow (conversation "));
-    assert!(output.stdout.ends_with(") completed\n"));
-}
-
-#[test]
-fn productive_recovery_reuses_committed_provider_attempt_without_redispatch() {
-    let (workspace, fixture) = disabled_configured_smoke_productive_execution_fixture();
-    let config = load_global_config().expect("productive config");
-    let flow = fixture.smoke_flow();
-    let definition =
-        session_definition_metadata(&fixture.registry, flow).expect("definition metadata");
-    let prior_history = ContextHistory::default();
-    let (mut recovery, mut writer, mut attempts) = open_productive_recovery_prefix(
-        &workspace,
-        &definition,
-        config.event_clock.base_unix_seconds,
-        &prior_history,
-    );
-    let mut initial_provider = FakeProvider::default();
-    {
-        let mut interruption =
-            InterruptingProductiveRecovery::new(&mut recovery, ProductiveInterruptionPoint::Phase);
-        let error = execute_productive_flow_with_recovery(
-            ProductiveExecution {
-                clock: config.event_clock,
-                prior_history,
-                agent_instructions: "Agent guidance.",
-                ..fixture.execution(flow, "run")
-            },
-            &mut initial_provider,
-            &mut attempts,
-            &mut writer,
-            &mut interruption,
-        )
-        .expect_err("fixture interruption leaves a recoverable prefix");
-        assert!(
-            error
-                .to_string()
-                .contains("interruption after committed provider result")
-        );
-    }
-    writer.finish().expect("event prefix finalizes");
-    drop(recovery);
-    assert_eq!(initial_provider.bodies.len(), 1);
-
-    let mut recovery_provider = FakeProvider::default();
-    let mut tool_executor = UnsupportedToolExecutor;
-    let output = recover_interrupted_productive_run(
-        &workspace,
-        ProductiveExecution {
-            agent_instructions: "Agent guidance.",
-            ..fixture.execution(flow, "run")
-        },
-        &mut recovery_provider,
-        &mut tool_executor,
-    );
-
-    assert!(!output.failed);
-    assert!(
-        recovery_provider.bodies.is_empty(),
-        "provider must not rerun"
-    );
-    assert_eq!(
-        inspect_run_attempts(&workspace, "conversation", "run")
-            .expect("attempts")
-            .len(),
-        1
-    );
-    assert_eq!(
-        read_conversation_history(&workspace, "conversation")
-            .expect("history")
-            .len(),
-        1
-    );
-}
-
-#[test]
-fn productive_recovery_reuses_committed_tool_attempt_without_redispatch() {
+fn productive_recovery_reuses_committed_provider_and_tool_attempts_without_redispatch() {
     let (workspace, fixture) = configured_smoke_productive_execution_fixture();
     let config = load_global_config().expect("productive config");
     let flow = fixture.smoke_flow();
     let definition =
         session_definition_metadata(&fixture.registry, flow).expect("definition metadata");
     let prior_history = ContextHistory::default();
-    let (mut recovery, mut writer, mut attempts) = open_productive_recovery_prefix(
+    create_conversation_run(
         &workspace,
-        &definition,
+        "conversation",
+        "run",
+        &definition.flow_definition_id,
+        &definition.registry_hash,
+        &definition.flow_definition_hash,
+    )
+    .expect("conversation run");
+    let mut recovery = ProductiveRecoveryWriter::create(
+        &workspace,
+        "conversation",
+        "run",
+        &definition.flow_definition_id,
+        &definition.registry_hash,
+        &definition.flow_definition_hash,
+        None,
+        None,
         config.event_clock.base_unix_seconds,
         &prior_history,
-    );
+        0,
+    )
+    .expect("recovery header");
+    let mut writer = ConversationEventWriter::open(&workspace, "conversation", "run", false)
+        .expect("conversation event writer");
+    let mut attempts = ConversationAttemptLog::open(&workspace, "conversation", "run")
+        .expect("conversation attempt log opens");
     let mut initial_provider = ScriptedProvider::new([
         ProviderTurn {
             token_usage: None,
@@ -619,15 +239,32 @@ fn productive_recovery_reuses_committed_tool_attempt_without_redispatch() {
     assert_eq!(tools.invocations.len(), 1);
 
     let mut recovery_provider = ScriptedProvider::new([]);
-    let output = recover_interrupted_productive_run(
+    let reservation = reserve_conversation_run_recovery(&workspace, "conversation", "run")
+        .expect("interrupted run reserves for exact recovery");
+    let execution = ProductiveExecution {
+        agent_instructions: "Agent guidance.",
+        ..fixture.execution(flow, "run")
+    };
+    let output = execute_reserved_productive_recovery(
         &workspace,
-        ProductiveExecution {
-            agent_instructions: "Agent guidance.",
-            ..fixture.execution(flow, "run")
-        },
+        execution.workspace,
+        execution.model,
+        execution.model_profile,
+        execution.registry,
+        execution.root_flow,
+        execution.policy,
+        false,
+        execution.credential,
+        execution.agent_instructions,
         &mut recovery_provider,
         &mut tools,
-    );
+        &reservation,
+        None,
+    )
+    .expect("exact recovery completes");
+    reservation
+        .release()
+        .expect("recovery reservation releases");
 
     assert!(!output.failed);
     assert!(

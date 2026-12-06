@@ -11,8 +11,6 @@ use crate::runtime::{
     types::RuntimeError,
 };
 use serde::Serialize;
-#[cfg(test)]
-use std::fs;
 use std::{collections::BTreeSet, path::Path};
 
 #[cfg(any(test, feature = "m11-budget-evidence"))]
@@ -182,33 +180,6 @@ pub(super) fn bounded_anchored_real_child_file_names(
             .map_err(|_| protocol(format!("{name_kind} name must be UTF-8")))?;
         let (opened, _) = open_anchored_file_for_read(&directory.file(&name))?;
         drop(opened);
-        names.insert(name);
-        if names.len() > maximum {
-            break;
-        }
-    }
-    Ok(names)
-}
-
-#[cfg(test)]
-pub(crate) fn real_child_file_names(
-    path: &Path,
-    maximum: usize,
-) -> Result<BTreeSet<String>, RuntimeError> {
-    let mut names = BTreeSet::new();
-    for entry in fs::read_dir(path).map_err(|source| path_io_error(path, source))? {
-        let entry = entry.map_err(|source| path_io_error(path, source))?;
-        let name = entry
-            .file_name()
-            .into_string()
-            .map_err(|_| protocol("run object name must be UTF-8"))?;
-        let metadata = fs::symlink_metadata(entry.path())
-            .map_err(|source| path_io_error(&entry.path(), source))?;
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
-            return Err(protocol(
-                "run object inventory must contain only real files",
-            ));
-        }
         names.insert(name);
         if names.len() > maximum {
             break;

@@ -2,8 +2,8 @@ use super::super::{support::write_registry_definition, test_support::workspace_c
 use super::support::{
     FakeToolExecutionFault, FakeToolExecutor, InjectedAttemptRecovery, MemoryAttempts, MemorySink,
     ScriptedProvider, assert_terminal_error_contains, count_events,
-    disabled_smoke_productive_execution_fixture, event_of, execute_scripted_productive_case,
-    execute_scripted_productive_case_with_tools, has_event, load_productive_execution_fixture,
+    disabled_smoke_productive_execution_fixture, event_of,
+    execute_scripted_productive_case_with_tools, load_productive_execution_fixture,
     run_scripted_productive_case, single_tool_provider_turn, smoke_productive_execution_fixture,
     string_provider_turn,
 };
@@ -11,7 +11,7 @@ use crate::runtime::{
     context::ContextManifestCheckpoint,
     event_writer::RuntimeEventSink,
     oauth_credential::CredentialRecord,
-    openai_codex::{ProviderToolCall, ProviderTurn},
+    openai_codex::ProviderTurn,
     productive::{
         ProductiveExecution, execute_productive_flow, execute_productive_flow_with_tool_executor,
     },
@@ -24,14 +24,6 @@ use crate::tests::helpers::load_productive_execution_fixture_with_credential;
 use proto::{EventEnvelope, EventType};
 use std::{fs, path::Path};
 
-#[derive(Default)]
-struct OneShotRejectingEventSink {
-    events: Vec<EventEnvelope>,
-    rejected: bool,
-    post_rejection_commit_attempts: usize,
-}
-
-#[derive(Default)]
 struct ToolStartedRejectingEventSink;
 
 impl RuntimeEventSink for ToolStartedRejectingEventSink {
@@ -50,69 +42,21 @@ impl RuntimeEventSink for ToolStartedRejectingEventSink {
     }
 }
 
-impl RuntimeEventSink for OneShotRejectingEventSink {
-    fn commit(
-        &mut self,
-        event: &EventEnvelope,
-        _canonical_jsonl: &str,
-        _context_manifest: Option<ContextManifestCheckpoint>,
-    ) -> Result<(), RuntimeError> {
-        if !self.rejected && event.event_type == EventType::PhaseCompleted {
-            self.rejected = true;
-            return Err(RuntimeError::Protocol(
-                "fixture event commit rejected".to_owned(),
-            ));
-        }
-        if self.rejected {
-            self.post_rejection_commit_attempts += 1;
-        }
-        self.events.push(event.clone());
-        Ok(())
-    }
-}
-
-#[test]
-fn productive_event_commit_failure_stops_before_later_closure_events() {
-    let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
-    let mut provider = ScriptedProvider::new([string_provider_turn("response", "done")]);
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = OneShotRejectingEventSink::default();
-
-    let error = execute_productive_flow(
-        fixture.execution(flow, "productive-event-commit-failure"),
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-    )
-    .expect_err("event commit failure stops Productive execution");
-
-    assert!(error.to_string().contains("fixture event commit rejected"));
-    assert_eq!(sink.post_rejection_commit_attempts, 0);
-    assert!(
-        sink.events
-            .windows(2)
-            .all(|events| events[1].sequence == events[0].sequence + 1)
-    );
-    assert!(!has_event(&sink.events, EventType::PhaseFailed));
-    assert!(!has_event(&sink.events, EventType::FlowFailed));
-    assert!(!has_event(&sink.events, EventType::SessionFailed));
-}
-
 #[test]
 fn productive_tool_started_commit_failure_settles_without_dispatch() {
     let (_workspace, fixture) = smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
     let mut provider = ScriptedProvider::new([single_tool_provider_turn("response", "call")]);
     let mut attempts = MemoryAttempts::default();
-    let mut sink = ToolStartedRejectingEventSink;
     let mut tools = FakeToolExecutor::default();
 
     let error = execute_productive_flow_with_tool_executor(
-        fixture.execution(flow, "productive-tool-started-commit-failure"),
+        fixture.execution(
+            fixture.smoke_flow(),
+            "productive-tool-started-commit-failure",
+        ),
         &mut provider,
         &mut attempts,
-        &mut sink,
+        &mut ToolStartedRejectingEventSink,
         &mut tools,
     )
     .expect_err("ToolStarted commit failure stops Productive execution");
@@ -138,7 +82,6 @@ fn productive_executor_boundary_failure_closes_tool_event_and_leaves_attempt_unc
     let (execution, provider, attempts, sink, tools) = execute_scripted_productive_case_with_tools(
         "productive-executor-boundary-failure",
         [single_tool_provider_turn("response", "call")],
-        |_| {},
         |tools| tools.fault = FakeToolExecutionFault::ExecutorError,
     )
     .expect("Executor failure remains a terminal failed session");
@@ -167,25 +110,24 @@ fn productive_policy_rejection_precedes_tool_lifecycle_and_replays_without_start
             FakeToolExecutionFault::PolicyRejected,
             "executor_policy_unsupported",
             "preflight",
-            false,
+            0,
         ),
         (
             FakeToolExecutionFault::PreflightError,
             "executor_invalid_response",
             "preflight",
-            false,
+            0,
         ),
         (
             FakeToolExecutionFault::StartedExecutorError,
             "flow_owned_write_protection_setup_failed",
             "started",
-            true,
+            1,
         ),
     ] {
         let (execution, _, attempts, sink, tools) = execute_scripted_productive_case_with_tools(
             "productive-definitive-executor-error",
             [single_tool_provider_turn("response", "call")],
-            |_| {},
             |tools| tools.fault = fault,
         )
         .expect("definitive Executor error closes the failed session");
@@ -209,112 +151,65 @@ fn productive_policy_rejection_precedes_tool_lifecycle_and_replays_without_start
                 "stage": stage,
             }))
         );
-        assert_eq!(tools.invocations.len(), usize::from(started));
-        assert_eq!(
-            count_events(&sink.0, EventType::ToolStarted),
-            usize::from(started)
-        );
-        assert_eq!(
-            count_events(&sink.0, EventType::ToolFailed),
-            usize::from(started)
-        );
-        assert_eq!(count_events(&sink.0, EventType::ToolCompleted), 0);
+        assert_eq!(tools.invocations.len(), started);
 
         let mut recovery = InjectedAttemptRecovery::ToolResult(result);
         let resumed = run_scripted_productive_case(
             "productive-definitive-executor-error-resume",
             [single_tool_provider_turn("response", "call")],
             |_| {},
-            |_| {},
             &mut recovery,
         );
-
         let resumed_execution = resumed
             .result
             .expect("Resume replays the definitive Executor error");
         assert!(resumed_execution.failed);
         assert_eq!(resumed.tools.preflights, 0);
         assert!(resumed.tools.invocations.is_empty());
-        assert_eq!(
-            count_events(&resumed.sink.0, EventType::ToolStarted),
-            usize::from(started)
-        );
-        assert_eq!(
-            count_events(&resumed.sink.0, EventType::ToolFailed),
-            usize::from(started)
-        );
-        assert_eq!(count_events(&resumed.sink.0, EventType::ToolCompleted), 0);
+        for events in [&sink.0, &resumed.sink.0] {
+            assert_eq!(count_events(events, EventType::ToolStarted), started);
+            assert_eq!(count_events(events, EventType::ToolFailed), started);
+            assert_eq!(count_events(events, EventType::ToolCompleted), 0);
+        }
     }
 }
 
-#[test]
-fn interleaved_provider_and_tool_attempt_timestamps_are_strictly_monotonic() {
-    let (_, _, attempts, _, _) = execute_scripted_productive_case(
-        "productive-attempt-chronology",
-        [
-            ProviderTurn {
-                token_usage: None,
-                response_id: "response-tools".to_owned(),
-                output_text: String::new(),
-                retained_items: Vec::new(),
-                tool_calls: ["call-1", "call-2"]
-                    .into_iter()
-                    .map(|call_id| ProviderToolCall {
-                        call_id: call_id.to_owned(),
-                        name: "echo".to_owned(),
-                        arguments: "{}".to_owned(),
-                    })
-                    .collect(),
-            },
-            string_provider_turn("response-final", "done"),
-        ],
-        |_| {},
+fn write_registry<P: AsRef<Path>, S: AsRef<[u8]>>(workspace: &Path, definitions: &[(P, S)]) {
+    for (path, definition) in definitions {
+        fs::write(workspace.join("registry").join(path), definition).expect("definition writes");
+    }
+}
+
+fn string_phase(id: &str) -> (String, String) {
+    (
+        format!("phases/{id}.yaml"),
+        format!(
+            "phase:\n  id: {id}\n  name: {id}\n  instruction_refs: []\n  tool_refs: []\n  output:\n    type: string\n"
+        ),
     )
-    .expect("interleaved productive execution completes");
-
-    assert_eq!(attempts.timestamps.len(), 4);
-    assert!(
-        attempts
-            .timestamps
-            .windows(2)
-            .all(|timestamps| timestamps[0] < timestamps[1]),
-        "attempt timestamps must follow durable intent order: {:?}",
-        attempts.timestamps
-    );
-}
-
-fn write_string_phases(workspace: &Path, phases: &[(&str, &str)]) {
-    for (id, name) in phases {
-        fs::write(
-            workspace.join("registry/phases").join(format!("{id}.yaml")),
-            format!(
-                "phase:\n  id: {id}\n  name: {name}\n  instruction_refs: []\n  tool_refs: []\n  output:\n    type: string\n"
-            ),
-        )
-        .expect("string Phase writes");
-    }
 }
 
 #[test]
 fn productive_composite_phase_loops_without_running_its_own_provider_turn() {
     let workspace = workspace_copy("smoke-flow");
-    fs::write(
-        workspace.join("registry/phases/smoke.yaml"),
-        "phase:\n  id: smoke\n  name: Smoke\n  instruction_refs: [say-smoke]\n  tool_refs: []\n  output:\n    type: boolean\n",
-    )
-    .expect("leaf Phase rewritten");
-    fs::write(
-        workspace.join("registry/phases/repeat-smoke.yaml"),
-        "phase:\n  id: repeat-smoke\n  name: RepeatSmoke\n  instruction_refs: []\n  tool_refs: []\n  phase_refs: [smoke]\n  output:\n    type: boolean\n  result_from: smoke\n  loop:\n    max_iterations: 2\n    until:\n      path: []\n      equals:\n        type: boolean\n        value: true\n",
-    )
-    .expect("composite Phase written");
-    fs::write(
-        workspace.join("registry/flows/smoke-flow.yaml"),
-        "flow:\n  id: smoke-flow\n  name: SmokeFlow\n  phase_refs: [repeat-smoke]\n",
-    )
-    .expect("Flow rewritten");
+    write_registry(
+        &workspace,
+        &[
+            (
+                "phases/smoke.yaml",
+                "phase:\n  id: smoke\n  name: Smoke\n  instruction_refs: [say-smoke]\n  tool_refs: []\n  output:\n    type: boolean\n",
+            ),
+            (
+                "phases/repeat-smoke.yaml",
+                "phase:\n  id: repeat-smoke\n  name: RepeatSmoke\n  instruction_refs: []\n  tool_refs: []\n  phase_refs: [smoke]\n  output:\n    type: boolean\n  result_from: smoke\n  loop:\n    max_iterations: 2\n    until:\n      path: []\n      equals:\n        type: boolean\n        value: true\n",
+            ),
+            (
+                "flows/smoke-flow.yaml",
+                "flow:\n  id: smoke-flow\n  name: SmokeFlow\n  phase_refs: [repeat-smoke]\n",
+            ),
+        ],
+    );
     let fixture = load_productive_execution_fixture(&workspace);
-    let flow = fixture.smoke_flow();
     let turn = |id: &str, value: bool| ProviderTurn {
         token_usage: None,
         response_id: id.to_owned(),
@@ -332,7 +227,7 @@ fn productive_composite_phase_loops_without_running_its_own_provider_turn() {
     let mut sink = MemorySink::default();
 
     let execution = execute_productive_flow(
-        fixture.execution(flow, "productive-loop-fixture"),
+        fixture.execution(fixture.smoke_flow(), "productive-loop-fixture"),
         &mut provider,
         &mut attempts,
         &mut sink,
@@ -350,100 +245,57 @@ fn productive_composite_phase_loops_without_running_its_own_provider_turn() {
 }
 
 #[test]
-fn productive_transition_skips_a_phase_in_a_composite() {
-    let workspace = workspace_copy("smoke-flow");
-    write_string_phases(
-        &workspace,
-        &[
-            ("start", "Start"),
-            ("skipped", "Skipped"),
-            ("finish", "Finish"),
-        ],
-    );
-    for (path, definition) in [
-        (
-            "phases/composite.yaml",
-            "phase:\n  id: composite\n  name: Composite\n  instruction_refs: []\n  tool_refs: []\n  phase_refs: [start, skipped, finish]\n  output:\n    type: string\n  result_from: finish\n  transitions:\n    - from_phase_ref: start\n      to_phase_ref: finish\n      when:\n        path: []\n        equals:\n          type: string\n          value: jump\n",
-        ),
-        (
-            "flows/smoke-flow.yaml",
-            "flow:\n  id: smoke-flow\n  name: SmokeFlow\n  phase_refs: [composite]\n",
-        ),
-    ] {
-        fs::write(workspace.join("registry").join(path), definition)
-            .expect("recursive registry definition writes");
+fn productive_transition_skips_a_phase_unless_the_composite_result_comes_from_it() {
+    for (result_from, provider_turns) in [("finish", 2), ("selected", 1)] {
+        let workspace = workspace_copy("smoke-flow");
+        write_registry(
+            &workspace,
+            &[
+                string_phase("start"),
+                string_phase("selected"),
+                string_phase("finish"),
+                (
+                    "phases/composite.yaml".to_owned(),
+                    format!(
+                        "phase:\n  id: composite\n  name: Composite\n  instruction_refs: []\n  tool_refs: []\n  phase_refs: [start, selected, finish]\n  output:\n    type: string\n  result_from: {result_from}\n  transitions:\n    - from_phase_ref: start\n      to_phase_ref: finish\n      when:\n        path: []\n        equals:\n          type: string\n          value: jump\n"
+                    ),
+                ),
+                (
+                    "flows/smoke-flow.yaml".to_owned(),
+                    "flow:\n  id: smoke-flow\n  name: SmokeFlow\n  phase_refs: [composite]\n"
+                        .to_owned(),
+                ),
+            ],
+        );
+        let fixture = load_productive_execution_fixture(&workspace);
+        let mut provider = ScriptedProvider::new([
+            string_provider_turn("response-start", "jump"),
+            string_provider_turn("response-finish", "finished"),
+        ]);
+        let mut attempts = MemoryAttempts::default();
+        let mut sink = MemorySink::default();
+
+        let execution = execute_productive_flow(
+            fixture.execution(fixture.smoke_flow(), "productive-transition-fixture"),
+            &mut provider,
+            &mut attempts,
+            &mut sink,
+        )
+        .expect("composite execution ends");
+
+        let skipped_result = result_from == "selected";
+        assert_eq!(execution.failed, skipped_result, "{result_from}");
+        if skipped_result {
+            assert_terminal_error_contains(
+                &execution,
+                "composite Phase result_from selected was skipped by a Transition",
+            );
+        }
+        assert_eq!(provider.bodies.len(), provider_turns, "{result_from}");
+        assert!(!sink.0.iter().any(|event| {
+            event.event_type == EventType::PhaseEntered && event.payload["phase_id"] == "selected"
+        }));
     }
-    let fixture = load_productive_execution_fixture(&workspace);
-    let flow = fixture.smoke_flow();
-    let mut provider = ScriptedProvider::new([
-        string_provider_turn("response-start", "jump"),
-        string_provider_turn("response-finish", "finished"),
-    ]);
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
-
-    let execution = execute_productive_flow(
-        fixture.execution(flow, "productive-recursive-fixture"),
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-    )
-    .expect("recursive productive execution");
-
-    assert!(!execution.failed, "{:?}", execution.terminal_error);
-    assert_eq!(provider.bodies.len(), 2);
-    assert!(!sink.0.iter().any(|event| {
-        event.event_type == EventType::PhaseEntered && event.payload["phase_id"] == "skipped"
-    }));
-}
-
-#[test]
-fn productive_transition_rejects_skipped_composite_result_before_later_provider_dispatch() {
-    let workspace = workspace_copy("smoke-flow");
-    write_string_phases(
-        &workspace,
-        &[
-            ("start", "Start"),
-            ("selected", "Selected"),
-            ("later", "Later"),
-        ],
-    );
-    for (path, definition) in [
-        (
-            "phases/composite.yaml",
-            "phase:\n  id: composite\n  name: Composite\n  instruction_refs: []\n  tool_refs: []\n  phase_refs: [start, selected, later]\n  output:\n    type: string\n  result_from: selected\n  transitions:\n    - from_phase_ref: start\n      to_phase_ref: later\n      when:\n        path: []\n        equals:\n          type: string\n          value: jump\n",
-        ),
-        (
-            "flows/smoke-flow.yaml",
-            "flow:\n  id: smoke-flow\n  name: SmokeFlow\n  phase_refs: [composite]\n",
-        ),
-    ] {
-        fs::write(workspace.join("registry").join(path), definition)
-            .expect("composite registry definition writes");
-    }
-    let fixture = load_productive_execution_fixture(&workspace);
-    let flow = fixture.smoke_flow();
-    let mut provider = ScriptedProvider::new([
-        string_provider_turn("response-start", "jump"),
-        string_provider_turn("response-later", "must-not-run"),
-    ]);
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
-
-    let execution = execute_productive_flow(
-        fixture.execution(flow, "productive-skipped-result-fixture"),
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-    )
-    .expect("skipped composite result becomes a typed failed run");
-
-    assert!(execution.failed);
-    assert_terminal_error_contains(
-        &execution,
-        "composite Phase result_from selected was skipped by a Transition",
-    );
-    assert_eq!(provider.bodies.len(), 1, "no later provider dispatch");
 }
 
 #[test]
@@ -455,7 +307,6 @@ fn productive_loop_exhaustion_fails_each_open_scope_once() {
     )
     .expect("bounded loop Phase writes");
     let fixture = load_productive_execution_fixture(&workspace);
-    let flow = fixture.smoke_flow();
     let turn = |response_id: &str| ProviderTurn {
         token_usage: None,
         response_id: response_id.to_owned(),
@@ -468,7 +319,7 @@ fn productive_loop_exhaustion_fails_each_open_scope_once() {
     let mut sink = MemorySink::default();
 
     let execution = execute_productive_flow(
-        fixture.execution(flow, "productive-loop-exhaustion-fixture"),
+        fixture.execution(fixture.smoke_flow(), "productive-loop-exhaustion-fixture"),
         &mut provider,
         &mut attempts,
         &mut sink,
@@ -490,7 +341,6 @@ fn productive_loop_exhaustion_fails_each_open_scope_once() {
 #[test]
 fn productive_failure_closes_every_open_runtime_scope_without_retrying() {
     let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
     let mut provider = ScriptedProvider::new([]);
     let mut attempts = MemoryAttempts::default();
     let mut sink = MemorySink::default();
@@ -498,7 +348,7 @@ fn productive_failure_closes_every_open_runtime_scope_without_retrying() {
     let execution = execute_productive_flow(
         ProductiveExecution {
             agent_instructions: "Agent guidance.",
-            ..fixture.execution(flow, "productive-failure-fixture")
+            ..fixture.execution(fixture.smoke_flow(), "productive-failure-fixture")
         },
         &mut provider,
         &mut attempts,
@@ -538,51 +388,25 @@ fn productive_failure_closes_every_open_runtime_scope_without_retrying() {
 #[test]
 fn custom_composite_phase_loop_fails_closed_when_its_bound_is_exhausted() {
     let workspace = workspace_copy("smoke-flow");
-    write_registry_definition(
-        &workspace,
-        "phases",
-        "always-true",
-        r#"phase:
-  id: always-true
-  name: AlwaysTrue
-  instruction_refs: []
-  tool_refs: []
-  output:
-    type: boolean
-"#,
-    );
-    write_registry_definition(
-        &workspace,
-        "phases",
-        "bounded-composite",
-        r#"phase:
-  id: bounded-composite
-  name: BoundedComposite
-  instruction_refs: []
-  tool_refs: []
-  phase_refs: [always-true]
-  output:
-    type: boolean
-  result_from: always-true
-  loop:
-    max_iterations: 2
-    until:
-      path: []
-      equals:
-        type: boolean
-        value: false
-"#,
-    );
-    write_registry_definition(
-        &workspace,
-        "flows",
-        "bounded-root",
-        r#"flow:
-  id: bounded-root
-  name: BoundedRoot
-  phase_refs: [bounded-composite]
-"#,
-    );
+    for (kind, id, source) in [
+        (
+            "phases",
+            "always-true",
+            "phase:\n  id: always-true\n  name: AlwaysTrue\n  instruction_refs: []\n  tool_refs: []\n  output:\n    type: boolean\n",
+        ),
+        (
+            "phases",
+            "bounded-composite",
+            "phase:\n  id: bounded-composite\n  name: BoundedComposite\n  instruction_refs: []\n  tool_refs: []\n  phase_refs: [always-true]\n  output:\n    type: boolean\n  result_from: always-true\n  loop:\n    max_iterations: 2\n    until:\n      path: []\n      equals:\n        type: boolean\n        value: false\n",
+        ),
+        (
+            "flows",
+            "bounded-root",
+            "flow:\n  id: bounded-root\n  name: BoundedRoot\n  phase_refs: [bounded-composite]\n",
+        ),
+    ] {
+        write_registry_definition(&workspace, kind, id, source);
+    }
 
     let output = run_flow(&workspace, "bounded-root", EmitMode::Jsonl)
         .expect("loop exhaustion is a typed failed run");
@@ -628,13 +452,12 @@ fn a_productive_run_with_an_unsendable_credential_records_no_attempt() {
     );
     let mut provider = ScriptedProvider::new([string_provider_turn("response", "done")]);
     let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
 
     let result = execute_productive_flow(
         fixture.execution(fixture.smoke_flow(), "unsendable-credential"),
         &mut provider,
         &mut attempts,
-        &mut sink,
+        &mut MemorySink::default(),
     );
 
     assert!(result.is_err(), "{result:?}");

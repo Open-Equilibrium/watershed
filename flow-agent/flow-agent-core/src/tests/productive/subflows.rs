@@ -98,6 +98,16 @@ fn subflow_call(call_id: &str, input: &str) -> ProviderToolCall {
     }
 }
 
+fn subflow_calls() -> ProviderTurn {
+    let mut calling = string_provider_turn("response-calls", "unused");
+    calling.output_text.clear();
+    calling.tool_calls = vec![
+        subflow_call("call-1", "rust"),
+        subflow_call("call-2", "dart"),
+    ];
+    calling
+}
+
 fn run(
     subflows: &str,
     turns: Vec<ProviderTurn>,
@@ -123,8 +133,7 @@ fn run(
 
 #[test]
 fn a_phase_starts_one_instance_per_list_item_before_its_first_turn() {
-    const CHILD_ENV: &str = "WATERSHED_SUBFLOW_EACH_CHILD";
-    if run_isolated_test(CHILD_ENV) {
+    if run_isolated_test("WATERSHED_SUBFLOW_EACH_CHILD") {
         return;
     }
     let launcher = Arc::new(FakeLauncher::default());
@@ -160,21 +169,17 @@ fn a_phase_starts_one_instance_per_list_item_before_its_first_turn() {
 
 #[test]
 fn the_phase_llm_starts_instances_like_tools_and_gets_their_results() {
-    const CHILD_ENV: &str = "WATERSHED_SUBFLOW_LLM_CHILD";
-    if run_isolated_test(CHILD_ENV) {
+    if run_isolated_test("WATERSHED_SUBFLOW_LLM_CHILD") {
         return;
     }
     let launcher = Arc::new(FakeLauncher::default());
-    let mut calling = string_provider_turn("response-calls", "unused");
-    calling.output_text.clear();
-    calling.tool_calls = vec![
-        subflow_call("call-1", "rust"),
-        subflow_call("call-2", "dart"),
-    ];
 
     let (failed, bodies) = run(
         "    - flow: scraper\n      start: llm\n",
-        vec![calling, string_provider_turn("response-final", "done")],
+        vec![
+            subflow_calls(),
+            string_provider_turn("response-final", "done"),
+        ],
         None,
         Arc::clone(&launcher),
     );
@@ -203,19 +208,9 @@ fn the_phase_llm_starts_instances_like_tools_and_gets_their_results() {
 
 #[test]
 fn a_failed_instance_fails_the_phase_unless_it_may_continue() {
-    const CHILD_ENV: &str = "WATERSHED_SUBFLOW_FAILURE_CHILD";
-    if run_isolated_test(CHILD_ENV) {
+    if run_isolated_test("WATERSHED_SUBFLOW_FAILURE_CHILD") {
         return;
     }
-    let calling = || {
-        let mut calling = string_provider_turn("response-calls", "unused");
-        calling.output_text.clear();
-        calling.tool_calls = vec![
-            subflow_call("call-1", "rust"),
-            subflow_call("call-2", "dart"),
-        ];
-        calling
-    };
     let failing = || {
         Arc::new(FakeLauncher {
             failing: vec!["scraper-1".to_owned()],
@@ -225,13 +220,19 @@ fn a_failed_instance_fails_the_phase_unless_it_may_continue() {
 
     let (stopped, _) = run(
         "    - flow: scraper\n      start: llm\n",
-        vec![calling(), string_provider_turn("response-final", "done")],
+        vec![
+            subflow_calls(),
+            string_provider_turn("response-final", "done"),
+        ],
         None,
         failing(),
     );
     let (continued, bodies) = run(
         "    - flow: scraper\n      start: llm\n      continue_on_error: true\n",
-        vec![calling(), string_provider_turn("response-final", "done")],
+        vec![
+            subflow_calls(),
+            string_provider_turn("response-final", "done"),
+        ],
         None,
         failing(),
     );
@@ -247,8 +248,7 @@ fn a_failed_instance_fails_the_phase_unless_it_may_continue() {
 
 #[test]
 fn a_turn_asking_for_too_many_instances_names_none_and_fails_the_run() {
-    const CHILD_ENV: &str = "WATERSHED_SUBFLOW_TOO_MANY_CHILD";
-    if run_isolated_test(CHILD_ENV) {
+    if run_isolated_test("WATERSHED_SUBFLOW_TOO_MANY_CHILD") {
         return;
     }
     let launcher = Arc::new(FakeLauncher::default());

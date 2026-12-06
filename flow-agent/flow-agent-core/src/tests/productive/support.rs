@@ -20,9 +20,8 @@ pub(super) use recovery::{
     FailingRecoveryBoundary, InjectedAttemptRecovery, ObjectRecovery, RecoveryObjectTerminal,
 };
 pub(super) use scripted_case::{
-    ScriptedRun, execute_failing_recovery_case, execute_scripted_productive_case,
-    execute_scripted_productive_case_with_tools,
-    execute_scripted_productive_case_with_tools_and_recovery, run_scripted_productive_case,
+    ScriptedRun, execute_failing_recovery_case, execute_scripted_productive_case_with_tools,
+    run_scripted_productive_case,
 };
 pub(super) use sinks::{
     InterruptingSink, RejectingReservationSink, assert_controlled_cancellation_lifecycle,
@@ -32,7 +31,7 @@ pub(super) use tools::{FakeToolExecutionFault, FakeToolExecutor, UnsupportedTool
 use crate::runtime::{
     execution_plan::RuntimeExecution,
     run_attempts::{RunAttemptKind, RunAttemptOutcome, RunAttemptResult},
-    types::RuntimeError,
+    types::{CANCELLED_REASON, RuntimeError},
 };
 use proto::{EventEnvelope, EventType};
 
@@ -86,6 +85,27 @@ pub(super) fn recovered_attempt(
     }
 }
 
+pub(super) fn assert_attempt_result(
+    attempts: &MemoryAttempts,
+    index: usize,
+    expected: (RunAttemptKind, &str, Option<&str>),
+) {
+    let (kind, _, outcome, classification) = &attempts.results[index];
+    assert_eq!(
+        (*kind, outcome.as_str(), classification.as_deref()),
+        expected
+    );
+}
+
+pub(super) fn assert_cancelled_attempt(
+    attempts: &MemoryAttempts,
+    index: usize,
+    kind: RunAttemptKind,
+) {
+    let cancelled = (kind, CANCELLED_REASON, Some(CANCELLED_REASON));
+    assert_attempt_result(attempts, index, cancelled);
+}
+
 pub(super) fn count_events(events: &[EventEnvelope], event_type: EventType) -> usize {
     events
         .iter()
@@ -108,7 +128,6 @@ pub(super) fn run_tool_recovery(name: &str, mut recovery: InjectedAttemptRecover
     run_scripted_productive_case(
         name,
         [single_tool_provider_turn("response-tool", "call-1")],
-        |_| {},
         |_| {},
         &mut recovery,
     )

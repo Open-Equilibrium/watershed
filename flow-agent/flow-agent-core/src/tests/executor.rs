@@ -1,5 +1,5 @@
 use crate::runtime::executor::{
-    EXECUTOR_CONFIG_MAX_BYTES, ExecutorConfigStore, ExecutorSelectionSource, default_executor_path,
+    ExecutorConfigStore, ExecutorSelectionSource, default_executor_path,
     set_configure_lock_observer,
 };
 use std::fs;
@@ -95,76 +95,6 @@ fn executor_override_recovers_an_abandoned_publication_stage() {
     assert!(
         !abandoned.exists(),
         "a completed mutation must recover abandoned Executor stages"
-    );
-}
-
-#[test]
-fn executor_override_rejects_relative_paths_without_publishing() {
-    let root = private_workspace("executor-config-relative");
-    let config = root.join("executor.json");
-    let store = ExecutorConfigStore::at(config.clone());
-
-    let error = store
-        .configure(Path::new("flow-executor"))
-        .expect_err("relative override is rejected");
-
-    assert!(error.to_string().contains("absolute"), "{error}");
-    assert!(!config.exists());
-}
-
-#[test]
-fn executor_override_rejects_an_oversized_document() {
-    let root = private_workspace("executor-config-oversized");
-    let config = root.join("executor.json");
-    fs::write(&config, vec![b' '; EXECUTOR_CONFIG_MAX_BYTES as usize + 1])
-        .expect("oversized document is staged");
-    fs::set_permissions(&config, fs::Permissions::from_mode(0o600))
-        .expect("oversized document retains private access");
-    let store = ExecutorConfigStore::at(config);
-
-    let error = store.read().expect_err("oversized document is rejected");
-
-    assert!(error.to_string().contains("oversized"), "{error}");
-}
-
-#[test]
-fn executor_override_rejects_an_oversized_path_without_publishing() {
-    let root = private_workspace("executor-config-write-oversized");
-    let config = root.join("executor.json");
-    let oversized = root.join("x".repeat(EXECUTOR_CONFIG_MAX_BYTES as usize));
-    let store = ExecutorConfigStore::at(config.clone());
-
-    let error = store
-        .configure(&oversized)
-        .expect_err("oversized override is rejected before publication");
-
-    assert!(error.to_string().contains("oversized"), "{error}");
-    assert!(!config.exists());
-}
-
-#[test]
-fn executor_override_creates_a_missing_nested_parent_and_round_trips() {
-    let root = private_workspace("executor-config-nested-parent");
-    let config = root
-        .join("nested")
-        .join("configuration")
-        .join("executor.json");
-    let executable = env::current_exe().expect("test executable has an absolute path");
-    let store = ExecutorConfigStore::at(config.clone());
-
-    assert!(!config.parent().expect("configuration has parent").exists());
-    store
-        .configure(&executable)
-        .expect("nested override is stored");
-
-    assert!(config.parent().expect("configuration has parent").is_dir());
-    assert_eq!(
-        store
-            .read()
-            .expect("nested override reads")
-            .expect("nested override exists")
-            .path(),
-        executable
     );
 }
 

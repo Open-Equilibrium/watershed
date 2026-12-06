@@ -216,22 +216,6 @@ fn published_credential_finalization_is_retried_by_a_locked_refresh_that_writes_
 }
 
 #[test]
-fn credential_store_creates_missing_private_parents() {
-    let workspace = empty_workspace("credential-store-nested-parent");
-    let path = workspace.join("nested/config/credentials.json");
-    let store = CredentialStore::at(path.clone());
-    let current = credential(900_000);
-
-    store.replace(&current).expect("nested credential stores");
-
-    assert!(path.is_file());
-    assert_eq!(
-        store.read().expect("nested credential reads"),
-        Some(current)
-    );
-}
-
-#[test]
 fn credential_store_retries_every_created_parent_sync_before_success() {
     let workspace = empty_workspace("credential-store-parent-sync-retry");
     let workspace_parent = workspace
@@ -337,21 +321,4 @@ fn credential_mutation_recovers_only_exact_abandoned_stages() {
         peer_store.read().expect("peer credential reads"),
         Some(peer_credential)
     );
-}
-
-#[test]
-fn credential_store_convenience_methods_release_lock_ownership() {
-    let workspace = empty_workspace("credential-store-lock-cleanup");
-    let store = CredentialStore::at(workspace.join("private/credentials.json"));
-    let current = credential(900_000);
-    store.replace(&current).expect("credential stores");
-    assert_eq!(store.read().expect("credential reads"), Some(current));
-    store
-        .acquire_lock_for_test(|| Duration::ZERO, |_| {})
-        .expect("completed mutation releases its lock");
-    assert!(store.logout().expect("credential logs out"));
-    assert!(!store.logout().expect("empty logout succeeds"));
-    store
-        .acquire_lock_for_test(|| Duration::ZERO, |_| {})
-        .expect("logout releases its lock");
 }

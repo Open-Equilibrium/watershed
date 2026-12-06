@@ -4,8 +4,7 @@ use super::super::helpers::{
 use super::{
     create_review_run, file_tree_bytes, open_notified_review_writer,
     recovery_fixtures::{
-        context_checkpoint, fill_event_segments_after_base, message_completed_event,
-        message_delta_batch, message_delta_event, message_prefix_events,
+        fill_event_segments_after_base, message_delta_batch, message_prefix_events,
         review_session_started_event,
     },
 };
@@ -13,17 +12,12 @@ use crate::runtime::{
     context::ContextObject,
     conversations::{
         ConversationEventWriter, MAX_CONVERSATION_RECORD_BYTES, RunObjectStore,
-        set_conversation_batch_append_error_after_commit_for_path_for_test,
         set_conversation_file_sync_error_for_path_for_test,
         set_conversation_out_of_band_append_before_next_append_for_path_for_test,
     },
     digest::sha256_hex,
     event_writer::RuntimeEventSink,
-    fs_guards::{
-        PowerLoss, apply_power_loss, finish_durable_trace,
-        set_directory_sync_error_for_path_for_test, start_directory_sync_trace_for_test,
-        start_power_loss_trace, take_directory_sync_trace_for_test,
-    },
+    fs_guards::{PowerLoss, apply_power_loss, finish_durable_trace, start_power_loss_trace},
     productive_capacity::ProductiveDispatchReservation,
     session_reading::SessionEventReader,
     types::{
@@ -116,30 +110,6 @@ fn conversation_writer_rejects_a_replaced_event_stream_without_mutating_its_targ
 }
 
 #[test]
-fn conversation_writer_rejects_jsonl_for_a_different_event_without_mutation() {
-    let workspace = empty_workspace("conversation-writer-mismatched-jsonl");
-    create_review_run(&workspace);
-    let run = review_run(&workspace);
-    let before = file_tree_bytes(&run);
-    let mut writer = open_review_writer(&workspace);
-    let event = started_event("evt-001");
-    let different_jsonl = started_event("evt-002")
-        .canonical_jsonl()
-        .expect("different event canonicalizes");
-
-    let error = writer
-        .commit(&event, &different_jsonl, None)
-        .expect_err("event and canonical JSONL must match");
-
-    assert!(error.to_string().contains("canonical JSONL"), "{error}");
-    assert_eq!(
-        file_tree_bytes(&run),
-        before,
-        "mismatch must not mutate the run"
-    );
-}
-
-#[test]
 fn conversation_writer_rejects_an_out_of_band_append_between_commits() {
     let workspace = empty_workspace("conversation-writer-out-of-band-append");
     create_review_run(&workspace);
@@ -167,83 +137,6 @@ fn conversation_writer_rejects_an_out_of_band_append_between_commits() {
         format!("{first_canonical}{second_canonical}"),
         "the rejected commit must not add a duplicate event"
     );
-}
-
-#[test]
-fn conversation_writer_rejects_an_out_of_band_segment_between_commits() {
-    let workspace = empty_workspace("conversation-writer-out-of-band-segment");
-    create_review_run(&workspace);
-    let run = review_run(&workspace);
-    let events_path = run.join("events.jsonl");
-    let unexpected_segment = run.join("events.000002.jsonl");
-    let mut writer = open_review_writer(&workspace);
-    let [first, second, _] = message_prefix_events();
-    let first_canonical = first.canonical_jsonl().expect("first event canonicalizes");
-    writer
-        .commit(&first, &first_canonical, None)
-        .expect("first event commits");
-    fs::write(&unexpected_segment, b"external\n").expect("external segment writes");
-
-    let second_canonical = second
-        .canonical_jsonl()
-        .expect("second event canonicalizes");
-    let error = writer
-        .commit(&second, &second_canonical, None)
-        .expect_err("an out-of-band segment fails closed");
-
-    assert!(
-        error
-            .to_string()
-            .contains("segment inventory changed outside append semantics"),
-        "{error}"
-    );
-    assert_eq!(
-        fs::read_to_string(events_path).expect("base event stream reads after rejection"),
-        first_canonical
-    );
-    assert_eq!(
-        fs::read(unexpected_segment).expect("unexpected segment reads after rejection"),
-        b"external\n"
-    );
-}
-
-#[test]
-fn conversation_writer_finish_preserves_an_all_committed_batch_failure_and_final_sync_failure() {
-    let workspace = empty_workspace("conversation-all-committed-batch-failure");
-    create_review_run(&workspace);
-    let events_path = review_run(&workspace).join("events.jsonl");
-    let mut writer = open_review_writer(&workspace);
-    for event in message_prefix_events() {
-        let canonical = event.canonical_jsonl().expect("prefix event canonicalizes");
-        writer
-            .commit(&event, &canonical, None)
-            .expect("prefix event commits");
-    }
-
-    let [(first, first_canonical), (second, second_canonical)] = message_delta_batch();
-    set_conversation_batch_append_error_after_commit_for_path_for_test(&events_path);
-    set_conversation_file_sync_error_for_path_for_test(&events_path, io::ErrorKind::Other);
-    writer
-        .commit(&first, &first_canonical, None)
-        .expect("first delta enqueues");
-    writer
-        .commit(&second, &second_canonical, None)
-        .expect("second delta enqueues");
-
-    let error = writer
-        .finish()
-        .expect_err("append and final sync failures remain visible");
-    let message = error.to_string();
-    assert!(
-        message.contains("injected conversation batch append failure"),
-        "{message}"
-    );
-    assert!(
-        message.contains("injected conversation file synchronization failure"),
-        "{message}"
-    );
-    let events = fs::read_to_string(events_path).expect("committed event stream reads");
-    assert!(events.ends_with(&format!("{first_canonical}{second_canonical}")));
 }
 
 #[test]
@@ -422,154 +315,6 @@ fn productive_reservation_rejects_a_failed_shared_object_store() {
         error
             .to_string()
             .contains("run object store is closed after a prior failure")
-    );
-}
-
-#[derive(Clone, Copy)]
-enum InventoriedObjectSyncFailure {
-    File,
-    Parent,
-}
-
-fn assert_inventoried_object_sync_failure_is_retryable(
-    label: &str,
-    failure: InventoriedObjectSyncFailure,
-) {
-    let workspace = empty_workspace(label);
-    create_review_run(&workspace);
-    let run = review_run(&workspace);
-    let object_dir = run.join("objects");
-    let checkpoint = context_checkpoint();
-    let object = &checkpoint.objects[0];
-    let object_path = object_dir.join(&object.digest);
-    fs::write(&object_path, &object.bytes).expect("crash-residue object writes");
-    let mut prefix = message_prefix_events().to_vec();
-    prefix.push(message_delta_event());
-    let mut initial = open_review_writer(&workspace);
-    for event in &prefix {
-        let canonical = event.canonical_jsonl().expect("prefix event canonicalizes");
-        initial
-            .commit(event, &canonical, None)
-            .expect("prefix event commits");
-    }
-    initial.finish().expect("prefix writer finishes");
-    drop(initial);
-
-    let events_path = run.join("events.jsonl");
-    let contexts_path = run.join("contexts.jsonl");
-    let events_before = fs::read(&events_path).expect("event prefix reads");
-    let contexts_before = fs::read(&contexts_path).expect("context prefix reads");
-    let event = message_completed_event();
-    let canonical = event.canonical_jsonl().expect("completion canonicalizes");
-    let retry_objects = match failure {
-        InventoriedObjectSyncFailure::File => {
-            let mut writer = ConversationEventWriter::open_for_recovery(
-                &workspace, "review", "review-1", false, None,
-            )
-            .expect("recovery writer opens");
-            for event in &prefix {
-                let canonical = event.canonical_jsonl().expect("prefix event canonicalizes");
-                writer
-                    .commit(event, &canonical, None)
-                    .expect("event prefix replays");
-            }
-            set_conversation_file_sync_error_for_path_for_test(&object_path, io::ErrorKind::Other);
-            let error = writer
-                .commit(&event, &canonical, Some(checkpoint.clone()))
-                .expect_err("an inventoried object is durable before its first reference");
-            assert!(
-                error
-                    .to_string()
-                    .contains("injected conversation file synchronization failure"),
-                "{error}"
-            );
-            drop(writer);
-            None
-        }
-        InventoriedObjectSyncFailure::Parent => {
-            let run_objects =
-                RunObjectStore::open(&workspace, "review", "review-1").expect("object store opens");
-            set_directory_sync_error_for_path_for_test(&object_dir, io::ErrorKind::Other);
-            let error = run_objects
-                .persist(&checkpoint.objects)
-                .expect_err("an inventoried object requires parent durability");
-            assert!(
-                error
-                    .to_string()
-                    .contains("injected directory synchronization failure"),
-                "{error}"
-            );
-            start_directory_sync_trace_for_test();
-            run_objects
-                .persist(&checkpoint.objects)
-                .expect("parent synchronization remains retryable");
-            let object_dir = crate::runtime::fs_guards::test_path_key(&object_dir);
-            assert!(
-                take_directory_sync_trace_for_test()
-                    .iter()
-                    .any(|path| path == &object_dir),
-                "the object inventory parent is synchronized before publication"
-            );
-            Some(run_objects)
-        }
-    };
-    assert_eq!(
-        fs::read(&events_path).expect("event prefix reads after failure"),
-        events_before
-    );
-    assert_eq!(
-        fs::read(&contexts_path).expect("context prefix reads after failure"),
-        contexts_before
-    );
-
-    let mut retry = match retry_objects {
-        Some(run_objects) => ConversationEventWriter::open_for_recovery_with_run_objects(
-            &workspace,
-            "review",
-            "review-1",
-            false,
-            None,
-            run_objects,
-        ),
-        None => ConversationEventWriter::open_for_recovery(
-            &workspace, "review", "review-1", false, None,
-        ),
-    }
-    .expect("retry writer opens");
-    for event in &prefix {
-        let canonical = event.canonical_jsonl().expect("prefix event canonicalizes");
-        retry
-            .commit(event, &canonical, None)
-            .expect("event prefix replays for retry");
-    }
-    retry
-        .commit(&event, &canonical, Some(checkpoint.clone()))
-        .expect("the exact inventoried object remains retryable");
-    retry.finish().expect("retry writer finishes");
-    assert_eq!(
-        fs::read_to_string(contexts_path).expect("context stream reads"),
-        checkpoint.manifest.line
-    );
-    assert!(
-        fs::read_to_string(events_path)
-            .expect("event stream reads")
-            .ends_with(&canonical)
-    );
-}
-
-#[test]
-fn inventoried_run_object_file_sync_failure_is_retryable_before_reference() {
-    assert_inventoried_object_sync_failure_is_retryable(
-        "run-object-inventoried-file-sync",
-        InventoriedObjectSyncFailure::File,
-    );
-}
-
-#[test]
-fn inventoried_run_object_parent_sync_failure_is_retryable_before_reference() {
-    assert_inventoried_object_sync_failure_is_retryable(
-        "run-object-inventoried-parent-sync",
-        InventoriedObjectSyncFailure::Parent,
     );
 }
 

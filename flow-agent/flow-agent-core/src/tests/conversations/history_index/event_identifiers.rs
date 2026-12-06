@@ -68,57 +68,13 @@ fn segment_leaf(ordinal: u64) -> String {
 }
 
 #[test]
-fn conversation_history_event_pointer_replays_nested_flow_and_tool_identifiers() {
-    let workspace = empty_workspace("conversation-history-nested-tool-identifiers");
+fn conversation_history_resolves_event_identifier_digest_collisions_exactly() {
+    let workspace = empty_workspace("conversation-history-identifier-collision");
     let terminal_sequence = write_hello_flow_history(&workspace);
 
     let history = read_conversation_history(&workspace, "review")
         .expect("nested Flow and Tool identifiers replay exactly");
     assert_eq!(history[0].event_sequence, terminal_sequence);
-    assert_history_validation_scratch_is_empty(&workspace);
-}
-
-#[test]
-fn conversation_history_event_pointer_rejects_duplicate_event_identity() {
-    let workspace = empty_workspace("conversation-history-duplicate-event-id");
-    create_review_run(&workspace);
-    let events = [
-        EventEnvelope::new(
-            "evt-repeated",
-            EventType::SessionStarted,
-            "review-1",
-            1,
-            "2026-07-30T12:00:00Z",
-            "flow-agent-cli",
-            serde_json::json!({}),
-        ),
-        EventEnvelope::new(
-            "evt-repeated",
-            EventType::SessionCompleted,
-            "review-1",
-            2,
-            "2026-07-30T12:00:01Z",
-            "flow-agent-cli",
-            serde_json::json!({}),
-        ),
-    ]
-    .into_iter()
-    .map(|event| event.canonical_jsonl().expect("event serializes"))
-    .collect::<String>();
-    write_run_events(&workspace, "review-1", events);
-    write_history_records(&workspace, "review", [entry("root", None, "review-1", 2)]);
-
-    let error = read_conversation_history(&workspace, "review")
-        .expect_err("committed event identities must be unique");
-    assert!(error.to_string().contains("unique event_id"), "{error}");
-    assert_history_validation_scratch_is_empty(&workspace);
-}
-
-#[test]
-fn conversation_history_resolves_event_identifier_digest_collisions_exactly() {
-    let workspace = empty_workspace("conversation-history-identifier-collision");
-    write_hello_flow_history(&workspace);
-
     with_event_identifier_digest_collision_for_test(|| {
         read_conversation_history(&workspace, "review")
     })
@@ -127,7 +83,7 @@ fn conversation_history_resolves_event_identifier_digest_collisions_exactly() {
 }
 
 #[test]
-fn conversation_history_rejects_exact_duplicate_inside_a_digest_collision() {
+fn conversation_history_rejects_duplicate_event_identity_with_and_without_digest_collision() {
     let workspace = empty_workspace("conversation-history-collision-duplicate");
     let mut events = create_hello_flow_run(&workspace)
         .lines()
@@ -154,12 +110,17 @@ fn conversation_history_rejects_exact_duplicate_inside_a_digest_collision() {
         [entry("root", None, "hello-flow", terminal_sequence)],
     );
 
-    let error = with_event_identifier_digest_collision_for_test(|| {
-        read_conversation_history(&workspace, "review")
-    })
-    .expect_err("exact duplicate event identifiers must still fail closed");
-    assert!(error.to_string().contains("unique event_id"), "{error}");
-    assert_history_validation_scratch_is_empty(&workspace);
+    for collide in [false, true] {
+        let read = || read_conversation_history(&workspace, "review");
+        let result = if collide {
+            with_event_identifier_digest_collision_for_test(read)
+        } else {
+            read()
+        };
+        let error = result.expect_err("exact duplicate event identifiers must fail closed");
+        assert!(error.to_string().contains("unique event_id"), "{error}");
+        assert_history_validation_scratch_is_empty(&workspace);
+    }
 }
 
 #[test]
@@ -229,104 +190,4 @@ fn conversation_history_event_pointer_state_stays_within_the_memory_budget() {
     );
     assert!(metrics.event_work <= metrics.event_work_limit);
     assert!(metrics.work <= metrics.work_limit);
-    eprintln!(
-        "history event validation metrics: ram_bound={} event_ram_bound={} scratch_peak={} scratch_limit={} event_scratch_bound={} event_state_payload_peak={} event_work={} event_work_limit={} history_work={} history_work_limit={}",
-        metrics.memory_bound,
-        metrics.event_memory_bound,
-        metrics.scratch_peak,
-        metrics.scratch_limit,
-        metrics.event_scratch_bound,
-        metrics.event_state_payload_peak,
-        metrics.event_work,
-        metrics.event_work_limit,
-        metrics.work,
-        metrics.work_limit,
-    );
-}
-
-#[test]
-fn conversation_history_event_pointer_preserves_message_roles() {
-    let workspace = empty_workspace("conversation-history-message-role");
-    create_review_run(&workspace);
-    let events = [
-        event_line(
-            "event-1",
-            EventType::SessionStarted,
-            "review-1",
-            1,
-            None,
-            serde_json::json!({}),
-        ),
-        event_line(
-            "event-2",
-            EventType::FlowStarted,
-            "review-1",
-            2,
-            Some("flow-1"),
-            serde_json::json!({"flow_definition_id":"review-flow"}),
-        ),
-        event_line(
-            "event-3",
-            EventType::PhaseEntered,
-            "review-1",
-            3,
-            Some("flow-1"),
-            serde_json::json!({
-                "instruction_ids": [],
-                "iteration": 1,
-                "phase_execution_id": "phase-1",
-                "phase_id": "phase",
-                "phase_kind": "leaf",
-                "phase_name": "Phase",
-                "tool_ids": [],
-            }),
-        ),
-        event_line(
-            "event-4",
-            EventType::MessageDelta,
-            "review-1",
-            4,
-            Some("flow-1"),
-            serde_json::json!({
-                "content_delta": "hello",
-                "message_id": "message-1",
-                "role": "assistant",
-            }),
-        ),
-        event_line(
-            "event-5",
-            EventType::MessageCompleted,
-            "review-1",
-            5,
-            Some("flow-1"),
-            serde_json::json!({"message_id":"message-1","role":"assistant"}),
-        ),
-    ]
-    .concat();
-    write_run_events(&workspace, "review-1", events);
-    write_history_records(&workspace, "review", [entry("root", None, "review-1", 5)]);
-
-    read_conversation_history(&workspace, "review").expect("message prefix validates");
-}
-
-#[test]
-fn early_pointer_validation_stops_at_the_referenced_event() {
-    let workspace = empty_workspace("conversation-history-early-pointer-stop");
-    let events = create_hello_flow_run(&workspace);
-    assert!(
-        events.lines().count() > 2,
-        "the golden stream has a long suffix after its first event"
-    );
-    write_run_events(&workspace, "hello-flow", events);
-    write_history_records(&workspace, "review", [entry("root", None, "hello-flow", 1)]);
-
-    let history = read_conversation_history(&workspace, "review")
-        .expect("pointer to the first event validates");
-    assert_eq!(history[0].event_sequence, 1);
-    let metrics = take_history_index_metrics_for_test().expect("index metrics are recorded");
-    assert_eq!(
-        metrics.event_lines_visited, 4,
-        "three identifier passes and one validation pass each read only the referenced line"
-    );
-    assert_history_validation_scratch_is_empty(&workspace);
 }

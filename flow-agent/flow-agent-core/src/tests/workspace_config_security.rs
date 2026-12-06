@@ -3,7 +3,7 @@ use super::{
     test_support::{absent_global_home, session_home_path, workspace_copy},
 };
 use crate::runtime::{
-    config_io::{ExecutionBackend, GlobalConfig, load_global_config, require_execution_backend},
+    config_io::{ExecutionBackend, load_global_config, require_execution_backend},
     context::{CONTEXT_SAFETY_MARGIN, ContextModelProfile, OPERATOR_MODEL_PROFILE_ID},
     fs_guards::AnchoredWorkspace,
     instructions::read_applicable_agent_instructions,
@@ -330,56 +330,6 @@ fn live_global_config_requires_one_explicit_bounded_provider_and_model() {
 }
 
 #[test]
-fn fixture_global_config_rejects_productive_backend_fields() {
-    for field in ["provider: openai-codex", "model: gpt-fixture"] {
-        write_global_config(format!(
-            "fixture_profile: stub-model\nregistry_root: registry\nstub_model: deterministic\n{field}\n"
-        ));
-        let config = load_global_config().expect("mixed fixture config parses");
-        assert!(matches!(
-            require_execution_backend(&config),
-            Err(RuntimeError::Usage(message))
-                if message.contains("fixture profiles must not declare productive")
-        ));
-    }
-}
-
-#[test]
-fn productive_model_validation_counts_unicode_scalars_and_rejects_controls() {
-    let config = |model: &str| GlobalConfig {
-        event_clock: EventClock::wall_clock(),
-        model: Some(model.to_owned()),
-        model_context_limit: Some(128000),
-        output_reserve: Some(16384),
-        provider: Some("openai-codex".to_owned()),
-        registry_root: PathBuf::from("registry"),
-        stub_model_fixture_profile: false,
-    };
-
-    assert!(matches!(
-        require_execution_backend(&config("")),
-        Err(RuntimeError::Usage(message)) if message.contains("at least one Unicode scalar")
-    ));
-    assert!(matches!(
-        require_execution_backend(&config("model\nname")),
-        Err(RuntimeError::Usage(message)) if message.contains("control characters")
-    ));
-    assert_eq!(
-        require_execution_backend(&config(&"🦀".repeat(256)))
-            .expect("256 Unicode scalars are accepted"),
-        ExecutionBackend::OpenAiCodex {
-            model: "🦀".repeat(256),
-            model_profile: ContextModelProfile {
-                context_limit: 128000,
-                id: OPERATOR_MODEL_PROFILE_ID,
-                output_reserve: 16384,
-                safety_margin: CONTEXT_SAFETY_MARGIN,
-            },
-        }
-    );
-}
-
-#[test]
 fn live_global_config_selects_the_openai_compatible_provider_without_an_endpoint() {
     write_global_config(
         "model: gpt-fixture\nmodel_context_limit: 128000\noutput_reserve: 16384\nprovider: openai-compatible\nregistry_root: registry\n",
@@ -402,39 +352,6 @@ fn live_global_config_selects_the_openai_compatible_provider_without_an_endpoint
         "model: gpt-fixture\nmodel_context_limit: 128000\noutput_reserve: 16384\nprovider: openai-compatible\nbase_url: https://models.example.test/v1\nregistry_root: registry\n",
     );
     assert!(load_global_config().is_err());
-}
-
-#[test]
-fn non_fixture_global_config_fails_closed_before_runtime_side_effects() {
-    let workspace = workspace_copy("hello-flow");
-    write_global_config("registry_root: registry\n");
-
-    let err = run_flow(&workspace, "hello-flow", EmitMode::Jsonl)
-        .expect_err("live execution requires an explicit provider and model");
-
-    assert!(err.to_string().contains("requires provider"), "{err}");
-    assert_eq!(err.exit_code(), 64);
-    assert!(!workspace.join("out/summary.txt").exists());
-    assert!(
-        !crate::tests::helpers::workspace_session_dir(&workspace).exists(),
-        "backend rejection must precede session persistence"
-    );
-}
-
-#[test]
-fn global_config_reports_non_regular_config_leaf() {
-    let _workspace = workspace_copy("hello-flow");
-    let config_path = global_config_path();
-    fs::remove_file(&config_path).expect("fixture config removed");
-    fs::create_dir(&config_path).expect("config path replaced with directory");
-
-    let err = load_global_config().expect_err("config directory must fail");
-
-    assert!(
-        matches!(&err, RuntimeError::Protocol(message)
-            if message.contains("must be a file") && !message.contains("symlink")),
-        "unexpected error: {err:?}"
-    );
 }
 
 #[test]

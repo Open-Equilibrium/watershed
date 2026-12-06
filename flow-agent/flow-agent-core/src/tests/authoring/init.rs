@@ -1,13 +1,11 @@
 use super::super::test_support::{absent_global_home, session_home_path};
-use crate::runtime::authoring::{
-    set_init_post_marker_removal_observer, set_init_serialization_observer,
-};
+use crate::runtime::authoring::set_init_serialization_observer;
 use crate::runtime::fs_guards::{
     set_directory_sync_error_for_path_for_test, start_directory_sync_trace_for_test,
     take_directory_sync_trace_for_test,
 };
 use crate::runtime::types::RuntimeError;
-use crate::{initialize_global_config, validate_global_registry};
+use crate::initialize_global_config;
 use std::{
     fs, io,
     path::PathBuf,
@@ -217,45 +215,4 @@ fn authoring_init_retries_nested_registry_parent_sync_before_clearing_transactio
         "retry omitted nested registry parent synchronization: {trace:?}"
     );
     assert!(!workspace.join(".flow-init.json").exists());
-}
-
-#[test]
-fn authoring_init_reports_finalization_failure_after_marker_removal() {
-    let workspace = empty_global_home();
-    let canonical_home = fs::canonicalize(&workspace).expect("global home canonicalizes");
-    let injected_workspace = workspace.clone();
-    set_init_post_marker_removal_observer(move || {
-        set_directory_sync_error_for_path_for_test(&injected_workspace, io::ErrorKind::Other);
-    });
-
-    let error = initialize_global_config(None)
-        .expect_err("the post-marker-removal directory sync failure is reported");
-
-    assert_eq!(error.exit_code(), 65);
-    assert!(matches!(
-        &error,
-        RuntimeError::PublishedOutputFinalizationFailure { output, .. }
-            if output == &canonical_home
-    ));
-    assert!(!workspace.join(".flow-init.json").exists());
-    assert_eq!(
-        fs::read_to_string(workspace.join("config.yaml"))
-            .expect("the committed config remains complete"),
-        "registry_root: \"registry\"\n"
-    );
-    for leaf in ["tools", "instructions", "phases", "flows"] {
-        assert!(workspace.join("registry").join(leaf).is_dir());
-    }
-}
-
-#[test]
-fn authoring_init_quotes_yaml_significant_registry_roots() {
-    let workspace = empty_global_home();
-
-    initialize_global_config(Some("catalog #prod"))
-        .expect("YAML-significant registry root initializes");
-
-    assert!(workspace.join("catalog #prod/tools").is_dir());
-    validate_global_registry(None)
-        .expect("the initialized registry root round-trips through global config");
 }

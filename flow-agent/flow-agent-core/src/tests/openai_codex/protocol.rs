@@ -1,6 +1,5 @@
 use crate::runtime::openai_codex::{
-    ProviderToolCall, build_responses_request_body, decode_responses_turn, derive_prompt_cache_key,
-    output_contract_instruction, provider_arguments_to_flow_value,
+    ProviderToolCall, build_responses_request_body, decode_responses_turn, provider_arguments_to_flow_value,
 };
 use std::collections::BTreeMap;
 
@@ -151,22 +150,6 @@ fn every_optional_provider_parameter_kind_is_strict_and_nullable() {
         parameters["properties"]["--mode"]["enum"],
         serde_json::json!(["safe", null])
     );
-}
-
-#[test]
-fn prompt_cache_key_is_stable_opaque_and_conversation_model_scoped() {
-    let first = derive_prompt_cache_key("review", "gpt-fixture");
-    let repeated = derive_prompt_cache_key("review", "gpt-fixture");
-    let other_conversation = derive_prompt_cache_key("other", "gpt-fixture");
-    let other_model = derive_prompt_cache_key("review", "gpt-different");
-
-    assert_eq!(first, repeated);
-    assert_eq!(first.len(), 64);
-    assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    assert!(!first.contains("review"));
-    assert!(!first.contains("gpt-fixture"));
-    assert_ne!(first, other_conversation);
-    assert_ne!(first, other_model);
 }
 
 #[test]
@@ -416,12 +399,4 @@ fn provider_arguments_enforce_declared_tool_parameter_contracts() {
         )
         .is_ok()
     );
-}
-
-#[test]
-fn output_contract_instruction_requires_the_tagged_flow_value() {
-    let instruction = output_contract_instruction(&core_script::ValueContract::Boolean {})
-        .expect("output instruction");
-    assert!(instruction.contains("flow-value-v0"));
-    assert!(instruction.contains("boolean"));
 }

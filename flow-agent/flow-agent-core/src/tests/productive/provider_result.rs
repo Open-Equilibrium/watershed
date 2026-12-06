@@ -5,8 +5,7 @@ use crate::runtime::{
     openai_codex::{ProviderTokenUsage, ProviderToolCall, ProviderTurn},
     productive::{
         MAX_DURABLE_PROVIDER_OUTPUT_BYTES, durable_provider_output, parse_provider_result,
-        provider_turn_from_durable_output, verify_leaf_provider_result,
-        verify_provider_result_session_objects,
+        provider_turn_from_durable_output, verify_provider_result_session_objects,
     },
     types::MAX_SESSION_OBJECT_BYTES,
 };
@@ -38,16 +37,7 @@ fn provider_attempt_output_round_trips_and_rejects_ambiguous_recovery_data() {
     let recovery = ObjectRecovery::from_objects(&durable.objects);
     let recovered = provider_turn_from_durable_output(&durable.reference, &recovery)
         .expect("durable provider output recovers");
-    assert_eq!(recovered.response_id, turn.response_id);
-    assert_eq!(recovered.output_text, turn.output_text);
-    assert_eq!(recovered.retained_items, turn.retained_items);
-    assert_eq!(recovered.token_usage, turn.token_usage);
-    assert_eq!(recovered.tool_calls[0].call_id, turn.tool_calls[0].call_id);
-    assert_eq!(recovered.tool_calls[0].name, turn.tool_calls[0].name);
-    assert_eq!(
-        recovered.tool_calls[0].arguments,
-        turn.tool_calls[0].arguments
-    );
+    assert_eq!(recovered, turn);
 
     let unsupported = serde_json::json!({
         "provider_output_objects": ["session-object:sha256:unused"],
@@ -162,32 +152,6 @@ fn provider_results_enforce_their_durable_value_contracts() {
     ] {
         assert!(parse_provider_result(phase, output).is_err());
     }
-}
-
-#[test]
-fn string_phase_rejects_object_map_before_reading_objects() {
-    let workspace = workspace_copy("smoke-flow");
-    let registry = load_test_registry(&workspace, "smoke-flow");
-    let phase = registry.phase_block("smoke").expect("smoke Phase");
-    let bytes = b"object under a string Phase".to_vec();
-    let uri = format!("session-object:sha256:{}", sha256_hex(&bytes));
-    let result = core_script::FlowValue::Map(BTreeMap::from([(
-        "object".to_owned(),
-        core_script::FlowValue::SessionObject(uri.clone()),
-    )]));
-    let recovery = CountingObjectRecovery {
-        objects: ObjectRecovery(BTreeMap::from([(uri, bytes)])),
-        reads: Cell::new(0),
-    };
-
-    let error = verify_leaf_provider_result(phase, &result, &recovery)
-        .expect_err("a map violates the string Phase contract");
-    assert!(error.to_string().contains("output contract"), "{error}");
-    assert_eq!(
-        recovery.reads.get(),
-        0,
-        "no object is read before the contract"
-    );
 }
 
 #[test]

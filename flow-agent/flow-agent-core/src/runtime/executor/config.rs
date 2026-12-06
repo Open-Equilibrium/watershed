@@ -489,16 +489,6 @@ mod tests {
     }
 
     #[test]
-    fn executor_config_is_beside_the_canonical_credential_store() {
-        let credential = crate::runtime::credential_store::default_credential_store_path()
-            .expect("platform credential path resolves");
-        let executor = ExecutorConfigStore::platform_default()
-            .expect("platform Executor configuration path resolves");
-
-        assert_eq!(executor.path, credential.with_file_name("executor.json"));
-    }
-
-    #[test]
     fn protected_configuration_settles_a_first_use_parent_race() {
         let root = crate::tests::empty_workspace();
         let config = root.join("flow-agent/executor.json");

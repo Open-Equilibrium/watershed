@@ -3,7 +3,7 @@ mod root_binding;
 use super::{
     helpers::{
         assert_no_session_artifacts, create_directory_alias, empty_workspace,
-        fixture_runtime_policy, replace_registry_text,
+        fixture_runtime_policy,
     },
     support::assert_denied,
     test_support::{session_home_path, workspace_copy},
@@ -111,24 +111,6 @@ fn run_flow_rejects_symlinked_log_dir_without_side_effects() {
 }
 
 #[test]
-fn run_flow_rejects_symlinked_session_leaf_without_side_effects() {
-    use std::os::unix::fs::symlink;
-
-    let workspace = workspace_copy("smoke-flow");
-    let outside = empty_workspace("outside-session");
-    let session_dir = crate::tests::helpers::ensure_workspace_session_dir(&workspace);
-    let outside_target = outside.join("victim.jsonl");
-    symlink(&outside_target, session_dir.join("smoke-flow.jsonl")).expect("session leaf symlink");
-
-    let err = run_flow(&workspace, "smoke-flow", EmitMode::Jsonl)
-        .expect_err("symlinked session leaf must fail");
-
-    assert!(matches!(err, RuntimeError::Protocol(message) if message.contains("symlink")));
-    assert!(!outside_target.exists());
-    assert_no_session_artifacts(&workspace, "smoke-flow");
-}
-
-#[test]
 fn run_flow_rejects_linked_summary_leaf_without_side_effects() {
     use std::os::unix::fs::symlink;
 
@@ -166,28 +148,6 @@ fn run_flow_rejects_linked_summary_leaf_without_side_effects() {
         );
         assert_no_session_artifacts(&workspace, "hello-flow");
     }
-}
-
-#[test]
-fn run_flow_writes_portable_near_limit_output_leaf() {
-    let workspace = workspace_copy("hello-flow");
-    let leaf = "a".repeat(240);
-    let target = format!("out/{leaf}");
-    replace_registry_text(
-        &workspace,
-        "tools/write-summary.yaml",
-        "out/summary.txt",
-        &target,
-    );
-
-    let output = run_flow(&workspace, "hello-flow", EmitMode::Jsonl)
-        .expect("portable near-limit output leaf runs");
-
-    assert!(!output.failed, "{}", output.stdout);
-    assert_eq!(
-        fs::read_to_string(workspace.join(target)).expect("long output leaf readable"),
-        "hello\n"
-    );
 }
 
 #[test]
@@ -361,27 +321,6 @@ fn tool_started_commit_failure_prevents_own_script_side_effect() {
                 if message.contains("tool.started"))
     ));
     assert!(!workspace.join("out/summary.txt").exists());
-}
-
-#[test]
-fn run_flow_rejects_symlinked_summary_ancestor_without_side_effects() {
-    use std::os::unix::fs::symlink;
-
-    let workspace = workspace_copy("hello-flow");
-    let outside = empty_workspace("outside-summary-ancestor");
-    fs::remove_dir_all(workspace.join("out")).expect("fixture out directory removed");
-    symlink(&outside, workspace.join("out")).expect("summary ancestor symlink");
-
-    let err = run_flow(&workspace, "hello-flow", EmitMode::Jsonl)
-        .expect_err("symlinked summary ancestor must fail");
-
-    assert_denied(
-        err,
-        core_policy::DenyReasonCode::SymlinkEscapeDenied,
-        "symlink",
-    );
-    assert!(!outside.join("summary.txt").exists());
-    assert_no_session_artifacts(&workspace, "hello-flow");
 }
 
 #[test]

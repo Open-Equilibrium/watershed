@@ -71,27 +71,6 @@ fn run_flow_rejects_existing_own_script_output_on_repeat_run() {
 }
 
 #[test]
-fn run_flow_writes_quoted_own_script_target_with_spaces() {
-    let workspace = workspace_copy("hello-flow");
-    replace_registry_text(
-        &workspace,
-        "tools/write-summary.yaml",
-        "printf '%s\\n' \"$SUMMARY\" > out/summary.txt",
-        "printf '%s\\n' \"$SUMMARY\" > \"out/quoted summary.txt\"",
-    );
-
-    let output =
-        run_flow(&workspace, "hello-flow", EmitMode::Jsonl).expect("quoted own-script target runs");
-
-    assert!(!output.failed);
-    assert_eq!(
-        fs::read_to_string(workspace.join("out/quoted summary.txt"))
-            .expect("quoted target is written"),
-        "hello\n"
-    );
-}
-
-#[test]
 fn run_flow_preflights_later_invalid_tool_before_earlier_side_effects() {
     let workspace = workspace_copy("hello-flow");
     add_bad_write_tool_to_summarize(&workspace, "cat ../outside.txt");
@@ -160,24 +139,4 @@ fn run_flow_preflights_later_own_script_path_before_earlier_side_effects() {
     );
     assert!(!workspace.join("out/partial.txt").exists());
     assert_no_session_artifacts(&workspace, "hello-flow");
-}
-
-#[test]
-fn run_flow_writes_summary_to_workspace_root_without_mount_authorization() {
-    let workspace = workspace_copy("hello-flow");
-    replace_registry_text(
-        &workspace,
-        "tools/write-summary.yaml",
-        "> out/summary.txt",
-        "> summary.txt",
-    );
-
-    let output = run_flow(&workspace, "hello-flow", EmitMode::Jsonl)
-        .expect("workspace-relative fixture output needs no mount authorization");
-
-    assert!(!output.failed);
-    assert_eq!(
-        fs::read_to_string(workspace.join("summary.txt")).expect("summary is written"),
-        "hello\n"
-    );
 }

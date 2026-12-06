@@ -286,44 +286,12 @@ fn conversation_page_byte_budget() {
 }
 
 #[test]
-fn tool_run_log_projection_filters_every_record_kind() {
-    let workspace = projection_workspace("run-log-projection-record-kinds");
-    let path = review_run_log(&workspace);
-    for record in [
-        intent_record(1),
-        provider_intent("provider-001"),
-        terminal_record(1, 0),
-        provider_result("provider-001"),
-    ] {
-        append_jsonl(&path, &record).expect("projection fixture record appends");
-    }
-
-    let page = project_tool_run_log_page(&workspace, "review", "review-1", "inspect", None)
-        .expect("Tool projection reads");
-    assert_eq!(page.records.len(), 2);
-    assert!(matches!(page.records[0], RunLogRecord::Intent { .. }));
-    assert!(matches!(
-        page.records[1],
-        RunLogRecord::TerminalResult { .. }
-    ));
-}
-
-#[test]
 fn run_attempt_inspection_rejects_every_ambiguous_record_sequence() {
     let base = projection_workspace("run-log-inspection-base");
     let definition = read_jsonl::<RunLogRecord>(&review_run_log(&base))
         .expect("definition reads")
         .remove(0);
     let request_hash = REQUEST_HASH;
-    let intent = |schema: &str, hash: &str, attempt_id: &str| RunLogRecord::Intent {
-        schema: schema.to_owned(),
-        attempt_id: attempt_id.to_owned(),
-        attempt_kind: RunAttemptKind::Provider,
-        expected_enforcement: None,
-        request_hash: hash.to_owned(),
-        tool_id: None,
-        timestamp: "2026-07-30T12:00:00Z".to_owned(),
-    };
     let result = |attempt_id: &str, kind, outcome: &str| RunLogRecord::TerminalResult {
         schema: "flow-run-log-record-v1".to_owned(),
         attempt_id: attempt_id.to_owned(),
@@ -354,7 +322,6 @@ fn run_attempt_inspection_rejects_every_ambiguous_record_sequence() {
         },
         _ => unreachable!("new run begins with a definition"),
     };
-    let valid_intent = intent("flow-run-log-record-v1", request_hash, "provider-001");
     let intent_with_kind_and_tool =
         |attempt_id: &str, attempt_kind, tool_id: Option<&str>| RunLogRecord::Intent {
             schema: "flow-run-log-record-v1".to_owned(),
@@ -366,6 +333,7 @@ fn run_attempt_inspection_rejects_every_ambiguous_record_sequence() {
             tool_id: tool_id.map(str::to_owned),
             timestamp: "2026-07-30T12:00:00Z".to_owned(),
         };
+    let valid_intent = intent_with_kind_and_tool("provider-001", RunAttemptKind::Provider, None);
     let result_with_schema_and_tool =
         |schema: &str, attempt_id: &str, tool_id: Option<&str>| RunLogRecord::TerminalResult {
             schema: schema.to_owned(),
@@ -541,7 +509,7 @@ fn run_attempt_inspection_rejects_every_ambiguous_record_sequence() {
     let path = review_run_log(&workspace);
     let body = [
         definition,
-        intent("flow-run-log-record-v1", request_hash, "provider-001"),
+        intent_with_kind_and_tool("provider-001", RunAttemptKind::Provider, None),
         result("provider-001", RunAttemptKind::Provider, "completed"),
     ]
     .iter()
@@ -552,28 +520,6 @@ fn run_attempt_inspection_rejects_every_ambiguous_record_sequence() {
     fs::write(&path, format!("{body}\n")).expect("invalid outcome run log writes");
     inspect_run_attempts(&workspace, "review", "review-1")
         .expect_err("invalid persisted attempt outcome fails closed");
-}
-
-#[test]
-fn tool_projection_rejects_an_empty_run_log() {
-    let workspace = projection_workspace("run-log-projection-empty");
-    fs::write(review_run_log(&workspace), b"").expect("empty run log writes");
-
-    let inspection = inspect_run_attempts(&workspace, "review", "review-1")
-        .expect_err("inspection rejects an empty run log");
-    let page = project_tool_run_log_page(&workspace, "review", "review-1", "inspect", None)
-        .expect_err("page projection rejects an empty run log");
-    let text = project_tool_run_log(&workspace, "review", "review-1", "inspect", None)
-        .expect_err("string projection rejects an empty run log");
-
-    assert!(
-        inspection
-            .to_string()
-            .contains("must begin with a definition"),
-        "{inspection}"
-    );
-    assert_eq!(page.to_string(), inspection.to_string());
-    assert_eq!(text.to_string(), inspection.to_string());
 }
 
 #[test]

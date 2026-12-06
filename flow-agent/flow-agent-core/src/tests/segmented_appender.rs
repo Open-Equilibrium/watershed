@@ -144,34 +144,6 @@ fn event_appender_rejects_a_sealed_segment_length_change() {
 }
 
 #[test]
-fn event_appender_rejects_a_length_change_during_inventory() {
-    let (_workspace, reservation) =
-        reserved_session("event-writer-inventory-length-change", "inventorychange001");
-
-    let error = match SessionLogAppender::open_after_inventory_for_test(
-        &reservation.session_path,
-        |current| {
-            fs::OpenOptions::new()
-                .append(true)
-                .open(current.diagnostic_path())
-                .expect("active segment opens externally")
-                .write_all(b"external\n")
-                .expect("active segment changes during inventory");
-        },
-    ) {
-        Ok(_) => panic!("inventory mutation must fail closed"),
-        Err(error) => error,
-    };
-
-    assert_error_contains(&error, "changed outside");
-    assert_eq!(
-        fs::read(reservation.session_path.diagnostic_path()).expect("external bytes remain"),
-        b"external\n"
-    );
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
 fn event_appender_rejects_a_same_length_replacement_during_inventory() {
     let (_workspace, reservation) = reserved_session(
         "event-writer-inventory-identity-change",

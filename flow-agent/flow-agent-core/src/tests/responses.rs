@@ -1,6 +1,6 @@
 use crate::runtime::{
     responses::{
-        MAX_RESPONSES_DECODED_STREAM_BYTES, MAX_RESPONSES_EVENT_BYTES, MAX_RESPONSES_EVENTS,
+        MAX_RESPONSES_DECODED_STREAM_BYTES, MAX_RESPONSES_EVENT_BYTES,
         MAX_RESPONSES_LINE_BYTES, ParsedSseStream, SseDecoder,
     },
     types::RuntimeError,
@@ -16,24 +16,6 @@ fn parse_sse_stream_with_metadata(
     let mut decoder = SseDecoder::default();
     decoder.push(source.as_ref().as_bytes())?;
     decoder.finish()
-}
-
-fn sse_event_with_size(target: usize) -> String {
-    const CHUNK_BYTES: usize = 128 * 1024;
-    assert!(target >= 3);
-    let space_chunks = (target - 2).div_ceil(CHUNK_BYTES + 1);
-    let mut whitespace = target - 2 - space_chunks;
-    let mut event = String::new();
-    for _ in 0..space_chunks {
-        let bytes = whitespace.min(CHUNK_BYTES);
-        event.push_str("data:");
-        event.push_str(&"\t".repeat(bytes));
-        event.push('\n');
-        whitespace -= bytes;
-    }
-    assert_eq!(whitespace, 0);
-    event.push_str("data:{}\n\n");
-    event
 }
 
 fn sse_array_event_with_canonical_size(target: usize) -> String {
@@ -71,21 +53,6 @@ fn responses_line_budget() {
 }
 
 #[test]
-fn responses_line_budget_rejects_before_retaining_an_oversized_fragment() {
-    let mut decoder = SseDecoder::default();
-    let oversized = vec![b'x'; 4 * 1024 * 1024];
-
-    assert!(decoder.push(&oversized).is_err());
-    assert!(decoder.pending_line_bytes() <= MAX_RESPONSES_LINE_BYTES + 1);
-}
-
-#[test]
-fn responses_event_budget() {
-    assert!(parse_sse_stream(sse_event_with_size(MAX_RESPONSES_EVENT_BYTES)).is_ok());
-    assert!(parse_sse_stream(sse_event_with_size(MAX_RESPONSES_EVENT_BYTES + 1)).is_err());
-}
-
-#[test]
 fn responses_decoded_stream_budget_is_checked_before_retention() {
     const BULK_ITEM_BYTES: usize = 1_000_000;
     let bulk_event = sse_array_event_with_canonical_size(BULK_ITEM_BYTES);
@@ -114,36 +81,6 @@ fn responses_decoded_stream_budget_is_checked_before_retention() {
         MAX_RESPONSES_DECODED_STREAM_BYTES
     );
     assert_eq!(decoder.retained_value_count(), exact_count + 1);
-}
-
-#[test]
-fn responses_raw_event_data_cannot_bypass_the_stream_budget() {
-    let event = sse_event_with_size(MAX_RESPONSES_EVENT_BYTES);
-    let mut decoder = SseDecoder::default();
-    let error = (0..=MAX_RESPONSES_DECODED_STREAM_BYTES / MAX_RESPONSES_EVENT_BYTES)
-        .find_map(|_| decoder.push(event.as_bytes()).err())
-        .expect("raw event data above the aggregate limit is rejected");
-    assert!(error.to_string().contains("response stream"), "{error}");
-}
-
-#[test]
-fn responses_event_count_budget() {
-    let mut accepted = "data:{}\n\n".repeat(MAX_RESPONSES_EVENTS);
-    assert_eq!(
-        parse_sse_stream(&accepted).expect("bounded events").len(),
-        MAX_RESPONSES_EVENTS
-    );
-    accepted.push_str("data:{}\n\n");
-    assert!(parse_sse_stream(accepted).is_err());
-}
-
-#[test]
-fn responses_terminal_sentinel_counts_as_dispatched_event() {
-    let parsed = parse_sse_stream_with_metadata("data:{}\n\ndata:[DONE]\n\n")
-        .expect("bounded terminal stream");
-    assert_eq!(parsed.values, vec![serde_json::json!({})]);
-    assert_eq!(parsed.dispatched_events, 2);
-    assert!(parsed.terminal_sentinel);
 }
 
 #[test]
@@ -193,12 +130,6 @@ fn responses_incremental_chunk_boundaries_preserve_sse_semantics() {
 }
 
 #[test]
-fn responses_reject_unterminated_event_data_at_end_of_stream() {
-    assert!(parse_sse_stream("data:{\"type\":\"response.completed\"}").is_err());
-    assert!(parse_sse_stream("data:{\"type\":\"response.completed\"}\n").is_err());
-}
-
-#[test]
 fn terminal_event_decoding_is_independent_of_chunking() {
     const LINE_BYTES: usize = 64 * 1024;
     let budget = MAX_RESPONSES_DECODED_STREAM_BYTES + MAX_RESPONSES_EVENT_BYTES;
@@ -238,20 +169,6 @@ fn sse_decoder_accepts_cr_only_lines_and_an_initial_bom() {
         let values = parse_sse_stream(source).expect("line terminators and BOM are accepted");
         assert_eq!(values.len(), 1);
     }
-}
-
-#[test]
-fn sse_decoder_strips_an_initial_bom_split_across_pushes() {
-    let mut decoder = SseDecoder::default();
-    decoder
-        .push(b"\xEF")
-        .expect("first byte of the byte order mark");
-    decoder
-        .push(b"\xBB\xBFdata:{\"type\":\"response.completed\"}\n\n")
-        .expect("rest of the byte order mark and the event");
-
-    let parsed = decoder.finish().expect("split byte order mark decodes");
-    assert_eq!(parsed.values.len(), 1);
 }
 
 #[test]

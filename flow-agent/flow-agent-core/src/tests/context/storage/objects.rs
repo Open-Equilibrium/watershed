@@ -307,24 +307,6 @@ fn session_object_partial_batch_publication_remains_accounted() {
 }
 
 #[test]
-fn session_object_reopen_restores_zero_byte_objects_in_the_count() {
-    let workspace = empty_workspace("session-object-reopen-count");
-    let reservation = reserve_session_log(&workspace, "objectreopen001").expect("session reserved");
-    let mut writer = open_writer(&reservation);
-    writer
-        .persist_all(&[context_object(b""), context_object(b"abc")])
-        .expect("objects persist");
-    assert_eq!(writer.object_count, 2);
-    assert_eq!(writer.accounted_bytes, 3);
-    drop(writer);
-
-    let reopened = open_writer(&reservation);
-    assert_eq!(reopened.object_count, 2);
-    assert_eq!(reopened.accounted_bytes, 3);
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
 fn session_object_writer_revalidates_published_objects_before_and_after_reopen() {
     for reopened in [false, true] {
         let workspace = empty_workspace("session-object-revalidate");

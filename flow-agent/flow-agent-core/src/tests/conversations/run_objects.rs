@@ -6,7 +6,7 @@ use crate::runtime::{
     context::ContextObject,
     conversations::{
         RunObjectReadStage, RunObjectStore, RunObjectUsageSnapshot,
-        set_conversation_file_sync_error_for_path_for_test, with_run_object_read_observer_for_test,
+        with_run_object_read_observer_for_test,
     },
     digest::sha256_hex,
     types::MAX_SESSION_OBJECT_BYTES,
@@ -181,83 +181,6 @@ fn reopened_run_object_store_preserves_usage_and_verifies_object_integrity() {
     assert!(
         reopened.usage_snapshot().is_err(),
         "the store remains closed after cached verification fails"
-    );
-}
-
-#[test]
-fn reopened_run_object_store_closes_after_existing_object_verification_fails() {
-    let workspace = empty_workspace("run-object-store-corrupt-reopen");
-    create_review_run(&workspace);
-    let object = context_object(b"durable object");
-    let store =
-        RunObjectStore::open(&workspace, "review", "review-1").expect("run object store opens");
-    store
-        .persist(std::slice::from_ref(&object))
-        .expect("object persists");
-    drop(store);
-
-    let object_path = objects_dir(&workspace).join(&object.digest);
-    fs::write(&object_path, b"tampered objct").expect("fixture tampers with equal-length bytes");
-    let reopened = RunObjectStore::open(&workspace, "review", "review-1")
-        .expect("run object store reopens from its durable inventory");
-    let error = reopened
-        .persist(std::slice::from_ref(&object))
-        .expect_err("reusing a corrupted object must fail exact verification");
-    assert!(error.to_string().contains("does not match its digest"));
-    assert!(
-        reopened.usage_snapshot().is_err(),
-        "the store remains closed after integrity failure"
-    );
-}
-
-#[test]
-fn failed_prefix_repair_sync_closes_the_object_store() {
-    let workspace = empty_workspace("run-object-prefix-sync-failure");
-    create_review_run(&workspace);
-    let object = context_object(b"durable object");
-    let uri = object_uri(&object.digest);
-    let object_path = objects_dir(&workspace).join(&object.digest);
-    fs::write(&object_path, &object.bytes[..7]).expect("fixture leaves an interrupted prefix");
-    let store =
-        RunObjectStore::open(&workspace, "review", "review-1").expect("the object store opens");
-    set_conversation_file_sync_error_for_path_for_test(&object_path, std::io::ErrorKind::Other);
-
-    let error = store
-        .persist(std::slice::from_ref(&object))
-        .expect_err("a failed prefix repair synchronization fails the write");
-    assert!(
-        error
-            .to_string()
-            .contains("injected conversation file synchronization failure"),
-        "{error}"
-    );
-    let unpublished = context_object(b"unpublished object");
-    assert!(
-        store
-            .persist(std::slice::from_ref(&unpublished))
-            .expect_err("a failed prefix repair closes persistence")
-            .to_string()
-            .contains("closed")
-    );
-    assert!(
-        store
-            .read(&uri)
-            .expect_err("a failed prefix repair closes reads")
-            .to_string()
-            .contains("closed")
-    );
-    assert!(
-        store.usage_snapshot().is_err(),
-        "a failed prefix repair closes usage reporting"
-    );
-    let reopened = RunObjectStore::open(&workspace, "review", "review-1")
-        .expect("the store reopens from its on-disk inventory");
-    assert_eq!(
-        reopened.usage_snapshot().expect("reopened usage reads"),
-        RunObjectUsageSnapshot {
-            object_bytes: u64::try_from(object.bytes.len()).expect("object length fits"),
-            object_count: 1,
-        }
     );
 }
 

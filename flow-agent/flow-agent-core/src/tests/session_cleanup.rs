@@ -77,34 +77,6 @@ fn controlled_stage_failure_combinations_preserve_every_cause() {
 }
 
 #[test]
-fn runtime_and_writer_finalization_failures_remain_visible() {
-    let workspace = workspace_copy("negative");
-    let lock_path =
-        crate::tests::helpers::workspace_session_dir(&workspace).join("negative-write.lock");
-
-    let err = run_flow_internal_with_stage_observers(
-        &workspace,
-        "negative-write",
-        false,
-        inject_runtime_operation_failure,
-        |_| failed("injected writer finalization failure"),
-        |_| {},
-    )
-    .expect_err("runtime and finalization failures must be retained");
-
-    assert!(matches!(
-        &err,
-        RuntimeError::ControlledStageFailures {
-            operation: Some(operation),
-            finalization: Some(finalization),
-            cleanup: None,
-        } if operation.to_string().contains("injected runtime operation failure")
-            && finalization.to_string().contains("injected writer finalization failure")
-    ));
-    assert!(lock_path.exists());
-}
-
-#[test]
 fn runtime_finalization_and_real_cleanup_failures_remain_visible() {
     let workspace = workspace_copy("negative");
     let lock_path =

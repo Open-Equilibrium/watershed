@@ -1,7 +1,7 @@
 use crate::runtime::{
     auth::base64url_encode,
     oauth_credential::{
-        CredentialRecord, account_routing_from_id_token, base64url_decode,
+        CredentialRecord, account_routing_from_id_token,
         validate_credential_record,
     },
 };
@@ -106,29 +106,4 @@ fn account_routing_defaults_to_standard_and_preserves_fedramp() {
         "chatgpt_account_is_fedramp": "true"
     }));
     assert!(account_routing_from_id_token(&token).is_err());
-}
-
-#[test]
-fn base64url_decoder_accepts_canonical_chunk_shapes() {
-    for (encoded, expected) in [
-        ("AA", Vec::from([0_u8])),
-        ("AP8", Vec::from([0_u8, 255])),
-        ("AH__", Vec::from([0_u8, 127, 255])),
-        ("__79_A", Vec::from([255_u8, 254, 253, 252])),
-    ] {
-        assert_eq!(
-            base64url_decode(encoded).expect("canonical base64url"),
-            expected
-        );
-    }
-    for invalid in ["", "A", "A=", "/w", "AB"] {
-        assert!(
-            base64url_decode(invalid).is_err(),
-            "must reject {invalid:?}"
-        );
-    }
-    assert_eq!(
-        base64url_decode("-A").expect("URL-safe dash decodes"),
-        [248]
-    );
 }

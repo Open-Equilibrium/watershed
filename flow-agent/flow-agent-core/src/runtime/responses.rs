@@ -126,11 +126,6 @@ impl SseDecoder {
         self.parsed.values.len()
     }
 
-    #[cfg(test)]
-    pub(crate) fn pending_line_bytes(&self) -> usize {
-        self.pending_line.len()
-    }
-
     fn append_line_fragment(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
         let prospective_len = self.pending_line.len().checked_add(bytes.len());
         if prospective_len.is_none_or(|len| len > MAX_RESPONSES_LINE_BYTES) {

@@ -18,8 +18,7 @@ pub(crate) use browser::{
 };
 #[cfg(test)]
 pub(crate) use device::{
-    device_login_remaining, poll_device_authorization_body_with_transport,
-    request_device_authorization_body_with_transport, run_device_login_with_components,
+    device_login_remaining, run_device_login_with_components,
     run_device_login_with_deadlines_and_clock,
 };
 #[cfg(test)]

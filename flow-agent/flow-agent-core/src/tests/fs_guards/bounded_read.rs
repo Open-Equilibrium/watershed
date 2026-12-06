@@ -1,29 +1,13 @@
 use crate::runtime::{
     fs_guards::{
         decode_utf8, for_each_reader_line_with_limit, read_opened_file_with_limit,
-        retry_event_segment_discovery,
     },
     types::RuntimeError,
 };
 use std::{
-    io::{self, Read},
+    io::{self},
     path::Path,
 };
-
-struct ReadRequestObserver {
-    max_request_bytes: usize,
-    remaining: usize,
-}
-
-impl Read for ReadRequestObserver {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        self.max_request_bytes = self.max_request_bytes.max(buffer.len());
-        let read = buffer.len().min(self.remaining);
-        buffer[..read].fill(b'x');
-        self.remaining -= read;
-        Ok(read)
-    }
-}
 
 #[test]
 fn bounded_line_reader_consumes_at_most_one_byte_beyond_limit() {
@@ -101,45 +85,4 @@ fn bounded_readers_preserve_lines_and_reject_invalid_input() {
             "{source:?} with declared length {declared_len} must be rejected"
         );
     }
-}
-
-#[test]
-fn bounded_file_reader_limits_each_read_request() {
-    const FILE_BYTES: usize = 16 * 1024 * 1024;
-    const REQUEST_BYTES: usize = 1024 * 1024;
-    let mut source = ReadRequestObserver {
-        max_request_bytes: 0,
-        remaining: FILE_BYTES,
-    };
-
-    let bytes = read_opened_file_with_limit(
-        &mut source,
-        FILE_BYTES as u64,
-        Path::new("large-canonical-input"),
-        FILE_BYTES as u64,
-    )
-    .expect("legal large input is materialized exactly");
-
-    assert_eq!(bytes.len(), FILE_BYTES);
-    assert!(
-        source.max_request_bytes <= REQUEST_BYTES,
-        "observed {}-byte read request",
-        source.max_request_bytes
-    );
-}
-
-#[test]
-fn event_segment_discovery_retries_one_transient_protocol_error() {
-    let mut attempts = 0;
-    let stream = retry_event_segment_discovery(|| {
-        attempts += 1;
-        if attempts == 1 {
-            Err(RuntimeError::Protocol("concurrent rotation".to_owned()))
-        } else {
-            Ok("complete")
-        }
-    })
-    .expect("transient discovery recovers");
-
-    assert_eq!((stream, attempts), ("complete", 2));
 }

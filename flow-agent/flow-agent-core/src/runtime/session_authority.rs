@@ -24,9 +24,6 @@ thread_local! {
     static FAIL_NEXT_SESSION_OWNERSHIP_RELEASE: Cell<bool> = const { Cell::new(false) };
 }
 
-#[cfg(test)]
-pub(crate) use crate::runtime::session_store::stable_native_path_bytes;
-
 pub(crate) fn conversation_ownership_key(conversation_id: &str) -> String {
     conversation_id.to_owned()
 }

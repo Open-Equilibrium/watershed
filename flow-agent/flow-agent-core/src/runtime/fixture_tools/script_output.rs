@@ -36,11 +36,6 @@ fn observe_script_output_publish() {
 }
 
 #[cfg(test)]
-pub fn set_script_output_cleanup_error_once(kind: io::ErrorKind) {
-    set_script_output_cleanup_errors([kind]);
-}
-
-#[cfg(test)]
 pub fn set_script_output_cleanup_errors(errors: impl IntoIterator<Item = io::ErrorKind>) {
     SCRIPT_OUTPUT_CLEANUP_ERRORS.with_borrow_mut(|pending| {
         pending.clear();

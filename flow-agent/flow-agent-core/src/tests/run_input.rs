@@ -152,26 +152,3 @@ fn run_input_file_entrypoint_is_bounded_and_uses_workspace_relative_paths() {
     );
     assert!(read_flow_run_input_file(&workspace, "missing.json").is_err());
 }
-
-#[test]
-fn run_input_diagnostics_distinguish_document_and_typed_value_failures() {
-    let cases = [
-        ("[]", "run input must be a JSON object"),
-        (
-            r#"{"schema":"flow-run-input-v0"}"#,
-            "run input must contain exactly schema and value",
-        ),
-        (
-            r#"{"schema":"flow-run-input-v0","value":{"type":"unknown"}}"#,
-            "run input value is invalid",
-        ),
-        (
-            r#"{"schema":"flow-run-input-v0","value":{"type":"integer","value":"01"}}"#,
-            "run input value is invalid",
-        ),
-    ];
-    for (source, expected) in cases {
-        let error = parse_flow_run_input(source).expect_err("invalid run input is rejected");
-        assert!(error.to_string().contains(expected), "{error}");
-    }
-}

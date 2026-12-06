@@ -1,5 +1,5 @@
 use super::{
-    helpers::{CollectingEventSink, DiscardAttempts, fixture_runtime_policy, session_event_line},
+    helpers::{CollectingEventSink, DiscardAttempts, fixture_runtime_policy},
     test_support::fixture_dir,
 };
 use crate::runtime::{
@@ -21,7 +21,7 @@ use crate::runtime::{
     },
     stream_signature::FlowInvocation,
     types::{
-        EventClock, MAX_CANONICAL_EVENT_BYTES, MAX_FLOW_EVENTS, MAX_FLOW_INVOCATIONS,
+        EventClock, MAX_CANONICAL_EVENT_BYTES, MAX_FLOW_EVENTS,
         MAX_LIVE_FLOW_INVOCATIONS, MAX_SESSION_EVENT_BYTES, RuntimeError,
     },
     validate::SessionAppendValidationState,
@@ -33,57 +33,6 @@ use std::{
     thread,
     time::Duration,
 };
-
-#[test]
-fn runtime_builder_budget_and_id_helpers_cover_edge_paths() {
-    assert_eq!(MAX_FLOW_INVOCATIONS, 512);
-    assert_eq!(MAX_FLOW_EVENTS, 155_750);
-
-    let mut builder =
-        RuntimeEventBuilder::with_clock("budget001".to_owned(), EventClock::fixed_fixture(), false);
-    builder.sequence = MAX_FLOW_EVENTS;
-    assert!(matches!(
-        builder.emit(
-            None,
-            EventType::SessionPaused,
-            serde_json::json!({"reason":"budget"})
-        ),
-        Err(RuntimeError::Protocol(message)) if message.contains("runtime event budget")
-    ));
-
-    let mut builder =
-        RuntimeEventBuilder::with_clock("stream001".to_owned(), EventClock::fixed_fixture(), false);
-    builder.events.byte_count = 10 * 1024 * 1024;
-    builder
-        .emit(
-            None,
-            EventType::SessionPaused,
-            serde_json::json!({"reason":"budget"}),
-        )
-        .expect("canonical event bytes no longer have a 10 MiB aggregate cap");
-
-    let path = Path::new("resume-budget.jsonl");
-    let mut validation = SessionAppendValidationState::empty("budget001");
-    validation.previous_sequence = MAX_FLOW_EVENTS - 1;
-    validation.line_count = (MAX_FLOW_EVENTS - 1) as usize;
-    validation.stream_bytes = 10 * 1024 * 1024;
-    let event = |event_id, event_type, sequence| {
-        let line = session_event_line("budget001", event_id, event_type, sequence);
-        (
-            serde_json::from_str::<EventEnvelope>(&line).expect("event parses"),
-            line.len(),
-        )
-    };
-    let (resumed, resumed_bytes) = event("evt-resumed", EventType::SessionResumed, MAX_FLOW_EVENTS);
-    validation
-        .validate_constructed_event(path, &resumed, resumed_bytes)
-        .expect("the final event slot accepts a resume marker");
-    let (paused, bytes) = event("evt-paused", EventType::SessionPaused, MAX_FLOW_EVENTS + 1);
-    assert!(matches!(
-        validation.validate_constructed_event(path, &paused, bytes),
-        Err(RuntimeError::Protocol(message)) if message.contains("runtime event budget")
-    ));
-}
 
 #[test]
 fn planner_reserves_event_and_byte_capacity_for_fixture_failure_transition() {

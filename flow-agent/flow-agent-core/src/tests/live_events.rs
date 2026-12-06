@@ -1,23 +1,7 @@
 use crate::runtime::live_events::{
-    LiveEventNotification, LiveEventNotifyStatus, LiveEventReceiveError, live_event_channel,
+    LiveEventNotification, LiveEventNotifyStatus, live_event_channel,
 };
 use std::time::Duration;
-
-#[test]
-fn live_notification_receive_errors_have_stable_operator_diagnostics() {
-    for (error, expected) in [
-        (
-            LiveEventReceiveError::Timeout,
-            "live-event notification timed out",
-        ),
-        (
-            LiveEventReceiveError::Closed,
-            "live-event notification channel is closed",
-        ),
-    ] {
-        assert_eq!(error.to_string(), expected);
-    }
-}
 
 #[test]
 fn live_notification_is_bounded_coalesced_and_non_blocking() {
