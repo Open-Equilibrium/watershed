@@ -3,7 +3,7 @@ use super::super::model::{
     ValuePathSegment, ValuePredicate,
 };
 use super::super::semantics::validate_registry_block_semantics;
-use super::{test_flow, test_phase, true_predicate};
+use super::{subflow, test_flow, test_phase, true_predicate};
 
 fn transition(from: &str, to: &str, when: ValuePredicate) -> PhaseTransition {
     PhaseTransition {
@@ -62,6 +62,7 @@ fn m11_phase_and_flow_semantics_reject_invalid_control_shapes() {
                 .push(transition("first", "second", true_predicate()))
         }),
         composite_phase(|phase| phase.tool_refs.push("tool".to_owned())),
+        composite_phase(|phase| phase.subflows.push(subflow("flow"))),
         invalid_phase(|phase| phase.phase_refs.push("child".to_owned())),
         composite_phase(|phase| {
             phase

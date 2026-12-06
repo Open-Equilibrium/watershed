@@ -3,17 +3,17 @@ use super::super::load::{
     parse_registry_block, validate_registry_from_root, validate_registry_from_root_dir,
 };
 use super::super::model::{
-    AllowedParameter, BlockIdentity, FlowBlock, FlowValue, InstructionBlock, MAX_BLOCK_NAME_CHARS,
-    MAX_FLOW_FANOUT, MAX_FLOW_NESTING_DEPTH, MAX_PHASE_FANOUT, MAX_PHASE_NESTING_DEPTH,
-    ParameterValueType, PhaseBlock, PhaseLoop, PhaseTransition, RegistryBlock, ResolvedRegistry,
-    SubflowStart, ToolBlock, ToolCommand, ToolKind, ValueContract, ValueFieldContract,
-    ValuePathSegment, ValuePredicate,
+    AllowedParameter, BlockIdentity, FlowBlock, FlowValue, InstructionBlock, InstructionParameter,
+    MAX_BLOCK_NAME_CHARS, MAX_FLOW_FANOUT, MAX_FLOW_NESTING_DEPTH, MAX_PHASE_FANOUT,
+    MAX_PHASE_NESTING_DEPTH, ParameterValueType, PhaseBlock, PhaseLoop, PhaseTransition,
+    RegistryBlock, ResolvedRegistry, SubflowStart, ToolBlock, ToolCommand, ToolKind, ValueContract,
+    ValueFieldContract, ValuePathSegment, ValuePredicate,
 };
 use super::{
-    duplicated_subflow_tail_blocks, flow_chain_blocks, own_script_tool, phase_chain_block,
-    phase_chain_blocks, registry_location, simple_phase_block, starting_phase, temp_registry_dir,
-    test_phase, true_predicate,
+    flow_chain_blocks, own_script_tool, phase_chain_block, phase_chain_blocks, registry_location,
+    simple_phase_block, starting_phase, temp_registry_dir, test_phase,
 };
+use std::collections::BTreeMap;
 
 fn identity(id: &str, name: &str) -> BlockIdentity {
     BlockIdentity {
@@ -30,6 +30,33 @@ fn instruction(id: &str, name: &str, prompt: &str) -> RegistryBlock {
     })
 }
 
+fn flow(id: &str, name: &str, phase: &str) -> RegistryBlock {
+    RegistryBlock::Flow(FlowBlock {
+        identity: identity(id, name),
+        phase_refs: vec![phase.to_owned()],
+        transitions: Vec::new(),
+    })
+}
+
+fn transition(from: &str, to: &str, equals: FlowValue) -> PhaseTransition {
+    PhaseTransition {
+        from_phase_ref: from.to_owned(),
+        to_phase_ref: to.to_owned(),
+        when: ValuePredicate {
+            path: Vec::new(),
+            equals,
+        },
+    }
+}
+
+fn value_field(name: &str, value_contract: ValueContract) -> ValueFieldContract {
+    ValueFieldContract {
+        name: name.to_owned(),
+        required: true,
+        value_contract,
+    }
+}
+
 #[test]
 fn phase_transitions_reject_non_forward_references() {
     let error = ResolvedRegistry::from_blocks([
@@ -39,11 +66,7 @@ fn phase_transitions_reject_non_forward_references() {
             identity: identity("delivery", "Delivery"),
             phase_refs: vec!["draft".to_owned(), "review".to_owned()],
             result_from: Some("review".to_owned()),
-            transitions: vec![PhaseTransition {
-                from_phase_ref: "review".to_owned(),
-                to_phase_ref: "draft".to_owned(),
-                when: true_predicate(),
-            }],
+            transitions: vec![transition("review", "draft", FlowValue::Boolean(true))],
             ..test_phase()
         }),
     ])
@@ -53,72 +76,60 @@ fn phase_transitions_reject_non_forward_references() {
 }
 
 #[test]
-fn registry_reference_validation_rejects_flow_cycles() {
-    let err = ResolvedRegistry::from_blocks([
+fn registry_bounds_flow_graphs() {
+    let cycle = ResolvedRegistry::from_blocks([
         RegistryBlock::Phase(starting_phase("start-b", vec!["b".to_owned()])),
         RegistryBlock::Phase(starting_phase("start-a", vec!["a".to_owned()])),
-        RegistryBlock::Flow(FlowBlock {
-            identity: identity("a", "A"),
-            phase_refs: vec!["start-b".to_owned()],
-            transitions: Vec::new(),
-        }),
-        RegistryBlock::Flow(FlowBlock {
-            identity: identity("b", "B"),
-            phase_refs: vec!["start-a".to_owned()],
-            transitions: Vec::new(),
-        }),
-    ])
-    .expect_err("cycle rejected");
+        flow("a", "A", "start-b"),
+        flow("b", "B", "start-a"),
+    ]);
+    assert!(matches!(cycle, Err(RegistryError::FlowCycle { .. })));
 
-    assert!(err.to_string().contains("flow cycle"));
-    assert!(matches!(err, RegistryError::FlowCycle { .. }));
-}
-
-#[test]
-fn registry_reference_validation_rejects_deep_flow_chains() {
     assert_eq!(MAX_FLOW_NESTING_DEPTH, 16);
-    ResolvedRegistry::from_blocks(flow_chain_blocks(MAX_FLOW_NESTING_DEPTH))
+    ResolvedRegistry::from_blocks(flow_chain_blocks(MAX_FLOW_NESTING_DEPTH, 1))
         .expect("max flow nesting depth is accepted");
-
-    let err = ResolvedRegistry::from_blocks(flow_chain_blocks(MAX_FLOW_NESTING_DEPTH + 1))
-        .expect_err("flow nesting above the max is rejected");
-
-    assert!(std::error::Error::source(&err).is_none());
-    assert!(err.to_string().contains("flow nesting depth"));
     assert!(matches!(
-        err,
-        RegistryError::FlowDepthExceeded {
-            flow_id,
-            depth,
-            max,
-        } if flow_id == format!("flow-{MAX_FLOW_NESTING_DEPTH:03}")
-            && depth == MAX_FLOW_NESTING_DEPTH + 1
-            && max == MAX_FLOW_NESTING_DEPTH
+        ResolvedRegistry::from_blocks(flow_chain_blocks(MAX_FLOW_NESTING_DEPTH + 1, 1)),
+        Err(RegistryError::FlowDepthExceeded { flow_id, depth, max })
+            if flow_id == format!("flow-{MAX_FLOW_NESTING_DEPTH:03}")
+                && depth == MAX_FLOW_NESTING_DEPTH + 1
+                && max == MAX_FLOW_NESTING_DEPTH
     ));
-}
 
-#[test]
-fn a_phase_declares_at_most_32_subflows() {
-    let blocks = |count| {
-        let mut blocks = flow_chain_blocks(2);
+    let mut shared_tail = flow_chain_blocks(MAX_FLOW_NESTING_DEPTH, 1);
+    shared_tail.push(RegistryBlock::Phase(starting_phase(
+        "zz-parent-phase",
+        vec!["flow-000".to_owned()],
+    )));
+    shared_tail.push(flow("zz-parent", "Parent", "zz-parent-phase"));
+    assert!(matches!(
+        ResolvedRegistry::from_blocks(shared_tail),
+        Err(RegistryError::FlowDepthExceeded { depth, max, .. })
+            if depth == MAX_FLOW_NESTING_DEPTH + 1 && max == MAX_FLOW_NESTING_DEPTH
+    ));
+    ResolvedRegistry::from_blocks(flow_chain_blocks(MAX_FLOW_NESTING_DEPTH, 2))
+        .expect("duplicated acyclic subflow tail validates");
+
+    let fanout = |count| {
+        let mut blocks = flow_chain_blocks(2, 1);
         blocks[0] = RegistryBlock::Phase(starting_phase(
             "chain-phase-000",
             vec!["flow-001".to_owned(); count],
         ));
-        blocks
+        ResolvedRegistry::from_blocks(blocks)
     };
-    ResolvedRegistry::from_blocks(blocks(MAX_FLOW_FANOUT)).expect("32 subflows are accepted");
-
-    let err = ResolvedRegistry::from_blocks(blocks(MAX_FLOW_FANOUT + 1))
-        .expect_err("more than 32 subflows are rejected");
-
-    assert!(err.to_string().contains("subflow fan-out"));
+    fanout(MAX_FLOW_FANOUT).expect("32 subflows are accepted");
+    assert!(matches!(
+        fanout(MAX_FLOW_FANOUT + 1),
+        Err(RegistryError::SubflowFanoutExceeded { count, max, .. })
+            if count == MAX_FLOW_FANOUT + 1 && max == MAX_FLOW_FANOUT
+    ));
 }
 
 #[test]
-fn a_phase_offers_each_llm_subflow_once_under_a_free_function_name() {
+fn a_phase_starts_subflows_under_free_function_names_or_named_fields() {
     let refused = |phase: PhaseBlock, flow: &str, tool: Option<ToolBlock>| {
-        let mut blocks = flow_chain_blocks(2);
+        let mut blocks = flow_chain_blocks(2, 1);
         blocks[0] = RegistryBlock::Phase(phase);
         if let RegistryBlock::Flow(child) = &mut blocks[3] {
             child.identity.id = flow.to_owned();
@@ -151,134 +162,38 @@ fn a_phase_offers_each_llm_subflow_once_under_a_free_function_name() {
     let mut too_long = starting_phase("chain-phase-000", vec![long.clone()]);
     llm(&mut too_long);
     assert!(refused(too_long, &long, None).contains("64"));
+
+    let mut unnamed = starting_phase("chain-phase-000", vec!["flow-001".to_owned()]);
+    unnamed.subflows[0].start = SubflowStart::Each(String::new());
+    assert!(refused(unnamed, "flow-001", None).contains("field name"));
 }
 
 #[test]
-fn a_composite_phase_starts_no_subflows() {
-    let mut phase = starting_phase("chain-phase-000", vec!["flow-001".to_owned()]);
-    phase.phase_refs = vec!["child".to_owned()];
-    phase.result_from = Some("child".to_owned());
-    let mut blocks = flow_chain_blocks(2);
-    blocks[0] = RegistryBlock::Phase(phase);
-    blocks.push(simple_phase_block("child"));
-
-    let err = ResolvedRegistry::from_blocks(blocks)
-        .expect_err("a composite Phase makes no provider turn to start subflows");
-
-    assert!(err.to_string().contains("composite Phase must not declare"));
-    assert!(err.to_string().contains("subflows"));
-}
-
-#[test]
-fn a_subflow_started_per_item_names_a_field() {
-    let mut phase = starting_phase("chain-phase-000", vec!["flow-001".to_owned()]);
-    phase.subflows[0].start = SubflowStart::Each(String::new());
-    let mut blocks = flow_chain_blocks(2);
-    blocks[0] = RegistryBlock::Phase(phase);
-
-    let err = ResolvedRegistry::from_blocks(blocks).expect_err("an empty field name is rejected");
-
-    assert!(err.to_string().contains("field name"), "{err}");
-}
-
-#[test]
-fn registry_reference_validation_counts_shared_subflow_tails_per_path() {
-    let mut blocks = flow_chain_blocks(MAX_FLOW_NESTING_DEPTH);
-    blocks.push(RegistryBlock::Phase(starting_phase(
-        "zz-parent-phase",
-        vec!["flow-000".to_owned()],
-    )));
-    blocks.push(RegistryBlock::Flow(FlowBlock {
-        identity: identity("zz-parent", "Parent"),
-        phase_refs: vec!["zz-parent-phase".to_owned()],
-        transitions: Vec::new(),
-    }));
-
-    let err = ResolvedRegistry::from_blocks(blocks)
-        .expect_err("shared subflow tail still counts against parent depth");
+fn registry_rejects_duplicate_and_ambiguous_identities() {
+    let resolve = |first: (&str, &str), second: (&str, &str)| {
+        ResolvedRegistry::from_blocks([
+            instruction(first.0, first.1, "first"),
+            instruction(second.0, second.1, "second"),
+        ])
+        .expect_err("conflicting identities are rejected")
+    };
 
     assert!(matches!(
-        err,
-        RegistryError::FlowDepthExceeded {
-            depth,
-            max,
-            ..
-        } if depth == MAX_FLOW_NESTING_DEPTH + 1 && max == MAX_FLOW_NESTING_DEPTH
+        resolve(("alpha", "Alpha"), ("beta", "alpha")),
+        RegistryError::AmbiguousReference { kind: "instruction", reference } if reference == "alpha"
     ));
-}
-
-#[test]
-fn registry_accepts_duplicate_subflow_tails_within_depth() {
-    ResolvedRegistry::from_blocks(duplicated_subflow_tail_blocks(MAX_FLOW_NESTING_DEPTH))
-        .expect("duplicated acyclic subflow tail validates");
-}
-
-#[test]
-fn registry_rejects_ambiguous_same_kind_id_name_references() {
-    let err = ResolvedRegistry::from_blocks([
-        instruction("alpha", "Alpha", "first"),
-        instruction("beta", "alpha", "second"),
-    ])
-    .expect_err("ambiguous same-kind id/name reference rejected");
-
-    assert!(err.to_string().contains("ambiguous instruction reference"));
     assert!(matches!(
-        err,
-        RegistryError::AmbiguousReference {
-            kind: "instruction",
-            reference,
-        } if reference == "alpha"
+        resolve(("same", "First"), ("same", "Second")),
+        RegistryError::DuplicateId { kind: "instruction", id } if id == "same"
     ));
-}
-
-#[test]
-fn registry_rejects_duplicate_ids_and_ids_that_shadow_names() {
-    let duplicate_id = ResolvedRegistry::from_blocks([
-        instruction("same", "First", "first"),
-        instruction("same", "Second", "second"),
-    ])
-    .expect_err("duplicate block ids must fail");
-
-    assert!(duplicate_id.to_string().contains("duplicate instruction"));
     assert!(matches!(
-        duplicate_id,
-        RegistryError::DuplicateId {
-            kind: "instruction",
-            id,
-        } if id == "same"
+        resolve(("first", "alias"), ("alias", "Second")),
+        RegistryError::AmbiguousReference { kind: "instruction", reference } if reference == "alias"
     ));
-
-    let id_shadowing_name = ResolvedRegistry::from_blocks([
-        instruction("first", "alias", "first"),
-        instruction("alias", "Second", "second"),
-    ])
-    .expect_err("ids must not shadow existing names");
-
     assert!(matches!(
-        id_shadowing_name,
-        RegistryError::AmbiguousReference {
-            kind: "instruction",
-            reference,
-        } if reference == "alias"
+        resolve(("composed", "Café"), ("decomposed", "Cafe\u{301}")),
+        RegistryError::DuplicateName { kind: "instruction", name } if name == "Café"
     ));
-}
-
-#[test]
-fn registry_rejects_normalized_duplicate_names() {
-    let err = ResolvedRegistry::from_blocks([
-        instruction("composed", "Café", "Inspect"),
-        instruction("decomposed", "Cafe\u{301}", "Inspect"),
-    ])
-    .expect_err("canonically equivalent names are duplicates");
-
-    assert!(matches!(
-        &err,
-        RegistryError::DuplicateName {
-            kind: "instruction",
-            name,
-        } if name == "Café"
-    ));
-    assert_eq!(err.to_string(), "duplicate instruction name: Café");
 }
 
 #[test]
@@ -306,45 +221,15 @@ fn registry_refuses_non_nfc_definition_text_instead_of_converting_it() {
             tool_kind: ToolKind::PredefinedCommand,
         })
     };
-    let mut body = own_script_tool("decomposed-body", "script:decomposed-body");
-    body.script_body = Some(format!("printf '{decomposed}\\n'"));
-
-    for (field, block) in [
-        ("script_body", RegistryBlock::Tool(body)),
-        ("argv", predefined(vec![decomposed.to_owned()], Vec::new())),
-        (
-            "allowed_values",
-            predefined(Vec::new(), vec![decomposed.to_owned()]),
-        ),
-        ("prompt", instruction("prompt", "Prompt", decomposed)),
-    ] {
-        let error = ResolvedRegistry::from_blocks([block])
-            .expect_err("non-NFC definition text is refused, not converted");
-        assert!(
-            error
-                .to_string()
-                .ends_with(&format!("{field} must use NFC text")),
-            "{field}: {error}"
-        );
-    }
-}
-
-#[test]
-fn non_nfc_predicate_literal_under_ref_named_field_is_rejected() {
-    for key in ["target_ref", "result_from"] {
+    let predicate_under = |key: &str| {
         let mut phase = test_phase();
         phase.output = ValueContract::Map {
-            fields: vec![ValueFieldContract {
-                name: "choice".to_owned(),
-                required: true,
-                value_contract: ValueContract::Map {
-                    fields: vec![ValueFieldContract {
-                        name: key.to_owned(),
-                        required: true,
-                        value_contract: ValueContract::String { max_length: None },
-                    }],
+            fields: vec![value_field(
+                "choice",
+                ValueContract::Map {
+                    fields: vec![value_field(key, ValueContract::String { max_length: None })],
                 },
-            }],
+            )],
         };
         phase.loop_config = Some(PhaseLoop {
             max_iterations: 2,
@@ -352,29 +237,41 @@ fn non_nfc_predicate_literal_under_ref_named_field_is_rejected() {
                 path: vec![ValuePathSegment::Field {
                     field: "choice".to_owned(),
                 }],
-                equals: FlowValue::Map(std::collections::BTreeMap::from([(
+                equals: FlowValue::Map(BTreeMap::from([(
                     key.to_owned(),
-                    FlowValue::String("Cafe\u{301}".to_owned()),
+                    FlowValue::String(decomposed.to_owned()),
                 )])),
             },
         });
+        RegistryBlock::Phase(phase)
+    };
+    let mut body = own_script_tool("decomposed-body", "script:decomposed-body");
+    body.script_body = Some(format!("printf '{decomposed}\\n'"));
 
-        let error = ResolvedRegistry::from_blocks([RegistryBlock::Phase(phase)])
-            .expect_err("non-NFC predicate text is refused, not converted");
+    for block in [
+        RegistryBlock::Tool(body),
+        predefined(vec![decomposed.to_owned()], Vec::new()),
+        predefined(Vec::new(), vec![decomposed.to_owned()]),
+        instruction("prompt", "Prompt", decomposed),
+        predicate_under("target_ref"),
+        predicate_under("result_from"),
+    ] {
+        let error = ResolvedRegistry::from_blocks([block])
+            .expect_err("non-NFC definition text is refused, not converted");
         assert!(
             matches!(error, RegistryError::NonNfcDefinitionText { .. }),
-            "{key}: {error}"
+            "{error}"
         );
     }
 }
 
 #[test]
-fn resolved_registry_canonicalizes_names_and_parameter_order() {
-    let parameter = |name: &str| AllowedParameter {
+fn resolved_registry_canonicalizes_names_and_declaration_order() {
+    let parameter = |name: &str, value_type, allowed_values: Vec<String>| AllowedParameter {
         name: name.to_owned(),
-        value_type: ParameterValueType::None,
+        value_type,
         required: false,
-        allowed_values: Vec::new(),
+        allowed_values,
         value_pattern: None,
         max_length: None,
         min: None,
@@ -382,13 +279,49 @@ fn resolved_registry_canonicalizes_names_and_parameter_order() {
     };
     let mut tool = own_script_tool("canonical-tool", "script:canonical-tool");
     tool.identity.name = "Cafe\u{301}Tool".to_owned();
-    tool.allowed_parameters = vec![parameter("--z-last"), parameter("--a-first")];
+    tool.allowed_parameters = vec![
+        parameter(
+            "--z-last",
+            ParameterValueType::Enum,
+            vec!["zeta".to_owned(), "alpha".to_owned()],
+        ),
+        parameter("--a-first", ParameterValueType::None, Vec::new()),
+    ];
+    let boolean = |name: &str| value_field(name, ValueContract::Boolean {});
+    let mut phase = test_phase();
+    phase.output = ValueContract::Map {
+        fields: vec![
+            boolean("zeta"),
+            value_field(
+                "alpha",
+                ValueContract::Map {
+                    fields: vec![boolean("nested-zeta"), boolean("nested-alpha")],
+                },
+            ),
+        ],
+    };
+    let review = InstructionBlock {
+        identity: identity("review", "Review"),
+        prompt: "{{zeta}} {{alpha}}".to_owned(),
+        parameters: ["zeta", "alpha"]
+            .map(|name| InstructionParameter {
+                name: name.to_owned(),
+                value_contract: ValueContract::Boolean {},
+            })
+            .to_vec(),
+    };
 
-    let registry = ResolvedRegistry::from_blocks([RegistryBlock::Tool(tool)])
-        .expect("canonical tool resolves");
+    let registry = ResolvedRegistry::from_blocks([
+        RegistryBlock::Tool(tool),
+        RegistryBlock::Phase(phase),
+        RegistryBlock::Instruction(review),
+    ])
+    .expect("canonical blocks resolve");
     let tool = registry
         .tool_block("canonical-tool")
         .expect("canonical tool remains available");
+    let phase = serde_json::to_value(registry.phase_block("phase").expect("phase remains"))
+        .expect("Phase serializes");
 
     assert_eq!(tool.identity.name, "CaféTool");
     assert_eq!(
@@ -398,19 +331,30 @@ fn resolved_registry_canonicalizes_names_and_parameter_order() {
             .collect::<Vec<_>>(),
         ["--a-first", "--z-last"]
     );
+    assert_eq!(tool.allowed_parameters[1].allowed_values, ["alpha", "zeta"]);
+    assert_eq!(phase["output"]["fields"][0]["name"], "alpha");
+    assert_eq!(
+        phase["output"]["fields"][0]["value_contract"]["fields"][0]["name"],
+        "nested-alpha"
+    );
+    assert_eq!(
+        registry
+            .instruction_block("review")
+            .expect("instruction remains")
+            .parameters[0]
+            .name,
+        "alpha"
+    );
 }
 
 #[test]
 fn canonicalized_block_names_obey_the_character_limit() {
-    let at_limit = ResolvedRegistry::from_blocks([instruction(
-        "at-limit",
-        &"\u{0344}".repeat(MAX_BLOCK_NAME_CHARS / 2),
-        "Inspect",
-    )])
-    .expect("canonical name at the character limit is accepted");
+    let expanding = |count| instruction("expanded", &"\u{0344}".repeat(count), "Inspect");
+    let at_limit = ResolvedRegistry::from_blocks([expanding(MAX_BLOCK_NAME_CHARS / 2)])
+        .expect("canonical name at the character limit is accepted");
     assert_eq!(
         at_limit
-            .instruction_block("at-limit")
+            .instruction_block("expanded")
             .expect("instruction remains available")
             .identity
             .name
@@ -419,31 +363,28 @@ fn canonicalized_block_names_obey_the_character_limit() {
         MAX_BLOCK_NAME_CHARS
     );
 
-    let error = ResolvedRegistry::from_blocks([instruction(
-        "over-limit",
-        &"\u{0344}".repeat(MAX_BLOCK_NAME_CHARS),
-        "Inspect",
-    )])
-    .expect_err("canonical name above the character limit is rejected");
-    assert!(
-        error
-            .to_string()
-            .contains(&format!("at most {MAX_BLOCK_NAME_CHARS} characters")),
-        "{error}"
-    );
+    ResolvedRegistry::from_blocks([expanding(MAX_BLOCK_NAME_CHARS)])
+        .expect_err("canonical name above the character limit is rejected");
 }
 
 #[test]
 fn registry_rejects_programmatic_invalid_shapes() {
-    let err = ResolvedRegistry::from_blocks([instruction("../bad", "Bad", "Inspect")])
-        .expect_err("programmatic blocks must follow registry shape rules");
-    assert!(matches!(err, RegistryError::InvalidBlockId(id) if id == "../bad"));
+    let resolve = |id: &str, name: &str, prompt: &str| {
+        ResolvedRegistry::from_blocks([instruction(id, name, prompt)])
+            .expect_err("programmatic blocks pass the same shape checks as parsed blocks")
+    };
 
-    let err = ResolvedRegistry::from_blocks([instruction("empty-name", "", "Inspect")])
-        .expect_err("programmatic blocks must follow registry shape rules");
     assert!(matches!(
-        err,
+        resolve("../bad", "Bad", "Inspect"),
+        RegistryError::InvalidBlockId(id) if id == "../bad"
+    ));
+    assert!(matches!(
+        resolve("empty-name", "", "Inspect"),
         RegistryError::InvalidBlockName { kind: "instruction", id } if id == "empty-name"
+    ));
+    assert!(matches!(
+        resolve("empty-prompt", "EmptyPrompt", ""),
+        RegistryError::Parse { .. }
     ));
 }
 
@@ -488,154 +429,110 @@ fn registry_resolves_normalized_name_references() {
 }
 
 #[test]
-fn registry_rejects_duplicate_phase_child_and_tool_refs() {
-    let err = ResolvedRegistry::from_blocks([
-        simple_phase_block("attempt"),
-        RegistryBlock::Phase(PhaseBlock {
-            identity: identity("phase", "Phase"),
-            phase_refs: vec!["attempt".to_owned(), "attempt".to_owned()],
-            result_from: Some("attempt".to_owned()),
-            ..test_phase()
-        }),
-    ])
-    .expect_err("duplicate direct child Phase references must fail");
-
-    assert!(matches!(
-        err,
-        RegistryError::DuplicateId {
-            kind: "child phase reference",
-            id,
-        } if id == "phase.attempt"
-    ));
-
-    let err = ResolvedRegistry::from_blocks([
-        RegistryBlock::Tool(own_script_tool("echo", "script:echo")),
-        RegistryBlock::Phase(PhaseBlock {
-            identity: identity("phase", "Phase"),
-            instruction_refs: Vec::new(),
-            tool_refs: vec!["echo".to_owned(), "echo".to_owned()],
-            ..test_phase()
-        }),
-    ])
-    .expect_err("duplicate phase tool references must fail");
-
-    assert!(matches!(
-        err,
-        RegistryError::DuplicateId {
-            kind: "phase tool reference",
-            id,
-        } if id == "phase.echo"
-    ));
-}
-
-#[test]
-fn registry_rejects_invalid_composite_phase_references() {
-    let inspect = instruction("inspect", "Inspect", "Inspect");
-    let duplicate_instruction = RegistryBlock::Phase(PhaseBlock {
-        identity: identity("duplicate-instruction", "Duplicate instruction"),
-        instruction_refs: vec!["inspect".to_owned(), "inspect".to_owned()],
-        ..test_phase()
-    });
-    let error = ResolvedRegistry::from_blocks([inspect, duplicate_instruction])
-        .expect_err("duplicate Phase instruction references must fail");
-    assert!(matches!(
-        error,
-        RegistryError::DuplicateId {
-            kind: "phase instruction reference",
-            id,
-        } if id == "duplicate-instruction.inspect"
-    ));
-
-    let composite = |id: &str, phase_refs: Vec<&str>, result_from: &str| {
-        RegistryBlock::Phase(PhaseBlock {
-            identity: identity(id, &format!("Phase {id}")),
-            phase_refs: phase_refs.into_iter().map(str::to_owned).collect(),
-            result_from: Some(result_from.to_owned()),
-            ..test_phase()
-        })
-    };
-    let error = ResolvedRegistry::from_blocks([
-        simple_phase_block("child"),
-        simple_phase_block("outside"),
-        composite("parent", vec!["child"], "outside"),
-    ])
-    .expect_err("a composite result must come from one of its direct children");
-    assert!(matches!(
-        error,
-        RegistryError::MissingReference {
-            reference_kind: "direct child Phase result",
-            reference,
-            ..
-        } if reference == "outside"
-    ));
-}
-
-#[test]
-fn registry_rejects_composite_transitions_outside_direct_children() {
-    let transition = |from: &str, to: &str| PhaseTransition {
-        from_phase_ref: from.to_owned(),
-        to_phase_ref: to.to_owned(),
-        when: ValuePredicate {
-            path: Vec::new(),
-            equals: FlowValue::String("continue".to_owned()),
-        },
-    };
-    let composite = |phase_refs: Vec<&str>, result_from: &str, transition| {
-        RegistryBlock::Phase(PhaseBlock {
-            identity: identity("parent", "Parent"),
-            phase_refs: phase_refs.into_iter().map(str::to_owned).collect(),
-            result_from: Some(result_from.to_owned()),
-            transitions: vec![transition],
-            ..test_phase()
-        })
-    };
-
-    for (phase_refs, result_from, transition, expected_kind) in [
+fn registry_rejects_duplicate_phase_references() {
+    for (phase, kind, id) in [
         (
-            vec!["target"],
-            "target",
-            transition("outside", "target"),
-            "Transition source child Phase",
+            PhaseBlock {
+                phase_refs: vec!["attempt".to_owned(); 2],
+                result_from: Some("attempt".to_owned()),
+                ..test_phase()
+            },
+            "child phase reference",
+            "phase.attempt",
         ),
         (
-            vec!["source"],
-            "source",
-            transition("source", "outside"),
-            "Transition target child Phase",
+            PhaseBlock {
+                tool_refs: vec!["echo".to_owned(); 2],
+                ..test_phase()
+            },
+            "phase tool reference",
+            "phase.echo",
+        ),
+        (
+            PhaseBlock {
+                instruction_refs: vec!["inspect".to_owned(); 2],
+                ..test_phase()
+            },
+            "phase instruction reference",
+            "phase.inspect",
         ),
     ] {
         let error = ResolvedRegistry::from_blocks([
+            simple_phase_block("attempt"),
+            RegistryBlock::Tool(own_script_tool("echo", "script:echo")),
+            instruction("inspect", "Inspect", "Inspect"),
+            RegistryBlock::Phase(phase),
+        ])
+        .expect_err("duplicate Phase references must fail");
+        assert!(
+            matches!(
+                &error,
+                RegistryError::DuplicateId { kind: actual_kind, id: actual_id }
+                    if *actual_kind == kind && actual_id == id
+            ),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn composite_phase_references_stay_within_its_direct_children() {
+    let parent = |phase_refs: Vec<&str>, result_from: &str, transitions| {
+        RegistryBlock::Phase(PhaseBlock {
+            identity: identity("parent", "Parent"),
+            phase_refs: phase_refs.into_iter().map(str::to_owned).collect(),
+            result_from: Some(result_from.to_owned()),
+            transitions,
+            ..test_phase()
+        })
+    };
+    let resolve = |parent: RegistryBlock| {
+        ResolvedRegistry::from_blocks([
             simple_phase_block("source"),
             simple_phase_block("target"),
             simple_phase_block("outside"),
-            composite(phase_refs, result_from, transition),
+            parent,
         ])
-        .expect_err("Transition endpoints must be direct child Phases");
+        .expect_err("composite references must stay within its direct children")
+    };
+    let go = || FlowValue::String("continue".to_owned());
+
+    for (phase, expected_kind) in [
+        (
+            parent(vec!["source"], "outside", Vec::new()),
+            "direct child Phase result",
+        ),
+        (
+            parent(
+                vec!["target"],
+                "target",
+                vec![transition("outside", "target", go())],
+            ),
+            "Transition source child Phase",
+        ),
+        (
+            parent(
+                vec!["source"],
+                "source",
+                vec![transition("source", "outside", go())],
+            ),
+            "Transition target child Phase",
+        ),
+    ] {
         assert!(matches!(
-            error,
-            RegistryError::MissingReference { reference_kind, .. }
-                if reference_kind == expected_kind
+            resolve(phase),
+            RegistryError::MissingReference { reference_kind, reference, .. }
+                if reference_kind == expected_kind && reference == "outside"
         ));
     }
 
-    let error = ResolvedRegistry::from_blocks([
-        simple_phase_block("source"),
-        simple_phase_block("target"),
-        RegistryBlock::Phase(PhaseBlock {
-            identity: identity("parent", "Parent"),
-            phase_refs: vec!["source".to_owned(), "target".to_owned()],
-            result_from: Some("target".to_owned()),
-            transitions: vec![PhaseTransition {
-                from_phase_ref: "source".to_owned(),
-                to_phase_ref: "target".to_owned(),
-                when: true_predicate(),
-            }],
-            ..test_phase()
-        }),
-    ])
-    .expect_err("a composite Transition predicate must match its source output");
+    let mismatched_predicate = parent(
+        vec!["source", "target"],
+        "target",
+        vec![transition("source", "target", FlowValue::Boolean(true))],
+    );
     assert!(matches!(
-        error,
+        resolve(mismatched_predicate),
         RegistryError::Semantic(SemanticValidationError::InvalidPhaseDefinition {
             phase_id,
             ..
@@ -687,29 +584,16 @@ fn registry_bounds_recursive_phase_graphs() {
             if count == MAX_PHASE_FANOUT + 1 && max == MAX_PHASE_FANOUT
     ));
 
-    let mut shared_tail = (0..8)
-        .map(|index| {
-            let child = (index < 7).then(|| format!("a-tail-{:02}", index + 1));
-            RegistryBlock::Phase(PhaseBlock {
-                identity: identity(
-                    &format!("a-tail-{index:02}"),
-                    &format!("Shared tail {index:02}"),
-                ),
-                phase_refs: child.iter().cloned().collect(),
-                result_from: child,
-                ..test_phase()
-            })
-        })
-        .collect::<Vec<_>>();
+    let mut shared_tail = phase_chain_blocks(8);
     shared_tail.extend((0..9).map(|index| {
         let child = if index < 8 {
-            format!("b-prefix-{:02}", index + 1)
+            format!("x-prefix-{:02}", index + 1)
         } else {
-            "a-tail-00".to_owned()
+            "phase-000".to_owned()
         };
         RegistryBlock::Phase(PhaseBlock {
             identity: identity(
-                &format!("b-prefix-{index:02}"),
+                &format!("x-prefix-{index:02}"),
                 &format!("Prefix {index:02}"),
             ),
             phase_refs: vec![child.clone()],

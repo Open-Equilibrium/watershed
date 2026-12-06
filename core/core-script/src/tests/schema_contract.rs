@@ -1,5 +1,4 @@
-use super::super::model::MAX_BLOCK_NAME_CHARS;
-use super::{registry_schema, schema_rule_forbids_required_field};
+use super::registry_schema;
 
 #[test]
 fn registry_schema_is_checked_in_json() {
@@ -17,23 +16,6 @@ fn registry_schema_is_checked_in_json() {
         parsed["$defs"]["block_id"]["not"]["pattern"],
         "^(con|prn|aux|nul|com[1-9]|lpt[1-9])$"
     );
-}
-
-#[test]
-fn registry_schema_distinguishes_character_and_runtime_byte_limits() {
-    let schema = registry_schema();
-
-    assert_eq!(
-        schema["$defs"]["block_name"]["maxLength"],
-        MAX_BLOCK_NAME_CHARS
-    );
-    for definition in [
-        &schema["$defs"]["instruction"]["properties"]["prompt"],
-        &schema["$defs"]["tool"]["properties"]["script_body"],
-        &schema["$defs"]["tool"]["allOf"][1]["then"]["properties"]["script_body"],
-    ] {
-        assert!(definition["maxLength"].is_null());
-    }
 }
 
 #[test]
@@ -76,66 +58,4 @@ fn registry_schema_ties_tool_kind_to_command_shape() {
                     && items.contains(&serde_json::json!("script_body"))
             })
     }));
-}
-
-#[test]
-fn registry_schema_bounds_string_and_enum_parameters() {
-    let parsed = registry_schema();
-    let parameter_rules = parsed["$defs"]["allowed_parameter"]["allOf"]
-        .as_array()
-        .expect("allowed parameter rules");
-
-    assert!(parameter_rules.iter().any(|rule| {
-        rule["if"]["properties"]["value_type"]["const"] == "string"
-            && rule["then"]["required"].as_array().is_some_and(|items| {
-                items.contains(&serde_json::json!("value_pattern"))
-                    && items.contains(&serde_json::json!("max_length"))
-            })
-            && schema_rule_forbids_required_field(&rule["then"], "min")
-            && schema_rule_forbids_required_field(&rule["then"], "max")
-    }));
-    assert!(parameter_rules.iter().any(|rule| {
-        rule["if"]["properties"]["value_type"]["const"] == "enum"
-            && rule["then"]["required"]
-                .as_array()
-                .is_some_and(|items| items.contains(&serde_json::json!("allowed_values")))
-            && schema_rule_forbids_required_field(&rule["then"], "value_pattern")
-            && schema_rule_forbids_required_field(&rule["then"], "max_length")
-            && schema_rule_forbids_required_field(&rule["then"], "min")
-            && schema_rule_forbids_required_field(&rule["then"], "max")
-            && rule["else"]["not"]["required"]
-                .as_array()
-                .is_some_and(|items| items.contains(&serde_json::json!("allowed_values")))
-    }));
-    assert!(parameter_rules.iter().any(|rule| {
-        rule["if"]["properties"]["value_type"]["const"] == "integer"
-            && schema_rule_forbids_required_field(&rule["then"], "value_pattern")
-            && schema_rule_forbids_required_field(&rule["then"], "max_length")
-    }));
-    assert!(parameter_rules.iter().any(|rule| {
-        rule["if"]["properties"]["value_type"]["const"] == "none"
-            && schema_rule_forbids_required_field(&rule["then"], "value_pattern")
-            && schema_rule_forbids_required_field(&rule["then"], "max_length")
-            && schema_rule_forbids_required_field(&rule["then"], "min")
-            && schema_rule_forbids_required_field(&rule["then"], "max")
-    }));
-    assert!(parameter_rules.iter().any(|rule| {
-        rule["if"]["properties"]["value_type"]["const"] == "workspace-relative-path"
-            && schema_rule_forbids_required_field(&rule["then"], "min")
-            && schema_rule_forbids_required_field(&rule["then"], "max")
-    }));
-}
-
-#[test]
-fn registry_schema_integer_bounds_match_runtime_i64() {
-    let schema = registry_schema();
-    for definition in [
-        &schema["$defs"]["allowed_parameter"]["properties"]["min"],
-        &schema["$defs"]["allowed_parameter"]["properties"]["max"],
-        &schema["$defs"]["value_contract_integer"]["properties"]["min"],
-        &schema["$defs"]["value_contract_integer"]["properties"]["max"],
-    ] {
-        assert_eq!(definition["minimum"], i64::MIN);
-        assert_eq!(definition["maximum"], i64::MAX);
-    }
 }

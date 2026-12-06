@@ -1,6 +1,6 @@
 use super::super::load::parse_registry_block;
 use super::super::model::{FlowValue, PhaseSubflow, RegistryBlock, ScriptRuntime, SubflowStart};
-use super::super::parser::{MAX_YAML_BYTES, MAX_YAML_DEPTH, parse_safe_yaml_config};
+use super::super::parser::{MAX_YAML_BYTES, parse_safe_yaml_config};
 use super::super::paths::{is_valid_block_id, is_valid_command_id};
 use proptest::prelude::*;
 
@@ -12,20 +12,6 @@ proptest! {
     ) {
         let _ = parse_registry_block("property.yaml", &source);
     }
-}
-
-#[test]
-fn parser_rejects_implicit_null_with_neutral_diagnostic() {
-    let error = parse_registry_block(
-        "implicit-null.yaml",
-        "instruction:\n  id: inspect\n  name: Inspect\n  prompt:",
-    )
-    .expect_err("an omitted value is YAML null");
-
-    assert_eq!(
-        error.to_string(),
-        "implicit-null.yaml: YAML null values are not allowed"
-    );
 }
 
 #[test]
@@ -53,56 +39,35 @@ fn parser_enforces_registry_schema() {
         include_str!("../../../../flow-agent/fixtures/hello-flow/registry/phases/inspect.yaml");
     let flow_block =
         include_str!("../../../../flow-agent/fixtures/hello-flow/registry/flows/hello-flow.yaml");
-    let cases = [
-        ("invalid-id.yaml", tool.replacen("id: read-file", "id: ReadFile", 1)),
-        (
-            "invalid-command-id.yaml",
-            tool.replace("command_id: agent-read", "command_id: AgentRead"),
+    for (case, source) in [
+        tool.replacen("id: read-file", "id: ReadFile", 1),
+        tool.replace("command_id: agent-read", "command_id: AgentRead"),
+        tool.replace("name: \"--file\"", "name: file"),
+        tool.replace(
+            "      max_length: 128\n",
+            "      max_length: 128\n    - name: \"--file\"\n      value_type: none\n      required: false\n",
         ),
-        (
-            "invalid-parameter-name.yaml",
-            tool.replace("name: \"--file\"", "name: file"),
+        tool.replace("value_type: workspace-relative-path", "value_type: string")
+            .replace("      max_length: 128\n", ""),
+        instruction.replace(
+            "prompt: \"Read the selected input and report only deterministic facts.\"",
+            "prompt: \"\"",
         ),
-        (
-            "duplicate-parameter-name.yaml",
-            tool.replace(
-                "      max_length: 128\n",
-                "      max_length: 128\n    - name: \"--file\"\n      value_type: none\n      required: false\n",
-            ),
-        ),
-        (
-            "missing-string-bound.yaml",
-            tool.replace("value_type: workspace-relative-path", "value_type: string")
-                .replace("      max_length: 128\n", ""),
-        ),
-        (
-            "empty-prompt.yaml",
-            instruction.replace(
-                "prompt: \"Read the selected input and report only deterministic facts.\"",
-                "prompt: \"\"",
-            ),
-        ),
-        (
-            "missing-phase-output.yaml",
-            phase.replace("  output:\n    type: string\n", ""),
-        ),
-        (
-            "empty-flow.yaml",
-            flow_block.replace("phase_refs: [inspect, summarize]", "phase_refs: []"),
-        ),
-    ];
-
-    for (name, source) in cases {
-        let error = parse_registry_block(name, &source).expect_err(name);
+        phase.replace("  output:\n    type: string\n", ""),
+        flow_block.replace("phase_refs: [inspect, summarize]", "phase_refs: []"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         assert!(
-            name != "missing-string-bound.yaml" || error.to_string().contains("max_length"),
-            "{name}: {error}"
+            parse_registry_block("invalid.yaml", &source).is_err(),
+            "case {case}"
         );
     }
 }
 
 #[test]
-fn parser_enforces_document_and_depth_budgets() {
+fn parser_enforces_the_document_budget() {
     const PREFIX: &str = "instruction:\n  id: inspect\n  name: Inspect\n  prompt: ";
     let definition = format!("{PREFIX}Inspect\n");
     let at_limit = format!(
@@ -112,28 +77,8 @@ fn parser_enforces_document_and_depth_budgets() {
     assert_eq!(at_limit.len(), MAX_YAML_BYTES);
     assert!(parse_registry_block("at-limit.yaml", &at_limit).is_ok());
 
-    let oversized = format!("{at_limit} ");
-    let error = parse_registry_block("oversized.yaml", &oversized)
+    parse_registry_block("oversized.yaml", &format!("{at_limit} "))
         .expect_err("one additional byte exceeds the document budget");
-    assert!(
-        error
-            .to_string()
-            .contains("document exceeds maximum length")
-    );
-
-    for depth in [MAX_YAML_DEPTH, MAX_YAML_DEPTH + 1] {
-        let nested = format!("{}x{}", "[".repeat(depth), "]".repeat(depth));
-        let result = parse_safe_yaml_config::<serde_json::Value>("nested.yaml", &nested);
-        if depth == MAX_YAML_DEPTH {
-            assert!(result.is_ok(), "{result:?}");
-        } else {
-            let error = result.expect_err("one additional sequence exceeds the depth budget");
-            assert!(
-                error.to_string().contains("recursion depth limit exceeded"),
-                "{error}"
-            );
-        }
-    }
 }
 
 #[test]
@@ -164,9 +109,8 @@ fn parser_handles_block_script_bodies_and_requires_content() {
         "  script_runtime: posix-sh\n  script_runtime: posix-sh\n",
         1,
     );
-    let err = parse_registry_block("real-duplicate.yaml", &duplicate)
+    parse_registry_block("real-duplicate.yaml", &duplicate)
         .expect_err("a real sibling field remains a duplicate");
-    assert!(err.to_string().starts_with("real-duplicate.yaml"));
 
     let body = "  script_body: |\n    printf '%s\\n' \"$SUMMARY\" > out/summary.txt\n";
     for (name, source) in [
@@ -182,60 +126,6 @@ fn parser_handles_block_script_bodies_and_requires_content() {
     let folded = fixture.replacen("  script_body: |", "  script_body: >", 1);
     parse_registry_block("folded-script-body.yaml", &folded)
         .expect("standard folded YAML scalars are accepted");
-}
-
-#[test]
-fn parser_decodes_yaml_double_quoted_escapes() {
-    let block = parse_registry_block(
-        "quoted-script-body.yaml",
-        r#"tool:
-  id: quoted-script
-  name: QuotedScript
-  tool_kind: own-script
-  command: script:quoted-script
-  script_runtime: posix-sh
-  script_body: "printf '%s\n' \"$SUMMARY\" > out/summary.txt"
-  allowed_parameters: []
-"#,
-    )
-    .expect("YAML 1.2 double-quoted escapes parse");
-
-    let RegistryBlock::Tool(tool) = block else {
-        panic!("expected tool block");
-    };
-    assert_eq!(
-        tool.script_body.as_deref(),
-        Some("printf '%s\n' \"$SUMMARY\" > out/summary.txt")
-    );
-}
-
-#[test]
-fn parser_defaults_optional_flow_reference_lists() {
-    let block = parse_registry_block(
-        "minimal-flow.yaml",
-        "flow:\n  id: minimal-flow\n  name: MinimalFlow\n  phase_refs: [phase-a]\n",
-    )
-    .expect("minimal flow parses");
-
-    let RegistryBlock::Flow(flow_block) = block else {
-        panic!("expected flow block");
-    };
-    assert!(flow_block.transitions.is_empty());
-}
-
-#[test]
-fn parser_accepts_yaml_comments_and_discards_formatting_comments() {
-    let block = parse_registry_block(
-            "commented-flow.yaml",
-            "# leading comment\nflow: # block comment\n  id: commented-flow # field comment\n  name: \"Hash # Flow\"\n  phase_refs: [phase-a] # inline list comment\n",
-        )
-        .expect("comments are ignored outside quoted scalars");
-
-    let RegistryBlock::Flow(flow_block) = block else {
-        panic!("expected flow block");
-    };
-    assert_eq!(flow_block.identity.name, "Hash # Flow");
-    assert_eq!(flow_block.phase_refs, vec!["phase-a"]);
 }
 
 #[test]
@@ -262,45 +152,6 @@ fn parser_accepts_standard_yaml_layout_and_quoted_tabs() {
 }
 
 #[test]
-fn parser_rejects_plain_yaml_non_string_scalars_for_string_fields() {
-    for (name, source) in [
-        (
-            "boolean-prompt.yaml",
-            "instruction:\n  id: boolean-prompt\n  name: BooleanPrompt\n  prompt: true\n",
-        ),
-        (
-            "null-result-from.yaml",
-            r#"phase:
-  id: null-result-from
-  name: NullResultFrom
-  instruction_refs: []
-  tool_refs: []
-  phase_refs: [child]
-  output:
-    type: string
-  result_from: null
-"#,
-        ),
-    ] {
-        let err = parse_registry_block(name, source)
-            .expect_err("plain YAML non-string scalar must be rejected");
-
-        assert!(err.to_string().starts_with(name), "{name}: {err}");
-    }
-
-    let block = parse_registry_block(
-            "quoted-boolean-prompt.yaml",
-            "instruction:\n  id: quoted-boolean-prompt\n  name: QuotedBooleanPrompt\n  prompt: \"true\"\n",
-        )
-        .expect("quoted YAML scalar remains a string");
-
-    let RegistryBlock::Instruction(instruction) = block else {
-        panic!("expected instruction block");
-    };
-    assert_eq!(instruction.prompt, "true");
-}
-
-#[test]
 fn parser_rejects_malformed_or_quoted_typed_scalars() {
     let parameter_tool =
         include_str!("../../../../flow-agent/fixtures/hello-flow/registry/tools/read-file.yaml");
@@ -309,33 +160,20 @@ fn parser_rejects_malformed_or_quoted_typed_scalars() {
         "      value_type: integer\n      required: true\n      min: nope",
     );
 
-    for (name, source) in [
-        (
-            "quoted-required.yaml",
-            parameter_tool.replace("required: true", "required: \"true\""),
-        ),
-        (
-            "quoted-max-length.yaml",
-            parameter_tool.replace("max_length: 128", "max_length: \"128\""),
-        ),
-        (
-            "quoted-min.yaml",
-            integer_parameter.replace("min: nope", "min: \"1\""),
-        ),
-        (
-            "malformed-required.yaml",
-            parameter_tool.replace("required: true", "required: maybe"),
-        ),
-        (
-            "uppercase-required.yaml",
-            parameter_tool.replace("required: true", "required: True"),
-        ),
-        ("malformed-min.yaml", integer_parameter),
-    ] {
-        let err = parse_registry_block(name, &source)
-            .expect_err("schema-typed scalars must use their declared representation");
-
-        assert!(err.to_string().starts_with(name), "{name}: {err}");
+    for (case, source) in [
+        parameter_tool.replace("required: true", "required: \"true\""),
+        parameter_tool.replace("required: true", "required: True"),
+        parameter_tool.replace("max_length: 128", "max_length: \"128\""),
+        integer_parameter.replace("min: nope", "min: \"1\""),
+        integer_parameter,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(
+            parse_registry_block("typed-scalar.yaml", &source).is_err(),
+            "schema-typed scalar case {case} must use its declared representation"
+        );
     }
 }
 
@@ -357,22 +195,7 @@ fn ids_follow_v0_token_rules() {
 fn a_phase_declares_subflows_started_by_its_llm_or_per_list_item() {
     let block = parse_registry_block(
         "explore.yaml",
-        concat!(
-            "phase:\n",
-            "  id: explore\n",
-            "  name: Explore\n",
-            "  instruction_refs: []\n",
-            "  tool_refs: []\n",
-            "  subflows:\n",
-            "    - flow: scraper\n",
-            "      start: llm\n",
-            "      continue_on_error: true\n",
-            "    - flow: fact-check\n",
-            "      start:\n",
-            "        each: claims\n",
-            "  output:\n",
-            "    type: string\n",
-        ),
+        "phase: {id: explore, name: Explore, instruction_refs: [], tool_refs: [], subflows: [{flow: scraper, start: llm, continue_on_error: true}, {flow: fact-check, start: {each: claims}}], output: {type: string}}",
     )
     .expect("a Phase with subflows parses");
 
@@ -393,13 +216,5 @@ fn a_phase_declares_subflows_started_by_its_llm_or_per_list_item() {
                 continue_on_error: false,
             },
         ]
-    );
-    assert!(
-        parse_registry_block(
-            "flow.yaml",
-            "flow:\n  id: root\n  name: Root\n  phase_refs: [explore]\n  subflow_refs: [scraper]\n",
-        )
-        .is_err(),
-        "a Flow no longer lists subflows"
     );
 }

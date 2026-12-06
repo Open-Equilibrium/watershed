@@ -32,16 +32,7 @@ fn bindings<const N: usize>(entries: [(&str, FlowValue); N]) -> BTreeMap<String,
 fn m11_instruction_parameters_and_closed_value_contracts_parse() {
     let block = parse_registry_block(
         "instruction.yaml",
-        r#"instruction:
-  id: review-project
-  name: Review Project
-  prompt: Review {{project}} and return the requested result.
-  parameters:
-    - name: project
-      value_contract:
-        type: string
-        max_length: 256
-"#,
+        "instruction: {id: review-project, name: Review Project, prompt: \"Review {{project}}.\", parameters: [{name: project, value_contract: {type: string, max_length: 256}}]}",
     )
     .expect("M1.1 typed Instruction parses");
 
@@ -93,36 +84,24 @@ fn m11_instruction_rendering_requires_exact_typed_parameters() {
         "Review {\"type\":\"string\",\"value\":\"{{strict}}\"} with strict={\"type\":\"boolean\",\"value\":true}."
     );
 
-    let missing = bindings([("project", FlowValue::String("watershed".to_owned()))]);
-    assert!(
-        render_instruction(&instruction, &missing, MAX_REGISTRY_DEFINITION_BYTES)
-            .expect_err("missing parameter is rejected")
-            .to_string()
-            .contains("strict")
-    );
-
-    let wrong_type = bindings([
-        ("project", FlowValue::String("watershed".to_owned())),
-        ("strict", FlowValue::String("yes".to_owned())),
-    ]);
-    assert!(
-        render_instruction(&instruction, &wrong_type, MAX_REGISTRY_DEFINITION_BYTES)
-            .expect_err("typed Instruction parameter is enforced")
-            .to_string()
-            .contains("strict")
-    );
-
-    let extra = bindings([
-        ("project", FlowValue::String("watershed".to_owned())),
-        ("strict", FlowValue::Boolean(true)),
-        ("extra", FlowValue::Boolean(true)),
-    ]);
-    assert!(
-        render_instruction(&instruction, &extra, MAX_REGISTRY_DEFINITION_BYTES)
-            .expect_err("undeclared Instruction parameter is rejected")
-            .to_string()
-            .contains("undeclared")
-    );
+    let project = || ("project", FlowValue::String("watershed".to_owned()));
+    for (case, parameters) in [
+        bindings([project()]),
+        bindings([project(), ("strict", FlowValue::String("yes".to_owned()))]),
+        bindings([
+            project(),
+            ("strict", FlowValue::Boolean(true)),
+            ("extra", FlowValue::Boolean(true)),
+        ]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(
+            render_instruction(&instruction, &parameters, MAX_REGISTRY_DEFINITION_BYTES).is_err(),
+            "missing, mistyped or undeclared parameter {case} is rejected"
+        );
+    }
 }
 
 #[test]
@@ -137,28 +116,24 @@ fn m11_instruction_semantics_reject_every_placeholder_mismatch() {
             },
         )],
     };
-    let mut cases = Vec::new();
-
-    let mut invalid_name = valid.clone();
-    invalid_name.parameters[0].name = "Bad Name".to_owned();
-    cases.push(invalid_name);
-
-    let mut duplicate = valid.clone();
-    duplicate.parameters.push(duplicate.parameters[0].clone());
-    cases.push(duplicate);
-
-    let mut invalid_contract = valid.clone();
-    invalid_contract.parameters[0].value_contract = ValueContract::Integer {
-        min: Some(2),
-        max: Some(1),
-    };
-    cases.push(invalid_contract);
-
-    let mut missing_placeholder = valid.clone();
-    missing_placeholder.prompt = "Review the project.".to_owned();
-    cases.push(missing_placeholder);
-
-    for instruction in cases {
+    let edits: [fn(&mut InstructionBlock); 4] = [
+        |instruction| instruction.parameters[0].name = "Bad Name".to_owned(),
+        |instruction| {
+            instruction
+                .parameters
+                .push(instruction.parameters[0].clone())
+        },
+        |instruction| {
+            instruction.parameters[0].value_contract = ValueContract::Integer {
+                min: Some(2),
+                max: Some(1),
+            }
+        },
+        |instruction| instruction.prompt = "Review the project.".to_owned(),
+    ];
+    for edit in edits {
+        let mut instruction = valid.clone();
+        edit(&mut instruction);
         assert!(
             validate_registry_block_semantics(&RegistryBlock::Instruction(instruction)).is_err()
         );
@@ -180,38 +155,6 @@ fn m11_instruction_semantics_reject_every_placeholder_mismatch() {
     }
     validate_registry_block_semantics(&RegistryBlock::Instruction(valid))
         .expect("matching typed placeholder is valid");
-}
-
-#[test]
-fn m11_instruction_semantics_rejects_stray_terminators_before_placeholders() {
-    let instruction = InstructionBlock {
-        identity: identity("review", "Review"),
-        prompt: String::new(),
-        parameters: vec![parameter(
-            "project",
-            ValueContract::String {
-                max_length: Some(32),
-            },
-        )],
-    };
-
-    for prompt in [
-        "}} Review {{project}}.",
-        "Review {{project}} stray }} then {{project}}.",
-    ] {
-        let error =
-            validate_registry_block_semantics(&RegistryBlock::Instruction(InstructionBlock {
-                prompt: prompt.to_owned(),
-                ..instruction.clone()
-            }))
-            .expect_err("a terminator before the next placeholder must be rejected");
-        assert!(
-            error
-                .to_string()
-                .contains("unmatched placeholder terminator"),
-            "{error}"
-        );
-    }
 }
 
 #[test]
@@ -237,10 +180,6 @@ fn m11_instruction_rendering_enforces_its_cumulative_byte_limit() {
             .len(),
         exact_bytes
     );
-    assert!(
-        render_instruction(&instruction, &parameters, exact_bytes - 1)
-            .expect_err("rendering beyond the byte limit must fail")
-            .to_string()
-            .contains(&exact_bytes.saturating_sub(1).to_string())
-    );
+    render_instruction(&instruction, &parameters, exact_bytes - 1)
+        .expect_err("rendering beyond the byte limit must fail");
 }

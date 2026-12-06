@@ -260,48 +260,26 @@ fn reject_mapping_fields(
 mod tests {
     use crate::parse_registry_block;
 
+    const FLOW: &str = "flow: {id: review, name: Review, phase_refs: [inspect, finish], transitions: [{from_phase_ref: inspect, to_phase_ref: finish, when: {path: [PATH], equals: {type: string, value: done}}}]}";
+    const PHASE: &str =
+        "phase: {id: inspect, name: Inspect, instruction_refs: [], tool_refs: [], REST}";
+
     #[test]
     fn path_segments_require_exactly_one_selector() {
-        const PREFIX: &str = r#"flow:
-  id: review
-  name: Review
-  phase_refs: [inspect, finish]
-  transitions:
-    - from_phase_ref: inspect
-      to_phase_ref: finish
-      when:
-        path:
-"#;
-        const SUFFIX: &str = r#"        equals:
-          type: string
-          value: done
-"#;
-
-        for segment in ["          - field: result\n", "          - index: 0\n"] {
-            parse_registry_block(
-                "valid-path-segment.yaml",
-                &format!("{PREFIX}{segment}{SUFFIX}"),
-            )
-            .expect("one field or index selector is valid");
+        for segment in ["{field: result}", "{index: 0}"] {
+            parse_registry_block("valid-path-segment.yaml", &FLOW.replace("PATH", segment))
+                .expect("one field or index selector is valid");
         }
-
-        for segment in [
-            "          - field: result\n            index: 0\n",
-            "          - {}\n",
-        ] {
-            let error = parse_registry_block(
-                "invalid-path-segment.yaml",
-                &format!("{PREFIX}{segment}{SUFFIX}"),
-            )
-            .expect_err("a path segment must have exactly one selector");
+        for segment in ["{field: result, index: 0}", "{}"] {
+            let error =
+                parse_registry_block("invalid-path-segment.yaml", &FLOW.replace("PATH", segment))
+                    .expect_err("a path segment must have exactly one selector");
             assert!(error.to_string().contains("exactly one"), "{error}");
         }
     }
 
     #[test]
     fn registry_field_validation_rejects_unknown_fields_at_every_owned_shape() {
-        const INSTRUCTION: &str =
-            "instruction:\n  id: inspect\n  name: Inspect\n  prompt: Inspect input\n";
         let tool = include_str!(
             "../../../../../flow-agent/fixtures/hello-flow/registry/tools/read-file.yaml"
         );
@@ -311,8 +289,11 @@ mod tests {
         let flow = include_str!(
             "../../../../../flow-agent/fixtures/hello-flow/registry/flows/hello-flow.yaml"
         );
+        let transition = FLOW.replace("PATH", "");
         let cases = [
-            INSTRUCTION.replace("  prompt:", "  extra: true\n  prompt:"),
+            "instruction: {id: inspect, name: Inspect, extra: true, prompt: Inspect input}"
+                .to_owned(),
+            "instruction: {id: inspect, name: Inspect, prompt: Inspect input, parameters: [{name: project, value_contract: {type: custom, extra: true}}]}".to_owned(),
             tool.replace("    argv: []", "    argv: []\n    extra: true"),
             tool.replace(
                 "      required: true",
@@ -320,136 +301,13 @@ mod tests {
             ),
             phase.replace("    type: string", "    type: string\n    extra: true"),
             flow.replace("  phase_refs:", "  extra: true\n  phase_refs:"),
-            r#"tool:
-  id: inspect
-  name: Inspect
-  tool_kind: predefined-command
-  command:
-    command_id: agent-read
-    argv: []
-    extra: true
-  allowed_parameters: []
-"#
-            .to_owned(),
-            r#"instruction:
-  id: inspect
-  name: Inspect
-  prompt: Inspect input
-  parameters:
-    - name: project
-      value_contract:
-        type: custom
-        extra: true
-"#
-            .to_owned(),
-            r#"phase:
-  id: inspect
-  name: Inspect
-  instruction_refs: []
-  tool_refs: []
-  output:
-    type: list
-    items:
-      type: string
-      extra: true
-"#
-            .to_owned(),
-            r#"phase:
-  id: inspect
-  name: Inspect
-  instruction_refs: []
-  tool_refs: []
-  output:
-    type: map
-    fields:
-      - name: result
-        required: true
-        value_contract:
-          type: boolean
-          extra: true
-"#
-            .to_owned(),
-            r#"phase:
-  id: inspect
-  name: Inspect
-  instruction_refs: []
-  tool_refs: []
-  loop:
-    max_iterations: 2
-    until:
-      path:
-        - field: result
-          extra: true
-      equals:
-        type: boolean
-        value: true
-"#
-            .to_owned(),
-            r#"phase:
-  id: inspect
-  name: Inspect
-  instruction_refs: []
-  tool_refs: []
-  loop:
-    max_iterations: 2
-    until:
-      path: []
-      equals:
-        type: list
-        value:
-          - type: string
-            value: done
-            extra: true
-"#
-            .to_owned(),
-            r#"phase:
-  id: inspect
-  name: Inspect
-  instruction_refs: []
-  tool_refs: []
-  loop:
-    max_iterations: 2
-    until:
-      path: []
-      equals:
-        type: map
-        value:
-          result:
-            type: boolean
-            value: true
-            extra: true
-"#
-            .to_owned(),
-            r#"flow:
-  id: review
-  name: Review
-  phase_refs: [inspect, finish]
-  transitions:
-    - from_phase_ref: inspect
-      to_phase_ref: finish
-      extra: true
-      when:
-        path: []
-        equals:
-          type: string
-          value: done
-"#
-            .to_owned(),
-            r#"flow:
-  id: review
-  name: Review
-  phase_refs: [inspect, finish]
-  transitions:
-    - from_phase_ref: inspect
-      to_phase_ref: finish
-      when:
-        path: []
-        equals:
-          type: string
-          value: done
-          extra: true
-"#
-            .to_owned(),
+            PHASE.replace("REST", "output: {type: list, items: {type: string, extra: true}}"),
+            PHASE.replace("REST", "output: {type: map, fields: [{name: result, required: true, value_contract: {type: boolean, extra: true}}]}"),
+            PHASE.replace("REST", "loop: {max_iterations: 2, until: {path: [{field: result, extra: true}], equals: {type: boolean, value: true}}}"),
+            PHASE.replace("REST", "loop: {max_iterations: 2, until: {path: [], equals: {type: list, value: [{type: string, value: done, extra: true}]}}}"),
+            PHASE.replace("REST", "loop: {max_iterations: 2, until: {path: [], equals: {type: map, value: {result: {type: boolean, value: true, extra: true}}}}}"),
+            transition.replace("finish, when", "finish, extra: true, when"),
+            transition.replace("value: done", "value: done, extra: true"),
         ];
 
         for (index, source) in cases.into_iter().enumerate() {
