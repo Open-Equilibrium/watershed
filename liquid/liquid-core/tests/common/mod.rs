@@ -77,7 +77,7 @@ pub fn worker_program() -> PathBuf {
         .join("liquid-app-worker");
     assert!(
         program.exists(),
-        "build the App worker first: cargo build -p liquid-app-runtime"
+        "build the App worker first: cargo build -p liquid-app-runtime --features worker,unconfined-for-tests"
     );
     program
 }

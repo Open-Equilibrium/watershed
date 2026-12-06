@@ -84,7 +84,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 #### M3b — Apps and agent actions
 
-M3b part 1 is this PR. The App SDK's shape is decided (ADR-0336–ADR-0345). The open items follow, in order.
+The open M3b items follow, in order.
 
 1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
 2. Reviewing agent changes, after an approved mockup: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time.
