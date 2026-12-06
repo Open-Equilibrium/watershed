@@ -226,6 +226,7 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         table: &BlockId,
         database: &crate::database::Database,
+        readable: &[BlockId],
     ) -> Result<Vec<crate::FieldId>, Error> {
         if matches!(permission, Permission::Owner) {
             return Ok(Vec::new());
@@ -237,6 +238,9 @@ impl<S: Store> Workspace<S> {
             .filter(|field| matches!(field.kind, FieldKind::Formula | FieldKind::Link))
         {
             for scope in self.reads(Root::Field(table.clone(), field.id.clone()))? {
+                if matches!(&scope, Scope::Table(known) if readable.contains(known)) {
+                    continue;
+                }
                 if !self.permission_allows(permission, &scope)?.read {
                     hidden.push(field.id.clone());
                     break;

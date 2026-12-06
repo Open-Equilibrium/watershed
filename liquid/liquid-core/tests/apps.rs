@@ -1783,6 +1783,143 @@ fn a_sort_or_filter_on_a_field_the_caller_cannot_read_is_refused_in_an_app() {
     );
 }
 
+const OWN_TABLES: &str = r#"import { action, app, formula, link, query, table, text } from "liquid:app";
+
+const people = table("People", { name: text() });
+const tasks = table("Tasks", { title: text(), double: formula("2 * 2"), host: link(people) });
+
+export default app({
+  tables: { people, tasks },
+  queries: {
+    rows: query((db) => db.table(tasks).list()),
+    sorted: query((db) => db.table(tasks).list({ sort: { field: "double" } }).length),
+    filtered: query((db) => db.table(tasks).list({ filter: { double: null } }).length),
+  },
+  actions: {
+    hire: action({ description: "Add a task with its host", args: {} }, (db) => {
+      const host = db.table(people).insert({ name: "Ann" });
+      db.table(tasks).insert({ title: "a", host: [host] });
+      return "hired";
+    }),
+  },
+});
+"#;
+
+#[test]
+fn an_app_only_role_reads_and_sorts_or_filters_its_own_formula_and_link_fields() {
+    let (mut workspace, _, page) = app_workspace();
+    let (app, _) = create_app(&mut workspace, &page, OWN_TABLES);
+    workspace
+        .run_action(&page, &app, &owner_call(), "hire", json!({}))
+        .unwrap();
+    let reader = role_call(
+        &mut workspace,
+        vec![Grant {
+            target: Target::App {
+                app: app.clone(),
+                actions: None,
+            },
+            allows: allow(true, false),
+        }],
+    );
+    let rows = workspace
+        .run_query(&page, &app, &reader, "rows")
+        .unwrap()
+        .value;
+    let row = &rows[0];
+    assert!(row.get("hidden").is_none(), "{rows}");
+    assert_eq!(row["fields"]["double"].as_f64(), Some(4.0), "{rows}");
+    assert_eq!(
+        row["fields"]["host"].as_array().map(Vec::len),
+        Some(1),
+        "{rows}"
+    );
+    for (query, count) in [("sorted", 1), ("filtered", 0)] {
+        assert_eq!(
+            workspace
+                .run_query(&page, &app, &reader, query)
+                .unwrap()
+                .value,
+            json!(count),
+            "{query}"
+        );
+    }
+}
+
+const OWN_FORMULA: &str = r#"import { action, app, formula, query, table, text } from "liquid:app";
+
+const tasks = table("Tasks", { title: text(), double: formula("2 * 2") });
+
+export default app({
+  tables: { tasks },
+  queries: {
+    rows: query((db) => db.table(tasks).list()),
+    sorted: query((db) => db.table(tasks).list({ sort: { field: "double" } }).length),
+  },
+  actions: {
+    add: action({ description: "Add a task", args: {} }, (db) => { db.table(tasks).insert({ title: "a" }); return "added"; }),
+  },
+});
+"#;
+
+#[test]
+fn a_formula_of_an_apps_own_table_that_reads_a_table_the_caller_cannot_read_stays_hidden() {
+    let (mut workspace, area, page) = app_workspace();
+    let Created::Table(secret) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area,
+            name: "Secret".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let amount = field(&mut workspace, &secret, "Amount", FieldKind::Number);
+    let (app, _) = create_app(&mut workspace, &page, OWN_FORMULA);
+    let tasks = table_id(&mut workspace, "Tasks");
+    let double = workspace
+        .database(&tasks)
+        .unwrap()
+        .unwrap()
+        .fields
+        .iter()
+        .find(|known| known.name == "double")
+        .unwrap()
+        .id
+        .clone();
+    apply(
+        &mut workspace,
+        Mutation::SetFieldFormula {
+            block: tasks.clone(),
+            field: double,
+            formula: format!("SUM({{{secret}.{amount}}})"),
+        },
+    )
+    .unwrap();
+    workspace
+        .run_action(&page, &app, &owner_call(), "add", json!({}))
+        .unwrap();
+    let reader = role_call(
+        &mut workspace,
+        vec![Grant {
+            target: Target::App {
+                app: app.clone(),
+                actions: None,
+            },
+            allows: allow(true, false),
+        }],
+    );
+    let rows = workspace
+        .run_query(&page, &app, &reader, "rows")
+        .unwrap()
+        .value;
+    assert!(rows[0]["fields"]["double"].is_null(), "{rows}");
+    assert_eq!(rows[0]["hidden"], json!(["double"]), "{rows}");
+    assert_eq!(rows[0]["fields"]["title"], json!("a"), "{rows}");
+    let message = app_error(workspace.run_query(&page, &app, &reader, "sorted"));
+    assert!(message.contains("sorted or filtered"), "{message}");
+}
+
 const HOSTS: &str = r#"import { action, app, link, query, table, text } from "liquid:app";
 
 const people = table("People", { name: text() });

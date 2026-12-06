@@ -607,17 +607,19 @@ impl<'a, S: Store> Access<'a, S> {
         let (_, index) = self.workspace.table_index(table)?;
         let cells = index.cells(&row).ok_or(Error::NotFound)?.clone();
         let shown = self.workspace.shown(table, &row, &cells)?;
-        let hidden = self
-            .workspace
-            .hidden_fields(&self.permission, table, &database)?;
+        let hidden = self.hidden(table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
+    }
+
+    fn hidden(&mut self, table: &BlockId, database: &Database) -> Result<Vec<FieldId>, Error> {
+        let owned: Vec<BlockId> = self.owned.iter().map(|(known, _)| known.clone()).collect();
+        self.workspace
+            .hidden_fields(&self.permission, table, database, &owned)
     }
 
     fn list(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
         let database = self.database(table)?;
-        let hidden = self
-            .workspace
-            .hidden_fields(&self.permission, table, &database)?;
+        let hidden = self.hidden(table, &database)?;
         let filters = filters_of(&database, &hidden, request.get("filter"))?;
         let sorts = sorts_of(&database, &hidden, request.get("sort"))?;
         let start = request.get("start").and_then(Value::as_u64).unwrap_or(0);

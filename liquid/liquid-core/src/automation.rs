@@ -986,7 +986,7 @@ impl<S: Store> Workspace<S> {
             return Ok(message.to_string());
         }
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let hidden = self.hidden_fields(role, table, &database)?;
+        let hidden = self.hidden_fields(role, table, &database, &[])?;
         let (_, index) = self.database_index(table)?;
         let cells = index.cells(row).ok_or(Error::NotFound)?.clone();
         let mut shown = vec![self.shown(table, row, &cells)?];

@@ -757,7 +757,7 @@ impl<S: Store> Workspace<S> {
     fn table_rows(&mut self, table: &BlockId, by: &Permission) -> Result<Vec<Vec<String>>, Error> {
         let database = self.database(table)?;
         let hidden = match &database {
-            Some(database) => self.hidden_fields(by, table, database)?,
+            Some(database) => self.hidden_fields(by, table, database, &[])?,
             None => Vec::new(),
         };
         let fields = database.map(|database| database.fields).unwrap_or_default();

@@ -579,7 +579,7 @@ impl<S: Store> Workspace<S> {
                 .map_err(|_| Failure::new("usage", "The cursor is not one from table rows."))?,
             None => 0,
         };
-        let hidden = self.hidden_fields(permission, &table, &database)?;
+        let hidden = self.hidden_fields(permission, &table, &database, &[])?;
         let mut filters = Vec::new();
         for pair in strings(args, "where")? {
             let (name, value) = split(&pair, '=')?;
