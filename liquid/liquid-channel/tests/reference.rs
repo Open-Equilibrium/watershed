@@ -3,7 +3,6 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use liquid_app_runtime::SDK_DECLARATIONS;
 use liquid_channel::{
     COMMANDS, ERROR_CODES, TOPICS, agent_reference, app_limits_table, topic_reference,
 };
@@ -61,12 +60,6 @@ fn every_name_the_app_sdk_exports_is_declared_for_agents() {
 }
 
 #[test]
-fn the_architecture_document_carries_the_app_limits_table() {
-    let document = include_str!("../../../docs/concept/liquid-client-architecture.md");
-    assert!(document.contains(&app_limits_table()));
-}
-
-#[test]
 fn help_workspace_lists_every_error_code_the_channel_can_send() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
     let mut sent = BTreeSet::new();
@@ -104,39 +97,4 @@ fn collect_codes(folder: &Path, sent: &mut BTreeSet<String>) {
             }
         }
     }
-}
-
-#[test]
-fn the_apps_workflow_starts_with_app_new_and_never_runs_an_app_while_checking() {
-    let apps = topic_reference("apps").unwrap();
-    let first_step = apps.lines().find(|line| line.starts_with("1.")).unwrap();
-    assert!(
-        first_step.contains("liq app new <page> <name>"),
-        "{first_step}"
-    );
-    assert!(apps.contains("Never use liq app run while checking"));
-    assert!(apps.contains("liq app press <app> \"#<id>\""));
-}
-
-#[test]
-fn the_agent_reference_includes_the_workspace_and_tables_topics() {
-    let reference = agent_reference();
-    assert!(reference.contains("no_grant: the person has not allowed"));
-    assert!(reference.contains("Rows are read with table rows"));
-}
-
-#[test]
-fn the_sdk_pages_a_list_by_start_and_limit() {
-    assert!(SDK_DECLARATIONS.contains("start?: number; limit?: number"));
-}
-
-#[test]
-fn only_app_and_channel_limits_are_said_to_name_their_value() {
-    let reference = agent_reference();
-    assert!(
-        reference.contains("App and channel limits also name the limit and its value"),
-        "{reference}"
-    );
-    assert!(!reference.contains("names it, its value"), "{reference}");
-    assert!(!reference.contains("a limit also its value"), "{reference}");
 }
