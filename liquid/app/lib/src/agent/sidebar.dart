@@ -38,9 +38,22 @@ class _SessionTitleState extends State<SessionTitle> {
   var _renaming = false;
 
   @override
+  void initState() {
+    super.initState();
+    widget.state.renaming.addListener(_renameRequested);
+  }
+
+  @override
   void dispose() {
+    widget.state.renaming.removeListener(_renameRequested);
     _field.dispose();
     super.dispose();
+  }
+
+  void _renameRequested() {
+    if (!widget.state.renaming.value) return;
+    widget.state.renaming.value = false;
+    _begin();
   }
 
   void _begin() {
@@ -724,6 +737,22 @@ class _SessionRow extends StatelessWidget {
 
   BridgeThreadSummary get thread => listed.thread;
 
+  void _rename() {
+    final open =
+        state.session?.id == thread.id &&
+        state.sessionAddress == listed.address;
+    if (open) {
+      state.renaming.value = true;
+      return;
+    }
+    unawaited(
+      state
+          .open(thread.id, address: listed.address, root: listed.root)
+          .then((_) => state.renaming.value = true),
+    );
+    onShow?.call();
+  }
+
   void _copy(String text) =>
       unawaited(Clipboard.setData(ClipboardData(text: text)));
 
@@ -760,6 +789,7 @@ class _SessionRow extends StatelessWidget {
       actions: [
         if (selected)
           RowAction('Export record', () => exportSessionRecord(state)),
+        RowAction('Rename thread', () => _rename()),
         RowAction(
           'Continue on another agent host…',
           () => onMove?.call(listed),

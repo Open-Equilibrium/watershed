@@ -1108,6 +1108,22 @@ void main() {
     expectNone(field);
   });
 
+  testWidgets('Rename thread in a thread’s menu opens its title for editing', (
+    tester,
+  ) async {
+    await show(tester, threads: [threadOf('thread-2', title: 'Fix login')]);
+    await tester.tap(find.text('Fix login'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Rename thread'));
+    final field = find.byKey(const Key('rename field'));
+    expectOne(field);
+    await tester.enterText(field, 'Login fix');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(project.calls.last, endsWith(' Login fix'));
+    expect(project.calls.last, startsWith('rename '));
+  });
+
   testWidgets('a thread’s menu copies its path, branch and ID', (tester) async {
     final copied = recordClipboard(tester);
     await show(

@@ -104,8 +104,6 @@ class SessionState {
 
   HostOpener? openHost;
 
-
-
   DateTime Function() clock = DateTime.now;
 
   final moveWaits = ValueNotifier<({String transfer, String? waitingFor})?>(
@@ -169,6 +167,7 @@ class SessionState {
 
   final request = ValueNotifier<BridgeRequest?>(null);
   final sessionTitle = ValueNotifier<String?>(null);
+  final renaming = ValueNotifier<bool>(false);
   final nextBuiltIn = ValueNotifier(false);
   final sessionBuiltIn = ValueNotifier(false);
 
