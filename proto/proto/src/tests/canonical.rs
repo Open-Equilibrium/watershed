@@ -1,7 +1,7 @@
 use super::{raw_event, test_event};
 use crate::{
-    CanonicalJsonError, EventEnvelope, EventType, JSON_NESTING_LIMIT_V0,
-    canonical_json, parse_unique_json,
+    CanonicalJsonError, EventEnvelope, EventType, JSON_NESTING_LIMIT_V0, canonical_json,
+    parse_unique_json,
 };
 use serde_json::{Map, Value, json};
 
