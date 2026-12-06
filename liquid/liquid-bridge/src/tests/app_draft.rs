@@ -166,6 +166,9 @@ fn a_draft_written_through_the_core_reaches_the_app_block_subscribers() {
 
 fn connected_app(name: &str) -> (Folder, LiquidWorkspace, String, String, String) {
     let (folder, workspace) = open(name);
+    workspace
+        .with_core(|core| core.set_app_runtime(super::role::test_app_runtime()))
+        .unwrap();
     let area = workspace
         .apply(BridgeMutation {
             text: Some("Private".into()),
