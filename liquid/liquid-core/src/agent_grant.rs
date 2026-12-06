@@ -74,6 +74,14 @@ fn read(entry: &Entry) -> Option<AgentGrant> {
     })
 }
 
+fn ended(grant: &AgentGrant, now: i64) -> bool {
+    match grant.state {
+        GrantState::Revoked => true,
+        GrantState::Allowed => grant.expires.is_some_and(|at| at <= now),
+        GrantState::Requested | GrantState::Denied => false,
+    }
+}
+
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -162,15 +170,14 @@ impl<S: Store> Workspace<S> {
             None => {
                 let listed = model::sorted_in(doc, &map);
                 if listed.len() >= MAX_AGENT_GRANTS {
-                    let ended = listed.iter().find(|entry| {
-                        read(entry).is_some_and(|grant| {
-                            matches!(grant.state, GrantState::Denied | GrantState::Revoked)
-                        })
-                    });
-                    let Some(ended) = ended else {
+                    let now = now_ms();
+                    let evicted = listed
+                        .iter()
+                        .find(|entry| read(entry).is_some_and(|grant| ended(&grant, now)));
+                    let Some(evicted) = evicted else {
                         return Err(Error::TooMany);
                     };
-                    if let Some(entry) = model::live_in(doc, &map, &ended.id) {
+                    if let Some(entry) = model::live_in(doc, &map, &evicted.id) {
                         model::mark_deleted(doc, &entry)?;
                     }
                 }

@@ -721,14 +721,9 @@ fn a_new_request_at_the_grant_cap_replaces_the_oldest_ended_grant() {
     let scribe = AgentProfileId::new("scribe");
     for index in 0..liquid_core::MAX_AGENT_GRANTS {
         let thread = format!("old-{index}");
+        allow(&mut workspace, &thread, Template::CanView.id(), None, None);
         workspace
-            .apply(person(Mutation::RequestAgentGrant {
-                thread: thread.clone(),
-                profile: scribe.clone(),
-            }))
-            .unwrap();
-        workspace
-            .apply(person(Mutation::DenyAgentGrant { thread }))
+            .apply(person(Mutation::RevokeAgentGrant { thread }))
             .unwrap();
     }
     workspace
@@ -745,6 +740,80 @@ fn a_new_request_at_the_grant_cap_replaces_the_oldest_ended_grant() {
             .iter()
             .any(|grant| grant.thread == "new" && grant.state == GrantState::Requested)
     );
+}
+
+#[test]
+fn a_denial_survives_the_grant_cap_and_a_revoked_or_expired_grant_goes_first() {
+    let (mut workspace, _, _) = private_page("Budget");
+    let scribe = AgentProfileId::new("scribe");
+    workspace
+        .apply(person(Mutation::RequestAgentGrant {
+            thread: "denied".into(),
+            profile: scribe.clone(),
+        }))
+        .unwrap();
+    workspace
+        .apply(person(Mutation::DenyAgentGrant {
+            thread: "denied".into(),
+        }))
+        .unwrap();
+    allow(
+        &mut workspace,
+        "expired",
+        Template::CanView.id(),
+        None,
+        Some(1),
+    );
+    for index in 0..liquid_core::MAX_AGENT_GRANTS - 2 {
+        let thread = format!("revoked-{index}");
+        allow(&mut workspace, &thread, Template::CanView.id(), None, None);
+        workspace
+            .apply(person(Mutation::RevokeAgentGrant { thread }))
+            .unwrap();
+    }
+    workspace
+        .apply(person(Mutation::RequestAgentGrant {
+            thread: "new".into(),
+            profile: scribe,
+        }))
+        .unwrap();
+    let grants = workspace.agent_grants().unwrap();
+    assert_eq!(grants.len(), liquid_core::MAX_AGENT_GRANTS);
+    assert!(
+        grants
+            .iter()
+            .any(|grant| grant.thread == "denied" && grant.state == GrantState::Denied)
+    );
+    assert!(grants.iter().all(|grant| grant.thread != "expired"));
+    assert!(grants.iter().any(|grant| grant.thread == "revoked-0"));
+}
+
+#[test]
+fn a_cap_of_denials_refuses_a_new_request_and_keeps_every_denial() {
+    let (mut workspace, _, _) = private_page("Budget");
+    let scribe = AgentProfileId::new("scribe");
+    for index in 0..liquid_core::MAX_AGENT_GRANTS {
+        let thread = format!("denied-{index}");
+        workspace
+            .apply(person(Mutation::RequestAgentGrant {
+                thread: thread.clone(),
+                profile: scribe.clone(),
+            }))
+            .unwrap();
+        workspace
+            .apply(person(Mutation::DenyAgentGrant { thread }))
+            .unwrap();
+    }
+    let refused = workspace
+        .apply(person(Mutation::RequestAgentGrant {
+            thread: "new".into(),
+            profile: scribe,
+        }))
+        .unwrap_err();
+    assert_eq!(refused, Error::TooMany);
+    let grants = workspace.agent_grants().unwrap();
+    assert_eq!(grants.len(), liquid_core::MAX_AGENT_GRANTS);
+    assert!(grants.iter().all(|grant| grant.state == GrantState::Denied));
 }
 
 #[test]
