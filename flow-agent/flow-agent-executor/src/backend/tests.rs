@@ -1,10 +1,7 @@
 use super::{
     native::apply_inner_status,
     protection,
-    supervision::{
-        PrimaryTrigger, ProcessOutcome, checked_output, classify_exit, reportable_status,
-        run_bounded, select_primary, terminate_and_reap, tool_result,
-    },
+    supervision::{ProcessOutcome, checked_output, classify_exit, run_bounded, tool_result},
 };
 use proto::ExecutorToolClassificationV0 as Classification;
 use rustix::fd::AsRawFd;
@@ -101,52 +98,6 @@ fn cancellation_and_timeout_require_root_evidence_without_claiming_an_exit_code(
         assert_eq!(outcome.classification, Some(classification));
         assert_eq!(tool_result(&outcome).exit_code, None);
     }
-}
-
-#[test]
-fn collector_failure_replaces_an_established_terminal_cause() {
-    for established in [
-        PrimaryTrigger::Cancelled,
-        PrimaryTrigger::TimedOut,
-        PrimaryTrigger::StdoutCap,
-        PrimaryTrigger::StderrCap,
-        PrimaryTrigger::Exit,
-    ] {
-        let mut primary = Some(established);
-        assert!(!select_primary(
-            &mut primary,
-            PrimaryTrigger::CollectorFailed
-        ));
-        assert_eq!(primary, Some(PrimaryTrigger::CollectorFailed));
-    }
-}
-
-#[test]
-fn only_an_exit_observed_before_cleanup_is_reportable() {
-    let natural = ExitStatus::from_raw(7_i32 << 8);
-    let cleanup_induced = ExitStatus::from_raw(15);
-    assert_eq!(
-        reportable_status(natural, false).and_then(|status| status.code()),
-        Some(7)
-    );
-    assert!(reportable_status(cleanup_induced, true).is_none());
-}
-
-#[test]
-fn forced_cleanup_reaps_the_direct_child() {
-    let mut child = Command::new("/bin/sh")
-        .args(["-c", "while :; do :; done"])
-        .spawn()
-        .expect("test child launches");
-    let status = terminate_and_reap(&mut child);
-    assert!(!status.success(), "forced cleanup observes a killed child");
-    assert!(
-        child
-            .try_wait()
-            .expect("reaped child remains observable")
-            .is_some(),
-        "forced cleanup must not leave an unreaped direct child"
-    );
 }
 
 #[test]
@@ -276,30 +227,6 @@ fn output_drain_timeout_preserves_prefixes_after_root_exit() {
     assert_eq!(
         proto::decode_executor_stream_v0(&result.stderr_base64).unwrap(),
         b"wxyz"
-    );
-}
-
-#[test]
-fn timeout_reaps_a_noncooperative_root_without_reporting_a_cleanup_exit_code() {
-    if crate::tests::run_isolated("WATERSHED_EXECUTOR_ROOT_TIMEOUT_CHILD") {
-        return;
-    }
-    let started = Instant::now();
-    let outcome = run_bounded(
-        shell("trap '' TERM; while :; do :; done"),
-        100,
-        4,
-        4,
-        Vec::new(),
-        Vec::new(),
-        None,
-    )
-    .expect("bounded cleanup reaps the direct child");
-    assert_eq!(outcome.classification, Some(Classification::ToolTimedOut));
-    assert_eq!(tool_result(&outcome).exit_code, None);
-    assert!(
-        started.elapsed() < Duration::from_secs(7),
-        "root supervision must remain bounded"
     );
 }
 

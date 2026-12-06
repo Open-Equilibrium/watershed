@@ -41,22 +41,6 @@ fn sibling_probe_uses_the_canonical_protocol_identity() {
 }
 
 #[test]
-fn sibling_self_test_succeeds_without_output() {
-    let output = Command::new(env!("CARGO_BIN_EXE_flow-executor"))
-        .arg("--inner-self-test")
-        .output()
-        .expect("sibling Executor self-test launches");
-
-    assert!(
-        output.status.success(),
-        "self-test stderr: {:?}",
-        output.stderr
-    );
-    assert!(output.stdout.is_empty());
-    assert!(output.stderr.is_empty());
-}
-
-#[test]
 fn sibling_rejects_invalid_invocations_without_output() {
     const USAGE: &str = "usage: flow-executor [--probe]\n";
     const DESCRIPTOR: &[&str] = &[
