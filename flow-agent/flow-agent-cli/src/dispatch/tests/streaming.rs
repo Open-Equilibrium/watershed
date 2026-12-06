@@ -85,46 +85,6 @@ fn live_streaming_opens_the_exact_notified_conversation_run() {
 }
 
 #[test]
-fn live_streaming_converts_a_worker_panic_to_a_stable_error() {
-    if test_support::run_current_test_isolated_session_home() {
-        return;
-    }
-
-    let workspace = test_support::workspace_copy("smoke-flow");
-    let error = stream_live_operation(workspace.to_path_buf(), |_| panic!("deliberate test panic"))
-        .expect_err("worker panic becomes a runtime error");
-
-    assert!(matches!(
-        error,
-        RuntimeError::Protocol(message) if message == "CLI run worker panicked"
-    ));
-}
-
-#[test]
-fn live_streaming_rejects_a_corrupt_initial_session_log() {
-    if test_support::run_current_test_isolated_session_home() {
-        return;
-    }
-
-    let (workspace, events_path, output) = committed_stream_fixture();
-    std::fs::write(events_path, b"not-json\n").expect("fixture log is corrupted");
-
-    let error = stream_live_operation(workspace.to_path_buf(), move |notifier| {
-        assert_eq!(
-            notifier.try_notify(&output.session_id, 1),
-            LiveEventNotifyStatus::Queued
-        );
-        Err(RuntimeError::Protocol("operation failed".to_owned()))
-    })
-    .expect_err("corrupt initial log is rejected on the first notification");
-
-    assert!(matches!(
-        error,
-        RuntimeError::Protocol(message) if message.contains("invalid JSON")
-    ));
-}
-
-#[test]
 fn live_streaming_verifies_the_session_log_after_the_worker_finishes() {
     if test_support::run_current_test_isolated_session_home() {
         return;

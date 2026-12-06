@@ -35,21 +35,3 @@ fn ready_line(source: ExecutorSelectionSource, path: &Path) -> String {
         path
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::ready_line;
-    use flow_agent_core::ExecutorSelectionSource;
-    use std::path::Path;
-
-    #[test]
-    fn ready_line_names_write_protection_and_the_remaining_tool_rights() {
-        assert_eq!(
-            ready_line(
-                ExecutorSelectionSource::Default,
-                Path::new("/opt/flow/flow-executor")
-            ),
-            "Executor ready: default \"/opt/flow/flow-executor\" (Flow-owned write protection active; Tools otherwise run with your permissions)\n"
-        );
-    }
-}

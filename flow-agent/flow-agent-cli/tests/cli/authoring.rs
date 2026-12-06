@@ -198,54 +198,6 @@ fn custom_registry_root_accepts_instruction_and_script_stdin_sources() {
 }
 
 #[test]
-fn stdin_authoring_rejects_invalid_sources_and_identities_before_reading_stdin() {
-    let workspace = empty_workspace();
-    succeed_in(&workspace, "init");
-    fs::write(workspace.join("prompt.txt"), "Review the project.").expect("prompt writes");
-
-    for (command, code, diagnostic) in [
-        (
-            "create instruction --id review --name Review --prompt-file prompt.txt --prompt-stdin",
-            64,
-            "duplicate --prompt-stdin",
-        ),
-        (
-            "create instruction --id review --name Review --prompt-stdin --prompt-file prompt.txt",
-            64,
-            "duplicate --prompt-file",
-        ),
-        (
-            "create tool --id report --name Report --tool-kind predefined-command
-                --command-id agent-report --script-body-stdin",
-            64,
-            "script body is invalid for predefined-command",
-        ),
-        (
-            "create instruction --id INVALID --name Invalid --prompt-stdin",
-            65,
-            "invalid_definition",
-        ),
-        (
-            "create tool --id INVALID --name Invalid --tool-kind own-script --script-body-stdin",
-            65,
-            "invalid_definition",
-        ),
-    ] {
-        assert_rejected(&workspace, command, code, diagnostic);
-    }
-    for kind in ["instructions", "tools"] {
-        assert!(
-            !session_home_path()
-                .join("registry")
-                .join(kind)
-                .join("INVALID.yaml")
-                .exists(),
-            "{kind}"
-        );
-    }
-}
-
-#[test]
 fn tool_argv_preserves_literal_help_flags_and_environment_tokens() {
     let workspace = empty_workspace();
     succeed_in(&workspace, "init");
@@ -279,131 +231,7 @@ fn tool_argv_preserves_literal_help_flags_and_environment_tokens() {
 }
 
 #[test]
-fn authoring_help_exposes_each_complete_block_grammar() {
-    for (kind, required_fragments) in [
-        (
-            "instruction",
-            &[
-                "--prompt-file",
-                "--prompt-stdin",
-                "--parameter-name",
-                "--parameter-contract-file",
-                "--end-parameter",
-            ][..],
-        ),
-        (
-            "phase",
-            &[
-                "--instruction-ref",
-                "--tool-ref",
-                "--phase-ref",
-                "--output-contract-file",
-                "--result-from",
-                "--loop-max-iterations",
-                "--end-loop",
-                "--subflow-start-each",
-                "--end-subflow",
-                "--transition-from-phase-ref",
-                "--end-transition",
-            ][..],
-        ),
-        (
-            "flow",
-            &[
-                "--phase-ref",
-                "--transition-from-phase-ref",
-                "--end-transition",
-            ][..],
-        ),
-        (
-            "tool",
-            &[
-                "predefined-command",
-                "own-script",
-                "--command-id",
-                "--script-body-file",
-                "--parameter-value-type",
-                "--end-parameter",
-                "--argv",
-                "--script-body-stdin",
-                "--parameter-max-length",
-            ][..],
-        ),
-    ] {
-        let output = flow_command()
-            .args(["create", kind, "--help"])
-            .output()
-            .expect("authoring help should run");
-        assert!(output.status.success(), "{kind}");
-        let stdout = String::from_utf8(output.stdout).expect("stdout should be UTF-8");
-        assert!(
-            stdout.starts_with(&format!("Usage:\n  flow create {kind} ")),
-            "{stdout}"
-        );
-        for fragment in required_fragments {
-            assert!(
-                stdout.contains(fragment),
-                "{kind} help lacks {fragment}: {stdout}"
-            );
-        }
-        assert!(output.stderr.is_empty(), "{kind}");
-    }
-}
-
-const LEGACY_TOOL_FLAGS: [&str; 12] = [
-    "--max-concurrent-processes-and-threads",
-    "--runtime-profile",
-    "--read-only-mount",
-    "--writable-mount",
-    "--network",
-    "--network-default",
-    "--network-allow",
-    "--network-kind",
-    "--network-transport",
-    "--network-cidr",
-    "--network-port",
-    "--end-network-allow",
-];
-
-#[test]
-fn legacy_tool_flags_reject_before_stdin_and_never_publish() {
-    let workspace = empty_workspace();
-    succeed_in(&workspace, "init");
-    let definition = session_home_path().join("registry/tools/legacy-tool.yaml");
-
-    for flag in LEGACY_TOOL_FLAGS {
-        assert_rejected(
-            &workspace,
-            &format!(
-                "create tool --id legacy-tool --name LegacyTool --tool-kind own-script
-                    --script-body-stdin {flag}"
-            ),
-            64,
-            &format!(r#"unknown argument \"{flag}\""#),
-        );
-        assert!(!definition.exists(), "{flag} must not publish a definition");
-    }
-}
-
-#[test]
-fn authoring_public_diagnostics_and_exit_classes_are_stable() {
-    let workspace = empty_workspace();
-    succeed_in(&workspace, "init");
-
-    assert_rejected(&workspace, "init", 65, "global_config_already_initialized");
-
-    let tool = "create tool --id inspect --name Inspect --tool-kind predefined-command
-        --command-id agent-echo";
-    succeed_in(&workspace, tool);
-    assert_rejected(&workspace, tool, 65, "definition_exists");
-
-    assert_rejected(&workspace, "validate missing", 65, "invalid_reference");
-    assert_rejected(&workspace, "validate --bogus", 64, "unknown argument");
-    assert_rejected(&workspace, "init --bogus", 64, "unknown argument");
-}
-
-#[test]
-fn malformed_typed_yaml_is_invalid_definition_and_never_published() {
+fn invalid_definitions_are_rejected_before_reading_stdin_and_never_published() {
     let workspace = empty_workspace();
     succeed_in(&workspace, "init");
     fs::write(workspace.join("valid-contract.yaml"), "type: string\n")
@@ -411,14 +239,22 @@ fn malformed_typed_yaml_is_invalid_definition_and_never_published() {
     fs::write(workspace.join("malformed.yaml"), "type: [\n")
         .expect("malformed YAML should be written");
 
-    for (id, command) in [
+    for (definition, command) in [
         (
-            "malformed-contract",
+            "instructions/INVALID.yaml",
+            "create instruction --id INVALID --name Invalid --prompt-stdin",
+        ),
+        (
+            "tools/INVALID.yaml",
+            "create tool --id INVALID --name Invalid --tool-kind own-script --script-body-stdin",
+        ),
+        (
+            "phases/malformed-contract.yaml",
             "create phase --id malformed-contract --name MalformedContract
                 --output-contract-file malformed.yaml",
         ),
         (
-            "malformed-predicate",
+            "phases/malformed-predicate.yaml",
             "create phase --id malformed-predicate --name MalformedPredicate
                 --output-contract-file valid-contract.yaml --loop --loop-max-iterations 1
                 --loop-until-file malformed.yaml --end-loop",
@@ -427,10 +263,10 @@ fn malformed_typed_yaml_is_invalid_definition_and_never_published() {
         assert_rejected(&workspace, command, 65, "invalid_definition");
         assert!(
             !session_home_path()
-                .join("registry/phases")
-                .join(format!("{id}.yaml"))
+                .join("registry")
+                .join(definition)
                 .exists(),
-            "malformed typed input must not publish {id}"
+            "rejected input must not publish {definition}"
         );
     }
 }

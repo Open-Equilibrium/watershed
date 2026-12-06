@@ -3,14 +3,17 @@ use std::{fs, io::Write, path::Path, process::Output};
 
 const SYNTHETIC_CREDENTIAL: &str = r#"{"openai-codex":{"type":"oauth","access":"test-access","refresh":"test-refresh","expires":4102444800000,"accountId":"test-account","isFedramp":false}}"#;
 
-fn run_auth(config_root: &Path, action: &str) -> Output {
-    flow_command()
+fn assert_codex_reports(config_root: &Path, action: &str, stdout: &[u8]) {
+    let output = flow_command()
         .current_dir(config_root)
         .env("HOME", config_root)
         .env("XDG_CONFIG_HOME", config_root)
         .args(["auth", action, "openai-codex"])
         .output()
-        .expect("authentication command should run")
+        .expect("authentication command should run");
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_eq!(output.stdout, stdout);
 }
 
 fn credential_path(config_root: &Path) -> std::path::PathBuf {
@@ -127,56 +130,36 @@ fn endpoint_login_reads_the_key_from_stdin_and_manages_only_its_slot() {
 }
 
 #[test]
-fn auth_status_reports_an_undecodable_record_as_reauthentication_required() {
-    let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
-    assert!(run_auth(&config_root, "logout").status.success());
-    fs::write(credential_path(&config_root), "not a credential document")
-        .expect("undecodable credential is staged");
-
-    let status = run_auth(&config_root, "status");
-
-    assert!(status.status.success(), "{status:?}");
-    assert!(status.stderr.is_empty(), "{status:?}");
-    assert_eq!(
-        status.stdout,
-        b"openai-codex authentication is required; run flow auth login openai-codex --browser (or --device)\n"
-    );
-}
-
-#[test]
 fn auth_status_and_logout_manage_only_the_isolated_flow_agent_credential() {
     let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
-
-    let missing = run_auth(&config_root, "status");
-    assert!(missing.status.success(), "{missing:?}");
-    assert!(missing.stderr.is_empty());
-    assert_eq!(missing.stdout, b"openai-codex not authenticated\n");
-
-    let absent_logout = run_auth(&config_root, "logout");
-    assert!(absent_logout.status.success(), "{absent_logout:?}");
-    assert!(absent_logout.stderr.is_empty());
-    assert_eq!(
-        absent_logout.stdout,
-        b"openai-codex was not authenticated\n"
+    assert_codex_reports(&config_root, "status", b"openai-codex not authenticated\n");
+    assert_codex_reports(
+        &config_root,
+        "logout",
+        b"openai-codex was not authenticated\n",
     );
 
     let credential = credential_path(&config_root);
     fs::write(&credential, SYNTHETIC_CREDENTIAL).expect("synthetic credential is staged");
-
-    let authenticated = run_auth(&config_root, "status");
-    assert!(authenticated.status.success(), "{authenticated:?}");
-    assert!(authenticated.stderr.is_empty());
+    assert_codex_reports(
+        &config_root,
+        "status",
+        b"openai-codex authenticated; credential expires at Unix epoch millisecond 4102444800000\n",
+    );
+    assert_codex_reports(
+        &config_root,
+        "logout",
+        b"openai-codex authentication removed\n",
+    );
     assert_eq!(
-        authenticated.stdout,
-        b"openai-codex authenticated; credential expires at Unix epoch millisecond 4102444800000\n"
+        fs::read_to_string(&credential).expect("credential document remains readable"),
+        "{}\n"
     );
 
-    let logout = run_auth(&config_root, "logout");
-    assert!(logout.status.success(), "{logout:?}");
-    assert!(logout.stderr.is_empty());
-    assert_eq!(logout.stdout, b"openai-codex authentication removed\n");
-    assert_eq!(
-        fs::read_to_string(credential).expect("credential document remains readable"),
-        "{}\n"
+    fs::write(&credential, "not a credential document").expect("undecodable credential is staged");
+    assert_codex_reports(
+        &config_root,
+        "status",
+        b"openai-codex authentication is required; run flow auth login openai-codex --browser (or --device)\n",
     );
 }

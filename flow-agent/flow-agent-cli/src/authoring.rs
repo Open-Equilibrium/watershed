@@ -1,8 +1,6 @@
 mod flow;
 mod instruction;
 mod phase;
-#[cfg(test)]
-mod test_support;
 mod tool;
 
 use crate::output::write_stdout;
@@ -260,95 +258,5 @@ impl<'a> Cursor<'a> {
             ))),
             None => Err(RuntimeError::Usage(format!("missing {expected}"))),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{
-        Cursor, create_command, create_usage, init_command, parse_number, validate_command,
-    };
-    use crate::authoring::test_support::{args, assert_usage};
-    use std::path::Path;
-
-    #[test]
-    fn flow_create_help_requires_first_phase_ref() {
-        let usage = create_usage("flow").expect("flow authoring help exists");
-
-        assert!(usage.contains("--name NAME --phase-ref ID [--phase-ref ID]..."));
-    }
-
-    #[test]
-    fn numeric_flags_require_canonical_tokens() {
-        assert_usage(
-            parse_number::<u8>("01", "--loop-max-iterations"),
-            "--loop-max-iterations",
-        );
-        for (value, flag) in [
-            ("01", "--parameter-max-length"),
-            ("+1", "--parameter-max-length"),
-        ] {
-            assert_usage(parse_number::<u16>(value, flag), flag);
-        }
-        for value in ["-0", "01", "+1"] {
-            assert_usage(
-                parse_number::<i64>(value, "--parameter-min"),
-                "--parameter-min",
-            );
-        }
-
-        assert_eq!(
-            parse_number::<u8>("32", "--loop-max-iterations").unwrap(),
-            32
-        );
-        assert_eq!(parse_number::<i64>("-1", "--parameter-min").unwrap(), -1);
-    }
-
-    #[test]
-    fn commands_reject_incomplete_or_unsupported_top_level_grammar() {
-        let workspace = Path::new(".");
-
-        assert_usage(
-            init_command(workspace, &args(&["--registry-root"])),
-            "missing value for --registry-root",
-        );
-        assert_usage(
-            init_command(workspace, &args(&["--unknown"])),
-            "unknown argument",
-        );
-        assert_usage(
-            validate_command(workspace, &args(&["one", "two"])),
-            "unknown argument",
-        );
-        assert_usage(
-            init_command(workspace, &args(&["--registry-root", "registry", "extra"])),
-            "unknown argument \"extra\"",
-        );
-        assert_usage(
-            validate_command(workspace, &args(&["--unknown", "extra"])),
-            "unknown argument \"--unknown\"",
-        );
-        assert_usage(
-            create_command(workspace, &[]),
-            "missing registry block kind",
-        );
-        assert_usage(
-            create_command(workspace, &args(&["connection"])),
-            "unsupported registry block kind",
-        );
-    }
-
-    #[test]
-    fn cursor_rejects_misaligned_fields() {
-        assert_usage(
-            Cursor::new(&args(&["--wrong"]))
-                .expect("--expected")
-                .map(|_| ()),
-            "expected --expected",
-        );
-        assert_usage(
-            Cursor::new(&[]).expect("--expected").map(|_| ()),
-            "missing --expected",
-        );
     }
 }

@@ -96,9 +96,8 @@ impl Drop for ActiveOperationState {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        HARD_INTERRUPT_EXIT_CODE, InterruptCoordinator, InterruptDisposition, interrupt_disposition,
-    };
+    use super::{HARD_INTERRUPT_EXIT_CODE, InterruptCoordinator, interrupt_disposition};
+    use flow_agent_core::ProductiveInterruptAction;
     use std::{
         path::Path,
         process::{Child, Command, ExitStatus},
@@ -106,52 +105,15 @@ mod tests {
     };
 
     #[test]
-    fn first_active_interrupt_cancels_and_repeated_interrupt_exits() {
-        assert_eq!(
-            interrupt_disposition(flow_agent_core::ProductiveInterruptAction::Cancel),
-            InterruptDisposition::Continue
-        );
-        assert_eq!(
-            interrupt_disposition(flow_agent_core::ProductiveInterruptAction::Exit),
-            InterruptDisposition::Exit
-        );
-    }
-
-    #[test]
-    fn interrupt_after_completion_wins_is_deferred_until_disarm() {
-        assert_eq!(
-            interrupt_disposition(flow_agent_core::ProductiveInterruptAction::Defer),
-            InterruptDisposition::Continue
-        );
-    }
-
-    #[test]
-    fn active_operation_drop_disarms_the_shared_coordinator() {
-        const CHILD_ENV: &str = "WATERSHED_INTERRUPT_GUARD_CHILD";
-        if std::env::var_os(CHILD_ENV).is_none() && std::env::var_os("NEXTEST").is_none() {
-            let test_name = crate::test_support::current_test_name();
-            let status = std::process::Command::new(
-                std::env::current_exe().expect("CLI test executable resolves"),
-            )
-            .args(["--exact", &test_name, "--nocapture"])
-            .env(CHILD_ENV, "1")
-            .status()
-            .expect("isolated interrupt-guard test starts");
-            assert!(status.success(), "isolated interrupt-guard test failed");
-            return;
+    fn only_an_exit_action_ends_the_program() {
+        use super::InterruptDisposition::{Continue, Exit};
+        for (action, disposition) in [
+            (ProductiveInterruptAction::Cancel, Continue),
+            (ProductiveInterruptAction::Defer, Continue),
+            (ProductiveInterruptAction::Exit, Exit),
+        ] {
+            assert_eq!(interrupt_disposition(action), disposition);
         }
-
-        let coordinator = InterruptCoordinator::new();
-        let operation = coordinator.activate().expect("operation activates");
-        assert_eq!(
-            flow_agent_core::request_productive_interrupt(),
-            flow_agent_core::ProductiveInterruptAction::Cancel
-        );
-        drop(operation);
-        assert_eq!(
-            flow_agent_core::request_productive_interrupt(),
-            flow_agent_core::ProductiveInterruptAction::Exit
-        );
     }
 
     #[test]

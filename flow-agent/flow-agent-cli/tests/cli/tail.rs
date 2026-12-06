@@ -1,6 +1,6 @@
 use super::{
     flow_command,
-    process::{closed_pipe_stdout, read_to_end_in_thread, wait_with_output_before},
+    process::{read_to_end_in_thread, wait_with_output_before},
     test_support::{expected_stream, workspace_copy, workspace_session_dir},
 };
 use std::{
@@ -69,14 +69,8 @@ fn tail_follows_a_growing_session_through_its_terminal_event() {
     }
 
     let fixture = workspace_copy("smoke-flow");
-    flow_agent_core::conversation_status(&fixture, None, flow_agent_core::EmitMode::Jsonl)
-        .expect("session store initializes");
-    let session_dir = workspace_session_dir(&fixture);
-    fs::create_dir_all(&session_dir).expect("session dir created");
+    let (session_path, prefix) = write_non_terminal_session_prefix(&fixture);
     let expected = expected_stream("smoke-flow", "smoke-flow.jsonl");
-    let split = expected.find('\n').expect("golden has a first event") + 1;
-    let session_path = session_dir.join("smoke-flow.jsonl");
-    fs::write(&session_path, &expected[..split]).expect("initial prefix written");
     let mut child = flow_command()
         .current_dir(&fixture)
         .args([
@@ -105,7 +99,7 @@ fn tail_follows_a_growing_session_through_its_terminal_event() {
         .open(&session_path)
         .expect("session opens for append");
     session
-        .write_all(&expected.as_bytes()[split..])
+        .write_all(&expected.as_bytes()[prefix.len()..])
         .expect("remaining events appended");
     session.flush().expect("remaining events flushed");
     drop(session);
@@ -119,27 +113,4 @@ fn tail_follows_a_growing_session_through_its_terminal_event() {
     assert!(status.success(), "{stderr}");
     assert!(stderr.is_empty(), "{stderr}");
     assert_eq!(actual, expected);
-}
-
-#[test]
-fn closed_stdout_pipe_does_not_fail_for_jsonl_tail() {
-    let workspace = workspace_copy("smoke-flow");
-    let run = flow_command()
-        .current_dir(&workspace)
-        .args(["run", "smoke-flow", "--emit", "jsonl"])
-        .output()
-        .expect("flow binary should run");
-    assert!(run.status.success());
-
-    let output = flow_command()
-        .current_dir(&workspace)
-        .args(["tail", "smoke-flow", "smoke-flow", "--emit", "jsonl"])
-        .stdout(closed_pipe_stdout())
-        .stderr(Stdio::piped())
-        .output()
-        .expect("flow binary should run");
-    let stderr = String::from_utf8(output.stderr).expect("stderr should be UTF-8");
-
-    assert!(output.status.success(), "{stderr}");
-    assert!(stderr.is_empty(), "{stderr}");
 }

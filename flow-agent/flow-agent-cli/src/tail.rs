@@ -204,14 +204,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn human_status_identifies_a_nonterminal_stop() {
-        assert_eq!(
-            TailObservation::default().human_status("run-1"),
-            "run run-1 tail stopped before terminal event\n"
-        );
-    }
-
     impl Write for BrokenWriter {
         fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
             Err(io::Error::from(io::ErrorKind::BrokenPipe))

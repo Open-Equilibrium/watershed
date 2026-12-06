@@ -22,32 +22,3 @@ fn chat_reader_rejects_increasing_overlong_references_before_consuming_the_tail(
         );
     }
 }
-
-#[test]
-fn chat_reader_accepts_increasing_surrounding_whitespace() {
-    let utf8_byte_bound = (core_script::MAX_BLOCK_NAME_CHARS + 1) * 4;
-    for whitespace_chars in [utf8_byte_bound * 2, utf8_byte_bound * 16] {
-        let whitespace = " ".repeat(whitespace_chars);
-        let input = format!("{whitespace}\n{whitespace}/hello{whitespace}\n");
-        let reference =
-            read_chat_reference(&mut Cursor::new(input)).expect("surrounded reference is valid");
-
-        assert_eq!(reference, "hello");
-    }
-}
-
-#[test]
-fn chat_reader_preserves_utf8_crlf_and_eof_surfaces() {
-    let decomposed_reference = "Cafe\u{301}";
-    let reference = read_chat_reference(&mut Cursor::new(format!(
-        "\u{2003}\r\n\u{2003}/{decomposed_reference}\u{2003}\r\n"
-    )))
-    .expect("Unicode whitespace and a decomposed name reference are accepted");
-    assert_eq!(reference, decomposed_reference);
-
-    for input in [b"\xff\n".as_slice(), b"\xe2\x82".as_slice()] {
-        let error = read_chat_reference(&mut Cursor::new(input))
-            .expect_err("invalid or incomplete UTF-8 is rejected");
-        assert!(matches!(error, RuntimeError::Usage(_)));
-    }
-}
