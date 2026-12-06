@@ -26,7 +26,7 @@ Approved after the dependency audit of 2026-11-23.
 ADR-0350, one PR in step commits:
 
 1. Pin T3 Code 0.1.14.
-2. Meta-Harness moves threads and links hosts through T3; its own host move and tunnel go, its host pairing stays for the persistent agent carry (ADR-0350). Reachability over Tailscale is open: T3 binds loopback today (see [decisions](docs/decisions/open-decisions.html)).
+2. Meta-Harness moves threads and links hosts through T3; its own host move and tunnel go, its host pairing stays for the persistent agent carry (ADR-0350). T3 stays on loopback and publishes itself over Tailscale Serve (ADR-0350).
 3. Delete what else T3 now covers.
 4. Halve the test lines across the repository, keep regression tests only, line coverage at least 85% ([TESTING.md](TESTING.md)).
 5. Liquid's agent surface reaches T3's GUI 1:1 in Flutter, including terminal, files, browser preview, pull requests, issues, workflows and usage; new dependencies pass the [supply-chain check](SECURITY.md#supply-chain). Liquid keeps the term "agent host".

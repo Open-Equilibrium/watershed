@@ -96,18 +96,6 @@
         <p><strong>Recommendation:</strong> C, because it closes the gap without slowing every open.</p>
         <p><strong>Acceptance criterion:</strong> an entry planted right after the folder is created makes creation fail, and the shared-workspace concurrency test passes 50 of 50 runs on macOS.</p>
       </details>
-      <details id="d-107" class="decision wide">
-        <summary><h3>D-107 - How T3 Peer Links Reach Another Host Over Tailscale</h3></summary>
-        <p><strong>Status:</strong> Open; needed before ADR-0350's Tailscale reachability ships. Until then T3 listens on loopback and the contract tests link over loopback only.</p>
-        <p><strong>Question:</strong> How does one host's T3 reach another host's T3 over Tailscale for a T3 peer link, now that Meta-Harness's own tunnel is removed?</p>
-        <ul>
-          <li><strong>A: Bind T3 to the host's Tailscale address while remote access is on</strong> (<code>t3 serve --host &lt;tailnet IP&gt;</code>; T3's peer links accept plain http on Tailscale addresses). Pro: no Tailscale setup beyond Meta-Harness's own; it is the address Meta-Harness listens on today. Con: T3 listens on the tailnet interface, the address can change, and T3 restarts when remote access turns on or off.</li>
-          <li><strong>B: <code>t3 serve --tailscale-serve</code></strong>, T3's documented Tailscale route. Pro: T3 stays on loopback and the link is HTTPS. Con: MagicDNS and HTTPS certificates must be enabled on the tailnet, Linux needs operator rights, Meta-Harness must learn the MagicDNS name, and Serve keeps its configuration after T3 stops.</li>
-          <li><strong>C: Keep the Meta-Harness tunnel.</strong> Pro: no change. Con: ADR-0350 removes it, and it is a second path that carries T3 traffic.</li>
-        </ul>
-        <p><strong>Recommendation:</strong> A, because it reuses the tailnet addresses Meta-Harness already discovers and needs no tailnet settings; revisit B when T3 Connect is ruled out for enterprise use.</p>
-        <p><strong>Acceptance criterion:</strong> On two Tailscale hosts with remote access on, a thread moves from one to the other over their T3 peer link, and with remote access off T3 answers on loopback only. Native Tailscale evidence is required; the loopback contract tests cannot show it.</p>
-      </details>
     </div>
   </section>
 
