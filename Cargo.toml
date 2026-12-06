@@ -74,8 +74,6 @@ tokio = { version = "=1.54.1", features = ["rt-multi-thread", "sync", "time"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 # The HTTP server and client of a host tunnel (ADR-0301), at the versions reqwest already locks.
-hyper = { version = "=1.12.0", default-features = false, features = ["client", "http1", "server"] }
-hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
 http-body-util = { version = "=0.1.5", default-features = false }
 unicode-normalization = "=0.1.26"
 # The peer uid of a channel client (getpeereid, SO_PEERCRED), at the version the lock already holds.
