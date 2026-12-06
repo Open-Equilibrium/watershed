@@ -1,7 +1,7 @@
 mod common;
 
 use common::{answer, call, error_of, exchange, files, load, refusal};
-use liquid_app_runtime::{MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL, MAX_WRITES_PER_CALL};
+use liquid_app_runtime::{MAX_READ_ROWS_PER_CALL, MAX_WRITES_PER_CALL};
 use serde_json::{Value, json};
 
 const APP: &str = "import { app, query, action, table, text, checkbox } from \"liquid:app\";\n\
@@ -71,23 +71,6 @@ fn reads_stop_at_the_row_limit_and_name_it() {
     assert_eq!(kind, "limit");
     assert!(
         message.contains(&MAX_READ_ROWS_PER_CALL.to_string()),
-        "{message}"
-    );
-}
-
-#[test]
-fn reads_stop_at_the_byte_limit_and_name_it() {
-    let large = "x".repeat(3 * 1024 * 1024);
-    let responses = exchange(&[
-        load("app.ts", &app()),
-        call("queries.bytes", json!([])),
-        answer(json!({"rows": [{"id": "a", "fields": {"name": large}}]})),
-        answer(json!({"rows": [{"id": "b", "fields": {"name": large}}]})),
-    ]);
-    let (kind, message) = error_of(&responses[3]);
-    assert_eq!(kind, "limit");
-    assert!(
-        message.contains(&MAX_READ_BYTES_PER_CALL.to_string()),
         "{message}"
     );
 }

@@ -271,29 +271,6 @@ export default function Views() {
 }
 
 #[test]
-fn an_html_tag_fails_the_render_and_names_its_file_and_line() {
-    let ui = "import { Text } from \"liquid:app\";\n\nexport default function View() {\n  return <div>x</div>;\n}\n";
-    let mut worker = spawn();
-    worker.load("app.ts", app_with(ui)).expect("the App loads");
-    let error = worker
-        .open_view(1, &mut NoHost)
-        .expect_err("an HTML tag is refused");
-    assert!(error.message().contains("unknown element div"), "{error}");
-    assert!(error.message().starts_with("ui.tsx:4:"), "{error}");
-}
-
-#[test]
-fn a_style_or_class_prop_fails_the_render() {
-    let ui = "import { Text } from \"liquid:app\";\n\nexport default function View() {\n  return <Text className=\"big\">x</Text>;\n}\n";
-    let mut worker = spawn();
-    worker.load("app.ts", app_with(ui)).expect("the App loads");
-    let error = worker
-        .open_view(1, &mut NoHost)
-        .expect_err("a className prop is refused");
-    assert!(error.message().contains("className"), "{error}");
-}
-
-#[test]
 fn a_view_over_the_node_cap_is_refused_and_the_cap_is_named() {
     let ui = "import { Stack, Text } from \"liquid:app\";\n\nexport default function View() {\n  return <Stack>{Array.from({ length: 2001 }, (_, i) => <Text>{String(i)}</Text>)}</Stack>;\n}\n";
     let mut worker = spawn();

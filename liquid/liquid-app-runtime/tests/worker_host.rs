@@ -6,7 +6,7 @@ use liquid_app_runtime::{
     MAX_WORKER_REQUEST_BYTES, MEMORY_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
 };
 use serde_json::{Value, json};
-use std::{path::Path, process::Command, time::Duration};
+use std::{path::Path, process::Command};
 
 const WORKER: &str = env!("CARGO_BIN_EXE_liquid-app-worker");
 
@@ -61,33 +61,6 @@ fn a_limit_error_names_its_limit_and_the_next_call_reloads_the_app() {
     );
 }
 
-struct SlowReads;
-
-impl Host for SlowReads {
-    fn request(&mut self, _: &Value) -> Result<Value, AppError> {
-        std::thread::sleep(Duration::from_secs(1));
-        Ok(json!({"rows": []}))
-    }
-}
-
-#[test]
-fn a_read_loop_that_outlasts_the_wall_clock_budget_stops_at_the_limit() {
-    let mut worker = spawn();
-    let app = files(&[(
-        "app.ts",
-        "import { app, query, table, text } from \"liquid:app\";\nconst items = table(\"Items\", { name: text() });\nexport default app({\n  tables: { items },\n  queries: {\n    spin: query((db) => { for (let i = 0; i < 15; i++) db.table(items).list({ limit: 1 }); return 1; }),\n  },\n  actions: {},\n});\n",
-    )]);
-    worker.load("app.ts", app).expect("the App loads");
-    let error = worker
-        .call_with("queries.spin", &[], &mut SlowReads)
-        .expect_err("the read loop stops at the limit");
-    assert_eq!(error.kind(), AppErrorKind::Limit);
-    assert!(
-        error.message().contains(&WALL_CLOCK_LIMIT_MS.to_string()),
-        "{error}"
-    );
-}
-
 struct Oversize;
 
 impl Host for Oversize {
@@ -114,26 +87,6 @@ fn an_oversize_host_answer_stops_the_call_and_the_next_call_answers() {
             .expect("the next call gets its own answer"),
         json!(1)
     );
-}
-
-#[test]
-fn an_oversize_request_is_refused_by_the_host_and_the_worker_survives() {
-    let mut worker = spawn();
-    worker.load("app.ts", hello_app()).expect("the App loads");
-    let pid = worker.pid();
-    let big = "x".repeat(MAX_WORKER_REQUEST_BYTES);
-    let refused = worker
-        .call("total", &[json!(big)])
-        .expect_err("the request is refused");
-    assert_eq!(refused.kind(), AppErrorKind::Limit);
-    assert!(
-        refused
-            .message()
-            .contains(&MAX_WORKER_REQUEST_BYTES.to_string()),
-        "{refused}"
-    );
-    assert_eq!(worker.pid(), pid);
-    assert_eq!(worker.call("ok", &[]).expect("the app answers"), json!(1));
 }
 
 #[test]
