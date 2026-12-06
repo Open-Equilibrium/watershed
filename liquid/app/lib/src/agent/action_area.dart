@@ -510,7 +510,10 @@ class _ComposerState extends State<Composer> {
                   Expanded(
                     child: Row(
                       children: [
-                        if (starting) Flexible(child: StartChips(state: state)),
+                        if (starting)
+                          Flexible(child: StartChips(state: state))
+                        else
+                          Flexible(child: _ThreadChips(state: state)),
                       ],
                     ),
                   ),
@@ -630,4 +633,35 @@ class _Queue extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The model and permissions of a running thread, as the composer's footer shows them.
+class _ThreadChips extends StatelessWidget {
+  const _ThreadChips({required this.state});
+
+  final SessionState state;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      state.model,
+      state.providers,
+      state.permissions,
+    ]),
+    builder: (context, _) => Wrap(
+      spacing: WsMetrics.space2,
+      runSpacing: WsMetrics.space2,
+      children: [
+        ModelMenu(
+          providers: state.providers.value,
+          choice: state.model.value,
+          onChanged: (next) => unawaited(state.setModel(next)),
+        ),
+        PermissionsMenu(
+          value: state.permissions.value,
+          onChanged: (next) => unawaited(state.setPermissions(next)),
+        ),
+      ],
+    ),
+  );
 }

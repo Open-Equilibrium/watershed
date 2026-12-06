@@ -973,6 +973,18 @@ void main() {
     }
   });
 
+  testWidgets('the timeline minimap has a tick per prompt, and a tick scrolls '
+      'to its prompt', (tester) async {
+    await show(
+      tester,
+      transcript: [for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n')],
+    );
+    expectNone(find.text('Scroll to end'));
+    expect(find.byTooltip('Message 40'), findsOneWidget);
+    await tap(tester, find.byTooltip('Message 1'));
+    expectOne(find.text('Scroll to end'));
+  });
+
   testWidgets('scrolled up from the newest message, Scroll to end returns to '
       'it', (tester) async {
     await show(
@@ -1049,6 +1061,32 @@ void main() {
     expectOne(find.text('Apples'));
     expectOne(find.text('3'));
     expectNone(find.textContaining('|'));
+  });
+
+  testWidgets('a proposed plan shows as a card with its text, and Copy copies '
+      'the plan', (tester) async {
+    final copied = recordClipboard(tester);
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(1, BridgeItemKind.proposedPlan, ended: true),
+          1,
+          'Read the code\nWrite the test',
+        ),
+      ],
+    );
+    expectOne(find.text('Proposed plan'));
+    expectOne(find.text('Write the test'));
+    await tap(tester, find.text('Copy'));
+    expect(copied(), 'Read the code\nWrite the test');
+  });
+
+  testWidgets('the composer footer always shows the model and permissions of '
+      'the thread', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Fix login')]);
+    expectOne(find.byTooltip('Model'));
+    expectOne(find.byTooltip('Permissions'));
   });
 
   testWidgets('Reply to this response quotes the reply in the composer', (
@@ -1134,12 +1172,15 @@ void main() {
     );
     await tester.tap(find.text('Fix login'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Copy path'));
+    expectNone(find.text('Path'));
+    await tap(tester, find.text('Copy'));
+    await tap(tester, find.text('Path'));
     expect(copied(), '/work/fix');
 
     await tester.tap(find.text('Fix login'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Copy thread ID'));
+    await tap(tester, find.text('Copy'));
+    await tap(tester, find.text('Thread ID'));
     expect(copied(), 'thread-2');
   });
 }

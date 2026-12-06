@@ -807,10 +807,12 @@ class _SessionRow extends StatelessWidget {
           enabled: !thread.running,
         ),
         null,
-        RowAction('Copy path', () => _copy(thread.worktree ?? listed.root)),
-        if (thread.branch case final branch?)
-          RowAction('Copy branch', () => _copy(branch)),
-        RowAction('Copy thread ID', () => _copy(thread.id)),
+        RowAction.submenu('Copy', [
+          RowAction('Path', () => _copy(thread.worktree ?? listed.root)),
+          if (thread.branch case final branch?)
+            RowAction('Branch', () => _copy(branch)),
+          RowAction('Thread ID', () => _copy(thread.id)),
+        ]),
         null,
         RowAction(
           'Delete…',

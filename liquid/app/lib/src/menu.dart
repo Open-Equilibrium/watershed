@@ -26,7 +26,22 @@ final class MenuRow extends MenuEntry {
     this.checked = false,
     this.danger = false,
     this.disabledReason,
-  }) : child = null;
+  }) : child = null,
+       submenu = null;
+
+  const MenuRow.submenu({
+    this.key,
+    required String this.label,
+    required List<MenuEntry> this.submenu,
+    this.icon,
+    this.disabledReason,
+  }) : onTap = null,
+       leading = null,
+       detail = null,
+       trailing = null,
+       checked = false,
+       danger = false,
+       child = null;
 
   const MenuRow.custom({
     this.key,
@@ -39,7 +54,8 @@ final class MenuRow extends MenuEntry {
   }) : label = null,
        icon = null,
        detail = null,
-       danger = false;
+       danger = false,
+       submenu = null;
 
   final Key? key;
   final String? label;
@@ -52,6 +68,8 @@ final class MenuRow extends MenuEntry {
   final bool checked;
   final bool danger;
   final String? disabledReason;
+
+  final List<MenuEntry>? submenu;
 }
 
 final class MenuHeading extends MenuEntry {
@@ -148,7 +166,7 @@ class _MenuState extends State<Menu> {
 
   bool _actionable(int index) {
     final entry = widget.entries[index];
-    return entry is MenuRow && entry.onTap != null;
+    return entry is MenuRow && (entry.onTap != null || entry.submenu != null);
   }
 
   int? _step(int by) {
@@ -213,7 +231,8 @@ class _MenuState extends State<Menu> {
 
   Widget _row(BuildContext context, int index, MenuRow row) {
     final ws = context.ws;
-    final enabled = row.onTap != null;
+    final submenu = row.submenu;
+    final enabled = row.onTap != null || submenu != null;
     final tint = row.danger ? ws.danger : null;
     final reason = row.disabledReason;
     final shown = MouseRegion(
@@ -289,9 +308,12 @@ class _MenuState extends State<Menu> {
         ),
       ),
     );
-    return reason == null || enabled
+    final flyout = submenu == null
         ? shown
-        : Tooltip(message: reason, child: shown);
+        : _Submenu(entries: submenu, child: shown);
+    return reason == null || enabled
+        ? flyout
+        : Tooltip(message: reason, child: flyout);
   }
 
   @override
@@ -410,6 +432,70 @@ class _MenuRoute<T> extends PopupRoute<T> {
       ),
     ),
   );
+}
+
+/// A submenu row: a tap opens its rows beneath it, indented. Its rows act through
+/// the menu that holds the row, so a choice closes the whole menu as before.
+class _Submenu extends StatefulWidget {
+  const _Submenu({required this.entries, required this.child});
+
+  final List<MenuEntry> entries;
+
+  final Widget child;
+
+  @override
+  State<_Submenu> createState() => _SubmenuState();
+}
+
+class _SubmenuState extends State<_Submenu> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _open = !_open),
+          child: widget.child,
+        ),
+        if (_open)
+          Padding(
+            padding: const EdgeInsets.only(left: WsMetrics.space5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final entry in widget.entries)
+                  if (entry case MenuRow(
+                    label: final label?,
+                    onTap: final tap?,
+                  ))
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: tap,
+                      child: Container(
+                        height: WsMetrics.rowMenu,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: WsMetrics.space3,
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: WsMetrics.fsUi,
+                            color: ws.text,
+                          ),
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class _MenuPlacement extends SingleChildLayoutDelegate {

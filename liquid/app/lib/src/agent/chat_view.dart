@@ -19,6 +19,7 @@ import '../workspace/markdown_view.dart';
 import 'agent_cards.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
+import 'plan_card.dart';
 import 'new_agent_page.dart';
 import 'start_page.dart';
 import 'task_list_row.dart';
@@ -323,6 +324,21 @@ class _ChatViewState extends State<ChatView> {
                 ),
               ),
               Positioned(
+                top: WsMetrics.space5,
+                bottom: widget.input == null
+                    ? WsMetrics.space5
+                    : inputClearance,
+                right: WsMetrics.space2,
+                width: WsMetrics.space4,
+                child: _Minimap(
+                  prompts: [
+                    for (final item in items)
+                      if (item.kind == BridgeItemKind.userMessage) item,
+                  ],
+                  onJump: (prompt) => unawaited(_scrollTo(prompt.turn)),
+                ),
+              ),
+              Positioned(
                 top: WsMetrics.space4,
                 right: WsMetrics.space5,
                 child: ValueListenableBuilder(
@@ -346,6 +362,41 @@ class _ChatViewState extends State<ChatView> {
 }
 
 final _never = ValueNotifier(false);
+
+/// One tick per prompt, from the chat's first to its last, as T3 Code's timeline
+/// minimap; a tick scrolls the chat to its prompt.
+class _Minimap extends StatelessWidget {
+  const _Minimap({required this.prompts, required this.onJump});
+
+  final List<ItemView> prompts;
+
+  final ValueChanged<ItemView> onJump;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Column(
+      children: [
+        for (final prompt in prompts)
+          Expanded(
+            child: Tooltip(
+              message: prompt.text.value,
+              child: InkWell(
+                onTap: () => onJump(prompt),
+                child: Center(
+                  child: Container(
+                    width: WsMetrics.space4,
+                    height: 2,
+                    color: ws.textFaint,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 /// Consecutive tool calls share one row, as T3 Code groups them. The turn's
 /// lines and mentions follow the group's last call, so only that call may have them.
@@ -380,7 +431,8 @@ bool _isToolCall(ItemView item) =>
       BridgeItemKind.assistantMessage ||
       BridgeItemKind.reasoning ||
       BridgeItemKind.error ||
-      BridgeItemKind.taskList => false,
+      BridgeItemKind.taskList ||
+      BridgeItemKind.proposedPlan => false,
       _ => true,
     };
 
@@ -692,6 +744,7 @@ class ItemTile extends StatelessWidget {
           ),
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item, state: state),
+          BridgeItemKind.proposedPlan => PlanCard(text: text),
           _ => ToolRow(item: item),
         };
       },
