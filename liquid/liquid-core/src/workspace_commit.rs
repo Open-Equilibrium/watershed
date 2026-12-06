@@ -51,6 +51,12 @@ pub(crate) fn trigger(
             }
             | Mutation::SetFirstCell {
                 block, row, field, ..
+            }
+            | Mutation::MoveRow {
+                block,
+                row,
+                group: Some((field, _)),
+                ..
             },
             _,
         ) => vec![(
@@ -92,6 +98,12 @@ impl<S: Store> Workspace<S> {
             mutation,
             prelude,
         } = turn;
+        if let Some(page) = mutation.page()
+            && let Err(error) = self.area_of(page)
+        {
+            self.rollback();
+            return Err(error);
+        }
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
         let mut written = match self.write(&mutation) {

@@ -69,7 +69,7 @@ pub(crate) fn replica_key(
         keys.write(&name, &key)?;
     }
     if filed == Some(key) {
-        keys.delete(&path)?;
+        let _ = keys.delete(&path);
     }
     Ok(key)
 }

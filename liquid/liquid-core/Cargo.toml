@@ -24,3 +24,6 @@ serde_json.workspace = true
 
 [dev-dependencies]
 liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true

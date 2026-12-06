@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use liquid_core::{
     Action, ActionId, Actor, Applied, AutomationSetup, BlockId, BlockKind, Cell, Changed, Created,
-    Entry, EntryQuery, Error, FieldId, FieldKind, Mutation, Operation, PageId, PersonId, Purge,
-    RevertKind, RowId, RowQuery, SectionEdit, Step, Trigger,
+    Entry, EntryQuery, Error, FieldId, FieldKind, Mutation, Operation, Origin, PageId, PersonId,
+    Purge, Request, RevertKind, RowId, RowQuery, SectionEdit, Step, Trigger, ViewId,
 };
 
 struct Budget {
@@ -265,6 +265,25 @@ fn undo_takes_back_the_last_pause_of_typing_and_redo_brings_it_again() {
     budget.row();
     budget.undo();
     assert!(budget.amounts().is_empty());
+}
+
+#[test]
+fn undo_takes_back_only_the_newest_pause_when_another_origin_edited_the_text_between() {
+    let mut budget = Budget::new();
+    budget.typed(0, "Rent");
+    budget
+        .workspace
+        .apply(Request {
+            actor: owner(),
+            origin: Origin::Automation,
+            mutation: splice(&budget.page, &budget.text, 1, 0, "!"),
+        })
+        .unwrap();
+    budget.typed(5, "s");
+    assert_eq!(budget.text(), "!Rents");
+
+    budget.workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(budget.text(), "!Rent");
 }
 
 #[test]
@@ -790,6 +809,85 @@ fn a_refused_revert_names_the_later_change_and_history_filters_by_block() {
 }
 
 #[test]
+fn a_refused_revert_of_two_edits_on_one_page_names_a_later_change_to_either() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let (_, plan) = section(&mut workspace, &page, None, "Plan");
+    let (_, ideas) = section(&mut workspace, &page, Some(&plan), "Ideas");
+    let rename = |view: &ViewId, title: &str| Mutation::RenameView {
+        page: page.clone(),
+        view: view.clone(),
+        title: title.into(),
+    };
+    let first = apply(&mut workspace, rename(&plan, "Trip plan"))
+        .unwrap()
+        .action;
+    let second = apply(&mut workspace, rename(&ideas, "Trip ideas"))
+        .unwrap()
+        .action;
+    let later = apply(&mut workspace, rename(&plan, "Trip itinerary"))
+        .unwrap()
+        .action;
+    let (id, _) = workspace
+        .later_change(&[first, second])
+        .unwrap()
+        .expect("the later change");
+    assert_eq!(id, later);
+}
+
+#[test]
+fn restoring_a_version_hides_a_view_that_showed_a_deleted_table_as_its_preview_does() {
+    let (mut workspace, area, page) = private_page("Trip");
+    let (expenses, shown) = table(&mut workspace, &page, "Expenses");
+    let point = apply(
+        &mut workspace,
+        Mutation::RenameView {
+            page: page.clone(),
+            view: shown.clone(),
+            title: "Costs".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let Created::Table(income) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area,
+            name: "Income".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetViewTable {
+            page: page.clone(),
+            view: shown,
+            table: income,
+        },
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::DeleteTable {
+            block: expenses.clone(),
+        },
+    )
+    .unwrap();
+    let databases = |workspace: &mut Workspace| {
+        workspace
+            .views(&page, 0, usize::MAX)
+            .unwrap()
+            .into_iter()
+            .filter(|view| view.kind == BlockKind::Database)
+            .count()
+    };
+    let mut preview = workspace.preview(&page, &point).unwrap();
+    assert_eq!(databases(&mut preview), 0);
+    workspace.restore(&owner(), &page, &point).unwrap();
+    assert_eq!(databases(&mut workspace), 0);
+}
+
+#[test]
 fn a_version_marks_what_restoring_it_brings_back_changes_and_removes() {
     let (mut workspace, _, page) = private_page("Trip");
     let (plan, _) = section(&mut workspace, &page, None, "Plan");
@@ -817,4 +915,54 @@ fn a_version_marks_what_restoring_it_brings_back_changes_and_removes() {
     assert_eq!(marks.changing, [plan]);
     assert_eq!(marks.returning.len(), 1);
     assert_eq!(marks.leaving, 1);
+}
+
+#[test]
+fn an_edit_past_the_first_characters_of_a_long_section_still_shows_as_a_change() {
+    let mut budget = Budget::new();
+    let then = budget.typed(0, &"a".repeat(400));
+    let edit = budget.typed(350, "X");
+    let changes = budget
+        .workspace
+        .changes(std::slice::from_ref(&edit))
+        .unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, "Text");
+    let marks = budget.workspace.version_marks(&budget.page, &then).unwrap();
+    assert_eq!(marks.changing, [budget.text.clone()]);
+}
+
+#[test]
+fn an_action_that_adds_many_blocks_lists_each_once_with_nothing_before() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let mut after = None;
+    for n in 1..=40 {
+        let (_, view) = section(
+            &mut workspace,
+            &page,
+            after.as_ref(),
+            &format!("Paragraph {n}"),
+        );
+        after = Some(view);
+    }
+    let copied = apply(
+        &mut workspace,
+        Mutation::DuplicatePage {
+            page: page.clone(),
+            template: false,
+        },
+    )
+    .unwrap()
+    .action;
+    let changes = workspace.changes(&[copied]).unwrap();
+    let blocks: Vec<_> = changes
+        .iter()
+        .filter(|change| change.kind == "Text")
+        .collect();
+    assert_eq!(blocks.len(), 40);
+    assert!(
+        blocks
+            .iter()
+            .all(|change| change.before.is_none() && change.after.is_some())
+    );
 }

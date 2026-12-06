@@ -325,6 +325,26 @@ fn a_file_cell_holds_files_of_finished_attachments() {
         0,
         "no files is an empty cell"
     );
+    let Created::Row(filed) = created(
+        &mut workspace,
+        Mutation::AddRow {
+            block: block.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        },
+    ) else {
+        panic!("a row")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: block.clone(),
+            row: filed.clone(),
+            field: files.clone(),
+            value: Cell::Files(vec![file("Hotel booking.eml", &booking)]),
+        },
+    )
+    .unwrap();
     let no_files = RowQuery {
         filters: vec![Filter {
             field: files.clone(),
@@ -332,11 +352,12 @@ fn a_file_cell_holds_files_of_finished_attachments() {
         }],
         ..all()
     };
+    let found = workspace.rows(&block, &no_files).unwrap();
     assert_eq!(
-        workspace.rows(&block, &no_files).unwrap().count,
-        1,
-        "and so it is as a filter's value"
+        found.count, 1,
+        "and so it is as a filter's value, which keeps only the row without files"
     );
+    assert_eq!(found.rows[0].id, row);
 }
 
 #[test]

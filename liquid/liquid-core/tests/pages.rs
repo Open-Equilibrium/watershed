@@ -349,3 +349,42 @@ fn deleting_a_page_takes_its_charts_off_their_source_and_undo_brings_them_back()
     assert_eq!(home.workspace.source_users(&source).unwrap().len(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_revert_that_makes_two_pages_each_other_s_parent_keeps_both_listed() {
+    let mut home = Home::new();
+    let first = home.page("First");
+    let second = home.page("Second");
+    let move_page = |page: &PageId, parent: Option<&PageId>| Mutation::MovePage {
+        page: page.clone(),
+        parent: parent.cloned(),
+        place: Place::Last,
+    };
+    home.edit(move_page(&first, Some(&second))).unwrap();
+    let to_top = home.edit(move_page(&first, None)).unwrap().action;
+    home.edit(move_page(&second, Some(&first))).unwrap();
+
+    home.workspace
+        .revert(&owner(), std::slice::from_ref(&to_top))
+        .unwrap();
+    let mut titles = home.titles();
+    titles.sort();
+    assert_eq!(titles, ["First", "Second"]);
+}
+
+#[test]
+fn a_deleted_page_refuses_block_writes_until_undo_brings_it_back() {
+    let mut home = Home::new();
+    let trip = home.page("Trip");
+    let (plan, _) = section(&mut home.workspace, &trip, None, "Plan");
+    home.edit(Mutation::DeletePage { page: trip.clone() })
+        .unwrap();
+    assert_eq!(
+        home.edit(splice(&trip, &plan, 1, 0, "Our ")).unwrap_err(),
+        Error::NotFound
+    );
+
+    home.workspace.undo(&owner()).unwrap().unwrap();
+    home.edit(splice(&trip, &plan, 1, 0, "Our ")).unwrap();
+    assert_eq!(home.titles(), ["Trip"]);
+}

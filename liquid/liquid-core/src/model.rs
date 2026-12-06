@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{
@@ -360,10 +360,14 @@ pub(crate) fn page(doc: &AutoCommit, page: &str) -> Option<PageEntry> {
 }
 
 pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
+    let all: Vec<PageEntry> = sorted(doc, PAGES).iter().map(page_of).collect();
     let mut children: HashMap<Option<String>, Vec<PageEntry>> = HashMap::new();
-    for entry in sorted(doc, PAGES) {
-        let parent = entry.get(PARENT).map(str::to_string);
-        children.entry(parent).or_default().push(page_of(&entry));
+    for page in &all {
+        let parent = page
+            .parent
+            .as_ref()
+            .map(|parent| parent.as_str().to_string());
+        children.entry(parent).or_default().push(page.clone());
     }
     let mut tree = Vec::new();
     let mut pending: Vec<PageEntry> = children.remove(&None).unwrap_or_default();
@@ -375,6 +379,17 @@ pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
         }
         tree.push(entry);
     }
+    let stray: Vec<PageEntry> = {
+        let reached: HashSet<&str> = tree.iter().map(|page| page.id.as_str()).collect();
+        all.iter()
+            .filter(|page| !reached.contains(page.id.as_str()))
+            .map(|page| PageEntry {
+                parent: None,
+                ..page.clone()
+            })
+            .collect()
+    };
+    tree.extend(stray);
     tree
 }
 

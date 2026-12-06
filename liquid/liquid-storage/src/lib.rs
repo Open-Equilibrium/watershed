@@ -8,7 +8,7 @@ use liquid_core::{
 };
 use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 
 const SCHEMA: &str = "
     CREATE TABLE chunks (
@@ -31,6 +31,9 @@ const ACTION_DOCUMENTS: &str = "
     );
     CREATE INDEX action_documents_by_document ON action_documents (document, seq);
 ";
+
+const ACTION_DOCUMENT_SEQ: &str =
+    "CREATE INDEX IF NOT EXISTS action_documents_by_seq ON action_documents (seq);";
 
 const ATTACHMENTS: &str = "
     CREATE TABLE parts (
@@ -124,9 +127,10 @@ impl Sqlite {
             )
             .map_err(failed)?;
         let create = match version {
-            0 => format!("{SCHEMA} {ATTACHMENTS} {ACTION_DOCUMENTS}"),
-            1 => format!("{ATTACHMENTS} {ACTION_DOCUMENTS}"),
-            2 => ACTION_DOCUMENTS.to_string(),
+            0 => format!("{SCHEMA} {ATTACHMENTS} {ACTION_DOCUMENTS} {ACTION_DOCUMENT_SEQ}"),
+            1 => format!("{ATTACHMENTS} {ACTION_DOCUMENTS} {ACTION_DOCUMENT_SEQ}"),
+            2 => format!("{ACTION_DOCUMENTS} {ACTION_DOCUMENT_SEQ}"),
+            3 => ACTION_DOCUMENT_SEQ.to_string(),
             VERSION => String::new(),
             newer => {
                 return Err(Error::Storage(format!(
@@ -141,7 +145,7 @@ impl Sqlite {
                  DELETE FROM parts WHERE upload NOT IN (SELECT upload FROM attachments);"
             ))
             .map_err(failed)?;
-        if (1..VERSION).contains(&version) {
+        if (1..=2).contains(&version) {
             index_actions(&transaction)?;
         }
         transaction
@@ -839,6 +843,33 @@ mod tests {
         store.put_part("upload", 0, b"tram").unwrap();
         store.finish_upload("upload", &id, 4, 1).unwrap();
         assert_eq!(store.attachment_size(&id).unwrap(), Some(4));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_replica_of_the_previous_schema_gains_the_action_index() {
+        let path = scratch("action-index").join("replica.db");
+        let hex = "02".repeat(32);
+        drop(Sqlite::open(&path, &[2; 32]).unwrap());
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(&format!(
+                r#"PRAGMA key = "x'{hex}'";
+                DROP INDEX IF EXISTS action_documents_by_seq;
+                PRAGMA user_version = 3;"#
+            ))
+            .unwrap();
+
+        let store = Sqlite::open(&path, &[2; 32]).unwrap();
+        assert_eq!(scalar(&store.connection, "PRAGMA user_version"), VERSION);
+        assert_eq!(
+            scalar(
+                &store.connection,
+                "SELECT count(*) FROM sqlite_master \
+                 WHERE type = 'index' AND name = 'action_documents_by_seq'"
+            ),
+            1
+        );
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

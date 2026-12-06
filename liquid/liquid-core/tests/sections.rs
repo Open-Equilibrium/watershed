@@ -2,10 +2,11 @@
 
 mod common;
 
-use common::{Workspace, apply, owner, paragraphs, private_page, section, splice};
+use common::{Workspace, apply, created, owner, paragraphs, private_page, section, splice};
 use liquid_core::{
-    ActionId, BlockId, BlockKind, Cell, Code, Created, Error, FieldId, Found, Mutation, PageId,
-    Paragraph, RowId, SectionEdit, TextMark, TextStyle, ViewId,
+    ActionId, BlockId, BlockKind, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Code,
+    Created, Error, FieldId, Found, LineSetup, LineStyle, Mutation, PageId, Paragraph, RowId,
+    SectionEdit, TextMark, TextStyle, ViewId,
 };
 
 fn edit(page: &PageId, block: &BlockId, edits: Vec<SectionEdit>) -> Mutation {
@@ -841,6 +842,144 @@ fn a_section_value_follows_its_table_past_writes_to_other_blocks() {
     assert_eq!(
         paragraphs(&mut workspace, &budget, &block).unwrap(),
         ["Spent: 50"]
+    );
+}
+
+#[test]
+fn a_section_value_reading_a_chart_follows_the_table_the_chart_draws() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let expenses = Expenses::on(&mut workspace, &budget);
+    let (chart, _) = common::block(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            page: budget.clone(),
+            after: None,
+        },
+    );
+    apply(
+        &mut workspace,
+        Mutation::SetChart {
+            page: budget.clone(),
+            block: chart.clone(),
+            setup: ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Table(expenses.table.clone())),
+                group: None,
+                value: ChartValue::Sum(expenses.amount.clone()),
+            },
+        },
+    )
+    .unwrap();
+    let (block, _) = section(&mut workspace, &budget, None, "Spent: ");
+    apply(
+        &mut workspace,
+        edit(
+            &budget,
+            &block,
+            vec![SectionEdit::Value {
+                at: 8,
+                formula: format!("SUM({{{budget}.{chart}}})"),
+            }],
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 900"]
+    );
+    expenses.set(&mut workspace, 50.0);
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: 50"],
+        "a chart the value reads follows the Table the chart draws"
+    );
+}
+
+#[test]
+fn a_section_value_reading_a_chart_of_a_broken_calculation_shows_its_reference_error() {
+    let (mut workspace, _, budget) = private_page("Budget");
+    let (report, _) = common::block(
+        &mut workspace,
+        Mutation::AddCalculationBlock {
+            page: budget.clone(),
+            after: None,
+        },
+    );
+    let first = workspace
+        .calculation(&budget, &report)
+        .unwrap()
+        .unwrap()
+        .lines[0]
+        .id
+        .clone();
+    apply(
+        &mut workspace,
+        Mutation::SetLine {
+            page: budget.clone(),
+            block: report.clone(),
+            line: first.clone(),
+            setup: LineSetup {
+                label: "Loop".into(),
+                formula: format!("{{{budget}.{report}.{first}}} + 1"),
+                style: LineStyle::Plain,
+            },
+        },
+    )
+    .unwrap();
+    created(
+        &mut workspace,
+        Mutation::AddLine {
+            page: budget.clone(),
+            block: report.clone(),
+            after: Some(first),
+            line: LineSetup {
+                label: "Rent".into(),
+                formula: "5".into(),
+                style: LineStyle::Plain,
+            },
+        },
+    );
+    let (chart, _) = common::block(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            page: budget.clone(),
+            after: None,
+        },
+    );
+    apply(
+        &mut workspace,
+        Mutation::SetChart {
+            page: budget.clone(),
+            block: chart.clone(),
+            setup: ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Calculation {
+                    page: budget.clone(),
+                    block: report.clone(),
+                }),
+                group: None,
+                value: ChartValue::Count,
+            },
+        },
+    )
+    .unwrap();
+    let (block, _) = section(&mut workspace, &budget, None, "Spent: ");
+    apply(
+        &mut workspace,
+        edit(
+            &budget,
+            &block,
+            vec![SectionEdit::Value {
+                at: 8,
+                formula: format!("SUM({{{budget}.{chart}}})"),
+            }],
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        paragraphs(&mut workspace, &budget, &block).unwrap(),
+        ["Spent: #REF!"],
+        "a chart of a calculation with a reference error is not a partial series"
     );
 }
 

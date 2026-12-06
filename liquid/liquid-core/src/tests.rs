@@ -104,6 +104,7 @@ struct Flaky {
     inner: MemoryStore,
     failing: bool,
     index_failing: bool,
+    indexed_failing: bool,
     history_failing: bool,
     unreadable: Option<Document>,
     discarded: Vec<String>,
@@ -224,6 +225,9 @@ impl Store for Flaky {
     }
 
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
+        if self.indexed_failing {
+            return Err(Error::Storage("index unreadable".into()));
+        }
         self.inner.indexed(found, id)
     }
 
@@ -665,6 +669,31 @@ fn an_undo_the_store_refuses_leaves_the_text_as_it_was() {
 }
 
 #[test]
+fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let point = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Five days".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let (later, _) = add_text(&mut workspace, &page, None, "Later");
+    workspace.store.indexed_failing = true;
+    let owner = Actor::Person(PersonId::new("benni"));
+    assert_eq!(
+        workspace.restore(&owner, &page, &point).unwrap_err(),
+        Error::Storage("index unreadable".into())
+    );
+    workspace.store.indexed_failing = false;
+    assert_eq!(text_of(&mut workspace, &page, &later).unwrap(), "Later");
+}
+
+#[test]
 fn a_purge_that_fails_keeps_the_page_s_history() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (_, page) = new_page(&mut workspace);
@@ -776,6 +805,41 @@ fn a_replica_without_its_index_finds_its_table_rows_once_opened() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, format!("{table}/{row}"));
     assert_eq!(hits[0].text, "Dinner");
+}
+
+#[test]
+fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (broken, _) = new_page(&mut workspace);
+    let Created::Area(area) = created(
+        &mut workspace,
+        Mutation::CreateArea {
+            name: "Work".into(),
+        },
+    ) else {
+        panic!("an area")
+    };
+    let Created::Page(page) = created(
+        &mut workspace,
+        Mutation::CreatePage {
+            area,
+            parent: None,
+            title: "Report".into(),
+        },
+    ) else {
+        panic!("a page")
+    };
+    let mut store = workspace.into_store();
+    store.spoil(&Document::Area(broken));
+    let mut workspace = Workspace::open(store).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::RenamePage {
+            page,
+            title: "Summary".into(),
+        },
+    )
+    .unwrap();
 }
 
 #[test]

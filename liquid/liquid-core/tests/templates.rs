@@ -308,6 +308,12 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
         templates.iter().all(|page| page.parent.is_none()),
         "templates sit at the top level"
     );
+    assert!(
+        templates
+            .iter()
+            .any(|page| page.title == "Standup" && page.parent.is_none()),
+        "the duplicated Standup template sits at the top level too"
+    );
 
     let made = created_page(
         apply(

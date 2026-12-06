@@ -1083,7 +1083,11 @@ fn a_formula_reads_a_chart_s_series_and_the_chart_lists_its_readers_as_used_by()
     assert_eq!(home.lines(&other, &reader), shown(&[("Spent", "2569")]));
     assert_eq!(
         home.calc(&other, &reader).uses,
-        [Used::Block(page.clone(), chart.clone())]
+        [
+            Used::Table(table.clone()),
+            Used::Block(page.clone(), chart.clone())
+        ],
+        "a reader of a chart also depends on the Table the chart draws"
     );
 
     let doubled = home.field("Doubled", FieldKind::Formula);
@@ -1177,6 +1181,35 @@ fn a_formula_field_filters_sorts_and_groups_the_rows_by_its_values() {
     assert_eq!(
         tips(&rows.rows),
         [Value::Number(90.0), Value::Number(38.45)]
+    );
+
+    let size = home.field("Size", FieldKind::Formula);
+    home.set_formula(
+        &size,
+        format!("IF({{{amount}}} > 500, \"big\", {{{amount}}})"),
+    )
+    .unwrap();
+    let by_size = RowQuery {
+        sorts: vec![Sort {
+            field: size.clone(),
+            descending: false,
+        }],
+        ..query(Vec::new())
+    };
+    let rows = home.workspace.rows(&table, &by_size).unwrap();
+    assert_eq!(
+        rows.rows
+            .iter()
+            .map(|row| row
+                .computed
+                .iter()
+                .find(|(id, _)| *id == size)
+                .unwrap()
+                .1
+                .clone())
+            .collect::<Vec<_>>(),
+        [Value::Number(384.5), Value::Text("big".into())],
+        "numbers sort before text"
     );
 
     let groups = home

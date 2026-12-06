@@ -161,3 +161,41 @@ fn an_import_that_fails_forgets_the_images_it_copied() {
     );
     assert!(workspace.read_attachment(copied).is_err());
 }
+
+#[test]
+fn an_import_over_the_image_budget_copies_no_image() {
+    let (folder, workspace) = open("markdown-budget");
+    let area = workspace
+        .apply(BridgeMutation {
+            text: Some("Notes".into()),
+            ..mutation(BridgeMutationKind::CreateArea)
+        })
+        .unwrap()
+        .area
+        .unwrap();
+    std::fs::write(folder.0.join("small.png"), b"small image").unwrap();
+    let mut markdown = String::from("![Small](small.png)\n");
+    for number in 1..=4 {
+        let name = format!("big{number}.png");
+        std::fs::File::create(folder.0.join(&name))
+            .unwrap()
+            .set_len(256 << 20)
+            .unwrap();
+        markdown.push_str(&format!("\n![Big]({name})\n"));
+    }
+    std::fs::write(folder.0.join("Trip.md"), markdown).unwrap();
+    let (_probe, probe) = open("markdown-budget-probe");
+    let small = probe.add_bytes(b"small image".to_vec()).unwrap();
+
+    assert_eq!(
+        workspace
+            .import_markdown(
+                area,
+                None,
+                vec![folder.0.join("Trip.md").to_string_lossy().into()],
+            )
+            .unwrap_err(),
+        "Liquid copies at most 1 GiB of images in one import (MAX_IMPORT_IMAGES)."
+    );
+    assert!(workspace.read_attachment(small).is_err());
+}

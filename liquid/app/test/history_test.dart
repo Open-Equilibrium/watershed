@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/page_icon.dart';
 
 import 'fake_workspace.dart';
@@ -423,5 +424,20 @@ void main() {
       find.descendant(of: find.byType(Menu), matching: find.byType(PageIcon)),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a closed shell stops following Workspace History', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    kit.workspace.history.value = (block: null, name: '');
   });
 }

@@ -1701,6 +1701,7 @@ dependencies = [
  "liquid-app-runtime",
  "liquid-channel",
  "pulldown-cmark",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

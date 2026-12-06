@@ -414,6 +414,45 @@ fn rows_sort_and_filter_in_windows() {
 }
 
 #[test]
+fn a_column_that_kept_text_after_a_conversion_sorts_numbers_first() {
+    let mut sheet = Sheet::new();
+    let amount = sheet.field("Amount", FieldKind::Text);
+    let mut last = None;
+    for value in ["5", "pending", "1", "x"] {
+        let added = sheet.row(last.as_ref());
+        sheet
+            .set(&added, &amount, Cell::Text(value.into()))
+            .unwrap();
+        last = Some(added);
+    }
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: amount.clone(),
+            kind: FieldKind::Number,
+        })
+        .unwrap();
+    assert_eq!(
+        sheet.cells(&sorted_by(&amount, false), &amount),
+        [
+            Cell::Number(1.0),
+            Cell::Number(5.0),
+            Cell::Text("pending".into()),
+            Cell::Text("x".into()),
+        ]
+    );
+    assert_eq!(
+        sheet.cells(&sorted_by(&amount, true), &amount),
+        [
+            Cell::Text("x".into()),
+            Cell::Text("pending".into()),
+            Cell::Number(5.0),
+            Cell::Number(1.0),
+        ]
+    );
+}
+
+#[test]
 fn removed_rows_and_fields_disappear_and_renames_show() {
     let mut sheet = Sheet::new();
     let amount = sheet.field("Amount", FieldKind::Number);
@@ -507,6 +546,7 @@ fn rows_read_the_same_after_their_page_is_loaded_again() {
         .unwrap();
     let before = sheet.rows(&all());
     sheet.workspace.close_page(&sheet.page);
+    sheet.workspace.retain_loaded(|_| false);
     assert_eq!(sheet.rows(&all()), before);
     let third = sheet.row(Some(&first));
     assert_eq!(sheet.ids(&all()), [first, third, second]);
@@ -718,7 +758,7 @@ fn a_view_takes_only_a_sort_and_filter_its_table_can_answer() {
         (&amount, Match::Is(Cell::Number(f64::NAN)), Error::WrongKind),
         (&amount, Match::Is(Cell::Empty), Error::WrongKind),
         (&amount, Match::Contains("5".into()), Error::WrongKind),
-        (&files, Match::Is(Cell::Files(Vec::new())), Error::WrongKind),
+        (&files, Match::Contains("x".into()), Error::WrongKind),
         (
             &note,
             Match::Contains("x".repeat(MAX_FILTER_TEXT + 1)),
@@ -729,6 +769,9 @@ fn a_view_takes_only_a_sort_and_filter_its_table_can_answer() {
         assert_eq!(sheet.set_filter(&id, field, matches).unwrap_err(), error);
     }
     sheet.set_filter(&id, &files, Match::NotEmpty).unwrap();
+    sheet
+        .set_filter(&id, &files, Match::Is(Cell::Files(Vec::new())))
+        .unwrap();
     sheet
         .set_filter(&id, &note, Match::Contains("x".into()))
         .unwrap();
@@ -906,6 +949,42 @@ fn changing_a_field_s_kind_converts_its_values_and_keeps_the_rest_as_text() {
 }
 
 #[test]
+fn leftover_text_in_a_number_column_groups_with_the_blank_cells() {
+    let mut sheet = Sheet::new();
+    let amount = sheet.field("Amount", FieldKind::Text);
+    let first = sheet.row(None);
+    let second = sheet.row(Some(&first));
+    sheet
+        .set(&first, &amount, Cell::Text("84.2".into()))
+        .unwrap();
+    sheet
+        .set(&second, &amount, Cell::Text("about 5".into()))
+        .unwrap();
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block: sheet.block.clone(),
+            field: amount.clone(),
+            kind: FieldKind::Number,
+        })
+        .unwrap();
+    let groups = sheet
+        .workspace
+        .groups(&sheet.block, &all(), &amount)
+        .unwrap();
+    assert_eq!(
+        groups
+            .iter()
+            .map(|group| (group.value.clone(), group.count))
+            .collect::<Vec<_>>(),
+        [(Cell::Empty, 1), (Cell::Number(84.2), 1)]
+    );
+    assert_eq!(
+        groups[0].rows.iter().map(|row| &row.id).collect::<Vec<_>>(),
+        [&second]
+    );
+}
+
+#[test]
 fn a_text_field_with_no_values_takes_the_kind_of_its_first_value_in_one_write() {
     let mut sheet = Sheet::new();
     let note = sheet.field("Note", FieldKind::Text);
@@ -1079,4 +1158,52 @@ fn a_moved_row_keeps_its_cells_at_its_new_place() {
     assert_eq!(moved(&missing, Place::Last), Err(Error::NotFound));
     assert_eq!(sheet.ids(&all()), [c.clone(), b, a]);
     assert_eq!(sheet.cells(&all(), &name)[0], Cell::Text("Rent".into()));
+}
+
+#[test]
+fn rows_moved_and_removed_among_many_keep_their_own_cells() {
+    let mut sheet = Sheet::new();
+    let amount = sheet.field("Amount", FieldKind::Text);
+    let mut rows = Vec::new();
+    for at in 0..200 {
+        let row = sheet.row(rows.last());
+        sheet
+            .set(&row, &amount, Cell::Text(at.to_string()))
+            .unwrap();
+        rows.push(row);
+    }
+    let block = sheet.block.clone();
+    sheet
+        .edit(Mutation::MoveRow {
+            block: block.clone(),
+            row: rows[0].clone(),
+            place: Place::After(rows[199].clone()),
+            group: None,
+        })
+        .unwrap();
+    sheet
+        .edit(Mutation::RemoveRow {
+            block: block.clone(),
+            row: rows[100].clone(),
+        })
+        .unwrap();
+    sheet
+        .edit(Mutation::SetFieldKind {
+            block,
+            field: amount.clone(),
+            kind: FieldKind::Number,
+        })
+        .unwrap();
+    sheet.set(&rows[150], &amount, Cell::Number(-1.0)).unwrap();
+    let mut expected: Vec<Cell> = (1..200)
+        .filter(|at| *at != 100)
+        .map(|at| Cell::Number(at as f64))
+        .collect();
+    expected.push(Cell::Number(0.0));
+    let changed = expected
+        .iter()
+        .position(|cell| *cell == Cell::Number(150.0))
+        .unwrap();
+    expected[changed] = Cell::Number(-1.0);
+    assert_eq!(sheet.cells(&all(), &amount), expected);
 }

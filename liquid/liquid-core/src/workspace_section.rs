@@ -256,17 +256,22 @@ impl<S: Store> Workspace<S> {
             .text();
         let (block, made, content) = new_block(doc, order, Some(view), kind)?;
         doc.splice_text(&content, 0, 0, &line)?;
+        let mut trailing = None;
         if end < length {
-            let (_, rest, below) =
+            let (below_block, rest, below) =
                 new_block(doc, order, Some(&made), (BlockKind::Section, "section"))?;
             section::copy(doc, &text, (end, length), &below)?;
             set_tile(doc, order, &rest, shown.tile)?;
+            trailing = Some(below_block);
         }
         cut(doc, &text, at)?;
         if at == 0 {
             remove(doc, order, &shown)?;
         }
         let mut written = changed(page, &[&shown.block]);
+        if let Some(trailing) = trailing {
+            written.changed.push(Changed::Block(page.clone(), trailing));
+        }
         written.created = Some(Created::Block { block, view: made });
         Ok(written)
     }

@@ -119,8 +119,8 @@ pub use search::{
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use source::{
-    Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceEntry, SourceFile, SourceKind, SourceTable,
-    SourceUser, list_source, read_source,
+    Column, FileEntry, MAX_SOURCE_CELLS, MAX_SOURCE_FILE, Shown, SourceEntry, SourceFile,
+    SourceKind, SourceTable, SourceUser, list_source, read_source,
 };
 pub use store::{Commit, MemoryStore, Store, Write};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};

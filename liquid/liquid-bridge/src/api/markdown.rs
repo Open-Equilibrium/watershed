@@ -533,7 +533,7 @@ impl LiquidWorkspace {
                 text,
             });
         }
-        let mut images = Vec::new();
+        let mut sized = Vec::new();
         let mut room = MAX_IMPORT_IMAGES;
         for (path, disk, root) in wanted {
             let Some(real) = inside(&disk, root) else {
@@ -546,11 +546,25 @@ impl LiquidWorkspace {
                 );
             }
             room -= real.size;
-            if let Some(media) = self.image(&real)? {
-                images.push(MarkdownImage { path, media });
+            sized.push((path, real));
+        }
+        let images = self.copy_images(sized)?;
+        self.apply_import(actor, origin, area, parent, files, images)
+    }
+
+    fn copy_images(&self, wanted: Vec<(String, Image)>) -> Result<Vec<MarkdownImage>, String> {
+        let mut images = Vec::new();
+        for (path, real) in wanted {
+            match self.image(&real) {
+                Ok(Some(media)) => images.push(MarkdownImage { path, media }),
+                Ok(None) => {}
+                Err(error) => {
+                    self.forget_images(&images);
+                    return Err(error);
+                }
             }
         }
-        self.apply_import(actor, origin, area, parent, files, images)
+        Ok(images)
     }
 
     fn apply_import(
