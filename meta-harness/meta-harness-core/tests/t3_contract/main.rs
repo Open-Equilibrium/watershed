@@ -16,6 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 mod agents;
 mod git;
+mod handoff;
 mod links;
 mod moves_landing;
 mod moves_source;
