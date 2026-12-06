@@ -60,6 +60,8 @@ mod loading;
 mod parser;
 #[path = "tests/paths.rs"]
 mod paths;
+#[path = "tests/registry_diagnostics.rs"]
+mod registry_diagnostics;
 #[path = "tests/registry_resolution.rs"]
 mod registry_resolution;
 #[path = "tests/schema_contract.rs"]
