@@ -1,6 +1,6 @@
 # The T3 Code release Meta-Harness pins (ADR-0281) and the SHA-256 of each archive the
 # release's SHA256SUMS lists. An upgrade changes this file after the contract tests pass.
-version 0.1.11
-darwin-arm64 4bc22e16a2e48d868ad8c4b9d6c8e031be1c566ce31c28267955c2986a70e95f
-linux-x64 2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1
-win32-x64 02c92be05c4007339119c39cfc7db06335ee17563dd17c4ada72bcc43cba9d34
+version 0.1.14
+darwin-arm64 3c81a83ff430ab595097d573b78adeb4b2106b981bba0ea1f8d138af7c7260ab
+linux-x64 fa7dac81fc43fe23a0fca9aff1dfbbd3aee1c34de8081a5c3055246153ced0d2
+win32-x64 75b0a2e92c6b999c4daa55fc18e9d9291a6aff66d43dcedf99d3c0dab9ffc923
