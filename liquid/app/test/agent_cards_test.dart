@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
@@ -134,6 +135,8 @@ Future<void> _pick(WidgetTester tester, String option) => tap(
 );
 
 void main() {
+  setUp(() => ChatMarkdown.read = (text) => plainMarkdown(text, true));
+
   testWidgets(
     'a grant the thread asked for waits in its Chat, and Allow sends the chosen Role, Area and Duration',
     (tester) async {

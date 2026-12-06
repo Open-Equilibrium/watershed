@@ -218,6 +218,7 @@ class _ComposerState extends State<Composer> {
     widget.controller.addListener(_offer);
     widget.state.runningInstances.addListener(_offer);
     widget.state.agents.list.addListener(_offer);
+    widget.focusNode?.onKeyEvent = _keyEvent;
   }
 
   @override
@@ -227,6 +228,10 @@ class _ComposerState extends State<Composer> {
       old.controller.removeListener(_offer);
       widget.controller.addListener(_offer);
     }
+    if (old.focusNode != widget.focusNode) {
+      old.focusNode?.onKeyEvent = null;
+      widget.focusNode?.onKeyEvent = _keyEvent;
+    }
   }
 
   @override
@@ -234,7 +239,25 @@ class _ComposerState extends State<Composer> {
     widget.controller.removeListener(_offer);
     widget.state.runningInstances.removeListener(_offer);
     widget.state.agents.list.removeListener(_offer);
+    widget.focusNode?.onKeyEvent = null;
     super.dispose();
+  }
+
+  KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
+    final latest = widget.state.queued.value.lastOrNull;
+    final selection = widget.controller.selection;
+    final atStart =
+        selection.isValid && selection.isCollapsed && selection.baseOffset == 0;
+    final pressed = Keymap.of(context)
+        .bindings(Command.editQueued)
+        .any(
+          (keys) => keys.activator.accepts(event, HardwareKeyboard.instance),
+        );
+    if (latest == null || !atStart || !pressed) {
+      return KeyEventResult.ignored;
+    }
+    _edit(latest);
+    return KeyEventResult.handled;
   }
 
   void _offer() {
@@ -327,6 +350,23 @@ class _ComposerState extends State<Composer> {
     );
   }
 
+  void _sendInNewThread(SessionState state) {
+    final text = widget.controller.text.trim();
+    final root = state.sessionRoot;
+    if (text.isEmpty || state.session == null || root == null) return;
+    final draft = widget.controller.value;
+    widget.onSent();
+    state.chooseStartRoot(
+      state.isNoProjectRoot(root) ? null : root,
+      address: state.sessionAddress,
+    );
+    unawaited(
+      state.newSession().then(
+        (_) => _deliver(text, steer: false, draft: draft),
+      ),
+    );
+  }
+
   void _sendQueuedNow(SessionState state) {
     final first = state.queued.value.firstOrNull;
     if (first != null) unawaited(state.sendQueuedNow(first));
@@ -413,6 +453,7 @@ class _ComposerState extends State<Composer> {
                     Command.send: () => _send(steer: busy),
                     Command.queue: () => _send(steer: false),
                     Command.steerQueued: () => _sendQueuedNow(state),
+                    Command.sendInNewThread: () => _sendInNewThread(state),
                     if (busy) Command.stop: state.stop,
                   }),
                   child: Focus(

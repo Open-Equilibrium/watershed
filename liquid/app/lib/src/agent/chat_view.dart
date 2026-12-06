@@ -186,6 +186,7 @@ class _ChatViewState extends State<ChatView> {
                 : StartPage(state: state);
           }
           final extras = agentExtras(state, items);
+          final rows = _rows(items, extras);
           final request = state.request.value;
           final approval = request?.approval;
           final above = [
@@ -208,7 +209,7 @@ class _ChatViewState extends State<ChatView> {
                         WsMetrics.space5 +
                         (widget.input == null ? 0 : inputClearance),
                   ),
-                  itemCount: items.length + offset,
+                  itemCount: rows.length + offset,
                   itemBuilder: (context, index) {
                     if (index < offset) {
                       return Center(
@@ -223,7 +224,8 @@ class _ChatViewState extends State<ChatView> {
                         ),
                       );
                     }
-                    final item = items[items.length - 1 - (index - offset)];
+                    final row = rows[rows.length - 1 - (index - offset)];
+                    final item = row.first;
                     return Center(
                       key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
                       child: SizedBox(
@@ -236,36 +238,62 @@ class _ChatViewState extends State<ChatView> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (extras.divider.contains(item.id))
-                                  const SinceLastVisit(),
-                                if (item.routine != null)
-                                  RoutineHeading(state: state, item: item),
-                                switch (item.marker) {
-                                  final text? => MoveMarker(text),
-                                  null => switch (item.turnEnd) {
-                                    final turn? => TurnChanges(
-                                      turn: turn,
-                                      onOpenDiff: widget.onOpenDiff == null
-                                          ? null
-                                          : () =>
-                                                widget.onOpenDiff!(turn.number),
-                                      onRevert: () => unawaited(
-                                        confirmRevert(
-                                          context,
-                                          state,
-                                          turn.number,
+                                if (row.length > 1) ...[
+                                  WorkGroup(items: row),
+                                  if (extras.lastOfTurn.contains(row.last.id))
+                                    AgentTurnLines(
+                                      state: state,
+                                      turn: row.last.turn,
+                                    ),
+                                  for (final mention
+                                      in extras.mentionsAfter[row.last.id] ??
+                                          const [])
+                                    MentionBlock(
+                                      state: state,
+                                      mention: mention,
+                                    ),
+                                ] else ...[
+                                  if (extras.divider.contains(item.id))
+                                    const SinceLastVisit(),
+                                  if (item.routine != null)
+                                    RoutineHeading(state: state, item: item),
+                                  switch (item.marker) {
+                                    final text? => MoveMarker(text),
+                                    null => switch (item.turnEnd) {
+                                      final turn? => TurnChanges(
+                                        turn: turn,
+                                        onOpenDiff: widget.onOpenDiff == null
+                                            ? null
+                                            : () => widget.onOpenDiff!(
+                                                turn.number,
+                                              ),
+                                        onRevert: () => unawaited(
+                                          confirmRevert(
+                                            context,
+                                            state,
+                                            turn.number,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    null => ItemTile(item: item, state: state),
+                                      null => ItemTile(
+                                        item: item,
+                                        state: state,
+                                      ),
+                                    },
                                   },
-                                },
-                                if (extras.lastOfTurn.contains(item.id))
-                                  AgentTurnLines(state: state, turn: item.turn),
-                                for (final mention
-                                    in extras.mentionsAfter[item.id] ??
-                                        const [])
-                                  MentionBlock(state: state, mention: mention),
+                                  if (extras.lastOfTurn.contains(item.id))
+                                    AgentTurnLines(
+                                      state: state,
+                                      turn: item.turn,
+                                    ),
+                                  for (final mention
+                                      in extras.mentionsAfter[item.id] ??
+                                          const [])
+                                    MentionBlock(
+                                      state: state,
+                                      mention: mention,
+                                    ),
+                                ],
                               ],
                             ),
                           ),
@@ -318,6 +346,116 @@ class _ChatViewState extends State<ChatView> {
 }
 
 final _never = ValueNotifier(false);
+
+/// Consecutive tool calls share one row, as T3 Code groups them. The turn's
+/// lines and mentions follow the group's last call, so only that call may have them.
+List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
+  bool plain(ItemView item) =>
+      _isToolCall(item) &&
+      item.marker == null &&
+      item.turnEnd == null &&
+      item.routine == null &&
+      !extras.divider.contains(item.id);
+  bool endsWithExtras(ItemView item) =>
+      extras.lastOfTurn.contains(item.id) ||
+      (extras.mentionsAfter[item.id]?.isNotEmpty ?? false);
+  final rows = <List<ItemView>>[];
+  for (final item in items) {
+    if (rows.isNotEmpty &&
+        plain(item) &&
+        plain(rows.last.last) &&
+        !endsWithExtras(rows.last.last)) {
+      rows.last.add(item);
+    } else {
+      rows.add([item]);
+    }
+  }
+  return rows;
+}
+
+bool _isToolCall(ItemView item) =>
+    item.opening == BridgeOpening.none &&
+    switch (item.kind) {
+      BridgeItemKind.userMessage ||
+      BridgeItemKind.assistantMessage ||
+      BridgeItemKind.reasoning ||
+      BridgeItemKind.error ||
+      BridgeItemKind.taskList => false,
+      _ => true,
+    };
+
+class WorkGroup extends StatefulWidget {
+  const WorkGroup({super.key, required this.items});
+
+  final List<ItemView> items;
+
+  @override
+  State<WorkGroup> createState() => _WorkGroupState();
+}
+
+class _WorkGroupState extends State<WorkGroup> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final count = widget.items.length;
+    final style = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        for (final item in widget.items) item.outcome,
+      ]),
+      builder: (context, _) {
+        final running = widget.items
+            .where((item) => item.outcome.value == null)
+            .length;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              key: const Key('tool group'),
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              onTap: () => setState(() => _open = !_open),
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space4,
+                ),
+                decoration: BoxDecoration(
+                  color: ws.subtle,
+                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _open
+                          ? LucideIcons.chevronDown
+                          : LucideIcons.chevronRight,
+                      size: 14,
+                      color: ws.textMuted,
+                    ),
+                    const SizedBox(width: WsMetrics.space3),
+                    Text('$count tool calls', style: style),
+                    if (running > 0) ...[
+                      const SizedBox(width: WsMetrics.space3),
+                      Text('$running running', style: style),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (_open)
+              for (final item in widget.items)
+                Padding(
+                  padding: const EdgeInsets.only(top: WsMetrics.space2),
+                  child: ToolRow(item: item),
+                ),
+          ],
+        );
+      },
+    );
+  }
+}
 
 class TurnChanges extends StatelessWidget {
   const TurnChanges({
@@ -529,7 +667,7 @@ class ItemTile extends StatelessWidget {
           ),
           BridgeItemKind.assistantMessage => _HoverActions(
             end: false,
-            message: MarkdownView(text: text),
+            message: MarkdownView(text: text, chat: true),
             actions: [
               GhostButton(
                 label: 'Copy message',

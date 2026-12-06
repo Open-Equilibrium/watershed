@@ -61,7 +61,9 @@ const List<_Group> _left = [
     [
       _Entry(Command.send),
       _Entry(Command.queue),
+      _Entry(Command.sendInNewThread),
       _Entry(Command.steerQueued),
+      _Entry(Command.editQueued),
       _Entry.fixed(Fixed.newLine),
       _Entry(Command.stop),
       _Entry(Command.dismissNotice),

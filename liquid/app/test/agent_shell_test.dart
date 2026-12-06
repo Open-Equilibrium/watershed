@@ -19,6 +19,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'card_harness.dart';
@@ -30,7 +31,10 @@ void main() {
   late SessionState state;
   var sequence = 0;
 
-  setUp(() => SectionMarkdown.read = plainMarkdown);
+  setUp(() {
+    SectionMarkdown.read = plainMarkdown;
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  });
 
   Future<void> show(
     WidgetTester tester, {
@@ -297,6 +301,39 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(actions().last, 'steer Add a fix');
+  });
+
+  testWidgets(
+    '⌥↑ at the start of the composer edits the latest queued message',
+    (tester) async {
+      await show(
+        tester,
+        transcript: [userMessage(1, 'Run the build')],
+        turns: [
+          running(1),
+          turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
+          turnOf(3, status: BridgeTurnStatus.queued, prompt: 'Add a fix'),
+        ],
+      );
+      await chord(tester, LogicalKeyboardKey.keyL);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'Add a fix');
+      expectOne(find.text('Editing in the composer'));
+    },
+  );
+
+  testWidgets('⌘⌥⏎ sends the composer’s text in a new thread of the same '
+      'project', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Fix login')]);
+    await chord(tester, LogicalKeyboardKey.keyL);
+    await typeInComposer(tester, 'Write the release notes');
+    await chord(tester, LogicalKeyboardKey.enter, option: true);
+    expect(project.calls.last, startsWith('start Write the release notes'));
+    expect(project.startRoots.last, acmeRoot);
+    expect(composerText(tester), isEmpty);
   });
 
   testWidgets('⌘⇧⏎ sends the first queued message now', (tester) async {
@@ -679,6 +716,7 @@ void main() {
       ],
     );
     expectOne(find.text('Thought'));
+    await tap(tester, find.text('3 tool calls'));
     expectOne(find.textContaining('flutter test'));
     expectOne(find.text('1.2 s'));
     expectOne(find.byIcon(LucideIcons.check));
@@ -686,6 +724,44 @@ void main() {
     expectOne(find.byIcon(LucideIcons.loader));
     expectOne(find.text('Rate limited'));
     expectOne(find.text('Plain failure'));
+  });
+
+  testWidgets('consecutive tool calls collapse into one row that opens to each '
+      'call', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(
+            1,
+            BridgeItemKind.commandExecution,
+            tool: 'Bash',
+            target: 'flutter test',
+            ended: true,
+            durationMs: 1234,
+          ),
+          1,
+          '',
+        ),
+        chatItem(
+          item(
+            2,
+            BridgeItemKind.dynamicToolCall,
+            tool: 'Read',
+            target: 'README.md',
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    expectNone(find.textContaining('flutter test'));
+    expectOne(find.text('2 tool calls'));
+    await tap(tester, find.text('2 tool calls'));
+    expectOne(find.textContaining('flutter test'));
+    expectOne(find.textContaining('README.md'));
+    await tap(tester, find.text('2 tool calls'));
+    expectNone(find.textContaining('flutter test'));
   });
 
   testWidgets(
@@ -857,7 +933,21 @@ void main() {
       threads: [
         threadOf('thread-1', title: 'Login work', updatedMs: 1000),
         threadOf('thread-2', title: 'Search', running: true),
-        threadOf('thread-3', title: 'Docs', updatedMs: 2000, visitedMs: 1000),
+        threadOf(
+          'thread-3',
+          title: 'Docs',
+          updatedMs: 2000,
+          visitedMs: 1000,
+          state: BridgeThreadState.completed,
+        ),
+        threadOf('thread-4', title: 'Plan', state: BridgeThreadState.planReady),
+        threadOf('thread-5', title: 'Build', state: BridgeThreadState.failed),
+        threadOf(
+          'thread-6',
+          title: 'Sync',
+          state: BridgeThreadState.connecting,
+        ),
+        threadOf('thread-7', title: 'Help', state: BridgeThreadState.waiting),
       ],
     );
     Finder row(String id) => find.byKey(Key('session-$id'));
@@ -873,6 +963,14 @@ void main() {
     expectOne(
       find.descendant(of: row('thread-3'), matching: find.text('Completed')),
     );
+    for (final (id, word) in [
+      ('thread-4', 'Plan Ready'),
+      ('thread-5', 'Failed'),
+      ('thread-6', 'Connecting'),
+      ('thread-7', 'Waiting'),
+    ]) {
+      expectOne(find.descendant(of: row(id), matching: find.text(word)));
+    }
   });
 
   testWidgets('scrolled up from the newest message, Scroll to end returns to '
@@ -915,6 +1013,44 @@ void main() {
     expectOne(find.textContaining('flutter test'));
   });
 
+  testWidgets('a code block names its language and copies its text', (
+    tester,
+  ) async {
+    final copied = recordClipboard(tester);
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(1, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'Run:\n```dart\nprint(1);\n```',
+        ),
+      ],
+    );
+    expectOne(find.text('dart'));
+    await tap(tester, find.text('Copy'));
+    expect(copied(), 'print(1);');
+  });
+
+  testWidgets('a table in a reply shows its header and rows, without pipes', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(1, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'Totals:\n| Item | Qty |\n| --- | --- |\n| Apples | 3 |',
+        ),
+      ],
+    );
+    expectOne(find.text('Item'));
+    expectOne(find.text('Apples'));
+    expectOne(find.text('3'));
+    expectNone(find.textContaining('|'));
+  });
+
   testWidgets('Reply to this response quotes the reply in the composer', (
     tester,
   ) async {
@@ -937,7 +1073,10 @@ void main() {
       'Escape closes the find', (tester) async {
     await show(
       tester,
-      transcript: [userMessage(1, 'Fix login'), userMessage(2, 'Check the login')],
+      transcript: [
+        userMessage(1, 'Fix login'),
+        userMessage(2, 'Check the login'),
+      ],
     );
     await chord(tester, LogicalKeyboardKey.keyF);
     final field = find.byKey(const Key('document find field'));
@@ -953,11 +1092,29 @@ void main() {
     expectNone(field);
   });
 
+  testWidgets('double-clicking the title renames the thread, and Enter saves '
+      'the new name', (tester) async {
+    await show(tester);
+    await tester.tap(find.byKey(const Key('session title')));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byKey(const Key('session title')));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('rename field'));
+    expectOne(field);
+    await tester.enterText(field, 'Login rework');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(project.calls.last, 'rename thread-1 Login rework');
+    expectNone(field);
+  });
+
   testWidgets('a thread’s menu copies its path, branch and ID', (tester) async {
     final copied = recordClipboard(tester);
     await show(
       tester,
-      threads: [threadOf('thread-2', title: 'Fix login', worktree: '/work/fix')],
+      threads: [
+        threadOf('thread-2', title: 'Fix login', worktree: '/work/fix'),
+      ],
     );
     await tester.tap(find.text('Fix login'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();

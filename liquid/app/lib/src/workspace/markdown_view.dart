@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../highlight.dart';
@@ -11,14 +12,23 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../controls.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_paragraph.dart';
 
+/// Reads a reply's Markdown with the bridge, which keeps tables whole.
+abstract final class ChatMarkdown {
+  static List<BridgePasted> Function(String text) read = (text) =>
+      chatMarkdown(text: text);
+}
+
 class MarkdownView extends StatefulWidget {
-  const MarkdownView({super.key, required this.text});
+  const MarkdownView({super.key, required this.text, this.chat = false});
 
   final String text;
+
+  final bool chat;
 
   @override
   State<MarkdownView> createState() => _MarkdownViewState();
@@ -52,7 +62,9 @@ class _MarkdownViewState extends State<MarkdownView> {
   Widget build(BuildContext context) {
     _drop();
     final ws = context.ws;
-    final items = SectionMarkdown.read(widget.text, true);
+    final items = widget.chat
+        ? ChatMarkdown.read(widget.text)
+        : SectionMarkdown.read(widget.text, true);
     var number = 0;
     return SelectionArea(
       child: Column(
@@ -69,20 +81,78 @@ class _MarkdownViewState extends State<MarkdownView> {
               ),
               BridgePastedKind.code => _framed(
                 ws,
-                Text.rich(
-                  highlight(context, item.text, language: item.language),
-                  style: const TextStyle(
-                    fontFamilyFallback: WsMetrics.fontMono,
-                    fontSize: WsMetrics.fsCompact,
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.chat)
+                      Row(
+                        children: [
+                          Text(
+                            item.language,
+                            style: TextStyle(
+                              color: ws.textMuted,
+                              fontSize: WsMetrics.fsSmall,
+                            ),
+                          ),
+                          const Spacer(),
+                          GhostButton(
+                            label: 'Copy',
+                            onPressed: () => unawaited(
+                              Clipboard.setData(ClipboardData(text: item.text)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    Text.rich(
+                      highlight(context, item.text, language: item.language),
+                      style: const TextStyle(
+                        fontFamilyFallback: WsMetrics.fontMono,
+                        fontSize: WsMetrics.fsCompact,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              BridgePastedKind.table => _table(ws, item.text),
               BridgePastedKind.math => _framed(
                 ws,
                 Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),
               ),
             },
         ],
+      ),
+    );
+  }
+
+  Widget _table(WsPalette ws, String text) {
+    final rows = [for (final line in text.split('\n')) line.split('\t')];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          border: TableBorder.all(color: ws.border),
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          children: [
+            for (final (index, row) in rows.indexed)
+              TableRow(
+                children: [
+                  for (final cell in row)
+                    Padding(
+                      padding: const EdgeInsets.all(WsMetrics.space2),
+                      child: Text(
+                        cell,
+                        style: TextStyle(
+                          fontWeight: index == 0
+                              ? WsMetrics.fwSemibold
+                              : WsMetrics.fwRegular,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

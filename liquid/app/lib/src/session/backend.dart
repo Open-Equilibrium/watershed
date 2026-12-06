@@ -32,6 +32,7 @@ abstract interface class HostBackend {
   Future<bool> onlySessionInWorktree(String root, String id);
   Future<void> delete(String root, String id, {required bool worktree});
   Future<void> archive(String root, String id, {required bool archived});
+  Future<void> rename(String root, String id, {required String title});
 
   GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
@@ -42,7 +43,10 @@ abstract interface class HostBackend {
 
   Future<String> environmentId();
 
-  Future<List<handoff.BridgeHandoffOption>> handoffOptions(String root, String id);
+  Future<List<handoff.BridgeHandoffOption>> handoffOptions(
+    String root,
+    String id,
+  );
   Future<handoff.BridgeHandoff> handoffStart(
     String root,
     String id, {
@@ -240,10 +244,9 @@ class RustHostBackend implements HostBackend {
     String? project,
   }) => _projects.use(
     root,
-    (host) async => (await host.open(id: id)).handoffStart(
-      environmentId: environment,
-      projectId: project,
-    ),
+    (host) async =>
+        (await host.open(id: id))
+            .handoffStart(environmentId: environment, projectId: project),
   );
 
   @override
@@ -253,13 +256,16 @@ class RustHostBackend implements HostBackend {
   );
 
   @override
-  Future<List<handoff.BridgeHostProject>> hostProjects() => _host.hostProjects();
+  Future<List<handoff.BridgeHostProject>> hostProjects() =>
+      _host.hostProjects();
   @override
   Future<handoff.BridgeHostProject> addProject(String root) =>
       _host.addHostProject(root: root);
   @override
-  Future<handoff.BridgeHostProject> cloneProject(String remoteUrl, String path) =>
-      _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
+  Future<handoff.BridgeHostProject> cloneProject(
+    String remoteUrl,
+    String path,
+  ) => _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
   @override
   Future<ConfigurationChanges> configurationChanges(HostBackend from) async {
     final plan = await _host.configurationChanges(
@@ -395,6 +401,9 @@ class RustHostBackend implements HostBackend {
         root,
         (project) => project.archive(id: id, archived: archived),
       );
+  @override
+  Future<void> rename(String root, String id, {required String title}) =>
+      _projects.use(root, (project) => project.rename(id: id, title: title));
   @override
   GitBackend git(String root) =>
       RustGitBackend(_projects.use(root, (project) => project.git()));

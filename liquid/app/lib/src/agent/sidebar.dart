@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
@@ -22,22 +23,79 @@ import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
 import 'session_menus.dart';
 
-class SessionTitle extends StatelessWidget {
+class SessionTitle extends StatefulWidget {
   const SessionTitle({super.key, required this.state, this.style});
 
   final SessionState state;
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: state.sessionTitle,
-    builder: (context, title, _) => Text(
-      title ?? 'New thread',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    ),
-  );
+  State<SessionTitle> createState() => _SessionTitleState();
+}
+
+class _SessionTitleState extends State<SessionTitle> {
+  final _field = TextEditingController();
+  var _renaming = false;
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _begin() {
+    final title = widget.state.sessionTitle.value ?? '';
+    writeText(
+      _field,
+      TextEditingValue(
+        text: title,
+        selection: TextSelection.collapsed(offset: title.length),
+      ),
+    );
+    setState(() => _renaming = true);
+  }
+
+  void _save() {
+    final title = _field.text.trim();
+    setState(() => _renaming = false);
+    if (title.isNotEmpty && title != widget.state.sessionTitle.value) {
+      unawaited(widget.state.renameSession(title));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_renaming) {
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              setState(() => _renaming = false),
+        },
+        child: TextField(
+          key: const Key('rename field'),
+          controller: _field,
+          autofocus: true,
+          style: widget.style,
+          decoration: const InputDecoration.collapsed(hintText: 'Thread name'),
+          onSubmitted: (_) => _save(),
+        ),
+      );
+    }
+    return GestureDetector(
+      key: const Key('session title'),
+      behavior: HitTestBehavior.opaque,
+      onDoubleTap: widget.state.session == null ? null : _begin,
+      child: ValueListenableBuilder(
+        valueListenable: widget.state.sessionTitle,
+        builder: (context, title, _) => Text(
+          title ?? 'New thread',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: widget.style,
+        ),
+      ),
+    );
+  }
 }
 
 final _noPage = ValueNotifier<OpenPage?>(null);
@@ -609,10 +667,20 @@ class _ProjectRow extends StatelessWidget {
   }
 }
 
-enum _StateWord { none, working, pendingApproval, awaitingInput, completed }
+enum _StateWord {
+  none,
+  working,
+  pendingApproval,
+  awaitingInput,
+  connecting,
+  waiting,
+  failed,
+  planReady,
+  completed,
+}
 
-/// The state word of a thread, as T3 Code's sidebar shows it. The bridge reports
-/// requests only for the open thread, so other threads show Working or Completed.
+/// The state word of a thread, as T3 Code's sidebar shows it. The open thread's
+/// requests and run are live; other threads show what the host reports.
 _StateWord _stateWord(SessionState state, HostThread listed) {
   final open =
       listed.thread.id == state.session?.id &&
@@ -621,16 +689,20 @@ _StateWord _stateWord(SessionState state, HostThread listed) {
     final request = state.request.value;
     if (request?.approval != null) return _StateWord.pendingApproval;
     if (request != null) return _StateWord.awaitingInput;
-    return state.status.value == RunStatus.running
-        ? _StateWord.working
-        : _StateWord.none;
+    if (state.status.value == RunStatus.running) return _StateWord.working;
   }
-  if (listed.thread.running) return _StateWord.working;
-  final updated = listed.thread.updatedMs;
-  final visited = listed.thread.visitedMs;
-  return updated != null && visited != null && updated > visited
-      ? _StateWord.completed
-      : _StateWord.none;
+  return switch (listed.thread.state) {
+    BridgeThreadState.pendingApproval => _StateWord.pendingApproval,
+    BridgeThreadState.awaitingInput => _StateWord.awaitingInput,
+    BridgeThreadState.working => _StateWord.working,
+    BridgeThreadState.connecting => _StateWord.connecting,
+    BridgeThreadState.waiting => _StateWord.waiting,
+    BridgeThreadState.failed => _StateWord.failed,
+    BridgeThreadState.planReady => _StateWord.planReady,
+    BridgeThreadState.completed => _StateWord.completed,
+    null when listed.thread.running => _StateWord.working,
+    null => _StateWord.none,
+  };
 }
 
 class _SessionRow extends StatelessWidget {
@@ -658,18 +730,21 @@ class _SessionRow extends StatelessWidget {
   (String, Color) _label(BuildContext context) {
     final ws = context.ws;
     if (thread.archived) return ('archived', ws.textFaint);
-    switch (word) {
-      case _StateWord.working:
-        return ('Working', ws.accent);
-      case _StateWord.pendingApproval:
-        return ('Pending Approval', ws.warning);
-      case _StateWord.awaitingInput:
-        return ('Awaiting Input', ws.warning);
-      case _StateWord.completed:
-        return ('Completed', ws.success);
-      case _StateWord.none:
-        break;
-    }
+    return switch (word) {
+      _StateWord.working => ('Working', ws.accent),
+      _StateWord.pendingApproval => ('Pending Approval', ws.warning),
+      _StateWord.awaitingInput => ('Awaiting Input', ws.warning),
+      _StateWord.connecting => ('Connecting', ws.textMuted),
+      _StateWord.waiting => ('Waiting', ws.textMuted),
+      _StateWord.failed => ('Failed', ws.danger),
+      _StateWord.planReady => ('Plan Ready', ws.accent),
+      _StateWord.completed => ('Completed', ws.success),
+      _StateWord.none => _time(context),
+    };
+  }
+
+  (String, Color) _time(BuildContext context) {
+    final ws = context.ws;
     final updated = thread.updatedMs;
     return (
       updated == null ? '' : formatAgo(updated, DateTime.now()),

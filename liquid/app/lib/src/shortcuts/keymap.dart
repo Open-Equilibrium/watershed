@@ -346,10 +346,20 @@ enum Command {
     Area.input,
     Keys(LogicalKeyboardKey.enter, meta: true),
   ),
+  sendInNewThread(
+    'Send and start a new thread',
+    Area.input,
+    Keys(LogicalKeyboardKey.enter, meta: true, alt: true),
+  ),
   steerQueued(
     'Send the queued message now',
     Area.input,
     Keys(LogicalKeyboardKey.enter, meta: true, shift: true),
+  ),
+  editQueued(
+    'Edit the last queued message',
+    Area.input,
+    Keys(LogicalKeyboardKey.arrowUp, alt: true),
   ),
   toggleToDo(
     'Tick or untick a to-do',

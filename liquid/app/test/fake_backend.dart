@@ -163,6 +163,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  @override
+  Future<void> rename(String root, String id, {required String title}) async =>
+      calls.add('rename $id $title');
+
+  @override
   Future<void> archive(
     String root,
     String id, {
@@ -862,6 +867,7 @@ BridgeThreadSummary threadOf(
   bool running = false,
   int? updatedMs,
   int? visitedMs,
+  BridgeThreadState? state,
 }) => BridgeThreadSummary(
   id: id,
   title: title ?? id,
@@ -870,6 +876,7 @@ BridgeThreadSummary threadOf(
   archived: false,
   updatedMs: updatedMs,
   visitedMs: visitedMs,
+  state: state,
 );
 
 BridgeSnapshot snapshotOf({
@@ -1130,6 +1137,26 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
   final pasted = <BridgePasted>[];
   final code = <String>[];
   var fenced = false;
+  var language = '';
+  final table = <String>[];
+  void flushTable() {
+    if (table.isEmpty) return;
+    pasted.add(
+      BridgePasted(
+        kind: BridgePastedKind.table,
+        paragraph: BridgeParagraph(
+          indent: 0,
+          id: '',
+          style: BridgeTextStyle.paragraph,
+          runs: const [],
+        ),
+        language: '',
+        text: table.join('\n'),
+      ),
+    );
+    table.clear();
+  }
+
   BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
     kind: BridgePastedKind.paragraph,
     paragraph: BridgeParagraph(
@@ -1142,6 +1169,18 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     text: '',
   );
   for (final text in text.split('\n')) {
+    if (text.startsWith('|')) {
+      if (!text.contains('---')) {
+        table.add(
+          [
+            for (final cell in text.split('|').skip(1).toList()..removeLast())
+              cell.trim(),
+          ].join('\t'),
+        );
+      }
+      continue;
+    }
+    flushTable();
     if (text.startsWith('```')) {
       if (fenced) {
         pasted.add(
@@ -1153,12 +1192,13 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
               style: BridgeTextStyle.paragraph,
               runs: const [],
             ),
-            language: '',
+            language: language,
             text: code.join('\n'),
           ),
         );
         code.clear();
       }
+      if (!fenced) language = text.substring(3).trim();
       fenced = !fenced;
     } else if (fenced) {
       code.add(text);
@@ -1168,5 +1208,6 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       pasted.add(line(text, BridgeTextStyle.paragraph));
     }
   }
+  flushTable();
   return pasted;
 }
