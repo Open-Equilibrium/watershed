@@ -11,7 +11,7 @@ Native targets and current availability follow [PLATFORMS.md](../PLATFORMS.md).
 - `liquid-core/` — the Workspace core: object model, mutation pipeline and History over Automerge (ADR-0250, ADR-0238), committing every write to a store.
 - `liquid-storage/` — the local replica: that store in SQLite with SQLCipher (ADR-0237). Build hosts: [TESTING.md](../TESTING.md#development-toolchain).
 - `liquid-app-runtime/` — the App Runtime: builds an App's files and runs them in QuickJS inside the confined `liquid-app-worker` process (ADR-0337, ADR-0339, ADR-0340); [client architecture](../docs/concept/liquid-client-architecture.md#app-code).
-- `liquid-channel/` — the wire contract of the Workspace channel that `liq` speaks (ADR-0346).
+- `liquid-channel/` — the `liq` wire contract, command list, help and App limits of the Workspace channel (ADR-0346).
 - `liquid-cli/` — `liq`, the Workspace CLI: a thin client of the running app's channel (ADR-0341, ADR-0346).
 
 After changing `liquid-bridge/src/api`, run `flutter_rust_bridge_codegen generate` in `app/` and then `cargo fmt --all`. The generator's version is the `flutter_rust_bridge` version in `app/pubspec.yaml` (`cargo install --locked flutter_rust_bridge_codegen@<version>`). The generated files are committed without web bindings, and CI regenerates them with the release's prebuilt codegen, whose version and SHA-256 `.github/workflows/ci.yml` pins, to check they match; a version change updates that pin too.

@@ -1,6 +1,6 @@
 [package]
 name = "liquid-channel"
-description = "The wire contract of Liquid's local Workspace channel that the liq CLI speaks (ADR-0346): socket path, caps and JSON lines."
+description = "The liq wire contract, command list, help and App limits of Liquid's local Workspace channel (ADR-0346): socket path, caps and JSON lines."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
