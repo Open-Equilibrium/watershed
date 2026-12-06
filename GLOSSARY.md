@@ -47,12 +47,9 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Access level** — The level at which a linked host's agents may act here, as T3 names them (`read-only` to `full-access`); the receiving host sets it when it invites the host, and a link may ask for less (ADR-0300).
 - **Device token** — The token a device keeps after pairing; what it may reach is in [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) (ADR-0299).
 - **Host token** — The token another host keeps after pairing; what it may reach is in [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) (ADR-0288, ADR-0299).
-- **Host move** — Continuing a session on another host, which then owns it; until the Liquid account exists, only while both hosts answer (ADR-0284, ADR-0308). Canonical: [V-Spec](docs/concept/V-Spec_MetaHarness.html#host-move).
-- **Sealed session** — A moved session's thread on the host it left: it takes no new messages, leaves that host's thread list and may be archived or deleted (ADR-0308).
-- **Transfer** — One attempt at a host move, named by an id that makes each step repeatable; it ends sealed or released, and a released session stays on its host (ADR-0308).
-- **Host link** — A link that lets one host's T3 Code reach another's; Meta-Harness pairs each direction separately, carries it through a host tunnel and renews it (ADR-0285, ADR-0288, ADR-0299). Canonical: [V-Spec](docs/concept/V-Spec_MetaHarness.html#host-links).
-- **Host tunnel** — The request-passing path of a host link: a loopback port on the linking host to the other host's remote access, passing only the requests a link makes. Refusals: [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) (ADR-0300, ADR-0301).
-- **Peer link** — T3 Code's own link from one T3 server to another's `/mcp`, which a host link carries (ADR-0288).
+- **Host move** — Moving a thread to a linked host through T3 Code's thread handoff; once T3 reports it departed, Meta-Harness copies a persistent agent's memory and routines along (ADR-0350). Canonical: [V-Spec](docs/concept/V-Spec_MetaHarness.html#host-move).
+- **Host link** — Meta-Harness's pairing of one host with another, with its own token; it carries a persistent agent after a host move (ADR-0350). Canonical: [V-Spec](docs/concept/V-Spec_MetaHarness.html#host-links).
+- **Peer link** — T3 Code's own link from one T3 server to another's `/mcp`, made with `t3 environment link`, over Tailscale or loopback; threads move over it (ADR-0288, ADR-0350).
 - **Login service** — The per-user launchd agent, systemd user unit or Windows logon task (Task Scheduler) that keeps `meta serve` running (ADR-0286, ADR-0291).
 - **BYOA** — "Bring Your Own Agent"; plugging an external agent in as the Meta-Agent.
 - **AgentPulse** — Meta-Harness subsystem measuring rework ratio, first-attempt success rate and cost-per-productive-outcome. Meta-Harness computes and stores the metrics; Liquid only renders them. Canonical: [V-Spec](docs/concept/V-Spec_MetaHarness.html#agentpulse).
