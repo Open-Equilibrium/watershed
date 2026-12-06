@@ -1,65 +1,48 @@
-use meta_harness_core::remote::{Host, Thread, connection_lost};
+use meta_harness_core::remote::Host;
 use meta_harness_core::{
-    Arrival, Change, Difference, Direction, Harness, Landing, MoveCheck, MoveFinish, MovePackage,
-    MovePhase, Moving, diff_blocks,
+    Change, Difference, Direction, Handoff, HandoffOption, ProjectChoice, diff_blocks,
 };
 
-use super::session::{AgentHost, AgentProject, AgentSession, run};
-use crate::api::thread::BridgeTranscriptItem;
-use crate::convert;
+use super::session::{AgentHost, AgentSession, run};
+
+/// The state of a thread's move, as T3 reports it (ThreadHandoffBanner states).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeHandoffState {
+    Pending,
+    Departing,
+    Departed,
+    Failed,
+}
+
+/// A thread's move. The fields that belong to a state are set for that state only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeHandoff {
+    pub state: BridgeHandoffState,
+    pub handoff_id: String,
+    pub environment_id: String,
+    pub label: String,
+    pub project_id: Option<String>,
+    pub accepted_at: Option<String>,
+    pub thread_id: Option<String>,
+    pub last_error: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeMoveCheck {
+pub struct BridgeProjectChoice {
+    pub id: String,
     pub title: String,
-    pub movable: bool,
-    pub harness: Option<String>,
-    pub model: Option<String>,
-    pub running: bool,
-    pub uncommitted_files: i64,
-    pub branch: Option<String>,
-    pub remote_url: Option<String>,
-    pub blocked: Option<String>,
-    pub moved: bool,
-    pub moving: Option<BridgeMoving>,
-    pub agent: Option<BridgeAgentMove>,
+    pub workspace_root: String,
 }
 
+/// A machine a thread can move to. `reason` says why it cannot, or what to choose there.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeAgentMove {
-    pub name: String,
-    pub memory_bytes: i64,
-    pub routines: i64,
-    pub earlier: i64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeMovePhase {
-    Preparing,
-    Handed,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeMoving {
-    pub transfer: String,
-    pub phase: BridgeMovePhase,
-    pub target_address: String,
-    pub target_name: String,
-    pub target_environment: String,
-    pub since_ms: i64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeArrivalKind {
-    Landed,
-    Starting,
-    Refused,
-    Unknown,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeArrival {
-    pub kind: BridgeArrivalKind,
-    pub thread: Option<String>,
+pub struct BridgeHandoffOption {
+    pub environment_id: String,
+    pub label: String,
+    pub project_id: Option<String>,
+    pub reason: Option<String>,
+    pub project_selection_required: bool,
+    pub project_choices: Vec<BridgeProjectChoice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,14 +50,6 @@ pub struct BridgeHostProject {
     pub root: String,
     pub title: String,
     pub remote_url: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeMoveRecord {
-    pub from_host: String,
-    pub to_host: String,
-    pub at_ms: i64,
-    pub transcript: Vec<BridgeTranscriptItem>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,139 +84,35 @@ impl BridgeConfigChanges {
     }
 }
 
-#[flutter_rust_bridge::frb(opaque)]
-pub struct BridgeMovePackage {
-    pub(crate) package: MovePackage,
-}
-
-impl BridgeMovePackage {
-    pub fn transfer(&self) -> String {
-        self.package.transfer.clone()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeLandingKind {
-    NewWorktree,
-    Continue,
-    Attach,
-    Blocked,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLanding {
-    pub kind: BridgeLandingKind,
-    pub path: Option<String>,
-    pub reason: Option<String>,
-}
-
-pub(crate) fn landing_of(landing: Landing) -> BridgeLanding {
-    let (kind, path, reason) = match landing {
-        Landing::NewWorktree => (BridgeLandingKind::NewWorktree, None, None),
-        Landing::Continue { path } => (BridgeLandingKind::Continue, Some(path), None),
-        Landing::Attach => (BridgeLandingKind::Attach, None, None),
-        Landing::Blocked { reason } => (BridgeLandingKind::Blocked, None, Some(reason)),
-    };
-    BridgeLanding { kind, path, reason }
-}
-
-pub struct BridgeMoveIn {
-    pub thread: Option<String>,
-    pub lost: bool,
-    pub message: String,
-}
-
-pub(crate) fn move_in_failure(message: String) -> BridgeMoveIn {
-    BridgeMoveIn {
-        thread: None,
-        lost: connection_lost(&message),
-        message,
-    }
-}
-
 impl AgentSession {
-    pub fn move_check(&self) -> Result<BridgeMoveCheck, String> {
-        Ok(move_check_of(run(self.thread.move_check())?))
+    pub fn handoff_options(&self) -> Result<Vec<BridgeHandoffOption>, String> {
+        Ok(run(self.thread.handoff_options())?
+            .into_iter()
+            .map(handoff_option)
+            .collect())
     }
 
-    pub fn move_out(
+    /// Starts the move. T3 owns it from here; the dialog follows the thread's handoff state.
+    pub fn handoff_start(
         &self,
-        transfer: String,
-        target_address: String,
-        target_name: String,
-        target_environment: String,
-        commit: bool,
-    ) -> Result<BridgeMovePackage, String> {
-        Ok(BridgeMovePackage {
-            package: run(self.thread.move_out(
-                &transfer,
-                &target_address,
-                &target_name,
-                &target_environment,
-                commit,
-                None,
-            ))?,
-        })
+        environment_id: String,
+        project_id: Option<String>,
+    ) -> Result<BridgeHandoff, String> {
+        Ok(handoff_of(run(self
+            .thread
+            .handoff_start(&environment_id, project_id.as_deref()))?))
     }
 
-    pub fn move_finish(&self, transfer: String, to_host: Option<String>) -> Result<(), String> {
-        let finish = match to_host {
-            Some(to_host) => MoveFinish::Seal { to_host },
-            None => MoveFinish::Release,
-        };
-        run(self.thread.move_finish(&transfer, finish))
+    pub fn handoff_cancel(&self) -> Result<(), String> {
+        run(self.thread.handoff_cancel())
     }
 
-    pub fn move_record(&self) -> Result<Option<BridgeMoveRecord>, String> {
-        Ok(
-            run(self.thread.move_record())?.map(|record| BridgeMoveRecord {
-                from_host: record.from_host,
-                to_host: record.to_host,
-                at_ms: i64::try_from(record.at_ms).unwrap_or(i64::MAX),
-                transcript: record
-                    .transcript
-                    .into_iter()
-                    .map(convert::transcript_item)
-                    .collect(),
-            }),
-        )
-    }
-}
-
-impl AgentProject {
-    pub(crate) fn move_in(&self, package: BridgeMovePackage) -> Result<AgentSession, String> {
-        let thread: Thread = run(self.project.move_in(package.package))?;
-        Ok(AgentSession::follow(thread, self.root.clone()))
+    pub fn handoff_adopt(&self) -> Result<(), String> {
+        run(self.thread.handoff_adopt())
     }
 }
 
 impl AgentHost {
-    pub fn move_in(&self, root: String, package: BridgeMovePackage) -> BridgeMoveIn {
-        match self
-            .project(root)
-            .and_then(|project| project.move_in(package))
-        {
-            Ok(session) => BridgeMoveIn {
-                thread: Some(session.id()),
-                lost: false,
-                message: String::new(),
-            },
-            Err(message) => move_in_failure(message),
-        }
-    }
-
-    pub fn preflight(&self, root: String, branch: String) -> Result<BridgeLanding, String> {
-        Ok(landing_of(run(self.host.preflight(&root, &branch))?))
-    }
-
-    pub fn move_status(&self, transfer: String) -> Result<BridgeArrival, String> {
-        Ok(arrival_of(run(self.host.move_status(&transfer))?))
-    }
-
-    pub fn move_abort(&self, transfer: String) -> Result<BridgeArrival, String> {
-        Ok(arrival_of(run(self.host.move_abort(&transfer))?))
-    }
-
     pub fn host_projects(&self) -> Result<Vec<BridgeHostProject>, String> {
         Ok(run(self.host.projects())?
             .into_iter()
@@ -269,6 +140,7 @@ impl AgentHost {
         })
     }
 
+    /// Brings the changes the person was shown; the Liquid-only step of the move dialog (ADR-0308).
     pub fn bring_configuration(
         &self,
         from: &AgentHost,
@@ -322,59 +194,108 @@ pub(crate) fn config_change(difference: &Difference) -> BridgeConfigChange {
     }
 }
 
-pub(crate) fn move_check_of(check: MoveCheck) -> BridgeMoveCheck {
-    BridgeMoveCheck {
-        title: check.title,
-        movable: check.harness.is_some(),
-        harness: check.harness.map(|harness| match harness {
-            Harness::ClaudeCode => "Claude Code".to_owned(),
-            Harness::Codex => "Codex".to_owned(),
-        }),
-        model: check.model.map(|model| model.model),
-        running: check.running,
-        uncommitted_files: i64::from(check.uncommitted_files),
-        branch: check.branch,
-        remote_url: check.remote_url,
-        blocked: check.blocked,
-        moved: check.moved,
-        moving: check.moving.map(moving_of),
-        agent: check.agent.map(|agent| BridgeAgentMove {
-            name: meta_harness_core::visible_name(&agent.name),
-            memory_bytes: i64::try_from(agent.memory_bytes).unwrap_or(i64::MAX),
-            routines: i64::from(agent.routines),
-            earlier: i64::from(agent.earlier),
-        }),
-    }
-}
-
-pub(crate) fn moving_of(moving: Moving) -> BridgeMoving {
-    BridgeMoving {
-        transfer: moving.transfer,
-        phase: match moving.phase {
-            MovePhase::Preparing => BridgeMovePhase::Preparing,
-            MovePhase::Handed => BridgeMovePhase::Handed,
-        },
-        target_address: moving.target_address,
-        target_name: moving.target_name,
-        target_environment: moving.target_environment,
-        since_ms: i64::try_from(moving.since_ms).unwrap_or(i64::MAX),
-    }
-}
-
-pub(crate) fn arrival_of(arrival: Arrival) -> BridgeArrival {
-    let (kind, thread) = match arrival {
-        Arrival::Landed { thread } => (BridgeArrivalKind::Landed, Some(thread)),
-        Arrival::Starting => (BridgeArrivalKind::Starting, None),
-        Arrival::Refused => (BridgeArrivalKind::Refused, None),
-        Arrival::Unknown => (BridgeArrivalKind::Unknown, None),
-    };
-    BridgeArrival { kind, thread }
-}
-
 fn host_project(project: meta_harness_core::HostProject) -> BridgeHostProject {
     BridgeHostProject {
         root: project.root,
         title: project.title,
         remote_url: project.remote_url,
+    }
+}
+
+pub(crate) fn handoff_of(handoff: Handoff) -> BridgeHandoff {
+    let base = |state, handoff_id, environment_id, label| BridgeHandoff {
+        state,
+        handoff_id,
+        environment_id,
+        label,
+        project_id: None,
+        accepted_at: None,
+        thread_id: None,
+        last_error: None,
+    };
+    match handoff {
+        Handoff::Pending {
+            handoff_id,
+            environment_id,
+            label,
+            project_id,
+            accepted_at,
+        } => BridgeHandoff {
+            project_id,
+            accepted_at,
+            ..base(
+                BridgeHandoffState::Pending,
+                handoff_id,
+                environment_id,
+                label,
+            )
+        },
+        Handoff::Departing {
+            handoff_id,
+            environment_id,
+            label,
+            project_id,
+        } => BridgeHandoff {
+            project_id,
+            ..base(
+                BridgeHandoffState::Departing,
+                handoff_id,
+                environment_id,
+                label,
+            )
+        },
+        Handoff::Departed {
+            handoff_id,
+            environment_id,
+            label,
+            thread_id,
+        } => BridgeHandoff {
+            thread_id: Some(thread_id),
+            ..base(
+                BridgeHandoffState::Departed,
+                handoff_id,
+                environment_id,
+                label,
+            )
+        },
+        Handoff::Failed {
+            handoff_id,
+            environment_id,
+            label,
+            last_error,
+        } => BridgeHandoff {
+            last_error: Some(last_error),
+            ..base(
+                BridgeHandoffState::Failed,
+                handoff_id,
+                environment_id,
+                label,
+            )
+        },
+    }
+}
+
+fn handoff_option(option: HandoffOption) -> BridgeHandoffOption {
+    BridgeHandoffOption {
+        environment_id: option.environment_id,
+        label: option.label,
+        project_id: option.project_id,
+        reason: option.reason,
+        project_selection_required: option.project_selection_required,
+        project_choices: option
+            .project_choices
+            .into_iter()
+            .map(
+                |ProjectChoice {
+                     id,
+                     title,
+                     workspace_root,
+                 }| BridgeProjectChoice {
+                    id,
+                    title,
+                    workspace_root,
+                },
+            )
+            .collect(),
     }
 }

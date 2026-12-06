@@ -2,15 +2,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Barrier, mpsc};
 use std::time::{Duration, Instant};
 
-use meta_harness_core::{
-    AcpAgent, CONNECTION_FILE, Harness, ModelChoice, MovePackage, Permissions, Service,
-    ServiceConfig,
-};
+use meta_harness_core::{AcpAgent, CONNECTION_FILE, Service, ServiceConfig};
 
 use crate::api::details::BridgeLineageRelation;
 use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeItemKind};
 use crate::api::git::{BridgeGitAction, BridgeGitProgressKind};
-use crate::api::moves::{BridgeArrivalKind, BridgeLandingKind, BridgeMovePackage};
 use crate::api::session::RUNTIME;
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeModelChoice, BridgePermissions,
@@ -1052,98 +1048,19 @@ fn make_executable(path: &Path) {
 fn make_executable(_: &Path) {}
 
 #[test]
-fn a_move_in_lands_in_the_project_it_names_and_an_unknown_transfer_has_no_thread() {
+fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
-    let repo = fixture.repo();
-    let url = "https://example.invalid/acme/api.git";
-    git(&repo, &["remote", "add", "origin", url]);
-    let other = fixture.0.join("other");
-    std::fs::create_dir_all(&other).expect("folder");
-    git(&other, &["init", "-q", "-b", "main"]);
-    let handle = host
-        .add_host_project(repo.to_string_lossy().into_owned())
-        .expect("the handle's project");
-    host.add_host_project(other.to_string_lossy().into_owned())
-        .expect("the project the move names");
-    assert_eq!(
-        handle.remote_url.as_deref(),
-        Some(url),
-        "T3 resolves the handle's remote"
-    );
-    let package = BridgeMovePackage {
-        package: MovePackage {
-            from_host: "elsewhere".to_owned(),
-            title: "Move".to_owned(),
-            harness: Harness::Codex,
-            model: ModelChoice {
-                instance: "codex".to_owned(),
-                model: "gpt".to_owned(),
-                options: Vec::new(),
-            },
-            permissions: Permissions::Supervised,
-            branch: "feature".to_owned(),
-            remote_url: url.to_owned(),
-            handoff: "handoff".to_owned(),
-            transcript: Vec::new(),
-            transcript_capped: false,
-            queued: Vec::new(),
-            agent: None,
-            transfer: "transfer".to_owned(),
-        },
-    };
-
-    let refused = host.move_in(other.to_string_lossy().into_owned(), package);
-
-    assert!(refused.thread.is_none() && !refused.lost);
+    let project = project_at(&host, &fixture.repo());
+    let thread = begin(&project, "append first");
+    follow_turns(&thread, 1);
+    assert!(thread.handoff_options().expect("the options").is_empty());
+    assert!(thread.snapshot().expect("the snapshot").handoff.is_none());
     assert!(
-        refused
-            .message
-            .contains("no Git remote that T3 can resolve"),
-        "the project named for the move has no remote: {}",
-        refused.message
-    );
-    let arrival = host
-        .move_status("never-sent".to_owned())
-        .expect("the status of a transfer");
-    assert_eq!(arrival.kind, BridgeArrivalKind::Unknown);
-    assert!(arrival.thread.is_none());
-    stop(service);
-}
-
-#[test]
-fn a_target_project_answers_where_a_move_would_land() {
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let repo = fixture.repo();
-    fixture.push_to_origin();
-    let path = repo.to_string_lossy().into_owned();
-    host.add_host_project(path.clone())
-        .expect("the project the move names");
-    git(&repo, &["branch", "existing"]);
-    git(&repo, &["push", "-q", "-u", "origin", "existing"]);
-    std::thread::sleep(Duration::from_secs(6));
-
-    let fresh = host
-        .preflight(path.clone(), "feature/fresh".to_owned())
-        .expect("a landing");
-    let attach = host
-        .preflight(path.clone(), "existing".to_owned())
-        .expect("a landing");
-    let continued = host
-        .preflight(path.clone(), "main".to_owned())
-        .expect("a landing");
-    std::fs::write(repo.join("README.md"), "dirty\n").expect("edit");
-    let blocked = host.preflight(path, "main".to_owned()).expect("a landing");
-
-    assert_eq!(fresh.kind, BridgeLandingKind::NewWorktree);
-    assert_eq!(attach.kind, BridgeLandingKind::Attach, "{attach:?}");
-    assert_eq!(continued.kind, BridgeLandingKind::Continue);
-    assert_eq!(blocked.kind, BridgeLandingKind::Blocked);
-    assert!(
-        blocked
-            .reason
-            .is_some_and(|reason| reason.contains("uncommitted"))
+        thread
+            .handoff_start("no-such-machine".to_owned(), None)
+            .is_err(),
+        "a move to a machine that is not linked is refused"
     );
     stop(service);
 }

@@ -1,9 +1,6 @@
-use meta_harness_core::{Arrival, Change, Difference, Direction, Harness, McpServer, MoveCheck};
+use meta_harness_core::{Change, Difference, Direction, McpServer};
 
-use crate::api::moves::{
-    BridgeArrivalKind, BridgeConfigKind, BridgeDirection, BridgeMovePhase, BridgeMoving,
-    arrival_of, config_change, move_check_of, move_in_failure, unchanged,
-};
+use crate::api::handoff::{BridgeConfigKind, BridgeDirection, config_change, unchanged};
 
 fn instruction(direction: Direction) -> Difference {
     Difference {
@@ -65,85 +62,26 @@ fn a_change_set_that_moved_since_it_was_shown_is_refused_and_an_unchanged_one_pa
 }
 
 #[test]
-fn a_move_check_says_whether_it_has_moved_and_names_the_move_it_is_making() {
-    let check = |moved| MoveCheck {
-        title: "Fix".into(),
-        model: None,
-        harness: Some(Harness::Codex),
-        running: false,
-        uncommitted_files: 0,
-        branch: Some("fix".into()),
-        remote_url: None,
-        blocked: Some("This session has already moved to another host.".into()),
-        moved,
-        moving: None,
-        agent: None,
-    };
+fn a_handoff_state_keeps_only_the_fields_of_its_own_state() {
+    use crate::api::handoff::{BridgeHandoffState, handoff_of};
+    use meta_harness_core::Handoff;
 
-    assert!(move_check_of(check(true)).moved);
-    assert!(!move_check_of(check(false)).moved);
-
-    let check: MoveCheck = serde_json::from_value(serde_json::json!({
-        "title": "Fix",
-        "model": null,
-        "harness": "codex",
-        "running": false,
-        "uncommitted_files": 0,
-        "branch": "fix",
-        "remote_url": null,
-        "blocked": null,
-        "moved": false,
-        "moving": {
-            "transfer": "abc",
-            "phase": "handed",
-            "target_address": "ws://studio",
-            "target_name": "studio",
-            "target_environment": "env-studio",
-            "since_ms": 1700
-        },
-    }))
-    .expect("a move check");
-
-    assert_eq!(
-        move_check_of(check).moving,
-        Some(BridgeMoving {
-            transfer: "abc".to_owned(),
-            phase: BridgeMovePhase::Handed,
-            target_address: "ws://studio".to_owned(),
-            target_name: "studio".to_owned(),
-            target_environment: "env-studio".to_owned(),
-            since_ms: 1700,
-        })
-    );
-}
-
-#[test]
-fn a_lost_connection_during_move_in_is_not_a_refusal() {
-    let lost = move_in_failure("Meta-Harness closed the connection before it answered.".to_owned());
-    let refused = move_in_failure(
-        "This project has no Git remote that T3 can resolve, so the session cannot move here."
-            .to_owned(),
-    );
-
-    assert!(lost.lost && lost.thread.is_none());
-    assert!(!refused.lost && refused.thread.is_none());
-}
-
-#[test]
-fn a_move_status_reports_landed_starting_or_unknown() {
-    let landed = arrival_of(Arrival::Landed {
-        thread: "thread-1".to_owned(),
+    let departed = handoff_of(Handoff::Departed {
+        handoff_id: "h1".into(),
+        environment_id: "env".into(),
+        label: "studio".into(),
+        thread_id: "thread-2".into(),
     });
-
-    assert_eq!(landed.kind, BridgeArrivalKind::Landed);
-    assert_eq!(landed.thread.as_deref(), Some("thread-1"));
-    assert_eq!(
-        arrival_of(Arrival::Starting).kind,
-        BridgeArrivalKind::Starting
-    );
-    assert_eq!(
-        arrival_of(Arrival::Unknown).kind,
-        BridgeArrivalKind::Unknown
-    );
-    assert!(arrival_of(Arrival::Refused).thread.is_none());
+    assert_eq!(departed.state, BridgeHandoffState::Departed);
+    assert_eq!(departed.thread_id.as_deref(), Some("thread-2"));
+    assert_eq!(departed.last_error, None);
+    let failed = handoff_of(Handoff::Failed {
+        handoff_id: "h2".into(),
+        environment_id: "env".into(),
+        label: "studio".into(),
+        last_error: "Add it there first".into(),
+    });
+    assert_eq!(failed.state, BridgeHandoffState::Failed);
+    assert_eq!(failed.thread_id, None);
+    assert_eq!(failed.last_error.as_deref(), Some("Add it there first"));
 }

@@ -6,6 +6,7 @@ pub struct BridgeSnapshot {
     pub turns: Vec<BridgeTurn>,
     pub transcript: Vec<BridgeTranscriptItem>,
     pub requests: Vec<BridgeRequest>,
+    pub handoff: Option<crate::api::handoff::BridgeHandoff>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

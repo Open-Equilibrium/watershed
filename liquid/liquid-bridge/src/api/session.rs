@@ -89,9 +89,6 @@ pub struct BridgeThreadSummary {
     pub worktree: Option<String>,
     pub running: bool,
     pub archived: bool,
-    pub movable: bool,
-    pub harness_known: bool,
-    pub moving: Option<crate::api::moves::BridgeMoving>,
     pub visited_ms: Option<i64>,
 }
 

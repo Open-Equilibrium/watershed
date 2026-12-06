@@ -115,6 +115,7 @@ enum BridgeEventKind {
   turnCompleted,
   turnAborted,
   turnsChanged,
+  threadChanged,
   rolledBack,
   itemStarted,
   contentDelta,

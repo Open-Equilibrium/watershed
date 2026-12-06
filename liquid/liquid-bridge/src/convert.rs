@@ -209,6 +209,7 @@ impl From<ThreadEvent> for BridgeEvent {
                 with(BridgeEventKind::TurnAborted, Some(turn.0))
             }
             AgentEvent::TurnsChanged => with(BridgeEventKind::TurnsChanged, None),
+            AgentEvent::ThreadChanged => with(BridgeEventKind::ThreadChanged, None),
             AgentEvent::RolledBack => with(BridgeEventKind::RolledBack, None),
             AgentEvent::RequestOpened { request: pending } => BridgeEvent {
                 turn: Some(int(pending.turn.0)),
@@ -275,6 +276,7 @@ pub(crate) fn snapshot(snapshot: Snapshot) -> BridgeSnapshot {
             .map(transcript_item)
             .collect(),
         requests: snapshot.requests.into_iter().map(request).collect(),
+        handoff: snapshot.handoff.map(crate::api::handoff::handoff_of),
     }
 }
 
@@ -413,9 +415,6 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         worktree: thread.worktree.map(|p| p.to_string_lossy().into_owned()),
         running: thread.running,
         archived: thread.archived,
-        movable: thread.harness.is_some(),
-        harness_known: thread.harness_known,
-        moving: thread.moving.map(crate::api::moves::moving_of),
         visited_ms: thread.visited_ms.map(int),
     }
 }

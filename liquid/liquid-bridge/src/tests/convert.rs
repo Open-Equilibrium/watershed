@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, ChatItem, Context,
-    GitStatus, Harness, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, Model, ModelChoice,
+    GitStatus, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, Model, ModelChoice,
     ModelOption, ModelUsage, PendingRequest, Provider, PullRequestCheck, PullRequestDetail,
     Question, Request, RequestId, Snapshot, Statistics, StepStatus, TaskStep, ThreadEvent,
     ThreadSummary, ToolCalls, Turn, TurnFile, TurnId, TurnStatistics, TurnStatus, Usage,
@@ -318,6 +318,7 @@ fn turn_item_and_model_events_cross_with_their_turn_item_text_and_tokens() {
             checkpoint: None,
         },
         AgentEvent::TurnsChanged,
+        AgentEvent::ThreadChanged,
         AgentEvent::RolledBack,
     ]
     .into_iter()
@@ -334,7 +335,8 @@ fn turn_item_and_model_events_cross_with_their_turn_item_text_and_tokens() {
             (BridgeEventKind::TurnCompleted, Some(2), 5),
             (BridgeEventKind::TurnAborted, Some(2), 6),
             (BridgeEventKind::TurnsChanged, None, 7),
-            (BridgeEventKind::RolledBack, None, 8),
+            (BridgeEventKind::ThreadChanged, None, 8),
+            (BridgeEventKind::RolledBack, None, 9),
         ]
     );
 
@@ -581,6 +583,7 @@ fn a_snapshot_carries_its_turns_each_with_its_status_and_its_transcript() {
             duration_ms: None,
         }],
         requests: Vec::new(),
+        handoff: None,
     });
     assert_eq!(snapshot.sequence, 9);
     assert_eq!(
@@ -757,9 +760,6 @@ fn thread_of(id: &str, title: &str) -> ThreadSummary {
         worktree: None,
         running: false,
         archived: false,
-        harness: None,
-        harness_known: true,
-        moving: None,
         visited_ms: None,
     }
 }
@@ -771,7 +771,6 @@ fn a_thread_summary_crosses_with_its_title_and_worktree() {
         branch: Some("main".to_owned()),
         worktree: Some(PathBuf::from("/wt")),
         running: true,
-        harness: Some(Harness::ClaudeCode),
         ..thread_of("t1", "Fix\u{200b} bug")
     });
     assert_eq!(
@@ -784,22 +783,9 @@ fn a_thread_summary_crosses_with_its_title_and_worktree() {
             worktree: Some("/wt".to_owned()),
             running: true,
             archived: false,
-            movable: true,
-            harness_known: true,
-            moving: None,
             visited_ms: None,
         }
     );
-    let other = convert::thread_summary(thread_of("t2", "Other"));
-    assert!(!other.movable, "a thread of another harness cannot move");
-    assert!(other.harness_known, "its service reported the harness");
-
-    let older = convert::thread_summary(ThreadSummary {
-        harness_known: false,
-        ..thread_of("t3", "Older")
-    });
-    assert!(!older.movable);
-    assert!(!older.harness_known, "an older service reported no harness");
 }
 
 #[test]

@@ -8,7 +8,7 @@ import 'agents.dart';
 import 'details.dart';
 import 'events.dart';
 import 'git.dart';
-import 'moves.dart';
+import 'handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -74,6 +74,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeAgent>> agents();
 
+  /// Brings the changes the person was shown; the Liquid-only step of the move dialog (ADR-0308).
   Future<void> bringConfiguration({
     required AgentHost from,
     required BridgeConfigChanges shown,
@@ -101,20 +102,6 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<String> environmentName();
 
   Future<List<BridgeHostProject>> hostProjects();
-
-  Future<BridgeArrival> moveAbort({required String transfer});
-
-  Future<BridgeMoveIn> moveIn({
-    required String root,
-    required BridgeMovePackage package,
-  });
-
-  Future<BridgeArrival> moveStatus({required String transfer});
-
-  Future<BridgeLanding> preflight({
-    required String root,
-    required String branch,
-  });
 
   Future<AgentProject> project({required String root});
 
@@ -193,6 +180,18 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<GitCheckout> git();
 
+  Future<void> handoffAdopt();
+
+  Future<void> handoffCancel();
+
+  Future<List<BridgeHandoffOption>> handoffOptions();
+
+  /// Starts the move. T3 owns it from here; the dialog follows the thread's handoff state.
+  Future<BridgeHandoff> handoffStart({
+    required String environmentId,
+    String? projectId,
+  });
+
   Future<String> id();
 
   Stream<BridgeLineage> lineageEvents();
@@ -204,20 +203,6 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> mergeBack();
 
   Future<BridgeModelChoice?> model();
-
-  Future<BridgeMoveCheck> moveCheck();
-
-  Future<void> moveFinish({required String transfer, String? toHost});
-
-  Future<BridgeMovePackage> moveOut({
-    required String transfer,
-    required String targetAddress,
-    required String targetName,
-    required String targetEnvironment,
-    required bool commit,
-  });
-
-  Future<BridgeMoveRecord?> moveRecord();
 
   Future<void> respond({required String request, required String decision});
 
@@ -473,9 +458,6 @@ class BridgeThreadSummary {
   final String? worktree;
   final bool running;
   final bool archived;
-  final bool movable;
-  final bool harnessKnown;
-  final BridgeMoving? moving;
   final PlatformInt64? visitedMs;
 
   const BridgeThreadSummary({
@@ -486,9 +468,6 @@ class BridgeThreadSummary {
     this.worktree,
     required this.running,
     required this.archived,
-    required this.movable,
-    required this.harnessKnown,
-    this.moving,
     this.visitedMs,
   });
 
@@ -501,9 +480,6 @@ class BridgeThreadSummary {
       worktree.hashCode ^
       running.hashCode ^
       archived.hashCode ^
-      movable.hashCode ^
-      harnessKnown.hashCode ^
-      moving.hashCode ^
       visitedMs.hashCode;
 
   @override
@@ -518,8 +494,5 @@ class BridgeThreadSummary {
           worktree == other.worktree &&
           running == other.running &&
           archived == other.archived &&
-          movable == other.movable &&
-          harnessKnown == other.harnessKnown &&
-          moving == other.moving &&
           visitedMs == other.visitedMs;
 }
