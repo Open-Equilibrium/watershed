@@ -14,6 +14,7 @@ mod statistics;
 mod store;
 mod t3;
 mod thread;
+pub mod thread_state;
 mod util;
 mod visible;
 
@@ -51,6 +52,7 @@ pub use thread::{
     RunStatus, Schedule, ScheduleKind, Snapshot, Thread, ThreadEvent, Turn, TurnFile, TurnStatus,
     UsageLimits, UsageWindow,
 };
+pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
 pub use visible::{visible, visible_lines, visible_name};
 

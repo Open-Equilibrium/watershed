@@ -2,8 +2,8 @@ use meta_harness_core::{
     AgentEvent, Automation, ChatItem, Context, GitStatus, Group, ItemDetail, ItemKind, ItemStatus,
     Lineage, LineageRow, LocalServer, ModelChoice, Pace, PendingRequest, Provider,
     PullRequestCheck, PullRequestDetail, Question, Relation, Request, RunStatus, ScheduleKind,
-    Snapshot, Statistics, StepStatus, ThreadEvent, ThreadSummary, Turn, TurnStatus, Usage,
-    UsageLimits, visible, visible_lines, visible_name,
+    Snapshot, Statistics, StepStatus, ThreadEvent, ThreadState, ThreadSummary, Turn, TurnStatus,
+    Usage, UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -20,7 +20,8 @@ use crate::api::git::{
     BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestDetail,
 };
 use crate::api::session::{
-    BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider, BridgeThreadSummary,
+    BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider, BridgeThreadState,
+    BridgeThreadSummary,
 };
 use crate::api::thread::{
     BridgeContext, BridgeModelUsage, BridgeSnapshot, BridgeStatistics, BridgeToolCalls,
@@ -416,6 +417,20 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         running: thread.running,
         archived: thread.archived,
         visited_ms: thread.visited_ms.map(int),
+        state: thread.state.map(thread_state),
+    }
+}
+
+fn thread_state(state: ThreadState) -> BridgeThreadState {
+    match state {
+        ThreadState::PendingApproval => BridgeThreadState::PendingApproval,
+        ThreadState::AwaitingInput => BridgeThreadState::AwaitingInput,
+        ThreadState::Working => BridgeThreadState::Working,
+        ThreadState::Connecting => BridgeThreadState::Connecting,
+        ThreadState::Waiting => BridgeThreadState::Waiting,
+        ThreadState::Failed => BridgeThreadState::Failed,
+        ThreadState::PlanReady => BridgeThreadState::PlanReady,
+        ThreadState::Completed => BridgeThreadState::Completed,
     }
 }
 

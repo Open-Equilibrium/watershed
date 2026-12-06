@@ -8,6 +8,7 @@ pub(crate) mod projects;
 use crate::git::text;
 use crate::t3::{Client, Server};
 use crate::thread::Thread;
+use crate::thread_state::{self, ThreadState};
 
 #[derive(Debug, Clone)]
 pub struct HostConfig {
@@ -315,6 +316,7 @@ fn thread_summary(t: &Value) -> ThreadSummary {
         running: !t["activeRunId"].is_null(),
         archived: !t["archivedAt"].is_null(),
         visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
+        state: thread_state::of(t),
     }
 }
 
@@ -361,6 +363,8 @@ pub struct ThreadSummary {
     pub running: bool,
     pub archived: bool,
     pub visited_ms: Option<u64>,
+    #[serde(default)]
+    pub state: Option<ThreadState>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -518,6 +522,12 @@ impl Project {
         };
         self.client
             .dispatch(json!({"type": kind, "threadId": thread}))
+            .await
+    }
+
+    pub async fn rename(&self, thread: &str, title: &str) -> Result<(), String> {
+        self.client
+            .dispatch(json!({"type": "thread.metadata.update", "threadId": thread, "title": title}))
             .await
     }
 

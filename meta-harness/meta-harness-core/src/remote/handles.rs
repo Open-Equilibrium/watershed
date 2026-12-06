@@ -97,6 +97,14 @@ impl Project {
         })
         .await
     }
+
+    pub async fn rename(&self, thread: &str, title: &str) -> Result<(), String> {
+        self.call(ProjectCall::Rename {
+            thread: thread.to_owned(),
+            title: title.to_owned(),
+        })
+        .await
+    }
 }
 
 #[derive(Clone)]

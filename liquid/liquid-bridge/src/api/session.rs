@@ -90,6 +90,19 @@ pub struct BridgeThreadSummary {
     pub running: bool,
     pub archived: bool,
     pub visited_ms: Option<i64>,
+    pub state: Option<BridgeThreadState>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeThreadState {
+    PendingApproval,
+    AwaitingInput,
+    Working,
+    Connecting,
+    Waiting,
+    Failed,
+    PlanReady,
+    Completed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -294,6 +307,10 @@ impl AgentProject {
 
     pub fn archive(&self, id: String, archived: bool) -> Result<(), String> {
         run(self.project.archive(&id, archived))
+    }
+
+    pub fn rename(&self, id: String, title: String) -> Result<(), String> {
+        run(self.project.rename(&id, &title))
     }
 
     pub fn git(&self) -> GitCheckout {

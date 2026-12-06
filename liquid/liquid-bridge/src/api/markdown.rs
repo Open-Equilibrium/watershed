@@ -7,7 +7,7 @@ use liquid_channel::{
 };
 use liquid_core::{
     Actor, AreaId, AttachmentId, MarkdownFile, MarkdownImage, MarkdownItem, MarkdownLine, Media,
-    Mutation, Origin, PageId, ViewId, markdown_images, markdown_of as copied,
+    Mutation, Origin, PageId, ViewId, markdown_images, markdown_of as copied, pasted_blocks,
     pasted_markdown as pasted, resolve_markdown_path,
 };
 use serde_json::{Value, json};
@@ -40,6 +40,7 @@ pub enum BridgePastedKind {
     Paragraph,
     Code,
     Math,
+    Table,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,15 +78,36 @@ pub fn markdown_of(paragraphs: Vec<BridgeParagraph>) -> Result<String, String> {
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
+    pasted_items(pasted(&text, ours))
+}
+
+/// A reply's Markdown: as `pasted_markdown`, but each table stays whole, its rows
+/// on lines and its cells split by tabs.
+#[flutter_rust_bridge::frb(sync)]
+pub fn chat_markdown(text: String) -> Vec<BridgePasted> {
+    pasted_items(pasted_blocks(&text, true))
+}
+
+fn pasted_items(items: Vec<MarkdownItem>) -> Vec<BridgePasted> {
     let empty = |style| BridgeParagraph {
         id: String::new(),
         style,
         indent: 0,
         runs: Vec::new(),
     };
-    pasted(&text, ours)
+    items
         .into_iter()
         .filter_map(|item| match item {
+            MarkdownItem::Table(rows) => Some(BridgePasted {
+                kind: BridgePastedKind::Table,
+                paragraph: empty(BridgeTextStyle::Paragraph),
+                language: String::new(),
+                text: rows
+                    .iter()
+                    .map(|row| row.join("\t"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            }),
             MarkdownItem::Line(line) => Some(BridgePasted {
                 kind: BridgePastedKind::Paragraph,
                 paragraph: BridgeParagraph {

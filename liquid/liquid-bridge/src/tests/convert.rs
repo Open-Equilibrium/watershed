@@ -761,6 +761,7 @@ fn thread_of(id: &str, title: &str) -> ThreadSummary {
         running: false,
         archived: false,
         visited_ms: None,
+        state: None,
     }
 }
 
@@ -784,6 +785,7 @@ fn a_thread_summary_crosses_with_its_title_and_worktree() {
             running: true,
             archived: false,
             visited_ms: None,
+            state: None,
         }
     );
 }

@@ -167,6 +167,10 @@ pub(crate) enum ProjectCall {
         thread: String,
         archived: bool,
     },
+    Rename {
+        thread: String,
+        title: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

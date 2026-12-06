@@ -636,6 +636,7 @@ impl Session {
             ProjectCall::Archive { thread, archived } => {
                 to(project.archive(&thread, archived).await?)
             }
+            ProjectCall::Rename { thread, title } => to(project.rename(&thread, &title).await?),
         }
     }
 
