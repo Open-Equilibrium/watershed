@@ -9,6 +9,8 @@ import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
 import '../controls.dart';
+import '../menu.dart';
+import 'right_panel.dart';
 import '../text.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
@@ -49,7 +51,6 @@ import 'session_card_area.dart';
 import 'session_card_layout.dart';
 import 'session_card_settings.dart';
 import 'sidebar.dart';
-import 'start_page.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'agent_cards.dart';
@@ -423,6 +424,7 @@ class _AgentShellState extends State<AgentShell> {
     if (widget.state case final state?) ...{
       Command.diff: _toggleDiff,
       Command.sessionDetails: _toggleCard,
+      Command.rightPanel: _toggleDiff,
       Command.findInThread: () {
         if (widget.workspace?.open.value != null) return;
         _showSession();
@@ -882,11 +884,13 @@ class _AgentShellState extends State<AgentShell> {
                       onChanges: _openDiff,
                       onDismiss: _closeCardPopover,
                       diff: diffOpen
-                          ? DiffPanel(
-                              state: state,
-                              settings: _diffSettings,
-                              parse: widget.parseDiff,
-                              onClose: _toggleDiff,
+                          ? RightPanel(
+                              child: DiffPanel(
+                                state: state,
+                                settings: _diffSettings,
+                                parse: widget.parseDiff,
+                                onClose: _toggleDiff,
+                              ),
                             )
                           : null,
                       child: ChatView(
@@ -985,11 +989,54 @@ class _Header extends StatelessWidget {
             child: Row(
               children: [
                 Flexible(
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([
+                      state.startRoot,
+                      state.sessionTitle,
+                    ]),
+                    builder: (context, _) => Text(
+                      _project,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: ws.textMuted,
+                        fontSize: WsMetrics.fsSmall,
+                      ),
+                    ),
+                  ),
+                ),
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: WsMetrics.iconSm,
+                  color: ws.textFaint,
+                ),
+                Flexible(
                   child: SessionTitle(
                     state: state,
                     style: Theme.of(context).textTheme.labelMedium
                         ?.copyWith(fontWeight: WsMetrics.fwSemibold),
                   ),
+                ),
+                MenuButton<VoidCallback>(
+                  icon: LucideIcons.chevronDown,
+                  tooltip: 'Thread menu',
+                  entries: (choose) => [
+                    MenuRow(
+                      label: 'Rename thread',
+                      onTap: () => choose(() => state.renaming.value = true),
+                    ),
+                    MenuRow(
+                      label: 'Copy thread ID',
+                      onTap: () => choose(
+                        () => unawaited(
+                          Clipboard.setData(
+                            ClipboardData(text: state.session?.id ?? ''),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  onSelected: (action) => action(),
                 ),
                 Flexible(
                   child: ListenableBuilder(
@@ -997,29 +1044,6 @@ class _Header extends StatelessWidget {
                     builder: (context, _) => state.sessionBuiltIn.value
                         ? chip('Liquid AI')
                         : const SizedBox.shrink(),
-                  ),
-                ),
-                Flexible(
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      state.startRoot,
-                      state.sessionTitle,
-                    ]),
-                    builder: (context, _) => chip(_project),
-                  ),
-                ),
-                Flexible(
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      state.model,
-                      state.providers,
-                    ]),
-                    builder: (context, _) => switch (state.model.value) {
-                      final model? => chip(
-                        modelName(state.providers.value, model),
-                      ),
-                      null => const SizedBox.shrink(),
-                    },
                   ),
                 ),
               ],

@@ -871,29 +871,34 @@ void main() {
     expectNone(find.text('Notifications'));
   });
 
-  testWidgets('⌘⇧B shows and hides the thread details, ⌘⌥B is left free, and '
-      'in a narrow window it is a popover that Escape closes', (tester) async {
-    await show(tester);
-    expectOne(find.byType(SessionCard));
-    await chord(tester, LogicalKeyboardKey.keyB, option: true);
-    expectOne(find.byType(SessionCard));
-    await chord(tester, LogicalKeyboardKey.keyB, shift: true);
-    expectNone(find.byType(SessionCard));
-    await chord(tester, LogicalKeyboardKey.keyB, shift: true);
-    expectOne(find.byType(SessionCard));
+  testWidgets(
+    '⌘⇧B shows and hides the thread details, ⌘⌥B opens the right '
+    'panel instead, and in a narrow window it is a popover that Escape closes',
+    (tester) async {
+      await show(tester);
+      expectOne(find.byType(SessionCard));
+      await chord(tester, LogicalKeyboardKey.keyB, option: true);
+      expectOne(find.byType(DiffPanel));
+      await chord(tester, LogicalKeyboardKey.keyB, option: true);
+      expectNone(find.byType(DiffPanel));
+      await chord(tester, LogicalKeyboardKey.keyB, shift: true);
+      expectNone(find.byType(SessionCard));
+      await chord(tester, LogicalKeyboardKey.keyB, shift: true);
+      expectOne(find.byType(SessionCard));
 
-    await show(
-      tester,
-      size: const Size(900, 900),
-      transcript: [userMessage(1, 'Fix login')],
-    );
-    expectNone(find.byType(SessionCard));
-    await chord(tester, LogicalKeyboardKey.keyB, shift: true);
-    expectOne(find.byType(SessionCard));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expectNone(find.byType(SessionCard));
-  });
+      await show(
+        tester,
+        size: const Size(900, 900),
+        transcript: [userMessage(1, 'Fix login')],
+      );
+      expectNone(find.byType(SessionCard));
+      await chord(tester, LogicalKeyboardKey.keyB, shift: true);
+      expectOne(find.byType(SessionCard));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expectNone(find.byType(SessionCard));
+    },
+  );
 
   testWidgets('the thread details toggle fills with the accent while the card '
       'shows', (tester) async {
@@ -1087,6 +1092,45 @@ void main() {
     await show(tester, transcript: [userMessage(1, 'Fix login')]);
     expectOne(find.byTooltip('Model'));
     expectOne(find.byTooltip('Permissions'));
+  });
+
+  testWidgets('the header reads Project › Thread, and a menu after the title '
+      'renames it', (tester) async {
+    await show(tester);
+    final header = find.byKey(const Key('session-header'));
+    expectOne(find.descendant(of: header, matching: find.text('acme-api')));
+    expectOne(
+      find.descendant(
+        of: header,
+        matching: find.byIcon(LucideIcons.chevronRight),
+      ),
+    );
+    await tap(tester, find.byTooltip('Thread menu'));
+    await tap(tester, find.text('Rename thread'));
+    expectOne(find.byKey(const Key('rename field')));
+  });
+
+  testWidgets(
+    '⌘⌥B opens the right panel on its Diff tab, and again closes it',
+    (tester) async {
+      await show(tester);
+      expectNone(find.byType(DiffPanel));
+      await chord(tester, LogicalKeyboardKey.keyB, option: true);
+      expectOne(find.byType(DiffPanel));
+      expectOne(find.byKey(const Key('right panel tab Diff')));
+      await chord(tester, LogicalKeyboardKey.keyB, option: true);
+      expectNone(find.byType(DiffPanel));
+    },
+  );
+
+  testWidgets('a new thread names the agent host it runs on, and Run on lists '
+      'the hosts to choose', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Fix login')]);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Run on This Mac'));
+    expectOne(find.text('This Mac'));
   });
 
   testWidgets('Reply to this response quotes the reply in the composer', (

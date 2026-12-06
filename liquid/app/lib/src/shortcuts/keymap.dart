@@ -319,6 +319,12 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyB, meta: true, shift: true),
   ),
+  rightPanel(
+    'Right panel',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyB, meta: true, alt: true),
+    liquid: true,
+  ),
   focusInput(
     'Focus input',
     Area.app,

@@ -69,6 +69,7 @@ class StartChips extends StatelessWidget {
       children: [
         if (!state.agents.composing.value && state.startRoot.value != null)
           WorkspaceMenu(state: state),
+        RunOnMenu(state: state),
         ModelMenu(
           providers: state.providers.value,
           choice: state.model.value,
@@ -79,6 +80,40 @@ class StartChips extends StatelessWidget {
           onChanged: (next) => unawaited(state.setPermissions(next)),
         ),
       ],
+    ),
+  );
+}
+
+/// Where a new thread runs: the agent host it starts on, chosen here for it alone.
+class RunOnMenu extends StatelessWidget {
+  const RunOnMenu({super.key, required this.state});
+
+  final SessionState state;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state.startRoot,
+    builder: (context, _) => MenuButton<String?>(
+      tooltip: 'Agent host',
+      entries: (choose) => [
+        for (final address in state.hostAddresses)
+          MenuRow(
+            label: state.hostNameOf(address),
+            checked: address == state.startAddress,
+            onTap: () => choose(address),
+          ),
+      ],
+      onSelected: (address) => unawaited(state.startOn(address)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        child: Text(
+          'Run on ${state.hostNameOf(state.startAddress)}',
+          style: TextStyle(
+            fontSize: WsMetrics.fsSmall,
+            color: context.ws.textMuted,
+          ),
+        ),
+      ),
     ),
   );
 }

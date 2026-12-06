@@ -6,7 +6,7 @@ References: Notion, AppFlowy, Microsoft Loop and T3 Code.
 
 ## Principles
 
-1. **Content first.** Chrome recedes: generous whitespace, few lines, controls appear when needed. Every screen still explains itself: a Chat's header names its participants and, for an agent, its work folder and model, and a new Chat greets with them; nothing is decorative.
+1. **Content first.** Chrome recedes: generous whitespace, few lines, controls appear when needed. Every screen still explains itself: a Chat's header reads Project › Thread, as T3 Code's breadcrumb does (T3 wins over the earlier header contents, ADR-0295), and a new Chat greets with its project; nothing is decorative.
 2. **Calm neutrals, one accent.** Color always carries meaning: the accent marks selection and the primary action, warning marks "waiting for you", success and danger mark results.
 3. **Dense where people develop.** Monospace for code, paths and tool calls; tabular figures for numbers; prose stays airy.
 4. **Everything through tokens.** Color, type, spacing, radii, shadows and motion are named tokens, so changing a token changes every GUI.
@@ -36,7 +36,9 @@ References: Notion, AppFlowy, Microsoft Loop and T3 Code.
 - A checked App draft that a thread's agent wrote shows at the end of that thread's Chat as the App draft row, titled “Draft of <App>”.
 - A card that appears in a thread not in view is an info notice in the status bar naming the agent; its Open link shows that thread.
 - Consecutive tool calls form one row, “N tool calls”, collapsed until opened; the turn's lines follow the group. A code block in a reply names its language and has Copy, and a table in a reply is a bordered grid with a bold header row. Double-clicking a thread's title renames it: Enter saves, Esc cancels. In the composer, ⌥↑ at its start edits the last queued message, and ⌘⌥⏎ sends the text in a new thread of the same project.
-- A thread's menu groups Copy (path, branch, thread ID) as a submenu that opens beneath it. A plan the agent proposes shows as a card, Proposed plan, with its Markdown and Copy. A reply's prompts form a timeline minimap at the chat's right edge; each tick scrolls to its prompt. The composer footer always shows the model and permissions of the thread.
+- Every menu's submenu rows open with → or a click and close with ← or a click on their row; their rows take ↓ and ↑ and ⏎ like any other row.
+- The right panel opens beside the Chat with ⌘⌥B on its Diff tab, which is first; ⌘D shows the same Diff panel. ⌘J is reserved for the terminal panel. A new thread's Run on names the agent host it starts on.
+- A thread's menu groups Copy (path, branch, thread ID) as a submenu. A plan the agent proposes shows as a card, Proposed plan, with its Markdown and Copy. A reply's prompts form a timeline minimap at the chat's right edge; each tick scrolls to its prompt. The composer footer always shows the model and permissions of the thread.
 - A thread row's state word follows T3 Code's sidebar, in its order: “Pending Approval”, “Awaiting Input”, “Connecting”, “Working”, “Waiting”, “Failed”, “Plan Ready” or “Completed” (finished since the last visit); otherwise its time. Meta-Harness derives it from T3's thread state. Thread jump is ⌘1–⌘9 in sidebar order; the Chat has no tab strip.
 - A Chat scrolled away from its newest message shows “Scroll to end” above the input. ⌘F opens the shared find bar for the thread, and “Reply to this response” quotes a reply into the composer.
 - Roles: the grant picker lists areas, Pages, Sources, Tables and Apps; a Source takes only Read, its other capabilities dimmed with “Sources are read-only”. A Role’s sensitive changes are four checkboxes under its grants, captioned “An agent’s sensitive change waits for your approval.”. A Page’s and a Source’s ··· menu has a Protected entry with ✓ when on. An agent’s Workspace Role is a menu row beside its Model; the built-in agent’s sits under Agents in Roles.
