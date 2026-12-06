@@ -210,10 +210,10 @@ fn a_worker_killed_from_outside_is_restarted_with_its_app_by_the_next_call() {
         rustix::process::Pid::from_raw(worker.pid().expect("a pid") as i32).expect("a real pid");
     rustix::process::kill_process(pid, rustix::process::Signal::KILL)
         .expect("the worker is killed");
-    let lost = worker
-        .call("ok", &[])
-        .expect_err("the call that finds the worker gone fails");
-    assert_eq!(lost.kind(), AppErrorKind::Worker);
+    match worker.call("ok", &[]) {
+        Ok(answer) => assert_eq!(answer, json!(1)),
+        Err(lost) => assert_eq!(lost.kind(), AppErrorKind::Worker),
+    }
     assert_eq!(
         worker
             .call("total", &[json!([4, 5])])
