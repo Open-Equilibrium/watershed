@@ -113,6 +113,7 @@ class _AgentShellState extends State<AgentShell> {
   late final _settings =
       widget.settings ?? ValueNotifier<SettingsSection?>(null);
   final _focus = FocusNode(debugLabel: 'shell');
+  final _finding = ValueNotifier(false);
   late final _cards = widget.state == null || widget.workspace == null
       ? null
       : AgentCards(state: widget.state!, workspace: widget.workspace!);
@@ -308,6 +309,7 @@ class _AgentShellState extends State<AgentShell> {
     _composer.dispose();
     _composerFocus.dispose();
     _diffOpen.dispose();
+    _finding.dispose();
     _card.dispose();
     _cardToggleFocus.dispose();
     if (widget.settings == null) _settings.dispose();
@@ -357,9 +359,21 @@ class _AgentShellState extends State<AgentShell> {
     }
   }
 
-  void _toggleStatistics(SessionState state) {
+  void _jumpToThread(SessionState state, int index) {
+    final threads = sidebarThreads(state);
+    if (index >= threads.length) return;
+    final listed = threads[index];
     _showSession();
-    state.statisticsOpen.value = !state.statisticsOpen.value;
+    if (state.session?.id != listed.thread.id ||
+        state.sessionAddress != listed.address) {
+      unawaited(
+        state.open(
+          listed.thread.id,
+          address: listed.address,
+          root: listed.root,
+        ),
+      );
+    }
   }
 
   void _toggleCard() {
@@ -407,10 +421,13 @@ class _AgentShellState extends State<AgentShell> {
 
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
-      Command.chat: _showSession,
       Command.diff: _toggleDiff,
       Command.sessionDetails: _toggleCard,
-      Command.statistics: () => _toggleStatistics(state),
+      Command.findInThread: () {
+        if (widget.workspace?.open.value != null) return;
+        _showSession();
+        _finding.value = true;
+      },
       Command.focusInput: () {
         _showSession();
         unawaited(
@@ -491,12 +508,7 @@ class _AgentShellState extends State<AgentShell> {
           label: 'View',
           menus: [
             PlatformMenuItemGroup(
-              members: [
-                item(Command.chat),
-                item(Command.diff),
-                item(Command.sessionDetails),
-                item(Command.statistics),
-              ],
+              members: [item(Command.diff), item(Command.sessionDetails)],
             ),
             PlatformMenuItemGroup(members: [item(Command.focusInput)]),
             provided(PlatformProvidedMenuItemType.toggleFullScreen),
@@ -541,6 +553,11 @@ class _AgentShellState extends State<AgentShell> {
               ...Fixed.switchWorkspace.bind([
                 for (var index = 0; index < 9; index++)
                   () => unawaited(workspaces.switchTo(index)),
+              ]),
+            if (widget.state case final state?)
+              ...Fixed.jumpToThread.bind([
+                for (var index = 0; index < 9; index++)
+                  () => _jumpToThread(state, index),
               ]),
           },
           child: UndoScope(
@@ -839,7 +856,6 @@ class _AgentShellState extends State<AgentShell> {
           toggleFocus: _cardToggleFocus,
           onDetails: _toggleCard,
         ),
-        const _Tabs(),
         Expanded(
           child: Stack(
             children: [
@@ -877,6 +893,7 @@ class _AgentShellState extends State<AgentShell> {
                         state: state,
                         input: input,
                         cards: _cards,
+                        finding: _finding,
                         onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
                       ),
                     );
@@ -1044,40 +1061,6 @@ class _DetailsButton extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _Tabs extends StatelessWidget {
-  const _Tabs();
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space6),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
-      child: Semantics(
-        selected: true,
-        inMutuallyExclusiveGroup: true,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: ws.accent, width: 2)),
-          ),
-          child: CommandHint(
-            command: Command.chat,
-            child: Text(
-              'Chat',
-              style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class CommandHint extends StatelessWidget {

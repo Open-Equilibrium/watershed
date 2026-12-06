@@ -5,8 +5,11 @@ import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
 
 const fakeEnvironment = 'env-fake';
@@ -858,6 +861,7 @@ BridgeThreadSummary threadOf(
   String? worktree,
   bool running = false,
   int? updatedMs,
+  int? visitedMs,
 }) => BridgeThreadSummary(
   id: id,
   title: title ?? id,
@@ -865,6 +869,7 @@ BridgeThreadSummary threadOf(
   running: running,
   archived: false,
   updatedMs: updatedMs,
+  visitedMs: visitedMs,
 );
 
 BridgeSnapshot snapshotOf({
@@ -1119,3 +1124,49 @@ BridgePullRequestDetail pullRequestDetailOf({int number = 7}) =>
       fixPrompt: 'Fix the checks',
       resolvePrompt: 'Resolve the conflicts',
     );
+
+/// Stands in for the bridge's Markdown reader: paragraphs, bullets and fenced code.
+List<BridgePasted> plainMarkdown(String text, bool ours) {
+  final pasted = <BridgePasted>[];
+  final code = <String>[];
+  var fenced = false;
+  BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
+    kind: BridgePastedKind.paragraph,
+    paragraph: BridgeParagraph(
+      indent: 0,
+      id: '',
+      style: style,
+      runs: [BridgeRun(text: text, marks: const [])],
+    ),
+    language: '',
+    text: '',
+  );
+  for (final text in text.split('\n')) {
+    if (text.startsWith('```')) {
+      if (fenced) {
+        pasted.add(
+          BridgePasted(
+            kind: BridgePastedKind.code,
+            paragraph: BridgeParagraph(
+              indent: 0,
+              id: '',
+              style: BridgeTextStyle.paragraph,
+              runs: const [],
+            ),
+            language: '',
+            text: code.join('\n'),
+          ),
+        );
+        code.clear();
+      }
+      fenced = !fenced;
+    } else if (fenced) {
+      code.add(text);
+    } else if (text.startsWith('- ')) {
+      pasted.add(line(text.substring(2), BridgeTextStyle.bullet));
+    } else if (text.trim().isNotEmpty) {
+      pasted.add(line(text, BridgeTextStyle.paragraph));
+    }
+  }
+  return pasted;
+}

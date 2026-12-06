@@ -81,10 +81,7 @@ class _ActionAreaState extends State<ActionArea> {
         SizedBox(
           height: actionAreaHeight,
           child: ListenableBuilder(
-            listenable: Listenable.merge([
-              state.request,
-              state.handoff,
-            ]),
+            listenable: Listenable.merge([state.request, state.handoff]),
             builder: (context, _) {
               final move = state.handoff.value;
               if (move != null) {
@@ -330,6 +327,11 @@ class _ComposerState extends State<Composer> {
     );
   }
 
+  void _sendQueuedNow(SessionState state) {
+    final first = state.queued.value.firstOrNull;
+    if (first != null) unawaited(state.sendQueuedNow(first));
+  }
+
   void _edit(BridgeTurn turn) {
     setState(() => _editing = turn);
     writeText(
@@ -410,6 +412,7 @@ class _ComposerState extends State<Composer> {
                   bindings: keys.bind({
                     Command.send: () => _send(steer: busy),
                     Command.queue: () => _send(steer: false),
+                    Command.steerQueued: () => _sendQueuedNow(state),
                     if (busy) Command.stop: state.stop,
                   }),
                   child: Focus(

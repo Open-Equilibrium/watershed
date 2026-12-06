@@ -375,6 +375,40 @@ class _NewThreadButton extends StatelessWidget {
   );
 }
 
+typedef _Project = ({String? address, String root});
+
+({List<_Project> roots, List<HostThread> listed}) _sidebarGroups(
+  SessionState state,
+) {
+  final agentThreads = state.agents.threads;
+  final listed = [
+    for (final listed in state.recent.value)
+      if (!agentThreads.contains(listed.thread.id)) listed,
+  ];
+  final roots = <_Project>{
+    for (final root in state.projects.roots.value) (address: null, root: root),
+    for (final thread in listed)
+      if (!state.isNoProject(thread))
+        (address: thread.address, root: thread.root),
+  };
+  return (roots: roots.toList(), listed: listed);
+}
+
+/// The threads in the order the sidebar lists them: each project's, then those without one.
+List<HostThread> sidebarThreads(SessionState state) {
+  final groups = _sidebarGroups(state);
+  return [
+    for (final project in groups.roots)
+      for (final thread in groups.listed)
+        if (thread.address == project.address &&
+            thread.root == project.root &&
+            !state.isNoProject(thread))
+          thread,
+    for (final thread in groups.listed)
+      if (state.isNoProject(thread)) thread,
+  ];
+}
+
 class _ThreadGroups extends StatelessWidget {
   const _ThreadGroups({
     required this.state,
@@ -402,21 +436,10 @@ class _ThreadGroups extends StatelessWidget {
     builder: (context, _) {
       final open = workspace?.open.value == null;
       final current = state.session?.id;
-      final agentThreads = state.agents.threads;
-      final listed = [
-        for (final listed in state.recent.value)
-          if (!agentThreads.contains(listed.thread.id)) listed,
-      ];
+      final (:roots, :listed) = _sidebarGroups(state);
       if (state.projects.roots.value.isEmpty && listed.isEmpty) {
         return _NoThreads(state: state);
       }
-      final roots = <({String? address, String root})>{
-        for (final root in state.projects.roots.value)
-          (address: null, root: root),
-        for (final thread in listed)
-          if (!state.isNoProject(thread))
-            (address: thread.address, root: thread.root),
-      };
       Widget session(HostThread listed) => _SessionRow(
         state: state,
         listed: listed,
@@ -424,13 +447,7 @@ class _ThreadGroups extends StatelessWidget {
             open &&
             listed.thread.id == current &&
             listed.address == state.sessionAddress,
-        status:
-            listed.thread.id == current &&
-                listed.address == state.sessionAddress
-            ? state.status.value
-            : listed.thread.running
-            ? RunStatus.running
-            : RunStatus.idle,
+        word: _stateWord(state, listed),
         onShow: onShow,
         onMove: onMove,
       );
@@ -592,12 +609,36 @@ class _ProjectRow extends StatelessWidget {
   }
 }
 
+enum _StateWord { none, working, pendingApproval, awaitingInput, completed }
+
+/// The state word of a thread, as T3 Code's sidebar shows it. The bridge reports
+/// requests only for the open thread, so other threads show Working or Completed.
+_StateWord _stateWord(SessionState state, HostThread listed) {
+  final open =
+      listed.thread.id == state.session?.id &&
+      listed.address == state.sessionAddress;
+  if (open) {
+    final request = state.request.value;
+    if (request?.approval != null) return _StateWord.pendingApproval;
+    if (request != null) return _StateWord.awaitingInput;
+    return state.status.value == RunStatus.running
+        ? _StateWord.working
+        : _StateWord.none;
+  }
+  if (listed.thread.running) return _StateWord.working;
+  final updated = listed.thread.updatedMs;
+  final visited = listed.thread.visitedMs;
+  return updated != null && visited != null && updated > visited
+      ? _StateWord.completed
+      : _StateWord.none;
+}
+
 class _SessionRow extends StatelessWidget {
   const _SessionRow({
     required this.state,
     required this.listed,
     required this.selected,
-    required this.status,
+    required this.word,
     required this.onShow,
     this.onMove,
   });
@@ -605,16 +646,30 @@ class _SessionRow extends StatelessWidget {
   final SessionState state;
   final HostThread listed;
   final bool selected;
-  final RunStatus status;
+  final _StateWord word;
   final VoidCallback? onShow;
   final void Function(HostThread listed)? onMove;
 
   BridgeThreadSummary get thread => listed.thread;
 
+  void _copy(String text) =>
+      unawaited(Clipboard.setData(ClipboardData(text: text)));
+
   (String, Color) _label(BuildContext context) {
     final ws = context.ws;
     if (thread.archived) return ('archived', ws.textFaint);
-    if (status != RunStatus.idle) return statusLabel(context, status);
+    switch (word) {
+      case _StateWord.working:
+        return ('Working', ws.accent);
+      case _StateWord.pendingApproval:
+        return ('Pending Approval', ws.warning);
+      case _StateWord.awaitingInput:
+        return ('Awaiting Input', ws.warning);
+      case _StateWord.completed:
+        return ('Completed', ws.success);
+      case _StateWord.none:
+        break;
+    }
     final updated = thread.updatedMs;
     return (
       updated == null ? '' : formatAgo(updated, DateTime.now()),
@@ -646,6 +701,11 @@ class _SessionRow extends StatelessWidget {
           ),
           enabled: !thread.running,
         ),
+        null,
+        RowAction('Copy path', () => _copy(thread.worktree ?? listed.root)),
+        if (thread.branch case final branch?)
+          RowAction('Copy branch', () => _copy(branch)),
+        RowAction('Copy thread ID', () => _copy(thread.id)),
         null,
         RowAction(
           'Delete…',
@@ -713,21 +773,25 @@ class _SessionRow extends StatelessWidget {
                           ),
                           const SizedBox(width: WsMetrics.space2),
                         ],
-                        Stack(
-                          alignment: Alignment.centerRight,
-                          children: [
-                            Opacity(
-                              opacity: shown ? 0 : 1,
-                              child: Text(
-                                text,
-                                style: TextStyle(
-                                  color: color,
-                                  fontSize: WsMetrics.fsSmall,
+                        Flexible(
+                          child: Stack(
+                            alignment: Alignment.centerRight,
+                            children: [
+                              Opacity(
+                                opacity: shown ? 0 : 1,
+                                child: Text(
+                                  text,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: color,
+                                    fontSize: WsMetrics.fsSmall,
+                                  ),
                                 ),
                               ),
-                            ),
-                            menu,
-                          ],
+                              menu,
+                            ],
+                          ),
                         ),
                       ],
                     ),

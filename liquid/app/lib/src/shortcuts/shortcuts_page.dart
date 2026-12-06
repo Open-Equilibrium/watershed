@@ -47,12 +47,12 @@ const List<_Group> _left = [
       _Entry(Command.newPage),
       _Entry(Command.settings),
       _Entry(Command.powerBar),
-      _Entry(Command.chat),
       _Entry(Command.diff),
       _Entry(Command.sessionDetails),
-      _Entry(Command.statistics),
       _Entry(Command.focusInput),
+      _Entry(Command.findInThread),
       _Entry.fixed(Fixed.switchWorkspace),
+      _Entry.fixed(Fixed.jumpToThread),
     ],
   ),
   (
@@ -61,6 +61,7 @@ const List<_Group> _left = [
     [
       _Entry(Command.send),
       _Entry(Command.queue),
+      _Entry(Command.steerQueued),
       _Entry.fixed(Fixed.newLine),
       _Entry(Command.stop),
       _Entry(Command.dismissNotice),

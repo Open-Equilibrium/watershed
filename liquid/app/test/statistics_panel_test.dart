@@ -96,9 +96,7 @@ void main() {
   }
 
   Future<void> openPanel(WidgetTester tester) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.tap(find.text('Statistics'));
     await tester.pumpAndSettle();
   }
 
@@ -110,8 +108,16 @@ void main() {
   void expectInPanel(String text) =>
       expect(inPanel(find.text(text)), findsOneWidget);
 
-  testWidgets('⌘U opens the statistics; Escape closes them', (tester) async {
+  testWidgets('the details card’s Statistics row opens the statistics; Escape '
+      'closes them, and ⌘U does nothing', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
     await show(tester);
+    expect(find.byKey(const Key('statistics-panel')), findsNothing);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('statistics-panel')), findsNothing);
 
     await openPanel(tester);

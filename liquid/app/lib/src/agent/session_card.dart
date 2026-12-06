@@ -7,7 +7,6 @@ import '../diff/turn_scope.dart';
 import '../rust/api/details.dart';
 import '../session/session_statistics.dart';
 import '../session/session_state.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -447,15 +446,6 @@ class _StatisticsSection extends StatelessWidget {
             children: [
               Icon(LucideIcons.barChart3, size: 16, color: ws.textFaint),
               const Text('Statistics'),
-              const Spacer(),
-              Text(
-                Keymap.of(context).label(Command.statistics),
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  fontWeight: WsMetrics.fwRegular,
-                  color: ws.textFaint,
-                ),
-              ),
             ],
           ),
         ],

@@ -6,18 +6,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/session_card.dart';
 import 'package:liquid/src/agent/start_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 
+import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -26,6 +30,8 @@ void main() {
   late SessionState state;
   var sequence = 0;
 
+  setUp(() => SectionMarkdown.read = plainMarkdown);
+
   Future<void> show(
     WidgetTester tester, {
     List<BridgeTranscriptItem> transcript = const [],
@@ -33,10 +39,11 @@ void main() {
     List<BridgeRequest> requests = const [],
     Size size = const Size(1600, 900),
     bool builtIn = false,
+    List<BridgeThreadSummary> threads = const [],
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
-    project = FakeAgentHost();
+    project = FakeAgentHost()..threadList = threads;
     project.session
       ..current = snapshotOf(
         transcript: transcript,
@@ -93,10 +100,13 @@ void main() {
     WidgetTester tester,
     LogicalKeyboardKey key, {
     bool option = false,
+    bool shift = false,
   }) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     if (option) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(key);
+    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     if (option) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pumpAndSettle();
@@ -224,7 +234,7 @@ void main() {
     expect(composerText(tester), 'Hello agent');
   });
 
-  testWidgets('while the agent runs, Enter steers it, ⌥⏎ queues a follow-up, '
+  testWidgets('while the agent runs, Enter steers it, ⌘⏎ queues a follow-up, '
       'and Stop generation stops it', (tester) async {
     await show(tester, turns: [running(1)]);
     await typeInComposer(tester, 'Use the faster API');
@@ -233,10 +243,7 @@ void main() {
     expect(actions(), ['steer Use the faster API']);
 
     await typeInComposer(tester, 'Add a test');
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.enter);
     expect(actions().last, 'send Add a test');
 
     await tap(tester, find.text('Stop generation'));
@@ -290,6 +297,25 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(actions().last, 'steer Add a fix');
+  });
+
+  testWidgets('⌘⇧⏎ sends the first queued message now', (tester) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [
+        running(1),
+        turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
+      ],
+    );
+    await chord(tester, LogicalKeyboardKey.keyL);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(actions().last, 'send now 2');
   });
 
   testWidgets('Edit from here rewinds the chat and returns the prompt, and '
@@ -652,7 +678,7 @@ void main() {
         ),
       ],
     );
-    expectOne(find.text('Thinking'));
+    expectOne(find.text('Thought'));
     expectOne(find.textContaining('flutter test'));
     expectOne(find.text('1.2 s'));
     expectOne(find.byIcon(LucideIcons.check));
@@ -769,13 +795,15 @@ void main() {
     expectNone(find.text('Notifications'));
   });
 
-  testWidgets('⌥⌘B shows and hides the thread details, and in a narrow window '
-      'it is a popover that Escape closes', (tester) async {
+  testWidgets('⌘⇧B shows and hides the thread details, ⌘⌥B is left free, and '
+      'in a narrow window it is a popover that Escape closes', (tester) async {
     await show(tester);
     expectOne(find.byType(SessionCard));
     await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    expectOne(find.byType(SessionCard));
+    await chord(tester, LogicalKeyboardKey.keyB, shift: true);
     expectNone(find.byType(SessionCard));
-    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    await chord(tester, LogicalKeyboardKey.keyB, shift: true);
     expectOne(find.byType(SessionCard));
 
     await show(
@@ -784,7 +812,7 @@ void main() {
       transcript: [userMessage(1, 'Fix login')],
     );
     expectNone(find.byType(SessionCard));
-    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    await chord(tester, LogicalKeyboardKey.keyB, shift: true);
     expectOne(find.byType(SessionCard));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
@@ -796,7 +824,149 @@ void main() {
     await show(tester);
     final toggle = find.byKey(const Key('session-card-toggle'));
     expect(boxOf(tester, toggle).color, tester.element(toggle).ws.accentSubtle);
-    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    await chord(tester, LogicalKeyboardKey.keyB, shift: true);
     expect(boxOf(tester, toggle).color, isNull);
+  });
+
+  testWidgets('the Chat has no tab strip, and ⌘1 to ⌘9 open the threads in '
+      'sidebar order', (tester) async {
+    await show(
+      tester,
+      threads: [
+        threadOf('thread-1', title: 'Login work'),
+        threadOf('thread-2', title: 'Search'),
+        threadOf('thread-3', title: 'Docs'),
+      ],
+    );
+    expectNone(find.text('Chat'));
+    await chord(tester, LogicalKeyboardKey.digit3);
+    expect(project.calls.last, 'open thread-3');
+    await chord(tester, LogicalKeyboardKey.digit2);
+    expect(project.calls.last, 'open thread-2');
+    await chord(tester, LogicalKeyboardKey.digit9);
+    expect(project.calls.last, 'open thread-2', reason: 'no ninth thread');
+  });
+
+  testWidgets('a thread row names its state: Working while it runs, Pending '
+      'Approval for the open thread, Completed when it finished unseen', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      requests: [approvalOf('a1')],
+      threads: [
+        threadOf('thread-1', title: 'Login work', updatedMs: 1000),
+        threadOf('thread-2', title: 'Search', running: true),
+        threadOf('thread-3', title: 'Docs', updatedMs: 2000, visitedMs: 1000),
+      ],
+    );
+    Finder row(String id) => find.byKey(Key('session-$id'));
+    expectOne(
+      find.descendant(
+        of: row('thread-1'),
+        matching: find.text('Pending Approval'),
+      ),
+    );
+    expectOne(
+      find.descendant(of: row('thread-2'), matching: find.text('Working')),
+    );
+    expectOne(
+      find.descendant(of: row('thread-3'), matching: find.text('Completed')),
+    );
+  });
+
+  testWidgets('scrolled up from the newest message, Scroll to end returns to '
+      'it', (tester) async {
+    await show(
+      tester,
+      transcript: [for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n')],
+    );
+    expectNone(find.text('Scroll to end'));
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(ChatView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, 600),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Scroll to end'));
+    expectNone(find.text('Scroll to end'));
+  });
+
+  testWidgets('an assistant reply renders its Markdown: a list and a code '
+      'block', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(1, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'Done\n- first\n- second\n```\nflutter test\n```',
+        ),
+      ],
+    );
+    expectOne(find.text('Done'));
+    expectNone(find.textContaining('```'));
+    expect(find.text('•'), findsNWidgets(2));
+    expectOne(find.text('first'));
+    expectOne(find.textContaining('flutter test'));
+  });
+
+  testWidgets('Reply to this response quotes the reply in the composer', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(1, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'Use the cache',
+        ),
+      ],
+    );
+    await hover(tester, find.text('Use the cache'));
+    await tap(tester, find.text('Reply to this response'));
+    expect(composerText(tester), '> Use the cache\n\n');
+  });
+
+  testWidgets('⌘F finds text in the thread, Enter steps to the next match, and '
+      'Escape closes the find', (tester) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), userMessage(2, 'Check the login')],
+    );
+    await chord(tester, LogicalKeyboardKey.keyF);
+    final field = find.byKey(const Key('document find field'));
+    expectOne(field);
+    await tester.enterText(field, 'login');
+    await tester.pumpAndSettle();
+    expectOne(find.text('1 of 2'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expectOne(find.text('2 of 2'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(field);
+  });
+
+  testWidgets('a thread’s menu copies its path, branch and ID', (tester) async {
+    final copied = recordClipboard(tester);
+    await show(
+      tester,
+      threads: [threadOf('thread-2', title: 'Fix login', worktree: '/work/fix')],
+    );
+    await tester.tap(find.text('Fix login'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Copy path'));
+    expect(copied(), '/work/fix');
+
+    await tester.tap(find.text('Fix login'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Copy thread ID'));
+    expect(copied(), 'thread-2');
   });
 }

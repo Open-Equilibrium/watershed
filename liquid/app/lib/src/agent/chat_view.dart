@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../workspace/document_find.dart';
 import '../diff/revert_dialog.dart';
 import '../format.dart';
 import '../rust/api/events.dart';
@@ -14,6 +15,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/markdown_view.dart';
 import 'agent_cards.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
@@ -28,6 +30,7 @@ class ChatView extends StatefulWidget {
     this.input,
     this.onOpenDiff,
     this.cards,
+    this.finding,
   });
 
   final SessionState state;
@@ -38,6 +41,8 @@ class ChatView extends StatefulWidget {
 
   final AgentCards? cards;
 
+  final ValueNotifier<bool>? finding;
+
   @override
   State<ChatView> createState() => _ChatViewState();
 }
@@ -47,22 +52,68 @@ class _ChatViewState extends State<ChatView> {
 
   final _scroll = ScrollController();
 
+  final _away = ValueNotifier(false);
+
   final _itemKeys = <int, GlobalKey>{};
+
+  var _query = '';
+  var _hits = const <ItemView>[];
+  var _hit = 0;
+
+  void _search(String query) => setState(() {
+    final needle = query.toLowerCase();
+    _query = query;
+    _hits = needle.isEmpty
+        ? const []
+        : [
+            for (final item in widget.state.items.value)
+              if (item.text.value.toLowerCase().contains(needle)) item,
+          ];
+    _hit = 0;
+    _reveal();
+  });
+
+  void _step(int by) {
+    if (_hits.isEmpty) return;
+    setState(() => _hit = (_hit + by) % _hits.length);
+    _reveal();
+  }
+
+  void _reveal() {
+    if (_hits.isNotEmpty) unawaited(_scrollTo(_hits[_hit].turn));
+  }
+
+  String get _count => _hits.isEmpty
+      ? (_query.isEmpty ? '' : 'No results')
+      : '${_hit + 1} of ${_hits.length}';
 
   @override
   void initState() {
     super.initState();
     widget.state.scrollChatTo.addListener(_scrollRequested);
     widget.state.items.addListener(_pruneItemKeys);
+    _scroll.addListener(_scrolled);
   }
 
   @override
   void dispose() {
     widget.state.scrollChatTo.removeListener(_scrollRequested);
     widget.state.items.removeListener(_pruneItemKeys);
+    _scroll.removeListener(_scrolled);
     _scroll.dispose();
+    _away.dispose();
     super.dispose();
   }
+
+  void _scrolled() => _away.value = _scroll.hasClients && _scroll.offset > 1;
+
+  void _scrollToEnd() => unawaited(
+    _scroll.animateTo(
+      0,
+      duration: WsMetrics.motionPanel,
+      curve: Curves.easeOut,
+    ),
+  );
 
   void _pruneItemKeys() {
     final ids = {for (final item in widget.state.items.value) item.id};
@@ -143,82 +194,130 @@ class _ChatViewState extends State<ChatView> {
             ...?widget.cards?.of(state.session?.id),
           ];
           final offset = above.length;
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ListView.builder(
-              controller: _scroll,
-              shrinkWrap: true,
-              reverse: true,
-              padding: EdgeInsets.only(
-                top: WsMetrics.space5,
-                bottom:
-                    WsMetrics.space5 +
-                    (widget.input == null ? 0 : inputClearance),
-              ),
-              itemCount: items.length + offset,
-              itemBuilder: (context, index) {
-                if (index < offset) {
-                  return Center(
-                    child: SizedBox(
-                      width: readingWidth,
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: WsMetrics.space4,
-                        ),
-                        child: above[index],
-                      ),
-                    ),
-                  );
-                }
-                final item = items[items.length - 1 - (index - offset)];
-                return Center(
-                  key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
-                  child: SizedBox(
-                    width: readingWidth,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: WsMetrics.space4),
-                      child: RepaintBoundary(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (extras.divider.contains(item.id))
-                              const SinceLastVisit(),
-                            if (item.routine != null)
-                              RoutineHeading(state: state, item: item),
-                            switch (item.marker) {
-                              final text? => MoveMarker(text),
-                              null => switch (item.turnEnd) {
-                                final turn? => TurnChanges(
-                                  turn: turn,
-                                  onOpenDiff: widget.onOpenDiff == null
-                                      ? null
-                                      : () => widget.onOpenDiff!(turn.number),
-                                  onRevert: () => unawaited(
-                                    confirmRevert(context, state, turn.number),
-                                  ),
-                                ),
-                                null => ItemTile(item: item, state: state),
-                              },
-                            },
-                            if (extras.lastOfTurn.contains(item.id))
-                              AgentTurnLines(state: state, turn: item.turn),
-                            for (final mention
-                                in extras.mentionsAfter[item.id] ?? const [])
-                              MentionBlock(state: state, mention: mention),
-                          ],
-                        ),
-                      ),
-                    ),
+          return Stack(
+            children: [
+              Align(
+                alignment: Alignment.topCenter,
+                child: ListView.builder(
+                  controller: _scroll,
+                  shrinkWrap: true,
+                  reverse: true,
+                  padding: EdgeInsets.only(
+                    top: WsMetrics.space5,
+                    bottom:
+                        WsMetrics.space5 +
+                        (widget.input == null ? 0 : inputClearance),
                   ),
-                );
-              },
-            ),
+                  itemCount: items.length + offset,
+                  itemBuilder: (context, index) {
+                    if (index < offset) {
+                      return Center(
+                        child: SizedBox(
+                          width: readingWidth,
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: WsMetrics.space4,
+                            ),
+                            child: above[index],
+                          ),
+                        ),
+                      );
+                    }
+                    final item = items[items.length - 1 - (index - offset)];
+                    return Center(
+                      key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
+                      child: SizedBox(
+                        width: readingWidth,
+                        child: Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: WsMetrics.space4,
+                          ),
+                          child: RepaintBoundary(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (extras.divider.contains(item.id))
+                                  const SinceLastVisit(),
+                                if (item.routine != null)
+                                  RoutineHeading(state: state, item: item),
+                                switch (item.marker) {
+                                  final text? => MoveMarker(text),
+                                  null => switch (item.turnEnd) {
+                                    final turn? => TurnChanges(
+                                      turn: turn,
+                                      onOpenDiff: widget.onOpenDiff == null
+                                          ? null
+                                          : () =>
+                                                widget.onOpenDiff!(turn.number),
+                                      onRevert: () => unawaited(
+                                        confirmRevert(
+                                          context,
+                                          state,
+                                          turn.number,
+                                        ),
+                                      ),
+                                    ),
+                                    null => ItemTile(item: item, state: state),
+                                  },
+                                },
+                                if (extras.lastOfTurn.contains(item.id))
+                                  AgentTurnLines(state: state, turn: item.turn),
+                                for (final mention
+                                    in extras.mentionsAfter[item.id] ??
+                                        const [])
+                                  MentionBlock(state: state, mention: mention),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: widget.input == null
+                    ? WsMetrics.space4
+                    : inputClearance,
+                child: ValueListenableBuilder(
+                  valueListenable: _away,
+                  builder: (context, away, _) => away
+                      ? Center(
+                          child: SecondaryButton(
+                            label: 'Scroll to end',
+                            icon: LucideIcons.chevronDown,
+                            onPressed: _scrollToEnd,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+              Positioned(
+                top: WsMetrics.space4,
+                right: WsMetrics.space5,
+                child: ValueListenableBuilder(
+                  valueListenable: widget.finding ?? _never,
+                  builder: (context, finding, _) => finding
+                      ? DocumentFind(
+                          label: _count,
+                          onQuery: _search,
+                          onStep: _step,
+                          onClose: () => widget.finding!.value = false,
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+            ],
           );
         },
       ),
     );
   }
 }
+
+final _never = ValueNotifier(false);
 
 class TurnChanges extends StatelessWidget {
   const TurnChanges({
@@ -430,22 +529,27 @@ class ItemTile extends StatelessWidget {
           ),
           BridgeItemKind.assistantMessage => _HoverActions(
             end: false,
-            message: SelectableText(text, style: prose),
+            message: MarkdownView(text: text),
             actions: [
               GhostButton(
                 label: 'Copy message',
                 onPressed: () =>
                     unawaited(Clipboard.setData(ClipboardData(text: text))),
               ),
-              if (item.outcome.value != null)
+              if (item.outcome.value != null) ...[
+                GhostButton(
+                  label: 'Reply to this response',
+                  onPressed: () => state.draft.value = _quoted(text),
+                ),
                 GhostButton(
                   label: 'Fork from this response',
                   onPressed: () => unawaited(state.fork(item.turn)),
                 ),
+              ],
             ],
           ),
           BridgeItemKind.reasoning => Text(
-            'Thinking',
+            item.outcome.value == null ? 'Thinking' : 'Thought',
             style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
           ),
           BridgeItemKind.error => _ErrorRow(text: text),
@@ -456,6 +560,10 @@ class ItemTile extends StatelessWidget {
     );
   }
 }
+
+/// The reply as the composer's quote, a blank line after it for the answer.
+String _quoted(String text) =>
+    '${text.trimRight().split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n')}\n\n';
 
 class _HoverActions extends StatefulWidget {
   const _HoverActions({
@@ -489,8 +597,8 @@ class _HoverActionsState extends State<_HoverActions> {
           opacity: _hovered ? 1 : 0,
           child: IgnorePointer(
             ignoring: !_hovered,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Wrap(
+              alignment: widget.end ? WrapAlignment.end : WrapAlignment.start,
               children: widget.actions,
             ),
           ),

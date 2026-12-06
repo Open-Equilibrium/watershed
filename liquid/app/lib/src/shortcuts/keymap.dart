@@ -245,6 +245,17 @@ enum Fixed {
     Keys(LogicalKeyboardKey.digit7, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit8, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit9, meta: true, alt: true),
+  ], repeats: false),
+  jumpToThread('Jump to a thread', Area.app, '⌘1–⌘9', [
+    Keys(LogicalKeyboardKey.digit1, meta: true),
+    Keys(LogicalKeyboardKey.digit2, meta: true),
+    Keys(LogicalKeyboardKey.digit3, meta: true),
+    Keys(LogicalKeyboardKey.digit4, meta: true),
+    Keys(LogicalKeyboardKey.digit5, meta: true),
+    Keys(LogicalKeyboardKey.digit6, meta: true),
+    Keys(LogicalKeyboardKey.digit7, meta: true),
+    Keys(LogicalKeyboardKey.digit8, meta: true),
+    Keys(LogicalKeyboardKey.digit9, meta: true),
   ], repeats: false);
 
   const Fixed(
@@ -297,12 +308,6 @@ enum Command {
     Keys(LogicalKeyboardKey.keyK, meta: true),
     liquid: true,
   ),
-  chat(
-    'Chat',
-    Area.app,
-    Keys(LogicalKeyboardKey.digit1, meta: true),
-    liquid: true,
-  ),
   diff(
     'Diff',
     Area.app,
@@ -312,19 +317,18 @@ enum Command {
   sessionDetails(
     'Thread details',
     Area.app,
-    Keys(LogicalKeyboardKey.keyB, meta: true, alt: true),
-    liquid: true,
-  ),
-  statistics(
-    'Statistics',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyU, meta: true),
-    liquid: true,
+    Keys(LogicalKeyboardKey.keyB, meta: true, shift: true),
   ),
   focusInput(
     'Focus input',
     Area.app,
     Keys(LogicalKeyboardKey.keyL, meta: true),
+    liquid: true,
+  ),
+  findInThread(
+    'Find in the thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyF, meta: true),
     liquid: true,
   ),
   dismissNotice(
@@ -340,7 +344,12 @@ enum Command {
   queue(
     'Queue a follow-up',
     Area.input,
-    Keys(LogicalKeyboardKey.enter, alt: true),
+    Keys(LogicalKeyboardKey.enter, meta: true),
+  ),
+  steerQueued(
+    'Send the queued message now',
+    Area.input,
+    Keys(LogicalKeyboardKey.enter, meta: true, shift: true),
   ),
   toggleToDo(
     'Tick or untick a to-do',
@@ -403,10 +412,8 @@ const _menuCommands = {
   Command.settings,
   Command.newSession,
   Command.newPage,
-  Command.chat,
   Command.diff,
   Command.sessionDetails,
-  Command.statistics,
   Command.focusInput,
 };
 

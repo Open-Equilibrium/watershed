@@ -173,7 +173,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Thread details** — The card at the top right of the Chat that holds a session's host and worktree, Git controls, servers, automations, Lineage and statistics, as T3 Code's thread details card; it sits beside the Chat or opens as a popover.
 - **Lineage** — The thread details card's list of a session's related threads, as T3 Code names them: its parent, forks and subagents, earlier ones folded under "Previous agents"; Side chats list the forks T3 opens beside a session.
 - **Context window** — The tokens a model takes in one request; the thread details card shows how much of it the session uses and where the agent compacts it, as the provider reports.
-- **Thread statistics** — What T3 Code reports for a session (tokens, working and tool time, tool calls by outcome), never estimated (ADR-0279, ADR-0293). The thread details card shows them as rows; the statistics panel, opened with ⌘U, shows them per turn.
+- **Thread statistics** — What T3 Code reports for a session (tokens, working and tool time, tool calls by outcome), never estimated (ADR-0279, ADR-0293). The thread details card shows them as rows; the statistics panel, opened from its Statistics row, shows them per turn.
 - **Writer model** — The one model the person chooses to write commit messages left blank, pull request text and thread titles, which Meta-Harness passes to T3 Code (ADR-0294).
 - **Turn** — What an agent does for a prompt: one T3 Code run, numbered by its ordinal, which also numbers its checkpoint and diff. The Diff and the statistics panel both number turns (ADR-0279).
 - **Diff panel** — The Diff of the Chat's turns, shown as a panel beside the Chat (⌘D).
