@@ -34,6 +34,10 @@ async fn a_host_links_another_hosts_t3_through_t3s_peer_link_behind_the_switch_a
     assert_eq!(listed.hosts.len(), 1);
     assert!(listed.hosts[0].reachable);
     assert_eq!(listed.hosts[0].access, Access::Auto);
+    assert_eq!(
+        listed.hosts[0].environment,
+        b.environment_id().await.unwrap()
+    );
     let linked = t3_environments(&home_a);
     assert_eq!(linked.len(), 1);
     assert_eq!(

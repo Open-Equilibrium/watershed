@@ -27,6 +27,7 @@ pub struct LinkedHostInfo {
     pub client: String,
     pub address: String,
     pub access: Access,
+    pub environment: String,
     pub reachable: bool,
 }
 
@@ -214,6 +215,7 @@ impl Links {
                 name: host.name,
                 address: host.address,
                 access: host.access,
+                environment: host.environment,
             })
             .collect();
         Ok(HostList {

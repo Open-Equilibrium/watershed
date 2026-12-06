@@ -11,6 +11,18 @@ pub fn t3_version() -> &'static str {
         .map_or("", str::trim)
 }
 
+/// T3 stays on loopback. `--tailscale-serve` publishes it over HTTPS on the tailnet through
+/// Tailscale Serve; without Tailscale, T3 logs a warning and serves on loopback alone.
+pub(crate) fn serve_args() -> [&'static str; 5] {
+    [
+        "serve",
+        "--host",
+        "127.0.0.1",
+        "--no-browser",
+        "--tailscale-serve",
+    ]
+}
+
 pub(crate) const QUIET_ENV: [(&str, &str); 2] = [
     ("T3CODE_TELEMETRY_ENABLED", "false"),
     ("T3CODE_OTEL_SDK_DISABLED", "true"),
@@ -32,7 +44,7 @@ impl Server {
             let _ = std::fs::remove_file(&runtime);
             let mut command = tokio::process::Command::new(binary);
             command
-                .args(["serve", "--host", "127.0.0.1", "--no-browser", "--base-dir"])
+                .args(serve_args())
                 .arg(home)
                 .current_dir(home)
                 .env("T3CODE_HOME", home)

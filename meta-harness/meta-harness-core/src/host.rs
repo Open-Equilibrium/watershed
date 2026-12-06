@@ -44,11 +44,6 @@ impl Host {
         })
     }
 
-    /// Where this host's T3 answers, as another T3 reaches it (for example a peer link).
-    pub(crate) fn origin(&self) -> &str {
-        &self.origin
-    }
-
     async fn config(&self) -> Result<Value, String> {
         self.client.call("server.getConfig", json!({})).await
     }
@@ -177,6 +172,19 @@ impl Host {
     pub(crate) async fn scheduled_tasks(&self) -> Result<Value, String> {
         let list = self.client.first("scheduledTasks.subscribe").await?;
         list.ok_or_else(|| "T3 sent no routines".to_owned())
+    }
+
+    /// The address another host's T3 reaches this one at: the tailnet HTTPS address that T3
+    /// Serve publishes once it answers, else this T3's loopback origin.
+    pub(crate) async fn peer_url(&self) -> Result<String, String> {
+        let config = self.config().await?;
+        let tailnet = config["directEndpoints"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|endpoint| endpoint["kind"] == "tailnet")
+            .and_then(|endpoint| endpoint["httpBaseUrl"].as_str().map(str::to_owned));
+        Ok(tailnet.unwrap_or_else(|| self.origin.clone()))
     }
 
     pub async fn environment_id(&self) -> Result<String, String> {

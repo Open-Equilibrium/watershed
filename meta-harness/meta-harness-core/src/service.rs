@@ -538,7 +538,7 @@ impl Session {
         match call {
             HostsCall::T3Pairing => {
                 let environment = self.host().environment_id().await?;
-                let url = self.host().origin().to_owned();
+                let url = self.host().peer_url().await?;
                 to(shared
                     .links
                     .pairing_code(self.caller.access(), url, environment)
