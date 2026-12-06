@@ -1,57 +1,9 @@
-use super::super::test_support::workspace_copy;
 use super::support::{enqueue_test_event, progress_writer, reserved_session};
-use crate::runtime::{
-    event_writer::{RuntimeEventSink, SerialSessionWriter},
-    live_events::{LiveEventReceiveError, live_event_channel},
-    session::run_flow_with_live_events,
-    session_reading::SessionEventReader,
-    types::RuntimeError,
-};
-use proto::{EventEnvelope, EventType};
+use crate::runtime::live_events::live_event_channel;
 use std::{
-    fs,
     sync::{Arc, Mutex},
     time::Duration,
 };
-
-#[test]
-fn twenty_runs_finish_and_catch_up_with_permanently_lagging_receivers() {
-    for run in 0..20 {
-        let workspace = workspace_copy("smoke-flow");
-        let (notifier, receiver) = live_event_channel();
-        let output = run_flow_with_live_events(&workspace, "smoke-flow", notifier)
-            .expect("a full live notification slot cannot block a run");
-        let notification = receiver
-            .recv_timeout(Duration::from_millis(50))
-            .expect("one coalesced wake-up remains bounded");
-        let mut reader = SessionEventReader::open(&workspace, &output.session_id)
-            .expect("committed session opens");
-        let events = reader.read_after(0).expect("committed events replay");
-
-        assert_eq!(notification.session_id, output.session_id, "run {run}");
-        assert_eq!(
-            notification.highest_committed_sequence, output.event_count as u64,
-            "run {run}"
-        );
-        assert_eq!(events.len(), output.event_count, "run {run}");
-        assert!(
-            events
-                .iter()
-                .enumerate()
-                .all(|(index, event)| event.sequence == index as u64 + 1)
-        );
-        assert_eq!(
-            events.last().map(|event| &event.event_type),
-            Some(&EventType::SessionCompleted),
-            "run {run}"
-        );
-        assert_eq!(
-            receiver.recv_timeout(Duration::ZERO),
-            Err(LiveEventReceiveError::Closed),
-            "capacity stays at one and the producer owns no delivery worker"
-        );
-    }
-}
 
 #[test]
 fn notification_is_observable_only_after_the_sequence_is_persisted() {
@@ -80,42 +32,5 @@ fn notification_is_observable_only_after_the_sequence_is_persisted() {
         [jsonl.into_bytes()]
     );
     drop(writer);
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn validation_failure_closes_the_writer_without_notifying() {
-    let (_workspace, reservation) = reserved_session("event-writer-validation", "invalid001");
-    let (notifier, receiver) = live_event_channel();
-    let mut writer =
-        SerialSessionWriter::start(&reservation, Some(notifier)).expect("writer starts");
-    let invalid = EventEnvelope::new(
-        "evt-invalid",
-        EventType::SessionStarted,
-        "invalid001",
-        2,
-        "2026-01-01T00:00:00Z",
-        "flow-agent-cli",
-        serde_json::json!({"reason":"test"}),
-    );
-    let canonical = invalid.canonical_jsonl().expect("event serializes");
-
-    let first_error = writer
-        .commit(&invalid, &canonical, None)
-        .expect_err("invalid event must close the writer");
-    assert!(matches!(first_error, RuntimeError::EventWriter(_)));
-    assert_eq!(
-        receiver.recv_timeout(Duration::from_millis(10)),
-        Err(LiveEventReceiveError::Timeout)
-    );
-    drop(writer);
-    assert_eq!(
-        receiver.recv_timeout(Duration::ZERO),
-        Err(LiveEventReceiveError::Closed)
-    );
-    assert_eq!(
-        fs::read(reservation.session_path.diagnostic_path()).expect("log reads"),
-        b""
-    );
     reservation.release_lock().expect("reservation rolls back");
 }

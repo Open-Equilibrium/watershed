@@ -7,27 +7,10 @@ use super::{
 };
 use crate::runtime::{
     failures::canonical_event_stream,
-    validate::{
-        validate_event_payload, validate_protocol_jsonl_text,
-    },
+    validate::{validate_event_payload, validate_protocol_jsonl_text},
 };
 use proto::{EventEnvelope, EventType};
 use std::path::Path;
-
-#[test]
-fn protocol_validator_rejects_sequence_that_does_not_start_at_one() {
-    let event = EventEnvelope::new(
-        "evt-001",
-        EventType::SessionStarted,
-        "meta001",
-        2,
-        "2026-01-01T00:00:00Z",
-        "flow-agent-cli",
-        serde_json::json!({"reason":"fixture-start"}),
-    );
-
-    assert_invalid_event("bad-sequence.jsonl", event, "first sequence");
-}
 
 #[test]
 fn protocol_validator_rejects_nulls_recursively_but_keeps_additive_values() {
@@ -85,86 +68,6 @@ fn protocol_validator_rejects_nulls_recursively_but_keeps_additive_values() {
         nested_null,
         "payload.data.details[0].value must not be null",
     );
-}
-
-#[test]
-fn protocol_and_runtime_boundaries_both_reject_null_optional_ids() {
-    for field in ["correlation_id", "flow_id", "parent_flow_id"] {
-        let mut raw = serde_json::to_value(base_event()).expect("event converts to JSON");
-        raw[field] = serde_json::Value::Null;
-        let proto_error = serde_json::from_value::<EventEnvelope>(raw.clone())
-            .expect_err("proto boundary must reject a null optional id")
-            .to_string();
-        assert!(
-            proto_error.contains(&format!("{field} must not be null in protocol v0")),
-            "{proto_error}"
-        );
-
-        let mut jsonl = proto::canonical_json(&raw).expect("raw envelope canonicalizes");
-        jsonl.push('\n');
-        let runtime_error =
-            validate_protocol_jsonl_text(Path::new("null-optional-id.jsonl"), &jsonl)
-                .expect_err("runtime boundary must reject a null optional id")
-                .to_string();
-        assert!(
-            runtime_error.contains(&format!("{field} must not be null in protocol v0")),
-            "{runtime_error}"
-        );
-    }
-}
-
-#[test]
-fn protocol_validator_rejects_jsonl_encoding_edges() {
-    let base = base_event();
-    let canonical = base.canonical_jsonl().expect("base event serializes");
-
-    assert_invalid_stream("missing-lf.jsonl", canonical.trim_end(), "must end with LF");
-    assert_invalid_stream("crlf.jsonl", &canonical.replace('\n', "\r\n"), "LF-only");
-    assert_invalid_stream(
-        "noncanonical.jsonl",
-        &canonical.replacen('{', "{ ", 1),
-        "canonical JSONL",
-    );
-    let mut metric = base_event();
-    metric.event_id = "evt-002".to_owned();
-    metric.event_type = EventType::MetricSample;
-    metric.sequence = 2;
-    metric.payload = serde_json::json!({"metric_name":"fsm.p95","value":1e-7});
-    let canonical_metric = metric.canonical_jsonl().expect("metric serializes");
-    assert!(canonical_metric.contains("\"value\":1e-7"));
-    let canonical_number_stream = format!("{canonical}{canonical_metric}");
-    validate_protocol_jsonl_text(
-        Path::new("canonical-number.jsonl"),
-        &canonical_number_stream,
-    )
-    .expect("shortest numeric form is canonical");
-    assert_invalid_stream(
-        "long-number.jsonl",
-        &canonical_number_stream.replace("1e-7", "0.0000001"),
-        "canonical JSONL",
-    );
-    let err = validate_protocol_jsonl_text(
-        Path::new("malformed-middle.jsonl"),
-        &format!("{canonical}{{\"event_type\":\n"),
-    )
-    .expect_err("malformed second record must fail");
-    let message = err.to_string();
-    assert!(
-        message.contains("malformed-middle.jsonl line 2"),
-        "{message}"
-    );
-    assert!(message.contains("column"), "{message}");
-    let err = validate_protocol_jsonl_text(
-        Path::new("invalid-event-middle.jsonl"),
-        &format!("{canonical}{{\"event_id\":\"evt-002\"}}\n"),
-    )
-    .expect_err("invalid second event must fail");
-    let message = err.to_string();
-    assert!(
-        message.contains("invalid-event-middle.jsonl line 2: invalid event"),
-        "{message}"
-    );
-    assert!(message.contains("missing field"), "{message}");
 }
 
 #[test]

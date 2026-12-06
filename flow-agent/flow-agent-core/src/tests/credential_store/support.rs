@@ -20,11 +20,6 @@ pub(super) fn credential(expires: u64) -> CredentialRecord {
     }
 }
 
-pub(super) fn subscription_document(credential: &CredentialRecord) -> Vec<u8> {
-    serde_json::to_vec(&serde_json::json!({ "openai-codex": credential }))
-        .expect("subscription document serializes")
-}
-
 pub(super) fn resolve(
     store: &CredentialStore,
     refresh: impl FnMut(&CredentialRecord) -> Result<CredentialRecord, RuntimeError>,

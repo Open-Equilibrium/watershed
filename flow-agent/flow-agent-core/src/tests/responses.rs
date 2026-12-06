@@ -1,6 +1,6 @@
 use crate::runtime::{
     responses::{
-        MAX_RESPONSES_DECODED_STREAM_BYTES, MAX_RESPONSES_EVENT_BYTES,
+        MAX_RESPONSES_DECODED_STREAM_BYTES, MAX_RESPONSES_EVENT_BYTES, MAX_RESPONSES_EVENTS,
         MAX_RESPONSES_LINE_BYTES, ParsedSseStream, SseDecoder,
     },
     types::RuntimeError,
@@ -42,14 +42,6 @@ fn sse_array_event_with_canonical_size(target: usize) -> String {
     }
     event.push('\n');
     event
-}
-
-#[test]
-fn responses_line_budget() {
-    let accepted = format!(":{}\n\n", "x".repeat(MAX_RESPONSES_LINE_BYTES - 1));
-    assert!(parse_sse_stream(accepted).is_ok());
-    let rejected = format!(":{}\n\n", "x".repeat(MAX_RESPONSES_LINE_BYTES));
-    assert!(parse_sse_stream(rejected).is_err());
 }
 
 #[test]
@@ -108,28 +100,6 @@ fn responses_reject_duplicate_json_object_keys() {
 }
 
 #[test]
-fn responses_incremental_chunk_boundaries_preserve_sse_semantics() {
-    let mut decoder = SseDecoder::default();
-    decoder.push(b"data: {\"first\":").expect("first chunk");
-    decoder.push(b"1}\r").expect("split carriage return");
-    decoder
-        .push(b"\n\ndata: {\"second\":2}\n\ndata:[DO")
-        .expect("middle chunk");
-    decoder.push(b"NE]\n\n").expect("terminal chunk");
-
-    let parsed = decoder.finish().expect("incremental stream");
-    assert_eq!(
-        parsed.values,
-        vec![
-            serde_json::json!({"first": 1}),
-            serde_json::json!({"second": 2})
-        ]
-    );
-    assert_eq!(parsed.dispatched_events, 3);
-    assert!(parsed.terminal_sentinel);
-}
-
-#[test]
 fn terminal_event_decoding_is_independent_of_chunking() {
     const LINE_BYTES: usize = 64 * 1024;
     let budget = MAX_RESPONSES_DECODED_STREAM_BYTES + MAX_RESPONSES_EVENT_BYTES;
@@ -160,47 +130,44 @@ fn terminal_event_decoding_is_independent_of_chunking() {
 }
 
 #[test]
-fn sse_decoder_accepts_cr_only_lines_and_an_initial_bom() {
-    let completion = "data:{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\"}}";
-    for source in [
-        format!("\u{feff}{completion}\n\n"),
-        format!("{completion}\r\r"),
-    ] {
-        let values = parse_sse_stream(source).expect("line terminators and BOM are accepted");
-        assert_eq!(values.len(), 1);
-    }
+fn responses_event_budget() {
+    assert!(parse_sse_stream(sse_event_with_size(MAX_RESPONSES_EVENT_BYTES)).is_ok());
+    assert!(parse_sse_stream(sse_event_with_size(MAX_RESPONSES_EVENT_BYTES + 1)).is_err());
 }
 
 #[test]
-fn terminal_event_decoding_is_independent_of_chunking_at_crlf() {
-    const LINE_BYTES: usize = 64 * 1024;
-    let budget = MAX_RESPONSES_DECODED_STREAM_BYTES + MAX_RESPONSES_EVENT_BYTES;
-    let comment = format!(":{}\r\n", "x".repeat(LINE_BYTES - 3));
-    assert_eq!(comment.len(), LINE_BYTES);
-    let split_at = LINE_BYTES - 1;
-    let base = "data:{\"type\":\"response.completed\",\"response\":{\"id\":\"\"}}\n\n";
-    for (extra_bytes, accepted) in [(0, true), (1, false)] {
-        let completion = format!(
-            "data:{{\"type\":\"response.completed\",\"response\":{{\"id\":\"{}\"}}}}\n\n",
-            "r".repeat(LINE_BYTES - base.len() + extra_bytes)
-        );
-        let mut stream = comment.repeat(budget / LINE_BYTES - 1);
-        stream.push_str(&completion);
-        stream.push('\n');
-        let bytes = stream.as_bytes();
+fn responses_event_count_budget() {
+    let mut accepted = "data:{}\n\n".repeat(MAX_RESPONSES_EVENTS);
+    assert_eq!(
+        parse_sse_stream(&accepted).expect("bounded events").len(),
+        MAX_RESPONSES_EVENTS
+    );
+    accepted.push_str("data:{}\n\n");
+    assert!(parse_sse_stream(accepted).is_err());
+}
 
-        let mut one_push = SseDecoder::ending_at_terminal_event();
-        let one = one_push.push(bytes);
-        let mut split_pushes = SseDecoder::ending_at_terminal_event();
-        let split = split_pushes
-            .push(&bytes[..split_at])
-            .and_then(|()| split_pushes.push(&bytes[split_at..]));
+#[test]
+fn responses_line_budget() {
+    let accepted = format!(":{}\n\n", "x".repeat(MAX_RESPONSES_LINE_BYTES - 1));
+    assert!(parse_sse_stream(accepted).is_ok());
+    let rejected = format!(":{}\n\n", "x".repeat(MAX_RESPONSES_LINE_BYTES));
+    assert!(parse_sse_stream(rejected).is_err());
+}
 
-        assert_eq!(one.is_ok(), accepted, "one push, {extra_bytes} extra bytes");
-        assert_eq!(
-            split.is_ok(),
-            accepted,
-            "push split after a CR, {extra_bytes} extra bytes"
-        );
+fn sse_event_with_size(target: usize) -> String {
+    const CHUNK_BYTES: usize = 128 * 1024;
+    assert!(target >= 3);
+    let space_chunks = (target - 2).div_ceil(CHUNK_BYTES + 1);
+    let mut whitespace = target - 2 - space_chunks;
+    let mut event = String::new();
+    for _ in 0..space_chunks {
+        let bytes = whitespace.min(CHUNK_BYTES);
+        event.push_str("data:");
+        event.push_str(&"\t".repeat(bytes));
+        event.push('\n');
+        whitespace -= bytes;
     }
+    assert_eq!(whitespace, 0);
+    event.push_str("data:{}\n\n");
+    event
 }

@@ -84,17 +84,6 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub(crate) fn set_create_post_validation_observer(observer: impl FnOnce() + 'static) {
-    CREATE_POST_VALIDATION_OBSERVER.with(|slot| {
-        assert!(
-            slot.borrow().is_none(),
-            "create observer is already installed"
-        );
-        *slot.borrow_mut() = Some(Box::new(observer));
-    });
-}
-
-#[cfg(test)]
 fn observe_create_post_validation() {
     CREATE_POST_VALIDATION_OBSERVER.with(|slot| {
         if let Some(observer) = slot.borrow_mut().take() {

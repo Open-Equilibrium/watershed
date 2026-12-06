@@ -2,7 +2,7 @@ use crate::{
     runtime::{
         context::ContextManifestCheckpoint, event_writer::RuntimeEventSink, types::RuntimeError,
     },
-    tests::{support::event_timestamp, test_support::expected_stream},
+    tests::support::event_timestamp,
 };
 use proto::{EventEnvelope, EventType};
 use serde_json::{Value, json};
@@ -20,15 +20,6 @@ impl RuntimeEventSink for CollectingEventSink {
         self.0.push(event.clone());
         Ok(())
     }
-}
-
-pub(in crate::tests) fn first_event_line(fixture: &str, stream: &str) -> String {
-    expected_stream(fixture, stream)
-        .lines()
-        .next()
-        .expect("stream has first event")
-        .to_owned()
-        + "\n"
 }
 
 pub(in crate::tests) fn event_line(
@@ -169,15 +160,6 @@ pub(in crate::tests) fn tool_failed_line(event_id: &str, sequence: u64) -> Strin
     )
 }
 
-pub(in crate::tests) fn tool_completed_line(event_id: &str, sequence: u64) -> String {
-    flow_line(
-        event_id,
-        EventType::ToolCompleted,
-        sequence,
-        json!({"exit_code":0,"tool_id":"tool"}),
-    )
-}
-
 pub(in crate::tests) fn message_delta_line(
     event_id: &str,
     sequence: u64,
@@ -189,19 +171,6 @@ pub(in crate::tests) fn message_delta_line(
         EventType::MessageDelta,
         sequence,
         json!({"content_delta":content_delta,"message_id":"msg-001","role":role}),
-    )
-}
-
-pub(in crate::tests) fn message_completed_line(
-    event_id: &str,
-    sequence: u64,
-    role: &str,
-) -> String {
-    flow_line(
-        event_id,
-        EventType::MessageCompleted,
-        sequence,
-        json!({"message_id":"msg-001","role":role}),
     )
 }
 

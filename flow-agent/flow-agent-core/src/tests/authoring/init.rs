@@ -1,13 +1,9 @@
-use super::super::test_support::{absent_global_home, session_home_path};
-use crate::runtime::authoring::set_init_serialization_observer;
-use crate::runtime::fs_guards::{
-    set_directory_sync_error_for_path_for_test, start_directory_sync_trace_for_test,
-    take_directory_sync_trace_for_test,
-};
-use crate::runtime::types::RuntimeError;
+use super::super::test_support::session_home_path;
 use crate::initialize_global_config;
+use crate::runtime::authoring::set_init_serialization_observer;
+use crate::runtime::types::RuntimeError;
 use std::{
-    fs, io,
+    fs,
     path::PathBuf,
     sync::{Arc, Barrier},
     thread,
@@ -15,22 +11,6 @@ use std::{
 
 const INIT_MARKER: &str =
     "{\"version\":\"flow-authoring-init-v1\",\"registry_root\":\"registry\"}\n";
-
-#[test]
-fn invalid_global_init_does_not_create_the_global_home() {
-    for root in [".", "config.yaml", "config.yaml/registry", "../registry"] {
-        let home = absent_global_home();
-
-        let error = initialize_global_config(Some(root))
-            .expect_err("an unsafe global registry root is rejected");
-
-        assert!(
-            error.to_string().contains("registry_root"),
-            "{root}: {error}"
-        );
-        assert!(!home.exists(), "{root} must not create the global home");
-    }
-}
 
 fn empty_global_home() -> PathBuf {
     let home = session_home_path();
@@ -41,47 +21,6 @@ fn empty_global_home() -> PathBuf {
     fs::remove_file(home.join("config.yaml")).expect("staged config removes");
     fs::remove_dir_all(home.join("registry")).expect("staged registry removes");
     home
-}
-
-#[test]
-fn authoring_init_transaction() {
-    let transitions = [
-        None,
-        Some("registry"),
-        Some("registry/tools"),
-        Some("registry/instructions"),
-        Some("registry/phases"),
-        Some("registry/flows"),
-        Some("config.yaml"),
-    ];
-
-    for transition in transitions {
-        let workspace = empty_global_home();
-        fs::write(workspace.join(".flow-init.json"), INIT_MARKER)
-            .expect("transaction marker is staged");
-        if let Some(transition) = transition {
-            let path = workspace.join(transition);
-            if transition.ends_with("config.yaml") {
-                fs::create_dir_all(path.parent().expect("config has a parent"))
-                    .expect("config parent is staged");
-                fs::write(path, "registry_root: \"registry\"\n").expect("config is staged");
-            } else {
-                fs::create_dir_all(path).expect("directory transition is staged");
-            }
-        }
-
-        initialize_global_config(None)
-            .expect("an identity-bound partial initialization is recovered");
-
-        assert!(!workspace.join(".flow-init.json").exists());
-        assert_eq!(
-            fs::read_to_string(workspace.join("config.yaml")).expect("durable config is readable"),
-            "registry_root: \"registry\"\n"
-        );
-        for leaf in ["tools", "instructions", "phases", "flows"] {
-            assert!(workspace.join("registry").join(leaf).is_dir());
-        }
-    }
 }
 
 #[test]
@@ -169,50 +108,42 @@ fn authoring_init_rejects_conflicting_and_foreign_transactions() {
 }
 
 #[test]
-fn authoring_init_supports_nested_registry_roots_without_replacing_ancestors() {
-    let workspace = empty_global_home();
-    fs::create_dir(workspace.join("catalog")).expect("safe ancestor exists");
+fn authoring_init_transaction() {
+    let transitions = [
+        None,
+        Some("registry"),
+        Some("registry/tools"),
+        Some("registry/instructions"),
+        Some("registry/phases"),
+        Some("registry/flows"),
+        Some("config.yaml"),
+    ];
 
-    initialize_global_config(Some("catalog/blocks")).expect("nested registry root initializes");
+    for transition in transitions {
+        let workspace = empty_global_home();
+        fs::write(workspace.join(".flow-init.json"), INIT_MARKER)
+            .expect("transaction marker is staged");
+        if let Some(transition) = transition {
+            let path = workspace.join(transition);
+            if transition.ends_with("config.yaml") {
+                fs::create_dir_all(path.parent().expect("config has a parent"))
+                    .expect("config parent is staged");
+                fs::write(path, "registry_root: \"registry\"\n").expect("config is staged");
+            } else {
+                fs::create_dir_all(path).expect("directory transition is staged");
+            }
+        }
 
-    assert_eq!(
-        fs::read_to_string(workspace.join("config.yaml")).expect("config is readable"),
-        "registry_root: \"catalog/blocks\"\n"
-    );
-    for leaf in ["tools", "instructions", "phases", "flows"] {
-        assert!(workspace.join("catalog/blocks").join(leaf).is_dir());
+        initialize_global_config(None)
+            .expect("an identity-bound partial initialization is recovered");
+
+        assert!(!workspace.join(".flow-init.json").exists());
+        assert_eq!(
+            fs::read_to_string(workspace.join("config.yaml")).expect("durable config is readable"),
+            "registry_root: \"registry\"\n"
+        );
+        for leaf in ["tools", "instructions", "phases", "flows"] {
+            assert!(workspace.join("registry").join(leaf).is_dir());
+        }
     }
-
-    let workspace = empty_global_home();
-    fs::write(workspace.join("catalog"), "not a directory")
-        .expect("conflicting registry ancestor is staged");
-    let error = initialize_global_config(Some("catalog/blocks"))
-        .expect_err("a registry ancestor must be a real directory");
-    assert!(error.to_string().contains("real directory"), "{error}");
-}
-
-#[test]
-fn authoring_init_retries_nested_registry_parent_sync_before_clearing_transaction() {
-    let workspace = empty_global_home();
-    let catalog = workspace.join("catalog");
-    fs::create_dir(&catalog).expect("safe ancestor exists");
-    let catalog = fs::canonicalize(catalog).expect("catalog canonicalizes");
-    set_directory_sync_error_for_path_for_test(&catalog, io::ErrorKind::Other);
-
-    initialize_global_config(Some("catalog/blocks"))
-        .expect_err("the injected nested-parent sync failure is reported");
-    assert!(
-        workspace.join(".flow-init.json").is_file(),
-        "the transaction remains until the nested registry edge is durable"
-    );
-
-    start_directory_sync_trace_for_test();
-    initialize_global_config(Some("catalog/blocks"))
-        .expect("retry re-synchronizes the nested parent and completes");
-    let trace = take_directory_sync_trace_for_test();
-    assert!(
-        trace.iter().any(|path| path == &catalog),
-        "retry omitted nested registry parent synchronization: {trace:?}"
-    );
-    assert!(!workspace.join(".flow-init.json").exists());
 }

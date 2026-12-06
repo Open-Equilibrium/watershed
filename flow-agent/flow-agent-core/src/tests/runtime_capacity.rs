@@ -21,8 +21,8 @@ use crate::runtime::{
     },
     stream_signature::FlowInvocation,
     types::{
-        EventClock, MAX_CANONICAL_EVENT_BYTES, MAX_FLOW_EVENTS,
-        MAX_LIVE_FLOW_INVOCATIONS, MAX_SESSION_EVENT_BYTES, RuntimeError,
+        EventClock, MAX_CANONICAL_EVENT_BYTES, MAX_FLOW_EVENTS, MAX_LIVE_FLOW_INVOCATIONS,
+        MAX_SESSION_EVENT_BYTES, RuntimeError,
     },
     validate::SessionAppendValidationState,
 };

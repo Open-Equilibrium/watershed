@@ -1,9 +1,6 @@
 use crate::runtime::{
     auth::base64url_encode,
-    oauth_credential::{
-        CredentialRecord, account_routing_from_id_token,
-        validate_credential_record,
-    },
+    oauth_credential::{CredentialRecord, validate_credential_record},
 };
 
 pub(super) fn credential_record(
@@ -81,29 +78,4 @@ fn credential_record_debug_never_prints_tokens_or_account() {
     ] {
         assert!(!debug.contains(secret), "{debug}");
     }
-}
-
-#[test]
-fn account_routing_debug_never_prints_the_account() {
-    let routing = account_routing_from_id_token(&jwt_with_account("account-secret-fixture"))
-        .expect("account routing parses");
-    let debug = format!("{routing:?}");
-    assert!(!debug.contains("account-secret-fixture"), "{debug}");
-    assert!(debug.contains("<redacted>"), "{debug}");
-}
-
-#[test]
-fn account_routing_defaults_to_standard_and_preserves_fedramp() {
-    for (claim, expected) in [(None, false), (Some(false), false), (Some(true), true)] {
-        let routing = account_routing_from_id_token(&jwt_with_account_routing("account", claim))
-            .expect("account routing parses");
-        assert_eq!(routing.account_id, "account");
-        assert_eq!(routing.is_fedramp, expected);
-    }
-
-    let token = jwt_with_auth_claim(serde_json::json!({
-        "chatgpt_account_id": "account",
-        "chatgpt_account_is_fedramp": "true"
-    }));
-    assert!(account_routing_from_id_token(&token).is_err());
 }

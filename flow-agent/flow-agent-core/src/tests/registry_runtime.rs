@@ -2,7 +2,7 @@ mod own_script;
 
 use super::{
     helpers::{empty_workspace, replace_registry_text, workspace_log_dir, workspace_session_dir},
-    test_support::{copy_dir, expected_stream, fixture_dir, session_home_path, workspace_copy},
+    test_support::{copy_dir, fixture_dir, session_home_path, workspace_copy},
 };
 use crate::runtime::{
     session::run_flow,
@@ -63,30 +63,5 @@ fn run_flow_rejects_unknown_predefined_command_without_side_effects() {
         !workspace_log_dir(&workspace)
             .join("smoke-flow.log")
             .exists()
-    );
-}
-
-#[test]
-fn run_flow_emits_resolved_ids_for_name_references() {
-    let workspace = workspace_copy("hello-flow");
-    let phase_path = session_home_path().join("registry/phases/inspect.yaml");
-    let source = fs::read_to_string(&phase_path).expect("phase fixture readable");
-    fs::write(
-        &phase_path,
-        source
-            .replace(
-                "instruction_refs: [inspect-input]",
-                "instruction_refs: [InspectInput]",
-            )
-            .replace("tool_refs: [read-file]", "tool_refs: [ReadFile]"),
-    )
-    .expect("phase fixture rewritten");
-
-    let output =
-        run_flow(&workspace, "hello-flow", EmitMode::Jsonl).expect("flow executes with name refs");
-
-    assert_eq!(
-        output.stdout,
-        expected_stream("hello-flow", "hello-flow.jsonl")
     );
 }

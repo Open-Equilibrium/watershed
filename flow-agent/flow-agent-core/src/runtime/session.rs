@@ -59,13 +59,6 @@ pub(crate) fn set_productive_run_commit_observer(observer: impl FnOnce() + 'stat
 }
 
 #[cfg(test)]
-pub(crate) fn set_productive_executor_readiness_observer(
-    observer: impl FnOnce() -> Result<(), RuntimeError> + 'static,
-) {
-    PRODUCTIVE_EXECUTOR_READINESS_OBSERVER.with_borrow_mut(|slot| *slot = Some(Box::new(observer)));
-}
-
-#[cfg(test)]
 pub(crate) fn set_run_post_config_observer(observer: impl FnOnce() + 'static) {
     RUN_POST_CONFIG_OBSERVER.with_borrow_mut(|slot| *slot = Some(Box::new(observer)));
 }
@@ -210,10 +203,6 @@ mod new_run;
 pub use new_run::{
     run_flow, run_flow_with_execution_activation, run_flow_with_live_events,
     run_flow_with_root_input, run_flow_with_root_input_and_live_events,
-};
-#[cfg(test)]
-pub(crate) use new_run::{
-    run_flow_internal_with_cleanup_observer, run_flow_internal_with_stage_observers,
 };
 
 mod productive_run;

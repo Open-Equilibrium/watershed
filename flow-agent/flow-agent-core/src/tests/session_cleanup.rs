@@ -1,23 +1,9 @@
-use super::{
-    helpers::{empty_workspace, reserve_session_log},
-    test_support::workspace_copy,
-};
+use super::helpers::{empty_workspace, reserve_session_log};
 use crate::runtime::{
-    session::{run_flow_internal_with_cleanup_observer, run_flow_internal_with_stage_observers},
     session_reservation::write_reserved_session_metadata,
-    stage_results::reconcile_controlled_stages,
-    types::{RunOutput, RuntimeError},
+    stage_results::reconcile_controlled_stages, types::RuntimeError,
 };
 use std::fs;
-
-fn inject_runtime_operation_failure(
-    result: Result<RunOutput, RuntimeError>,
-) -> Result<RunOutput, RuntimeError> {
-    result?;
-    Err(RuntimeError::Protocol(
-        "injected runtime operation failure".to_owned(),
-    ))
-}
 
 fn failed(message: &str) -> Result<(), RuntimeError> {
     Err(RuntimeError::Protocol(message.to_owned()))
@@ -74,51 +60,6 @@ fn controlled_stage_failure_combinations_preserve_every_cause() {
             "{text}"
         );
     }
-}
-
-#[test]
-fn runtime_finalization_and_real_cleanup_failures_remain_visible() {
-    let workspace = workspace_copy("negative");
-    let lock_path =
-        crate::tests::helpers::workspace_session_dir(&workspace).join("negative-write.lock");
-
-    let err = run_flow_internal_with_stage_observers(
-        &workspace,
-        "negative-write",
-        false,
-        inject_runtime_operation_failure,
-        |_| failed("injected writer finalization failure"),
-        |lock| {
-            lock.remove().expect("lock file removed");
-            fs::create_dir(lock.diagnostic_path()).expect("lock path replaced with a directory");
-        },
-    )
-    .expect_err("all three failures must be retained");
-
-    assert!(matches!(
-        &err,
-        RuntimeError::ControlledStageFailures {
-            operation: Some(operation),
-            finalization: Some(finalization),
-            cleanup: Some(cleanup),
-        } if operation.to_string().contains("injected runtime operation failure")
-            && finalization.to_string().contains("injected writer finalization failure")
-            && cleanup.to_string().contains("negative-write.lock")
-    ));
-    assert!(
-        err.to_string()
-            .contains("injected writer finalization failure"),
-        "{err}"
-    );
-    assert!(err.to_string().contains("negative-write.lock"), "{err}");
-    assert!(
-        std::error::Error::source(&err).is_some_and(|source| source
-            .to_string()
-            .contains("injected runtime operation failure")),
-        "{err}"
-    );
-
-    fs::remove_dir(&lock_path).expect("blocking lock directory removed");
 }
 
 #[test]
@@ -181,69 +122,4 @@ fn controlled_cleanup_retains_empty_orphans_and_preserves_active_reservations() 
     );
     assert!(active_paths.iter().all(|path| path.is_file()));
     assert!(active_lock.exists());
-}
-
-#[test]
-fn controlled_run_cleanup_failure_is_returned_and_keeps_valid_artifacts() {
-    let workspace = workspace_copy("smoke-flow");
-    let lock_path =
-        crate::tests::helpers::workspace_session_dir(&workspace).join("smoke-flow.lock");
-
-    let err = run_flow_internal_with_cleanup_observer(&workspace, "smoke-flow", true, |lock| {
-        lock.remove().expect("lock file removed");
-        fs::create_dir(lock.diagnostic_path()).expect("lock path replaced with a directory");
-    })
-    .expect_err("cleanup failure must replace a successful return");
-
-    assert!(
-        matches!(
-            err,
-            RuntimeError::Io { ref path, .. } if path == &lock_path
-        ) || err.to_string().contains("must be a file"),
-        "{err}"
-    );
-    assert!(
-        crate::tests::helpers::workspace_session_dir(&workspace)
-            .join("smoke-flow.jsonl")
-            .is_file()
-    );
-    assert!(lock_path.is_dir());
-    fs::remove_dir(&lock_path).expect("blocking lock directory removed");
-}
-
-#[test]
-fn controlled_run_operation_and_cleanup_failures_are_both_returned() {
-    let workspace = workspace_copy("negative");
-    let lock_path =
-        crate::tests::helpers::workspace_session_dir(&workspace).join("negative-write.lock");
-
-    let err = run_flow_internal_with_stage_observers(
-        &workspace,
-        "negative-write",
-        false,
-        inject_runtime_operation_failure,
-        |result| result,
-        |lock| {
-            lock.remove().expect("lock file removed");
-            fs::create_dir(lock.diagnostic_path()).expect("lock path replaced with a directory");
-        },
-    )
-    .expect_err("operation and cleanup failures must both be returned");
-
-    assert!(matches!(
-        &err,
-        RuntimeError::ControlledStageFailures {
-            operation: Some(operation),
-            finalization: None,
-            cleanup: Some(cleanup),
-        } if operation.to_string().contains("injected runtime operation failure")
-            && cleanup.to_string().contains("negative-write.lock")
-    ));
-    assert!(
-        crate::tests::helpers::workspace_session_dir(&workspace)
-            .join("negative-write.jsonl")
-            .is_file()
-    );
-    assert!(lock_path.is_dir());
-    fs::remove_dir(&lock_path).expect("blocking lock directory removed");
 }

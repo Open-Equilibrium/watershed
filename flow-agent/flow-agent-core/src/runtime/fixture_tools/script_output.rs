@@ -35,14 +35,6 @@ fn observe_script_output_publish() {
     }
 }
 
-#[cfg(test)]
-pub fn set_script_output_cleanup_errors(errors: impl IntoIterator<Item = io::ErrorKind>) {
-    SCRIPT_OUTPUT_CLEANUP_ERRORS.with_borrow_mut(|pending| {
-        pending.clear();
-        pending.extend(errors);
-    });
-}
-
 fn remove_published_script_temp(path: &AnchoredFile) -> Result<(), RuntimeError> {
     #[cfg(test)]
     if let Some(kind) = SCRIPT_OUTPUT_CLEANUP_ERRORS.with_borrow_mut(|pending| pending.pop_front())

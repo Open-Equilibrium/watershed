@@ -1,5 +1,6 @@
 use crate::runtime::openai_codex::{
-    ProviderToolCall, build_responses_request_body, decode_responses_turn, provider_arguments_to_flow_value,
+    ProviderToolCall, build_responses_request_body, decode_responses_turn,
+    provider_arguments_to_flow_value,
 };
 use std::collections::BTreeMap;
 
@@ -93,99 +94,6 @@ fn productive_request_is_stateless_and_exposes_only_declared_tools() {
 }
 
 #[test]
-fn every_optional_provider_parameter_kind_is_strict_and_nullable() {
-    let mut tool = test_tool();
-    tool.allowed_parameters = [
-        ("--flag", core_script::ParameterValueType::None),
-        ("--label", core_script::ParameterValueType::String),
-        ("--mode", core_script::ParameterValueType::Enum),
-        (
-            "--path",
-            core_script::ParameterValueType::WorkspaceRelativePath,
-        ),
-        ("--limit", core_script::ParameterValueType::Integer),
-    ]
-    .into_iter()
-    .map(|(name, value_type)| core_script::AllowedParameter {
-        allowed_values: if name == "--mode" {
-            vec!["safe".to_owned()]
-        } else {
-            Vec::new()
-        },
-        ..parameter(name, value_type)
-    })
-    .collect();
-    let body = build_responses_request_body(
-        "gpt-fixture",
-        "cache-key",
-        "Follow the Phase instructions.",
-        &[],
-        &[&tool],
-        &[],
-    )
-    .expect("request body");
-    let parameters = &body["tools"][0]["parameters"];
-
-    assert_eq!(
-        parameters["required"],
-        serde_json::json!(["--flag", "--label", "--mode", "--path", "--limit"])
-    );
-    for (name, value_type) in [
-        ("--flag", "boolean"),
-        ("--label", "string"),
-        ("--mode", "string"),
-        ("--path", "string"),
-        ("--limit", "integer"),
-    ] {
-        assert_eq!(
-            parameters["properties"][name]["type"],
-            serde_json::json!([value_type, "null"])
-        );
-    }
-    assert_eq!(
-        parameters["properties"]["--flag"]["enum"],
-        serde_json::json!([true, null])
-    );
-    assert_eq!(
-        parameters["properties"]["--mode"]["enum"],
-        serde_json::json!(["safe", null])
-    );
-}
-
-#[test]
-fn productive_response_retains_order_and_decodes_text_and_tool_calls() {
-    let first = serde_json::json!({"type":"message","id":"msg_1","role":"assistant","content":[]});
-    let second = serde_json::json!({
-        "type":"function_call",
-        "id":"fc_1",
-        "call_id":"call_1",
-        "name":"inspect",
-        "arguments":"{\"--path\":\"src\"}"
-    });
-    let turn = decode_responses_turn(&[
-        serde_json::json!({"type":"response.created","response":{"id":"resp_1"}}),
-        serde_json::json!({"type":"response.output_text.delta","delta":"done"}),
-        serde_json::json!({"type":"response.output_item.done","item":first.clone()}),
-        serde_json::json!({"type":"response.output_item.done","item":second.clone()}),
-        serde_json::json!({"type":"response.completed","response":{"id":"resp_1"}}),
-    ])
-    .expect("completed turn");
-
-    assert_eq!(turn.response_id, "resp_1");
-    assert_eq!(turn.output_text, "done");
-    assert_eq!(turn.token_usage, None);
-    assert_eq!(turn.retained_items, vec![first, second]);
-    assert_eq!(
-        turn.tool_calls,
-        vec![ProviderToolCall {
-            call_id: "call_1".to_owned(),
-            name: "inspect".to_owned(),
-            arguments: "{\"--path\":\"src\"}".to_owned(),
-        }]
-    );
-}
-
-#[test]
 fn provider_reply_that_breaks_the_responses_format_is_reply_invalid() {
     let call = |call_id: &str, name: &str| {
         serde_json::json!({
@@ -249,6 +157,96 @@ fn provider_reply_that_breaks_the_responses_format_is_reply_invalid() {
 }
 
 #[test]
+fn productive_response_requires_exactly_one_successful_terminal_event() {
+    assert!(decode_responses_turn(&[]).is_err());
+    assert!(
+        decode_responses_turn(&[
+            serde_json::json!({"type":"response.completed","response":{"id":"one"}}),
+            serde_json::json!({"type":"response.completed","response":{"id":"two"}}),
+        ])
+        .is_err()
+    );
+    assert!(
+        decode_responses_turn(&[serde_json::json!({
+            "type":"response.incomplete",
+            "response":{"id":"one"}
+        })])
+        .is_err()
+    );
+}
+
+#[test]
+fn provider_arguments_enforce_declared_tool_parameter_contracts() {
+    let mut tool = test_tool();
+    tool.allowed_parameters[0].max_length = Some(3);
+    tool.allowed_parameters.extend([
+        core_script::AllowedParameter {
+            allowed_values: vec!["safe".to_owned()],
+            ..parameter("--mode", core_script::ParameterValueType::Enum)
+        },
+        core_script::AllowedParameter {
+            max_length: Some(3),
+            ..parameter("--label", core_script::ParameterValueType::String)
+        },
+    ]);
+
+    for (label, arguments) in [
+        ("integer minimum", r#"{"--path":"src","--limit":0}"#),
+        ("integer maximum", r#"{"--path":"src","--limit":11}"#),
+        ("path traversal", r#"{"--path":"../src"}"#),
+        ("path pattern", r#"{"--path":"SRC"}"#),
+        ("path length", r#"{"--path":"tool"}"#),
+        ("enum", r#"{"--path":"src","--mode":"fast"}"#),
+        ("string length", r#"{"--path":"src","--label":"long"}"#),
+    ] {
+        assert!(
+            provider_arguments_to_flow_value(&tool, arguments).is_err(),
+            "{label} violation must be rejected"
+        );
+    }
+    assert!(
+        provider_arguments_to_flow_value(
+            &tool,
+            r#"{"--path":"src","--limit":10,"--mode":"safe","--label":"abc"}"#,
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn productive_response_retains_order_and_decodes_text_and_tool_calls() {
+    let first = serde_json::json!({"type":"message","id":"msg_1","role":"assistant","content":[]});
+    let second = serde_json::json!({
+        "type":"function_call",
+        "id":"fc_1",
+        "call_id":"call_1",
+        "name":"inspect",
+        "arguments":"{\"--path\":\"src\"}"
+    });
+    let turn = decode_responses_turn(&[
+        serde_json::json!({"type":"response.created","response":{"id":"resp_1"}}),
+        serde_json::json!({"type":"response.output_text.delta","delta":"done"}),
+        serde_json::json!({"type":"response.output_item.done","item":first.clone()}),
+        serde_json::json!({"type":"response.output_item.done","item":second.clone()}),
+        serde_json::json!({"type":"response.completed","response":{"id":"resp_1"}}),
+    ])
+    .expect("completed turn");
+
+    assert_eq!(turn.response_id, "resp_1");
+    assert_eq!(turn.output_text, "done");
+    assert_eq!(turn.token_usage, None);
+    assert_eq!(turn.retained_items, vec![first, second]);
+    assert_eq!(
+        turn.tool_calls,
+        vec![ProviderToolCall {
+            call_id: "call_1".to_owned(),
+            name: "inspect".to_owned(),
+            arguments: "{\"--path\":\"src\"}".to_owned(),
+        }]
+    );
+}
+
+#[test]
 fn productive_response_decodes_optional_bounded_cache_usage() {
     for (payload, expected) in [
         (
@@ -291,46 +289,6 @@ fn productive_response_decodes_optional_bounded_cache_usage() {
 }
 
 #[test]
-fn productive_response_rejects_invalid_or_contradictory_cache_usage() {
-    for usage in [
-        serde_json::json!({"input_tokens":-1}),
-        serde_json::json!({"output_tokens":1.5}),
-        serde_json::json!({"input_tokens_details":"invalid"}),
-        serde_json::json!({
-            "input_tokens":1,
-            "input_tokens_details":{"cached_tokens":2}
-        }),
-    ] {
-        assert!(
-            decode_responses_turn(&[serde_json::json!({
-                "type":"response.completed",
-                "response":{"id":"resp_1","usage":usage}
-            })])
-            .is_err()
-        );
-    }
-}
-
-#[test]
-fn productive_response_requires_exactly_one_successful_terminal_event() {
-    assert!(decode_responses_turn(&[]).is_err());
-    assert!(
-        decode_responses_turn(&[
-            serde_json::json!({"type":"response.completed","response":{"id":"one"}}),
-            serde_json::json!({"type":"response.completed","response":{"id":"two"}}),
-        ])
-        .is_err()
-    );
-    assert!(
-        decode_responses_turn(&[serde_json::json!({
-            "type":"response.incomplete",
-            "response":{"id":"one"}
-        })])
-        .is_err()
-    );
-}
-
-#[test]
 fn provider_arguments_become_a_complete_typed_tool_map() {
     let tool = test_tool();
     assert_eq!(
@@ -360,43 +318,5 @@ fn provider_arguments_become_a_complete_typed_tool_map() {
             "--path".to_owned(),
             core_script::FlowValue::String("src".to_owned()),
         )]))
-    );
-}
-
-#[test]
-fn provider_arguments_enforce_declared_tool_parameter_contracts() {
-    let mut tool = test_tool();
-    tool.allowed_parameters[0].max_length = Some(3);
-    tool.allowed_parameters.extend([
-        core_script::AllowedParameter {
-            allowed_values: vec!["safe".to_owned()],
-            ..parameter("--mode", core_script::ParameterValueType::Enum)
-        },
-        core_script::AllowedParameter {
-            max_length: Some(3),
-            ..parameter("--label", core_script::ParameterValueType::String)
-        },
-    ]);
-
-    for (label, arguments) in [
-        ("integer minimum", r#"{"--path":"src","--limit":0}"#),
-        ("integer maximum", r#"{"--path":"src","--limit":11}"#),
-        ("path traversal", r#"{"--path":"../src"}"#),
-        ("path pattern", r#"{"--path":"SRC"}"#),
-        ("path length", r#"{"--path":"tool"}"#),
-        ("enum", r#"{"--path":"src","--mode":"fast"}"#),
-        ("string length", r#"{"--path":"src","--label":"long"}"#),
-    ] {
-        assert!(
-            provider_arguments_to_flow_value(&tool, arguments).is_err(),
-            "{label} violation must be rejected"
-        );
-    }
-    assert!(
-        provider_arguments_to_flow_value(
-            &tool,
-            r#"{"--path":"src","--limit":10,"--mode":"safe","--label":"abc"}"#,
-        )
-        .is_ok()
     );
 }

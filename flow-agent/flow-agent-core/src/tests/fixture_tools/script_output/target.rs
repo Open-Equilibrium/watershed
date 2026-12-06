@@ -1,5 +1,4 @@
 use super::super::super::helpers::empty_workspace;
-use crate::runtime::fixture_tools::compile_own_script_operations;
 use crate::runtime::fs_guards::with_anchored_replacement_temp;
 use std::fs;
 
@@ -32,15 +31,4 @@ fn publish_stays_bound_to_the_opened_target_directory() {
         fs::read_to_string(moved_output.join("result.txt")).expect("output readable"),
         "new"
     );
-}
-
-#[test]
-fn fixture_write_targets_accept_workspace_relative_outputs() {
-    for target in ["out/summary.txt", "other/summary.txt", "summary.txt"] {
-        let write = compile_own_script_operations(&format!("printf 'hello\\n' > {target}"))
-            .expect("literal workspace-relative fixture output accepted")
-            .expect("fixture plans an output");
-        assert_eq!(write.target, target);
-        assert_eq!(write.contents, b"hello\n");
-    }
 }

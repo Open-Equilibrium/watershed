@@ -1,7 +1,9 @@
 use super::super::super::helpers::empty_workspace;
+use super::padded_json_value;
 use crate::runtime::conversations::{
-    MAX_CONVERSATION_RECORD_BYTES, MAX_CONVERSATION_SCAN_RECORDS, MAX_CONVERSATION_SEGMENT_BYTES,
-    existing_anchored_run, read_anchored_jsonl, read_jsonl, read_jsonl_quantum,
+    MAX_CONVERSATION_RECORD_BYTES, MAX_CONVERSATION_SCAN_BYTES, MAX_CONVERSATION_SCAN_RECORDS,
+    MAX_CONVERSATION_SEGMENT_BYTES, append_jsonl, existing_anchored_run, read_anchored_jsonl,
+    read_jsonl, read_jsonl_quantum,
 };
 use crate::runtime::types::MAX_SESSION_METADATA_BYTES;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -9,7 +11,7 @@ use std::{
     cell::RefCell,
     fs::{self, OpenOptions},
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 thread_local! {
@@ -163,4 +165,52 @@ fn conversation_stream_reader_bounds_unterminated_oversized_record() {
     let error = read_jsonl::<serde_json::Value>(&stream)
         .expect_err("an oversized record is rejected before framing validation");
     assert!(error.to_string().contains("record exceeds its byte limit"));
+}
+
+#[test]
+fn conversation_scan_byte_budget() {
+    let workspace = empty_workspace("conversation-scan-byte-budget");
+    let stream = exact_byte_quantum_stream(&workspace);
+
+    let (first, cursor) =
+        read_jsonl_quantum::<serde_json::Value>(&stream, None).expect("exact 16 MiB quantum reads");
+    assert_eq!(first.len(), 64);
+    let (second, cursor) = read_jsonl_quantum::<serde_json::Value>(&stream, cursor)
+        .expect("record behind the byte cursor reads next");
+    assert_eq!(second, [serde_json::json!({"next": true})]);
+    assert!(cursor.is_none());
+}
+
+#[test]
+fn conversation_scan_count_budget() {
+    let workspace = empty_workspace("conversation-scan-count-budget");
+    let stream = workspace.join("records.jsonl");
+    let line = b"{\"value\":0}\n";
+    fs::write(&stream, line.repeat(MAX_CONVERSATION_SCAN_RECORDS + 1))
+        .expect("count-boundary stream is written");
+
+    let (first, cursor) =
+        read_jsonl_quantum::<serde_json::Value>(&stream, None).expect("first scan quantum reads");
+    assert_eq!(first.len(), MAX_CONVERSATION_SCAN_RECORDS);
+    let (second, cursor) = read_jsonl_quantum::<serde_json::Value>(&stream, cursor)
+        .expect("second scan quantum reads");
+    assert_eq!(second.len(), 1);
+    assert!(cursor.is_none());
+}
+
+fn exact_byte_quantum_stream(workspace: &Path) -> PathBuf {
+    let stream = workspace.join("records.jsonl");
+    fs::write(&stream, "").expect("stream is created");
+    let stored_record_bytes = MAX_CONVERSATION_RECORD_BYTES;
+    let record_count = usize::try_from(MAX_CONVERSATION_SCAN_BYTES).unwrap() / stored_record_bytes;
+    for _ in 0..record_count {
+        append_jsonl(&stream, &padded_json_value(stored_record_bytes - 1))
+            .expect("byte-boundary record appends");
+    }
+    assert_eq!(
+        fs::metadata(&stream).unwrap().len(),
+        MAX_CONVERSATION_SCAN_BYTES
+    );
+    append_jsonl(&stream, &serde_json::json!({"next": true})).expect("next record rotates");
+    stream
 }

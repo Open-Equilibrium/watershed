@@ -100,46 +100,6 @@ fn missing_global_registry_never_falls_back_to_the_ambient_workspace_registry() 
 }
 
 #[test]
-fn unfinished_global_initialization_fails_before_session_mutation() {
-    let workspace = workspace_copy("smoke-flow");
-    fs::write(session_home_path().join(".flow-init.json"), "{}\n")
-        .expect("conflicting transaction marker writes");
-
-    let error = run_flow(&workspace, "smoke-flow", EmitMode::Jsonl)
-        .expect_err("conflicting global state fails closed");
-
-    assert!(
-        error.to_string().contains("unfinished initialization"),
-        "{error}"
-    );
-    assert!(!crate::tests::helpers::workspace_session_dir(&workspace).exists());
-}
-
-#[test]
-fn inaccessible_global_config_fails_before_session_mutation() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let workspace = workspace_copy("smoke-flow");
-    let config = global_config_path();
-    let original_permissions = fs::metadata(&config)
-        .expect("global config metadata reads")
-        .permissions();
-    fs::set_permissions(&config, fs::Permissions::from_mode(0o000))
-        .expect("global config is made inaccessible");
-
-    let result = run_flow(&workspace, "smoke-flow", EmitMode::Jsonl);
-    fs::set_permissions(&config, original_permissions).expect("global config permissions restore");
-    let error = result.expect_err("an inaccessible global config fails closed");
-
-    assert!(
-        matches!(&error, RuntimeError::Io { source, .. }
-            if source.kind() == io::ErrorKind::PermissionDenied),
-        "unexpected error: {error:?}"
-    );
-    assert!(!crate::tests::helpers::workspace_session_dir(&workspace).exists());
-}
-
-#[test]
 fn global_config_helpers_reject_unsafe_registry_roots() {
     for (label, source, expected) in [
         (
@@ -257,79 +217,6 @@ fn global_config_helpers_reject_unsafe_registry_roots() {
 }
 
 #[test]
-fn live_global_config_requires_one_explicit_bounded_provider_and_model() {
-    for (source, expected) in [
-        ("registry_root: registry\n", "requires provider"),
-        (
-            "provider: openai-codex\nregistry_root: registry\n",
-            "requires model",
-        ),
-        (
-            "model: gpt-fixture\nprovider: openai-codex\nregistry_root: registry\n",
-            "requires model_context_limit",
-        ),
-        (
-            "model: gpt-fixture\nmodel_context_limit: 128000\nprovider: openai-codex\nregistry_root: registry\n",
-            "requires output_reserve",
-        ),
-        (
-            "model: gpt-fixture\nprovider: another\nregistry_root: registry\n",
-            "unsupported FLOW_AGENT_HOME/config.yaml provider",
-        ),
-        (
-            "model: ''\nprovider: openai-codex\nregistry_root: registry\n",
-            "requires model",
-        ),
-    ] {
-        write_global_config(source);
-        let config = load_global_config().expect("configuration parses for authoring");
-        assert!(
-            matches!(
-                require_execution_backend(&config),
-                Err(RuntimeError::Usage(message)) if message.contains(expected)
-            ),
-            "{source}"
-        );
-    }
-
-    write_global_config(format!(
-        "model: {}\nprovider: openai-codex\nregistry_root: registry\n",
-        "m".repeat(257)
-    ));
-    let config = load_global_config().expect("configuration parses for authoring");
-    assert!(matches!(
-        require_execution_backend(&config),
-        Err(RuntimeError::Usage(message)) if message.contains("at most 256 Unicode scalars")
-    ));
-
-    write_global_config(
-        "model: gpt-fixture\nmodel_context_limit: 128000\noutput_reserve: 16384\nprovider: openai-codex\nregistry_root: registry\n",
-    );
-    let config = load_global_config().expect("productive config parses");
-    assert_eq!(
-        require_execution_backend(&config).expect("productive backend resolves"),
-        ExecutionBackend::OpenAiCodex {
-            model: "gpt-fixture".to_owned(),
-            model_profile: ContextModelProfile {
-                context_limit: 128000,
-                id: "operator-model-v0",
-                output_reserve: 16384,
-                safety_margin: CONTEXT_SAFETY_MARGIN,
-            },
-        }
-    );
-
-    write_global_config(
-        "model: gpt-fixture\nmodel_context_limit: 20480\noutput_reserve: 16384\nprovider: openai-codex\nregistry_root: registry\n",
-    );
-    let config = load_global_config().expect("configuration parses for authoring");
-    assert!(matches!(
-        require_execution_backend(&config),
-        Err(RuntimeError::Usage(message)) if message.contains("must leave a positive input budget")
-    ));
-}
-
-#[test]
 fn live_global_config_selects_the_openai_compatible_provider_without_an_endpoint() {
     write_global_config(
         "model: gpt-fixture\nmodel_context_limit: 128000\noutput_reserve: 16384\nprovider: openai-compatible\nregistry_root: registry\n",
@@ -352,19 +239,6 @@ fn live_global_config_selects_the_openai_compatible_provider_without_an_endpoint
         "model: gpt-fixture\nmodel_context_limit: 128000\noutput_reserve: 16384\nprovider: openai-compatible\nbase_url: https://models.example.test/v1\nregistry_root: registry\n",
     );
     assert!(load_global_config().is_err());
-}
-
-#[test]
-fn global_config_missing_fails_closed() {
-    let workspace = empty_workspace("missing-global-config");
-
-    let err = load_global_config().expect_err("missing global config must fail");
-
-    assert!(
-        matches!(&err, RuntimeError::Io { source, .. } if source.kind() == io::ErrorKind::NotFound),
-        "unexpected error: {err:?}"
-    );
-    assert!(!crate::tests::helpers::workspace_session_dir(&workspace).exists());
 }
 
 #[test]

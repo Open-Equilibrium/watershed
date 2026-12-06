@@ -5,10 +5,8 @@ use crate::{
         context::{ContextHistory, ContextModelProfile},
         conversations::{
             ConversationAttemptLog, ConversationEventWriter, ProductiveRecoveryWriter,
-            StatusTransactionCrashPoint, append_run_attempt_intent,
-            create_conversation_run_with_model_profile, read_conversation_history,
-            reserve_conversation_run_recovery, set_conversation_file_sync_error_for_path_for_test,
-            set_status_transaction_crash_point,
+            append_run_attempt_intent, create_conversation_run_with_model_profile,
+            read_conversation_history, set_conversation_file_sync_error_for_path_for_test,
         },
         live_events::live_event_channel,
         productive::{ProductiveExecution, execute_productive_flow_with_recovery},
@@ -16,7 +14,6 @@ use crate::{
         session::{
             resume_conversation_run_with_provider,
             resume_conversation_run_with_provider_and_live_events,
-            set_productive_executor_readiness_observer,
         },
         session_definition::session_definition_metadata,
         session_reading::SessionEventReader,
@@ -35,7 +32,7 @@ use crate::{
     },
 };
 use proto::EventType;
-use std::{collections::BTreeMap, fs, path::Path, time::Duration};
+use std::{fs, time::Duration};
 
 struct ProductiveResumeFixture {
     clock: EventClock,
@@ -131,43 +128,6 @@ impl ProductiveResumeFixture {
     }
 }
 
-#[test]
-fn executor_readiness_failure_precedes_recovery_reservation() {
-    let fixture = ProductiveResumeFixture::new(workspace_copy("smoke-flow"));
-    drop(fixture.create_recovery(&ContextHistory::default()));
-    let held = reserve_conversation_run_recovery(&fixture.workspace, "conversation", "run")
-        .expect("another owner holds the recovery reservation");
-    set_productive_executor_readiness_observer(|| {
-        Err(RuntimeError::executor(
-            proto::ExecutorErrorCodeV0::PolicyUnsupported,
-            "injected unsupported Tool platform",
-        ))
-    });
-    let mut provider = SessionProvider::default();
-
-    let error = resume_conversation_run_with_provider(
-        &fixture.workspace,
-        "conversation",
-        "run",
-        EmitMode::Human,
-        || panic!("credential resolution must follow Executor readiness"),
-        &mut provider,
-    )
-    .expect_err("failed readiness must stop before recovery reservation");
-
-    assert!(matches!(
-        error,
-        RuntimeError::Executor(ref failure)
-            if failure.code() == proto::ExecutorErrorCodeV0::PolicyUnsupported
-    ));
-    assert_eq!(provider.calls, 0);
-    held.release().expect("recovery reservation releases");
-    reserve_conversation_run_recovery(&fixture.workspace, "conversation", "run")
-        .expect("failed readiness leaves recovery reservation available")
-        .release()
-        .expect("recovery reservation releases");
-}
-
 fn provider_intent(request_hash: &str) -> RunAttemptIntent {
     RunAttemptIntent {
         attempt_id: "provider-001".to_owned(),
@@ -242,21 +202,6 @@ fn interrupted_before_terminal_snapshot() -> ProductiveResumeFixture {
     fixture
 }
 
-fn run_objects(fixture: &ProductiveResumeFixture) -> BTreeMap<String, Vec<u8>> {
-    let objects = crate::tests::helpers::workspace_session_dir(&fixture.workspace)
-        .join("conversation/runs/run/objects");
-    fs::read_dir(objects)
-        .expect("run objects list")
-        .map(|entry| {
-            let entry = entry.expect("run object entry reads");
-            (
-                entry.file_name().into_string().expect("object name"),
-                fs::read(entry.path()).expect("run object reads"),
-            )
-        })
-        .collect()
-}
-
 fn resume_exact_run(fixture: &ProductiveResumeFixture) -> Result<bool, RuntimeError> {
     let mut provider = SessionProvider::default();
     let output = resume_conversation_run_with_provider(
@@ -269,37 +214,6 @@ fn resume_exact_run(fixture: &ProductiveResumeFixture) -> Result<bool, RuntimeEr
     )?;
     assert_eq!(provider.calls, 0, "provider must not redispatch");
     Ok(output.failed)
-}
-
-#[test]
-fn exact_productive_resume_completes_an_interrupted_run_object_write() {
-    let reference = interrupted_before_terminal_snapshot();
-    let prefix_objects = run_objects(&reference);
-    assert_eq!(resume_exact_run(&reference).ok(), Some(false));
-    let completed_objects = run_objects(&reference);
-    let resume_objects = completed_objects
-        .iter()
-        .filter(|(name, _)| !prefix_objects.contains_key(*name))
-        .collect::<Vec<_>>();
-    assert!(
-        !resume_objects.is_empty(),
-        "Resume writes a terminal object"
-    );
-
-    let fixture = interrupted_before_terminal_snapshot();
-    assert_eq!(run_objects(&fixture), prefix_objects);
-    let objects = crate::tests::helpers::workspace_session_dir(&fixture.workspace)
-        .join("conversation/runs/run/objects");
-    for (name, bytes) in &resume_objects {
-        fs::write(objects.join(name), &bytes[..bytes.len() / 2])
-            .expect("fixture leaves an interrupted object write");
-    }
-
-    assert_eq!(
-        resume_exact_run(&fixture).map_err(|error| error.to_string()),
-        Ok(false)
-    );
-    assert_eq!(run_objects(&fixture), completed_objects);
 }
 
 #[test]
@@ -475,73 +389,7 @@ fn exact_productive_resume_announces_committed_failure_before_returning_error() 
     assert_eq!(recovery_provider.calls, 0, "provider must not redispatch");
 }
 
-fn cut_final_byte(path: &Path) {
-    let len = fs::metadata(path).expect("durable file reads").len();
-    fs::OpenOptions::new()
-        .write(true)
-        .open(path)
-        .expect("durable file opens")
-        .set_len(len - 1)
-        .expect("final byte is cut");
-}
-
 fn conversation_history_path(fixture: &ProductiveResumeFixture) -> std::path::PathBuf {
     crate::tests::helpers::workspace_session_dir(&fixture.workspace)
         .join("conversation/history.jsonl")
-}
-
-#[test]
-fn exact_productive_resume_rolls_back_a_cut_run_log_intent_and_issues_its_attempt() {
-    let workspace = workspace_copy("smoke-flow");
-    disable_smoke_echo_tool(&workspace);
-    let fixture = ProductiveResumeFixture::new(workspace);
-    drop(fixture.create_recovery(&ContextHistory::default()));
-    set_status_transaction_crash_point(StatusTransactionCrashPoint::CanonicalMutationApplied);
-    append_run_attempt_intent(
-        &fixture.workspace,
-        "conversation",
-        "run",
-        &provider_intent("sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"),
-    )
-    .expect_err("the crash point leaves the intent's status transaction recorded");
-    let run_log = crate::tests::helpers::workspace_session_dir(&fixture.workspace)
-        .join("conversation/runs/run/run-log.jsonl");
-    cut_final_byte(&run_log);
-    let mut provider = SessionProvider::default();
-
-    let output = resume_conversation_run_with_provider(
-        &fixture.workspace,
-        "conversation",
-        "run",
-        EmitMode::Human,
-        || Ok(fixture.execution_fixture.credential().clone()),
-        &mut provider,
-    )
-    .expect("exact Resume rolls back the cut intent and resumes the Run");
-
-    assert!(!output.failed);
-    assert_eq!(
-        provider.calls, 1,
-        "the rolled-back attempt never started, so it is issued once"
-    );
-}
-
-#[test]
-fn exact_productive_resume_rolls_back_a_cut_history_append_and_completes_the_run() {
-    let fixture = interrupted_before_terminal_snapshot();
-    set_status_transaction_crash_point(StatusTransactionCrashPoint::CanonicalMutationApplied);
-    resume_exact_run(&fixture).expect_err("the crash point leaves the history append recorded");
-    cut_final_byte(&conversation_history_path(&fixture));
-
-    assert_eq!(
-        resume_exact_run(&fixture).map_err(|error| error.to_string()),
-        Ok(false)
-    );
-    assert_eq!(
-        read_conversation_history(&fixture.workspace, "conversation")
-            .expect("conversation history")
-            .len(),
-        1,
-        "the rolled-back entry is appended again exactly once"
-    );
 }

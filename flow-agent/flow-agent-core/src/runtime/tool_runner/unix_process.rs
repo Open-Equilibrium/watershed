@@ -21,8 +21,6 @@ use std::{
 
 #[cfg(any(test, feature = "m11-budget-evidence"))]
 mod measurements;
-#[cfg(test)]
-pub(crate) use measurements::READY_CANCELLATION_MARKER;
 #[cfg(any(test, feature = "m11-budget-evidence"))]
 pub(crate) use measurements::{
     measure_ready_process_group_cleanup, measure_ready_tool_cancellation,

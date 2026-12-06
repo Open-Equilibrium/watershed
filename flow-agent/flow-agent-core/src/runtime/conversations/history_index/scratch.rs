@@ -14,7 +14,10 @@ use crate::runtime::{
 };
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
-use std::{cell::{Cell, RefCell}, path::PathBuf};
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+};
 use std::{
     fs::{self, File},
     io::{BufWriter, Write},

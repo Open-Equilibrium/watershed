@@ -430,19 +430,6 @@ impl SessionLogAppender {
         Ok(appender)
     }
 
-    #[cfg(test)]
-    pub(crate) fn open_after_inventory_for_test<F>(
-        path: &AnchoredFile,
-        checkpoint: F,
-    ) -> Result<Self, RuntimeError>
-    where
-        F: FnOnce(&AnchoredFile),
-    {
-        let inventory =
-            session_stream_inventory_with_checkpoint(path, EVENT_STREAM_LIMITS, checkpoint)?;
-        Self::open_inventory(path, EVENT_STREAM_LIMITS, inventory)
-    }
-
     #[cfg(all(test, target_os = "linux"))]
     pub(crate) fn remove_inventory_watch_for_test(&self) {
         if let Some(watch) = &self.inventory_watch.inner {
@@ -547,19 +534,6 @@ impl SessionLogAppender {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn rotate_before_after_reservation_for_test<F>(
-        &mut self,
-        appended_bytes: usize,
-        checkpoint: F,
-    ) -> Result<(), RuntimeError>
-    where
-        F: FnOnce(&AnchoredFile),
-    {
-        self.rotate_before_with_checkpoint(appended_bytes, checkpoint)
-            .map(|_| ())
-    }
-
     fn rotate_before_with_checkpoint<F>(
         &mut self,
         appended_bytes: usize,
@@ -652,13 +626,6 @@ impl SessionLogAppender {
 
 #[cfg(test)]
 static NATIVE_BATCH_LENGTH_ERROR: Mutex<Option<io::ErrorKind>> = Mutex::new(None);
-
-#[cfg(test)]
-pub(crate) fn set_native_batch_length_error_for_test(kind: io::ErrorKind) {
-    *NATIVE_BATCH_LENGTH_ERROR
-        .lock()
-        .expect("native batch length seam is not poisoned") = Some(kind);
-}
 
 fn native_batch_len(file: &fs::File) -> io::Result<u64> {
     #[cfg(test)]

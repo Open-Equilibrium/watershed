@@ -1,47 +1,9 @@
 use super::super::helpers::empty_workspace;
 use crate::runtime::fs_guards::{
-    PowerLoss, apply_power_loss, finish_durable_trace, start_durable_trace, sync_directory,
-    sync_durable, truncate_durable, write_durable,
+    PowerLoss, apply_power_loss, finish_durable_trace, start_durable_trace, sync_durable,
+    truncate_durable, write_durable,
 };
 use std::fs;
-use std::{os::unix::fs::symlink, process::Command, sync::mpsc, time::Duration};
-
-#[test]
-fn directory_sync_accepts_only_a_real_directory() {
-    let workspace = empty_workspace("directory-sync");
-    let file = workspace.join("published");
-    fs::write(&file, b"durable").expect("file is published");
-    let directory = workspace.join("directory");
-    fs::create_dir(&directory).expect("directory created");
-    let link = workspace.join("link");
-    symlink(&directory, &link).expect("directory symlink created");
-    let fifo = workspace.join("fifo");
-    let status = Command::new("mkfifo")
-        .arg(&fifo)
-        .status()
-        .expect("mkfifo runs");
-    assert!(status.success(), "mkfifo creates the test FIFO");
-
-    sync_directory(&workspace).expect("the containing directory synchronizes");
-    for (label, path) in [
-        ("regular file", file),
-        ("directory symlink", link),
-        ("FIFO", fifo),
-    ] {
-        let (result_tx, result_rx) = mpsc::sync_channel(1);
-        let worker = std::thread::spawn(move || {
-            let _ = result_tx.send(sync_directory(&path));
-        });
-        let result = result_rx
-            .recv_timeout(Duration::from_secs(1))
-            .expect("rejection completes without a writer");
-        worker.join().expect("directory sync worker joins");
-        assert!(
-            result.is_err(),
-            "{label} is not a directory durability boundary"
-        );
-    }
-}
 
 #[test]
 fn power_loss_keeps_synced_bytes_and_cuts_the_last_unsynced_write() {

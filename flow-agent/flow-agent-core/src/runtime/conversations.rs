@@ -24,9 +24,9 @@ pub(crate) use history_index::{
     HistoryScratchStage, abandon_history_index_scratch_for_test,
     abandon_history_index_scratches_for_test, complete_history_index_scratch_for_test,
     history_index_limits_for_test, history_validation_dir_path_for_test,
-    set_event_pointer_sort_record_limit_for_test, set_history_index_available_space_for_test, set_history_index_sort_record_limit_for_test,
-    take_history_index_metrics_for_test, with_event_identifier_digest_collision_for_test,
-    with_history_scratch_stage_observer_for_test,
+    set_event_pointer_sort_record_limit_for_test, set_history_index_available_space_for_test,
+    set_history_index_sort_record_limit_for_test, take_history_index_metrics_for_test,
+    with_event_identifier_digest_collision_for_test, with_history_scratch_stage_observer_for_test,
 };
 #[cfg(any(test, feature = "m11-budget-evidence"))]
 pub(crate) use history_index::{
@@ -60,11 +60,11 @@ pub(crate) use lifecycle::{
 mod prefix_reader;
 
 mod query;
+#[cfg(test)]
+pub(crate) use query::ConversationStatus;
 pub use query::conversation_status;
 #[cfg(any(test, feature = "m11-budget-evidence"))]
 pub(crate) use query::conversation_status_page;
-#[cfg(test)]
-pub(crate) use query::ConversationStatus;
 
 mod run_log;
 pub use run_log::project_tool_run_log;

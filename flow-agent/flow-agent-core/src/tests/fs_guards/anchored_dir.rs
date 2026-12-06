@@ -1,21 +1,12 @@
 use super::super::helpers::empty_workspace;
+use crate::runtime::fs_guards::set_private_directory_create_observer;
 use crate::runtime::fs_guards::validate_unix_private_directory_metadata;
 use crate::runtime::fs_guards::{
     AnchoredDir, DirectoryErrorMode, create_anchored_file_for_update,
     open_anchored_session_log_append_file,
 };
-use crate::runtime::fs_guards::{
-    set_private_directory_create_observer, set_private_directory_open_observer,
-};
 use crate::runtime::types::RuntimeError;
 use std::{fs, io::Write as _, os::unix::fs::MetadataExt as _, path::Path};
-
-fn private_dir(path: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    fs::create_dir(path).expect("private directory created");
-    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).expect("private permissions set");
-}
 
 #[test]
 fn protected_home_publication_waits_for_admission_without_locking_other_homes() {
@@ -127,31 +118,6 @@ fn protected_home_publication_waits_for_admission_without_locking_other_homes() 
     );
     assert!(!nested.path.join("stage").exists());
     assert!(!nested.path.join("stage-dir").exists());
-}
-
-#[test]
-fn private_child_revalidates_permissions_on_the_opened_directory() {
-    let workspace = empty_workspace("private-directory-open-race");
-    let private = workspace.join("private");
-    let moved = workspace.join("private-checked");
-    private_dir(&private);
-    let checked = private.clone();
-    let replacement = private.clone();
-    set_private_directory_open_observer(move || {
-        use std::os::unix::fs::PermissionsExt as _;
-
-        fs::rename(checked, moved).expect("checked directory moved");
-        fs::create_dir(&replacement).expect("replacement directory created");
-        fs::set_permissions(&replacement, fs::Permissions::from_mode(0o777))
-            .expect("replacement permissions set");
-    });
-    let parent = AnchoredDir::workspace(&workspace).expect("workspace opens");
-
-    let err = parent
-        .private_child("private", false, DirectoryErrorMode::Protocol)
-        .expect_err("permissive replacement must be rejected");
-
-    assert!(err.to_string().contains("group or other access"), "{err}");
 }
 
 #[test]

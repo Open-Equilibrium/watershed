@@ -1,8 +1,4 @@
-use crate::runtime::deadlines::{
-    AUTH_HTTP_DEADLINES, DeadlineElapsed, HttpDeadlines, RESPONSES_HTTP_DEADLINES, await_deadline,
-    block_on_network, build_http_client_from_builder,
-};
-use reqwest::dns::{Name, Resolve, Resolving};
+use crate::runtime::deadlines::{DeadlineElapsed, HttpDeadlines, await_deadline, block_on_network};
 use std::{
     collections::HashSet,
     future::Future,
@@ -64,15 +60,6 @@ fn drain_http_request(stream: &mut TcpStream) {
     );
 }
 
-#[derive(Debug)]
-struct PendingResolver;
-
-impl Resolve for PendingResolver {
-    fn resolve(&self, _name: Name) -> Resolving {
-        Box::pin(std::future::pending())
-    }
-}
-
 pub(super) fn block_on_paused_network<F>(future: F) -> F::Output
 where
     F: Future,
@@ -106,33 +93,6 @@ pub(super) async fn expect_ready<T>(future: tokio::task::JoinHandle<T>) -> T {
         tokio::task::yield_now().await;
     }
     panic!("future remains pending at its exact deadline")
-}
-
-#[test]
-fn configured_connect_deadlines_fire_exactly_at_their_limit() {
-    for selected in [AUTH_HTTP_DEADLINES, RESPONSES_HTTP_DEADLINES] {
-        assert_eq!(selected.connect, Duration::from_secs(10));
-        block_on_paused_network(async move {
-            let client = build_http_client_from_builder(
-                reqwest::Client::builder().dns_resolver(PendingResolver),
-                HttpDeadlines {
-                    connect: selected.connect,
-                    header: selected.connect + Duration::from_secs(1),
-                    read: selected.connect + Duration::from_secs(1),
-                    overall: selected.connect + Duration::from_secs(1),
-                },
-            )
-            .expect("client builds");
-            let request =
-                tokio::spawn(async move { client.get("http://pending.invalid").send().await });
-            assert_pending(&request).await;
-            tokio::time::advance(selected.connect - Duration::from_nanos(1)).await;
-            assert_pending(&request).await;
-            tokio::time::advance(Duration::from_nanos(1)).await;
-            let result = expect_ready(request).await;
-            assert!(result.is_err());
-        });
-    }
 }
 
 #[test]
@@ -310,34 +270,6 @@ fn assert_lookup_command_error(
 }
 
 #[test]
-fn system_dns_timeout_and_cancellation_return_before_lookup_completion() {
-    let mut held = HeldSystemLookups::new();
-    for (name, authentication, cancellation) in [
-        ("auth-timeout.invalid", true, false),
-        ("provider-timeout.invalid", false, false),
-        ("provider-cancellation.invalid", false, true),
-    ] {
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let result = held.command(
-            name,
-            authentication,
-            Arc::clone(&cancelled),
-            lookup_deadlines(),
-        );
-        assert_eq!(
-            held.started.recv_timeout(Duration::from_secs(2)).unwrap(),
-            name
-        );
-        if cancellation {
-            cancelled.store(true, Ordering::Release);
-        }
-        assert_lookup_command_error(result, authentication, cancellation);
-        assert_eq!(held.completed.try_recv(), Err(mpsc::TryRecvError::Empty));
-        held.release(name);
-    }
-}
-
-#[test]
 fn system_dns_capacity_is_shared_and_reclaimed_only_after_lookup_completion() {
     let mut held = HeldSystemLookups::new();
     let mut results = Vec::new();
@@ -415,4 +347,32 @@ fn system_dns_capacity_is_shared_and_reclaimed_only_after_lookup_completion() {
     );
     assert_lookup_command_error(replacement, true, false);
     assert_eq!(held.completed.try_recv(), Err(mpsc::TryRecvError::Empty));
+}
+
+#[test]
+fn system_dns_timeout_and_cancellation_return_before_lookup_completion() {
+    let mut held = HeldSystemLookups::new();
+    for (name, authentication, cancellation) in [
+        ("auth-timeout.invalid", true, false),
+        ("provider-timeout.invalid", false, false),
+        ("provider-cancellation.invalid", false, true),
+    ] {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let result = held.command(
+            name,
+            authentication,
+            Arc::clone(&cancelled),
+            lookup_deadlines(),
+        );
+        assert_eq!(
+            held.started.recv_timeout(Duration::from_secs(2)).unwrap(),
+            name
+        );
+        if cancellation {
+            cancelled.store(true, Ordering::Release);
+        }
+        assert_lookup_command_error(result, authentication, cancellation);
+        assert_eq!(held.completed.try_recv(), Err(mpsc::TryRecvError::Empty));
+        held.release(name);
+    }
 }

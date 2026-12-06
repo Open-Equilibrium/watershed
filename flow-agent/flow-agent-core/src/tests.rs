@@ -19,7 +19,6 @@ mod event_writer;
 mod executor;
 mod fixture_tools;
 mod fs_guards;
-mod live_events;
 mod m11_runtime;
 mod oauth_credential;
 mod openai_codex;

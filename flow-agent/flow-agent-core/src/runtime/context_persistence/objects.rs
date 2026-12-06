@@ -101,12 +101,6 @@ impl SessionObjectWriter {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn persist_all(&mut self, objects: &[ContextObject]) -> Result<(), RuntimeError> {
-        let validated = self.validate_all(objects)?;
-        self.persist_validated_batch_with(validated.objects, write_session_object)
-    }
-
     pub(crate) fn persist_manifest_objects(
         &mut self,
         referenced: &BTreeSet<String>,
@@ -296,16 +290,6 @@ impl SessionObjectWriter {
                 .take()
                 .expect("one object batch writes at most one new candidate")(path, bytes)
         })
-    }
-
-    #[cfg(test)]
-    pub(crate) fn persist_all_with(
-        &mut self,
-        objects: &[ContextObject],
-        write_new: impl FnMut(&AnchoredFile, &[u8]) -> Result<(), RuntimeError>,
-    ) -> Result<(), RuntimeError> {
-        let validated = self.validate_all(objects)?.objects;
-        self.persist_validated_batch_with(validated, write_new)
     }
 
     fn persist_validated_batch_with(

@@ -43,11 +43,6 @@ fn set_parent_missing_observer(observer: impl FnOnce() + 'static) {
 }
 
 #[cfg(test)]
-pub(crate) fn set_configure_lock_observer(observer: impl FnOnce() + 'static) {
-    CONFIGURE_LOCK_OBSERVER.with_borrow_mut(|slot| *slot = Some(Box::new(observer)));
-}
-
-#[cfg(test)]
 fn parent_missing_observer() {
     if let Some(observer) = PARENT_MISSING_OBSERVER.with_borrow_mut(Option::take) {
         observer();

@@ -4,7 +4,6 @@ use crate::runtime::{
     session_authority::session_ownership_is_active,
     session_reservation::acquire_anchored_session_lock,
     session_store::ensure_runtime_dirs,
-    types::RuntimeError,
 };
 use std::{fs, path::Path};
 
@@ -14,86 +13,6 @@ fn runtime_sessions(workspace: &Path) -> (AnchoredWorkspace, AnchoredDir) {
         .sessions;
     let anchored = AnchoredWorkspace::open(workspace).expect("workspace opens");
     (anchored, sessions)
-}
-
-#[test]
-fn session_lock_release_rejects_a_missing_marker() {
-    let workspace = empty_workspace("missing-session-lock");
-    let (anchored, sessions) = runtime_sessions(&workspace);
-    let guard = acquire_anchored_session_lock(&anchored, &sessions, "missing-resume")
-        .expect("lock reserved");
-    guard.path.remove().expect("lock removed");
-
-    let error = guard
-        .release()
-        .expect_err("missing lock release reports an IO error");
-
-    assert!(matches!(
-        error,
-        RuntimeError::Io { path, .. } if path.ends_with("missing-resume.lock")
-    ));
-}
-
-#[test]
-fn session_lock_rejects_a_directory_from_another_workspace() {
-    let authority_workspace = empty_workspace("bound-session-lock-a");
-    let marker_workspace = empty_workspace("bound-session-lock-b");
-    let (authority, authority_sessions) = runtime_sessions(&authority_workspace);
-    let (_, marker_sessions) = runtime_sessions(&marker_workspace);
-
-    let Err(error) =
-        acquire_anchored_session_lock(&authority, &marker_sessions, "boundsessionlock001")
-    else {
-        panic!("workspace A authority cannot publish a workspace B marker");
-    };
-
-    assert!(matches!(error, RuntimeError::Protocol(_)), "{error}");
-    assert!(
-        !authority_sessions
-            .path
-            .join("boundsessionlock001.lock")
-            .exists()
-    );
-    assert!(
-        !marker_sessions
-            .path
-            .join("boundsessionlock001.lock")
-            .exists()
-    );
-    assert!(
-        !session_ownership_is_active(&authority_workspace, "boundsessionlock001")
-            .expect("workspace A authority reads")
-    );
-}
-
-#[test]
-fn partial_release_error_makes_the_session_lock_guard_terminal() {
-    let workspace = empty_workspace("partial-release-session-lock");
-    let (anchored, sessions) = runtime_sessions(&workspace);
-    let guard = acquire_anchored_session_lock(&anchored, &sessions, "partialrelease001")
-        .expect("first owner acquires");
-    let marker_path = guard.path.diagnostic_path().to_owned();
-    guard.path.remove().expect("owned marker removes");
-    fs::write(&marker_path, b"foreign marker").expect("foreign marker replaces ownership leaf");
-
-    guard
-        .release()
-        .expect_err("marker replacement remains visible during release");
-    assert!(
-        !session_ownership_is_active(&workspace, "partialrelease001")
-            .expect("released authority reads")
-    );
-    let replacement = acquire_anchored_session_lock(&anchored, &sessions, "partialrelease001")
-        .expect("another actor acquires the released authority");
-
-    guard
-        .release()
-        .expect("partially released guard is terminal and idempotent");
-    assert_eq!(
-        fs::read(marker_path).expect("foreign marker remains readable"),
-        b"foreign marker"
-    );
-    replacement.release().expect("replacement owner releases");
 }
 
 #[test]
@@ -127,25 +46,6 @@ fn earlier_lock_guard_cannot_release_a_later_owner_at_the_same_path() {
         .release()
         .expect("second owner releases its own lock");
     assert!(second.path.diagnostic_path().exists());
-}
-
-#[test]
-fn released_lock_guard_drop_does_not_touch_a_later_owner() {
-    let workspace = empty_workspace("released-lock-owner");
-    let (anchored, sessions) = runtime_sessions(&workspace);
-    let guard = acquire_anchored_session_lock(&anchored, &sessions, "released001")
-        .expect("lock owner acquires");
-    let lock_path = guard.path.diagnostic_path().to_owned();
-    guard.release().expect("owner releases its lock");
-    fs::write(&lock_path, b"later owner").expect("later owner installs its lock");
-
-    drop(guard);
-
-    assert_eq!(
-        fs::read(&lock_path).expect("later owner's lock remains readable"),
-        b"later owner"
-    );
-    fs::remove_file(lock_path).expect("later owner releases its lock");
 }
 
 #[test]

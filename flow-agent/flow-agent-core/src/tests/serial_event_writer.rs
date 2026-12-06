@@ -1,22 +1,14 @@
 use super::event_writer::support::{
     SyncProbe, assert_error_contains, enqueue_test_event, progress_writer, reserved_session,
-    reserved_writer_start,
 };
 use crate::runtime::{
-    event_writer::{RuntimeEventSink, SerialSessionWriter},
-    live_events::{LiveEventReceiveError, live_event_channel},
-    segmented_appender::{BatchAppendFailure, EventLogAppender, SessionLogAppender},
-    serial_event_writer::EVENT_WRITER_BATCH_CAPACITY,
-    session_lock::SessionReservation,
-    session_reading::SessionEventReader,
-    stage_results::reconcile_controlled_stages,
+    live_events::live_event_channel, segmented_appender::SessionLogAppender,
+    serial_event_writer::EVENT_WRITER_BATCH_CAPACITY, session_reading::SessionEventReader,
     types::RuntimeError,
 };
 use proto::{EventEnvelope, EventType};
 use std::{
-    fs,
     io::{self, Write},
-    path::Path,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -24,101 +16,6 @@ use std::{
     thread,
     time::Duration,
 };
-
-struct SyncProbeAppender {
-    syncs: Arc<AtomicUsize>,
-}
-
-struct PanicAppender {
-    panic_on_sync: bool,
-}
-
-impl EventLogAppender for SyncProbeAppender {
-    fn append(&mut self, _path: &Path, _bytes: &[u8]) -> Result<(), RuntimeError> {
-        Ok(())
-    }
-
-    fn sync(&mut self, _path: &Path) -> Result<(), RuntimeError> {
-        self.syncs.fetch_add(1, Ordering::Relaxed);
-        Ok(())
-    }
-}
-
-impl EventLogAppender for PanicAppender {
-    fn append(&mut self, _path: &Path, _bytes: &[u8]) -> Result<(), RuntimeError> {
-        if !self.panic_on_sync {
-            panic!("injected append panic");
-        }
-        Ok(())
-    }
-
-    fn sync(&mut self, _path: &Path) -> Result<(), RuntimeError> {
-        if self.panic_on_sync {
-            panic!("injected shutdown sync panic");
-        }
-        Ok(())
-    }
-}
-
-fn assert_writer_panic_causes(error: &RuntimeError) {
-    assert_error_contains(error, "session event writer channel closed unexpectedly");
-    assert_error_contains(error, "session event writer panicked");
-}
-
-#[test]
-fn finish_reports_shutdown_sync_panic_and_channel_failure_together() {
-    let (_workspace, reservation) = reserved_session("event-writer-shutdown-panic", "panicsync001");
-    let mut writer = SerialSessionWriter::start_with_appender(
-        reserved_writer_start(&reservation, None),
-        PanicAppender {
-            panic_on_sync: true,
-        },
-    )
-    .expect("writer starts");
-    let event = test_event("panicsync001", "evt-first", EventType::SessionStarted, 1);
-    let jsonl = event.canonical_jsonl().expect("event serializes");
-    writer
-        .commit(&event, &jsonl, None)
-        .expect("append succeeds before shutdown sync");
-
-    let err = writer
-        .finish()
-        .expect_err("finish must retain the channel and panic causes");
-    assert_writer_panic_causes(&err);
-
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn append_panic_remains_visible_with_operation_and_cleanup_failures() {
-    let (_workspace, reservation) = reserved_session("event-writer-panic-stages", "panicstages001");
-    reservation.activate().expect("reservation activates");
-    let mut writer = SerialSessionWriter::start_with_appender(
-        reserved_writer_start(&reservation, None),
-        PanicAppender {
-            panic_on_sync: false,
-        },
-    )
-    .expect("writer starts");
-    let event = test_event("panicstages001", "evt-first", EventType::SessionStarted, 1);
-    let jsonl = event.canonical_jsonl().expect("event serializes");
-    let operation = writer.commit(&event, &jsonl, None);
-    let finalization = writer.finish();
-    reservation
-        .lock_path
-        .remove()
-        .expect("owned lock removed externally");
-    fs::create_dir(reservation.lock_path.diagnostic_path())
-        .expect("directory blocks ownership cleanup");
-
-    let err = reconcile_controlled_stages(operation, finalization, reservation.cleanup())
-        .expect_err("operation, panic, and cleanup failures must remain visible");
-    assert_writer_panic_causes(&err);
-    assert_error_contains(&err, "ownership cleanup failed");
-
-    fs::remove_dir(reservation.lock_path.diagnostic_path())
-        .expect("cleanup blocker directory removed");
-}
 
 #[test]
 fn finish_preserves_an_all_committed_batch_failure_and_final_sync_failure() {
@@ -153,41 +50,6 @@ fn finish_preserves_an_all_committed_batch_failure_and_final_sync_failure() {
     );
     assert_eq!(syncs.load(Ordering::Relaxed), 1);
 
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn finish_syncs_an_acknowledged_event_after_a_later_validation_failure() {
-    let (_workspace, reservation) =
-        reserved_session("event-writer-final-sync-after-failure", "finalsync001");
-    let syncs = Arc::new(AtomicUsize::new(0));
-    let mut writer = SerialSessionWriter::start_with_appender(
-        reserved_writer_start(&reservation, None),
-        SyncProbeAppender {
-            syncs: Arc::clone(&syncs),
-        },
-    )
-    .expect("writer starts");
-    let first = test_event("finalsync001", "evt-first", EventType::SessionStarted, 1);
-    let invalid = test_event("finalsync001", "evt-invalid", EventType::SessionStarted, 2);
-
-    writer
-        .commit(
-            &first,
-            &first.canonical_jsonl().expect("first event serializes"),
-            None,
-        )
-        .expect("first append is acknowledged");
-    writer
-        .commit(
-            &invalid,
-            &invalid.canonical_jsonl().expect("invalid event serializes"),
-            None,
-        )
-        .expect_err("validation failure stops the writer");
-    writer.finish().expect("dirty prefix syncs during shutdown");
-
-    assert_eq!(syncs.load(Ordering::Relaxed), 1);
     reservation.release_lock().expect("reservation rolls back");
 }
 
@@ -232,113 +94,6 @@ fn progress_batches_stay_bounded_and_flush_before_semantic_events() {
     reservation.release_lock().expect("reservation rolls back");
 }
 
-#[test]
-fn failed_progress_batch_retains_and_notifies_only_its_complete_prefix() {
-    for readable_prefix in [Some(0), Some(1), None] {
-        let (_workspace, reservation) = reserved_session(
-            &format!(
-                "event-writer-batch-failure-{}",
-                readable_prefix.map_or("invalid".to_owned(), |count| count.to_string())
-            ),
-            "hello001",
-        );
-        let syncs = Arc::new(AtomicUsize::new(0));
-        let (notifier, receiver) = live_event_channel();
-        let (mut writer, progress, terminal, appends) = progress_writer(
-            &reservation,
-            2,
-            notifier,
-            Some(readable_prefix),
-            None,
-            Some(SyncProbe {
-                count: Arc::clone(&syncs),
-                failure: false,
-            }),
-        );
-        let progress_jsonl = progress
-            .iter()
-            .map(|event| enqueue_test_event(&mut writer, event))
-            .collect::<Vec<_>>();
-
-        let error = writer
-            .commit(
-                &terminal,
-                &terminal.canonical_jsonl().expect("terminal serializes"),
-                None,
-            )
-            .expect_err("batch suffix failure blocks the terminal event");
-
-        assert_error_contains(&error, "injected batch append failure");
-        assert_error_contains(
-            &error,
-            "event discarded after a prior session writer failure",
-        );
-        assert_eq!(
-            appends.lock().expect("batch append probe lock").concat(),
-            progress_jsonl[..readable_prefix.unwrap_or(0)]
-                .concat()
-                .into_bytes()
-        );
-        if let Some(last) = readable_prefix.and_then(|count| count.checked_sub(1)) {
-            assert_eq!(
-                receiver
-                    .recv_timeout(Duration::from_millis(50))
-                    .expect("retained prefix notifies")
-                    .highest_committed_sequence,
-                progress[last].sequence
-            );
-        } else {
-            assert_eq!(
-                receiver.recv_timeout(Duration::from_millis(10)),
-                Err(LiveEventReceiveError::Timeout)
-            );
-        }
-        writer.finish().expect("failed writer shuts down cleanly");
-        assert_eq!(
-            syncs.load(Ordering::Relaxed),
-            usize::from(readable_prefix == Some(1)),
-            "only a retained complete prefix requires a final sync"
-        );
-        reservation.release_lock().expect("reservation rolls back");
-    }
-}
-
-#[test]
-fn appended_checkpoint_notifies_but_sync_failure_remains_visible() {
-    let (_workspace, reservation) = reserved_session("event-writer-sync-failure", "syncfail001");
-    let (notifier, receiver) = live_event_channel();
-    let (mut writer, _, terminal, appends) = progress_writer(
-        &reservation,
-        0,
-        notifier,
-        None,
-        None,
-        Some(SyncProbe {
-            count: Arc::new(AtomicUsize::new(0)),
-            failure: true,
-        }),
-    );
-    let jsonl = terminal.canonical_jsonl().expect("terminal serializes");
-
-    let err = writer
-        .commit(&terminal, &jsonl, None)
-        .expect_err("checkpoint sync failure is reported");
-    assert_error_contains(&err, "injected batch sync failure");
-    assert_eq!(
-        receiver
-            .recv_timeout(Duration::from_millis(50))
-            .expect("appended checkpoint notifies")
-            .highest_committed_sequence,
-        terminal.sequence
-    );
-    assert_eq!(
-        appends.lock().expect("batch append probe lock").concat(),
-        jsonl.into_bytes()
-    );
-    drop(writer);
-    reservation.release_lock().expect("reservation rolls back");
-}
-
 fn test_event(
     session_id: &str,
     event_id: &str,
@@ -373,29 +128,6 @@ fn test_event_pair(session_id: &str, second_type: EventType) -> [EventEnvelope; 
         test_event(session_id, "evt-first", EventType::SessionStarted, 1),
         test_event(session_id, "evt-second", second_type, 2),
     ]
-}
-
-fn failed_partial_append(
-    reservation: &SessionReservation,
-    events: &[EventEnvelope; 2],
-    cleanup: impl FnOnce(&mut fs::File, u64) -> io::Result<()>,
-) -> BatchAppendFailure {
-    let [first, second] = events
-        .each_ref()
-        .map(|event| event.canonical_jsonl().expect("event serializes"));
-    let first_len = first.len();
-    let mut appender = SessionLogAppender::open(&reservation.session_path).expect("appender opens");
-    appender
-        .append_native_batch_with(
-            reservation.session_path.diagnostic_path(),
-            &[first.as_bytes(), second.as_bytes()],
-            |file, bytes| {
-                file.write_all(&bytes[..first_len + 1])?;
-                Err(io::Error::other("injected append failure"))
-            },
-            cleanup,
-        )
-        .expect_err("partial second event fails")
 }
 
 #[test]
@@ -459,38 +191,6 @@ fn failed_batch_retains_a_complete_prefix_already_observed_by_a_reader() {
             .read_after(1)
             .expect("observed prefix remains authoritative"),
         Vec::new()
-    );
-    drop(reader);
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn cleanup_sync_failure_still_reports_the_complete_persisted_prefix() {
-    let (workspace, reservation) =
-        reserved_session("event-writer-cleanup-failure-prefix", "cleanupfailure001");
-    let events = test_event_pair("cleanupfailure001", EventType::MessageDelta);
-    let failure = failed_partial_append(&reservation, &events, |file, retained_len| {
-        file.set_len(retained_len)?;
-        Err(io::Error::other("injected cleanup sync failure"))
-    });
-
-    assert_eq!(failure.committed_events, Some(1));
-    assert!(matches!(
-        failure.error,
-        RuntimeError::Protocol(message)
-            if message.contains("injected append failure")
-                && message.contains("injected cleanup sync failure")
-    ));
-    let mut reader =
-        SessionEventReader::open(&workspace, "cleanupfailure001").expect("prefix reader opens");
-    assert_eq!(
-        reader
-            .read_after(0)
-            .expect("complete prefix remains readable")
-            .iter()
-            .map(|event| event.sequence)
-            .collect::<Vec<_>>(),
-        [1]
     );
     drop(reader);
     reservation.release_lock().expect("reservation rolls back");

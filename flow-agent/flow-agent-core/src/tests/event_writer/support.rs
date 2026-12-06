@@ -37,20 +37,6 @@ pub(in crate::tests) struct SyncProbe {
     pub(in crate::tests) failure: bool,
 }
 
-pub(in crate::tests) fn reserved_writer_start<'a>(
-    reservation: &'a SessionReservation,
-    notifier: Option<LiveEventNotifier>,
-) -> SerialWriterStart<'a> {
-    SerialWriterStart {
-        context_path: reservation.context_path.clone(),
-        path: reservation.session_path.clone(),
-        session_id: reservation.session_id.clone(),
-        validation: SessionAppendValidationState::empty(&reservation.session_id),
-        commit_reservation: Some(reservation),
-        notifier,
-    }
-}
-
 impl EventLogAppender for BatchProbeAppender {
     fn append(&mut self, _path: &Path, bytes: &[u8]) -> Result<(), RuntimeError> {
         if let Some(probe) = &self.notification_probe {

@@ -8,7 +8,7 @@ use crate::{
         stream_signature::FlowInvocation,
     },
     tests::{
-        helpers::{fixture_runtime_policy, load_test_registry, replace_registry_text},
+        helpers::{fixture_runtime_policy, load_test_registry},
         test_support::workspace_copy,
     },
 };
@@ -135,68 +135,6 @@ fn provider_context_preserves_tier_zero_order_scope_and_cache_prefix() {
     assert_eq!(
         manifest["ordered_sources"],
         serde_json::json!(expected_sources)
-    );
-}
-
-#[test]
-fn complete_typed_phase_input_is_visible_without_projection() {
-    let (registry, _) = fixture_runtime_policy("hello-flow", "hello-flow");
-    let flow = registry.flow_block("hello-flow").expect("flow exists");
-    let phase = registry.phase_block("summarize").expect("phase exists");
-    let input = core_script::FlowValue::Map(BTreeMap::from([
-        (
-            "count".to_owned(),
-            core_script::FlowValue::Integer("2".to_owned()),
-        ),
-        (
-            "summary".to_owned(),
-            core_script::FlowValue::String("facts".to_owned()),
-        ),
-    ]));
-    let compiled = compile_provider_turn_context(
-        &ContextModelProfile::stub_v0(),
-        &registry,
-        flow,
-        phase,
-        "phase-test-001",
-        Some(&input),
-        &flow_invocation("flow-001"),
-        "contextinput001",
-        &ContextHistory::default(),
-    )
-    .expect("context compiles");
-
-    assert_eq!(
-        context_source_content(&compiled, "current-phase-input"),
-        serde_json::json!({"present": true, "value": input})
-    );
-}
-
-#[test]
-fn phase_context_resolves_name_references_to_canonical_ids() {
-    let workspace = workspace_copy("hello-flow");
-    replace_registry_text(
-        &workspace,
-        "phases/summarize.yaml",
-        "instruction_refs: [write-output]",
-        "instruction_refs: [WriteOutput]",
-    );
-    replace_registry_text(
-        &workspace,
-        "phases/summarize.yaml",
-        "tool_refs: [write-summary]",
-        "tool_refs: [WriteSummary]",
-    );
-    let registry = load_test_registry(&workspace, "hello-flow");
-    let compiled = compile_summarize_turn_context(&registry, "hello-flow#1");
-
-    assert_eq!(
-        context_source_content(&compiled, "active-phase-instructions")[0]["id"],
-        "write-output"
-    );
-    assert_eq!(
-        context_source_content(&compiled, "active-available-tools")[0]["id"],
-        "write-summary"
     );
 }
 

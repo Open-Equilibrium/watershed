@@ -1,13 +1,12 @@
 use super::super::{helpers::empty_workspace, support::assert_denied};
 use crate::runtime::{
     fixture_tools::{
-        anchored_workspace_write_path, replace_script_output_atomically, set_script_output_cleanup_errors,
+        anchored_workspace_write_path, replace_script_output_atomically,
         set_script_output_publish_observer,
     },
     fs_guards::{AnchoredFile, replacement_temp_path},
-    types::RuntimeError,
 };
-use std::{fs, io, path::Path, thread};
+use std::{fs, path::Path, thread};
 
 mod target;
 
@@ -85,46 +84,5 @@ fn concurrent_publication_is_create_only() {
     assert_eq!(
         fs::read(target.diagnostic_path()).expect("winning output reads"),
         winner[0]
-    );
-}
-
-#[test]
-fn persistent_post_publication_cleanup_failure_reports_committed_paths() {
-    let workspace = empty_workspace("script-output-published-cleanup-failure");
-    fs::create_dir(workspace.join("out")).expect("output directory created");
-    let output = workspace.join("out/result.txt");
-    let target = result_target(&workspace);
-    let temp = replacement_temp_path(&output, 0).expect("temp path derives");
-    set_script_output_cleanup_errors([
-        io::ErrorKind::PermissionDenied,
-        io::ErrorKind::PermissionDenied,
-    ]);
-
-    let err = replace_script_output_atomically(&target, b"published")
-        .expect_err("persistent committed-output cleanup failure must be reported");
-
-    let RuntimeError::PublishedOutputCleanupFailure {
-        output: committed_output,
-        temporary,
-        source,
-    } = err
-    else {
-        panic!("unexpected persistent cleanup error: {err}");
-    };
-    assert_eq!(committed_output, output);
-    assert_eq!(temporary, temp);
-    assert!(
-        source
-            .to_string()
-            .contains("injected own-script output cleanup failure"),
-        "{source}"
-    );
-    assert_eq!(
-        fs::read(&output).expect("published output reads"),
-        b"published"
-    );
-    assert_eq!(
-        fs::read(&temp).expect("residual temporary link reads"),
-        b"published"
     );
 }

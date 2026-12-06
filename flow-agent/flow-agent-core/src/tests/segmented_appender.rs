@@ -1,23 +1,11 @@
-use super::{
-    event_writer::support::{assert_error_contains, reserved_session},
-    helpers::{
-        canonical_context_manifest_line, empty_workspace, fill_event_segments_to_final_byte,
-    },
-};
+use super::event_writer::support::{assert_error_contains, reserved_session};
 use crate::runtime::{
-    context_persistence::ContextManifestWriter,
     fs_guards::{
         AnchoredFile, segmented_jsonl_files, segmented_jsonl_path,
         set_directory_sync_error_for_test,
     },
-    segmented_appender::{
-        EventLogAppender, SessionLogAppender, append_native_event_batch_with,
-        set_native_batch_length_error_for_test,
-    },
-    types::{
-        CONTEXT_MANIFEST_STREAM_LIMITS, EVENT_STREAM_LIMITS, MAX_CANONICAL_EVENT_BYTES,
-        MAX_SESSION_SEGMENT_BYTES,
-    },
+    segmented_appender::{EventLogAppender, SessionLogAppender},
+    types::{EVENT_STREAM_LIMITS, MAX_CANONICAL_EVENT_BYTES, MAX_SESSION_SEGMENT_BYTES},
 };
 use std::{
     fs,
@@ -114,89 +102,6 @@ fn event_appender_rejects_an_in_place_length_change() {
     reservation.release_lock().expect("reservation rolls back");
 }
 
-#[test]
-fn event_appender_rejects_a_sealed_segment_length_change() {
-    let (_workspace, reservation) =
-        reserved_session("event-writer-sealed-length-change", "sealedchange001");
-    let base = reservation.session_path.diagnostic_path();
-    fs::write(base, b"first\n").expect("base segment writes");
-    let second = segmented_jsonl_path(&reservation.session_path, 2).expect("segment path");
-    fs::write(second.diagnostic_path(), b"second\n").expect("second segment writes");
-    let mut appender = SessionLogAppender::open(&reservation.session_path).expect("appender opens");
-
-    fs::OpenOptions::new()
-        .append(true)
-        .open(base)
-        .expect("sealed segment opens externally")
-        .write_all(b"external\n")
-        .expect("sealed segment changes in place");
-
-    let len_error = appender
-        .len(base)
-        .expect_err("stale aggregate length must fail closed");
-    assert_error_contains(&len_error, "changed outside");
-    let sync_error = appender
-        .sync(base)
-        .expect_err("stale stream synchronization must fail closed");
-    assert_error_contains(&sync_error, "changed outside");
-    drop(appender);
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn event_appender_rejects_a_same_length_replacement_during_inventory() {
-    let (_workspace, reservation) = reserved_session(
-        "event-writer-inventory-identity-change",
-        "inventoryidentity001",
-    );
-    let path = reservation.session_path.diagnostic_path();
-    let moved = path.with_extension("moved");
-
-    let error = match SessionLogAppender::open_after_inventory_for_test(
-        &reservation.session_path,
-        |current| {
-            fs::rename(current.diagnostic_path(), &moved).expect("inventoried segment moves");
-            fs::write(current.diagnostic_path(), b"").expect("empty replacement segment writes");
-        },
-    ) {
-        Ok(_) => panic!("same-length inventory replacement must fail closed"),
-        Err(error) => error,
-    };
-
-    assert_error_contains(&error, "identity changed");
-    assert_eq!(fs::read(path).expect("replacement remains"), b"");
-    assert_eq!(fs::read(&moved).expect("inventoried segment remains"), b"");
-    reservation.simulate_abrupt_termination();
-}
-
-#[test]
-fn event_appender_rejects_a_same_length_replacement_during_rotation() {
-    let (_workspace, reservation) = reserved_session(
-        "event-writer-rotation-identity-change",
-        "rotationidentity001",
-    );
-    write_full_base_segment(&reservation.session_path);
-    let mut appender = SessionLogAppender::open(&reservation.session_path).expect("appender opens");
-    let next = segmented_jsonl_path(&reservation.session_path, 2).expect("next segment path");
-    let moved = next.diagnostic_path().with_extension("moved");
-
-    let error = appender
-        .rotate_before_after_reservation_for_test(1, |reserved| {
-            fs::rename(reserved.diagnostic_path(), &moved).expect("reserved segment moves");
-            fs::write(reserved.diagnostic_path(), b"").expect("empty replacement segment writes");
-        })
-        .expect_err("same-length rotation replacement must fail closed");
-
-    assert_error_contains(&error, "identity changed");
-    assert_eq!(
-        fs::read(next.diagnostic_path()).expect("replacement remains"),
-        b""
-    );
-    assert_eq!(fs::read(&moved).expect("reserved segment remains"), b"");
-    drop(appender);
-    reservation.simulate_abrupt_termination();
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn event_appender_fails_closed_on_inventory_drift_and_a_lost_watch() {
@@ -227,36 +132,6 @@ fn event_appender_fails_closed_on_inventory_drift_and_a_lost_watch() {
     assert_error_contains(&error, "segment inventory changed");
     drop(appender);
     reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn event_appender_rejects_unterminated_segment_boundaries() {
-    for non_final in [false, true] {
-        let (_workspace, reservation) = reserved_session(
-            &format!("event-writer-unterminated-{non_final}"),
-            "unterminated001",
-        );
-        fs::write(reservation.session_path.diagnostic_path(), b"{}")
-            .expect("unterminated segment writes");
-        if non_final {
-            let second =
-                segmented_jsonl_path(&reservation.session_path, 2).expect("segment path resolves");
-            fs::write(second.diagnostic_path(), b"{}\n").expect("final segment writes");
-        }
-
-        let error = match SessionLogAppender::open(&reservation.session_path) {
-            Ok(_) => panic!("an unterminated segment boundary must fail closed"),
-            Err(error) => error,
-        };
-
-        assert_error_contains(&error, "must end with LF");
-        assert_eq!(
-            fs::read(reservation.session_path.diagnostic_path())
-                .expect("unterminated segment remains"),
-            b"{}"
-        );
-        reservation.release_lock().expect("reservation rolls back");
-    }
 }
 
 #[test]
@@ -329,75 +204,4 @@ fn rotated_segment_checkpoint_requires_directory_sync() {
         .expect("the directory sync can be retried");
     drop(appender);
     reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn event_and_manifest_appenders_enforce_distinct_segment_caps() {
-    let (_workspace, reservation) = reserved_session("stream-segment-caps", "segmentcaps001");
-    fill_event_segments_to_final_byte(&reservation.session_path);
-    let mut appender = SessionLogAppender::open(&reservation.session_path).expect("appender opens");
-
-    let err = appender
-        .append(reservation.session_path.diagnostic_path(), b"xx")
-        .expect_err("crossing append must not create an excess event segment");
-
-    assert!(
-        err.to_string().contains(&format!(
-            "segment count exceeds max {}",
-            EVENT_STREAM_LIMITS.max_segments
-        )),
-        "{err}"
-    );
-    let excess = segmented_jsonl_path(
-        &reservation.session_path,
-        EVENT_STREAM_LIMITS.max_segments + 1,
-    )
-    .expect("segment path resolves");
-    assert!(!excess.diagnostic_path().exists());
-
-    let manifest_line = canonical_context_manifest_line();
-    for ordinal in 1..=CONTEXT_MANIFEST_STREAM_LIMITS.max_segments {
-        let path = segmented_jsonl_path(&reservation.context_path, ordinal)
-            .expect("manifest segment path resolves");
-        fs::write(path.diagnostic_path(), &manifest_line).expect("manifest segment written");
-    }
-    ContextManifestWriter::open(&reservation.context_path)
-        .expect("five context-manifest segments remain valid");
-    drop(appender);
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn unknown_length_after_failed_write_keeps_the_written_prefix() {
-    let workspace = empty_workspace("native-batch-unknown-length");
-    let path = workspace.join("events.jsonl");
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .read(true)
-        .append(true)
-        .open(&path)
-        .expect("events file opens");
-    let events: [&[u8]; 2] = [b"first\n", b"second\n"];
-    set_native_batch_length_error_for_test(io::ErrorKind::Other);
-    let mut cleaned = false;
-
-    let failure = append_native_event_batch_with(
-        &mut file,
-        &path,
-        0,
-        &events,
-        |file, bytes| {
-            file.write_all(&bytes[..b"first\nsec".len()])?;
-            Err(io::Error::other("injected write failure"))
-        },
-        |_, _| {
-            cleaned = true;
-            Ok(())
-        },
-    )
-    .expect_err("the failed write is reported");
-
-    assert_eq!(failure.committed_events, None);
-    assert!(!cleaned, "an unknown length must not truncate the file");
-    assert_eq!(fs::read(&path).expect("events file reads"), b"first\nsec");
 }

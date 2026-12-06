@@ -7,22 +7,16 @@ pub(crate) use crate::runtime::run_attempts::ToolTerminalClassification;
 pub(crate) use invocation::{build_tool_invocation, validate_parameter_value};
 #[cfg(test)]
 pub(crate) use invocation::{encoded_exec_vector_bytes, validate_tool_invocation};
-#[cfg(test)]
-pub(crate) use unix_process::{
-    PrimaryTrigger, READY_CANCELLATION_MARKER, force_reap_timeout_for_test,
-    observe_group_signals_for_test, visible_exit_code,
-};
 #[cfg(any(test, feature = "m11-budget-evidence"))]
 pub(crate) use unix_process::{
     ToolRunControl, execute_tool_invocation, measure_ready_process_group_cleanup,
     measure_ready_tool_cancellation,
 };
+#[cfg(test)]
+pub(crate) use unix_process::{force_reap_timeout_for_test, observe_group_signals_for_test};
 
 #[cfg(test)]
-pub(crate) use proto::{
-    MAX_EXECUTOR_EXEC_VECTOR_BYTES_V0 as MAX_TOOL_EXEC_BYTES,
-    MAX_EXECUTOR_EXEC_VECTOR_ENTRIES_V0 as MAX_TOOL_EXEC_ENTRIES,
-};
+pub(crate) use proto::MAX_EXECUTOR_EXEC_VECTOR_BYTES_V0 as MAX_TOOL_EXEC_BYTES;
 pub(crate) const MAX_TOOL_STREAM_BYTES: usize = proto::MAX_EXECUTOR_TOOL_STREAM_BYTES_V0;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

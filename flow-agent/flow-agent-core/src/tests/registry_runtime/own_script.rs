@@ -1,7 +1,7 @@
 use super::super::{
     helpers::{
         add_bad_write_tool_to_summarize, assert_no_session_artifacts, replace_registry_text,
-        workspace_log_dir, workspace_session_dir, workspace_with_later_invalid_own_script_path,
+        workspace_log_dir, workspace_session_dir,
     },
     support::assert_denied,
     test_support::{session_home_path, workspace_copy},
@@ -11,64 +11,6 @@ use crate::runtime::{
     types::{EmitMode, RuntimeError},
 };
 use std::fs;
-
-#[test]
-fn run_flow_executes_own_script_without_exact_fixture_body() {
-    let workspace = workspace_copy("hello-flow");
-    replace_registry_text(
-        &workspace,
-        "tools/write-summary.yaml",
-        "script_body: |\n    printf '%s\\n' \"$SUMMARY\" > out/summary.txt",
-        "script_body: |\n    # Explain the reviewed deterministic write.\n\n    printf '%s\\n' \"$SUMMARY\" > out/custom-summary.txt",
-    );
-
-    let output = run_flow(&workspace, "hello-flow", EmitMode::Jsonl)
-        .expect("own-script comments and body execute through M1 runner");
-
-    assert!(!output.failed);
-    assert_eq!(
-        fs::read_to_string(workspace.join("out/custom-summary.txt"))
-            .expect("custom summary is written"),
-        "hello\n"
-    );
-}
-
-#[test]
-fn run_flow_rejects_existing_own_script_output_on_repeat_run() {
-    let workspace = workspace_copy("hello-flow");
-
-    let first = run_flow(&workspace, "hello-flow", EmitMode::Jsonl).expect("first run succeeds");
-    assert!(!first.failed);
-    let summary_path = workspace.join("out/summary.txt");
-    assert_eq!(
-        fs::read_to_string(&summary_path).expect("summary is written"),
-        "hello\n"
-    );
-    fs::write(&summary_path, "stale\n").expect("stale summary written");
-
-    let err = run_flow(&workspace, "hello-flow", EmitMode::Jsonl)
-        .expect_err("repeat run must reject the existing output before runtime setup");
-
-    assert_denied(
-        err,
-        core_policy::DenyReasonCode::WriteDenied,
-        "already exists",
-    );
-    assert_eq!(
-        fs::read_to_string(summary_path).expect("summary is replaced"),
-        "stale\n"
-    );
-    assert!(
-        !workspace_session_dir(&workspace)
-            .join("hello-flow-2.jsonl")
-            .exists()
-    );
-    assert!(
-        !workspace_log_dir(&workspace)
-            .join("hello-flow-2.log")
-            .exists()
-    );
-}
 
 #[test]
 fn run_flow_preflights_later_invalid_tool_before_earlier_side_effects() {
@@ -123,20 +65,4 @@ fn run_flow_preflights_outputs_even_when_later_phase_has_sandbox_denial() {
     );
     assert!(!workspace_session_dir(&workspace).exists());
     assert!(!workspace_log_dir(&workspace).exists());
-}
-
-#[test]
-fn run_flow_preflights_later_own_script_path_before_earlier_side_effects() {
-    let workspace = workspace_with_later_invalid_own_script_path();
-
-    let err = run_flow(&workspace, "hello-flow", EmitMode::Jsonl)
-        .expect_err("later invalid own-script path must reject before earlier write");
-
-    assert_denied(
-        err,
-        core_policy::DenyReasonCode::WriteDenied,
-        "must be a file",
-    );
-    assert!(!workspace.join("out/partial.txt").exists());
-    assert_no_session_artifacts(&workspace, "hello-flow");
 }

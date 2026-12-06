@@ -101,15 +101,6 @@ pub(crate) fn macos_credential_path_has_acl_entries_for_test(path: &Path) -> io:
     crate::runtime::fs_guards::has_macos_acl_entries(&File::open(path)?)
 }
 
-#[cfg(all(test, target_os = "macos"))]
-pub(crate) fn create_private_credential_file_for_test(path: &Path) -> Result<(), RuntimeError> {
-    let parent_path = path.parent().ok_or_else(auth_store_failure)?;
-    let parent = crate::runtime::fs_guards::AnchoredDir::workspace(parent_path)?;
-    let leaf = path.file_name().ok_or_else(auth_store_failure)?;
-    private_create_new_anchored_file(&parent.file(PathBuf::from(leaf)))?;
-    Ok(())
-}
-
 pub(crate) fn default_credential_store_path() -> Result<PathBuf, RuntimeError> {
     #[cfg(target_os = "macos")]
     let base = env::var_os("HOME")

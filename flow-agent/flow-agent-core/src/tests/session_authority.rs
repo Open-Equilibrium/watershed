@@ -4,9 +4,7 @@ use super::{
 };
 use crate::runtime::{
     fs_guards::{AnchoredDir, AnchoredWorkspace},
-    session_authority::{
-        SessionOwnershipLease, SessionOwnershipObserver,
-    },
+    session_authority::{SessionOwnershipLease, SessionOwnershipObserver},
     session_reservation::{acquire_anchored_session_lock, write_reserved_session_metadata},
     session_store::ensure_runtime_dirs,
 };
