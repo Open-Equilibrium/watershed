@@ -1,6 +1,7 @@
 use liquid_core::{
-    AreaId, AttachmentId, AutomationId, BlockId, BlockKind, Changed, Dependent, Error, FieldId,
-    LineId, Mutation, OptionId, PageId, Place, RowId, TabId, TextStyle, Tile, ViewId,
+    Actor, AgentGrant, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, BlockKind,
+    Changed, Dependent, Error, FieldId, GrantState, LineId, Mutation, OptionId, PageId, Place,
+    Proposal, RowId, SourceId, TabId, TextStyle, Tile, ViewId,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -12,9 +13,14 @@ use super::database::{
     BridgeTab, BridgeTotal, filters, optional_fields, sorts,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
+use super::history::BridgeActor;
 use super::media::BridgeMedia;
-use super::role::{BridgeRole, BridgeRoleAllows, BridgeRoleSetup, role_id};
+use super::role::{
+    BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive, role_id,
+};
 use super::section::{BridgeParagraph, BridgeSectionEdit};
+
+use crate::subscriptions::ViewOutcome;
 
 pub const MAX_WINDOW: i64 = 500;
 
@@ -67,6 +73,7 @@ pub enum BridgeMutationKind {
     AddDatabaseBlock,
     CreateTable,
     AddTableView,
+    AddAppView,
     DuplicateTable,
     RenameView,
     SetViewTable,
@@ -98,6 +105,11 @@ pub enum BridgeMutationKind {
     RemoveRole,
     ProtectTable,
     UnprotectTable,
+    ProtectPage,
+    UnprotectPage,
+    ProtectSource,
+    UnprotectSource,
+    SetAgentRole,
     PasteMarkdown,
     DuplicatePage,
     CreatePageFrom,
@@ -105,6 +117,17 @@ pub enum BridgeMutationKind {
     DeletePage,
     MovePage,
     CopyBlock,
+    BindAppConnection,
+    UnbindAppConnection,
+    SetAppDraftConnection,
+    RemoveAppDraftConnection,
+    SetAppDraftFile,
+    RemoveAppDraftFile,
+    SetAppDraftCheck,
+    SetAppDraftSummary,
+    DiscardAppDraft,
+    ApplyAppDraft,
+    RestoreAppVersion,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,11 +221,16 @@ pub struct BridgeMutation {
     pub automation: Option<String>,
     pub automation_setup: Option<BridgeAutomationSetup>,
     pub on: bool,
+    pub path: Option<String>,
+    pub version: i64,
+    pub confirm: bool,
     pub role: Option<String>,
     pub role_setup: Option<BridgeRoleSetup>,
     pub roles: Vec<String>,
     pub template: Option<String>,
     pub source: Option<String>,
+    pub table: Option<String>,
+    pub agent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,6 +276,11 @@ pub enum BridgeQueryKind {
     Formulas,
     BlockMarkdown,
     TableDependents,
+    App,
+    Apps,
+    Proposals,
+    AgentRoles,
+    AgentGrants,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -308,6 +341,73 @@ pub struct BridgePage {
     pub title: String,
     pub icon: String,
     pub template: bool,
+    pub protected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProposal {
+    pub id: String,
+    pub actor: BridgeActor,
+    pub thread: Option<String>,
+    pub sensitive: Option<BridgeSensitive>,
+    pub at: i64,
+    pub description: String,
+}
+
+impl BridgeProposal {
+    pub(crate) fn of(proposal: Proposal) -> Self {
+        Self {
+            id: proposal.id.to_string(),
+            actor: BridgeActor::of(&proposal.actor),
+            thread: match &proposal.actor {
+                Actor::Agent { thread, .. } => Some(thread.clone()),
+                _ => None,
+            },
+            sensitive: proposal
+                .steps
+                .iter()
+                .find_map(|step| liquid_core::sensitive_kind(&step.mutation))
+                .map(BridgeSensitive::of),
+            at: proposal.at,
+            description: proposal.description,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeGrantState {
+    Requested,
+    Allowed,
+    Denied,
+    Revoked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAgentGrant {
+    pub thread: String,
+    pub profile: String,
+    pub role: Option<String>,
+    pub area: Option<String>,
+    pub expires: Option<i64>,
+    pub state: BridgeGrantState,
+}
+
+impl BridgeAgentGrant {
+    pub(crate) fn of(grant: AgentGrant) -> Self {
+        Self {
+            thread: grant.thread,
+            profile: grant.profile.as_str().to_string(),
+            role: grant.role.map(|role| role.to_string()),
+            area: grant.area.map(|area| area.to_string()),
+            expires: grant.expires,
+            state: match grant.state {
+                GrantState::Requested => BridgeGrantState::Requested,
+                GrantState::Allowed => BridgeGrantState::Allowed,
+                GrantState::Denied => BridgeGrantState::Denied,
+                GrantState::Revoked => BridgeGrantState::Revoked,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -337,6 +437,7 @@ pub enum BridgeBlockKind {
     Calculation,
     Chart,
     Math,
+    App,
     Unknown,
 }
 
@@ -351,7 +452,8 @@ impl BridgeBlockKind {
             BlockKind::Calculation => Self::Calculation,
             BlockKind::Chart => Self::Chart,
             BlockKind::Math => Self::Math,
-            BlockKind::Unknown => Self::Unknown,
+            BlockKind::App => Self::App,
+            BlockKind::Unknown(_) => Self::Unknown,
         }
     }
 }
@@ -362,8 +464,192 @@ pub struct BridgeView {
     pub block: String,
     pub title: String,
     pub kind: BridgeBlockKind,
+    pub kind_name: Option<String>,
     pub tabs: Vec<BridgeTab>,
     pub tile: Option<BridgeTile>,
+}
+
+impl BridgeView {
+    pub(crate) fn of(view: liquid_core::View) -> Self {
+        let kind_name = match &view.kind {
+            BlockKind::Unknown(name) => Some(name.clone()),
+            _ => None,
+        };
+        Self {
+            id: view.id.to_string(),
+            block: view.block.to_string(),
+            title: view.title,
+            kind: BridgeBlockKind::of(view.kind),
+            kind_name,
+            tabs: view.tabs.iter().map(BridgeTab::of).collect(),
+            tile: view.tile.map(BridgeTile::of),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeAppViewKind {
+    Tree,
+    Refused,
+    Crashed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppView {
+    pub kind: BridgeAppViewKind,
+    pub text: String,
+}
+
+impl BridgeAppView {
+    pub(crate) fn of(outcome: ViewOutcome) -> Self {
+        let (kind, text) = match outcome {
+            ViewOutcome::Tree(text) => (BridgeAppViewKind::Tree, text),
+            ViewOutcome::Refused(text) => (BridgeAppViewKind::Refused, text),
+            ViewOutcome::Crashed(text) => (BridgeAppViewKind::Crashed, text),
+        };
+        Self { kind, text }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeAppChangeKind {
+    Added,
+    Changed,
+    Removed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppFile {
+    pub path: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppChange {
+    pub path: String,
+    pub kind: BridgeAppChangeKind,
+    pub patch: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppDraft {
+    pub files: Vec<BridgeAppFile>,
+    pub check: Option<String>,
+    pub author: Option<BridgeActor>,
+    pub thread: Option<String>,
+    pub changes: Vec<BridgeAppChange>,
+    pub connections: Vec<BridgeDraftConnection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeDraftConnection {
+    pub alias: String,
+    pub table: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppVersion {
+    pub number: i64,
+    pub action: String,
+    pub at: i64,
+    pub author: Option<BridgeActor>,
+    pub summary: String,
+    pub in_use: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppEntry {
+    pub id: String,
+    pub page: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppAction {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppConnection {
+    pub alias: String,
+    pub table: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeApp {
+    pub actions: Vec<BridgeAppAction>,
+    pub connections: Vec<BridgeAppConnection>,
+    pub draft: Option<BridgeAppDraft>,
+    pub versions: Vec<BridgeAppVersion>,
+}
+
+impl BridgeApp {
+    pub(crate) fn of(summary: liquid_core::AppSummary) -> Self {
+        Self {
+            draft: summary.draft.map(|draft| BridgeAppDraft {
+                files: draft
+                    .files
+                    .into_iter()
+                    .map(|(path, text)| BridgeAppFile { path, text })
+                    .collect(),
+                check: draft.check,
+                author: draft.author.as_ref().map(BridgeActor::of),
+                thread: draft.thread,
+                changes: draft
+                    .changes
+                    .into_iter()
+                    .map(|change| BridgeAppChange {
+                        path: change.path,
+                        kind: match change.kind {
+                            liquid_core::ChangeKind::Added => BridgeAppChangeKind::Added,
+                            liquid_core::ChangeKind::Changed => BridgeAppChangeKind::Changed,
+                            liquid_core::ChangeKind::Removed => BridgeAppChangeKind::Removed,
+                        },
+                        patch: change.patch,
+                    })
+                    .collect(),
+                connections: draft
+                    .connections
+                    .into_iter()
+                    .map(|connection| BridgeDraftConnection {
+                        alias: connection.alias,
+                        table: connection.table.map(|table| {
+                            connection.table_name.unwrap_or_else(|| table.to_string())
+                        }),
+                    })
+                    .collect(),
+            }),
+            versions: summary
+                .versions
+                .into_iter()
+                .map(|version| BridgeAppVersion {
+                    number: i64::from(version.number),
+                    action: version.action.to_string(),
+                    at: version.at,
+                    author: version.author.as_ref().map(BridgeActor::of),
+                    summary: version.summary,
+                    in_use: version.in_use,
+                })
+                .collect(),
+            actions: summary
+                .actions
+                .into_iter()
+                .map(|action| BridgeAppAction {
+                    name: action.name,
+                    description: action.description,
+                })
+                .collect(),
+            connections: summary
+                .connections
+                .into_iter()
+                .map(|connection| BridgeAppConnection {
+                    alias: connection.alias,
+                    table: connection.table.map(|table| table.to_string()),
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -437,6 +723,11 @@ pub struct BridgeAnswer {
     pub roles: Vec<BridgeRole>,
     pub allows: Vec<BridgeRoleAllows>,
     pub dependents: Vec<BridgeDependent>,
+    pub apps: Vec<BridgeAppEntry>,
+    pub app: Option<BridgeApp>,
+    pub proposals: Vec<BridgeProposal>,
+    pub agent_roles: Vec<BridgeAgentRole>,
+    pub agent_grants: Vec<BridgeAgentGrant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -448,8 +739,11 @@ pub enum BridgeResourceKind {
     Block,
     Tables,
     Table,
+    Apps,
+    App,
     Automations,
     Roles,
+    Proposals,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -487,15 +781,18 @@ pub(crate) fn follows(uses: &[liquid_core::Used]) -> Vec<BridgeResource> {
 
 pub(crate) fn message(error: Error) -> String {
     match error {
+        Error::NoGrant => "Allow this thread in Liquid's Chat first.".into(),
         Error::NotAllowed => "not allowed".into(),
         Error::NotFound => "not found".into(),
         Error::OutOfRange => "text position out of range".into(),
         Error::NoChange => "the write changes nothing".into(),
+        Error::NoCheck => "Check this draft first.".into(),
         Error::SectionBoundary => "a Section starts here".into(),
         Error::WrongKind => "the value is not of its kind or not valid".into(),
         Error::TooMany => "it holds the most it may".into(),
         Error::TooLong => "no more fit at this spot; move one of its neighbors first".into(),
         Error::Nested => "a Page cannot move inside itself".into(),
+        Error::Limit(limit) => format!("{} is reached: it allows {}", limit.name, limit.value),
         Error::TooLarge => format!(
             "a file can be at most 5 GiB; a Page holds at most {} MiB, so move some of its Blocks elsewhere",
             liquid_core::MAX_PAGE_BYTES >> 20
@@ -510,7 +807,10 @@ pub(crate) fn message(error: Error) -> String {
         }
         Error::Purged => "its content was deleted for good".into(),
         Error::Random => "the random source failed".into(),
-        Error::Document(message) | Error::Storage(message) => message,
+        Error::Refused(message)
+        | Error::Document(message)
+        | Error::Storage(message)
+        | Error::App(message) => message,
     }
 }
 
@@ -891,6 +1191,12 @@ impl BridgeMutation {
                 title: text()?,
                 tabs: tabs()?,
             },
+            BridgeMutationKind::AddAppView => Mutation::AddAppView {
+                page: page()?,
+                after: optional_id(&self.after, ViewId::parse, "after")?,
+                app: block()?,
+                title: text()?,
+            },
             BridgeMutationKind::RenameView => Mutation::RenameView {
                 page: page()?,
                 view: id(&self.view, ViewId::parse, "view")?,
@@ -974,6 +1280,7 @@ impl BridgeMutation {
             BridgeMutationKind::AddRow => Mutation::AddRow {
                 block: block()?,
                 place: self.place(RowId::parse)?,
+                cells: Vec::new(),
             },
             BridgeMutationKind::RemoveRow => Mutation::RemoveRow {
                 block: block()?,
@@ -1019,6 +1326,65 @@ impl BridgeMutation {
                 automation: automation()?,
                 role: role_id(&self.role)?,
             },
+            BridgeMutationKind::BindAppConnection => Mutation::BindAppConnection {
+                page: page()?,
+                block: block()?,
+                alias: text()?,
+                table: id(&self.table, BlockId::parse, "table")?,
+            },
+            BridgeMutationKind::UnbindAppConnection => Mutation::UnbindAppConnection {
+                page: page()?,
+                block: block()?,
+                alias: text()?,
+            },
+            BridgeMutationKind::SetAppDraftConnection => Mutation::SetAppDraftConnection {
+                page: page()?,
+                block: block()?,
+                alias: text()?,
+                table: id(&self.table, BlockId::parse, "table")?,
+            },
+            BridgeMutationKind::RemoveAppDraftConnection => Mutation::RemoveAppDraftConnection {
+                page: page()?,
+                block: block()?,
+                alias: text()?,
+            },
+            BridgeMutationKind::SetAppDraftFile => Mutation::SetAppDraftFile {
+                page: page()?,
+                block: block()?,
+                path: self.path.clone().ok_or("path is missing")?,
+                text: text()?,
+            },
+            BridgeMutationKind::RemoveAppDraftFile => Mutation::RemoveAppDraftFile {
+                page: page()?,
+                block: block()?,
+                path: self.path.clone().ok_or("path is missing")?,
+            },
+            BridgeMutationKind::SetAppDraftCheck => Mutation::SetAppDraftCheck {
+                page: page()?,
+                block: block()?,
+                summary: text()?,
+            },
+            BridgeMutationKind::SetAppDraftSummary => Mutation::SetAppDraftSummary {
+                page: page()?,
+                block: block()?,
+                summary: text()?,
+            },
+            BridgeMutationKind::DiscardAppDraft => Mutation::DiscardAppDraft {
+                page: page()?,
+                block: block()?,
+            },
+            BridgeMutationKind::ApplyAppDraft => Mutation::ApplyAppDraft {
+                page: page()?,
+                block: block()?,
+                number: u32::try_from(self.version).map_err(|error| error.to_string())?,
+                confirm: self.confirm,
+            },
+            BridgeMutationKind::RestoreAppVersion => Mutation::RestoreAppVersion {
+                page: page()?,
+                block: block()?,
+                number: u32::try_from(self.version).map_err(|error| error.to_string())?,
+                confirm: self.confirm,
+            },
             BridgeMutationKind::CreateRole => Mutation::CreateRole {
                 setup: self.role_setup()?,
             },
@@ -1038,6 +1404,30 @@ impl BridgeMutation {
                     .collect::<Result<_, _>>()?,
             },
             BridgeMutationKind::UnprotectTable => Mutation::UnprotectTable { table: block()? },
+            BridgeMutationKind::ProtectPage => Mutation::ProtectPage {
+                page: page()?,
+                roles: self
+                    .roles
+                    .iter()
+                    .map(|role| role_id(&Some(role.clone())))
+                    .collect::<Result<_, _>>()?,
+            },
+            BridgeMutationKind::UnprotectPage => Mutation::UnprotectPage { page: page()? },
+            BridgeMutationKind::ProtectSource => Mutation::ProtectSource {
+                source: id(&self.source, SourceId::parse, "source")?,
+                roles: self
+                    .roles
+                    .iter()
+                    .map(|role| role_id(&Some(role.clone())))
+                    .collect::<Result<_, _>>()?,
+            },
+            BridgeMutationKind::UnprotectSource => Mutation::UnprotectSource {
+                source: id(&self.source, SourceId::parse, "source")?,
+            },
+            BridgeMutationKind::SetAgentRole => Mutation::SetAgentRole {
+                agent: AgentProfileId::new(self.agent.clone().ok_or("agent is missing")?),
+                role: role_id(&self.role)?,
+            },
         })
     }
 }
@@ -1054,9 +1444,11 @@ impl BridgeResource {
             BridgeResourceKind::Views => (None, page()?, None),
             BridgeResourceKind::Block => (None, page()?, block()?),
             BridgeResourceKind::Tables
+            | BridgeResourceKind::Apps
             | BridgeResourceKind::Automations
-            | BridgeResourceKind::Roles => (None, None, None),
-            BridgeResourceKind::Table => (None, None, block()?),
+            | BridgeResourceKind::Roles
+            | BridgeResourceKind::Proposals => (None, None, None),
+            BridgeResourceKind::Table | BridgeResourceKind::App => (None, None, block()?),
         };
         Ok(Self {
             kind: self.kind,
@@ -1095,14 +1487,17 @@ impl BridgeResource {
                 Some(block.to_string()),
             ),
             Changed::Tables => (BridgeResourceKind::Tables, None, None, None),
+            Changed::Apps => (BridgeResourceKind::Apps, None, None, None),
             Changed::Automations => (BridgeResourceKind::Automations, None, None, None),
             Changed::Roles => (BridgeResourceKind::Roles, None, None, None),
+            Changed::Proposals => (BridgeResourceKind::Proposals, None, None, None),
             Changed::Table(block) => (
                 BridgeResourceKind::Table,
                 None,
                 None,
                 Some(block.to_string()),
             ),
+            Changed::App(block) => (BridgeResourceKind::App, None, None, Some(block.to_string())),
         };
         Self {
             kind,

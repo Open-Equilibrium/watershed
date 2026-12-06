@@ -20,9 +20,9 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adopt_with`, `apply_core`, `change_maybe`, `change`, `has_data`, `missing_with`, `notify`, `open_lock`, `open_with`, `read`, `release_unfollowed`, `reported`, `row_query`, `sidecar`, `state`, `take_lock`, `version`, `watch`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_as`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close_replica`, `close`, `complete_rerun`, `confirm_query`, `end_view_driver`, `follow_query`, `grant_change`, `has_data`, `installed_app_runtime`, `keep_thread`, `lock_inner`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `point_liq`, `read`, `registered_profile`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `serve_or_note`, `shared`, `sidecar`, `state_of`, `state`, `stop_runner`, `take_lock`, `take_threads`, `take_views`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`, `State`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref_mut`, `deref`, `drop`, `drop`, `drop`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>>
 abstract class LiquidWorkspace implements RustOpaqueInterface {
@@ -42,9 +42,47 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
         file: file,
       );
 
+  Future<String> allowAgentGrant({
+    required String thread,
+    required String profile,
+    required String role,
+    String? area,
+    PlatformInt64? expires,
+  });
+
+  Future<List<String>> appDrops({
+    required String page,
+    required String block,
+    PlatformInt64? version,
+  });
+
+  Future<String> appFiles({required String page, required String block});
+
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
+  Future<String> approve({required String proposal});
+
+  String builtInAgent();
+
+  Future<String?> channelNotice();
+
   Future<void> close({required PlatformInt64 subscription});
+
+  Future<void> closeAppView({required PlatformInt64 view});
+
+  Future<void> confirmAppQuery({
+    required PlatformInt64 subscription,
+    required PlatformInt64 applied,
+  });
+
+  Future<void> confirmAppView({
+    required PlatformInt64 view,
+    required PlatformInt64 applied,
+  });
+
+  Future<String> deny({required String proposal});
+
+  Future<String> denyAgentGrant({required String thread});
 
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
@@ -62,6 +100,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? parent,
     required List<String> paths,
   });
+
+  Future<String?> liqNotice();
 
   Future<void> locateSource({required String sourceId, required String path});
 
@@ -83,6 +123,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   static Future<LiquidWorkspace> open({required String dir}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(dir: dir);
 
+  Stream<BridgeAppView> openAppView({
+    required PlatformInt64 view,
+    required String page,
+    required String block,
+    String? role,
+  });
+
   Future<List<BridgeRan>> press({
     required String table,
     required String row,
@@ -91,7 +138,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<LiquidWorkspace> preview({required String page, required String to});
 
-  Future<void> purge({String? page, String? table, String? source});
+  Future<void> purge({
+    String? page,
+    String? table,
+    String? source,
+    String? app,
+  });
 
   Future<BridgeAnswer> query({required BridgeQuery query});
 
@@ -117,9 +169,24 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeReverted> revert({required List<String> actions});
 
+  Future<String> revokeAgentGrant({required String thread});
+
+  Future<String> runAppAction({
+    required String page,
+    required String block,
+    required String action,
+    required String args,
+  });
+
   Future<void> saveAttachment({
     required String attachment,
     required String path,
+  });
+
+  Future<void> sendAppEvent({
+    required PlatformInt64 view,
+    required PlatformInt64 handlerId,
+    required String value,
   });
 
   Future<BridgeSourceFile> sourceFile({
@@ -141,6 +208,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Stream<BridgeChange> subscribe({
     required PlatformInt64 subscription,
     required BridgeResource resource,
+  });
+
+  Stream<String> subscribeAppQuery({
+    required PlatformInt64 subscription,
+    required String page,
+    required String block,
+    required String query,
   });
 
   Future<BridgeRan> test({required String automation});

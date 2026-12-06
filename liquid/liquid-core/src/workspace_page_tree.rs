@@ -6,7 +6,9 @@ use crate::model::{self, PAGES, PARENT, SORT, TITLE, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::removed;
-use crate::{AreaId, BlockId, BlockKind, Changed, Document, Error, Found, PageId, Place, ViewId};
+use crate::{
+    AreaId, BlockId, BlockKind, Changed, Document, Error, Found, PageId, Place, Target, ViewId,
+};
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn write_delete_page(&mut self, page: &PageId) -> Result<Written, Error> {
@@ -29,14 +31,34 @@ impl<S: Store> Workspace<S> {
                 .iter()
                 .map(|source| removed(Found::Source, source.as_str())),
         );
+        let gone: Vec<Target> = pages
+            .iter()
+            .map(|page| Target::Page(page.clone()))
+            .chain(sources.iter().map(|source| Target::Source(source.clone())))
+            .collect();
+        self.grants_left(&gone, &mut written)?;
+        let mut apps = Vec::new();
         for id in &pages {
             let views = self.views(id, 0, usize::MAX)?;
             let mut connections = Vec::new();
             for view in &views {
-                if view.kind == BlockKind::Database {
-                    self.table_view_removed(&view.block, &view.id, &mut written)?;
-                } else {
-                    connections.extend(connection::of_block(self.page_doc(id)?, id, &view.block));
+                match view.kind {
+                    BlockKind::Database => {
+                        self.table_view_removed(&view.block, &view.id, &mut written)?;
+                    }
+                    BlockKind::App => {
+                        let (touched, changed, last) = self.remove_view(id, &view.id)?;
+                        written.touched.extend(touched);
+                        written.changed.extend(changed);
+                        apps.extend(last);
+                    }
+                    _ => {
+                        connections.extend(connection::of_block(
+                            self.page_doc(id)?,
+                            id,
+                            &view.block,
+                        ));
+                    }
                 }
             }
             let (touched, changed) = connection::disconnect(self, connections)?;
@@ -44,6 +66,9 @@ impl<S: Store> Workspace<S> {
             written.changed.extend(changed);
             written.index.push(removed(Found::Page, id.as_str()));
             written.index.extend(self.unindexed_page(id)?);
+        }
+        for app in &apps {
+            written.absorb(self.delete_app_tables(app)?);
         }
         self.template_deleted(&templates, &mut written)?;
         Ok(written)

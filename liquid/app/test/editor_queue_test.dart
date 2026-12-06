@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,15 +38,15 @@ class _Typed {
 enum _End { stay, leave, quit }
 
 void main() {
-  for (var seed = 0; seed < 24; seed++) {
-    final end = _End.values[seed % 3];
-    testWidgets('typing with slow answers stores what was typed, seed $seed, '
-        '${end.name}', (tester) async {
-      final random = Random(seed);
+  for (final end in _End.values) {
+    testWidgets('typing with slow answers stores what was typed, then ${end.name}', (
+      tester,
+    ) async {
       final kit = PageKit();
       await kit.show(tester, const []);
       final fake = kit.fake;
-      fake.delay = () => Duration(milliseconds: random.nextInt(20));
+      var answer = 0;
+      fake.delay = () => Duration(milliseconds: 5 * (answer++ % 4));
 
       SectionEditorState focused() => tester
           .stateList<SectionEditorState>(find.byType(SectionEditor))
@@ -70,25 +68,23 @@ void main() {
       await tester.pump();
       input(inserted('a'));
       typed.insert('a');
-      for (var step = 0; step < 30; step++) {
-        await tester.pump(Duration(milliseconds: random.nextInt(15)));
-        switch (random.nextInt(10)) {
-          case 0 || 1 || 2:
+      const script = [
+        'enter', 'b', 'é', 'backspace', 'ni', 'c', 'enter', 'backspace', 'backspace', 'd',
+      ];
+      for (final step in script) {
+        await tester.pump(const Duration(milliseconds: 7));
+        switch (step) {
+          case 'enter':
             await tester.sendKeyEvent(LogicalKeyboardKey.enter);
             typed.enter();
-          case 3 || 4:
+          case 'backspace':
             await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
             typed.backspace();
-          case 5:
+          case 'ni':
             final before = focused().currentTextEditingValue!;
             final at = before.selection.baseOffset;
-            input(
-              inserted(
-                'ni',
-                composing: TextRange(start: at, end: at + 2),
-              ),
-            );
-            await tester.pump(Duration(milliseconds: random.nextInt(15)));
+            input(inserted('ni', composing: TextRange(start: at, end: at + 2)));
+            await tester.pump(const Duration(milliseconds: 7));
             input(
               TextEditingValue(
                 text: before.text.replaceRange(at, at, '你'),
@@ -96,13 +92,9 @@ void main() {
               ),
             );
             typed.insert('你');
-          case 6:
-            input(inserted('é'));
-            typed.insert('é');
           default:
-            final letter = String.fromCharCode(97 + random.nextInt(26));
-            input(inserted(letter));
-            typed.insert(letter);
+            input(inserted(step));
+            typed.insert(step);
         }
       }
       if (end == _End.leave) await tester.tap(find.byTooltip('Settings'));

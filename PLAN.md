@@ -84,19 +84,20 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 #### M3b — Apps and agent actions
 
-- First decide questions 1–6 of [D-116](docs/decisions/open-decisions.html#d-116), the App SDK's shape, against Lakebed's docs as they stand then; question 7 kept the order (ADR-0334).
-- Before the CLI/API or another version of Liquid writes to a replica: History and the upgrade's reindex skip an action they cannot decode instead of failing (`liquid-storage`), a setting it cannot decode stays as stored, a Role whose grants it cannot decode grants nothing instead of its template's defaults, and an unknown Block keeps its kind's name.
-- Restricted local JavaScript/TypeScript App Runtime with declarative UI, resource limits and explicit capabilities; WASM is a later extension.
-- App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
-- Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
-- Rights and protection for Pages and Sources once something besides their owner can change them, and Roles for agent profiles, with the changes each Role marks as sensitive (ADR-0321).
-- The CLI's and agents' Markdown import (ADR-0328).
-- Reviewing agent changes: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time; an approved mockup comes first.
-- App SDK for AI/user-built Workspace-local Apps, with versioned state, Views and typed App actions.
-- Workspace CLI/API (D-027) exposes compact typed reads, mutation proposals/execution and permitted App actions to agents.
-- Liquid AI, CLI/API, Apps and Meta-Harness integrations use the same Role, capability, mutation and History pipeline.
+The open M3b items follow, in order.
 
-**M3b DoD:** a user can prompt Liquid AI to build an interactive App over connected Block data, use it without build/deploy/CI knowledge, inspect or restore its versions through History, share it within the Workspace and allow an agent to invoke only selected App actions through the CLI/API.
+1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
+2. Reviewing agent changes, after an approved mockup: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time.
+3. App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
+4. Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
+
+Throughout, Liquid AI, the CLI/API, Apps and Meta-Harness integrations use the same Role, capability, mutation and History pipeline.
+
+After M3b: agents annotate images and add new image versions as Media Blocks, never changing a file (ADR-0305), with `liq` media commands and a `liquid-media` skill.
+
+After M3b: people write and edit App code in Liquid themselves, in an editor on the App's draft, and check it as agents do before applying it (ADR-0338).
+
+**M3b DoD:** a user can prompt Liquid AI to build an interactive App over connected Block data, use it without build/deploy/CI knowledge, inspect or restore its versions through History, share it within the Workspace (waits for Roles for people, M3c) and allow an agent to invoke only selected App actions through the CLI/API.
 
 #### M3c — Central sync, mobile and headless execution
 
@@ -108,6 +109,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - An optional headless replica receives only explicitly enabled Workspaces and exposes the same Role/mutation boundary to Automations, schedules and agents on its host while user devices are offline.
 - Sync applies received actions through the same permissioned mutation/History pipeline. A merge that changes a Table or Page recalculates the Section values that read it (ADR-0315).
 - Sync, headless replicas and Meta-Harness remain separate logical roles even when one hosted deployment co-locates them.
+- Two replicas that apply different App drafts concurrently must not merge their code character by character; decide how before sync (ADR-0338).
 
 **M3c DoD:** laptop, phone and an opted-in headless replica converge through the Sync Server; disconnecting any replica never blocks its local work; reconnection resumes without silent loss; a server agent can act only within its Workspace and Role.
 

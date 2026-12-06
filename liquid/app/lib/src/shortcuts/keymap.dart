@@ -279,6 +279,12 @@ enum Command {
     Keys(LogicalKeyboardKey.keyN, meta: true),
     liquid: true,
   ),
+  newBuiltInThread(
+    'New thread with Liquid AI',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyN, meta: true, alt: true),
+    liquid: true,
+  ),
   newPage(
     'New Page',
     Area.app,

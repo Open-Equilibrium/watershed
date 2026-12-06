@@ -1,0 +1,56 @@
+import 'package:flutter/material.dart';
+
+import '../controls.dart';
+import '../rust/api/role.dart';
+import '../rust/api/workspace.dart';
+import 'agent_card_frame.dart';
+import 'agent_cards.dart';
+
+class ProposalCard extends StatelessWidget {
+  const ProposalCard({
+    super.key,
+    required this.cards,
+    required this.thread,
+    required this.proposal,
+    required this.name,
+  });
+
+  final AgentCards cards;
+  final String thread;
+  final BridgeProposal proposal;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => AgentCardFrame(
+    title: '$name proposes a change',
+    actions: [
+      SecondaryButton(
+        label: 'Deny',
+        onPressed: () => cards.denyProposal(thread, proposal),
+      ),
+      PrimaryButton(label: 'Allow', onPressed: () => _allow(context)),
+    ],
+    children: [Text(proposal.description)],
+  );
+
+  Future<void> _allow(BuildContext context) async {
+    final kind = proposal.sensitive;
+    if (kind == BridgeSensitive.deletion ||
+        kind == BridgeSensitive.permission) {
+      final allow = await showDialog<bool>(
+        context: context,
+        builder: (context) => DangerDialog(
+          title: kind == BridgeSensitive.deletion
+              ? 'Allow this deletion?'
+              : 'Allow this permission change?',
+          action: 'Allow',
+          children: [
+            Text(proposal.description, style: DangerDialog.text(context)),
+          ],
+        ),
+      );
+      if (allow != true || !context.mounted) return;
+    }
+    await cards.approve(thread, proposal);
+  }
+}

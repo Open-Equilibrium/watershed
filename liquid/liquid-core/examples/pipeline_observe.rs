@@ -275,6 +275,7 @@ fn main() {
         let add = Mutation::AddRow {
             block: block.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         };
         let start = Instant::now();
         let Some(Created::Row(row)) = workspace

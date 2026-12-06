@@ -106,6 +106,8 @@ impl<S: Store> Workspace<S> {
             }
             RevertKind::Undo | RevertKind::Revert => actions.to_vec(),
         };
+        let affected: Vec<ActionId> = replayed.iter().map(|action| action.id.clone()).collect();
+        self.readable_after(&affected)?;
         for (document, hash) in actions.iter().flat_map(|action| &action.changes) {
             let doc = self.doc(document).map_err(|_| Error::Purged)?;
             let change = doc.get_change_by_hash(hash).ok_or(Error::Purged)?;
@@ -148,6 +150,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            approver: None,
         };
         let message = header(&action);
         let mut documents = Vec::new();
@@ -295,7 +298,12 @@ impl<S: Store> Workspace<S> {
                 {
                     undone.extend(reverted.iter().cloned());
                 }
-                if action.actor != *actor || action.origin != Origin::Ui {
+                let by = match (&action.approver, &action.actor) {
+                    (Some(approver), _) => approver,
+                    (None, Actor::App { caller, .. }) => caller.as_ref(),
+                    (None, other) => other,
+                };
+                if by != actor || action.origin != Origin::Ui {
                     foreign.extend(action.changes.iter().map(|(document, _)| document.clone()));
                     continue;
                 }
@@ -317,7 +325,9 @@ impl<S: Store> Workspace<S> {
             let counts = kept
                 && !undone.contains(&action.id)
                 && match &action.operation {
-                    Operation::Mutation(_) | Operation::Restore { .. } => true,
+                    Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
+                        true
+                    }
                     Operation::Revert { kind, .. } => *kind != RevertKind::Undo,
                     _ => false,
                 };

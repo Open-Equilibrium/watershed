@@ -10,8 +10,9 @@ extension SessionLifecycle on SessionState {
     await loadStart();
   }
 
-  Future<void> newSession() async {
+  Future<void> newSession({bool builtIn = false}) async {
     agents.composing.value = false;
+    nextBuiltIn.value = builtIn;
     _switchRequests++;
     final left = _session != null;
     final from = left ? _sessionAddress : _startHostAddress;
@@ -42,10 +43,8 @@ extension SessionLifecycle on SessionState {
   bool isNoProjectRoot(String root) =>
       (folders?.holds(root) ?? false) || ThreadFolders.isNoProjectFolder(root);
 
-  Future<void> openRelated(String id) => open(
-    id,
-    address: _sessionAddress,
-    root:
+  Future<void> openRelated(String id) async {
+    final root =
         recent.value
             .where(
               (listed) =>
@@ -53,8 +52,16 @@ extension SessionLifecycle on SessionState {
             )
             .firstOrNull
             ?.root ??
-        _sessionRoot!,
-  );
+        _sessionRoot;
+    if (root == null) {
+      notify(
+        NoticeLevel.error,
+        'Could not open that thread: its folder is unknown.',
+      );
+      return;
+    }
+    await open(id, address: _sessionAddress, root: root);
+  }
 
   Future<void> draftFor(BridgeCheckedOut checked) async {
     await newSession();
@@ -112,6 +119,8 @@ extension SessionLifecycle on SessionState {
           final title = await next.title();
           if (generation != _generation) return;
           sessionTitle.value = title;
+          sessionBuiltIn.value = await next.builtIn();
+          if (generation != _generation) return;
           final chosen = await next.model();
           if (generation != _generation) return;
           if (chosen != null) model.value = chosen;
@@ -144,6 +153,7 @@ extension SessionLifecycle on SessionState {
     _session?.close();
     agents.detached();
     lastVisit.value = null;
+    sessionBuiltIn.value = false;
     _sessionAddress = null;
     _sessionRoot = null;
     _sessionLost = false;

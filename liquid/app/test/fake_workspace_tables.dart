@@ -432,6 +432,18 @@ extension _FakeTables on FakeWorkspace {
         );
         rows[table] = [];
         return _done(block: table);
+      case BridgeMutationKind.addAppView:
+        if (!apps.any((app) => app.id == mutation.block)) throw 'not found';
+        return _placeView(
+          mutation,
+          BridgeView(
+            id: _id(),
+            block: mutation.block!,
+            title: mutation.text!,
+            kind: BridgeBlockKind.app,
+            tabs: const [],
+          ),
+        );
       case BridgeMutationKind.addTableView:
         if (!tables.any((table) => table.id == mutation.block)) {
           throw 'not found';

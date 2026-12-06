@@ -29,7 +29,9 @@ pub(crate) const TYPE: &str = "type";
 pub(crate) const ATTACHMENT: &str = "attachment";
 pub(crate) const SIZE: &str = "size";
 pub(crate) const TABLES: &str = "tables";
+pub(crate) const APPS: &str = "apps";
 pub(crate) const TABLE: &str = "table";
+pub(crate) const APP: &str = "app";
 pub(crate) const AREA: &str = "area";
 pub(crate) const PAGE: &str = "page";
 pub(crate) const ICON: &str = "icon";
@@ -72,6 +74,7 @@ pub struct PageEntry {
     pub title: String,
     pub icon: String,
     pub template: bool,
+    pub protected: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,7 +96,7 @@ pub struct View {
     pub tile: Option<Tile>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BlockKind {
     Section,
     Database,
@@ -103,7 +106,8 @@ pub enum BlockKind {
     Calculation,
     Chart,
     Math,
-    Unknown,
+    App,
+    Unknown(String),
 }
 
 impl BlockKind {
@@ -117,7 +121,23 @@ impl BlockKind {
             Some("calculation") => Self::Calculation,
             Some("chart") => Self::Chart,
             Some("math") => Self::Math,
-            _ => Self::Unknown,
+            Some("app") => Self::App,
+            other => Self::Unknown(other.unwrap_or_default().into()),
+        }
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Self::Section => "section",
+            Self::Database => "database",
+            Self::Code => "code",
+            Self::Media => "media",
+            Self::Whiteboard => "whiteboard",
+            Self::Calculation => "calculation",
+            Self::Chart => "chart",
+            Self::Math => "math",
+            Self::App => "app",
+            Self::Unknown(name) => name,
         }
     }
 }
@@ -289,6 +309,10 @@ pub(crate) fn mark_deleted(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Erro
     Ok(doc.put(obj, DELETED, true)?)
 }
 
+pub(crate) fn revive(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
+    Ok(doc.put(obj, DELETED, false)?)
+}
+
 pub(crate) fn sort_after(siblings: &[Entry], after: Option<&str>) -> Result<String, Error> {
     sort_at(siblings, after.map_or(Place::First, Place::After))
 }
@@ -327,6 +351,7 @@ fn page_of(entry: &Entry) -> PageEntry {
         title: entry.get(TITLE).unwrap_or_default().to_string(),
         icon: entry.get(ICON).unwrap_or_default().to_string(),
         template: entry.get(TEMPLATE) == Some("true"),
+        protected: entry.get(crate::role::PROTECTED) == Some("true"),
     }
 }
 
@@ -426,8 +451,9 @@ pub(crate) fn put_file(doc: &mut AutoCommit, obj: &ObjId, file: &Media) -> Resul
 
 pub(crate) fn of_kind(doc: &AutoCommit, block: &str, kind: BlockKind) -> Option<ObjId> {
     let entry = live(doc, BLOCKS, block)?;
-    (BlockKind::of(string(doc, &entry, KIND).as_deref()) == kind && kind != BlockKind::Unknown)
-        .then_some(entry)
+    (BlockKind::of(string(doc, &entry, KIND).as_deref()) == kind
+        && !matches!(kind, BlockKind::Unknown(_)))
+    .then_some(entry)
 }
 
 pub(crate) fn on_boundary(doc: &AutoCommit, text: &ObjId, at: usize) -> bool {

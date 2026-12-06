@@ -3,7 +3,7 @@ use automerge::{AutoCommit, ReadDoc};
 
 use crate::connection;
 use crate::model::{
-    self, BLOCK, BLOCKS, GRID_COLUMNS, NAME, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
+    self, APP, BLOCK, BLOCKS, GRID_COLUMNS, NAME, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
 };
 use crate::order::Order;
 use crate::store::Store;
@@ -12,6 +12,8 @@ use crate::{
     BlockId, BlockKind, Changed, Created, Document, Error, Layout, PageId, Place, TabId, TabSetup,
     Tile, View, ViewId, tab,
 };
+
+type Removed = (Vec<Document>, Vec<Changed>, Option<BlockId>);
 
 fn table_of(order: &Order, view: &ViewId) -> Result<BlockId, Error> {
     let shown = order.view(view).ok_or(Error::NotFound)?;
@@ -154,6 +156,10 @@ impl<S: Store> Workspace<S> {
         let (doc, order) = self.page(page)?;
         let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
         let table = model::string(doc, &entry, TABLE).map(|table| BlockId::stored(&table));
+        let app = order
+            .view(view)
+            .filter(|shown| shown.kind == BlockKind::App)
+            .map(|shown| shown.block.clone());
         doc.put(&entry, TITLE, title)?;
         order.set_title(view, title);
         let mut written = Written::views(page);
@@ -163,6 +169,9 @@ impl<S: Store> Workspace<S> {
             let named = self.write_table_field(&table, NAME, title)?;
             written.touched.extend(named.touched);
             written.changed.extend(named.changed);
+        }
+        if let Some(app) = app {
+            written.absorb(self.rename_app(&app, title)?);
         }
         Ok(written)
     }
@@ -191,27 +200,33 @@ impl<S: Store> Workspace<S> {
             .filter(|_| run.iter().any(|view| view.kind != BlockKind::Section))
             .map(|view| view.id.clone());
         let mut written = Written::views(page);
+        let mut apps = Vec::new();
         for view in run.iter().rev() {
-            let (touched, changed) = self.remove_view(page, &view.id)?;
+            let (touched, changed, app) = self.remove_view(page, &view.id)?;
             written.touched.extend(touched);
             written.changed.extend(changed);
+            apps.extend(app);
         }
         let (doc, order) = self.page(page)?;
         written
             .changed
             .extend(join_at(doc, order, page, above.as_ref())?);
+        for app in apps {
+            written.absorb(self.delete_app_tables(&app)?);
+        }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
         Ok(written)
     }
 
-    fn remove_view(
-        &mut self,
-        page: &PageId,
-        view: &ViewId,
-    ) -> Result<(Vec<Document>, Vec<Changed>), Error> {
+    pub(crate) fn remove_view(&mut self, page: &PageId, view: &ViewId) -> Result<Removed, Error> {
         let (doc, order) = self.page(page)?;
         let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
+        if let Some(app) = model::string(doc, &entry, APP) {
+            model::mark_deleted(doc, &entry)?;
+            order.remove(view);
+            return self.remove_app_view(page, view, &BlockId::stored(&app));
+        }
         if let Some(table) = model::string(doc, &entry, TABLE) {
             model::mark_deleted(doc, &entry)?;
             order.remove(view);
@@ -228,9 +243,10 @@ impl<S: Store> Workspace<S> {
                 return Ok((
                     vec![Document::Table(table.clone())],
                     vec![Changed::Table(table)],
+                    None,
                 ));
             }
-            return Ok((Vec::new(), Vec::new()));
+            return Ok((Vec::new(), Vec::new(), None));
         }
         let block = BlockId::stored(&model::string(doc, &entry, BLOCK).ok_or(Error::NotFound)?);
         let last = !order.shows(&block, view);
@@ -239,18 +255,45 @@ impl<S: Store> Workspace<S> {
         } else {
             Vec::new()
         };
+        let app = last && model::of_kind(doc, block.as_str(), BlockKind::App).is_some();
         model::mark_deleted(doc, &entry)?;
         let mut changed = Vec::new();
         if last {
             if let Some(block_entry) = model::live(doc, BLOCKS, block.as_str()) {
                 model::mark_deleted(doc, &block_entry)?;
             }
-            changed.push(Changed::Block(page.clone(), block));
+            changed.push(Changed::Block(page.clone(), block.clone()));
         }
         order.remove(view);
         let (touched, linked) = connection::disconnect(self, connections)?;
         changed.extend(linked);
-        Ok((touched, changed))
+        Ok((touched, changed, app.then_some(block)))
+    }
+
+    fn remove_app_view(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        app: &BlockId,
+    ) -> Result<Removed, Error> {
+        let shown = self.app_doc(app)?;
+        if let Some(entry) = model::live(shown, VIEWS, view.as_str()) {
+            model::mark_deleted(shown, &entry)?;
+        }
+        let left = self.app_views(app)?;
+        let mut touched = vec![Document::Page(page.clone()), Document::App(app.clone())];
+        let mut changed = vec![Changed::App(app.clone())];
+        if left.is_empty() {
+            return Ok((touched, changed, Some(app.clone())));
+        }
+        if let Some((_, next)) = left.first() {
+            let registry = self.repoint_app(app, page, next)?;
+            if !registry.touched.is_empty() {
+                touched.push(Document::Workspace);
+                changed.extend(registry.changed);
+            }
+        }
+        Ok((touched, changed, None))
     }
 
     pub(crate) fn write_tile(

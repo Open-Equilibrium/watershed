@@ -14,6 +14,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_cards.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
 import 'new_agent_page.dart';
@@ -21,13 +22,21 @@ import 'start_page.dart';
 import 'task_list_row.dart';
 
 class ChatView extends StatefulWidget {
-  const ChatView({super.key, required this.state, this.input, this.onOpenDiff});
+  const ChatView({
+    super.key,
+    required this.state,
+    this.input,
+    this.onOpenDiff,
+    this.cards,
+  });
 
   final SessionState state;
 
   final ValueChanged<int>? onOpenDiff;
 
   final Widget? input;
+
+  final AgentCards? cards;
 
   @override
   State<ChatView> createState() => _ChatViewState();
@@ -109,6 +118,7 @@ class _ChatViewState extends State<ChatView> {
           state.request,
           state.agents.mentions,
           state.agents.composing,
+          ?widget.cards?.changes,
         ]),
         builder: (context, _) {
           final items = state.items.value;
@@ -127,7 +137,12 @@ class _ChatViewState extends State<ChatView> {
           final extras = agentExtras(state, items);
           final request = state.request.value;
           final approval = request?.approval;
-          final offset = approval == null ? 0 : 1;
+          final above = [
+            if (approval != null)
+              ApprovalRow(state: state, request: request!, approval: approval),
+            ...?widget.cards?.of(state.session?.id),
+          ];
+          final offset = above.length;
           return Align(
             alignment: Alignment.topCenter,
             child: ListView.builder(
@@ -150,11 +165,7 @@ class _ChatViewState extends State<ChatView> {
                         padding: const EdgeInsets.only(
                           bottom: WsMetrics.space4,
                         ),
-                        child: ApprovalRow(
-                          state: state,
-                          request: request!,
-                          approval: approval!,
-                        ),
+                        child: above[index],
                       ),
                     ),
                   );

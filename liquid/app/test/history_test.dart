@@ -23,10 +23,13 @@ BridgeEntry entry(
   String? deletedTable,
   String? deletedPage,
   String? deletedSource,
+  BridgeActor actor = you,
+  BridgeActor? approver,
 }) => BridgeEntry(
   actions: [id],
   at: DateTime.now().millisecondsSinceEpoch,
-  actor: you,
+  actor: actor,
+  approver: approver,
   origin: BridgeOrigin.app,
   allowedBy: 'Can manage',
   title: title,
@@ -120,6 +123,30 @@ void main() {
     expect(find.textContaining('cannot be reverted cleanly'), findsOneWidget);
     await tap(tester, find.text('Restore version…'));
     expect(find.byKey(const Key('page history')), findsOneWidget);
+  });
+
+  testWidgets('an approved Proposal names its agent for you and the person who approved it', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries.add(
+      entry(
+        'p1',
+        'Added the Page “Trips”',
+        actor: BridgeActor(
+          kind: BridgeActorKind.agent,
+          id: kit.workspace.builtInAgent,
+        ),
+        approver: you,
+      ),
+    );
+    await tap(tester, find.byKey(const Key('sidebar history')));
+
+    expect(
+      inHistory(find.text('Liquid AI for you, approved by you · App')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an entry lists what it changed, Revert lists what comes back, '

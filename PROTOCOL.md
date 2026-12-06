@@ -10,7 +10,7 @@ Term definitions are in [GLOSSARY.md](GLOSSARY.md); the bullets state each parti
 
 - **Flow Agent** — accepts commands on its host; its event stream is public.
 - **Meta-Harness** — consumes events from CLI agents on its host through adapters; issues control/config commands; emits metrics; exposes a local-or-remote CLI/API/service surface for Liquid and BYOA, one command set over a private local or authenticated remote connection (ADR-0185; [V-Spec](docs/concept/V-Spec_MetaHarness.html)). It never controls another host's processes.
-- **Liquid** — reads and mutates a local replica, exchanges committed Workspace changes through the Sync Server, and may present projections from one or more Meta-Harness instances, each retaining its instance identity, freshness and authority. It exposes its own Workspace CLI/API (D-027; [V-Spec](docs/concept/V-Spec_Liquid.html)). Flow Agent and Meta-Harness do not mutate Liquid storage internals.
+- **Liquid** — reads and mutates a local replica, exchanges committed Workspace changes through the Sync Server, and may present projections from one or more Meta-Harness instances, each retaining its instance identity, freshness and authority. It exposes its own Workspace CLI/API (ADR-0341; [V-Spec](docs/concept/V-Spec_Liquid.html)). Flow Agent and Meta-Harness do not mutate Liquid storage internals.
 - **Sync Server** — exchanges Workspace changes resumably; it neither runs Liquid Apps nor routes Meta-Harness commands.
 - **Adapters** — translate external agents (Codex CLI, Claude Code and future agents) into the same contract.
 

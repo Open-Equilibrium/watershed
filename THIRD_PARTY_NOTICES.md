@@ -34,6 +34,14 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - Copyright notice: `Copyright (c) 2019 Preet Shihn`.
 - Upstream/source: `rough-stuff/rough` 4.6.6.
 
+## QuickJS-NG
+
+- Purpose: JavaScript engine that runs App code in the App worker (ADR-0337, ADR-0340), vendored as C in `rquickjs-sys` 0.15.0.
+- License: MIT.
+- License text: `quickjs/LICENSE` in the `rquickjs-sys` 0.15.0 crate, which the App worker compiles.
+- Copyright notice: `Copyright (c) 2017-2026 Fabrice Bellard`; `Copyright (c) 2017-2024 Charlie Gordon`; `Copyright (c) 2023-2026 Ben Noordhuis`; `Copyright (c) 2023-2026 Saúl Ibarra Corretgé`.
+- Upstream/source: `quickjs-ng/quickjs` v0.18.0, the version `rquickjs-sys` 0.15.0 vendors.
+
 ## T3 Code
 
 - Purpose: the pinned agent server that the Meta-Harness bundle carries and its service runs (ADR-0281, ADR-0296); its release archive is shipped unchanged.

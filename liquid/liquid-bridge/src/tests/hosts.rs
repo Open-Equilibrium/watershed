@@ -319,3 +319,21 @@ fn the_keychain_keeps_a_device_token_under_its_address() {
     keys.delete(address).unwrap();
     assert_eq!(keys.read(address).unwrap(), None);
 }
+
+#[test]
+fn a_remote_hosts_thread_listing_is_not_taken_as_this_computers() {
+    let home = Home::new();
+    let (service, local, url) = remote_service(&home);
+    let code = RUNTIME
+        .block_on(local.invite(ClientKind::Device, Access::Auto))
+        .expect("a code");
+    let tokens = Memory::default();
+    pair_with(&tokens, &url, &code, "liquid-studio-s-mac").expect("the device pairs");
+    let host = AgentHost::connect_remote_with(&tokens, &url).expect("Liquid connects");
+    host.threads().expect("the remote host lists its threads");
+    assert!(
+        crate::threads::listing().is_none(),
+        "a remote listing ends no grant on this computer"
+    );
+    stop(service);
+}

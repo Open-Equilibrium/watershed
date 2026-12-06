@@ -21,6 +21,8 @@ use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
 use crate::stream::{self, attach, attach_results, until_ended};
+use crate::threads;
+use liquid_core::LIQUID_AI;
 
 const LINEAGE_SETTLE: Duration = Duration::from_millis(250);
 
@@ -118,6 +120,7 @@ pub(crate) fn run<T: Send>(future: impl Future<Output = T> + Send) -> T {
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentHost {
     pub(crate) host: Host,
+    pub(crate) local: bool,
 }
 
 impl AgentHost {
@@ -128,7 +131,7 @@ impl AgentHost {
         };
         let host = run(Host::connect(&folder, "liquid"))
             .map_err(|error| format!("{error} Liquid looked in {} ({found}).", folder.display()))?;
-        Ok(Self { host })
+        Ok(Self { host, local: true })
     }
 
     pub fn connect_remote(address: String) -> Result<Self, String> {
@@ -140,7 +143,7 @@ impl AgentHost {
             format!("Liquid holds no device token for {address}; forget that agent host and pair it again.")
         })?;
         let host = run(Host::connect_to(address, &token, "liquid"))?;
-        Ok(Self { host })
+        Ok(Self { host, local: false })
     }
 
     pub(crate) fn answers_devices(&self) -> Result<(), String> {
@@ -169,7 +172,19 @@ impl AgentHost {
     }
 
     pub fn threads(&self) -> Result<Vec<BridgeHostThread>, String> {
-        Ok(run(self.host.threads())?
+        let at = threads::now_ms();
+        let listed = run(self.host.threads())?;
+        if self.local {
+            threads::observe(
+                at,
+                listed
+                    .iter()
+                    .filter(|listed| !listed.thread.archived)
+                    .map(|listed| listed.thread.id.clone())
+                    .collect(),
+            );
+        }
+        Ok(listed
             .into_iter()
             .map(|listed| BridgeHostThread {
                 root: listed.root,
@@ -214,6 +229,42 @@ impl AgentProject {
             message_id: None,
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
+    }
+
+    pub fn start_built_in(
+        &self,
+        text: String,
+        model: BridgeModelChoice,
+        base: Option<String>,
+        worktree: Option<String>,
+        permissions: BridgePermissions,
+    ) -> Result<AgentSession, String> {
+        self.start_built_in_in(
+            &threads::folder()?,
+            text,
+            model,
+            base,
+            worktree,
+            permissions,
+        )
+    }
+
+    pub(crate) fn start_built_in_in(
+        &self,
+        folder: &Path,
+        text: String,
+        model: BridgeModelChoice,
+        base: Option<String>,
+        worktree: Option<String>,
+        permissions: BridgePermissions,
+    ) -> Result<AgentSession, String> {
+        let created_worktree = base.is_some();
+        let session = self.start(text, model, base, worktree, permissions)?;
+        if let Err(error) = threads::remember(folder, &session.id(), LIQUID_AI) {
+            let _ = self.delete(session.id(), created_worktree);
+            return Err(error);
+        }
+        Ok(session)
     }
 
     pub fn open(&self, id: String) -> Result<AgentSession, String> {
@@ -346,6 +397,15 @@ impl AgentSession {
 
     pub fn id(&self) -> String {
         self.thread.id().to_owned()
+    }
+
+    pub fn built_in(&self) -> Result<bool, String> {
+        self.built_in_in(&threads::folder()?)
+    }
+
+    pub(crate) fn built_in_in(&self, folder: &Path) -> Result<bool, String> {
+        Ok(threads::profile_of(folder, &self.id())
+            .is_some_and(|profile| profile.as_str() == LIQUID_AI))
     }
 
     pub fn title(&self) -> Result<String, String> {

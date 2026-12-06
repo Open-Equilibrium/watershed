@@ -216,10 +216,82 @@ fn index_actions(transaction: &rusqlite::Transaction<'_>) -> Result<(), Error> {
         .map_err(failed)?;
     for row in rows {
         let (seq, record) = row.map_err(failed)?;
-        let action: Action = serde_json::from_str(&record).map_err(failed)?;
+        let Ok(action) = serde_json::from_str::<Action>(&record) else {
+            continue;
+        };
         index_documents(transaction, seq, &action)?;
     }
     Ok(())
+}
+
+fn decoded(
+    records: impl Iterator<Item = rusqlite::Result<String>>,
+    limit: usize,
+    strict: bool,
+) -> Result<Vec<Action>, Error> {
+    let mut actions = Vec::new();
+    for record in records {
+        if actions.len() == limit {
+            break;
+        }
+        match serde_json::from_str(&record.map_err(failed)?) {
+            Ok(action) => actions.push(action),
+            Err(error) if strict => return Err(failed(error)),
+            Err(_) => {}
+        }
+    }
+    Ok(actions)
+}
+
+fn history_page(
+    connection: &Connection,
+    documents: Option<&[Document]>,
+    before: Option<&ActionId>,
+    limit: usize,
+    strict: bool,
+) -> Result<Vec<Action>, Error> {
+    let end: i64 = match before {
+        None => i64::MAX,
+        Some(id) => connection
+            .query_row(
+                "SELECT seq FROM actions WHERE id = ?1",
+                [id.as_str()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failed)?
+            .ok_or(Error::NotFound)?,
+    };
+    match documents {
+        None => {
+            let mut query = connection
+                .prepare_cached("SELECT record FROM actions WHERE seq < ?1 ORDER BY seq DESC")
+                .map_err(failed)?;
+            let records = query
+                .query_map([end], |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            decoded(records, limit, strict)
+        }
+        Some(documents) => {
+            let keys: Vec<String> = documents.iter().map(Document::key).collect();
+            let marks = vec!["?"; keys.len()].join(", ");
+            let mut query = connection
+                .prepare(&format!(
+                    "SELECT record FROM actions WHERE seq IN (SELECT seq FROM action_documents \
+                     WHERE document IN ({marks}) AND seq < ?) ORDER BY seq DESC"
+                ))
+                .map_err(failed)?;
+            let mut values: Vec<rusqlite::types::Value> =
+                keys.into_iter().map(rusqlite::types::Value::Text).collect();
+            values.push(rusqlite::types::Value::Integer(end));
+            let records = query
+                .query_map(rusqlite::params_from_iter(values), |row| {
+                    row.get::<_, String>(0)
+                })
+                .map_err(failed)?;
+            decoded(records, limit, strict)
+        }
+    }
 }
 
 fn index_documents(
@@ -312,30 +384,7 @@ impl Store for Sqlite {
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
-        let end: i64 = match before {
-            None => i64::MAX,
-            Some(id) => self
-                .connection
-                .query_row(
-                    "SELECT seq FROM actions WHERE id = ?1",
-                    [id.as_str()],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(failed)?
-                .ok_or(Error::NotFound)?,
-        };
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let mut query = self
-            .connection
-            .prepare_cached("SELECT record FROM actions WHERE seq < ?1 ORDER BY seq DESC LIMIT ?2")
-            .map_err(failed)?;
-        let records = query
-            .query_map(params![end, limit], |row| row.get::<_, String>(0))
-            .map_err(failed)?;
-        records
-            .map(|record| serde_json::from_str(&record.map_err(failed)?).map_err(failed))
-            .collect()
+        history_page(&self.connection, None, before, limit, false)
     }
 
     fn history_of(
@@ -344,41 +393,47 @@ impl Store for Sqlite {
         before: Option<&ActionId>,
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
-        let end: i64 = match before {
-            None => i64::MAX,
-            Some(id) => self
-                .connection
-                .query_row(
-                    "SELECT seq FROM actions WHERE id = ?1",
-                    [id.as_str()],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(failed)?
-                .ok_or(Error::NotFound)?,
+        history_page(&self.connection, Some(documents), before, limit, false)
+    }
+
+    fn history_strict(
+        &mut self,
+        documents: Option<&[Document]>,
+        before: Option<&ActionId>,
+        limit: usize,
+    ) -> Result<Vec<Action>, Error> {
+        history_page(&self.connection, documents, before, limit, true)
+    }
+
+    fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error> {
+        if actions.is_empty() {
+            return Ok(false);
+        }
+        let marks = vec!["?"; actions.len()].join(", ");
+        let oldest: Option<i64> = self
+            .connection
+            .query_row(
+                &format!("SELECT min(seq) FROM actions WHERE id IN ({marks})"),
+                rusqlite::params_from_iter(actions.iter().map(ActionId::as_str)),
+                |row| row.get(0),
+            )
+            .map_err(failed)?;
+        let Some(oldest) = oldest else {
+            return Ok(false);
         };
-        let keys: Vec<String> = documents.iter().map(Document::key).collect();
-        let marks = vec!["?"; keys.len()].join(", ");
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let mut query = self
             .connection
-            .prepare(&format!(
-                "SELECT record FROM actions WHERE seq IN (SELECT seq FROM action_documents \
-                 WHERE document IN ({marks}) AND seq < ?) ORDER BY seq DESC LIMIT ?"
-            ))
+            .prepare("SELECT record FROM actions WHERE seq > ?1 ORDER BY seq")
             .map_err(failed)?;
-        let mut values: Vec<rusqlite::types::Value> =
-            keys.into_iter().map(rusqlite::types::Value::Text).collect();
-        values.push(rusqlite::types::Value::Integer(end));
-        values.push(rusqlite::types::Value::Integer(limit));
         let records = query
-            .query_map(rusqlite::params_from_iter(values), |row| {
-                row.get::<_, String>(0)
-            })
+            .query_map([oldest], |row| row.get::<_, String>(0))
             .map_err(failed)?;
-        records
-            .map(|record| serde_json::from_str(&record.map_err(failed)?).map_err(failed))
-            .collect()
+        for record in records {
+            if serde_json::from_str::<Action>(&record.map_err(failed)?).is_err() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {

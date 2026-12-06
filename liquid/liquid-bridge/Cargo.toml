@@ -15,6 +15,8 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 flutter_rust_bridge.workspace = true
 getrandom.workspace = true
 keyring.workspace = true
+liquid-app-runtime.workspace = true
+liquid-channel.workspace = true
 liquid-core.workspace = true
 liquid-storage.workspace = true
 meta-harness-core.workspace = true
@@ -22,14 +24,20 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [dev-dependencies]
+liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }
 tokio = { workspace = true, features = ["test-util"] }
 
+[features]
+# Test-only helpers for the liq end-to-end tests; the app never enables it.
+test-harness = ["liquid-app-runtime/unconfined-for-tests"]
+
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)', 'cfg(feature, values("test-harness"))'] }
 
 # Crate-specific lints cannot be combined with `lints.workspace = true`.
 [lints.clippy]
 unwrap_used = "deny"
 
 [target.'cfg(unix)'.dependencies]
+libc.workspace = true
 rustix.workspace = true

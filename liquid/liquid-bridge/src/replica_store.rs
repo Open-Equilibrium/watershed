@@ -7,6 +7,11 @@ use liquid_storage::Sqlite;
 pub(crate) enum Replica {
     Disk(Sqlite),
     Version(MemoryStore),
+    Closed,
+}
+
+fn closed() -> Error {
+    Error::Storage("the Liquid replica is closed".into())
 }
 
 macro_rules! each {
@@ -14,6 +19,7 @@ macro_rules! each {
         match $self {
             Replica::Disk($store) => $call,
             Replica::Version($store) => $call,
+            Replica::Closed => Err(closed()),
         }
     };
 }
@@ -27,6 +33,7 @@ impl Store for Replica {
         match self {
             Self::Disk(store) => store.commit(commit),
             Self::Version(_) => Err(Error::NotAllowed),
+            Self::Closed => Err(closed()),
         }
     }
 
@@ -34,6 +41,7 @@ impl Store for Replica {
         match self {
             Self::Disk(store) => store.migrate(writes),
             Self::Version(_) => Err(Error::NotAllowed),
+            Self::Closed => Err(closed()),
         }
     }
 
@@ -48,6 +56,19 @@ impl Store for Replica {
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
         each!(self, store => store.history_of(documents, before, limit))
+    }
+
+    fn history_strict(
+        &mut self,
+        documents: Option<&[Document]>,
+        before: Option<&ActionId>,
+        limit: usize,
+    ) -> Result<Vec<Action>, Error> {
+        each!(self, store => store.history_strict(documents, before, limit))
+    }
+
+    fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error> {
+        each!(self, store => store.unreadable_after(actions))
     }
 
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {

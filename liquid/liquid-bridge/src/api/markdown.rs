@@ -1,21 +1,21 @@
 use std::collections::HashSet;
-use std::io::Read;
+use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 
-use liquid_core::{
-    AreaId, AttachmentId, MarkdownFile, MarkdownImage, MarkdownItem, MarkdownLine, Media, Mutation,
-    PageId, ViewId, markdown_images, markdown_of as copied, pasted_markdown as pasted,
-    resolve_markdown_path,
+use liquid_channel::{
+    Failure, MAX_IMPORT_FILES, MAX_IMPORT_IMAGE, MAX_IMPORT_IMAGES, MAX_IMPORT_TEXT,
 };
+use liquid_core::{
+    Actor, AreaId, AttachmentId, MarkdownFile, MarkdownImage, MarkdownItem, MarkdownLine, Media,
+    Mutation, Origin, PageId, ViewId, markdown_images, markdown_of as copied,
+    pasted_markdown as pasted, resolve_markdown_path,
+};
+use serde_json::{Value, json};
 
 use super::replica::LiquidWorkspace;
 use super::section::{BridgeParagraph, BridgeRun};
-use super::workspace::{BridgeBlockKind, BridgeTextStyle, message};
-
-const MAX_FILES: usize = 10_000;
-const MAX_TEXT: u64 = 64 << 20;
-const MAX_IMAGE: u64 = 256 << 20;
-const MAX_IMAGES: u64 = 1 << 30;
+use super::workspace::{BridgeApplied, BridgeBlockKind, BridgeTextStyle, message};
+use crate::channel::read_line;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeMarkdownFile {
@@ -182,10 +182,8 @@ fn walk(
         if kind.is_dir() {
             walk(&disk, &inner, base, root, found)?;
         } else if kind.is_file() && is_markdown(&disk) {
-            if found.len() >= MAX_FILES {
-                return Err(format!(
-                    "Liquid imports at most {MAX_FILES} Markdown files at once."
-                ));
+            if found.len() >= MAX_IMPORT_FILES {
+                return Err(files_over_cap());
             }
             found.push(Found {
                 disk,
@@ -196,6 +194,10 @@ fn walk(
         }
     }
     Ok(())
+}
+
+fn files_over_cap() -> String {
+    format!("Liquid imports at most {MAX_IMPORT_FILES} Markdown files at once (MAX_IMPORT_FILES).")
 }
 
 fn chosen(paths: &[String]) -> Result<Vec<Found>, String> {
@@ -211,7 +213,12 @@ fn chosen(paths: &[String]) -> Result<Vec<Found>, String> {
         let name = name_of(&real)?;
         if real.is_dir() {
             walk(&real, &name, &base, &real, &mut found)?;
+        } else if !real.is_file() {
+            return Err(format!("{chosen} is not a regular file"));
         } else if is_markdown(&real) {
+            if found.len() >= MAX_IMPORT_FILES {
+                return Err(files_over_cap());
+            }
             found.push(Found {
                 disk: real.clone(),
                 path: name,
@@ -236,7 +243,7 @@ fn inside(disk: &Path, root: &Path) -> Option<Image> {
     let real = disk.canonicalize().ok()?;
     let media_type = image_type(&real)?;
     let meta = real.metadata().ok()?;
-    if !meta.is_file() || meta.len() > MAX_IMAGE || !real.starts_with(root) {
+    if !meta.is_file() || meta.len() > MAX_IMPORT_IMAGE || !real.starts_with(root) {
         return None;
     }
     Some(Image {
@@ -244,6 +251,101 @@ fn inside(disk: &Path, root: &Path) -> Option<Image> {
         media_type,
         size: meta.len(),
     })
+}
+
+struct Record {
+    kind: String,
+    from: String,
+    path: String,
+    bytes: u64,
+}
+
+fn read_record(reader: &mut dyn BufRead) -> Result<Record, Failure> {
+    let line = read_line(reader)?;
+    let header: Value = serde_json::from_slice(&line)
+        .map_err(|error| Failure::new("bad_request", format!("A record is no JSON: {error}.")))?;
+    let text = |key: &str| header[key].as_str().unwrap_or_default().to_owned();
+    Ok(Record {
+        kind: text("kind"),
+        from: text("from"),
+        path: text("path"),
+        bytes: header["bytes"].as_u64().unwrap_or_default(),
+    })
+}
+
+fn receive_files(reader: &mut dyn BufRead) -> Result<Vec<MarkdownFile>, Failure> {
+    let mut files: Vec<MarkdownFile> = Vec::new();
+    let mut left = MAX_IMPORT_TEXT;
+    loop {
+        let record = read_record(reader)?;
+        match record.kind.as_str() {
+            "end" => break,
+            "markdown" => {
+                if files.len() >= MAX_IMPORT_FILES {
+                    return Err(Failure::limit(
+                        "limit",
+                        format!(
+                            "Liquid imports at most {MAX_IMPORT_FILES} Markdown files at once (MAX_IMPORT_FILES)."
+                        ),
+                        MAX_IMPORT_FILES,
+                        Some("page import"),
+                    ));
+                }
+                if record.bytes > left {
+                    return Err(Failure::limit(
+                        "limit",
+                        format!(
+                            "Liquid imports at most {MAX_IMPORT_TEXT} bytes of Markdown at once (MAX_IMPORT_TEXT)."
+                        ),
+                        MAX_IMPORT_TEXT as usize,
+                        Some("page import"),
+                    ));
+                }
+                left -= record.bytes;
+                let mut body = Vec::new();
+                Read::take(&mut *reader, record.bytes)
+                    .read_to_end(&mut body)
+                    .map_err(|error| Failure::new("bad_request", error.to_string()))?;
+                if body.len() as u64 != record.bytes {
+                    return Err(Failure::new("bad_request", "The import ended early."));
+                }
+                files.push(MarkdownFile {
+                    path: record.path,
+                    text: String::from_utf8_lossy(&body).into_owned(),
+                });
+            }
+            _ => {
+                return Err(Failure::new(
+                    "usage",
+                    "The Markdown files come before the images.",
+                ));
+            }
+        }
+    }
+    if files.is_empty() {
+        return Err(Failure::new(
+            "refused",
+            "Liquid found no Markdown file there.",
+        ));
+    }
+    Ok(files)
+}
+
+fn wanted_images(files: &[MarkdownFile]) -> Vec<(String, String)> {
+    let mut wanted: Vec<(String, String)> = Vec::new();
+    for file in files {
+        for target in markdown_images(&file.text) {
+            if let Some(path) = resolve_markdown_path(&file.path, &target)
+                && image_type(Path::new(&path)).is_some()
+                && !wanted
+                    .iter()
+                    .any(|(from, known)| *from == file.path && *known == path)
+            {
+                wanted.push((file.path.clone(), path));
+            }
+        }
+    }
+    wanted
 }
 
 impl LiquidWorkspace {
@@ -257,11 +359,150 @@ impl LiquidWorkspace {
         let parent = parent
             .map(|parent| PageId::parse(&parent).ok_or("parent is no page id"))
             .transpose()?;
+        let actor = Actor::Person(self.state()?.workspace.owner().clone());
+        self.import_markdown_paths(actor, Origin::Ui, area, parent, &paths)?
+            .page
+            .ok_or_else(|| "the import made no Page".into())
+    }
+
+    pub(crate) fn import_for(
+        &self,
+        actor: Actor,
+        args: &Value,
+        reader: &mut dyn BufRead,
+        out: &mut dyn Write,
+    ) -> Result<Value, Failure> {
+        let under = args.get("under").and_then(Value::as_str);
+        let mut changed = Vec::new();
+        let (area, parent) = {
+            let mut inner = self
+                .state()
+                .map_err(|error| Failure::new("stopped", error))?;
+            let target = inner.workspace.import_target(&actor, under, &mut changed);
+            inner.notify(&changed);
+            target?
+        };
+        let files = receive_files(reader)?;
+        let wanted = wanted_images(&files);
+        let asked = json!({"wants": wanted.iter().map(|(from, path)| json!({"from": from, "path": path})).collect::<Vec<_>>()});
+        writeln!(out, "{asked}")
+            .and_then(|()| out.flush())
+            .map_err(|error| Failure::new("failed", error.to_string()))?;
+        let mut images = Vec::new();
+        if let Err(error) = self.receive_images(reader, &wanted, &mut images) {
+            self.forget_images(&images);
+            return Err(error);
+        }
+        let applied = self
+            .apply_import(actor, Origin::Cli, area, parent, files, images)
+            .map_err(|error| Failure::new("refused", error))?;
+        Ok(json!({"action": applied.action, "page": applied.page}))
+    }
+
+    fn receive_images(
+        &self,
+        reader: &mut dyn BufRead,
+        wanted: &[(String, String)],
+        images: &mut Vec<MarkdownImage>,
+    ) -> Result<(), Failure> {
+        let mut room = MAX_IMPORT_IMAGES;
+        let mut seen = HashSet::new();
+        loop {
+            let record = read_record(reader)?;
+            if record.kind == "end" {
+                return Ok(());
+            }
+            if record.kind != "image"
+                || !wanted
+                    .iter()
+                    .any(|(from, path)| *from == record.from && *path == record.path)
+                || !seen.insert(record.path.clone())
+            {
+                return Err(Failure::new("usage", "Liquid asked for other images."));
+            }
+            if record.bytes > MAX_IMPORT_IMAGE {
+                return Err(Failure::limit(
+                    "limit",
+                    format!("An image is at most {MAX_IMPORT_IMAGE} bytes (MAX_IMPORT_IMAGE)."),
+                    MAX_IMPORT_IMAGE as usize,
+                    Some("page import"),
+                ));
+            }
+            if record.bytes > room {
+                return Err(Failure::limit(
+                    "limit",
+                    format!(
+                        "Liquid copies at most {MAX_IMPORT_IMAGES} bytes of images in one import (MAX_IMPORT_IMAGES)."
+                    ),
+                    MAX_IMPORT_IMAGES as usize,
+                    Some("page import"),
+                ));
+            }
+            room -= record.bytes;
+            let media = self.image_from(reader, &record)?;
+            images.push(MarkdownImage {
+                path: record.path,
+                media,
+            });
+        }
+    }
+
+    fn forget_images(&self, images: &[MarkdownImage]) {
+        let copied: Vec<AttachmentId> = images
+            .iter()
+            .map(|image| image.media.attachment.clone())
+            .collect();
+        if !copied.is_empty()
+            && let Ok(mut inner) = self.state()
+        {
+            let _ = inner.workspace.forget_unused(copied);
+        }
+    }
+
+    fn image_from(&self, reader: &mut dyn BufRead, record: &Record) -> Result<Media, Failure> {
+        let mut attachment = None;
+        self.upload_with(
+            &record.path,
+            record.bytes,
+            &mut Read::take(reader, record.bytes),
+            |upload| {
+                if upload.attachment.is_some() {
+                    attachment = upload.attachment;
+                }
+                true
+            },
+        )
+        .map_err(|error| Failure::new("refused", error))?;
+        let Some(attachment) = attachment.as_deref().and_then(AttachmentId::parse) else {
+            return Err(Failure::new(
+                "refused",
+                format!("Liquid could not keep {}", record.path),
+            ));
+        };
+        let disk = Path::new(&record.path);
+        let media_type = image_type(disk)
+            .ok_or_else(|| Failure::new("usage", "Liquid asked for other images."))?;
+        Ok(Media {
+            name: name_of(disk).map_err(|error| Failure::new("usage", error))?,
+            media_type: media_type.into(),
+            attachment,
+            size: record.bytes,
+        })
+    }
+
+    pub(crate) fn import_markdown_paths(
+        &self,
+        actor: Actor,
+        origin: Origin,
+        area: AreaId,
+        parent: Option<PageId>,
+        paths: &[String],
+    ) -> Result<BridgeApplied, String> {
         if self.read_only {
             return Err("a version is read-only".into());
         }
-        let found = chosen(&paths)?;
-        let mut left = MAX_TEXT;
+        let found = chosen(paths)?;
+        let mut left = MAX_IMPORT_TEXT;
         let mut files = Vec::new();
         let mut wanted: Vec<(String, PathBuf, &Path)> = Vec::new();
         let mut seen = HashSet::new();
@@ -269,7 +510,9 @@ impl LiquidWorkspace {
             let failed = |error: std::io::Error| format!("{}: {error}", file.disk.display());
             let size = std::fs::metadata(&file.disk).map_err(failed)?.len();
             if size > left {
-                return Err("Liquid imports at most 64 MiB of Markdown at once.".into());
+                return Err(
+                    "Liquid imports at most 64 MiB of Markdown at once (MAX_IMPORT_TEXT).".into(),
+                );
             }
             left -= size;
             let mut bytes = Vec::new();
@@ -291,65 +534,80 @@ impl LiquidWorkspace {
             });
         }
         let mut sized = Vec::new();
-        let mut room = MAX_IMAGES;
+        let mut room = MAX_IMPORT_IMAGES;
         for (path, disk, root) in wanted {
             let Some(real) = inside(&disk, root) else {
                 continue;
             };
             if real.size > room {
-                return Err("Liquid copies at most 1 GiB of images in one import.".into());
+                return Err(
+                    "Liquid copies at most 1 GiB of images in one import (MAX_IMPORT_IMAGES)."
+                        .into(),
+                );
             }
             room -= real.size;
             sized.push((path, real));
         }
-        let mut copied = Vec::new();
-        let applied = self.copy_images(sized, &mut copied).and_then(|images| {
-            self.apply_core(Mutation::ImportMarkdown {
+        let images = self.copy_images(sized)?;
+        self.apply_import(actor, origin, area, parent, files, images)
+    }
+
+    fn copy_images(&self, wanted: Vec<(String, Image)>) -> Result<Vec<MarkdownImage>, String> {
+        let mut images = Vec::new();
+        for (path, real) in wanted {
+            match self.image(&real) {
+                Ok(Some(media)) => images.push(MarkdownImage { path, media }),
+                Ok(None) => {}
+                Err(error) => {
+                    self.forget_images(&images);
+                    return Err(error);
+                }
+            }
+        }
+        Ok(images)
+    }
+
+    fn apply_import(
+        &self,
+        actor: Actor,
+        origin: Origin,
+        area: AreaId,
+        parent: Option<PageId>,
+        files: Vec<MarkdownFile>,
+        images: Vec<MarkdownImage>,
+    ) -> Result<BridgeApplied, String> {
+        let copied: Vec<AttachmentId> = images
+            .iter()
+            .map(|image| image.media.attachment.clone())
+            .collect();
+        let applied = self.apply_as(
+            actor,
+            origin,
+            Mutation::ImportMarkdown {
                 area,
                 parent,
                 files,
                 images,
-            })
-        });
+            },
+        );
         if applied.is_err()
             && !copied.is_empty()
             && let Ok(mut inner) = self.state()
         {
             let _ = inner.workspace.forget_unused(copied);
         }
-        applied?
-            .page
-            .ok_or_else(|| "the import made no Page".into())
+        applied
     }
 
-    fn copy_images(
-        &self,
-        wanted: Vec<(String, Image)>,
-        copied: &mut Vec<AttachmentId>,
-    ) -> Result<Vec<MarkdownImage>, String> {
-        let mut images = Vec::new();
-        for (path, real) in wanted {
-            if let Some(media) = self.image(&real, copied)? {
-                images.push(MarkdownImage { path, media });
-            }
-        }
-        Ok(images)
-    }
-
-    fn image(
-        &self,
-        image: &Image,
-        copied: &mut Vec<AttachmentId>,
-    ) -> Result<Option<Media>, String> {
+    fn image(&self, image: &Image) -> Result<Option<Media>, String> {
         let mut attachment = None;
         self.add_file_with(image.path.to_string_lossy().into_owned(), |upload| {
-            if let Some(id) = upload.attachment.as_deref().and_then(AttachmentId::parse) {
-                copied.push(id.clone());
-                attachment = Some(id);
+            if upload.attachment.is_some() {
+                attachment = upload.attachment;
             }
             true
         })?;
-        let Some(attachment) = attachment else {
+        let Some(attachment) = attachment.as_deref().and_then(AttachmentId::parse) else {
             return Ok(None);
         };
         Ok(Some(Media {

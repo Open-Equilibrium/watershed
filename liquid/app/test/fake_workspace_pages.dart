@@ -32,6 +32,7 @@ extension _FakePages on FakeWorkspace {
           title: mutation.text!,
           icon: '',
           template: false,
+          protected: false,
         );
         var at = tree.length;
         if (mutation.parent case final parent?) {
@@ -57,6 +58,7 @@ extension _FakePages on FakeWorkspace {
             title: icon ? page.title : mutation.text!,
             icon: icon ? mutation.text! : page.icon,
             template: page.template,
+            protected: page.protected,
           );
           _changed(
             BridgeResource(
@@ -88,6 +90,7 @@ extension _FakePages on FakeWorkspace {
               : source.title,
           icon: source.icon,
           template: template,
+          protected: false,
         );
         pages[into]!.add(page);
         views[page.id] = [];
@@ -149,6 +152,7 @@ extension _FakePages on FakeWorkspace {
           title: root.title,
           icon: root.icon,
           template: root.template,
+          protected: root.protected,
         );
         tree.insertAll(at, moved);
         _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));

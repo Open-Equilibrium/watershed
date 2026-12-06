@@ -70,6 +70,10 @@ abstract final class WsMetrics {
   static const double rowMenu = 28;
   static const double widthSide = 240;
   static const double widthReading = 708;
+  static const double widthVersion = 80;
+  static const double widthTime = 140;
+  static const double widthAuthor = 192;
+  static const double widthConnection = 120;
   static const double rowHeader = 45;
   static const double rowTable = 34;
   static const Duration motionFast = Duration(milliseconds: 120);

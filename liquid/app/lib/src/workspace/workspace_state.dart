@@ -17,6 +17,7 @@ import '../settings_file.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
+import 'agent_work.dart';
 import 'follow.dart';
 import 'page_views.dart';
 
@@ -65,11 +66,16 @@ BridgeMutation mutation(
   String? automation,
   BridgeAutomationSetup? automationSetup,
   bool on = false,
+  String? path,
+  int version = 0,
+  bool confirm = false,
   String? role,
+  String? agent,
   BridgeRoleSetup? roleSetup,
   List<String> roles = const [],
   String? template,
   String? source,
+  String? table,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -111,11 +117,16 @@ BridgeMutation mutation(
   automation: automation,
   automationSetup: automationSetup,
   on_: on,
+  path: path,
+  version: version,
+  confirm: confirm,
   role: role,
+  agent: agent,
   roleSetup: roleSetup,
   roles: roles,
   template: template,
   source: source,
+  table: table,
 );
 
 BridgeQuery query(
@@ -168,25 +179,44 @@ class OpenPage {
     : table = null,
       row = null,
       source = null,
-      inside = '';
+      inside = '',
+      app = null,
+      title = '',
+      review = false;
 
   const OpenPage.table(String this.table, {this.row})
     : area = '',
       page = '',
       fresh = false,
       source = null,
-      inside = '';
+      inside = '',
+      app = null,
+      title = '',
+      review = false;
 
   const OpenPage.source(this.area, String this.source, {this.inside = ''})
     : page = '',
       fresh = false,
       table = null,
-      row = null;
+      row = null,
+      app = null,
+      title = '',
+      review = false;
+
+  const OpenPage.app(this.page, this.app, this.title, {this.review = false})
+    : area = '',
+      fresh = false,
+      table = null,
+      row = null,
+      source = null,
+      inside = '';
 
   final String area;
   final String page;
 
   final bool fresh;
+
+  final bool review;
 
   final String? table;
 
@@ -195,6 +225,10 @@ class OpenPage {
   final String? source;
 
   final String inside;
+
+  final String? app;
+
+  final String title;
 }
 
 abstract final class SourcePlatform {
@@ -266,6 +300,8 @@ class WorkspaceState {
 
   final LiquidWorkspace workspace;
 
+  String get builtInAgent => workspace.builtInAgent();
+
   final SettingsFile? layout;
 
   final folded = ValueNotifier<Set<String>>(const {});
@@ -306,6 +342,12 @@ class WorkspaceState {
   final automations = ValueNotifier<List<BridgeWorkspaceAutomation>>(const []);
 
   final roles = ValueNotifier<List<BridgeRole>>(const []);
+
+  final agentRoles = ValueNotifier<List<BridgeAgentRole>>(const []);
+
+  final apps = ValueNotifier<List<BridgeAppEntry>>(const []);
+  late final agentWork = AgentWork(this);
+  final _summaries = <String, Future<BridgeApp>>{};
 
   final pageHistory = ValueNotifier<String?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
@@ -407,7 +449,22 @@ class WorkspaceState {
     );
   }
 
-  void Function(NoticeLevel level, String text, {VoidCallback? undo})? notify;
+  void Function(NoticeLevel level, String text, {VoidCallback? undo})? _sink;
+  final _queued = <(NoticeLevel, String)>[];
+
+  void Function(NoticeLevel level, String text, {VoidCallback? undo})?
+  get notify => _sink;
+
+  set notify(
+    void Function(NoticeLevel level, String text, {VoidCallback? undo})? sink,
+  ) {
+    _sink = sink;
+    if (sink == null) return;
+    for (final (level, text) in _queued) {
+      sink(level, text);
+    }
+    _queued.clear();
+  }
 
   final problem = ValueNotifier<String?>(null);
 
@@ -579,7 +636,12 @@ class WorkspaceState {
 
   void _notify(NoticeLevel level, String text, {VoidCallback? undo}) {
     if (_disposed) return;
-    notify?.call(level, text, undo: undo);
+    final sink = _sink;
+    if (sink == null) {
+      _queued.add((level, text));
+      return;
+    }
+    sink(level, text, undo: undo);
   }
 
   void report(String problem) => _notify(NoticeLevel.error, problem);
@@ -615,7 +677,11 @@ class WorkspaceState {
 
   Future<void> get settled => _applied;
 
-  Future<BridgeApplied> apply(BridgeMutation change, {EditChain? chain}) {
+  Future<BridgeApplied> apply(
+    BridgeMutation change, {
+    EditChain? chain,
+    bool Function(Object error)? shouldReport,
+  }) {
     final shown = _applied
         .then((_) => _applyIn(chain, change))
         .then(
@@ -625,7 +691,9 @@ class WorkspaceState {
             return applied;
           },
           onError: (Object error) {
-            report('Liquid did not save this change: $error');
+            if (shouldReport?.call(error) ?? true) {
+              report('Liquid did not save this change: $error');
+            }
             throw error;
           },
         );
@@ -649,10 +717,15 @@ class WorkspaceState {
   Future<void> start({bool show = true}) async {
     await _loadLayout();
     await _loadRecent();
+    await agentWork.start();
     final areas = _Reread(_readAreas);
     _listen(const BridgeResource(kind: BridgeResourceKind.areas), areas);
     final tables = _Reread(_readTables);
     _listen(const BridgeResource(kind: BridgeResourceKind.tables), tables);
+    _listen(
+      const BridgeResource(kind: BridgeResourceKind.apps),
+      _Reread(readApps),
+    );
     final automations = _Reread(_readAutomations);
     _listen(
       const BridgeResource(kind: BridgeResourceKind.automations),
@@ -796,7 +869,33 @@ class WorkspaceState {
 
   Future<void> _readRoles() async {
     final answer = await read(query(BridgeQueryKind.roles));
-    if (!_disposed) roles.value = answer.roles;
+    final agents = await read(query(BridgeQueryKind.agentRoles));
+    if (!_disposed) {
+      roles.value = answer.roles;
+      agentRoles.value = agents.agentRoles;
+    }
+  }
+
+  Future<void> readApps() async {
+    final answer = await read(query(BridgeQueryKind.apps));
+    if (_disposed) return;
+    apps.value = answer.apps;
+    await agentWork.watchApps(answer.apps);
+  }
+
+  Future<BridgeApp> appSummary(BridgeAppEntry app, {bool fresh = false}) {
+    if (fresh) _summaries.remove(app.id);
+    return _summaries.putIfAbsent(app.id, () async {
+      try {
+        final answer = await read(
+          query(BridgeQueryKind.app, page: app.page, block: app.id),
+        );
+        return answer.app!;
+      } on Object {
+        _summaries.remove(app.id);
+        rethrow;
+      }
+    });
   }
 
   Future<void> _readAutomations() async {
@@ -821,6 +920,7 @@ class WorkspaceState {
             title: title,
             icon: known.icon,
             template: known.template,
+            protected: known.protected,
           )
         else
           known,
@@ -996,6 +1096,8 @@ class WorkspaceState {
     tables.dispose();
     automations.dispose();
     roles.dispose();
+    agentRoles.dispose();
+    apps.dispose();
     pageHistory.dispose();
     history.dispose();
     named.dispose();
@@ -1008,6 +1110,7 @@ class WorkspaceState {
     for (final sources in _sources.values) {
       sources.dispose();
     }
+    agentWork.dispose();
     await _located.close();
   }
 }

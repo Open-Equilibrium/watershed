@@ -1,12 +1,19 @@
 use automerge::ChangeHash;
 use serde::{Deserialize, Serialize};
 
-use crate::{ActionId, Actor, AreaId, AutomationId, BlockId, Mutation, Origin, PageId, SourceId};
+use crate::{
+    ActionId, Actor, AreaId, AutomationId, BlockId, Mutation, Origin, PageId, ProposalId, SourceId,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Permission {
     Owner,
     Role(crate::RoleId),
+    Agent {
+        role: crate::RoleId,
+        grant_role: crate::RoleId,
+        area: Option<crate::AreaId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +38,22 @@ pub enum Operation {
     Purged {
         kind: String,
     },
+    App {
+        app: BlockId,
+        action: String,
+    },
+    Proposed {
+        proposal: ProposalId,
+        description: String,
+        #[serde(default)]
+        targets: Vec<String>,
+    },
+    Denied {
+        proposal: ProposalId,
+        description: String,
+        #[serde(default)]
+        targets: Vec<String>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +68,7 @@ pub enum Purge {
     Page(PageId),
     Table(BlockId),
     Source(SourceId),
+    App(BlockId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -53,6 +77,7 @@ pub enum Document {
     Area(AreaId),
     Page(PageId),
     Table(BlockId),
+    App(BlockId),
     Source(SourceId),
 }
 
@@ -63,6 +88,7 @@ impl Document {
             Self::Area(area) => format!("area/{area}"),
             Self::Page(page) => format!("page/{page}"),
             Self::Table(table) => format!("table/{table}"),
+            Self::App(app) => format!("app/{app}"),
             Self::Source(source) => format!("source/{source}"),
         }
     }
@@ -80,6 +106,8 @@ pub struct Action {
     pub heads: Vec<(Document, Vec<ChangeHash>)>,
     #[serde(default)]
     pub at: i64,
+    #[serde(default)]
+    pub approver: Option<Actor>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]

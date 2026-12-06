@@ -220,6 +220,23 @@ void main() {
     expect(kit.applied(BridgeMutationKind.addDatabaseBlock), hasLength(1));
   });
 
+  testWidgets('/app in the PowerBar opens the App picker, and ⏎ adds the App', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const TextPart('Plan'),
+      const AppPart('Fitness overview'),
+    ]);
+    await open(tester);
+    await type(tester, '/app');
+    await enter(tester);
+    expect(bar(), findsNothing);
+    expect(find.byKey(const Key('app picker')), findsOneWidget);
+    await enter(tester);
+    final added = kit.applied(BridgeMutationKind.addAppView).single;
+    expect((added.page, added.block), (kit.page, kit.fake.apps.single.id));
+  });
+
   testWidgets('a Block goes after the last View once the focused one left', (
     tester,
   ) async {

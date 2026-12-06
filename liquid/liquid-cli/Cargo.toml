@@ -1,0 +1,24 @@
+[package]
+name = "liquid-cli"
+description = "liq, the Workspace CLI of Liquid: a thin client of the running app's channel (ADR-0341, ADR-0346)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "liq"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+liquid-channel.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+liquid-core.workspace = true
+liquid_bridge = { path = "../liquid-bridge", version = "0.0.0", features = ["test-harness"] }

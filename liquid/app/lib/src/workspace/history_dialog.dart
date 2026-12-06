@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
+import '../session/agents_state.dart' show HostAgent;
 import 'explorer.dart' show untitled;
 import 'page_icon.dart';
 import 'workspace_state.dart';
@@ -29,7 +30,11 @@ String dayOf(DateTime at, DateTime now) {
 DateTime timeOf(BridgeEntry entry) =>
     DateTime.fromMillisecondsSinceEpoch(entry.at.toInt());
 
-String actorName(WorkspaceState state, BridgeActor actor) =>
+String actorName(
+  WorkspaceState state,
+  BridgeActor actor,
+  List<HostAgent> agents,
+) =>
     switch (actor.kind) {
       BridgeActorKind.person => 'You',
       BridgeActorKind.automation =>
@@ -39,23 +44,46 @@ String actorName(WorkspaceState state, BridgeActor actor) =>
                 ?.setup
                 .name ??
             'An Automation',
+      BridgeActorKind.agent =>
+        '${actor.id == state.builtInAgent ? 'Liquid AI' : _agentName(agents, actor.id)} for you',
     };
+
+String _agentName(List<HostAgent> agents, String id) =>
+    agents.where((hosted) => hosted.agent.id == id).firstOrNull?.name ??
+    'An agent';
+
+String byLine(
+  WorkspaceState state,
+  BridgeEntry entry,
+  List<HostAgent> agents,
+) {
+  final by = actorName(state, entry.actor, agents);
+  final approver = entry.approver;
+  if (approver == null) return by;
+  return '$by, approved by ${_lowerFirst(actorName(state, approver, agents))}';
+}
+
+String _lowerFirst(String text) =>
+    text.isEmpty ? text : '${text[0].toLowerCase()}${text.substring(1)}';
 
 String originName(BridgeOrigin origin) => switch (origin) {
   BridgeOrigin.app => 'App',
   BridgeOrigin.api => 'API',
   BridgeOrigin.automation => 'Automation',
+  BridgeOrigin.cli => 'CLI',
 };
 
 class HistoryDialog extends StatefulWidget {
   const HistoryDialog({
     super.key,
     required this.state,
+    required this.agents,
     required this.onClose,
     this.block,
   });
 
   final WorkspaceState state;
+  final List<HostAgent> agents;
   final VoidCallback onClose;
   final HistoryShown? block;
 
@@ -463,7 +491,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         _EntryRow(
           entry: entry,
           chosen: entry == _chosen,
-          by: actorName(_state, entry.actor),
+          by: byLine(_state, entry, widget.agents),
           onTap: () => _choose(entry),
         ),
       );
@@ -513,10 +541,11 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final facts = [
       (
         'By',
-        '${actorName(_state, entry.actor)}, ${switch (entry.origin) {
+        '${byLine(_state, entry, widget.agents)}, ${switch (entry.origin) {
           BridgeOrigin.app => 'in the app',
           BridgeOrigin.api => 'through the API',
           BridgeOrigin.automation => 'as an Automation',
+          BridgeOrigin.cli => 'from the CLI',
         }}',
       ),
       (

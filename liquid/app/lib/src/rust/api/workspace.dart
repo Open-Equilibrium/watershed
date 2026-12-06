@@ -9,6 +9,7 @@ import 'calculation.dart';
 import 'chart.dart';
 import 'database.dart';
 import 'drawing.dart';
+import 'history.dart';
 import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -17,8 +18,47 @@ import 'role.dart';
 import 'section.dart';
 import 'source.dart';
 
-// These functions are ignored because they are not marked as `pub`: `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `tree`, `units`, `window`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These functions are ignored because they are not marked as `pub`: `automation_setup`, `follows`, `id`, `line_setup`, `message`, `normalized`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `of`, `optional_id`, `page`, `place`, `role_setup`, `table`, `to_core`, `to_core`, `to_core`, `tree`, `units`, `window`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+
+class BridgeAgentGrant {
+  final String thread;
+  final String profile;
+  final String? role;
+  final String? area;
+  final PlatformInt64? expires;
+  final BridgeGrantState state;
+
+  const BridgeAgentGrant({
+    required this.thread,
+    required this.profile,
+    this.role,
+    this.area,
+    this.expires,
+    required this.state,
+  });
+
+  @override
+  int get hashCode =>
+      thread.hashCode ^
+      profile.hashCode ^
+      role.hashCode ^
+      area.hashCode ^
+      expires.hashCode ^
+      state.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAgentGrant &&
+          runtimeType == other.runtimeType &&
+          thread == other.thread &&
+          profile == other.profile &&
+          role == other.role &&
+          area == other.area &&
+          expires == other.expires &&
+          state == other.state;
+}
 
 class BridgeAnswer {
   final List<BridgeComputed> formulas;
@@ -47,6 +87,11 @@ class BridgeAnswer {
   final List<BridgeRole> roles;
   final List<BridgeRoleAllows> allows;
   final List<BridgeDependent> dependents;
+  final List<BridgeAppEntry> apps;
+  final BridgeApp? app;
+  final List<BridgeProposal> proposals;
+  final List<BridgeAgentRole> agentRoles;
+  final List<BridgeAgentGrant> agentGrants;
 
   const BridgeAnswer({
     required this.formulas,
@@ -75,6 +120,11 @@ class BridgeAnswer {
     required this.roles,
     required this.allows,
     required this.dependents,
+    required this.apps,
+    this.app,
+    required this.proposals,
+    required this.agentRoles,
+    required this.agentGrants,
   });
 
   @override
@@ -104,7 +154,12 @@ class BridgeAnswer {
       automations.hashCode ^
       roles.hashCode ^
       allows.hashCode ^
-      dependents.hashCode;
+      dependents.hashCode ^
+      apps.hashCode ^
+      app.hashCode ^
+      proposals.hashCode ^
+      agentRoles.hashCode ^
+      agentGrants.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -136,8 +191,246 @@ class BridgeAnswer {
           automations == other.automations &&
           roles == other.roles &&
           allows == other.allows &&
-          dependents == other.dependents;
+          dependents == other.dependents &&
+          apps == other.apps &&
+          app == other.app &&
+          proposals == other.proposals &&
+          agentRoles == other.agentRoles &&
+          agentGrants == other.agentGrants;
 }
+
+class BridgeApp {
+  final List<BridgeAppAction> actions;
+  final List<BridgeAppConnection> connections;
+  final BridgeAppDraft? draft;
+  final List<BridgeAppVersion> versions;
+
+  const BridgeApp({
+    required this.actions,
+    required this.connections,
+    this.draft,
+    required this.versions,
+  });
+
+  @override
+  int get hashCode =>
+      actions.hashCode ^
+      connections.hashCode ^
+      draft.hashCode ^
+      versions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeApp &&
+          runtimeType == other.runtimeType &&
+          actions == other.actions &&
+          connections == other.connections &&
+          draft == other.draft &&
+          versions == other.versions;
+}
+
+class BridgeAppAction {
+  final String name;
+  final String description;
+
+  const BridgeAppAction({required this.name, required this.description});
+
+  @override
+  int get hashCode => name.hashCode ^ description.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAppAction &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          description == other.description;
+}
+
+class BridgeAppChange {
+  final String path;
+  final BridgeAppChangeKind kind;
+  final String patch;
+
+  const BridgeAppChange({
+    required this.path,
+    required this.kind,
+    required this.patch,
+  });
+
+  @override
+  int get hashCode => path.hashCode ^ kind.hashCode ^ patch.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAppChange &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          kind == other.kind &&
+          patch == other.patch;
+}
+
+enum BridgeAppChangeKind { added, changed, removed }
+
+class BridgeAppConnection {
+  final String alias;
+  final String? table;
+
+  const BridgeAppConnection({required this.alias, this.table});
+
+  @override
+  int get hashCode => alias.hashCode ^ table.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAppConnection &&
+          runtimeType == other.runtimeType &&
+          alias == other.alias &&
+          table == other.table;
+}
+
+class BridgeAppDraft {
+  final List<BridgeAppFile> files;
+  final String? check;
+  final BridgeActor? author;
+  final String? thread;
+  final List<BridgeAppChange> changes;
+  final List<BridgeDraftConnection> connections;
+
+  const BridgeAppDraft({
+    required this.files,
+    this.check,
+    this.author,
+    this.thread,
+    required this.changes,
+    required this.connections,
+  });
+
+  @override
+  int get hashCode =>
+      files.hashCode ^
+      check.hashCode ^
+      author.hashCode ^
+      thread.hashCode ^
+      changes.hashCode ^
+      connections.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAppDraft &&
+          runtimeType == other.runtimeType &&
+          files == other.files &&
+          check == other.check &&
+          author == other.author &&
+          thread == other.thread &&
+          changes == other.changes &&
+          connections == other.connections;
+}
+
+class BridgeAppEntry {
+  final String id;
+  final String page;
+  final String name;
+
+  const BridgeAppEntry({
+    required this.id,
+    required this.page,
+    required this.name,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ page.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAppEntry &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          page == other.page &&
+          name == other.name;
+}
+
+class BridgeAppFile {
+  final String path;
+  final String text;
+
+  const BridgeAppFile({required this.path, required this.text});
+
+  @override
+  int get hashCode => path.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAppFile &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          text == other.text;
+}
+
+class BridgeAppVersion {
+  final PlatformInt64 number;
+  final String action;
+  final PlatformInt64 at;
+  final BridgeActor? author;
+  final String summary;
+  final bool inUse;
+
+  const BridgeAppVersion({
+    required this.number,
+    required this.action,
+    required this.at,
+    this.author,
+    required this.summary,
+    required this.inUse,
+  });
+
+  @override
+  int get hashCode =>
+      number.hashCode ^
+      action.hashCode ^
+      at.hashCode ^
+      author.hashCode ^
+      summary.hashCode ^
+      inUse.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAppVersion &&
+          runtimeType == other.runtimeType &&
+          number == other.number &&
+          action == other.action &&
+          at == other.at &&
+          author == other.author &&
+          summary == other.summary &&
+          inUse == other.inUse;
+}
+
+class BridgeAppView {
+  final BridgeAppViewKind kind;
+  final String text;
+
+  const BridgeAppView({required this.kind, required this.text});
+
+  @override
+  int get hashCode => kind.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAppView &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          text == other.text;
+}
+
+enum BridgeAppViewKind { tree, refused, crashed }
 
 class BridgeApplied {
   final String action;
@@ -237,6 +530,7 @@ enum BridgeBlockKind {
   calculation,
   chart,
   math,
+  app,
   unknown,
 }
 
@@ -283,7 +577,27 @@ enum BridgeDependentKind {
   workspaceAutomation,
 }
 
+class BridgeDraftConnection {
+  final String alias;
+  final String? table;
+
+  const BridgeDraftConnection({required this.alias, this.table});
+
+  @override
+  int get hashCode => alias.hashCode ^ table.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeDraftConnection &&
+          runtimeType == other.runtimeType &&
+          alias == other.alias &&
+          table == other.table;
+}
+
 enum BridgeFound { page, table, text, source, row, media }
+
+enum BridgeGrantState { requested, allowed, denied, revoked }
 
 class BridgeHit {
   final BridgeFound found;
@@ -354,11 +668,16 @@ class BridgeMutation {
   final String? automation;
   final BridgeAutomationSetup? automationSetup;
   final bool on_;
+  final String? path;
+  final PlatformInt64 version;
+  final bool confirm;
   final String? role;
   final BridgeRoleSetup? roleSetup;
   final List<String> roles;
   final String? template;
   final String? source;
+  final String? table;
+  final String? agent;
 
   const BridgeMutation({
     required this.kind,
@@ -401,11 +720,16 @@ class BridgeMutation {
     this.automation,
     this.automationSetup,
     required this.on_,
+    this.path,
+    required this.version,
+    required this.confirm,
     this.role,
     this.roleSetup,
     required this.roles,
     this.template,
     this.source,
+    this.table,
+    this.agent,
   });
 
   @override
@@ -450,11 +774,16 @@ class BridgeMutation {
       automation.hashCode ^
       automationSetup.hashCode ^
       on_.hashCode ^
+      path.hashCode ^
+      version.hashCode ^
+      confirm.hashCode ^
       role.hashCode ^
       roleSetup.hashCode ^
       roles.hashCode ^
       template.hashCode ^
-      source.hashCode;
+      source.hashCode ^
+      table.hashCode ^
+      agent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -501,11 +830,16 @@ class BridgeMutation {
           automation == other.automation &&
           automationSetup == other.automationSetup &&
           on_ == other.on_ &&
+          path == other.path &&
+          version == other.version &&
+          confirm == other.confirm &&
           role == other.role &&
           roleSetup == other.roleSetup &&
           roles == other.roles &&
           template == other.template &&
-          source == other.source;
+          source == other.source &&
+          table == other.table &&
+          agent == other.agent;
 }
 
 enum BridgeMutationKind {
@@ -556,6 +890,7 @@ enum BridgeMutationKind {
   addDatabaseBlock,
   createTable,
   addTableView,
+  addAppView,
   duplicateTable,
   renameView,
   setViewTable,
@@ -587,6 +922,11 @@ enum BridgeMutationKind {
   removeRole,
   protectTable,
   unprotectTable,
+  protectPage,
+  unprotectPage,
+  protectSource,
+  unprotectSource,
+  setAgentRole,
   pasteMarkdown,
   duplicatePage,
   createPageFrom,
@@ -594,6 +934,17 @@ enum BridgeMutationKind {
   deletePage,
   movePage,
   copyBlock,
+  bindAppConnection,
+  unbindAppConnection,
+  setAppDraftConnection,
+  removeAppDraftConnection,
+  setAppDraftFile,
+  removeAppDraftFile,
+  setAppDraftCheck,
+  setAppDraftSummary,
+  discardAppDraft,
+  applyAppDraft,
+  restoreAppVersion,
 }
 
 class BridgePage {
@@ -602,6 +953,7 @@ class BridgePage {
   final String title;
   final String icon;
   final bool template;
+  final bool protected;
 
   const BridgePage({
     required this.id,
@@ -609,6 +961,7 @@ class BridgePage {
     required this.title,
     required this.icon,
     required this.template,
+    required this.protected,
   });
 
   @override
@@ -617,7 +970,8 @@ class BridgePage {
       parent.hashCode ^
       title.hashCode ^
       icon.hashCode ^
-      template.hashCode;
+      template.hashCode ^
+      protected.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -628,7 +982,47 @@ class BridgePage {
           parent == other.parent &&
           title == other.title &&
           icon == other.icon &&
-          template == other.template;
+          template == other.template &&
+          protected == other.protected;
+}
+
+class BridgeProposal {
+  final String id;
+  final BridgeActor actor;
+  final String? thread;
+  final BridgeSensitive? sensitive;
+  final PlatformInt64 at;
+  final String description;
+
+  const BridgeProposal({
+    required this.id,
+    required this.actor,
+    this.thread,
+    this.sensitive,
+    required this.at,
+    required this.description,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      actor.hashCode ^
+      thread.hashCode ^
+      sensitive.hashCode ^
+      at.hashCode ^
+      description.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeProposal &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          actor == other.actor &&
+          thread == other.thread &&
+          sensitive == other.sensitive &&
+          at == other.at &&
+          description == other.description;
 }
 
 class BridgeQuery {
@@ -722,6 +1116,11 @@ enum BridgeQueryKind {
   formulas,
   blockMarkdown,
   tableDependents,
+  app,
+  apps,
+  proposals,
+  agentRoles,
+  agentGrants,
 }
 
 class BridgeResource {
@@ -755,8 +1154,11 @@ enum BridgeResourceKind {
   block,
   tables,
   table,
+  apps,
+  app,
   automations,
   roles,
+  proposals,
 }
 
 class BridgeShown {
@@ -861,6 +1263,7 @@ class BridgeView {
   final String block;
   final String title;
   final BridgeBlockKind kind;
+  final String? kindName;
   final List<BridgeTab> tabs;
   final BridgeTile? tile;
 
@@ -869,6 +1272,7 @@ class BridgeView {
     required this.block,
     required this.title,
     required this.kind,
+    this.kindName,
     required this.tabs,
     this.tile,
   });
@@ -879,6 +1283,7 @@ class BridgeView {
       block.hashCode ^
       title.hashCode ^
       kind.hashCode ^
+      kindName.hashCode ^
       tabs.hashCode ^
       tile.hashCode;
 
@@ -891,6 +1296,7 @@ class BridgeView {
           block == other.block &&
           title == other.title &&
           kind == other.kind &&
+          kindName == other.kindName &&
           tabs == other.tabs &&
           tile == other.tile;
 }

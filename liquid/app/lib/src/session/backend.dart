@@ -38,6 +38,7 @@ abstract interface class HostBackend {
     String? base,
     String? worktree,
     required BridgePermissions permissions,
+    bool builtIn = false,
   });
   Future<SessionBackend> open(String root, String id);
 
@@ -158,6 +159,7 @@ abstract interface class SessionBackend {
   Future<void> editQueued(int turn, String text);
   Future<void> cancelQueued(int turn);
   Future<String> title();
+  Future<bool> builtIn();
   Future<String?> worktree();
 
   GitBackend git();
@@ -418,16 +420,25 @@ class RustHostBackend implements HostBackend {
     String? base,
     String? worktree,
     required BridgePermissions permissions,
+    bool builtIn = false,
   }) async => RustSessionBackend.of(
     await _projects.use(
       root,
-      (project) => project.start(
-        text: text,
-        model: model,
-        base: base,
-        worktree: worktree,
-        permissions: permissions,
-      ),
+      (project) => builtIn
+          ? project.startBuiltIn(
+              text: text,
+              model: model,
+              base: base,
+              worktree: worktree,
+              permissions: permissions,
+            )
+          : project.start(
+              text: text,
+              model: model,
+              base: base,
+              worktree: worktree,
+              permissions: permissions,
+            ),
     ),
   );
   @override
@@ -562,6 +573,8 @@ class RustSessionBackend implements SessionBackend {
   Future<void> cancelQueued(int turn) => _session.cancelQueued(turn: turn);
   @override
   Future<String> title() => _session.title();
+  @override
+  Future<bool> builtIn() => _session.builtIn();
   @override
   Future<String?> worktree() => _session.worktree();
   @override

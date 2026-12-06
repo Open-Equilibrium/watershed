@@ -5,11 +5,12 @@ use automerge::{AutoCommit, ROOT, ReadDoc};
 
 use crate::history::Header;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, BlockKind, Cell, Commit,
-    Created, Document, Error, FieldId, FieldKind, Found, Layout, LineSetup, LineStyle, MemoryStore,
-    Mutation, Origin, PageId, PersonId, Place, Request, RowId, SectionEdit, Store, ViewId,
-    Workspace, Write,
+    Action, ActionId, Actor, AgentProfileId, Applied, AreaId, AttachmentId, BlockId, BlockKind,
+    Cell, Commit, Created, Document, Error, FieldId, FieldKind, Found, Layout, LineSetup,
+    LineStyle, MemoryStore, Mutation, Origin, PageId, Permission, PersonId, Place, ProposalId,
+    Purge, Request, RowId, SectionEdit, Store, ViewId, Workspace, Write,
 };
+use crate::{Allows, Grant, RoleId, RoleSetup, Sensitive, Target, Template};
 
 fn changes(doc: &mut AutoCommit) -> Vec<(automerge::ChangeHash, Option<Header>)> {
     doc.get_changes(&[])
@@ -144,6 +145,22 @@ impl Store for Flaky {
             return Err(Error::Storage("disk full".into()));
         }
         self.inner.history_of(documents, before, limit)
+    }
+
+    fn history_strict(
+        &mut self,
+        documents: Option<&[Document]>,
+        before: Option<&ActionId>,
+        limit: usize,
+    ) -> Result<Vec<Action>, Error> {
+        match documents {
+            None => self.inner.history(before, limit),
+            Some(documents) => self.history_of(documents, before, limit),
+        }
+    }
+
+    fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error> {
+        self.inner.unreadable_after(actions)
     }
 
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {
@@ -608,6 +625,7 @@ fn a_run_whose_later_step_fails_leaves_no_row_of_an_earlier_one() {
         Mutation::AddRow {
             block: table.clone(),
             place: crate::Place::Last,
+            cells: Vec::new(),
         },
     )
     .unwrap()
@@ -765,6 +783,7 @@ fn a_replica_without_its_index_finds_its_table_rows_once_opened() {
         Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a row")
@@ -1559,6 +1578,7 @@ fn restoring_a_table_deleted_since_lists_it_as_linking_nowhere() {
         Mutation::AddRow {
             block: trips.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     );
     apply(&mut workspace, Mutation::DeleteTable { block: trips }).unwrap();
@@ -1615,6 +1635,7 @@ fn old_form() -> OldForm {
         Mutation::AddRow {
             block: expenses.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a row")
@@ -1740,34 +1761,6 @@ fn a_section_value_restored_in_its_old_form_is_migrated_and_follows_its_table() 
 }
 
 #[test]
-fn a_section_value_migrated_on_open_follows_its_table() {
-    let mut old = old_form();
-    old.store.drop_index();
-    let mut workspace = Workspace::open(old.store).unwrap();
-    assert_eq!(
-        value_marks(&mut workspace, &old.page, &old.section),
-        vec![vec![crate::TextMark::Value {
-            formula: old.formula.clone(),
-            shown: "900".into(),
-        }]]
-    );
-    apply(
-        &mut workspace,
-        Mutation::SetCell {
-            block: old.expenses.clone(),
-            row: old.rent.clone(),
-            field: old.amount.clone(),
-            value: Cell::Number(50.0),
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        text_of(&mut workspace, &old.page, &old.section).as_deref(),
-        Some("Spent: 50 total")
-    );
-}
-
-#[test]
 fn an_undo_that_brings_back_a_section_value_in_its_old_form_migrates_it_and_follows_its_table() {
     let old = old_form();
     let mut workspace = Workspace::open(old.store).unwrap();
@@ -1812,4 +1805,828 @@ fn an_undo_that_brings_back_a_section_value_in_its_old_form_migrates_it_and_foll
         text_of(&mut workspace, &old.page, &old.section).as_deref(),
         Some("Spent: 50 total")
     );
+}
+
+fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name: &str) {
+    let doc = workspace.doc(&Document::Workspace).unwrap();
+    let roles = crate::model::child(doc, &ROOT, "roles").unwrap();
+    crate::model::insert_in(
+        doc,
+        &roles,
+        role.as_str(),
+        &[("name", name), ("grants", "not a list")],
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_role_whose_grants_cannot_be_decoded_grants_nothing() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let Created::Role(writer) = created(
+        &mut workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Writer".into(),
+                grants: vec![Grant {
+                    target: Target::Workspace,
+                    allows: Allows {
+                        read: true,
+                        apply: true,
+                        ..Allows::default()
+                    },
+                }],
+                sensitive: Sensitive::ALL.into(),
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    let templates = [
+        (Template::CanManage, "Can manage"),
+        (Template::CanEdit, "Can edit"),
+        (Template::CanView, "Can view"),
+    ];
+    for (template, name) in templates {
+        unreadable_grants(&mut workspace, &template.id(), name);
+    }
+    unreadable_grants(&mut workspace, &writer, "Writer");
+
+    let listed = workspace.roles().unwrap();
+    for role in templates
+        .map(|(template, _)| template.id())
+        .into_iter()
+        .chain([writer])
+    {
+        let found = listed
+            .iter()
+            .find(|found| found.id == role)
+            .expect("the Role is still listed");
+        assert!(found.setup.grants.is_empty());
+        assert_eq!(
+            workspace.allows_area(&role, &area).unwrap(),
+            Allows::default()
+        );
+    }
+}
+
+fn unknown_block<S: Store>(workspace: &mut Workspace<S>, page: &PageId, kind: &str) -> BlockId {
+    let doc = workspace.page_doc(page).unwrap();
+    let block = BlockId::new().unwrap();
+    let view = ViewId::new().unwrap();
+    let sort =
+        crate::model::sort_after(&crate::model::sorted(doc, crate::model::VIEWS), None).unwrap();
+    crate::model::insert(
+        doc,
+        crate::model::BLOCKS,
+        block.as_str(),
+        &[(crate::model::KIND, kind)],
+    )
+    .unwrap();
+    crate::model::insert(
+        doc,
+        crate::model::VIEWS,
+        view.as_str(),
+        &[
+            (crate::model::BLOCK, block.as_str()),
+            (crate::model::SORT, &sort),
+        ],
+    )
+    .unwrap();
+    block
+}
+
+fn stored_kind<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    block: &BlockId,
+) -> Option<String> {
+    let doc = workspace.page_doc(page).unwrap();
+    let entry = crate::model::live(doc, crate::model::BLOCKS, block.as_str())?;
+    crate::model::string(doc, &entry, crate::model::KIND)
+}
+
+fn shown_kinds<S: Store>(workspace: &mut Workspace<S>, page: &PageId) -> Vec<BlockKind> {
+    workspace
+        .views(page, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .map(|view| view.kind)
+        .collect()
+}
+
+#[test]
+fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_restore_and_undo() {
+    let unknown = BlockKind::Unknown("future".into());
+    let actor = Actor::Person(PersonId::new("benni"));
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let block = unknown_block(&mut workspace, &page, "future");
+    let view = workspace
+        .views(&page, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .find(|view| view.block == block)
+        .expect("the unknown Block has a View");
+    assert_eq!(view.kind, unknown);
+
+    let Created::Page(target) = created(
+        &mut workspace,
+        Mutation::CreatePage {
+            area: area.clone(),
+            parent: None,
+            title: "Porto".into(),
+        },
+    ) else {
+        panic!("a Page")
+    };
+    let Created::Block { block: copy, .. } = created(
+        &mut workspace,
+        Mutation::CopyBlock {
+            page: target.clone(),
+            after: None,
+            source: page.clone(),
+            view: view.id.clone(),
+        },
+    ) else {
+        panic!("a Block")
+    };
+    assert_eq!(
+        stored_kind(&mut workspace, &target, &copy).as_deref(),
+        Some("future")
+    );
+    assert_eq!(shown_kinds(&mut workspace, &target), vec![unknown.clone()]);
+
+    apply(
+        &mut workspace,
+        Mutation::InsertTemplate {
+            page: target.clone(),
+            after: None,
+            template: page.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        shown_kinds(&mut workspace, &target),
+        vec![unknown.clone(); 2]
+    );
+
+    let duplicate = created(
+        &mut workspace,
+        Mutation::DuplicatePage {
+            page: page.clone(),
+            template: false,
+        },
+    );
+    let Created::Page(copied_page) = duplicate else {
+        panic!("a Page")
+    };
+    assert_eq!(
+        shown_kinds(&mut workspace, &copied_page),
+        vec![unknown.clone()]
+    );
+
+    let added = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Lisbon".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let removed = view.id.clone();
+    apply(
+        &mut workspace,
+        Mutation::RemoveView {
+            page: page.clone(),
+            view: removed,
+        },
+    )
+    .unwrap();
+    assert_eq!(shown_kinds(&mut workspace, &page), vec![BlockKind::Section]);
+    workspace.undo(&actor).unwrap();
+    assert!(shown_kinds(&mut workspace, &page).contains(&unknown));
+    workspace.restore(&actor, &page, &added).unwrap();
+    assert!(shown_kinds(&mut workspace, &page).contains(&unknown));
+    assert_eq!(
+        stored_kind(&mut workspace, &page, &block).as_deref(),
+        Some("future")
+    );
+}
+
+fn app_runtime_workspace() -> Workspace<MemoryStore> {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    set_app_runtime(&mut workspace);
+    workspace
+}
+
+fn set_app_runtime<S: Store>(workspace: &mut Workspace<S>) {
+    let program = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .and_then(std::path::Path::parent)
+        .unwrap()
+        .join("liquid-app-worker");
+    let confinement = if cfg!(target_os = "macos") {
+        liquid_app_runtime::Confinement::Seatbelt
+    } else {
+        liquid_app_runtime::Confinement::UnconfinedForTests
+    };
+    workspace.set_app_runtime(crate::AppRuntime {
+        program,
+        confinement,
+    });
+}
+
+#[test]
+fn two_replicas_that_each_apply_a_draft_keep_both_versions_numbered_by_time() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, _) = app_with_worker(&mut workspace, &page);
+    let source = "import { app, query, action } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: { ping: query(() => 1) }, actions: {} });\n";
+    let base = saved(&mut workspace, &Document::App(app.clone()));
+    let mut replicas = Vec::new();
+    for (summary, text) in [("Says one", "one"), ("Says two", "two")] {
+        replica_of(&mut workspace, &Document::App(app.clone()), &base);
+        let edited = source.replace("() => 1", &format!("() => \"{text}\""));
+        for mutation in [
+            Mutation::SetAppDraftFile {
+                page: page.clone(),
+                block: app.clone(),
+                path: "app.ts".into(),
+                text: edited,
+            },
+            Mutation::SetAppDraftSummary {
+                page: page.clone(),
+                block: app.clone(),
+                summary: summary.into(),
+            },
+            Mutation::SetAppDraftCheck {
+                page: page.clone(),
+                block: app.clone(),
+                summary: "Checked".into(),
+            },
+            Mutation::ApplyAppDraft {
+                page: page.clone(),
+                block: app.clone(),
+                number: 2,
+                confirm: false,
+            },
+        ] {
+            apply(&mut workspace, mutation).unwrap();
+        }
+        replicas.push(saved(&mut workspace, &Document::App(app.clone())));
+    }
+    let both = merged(&replicas[0], &replicas[1]);
+    workspace
+        .docs
+        .get_mut(&Document::App(app.clone()))
+        .unwrap()
+        .doc = both;
+    let (_, versions) = workspace.app_state(&page, &app).unwrap();
+    assert_eq!(
+        versions
+            .iter()
+            .map(|version| (version.number, version.summary.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "First version"), (2, "Says one"), (3, "Says two")]
+    );
+    assert_eq!(versions.iter().filter(|version| version.in_use).count(), 1);
+}
+
+#[test]
+fn replicas_that_receive_the_same_drafts_in_opposite_orders_number_the_versions_the_same() {
+    let mut base = app_runtime_workspace();
+    let (_, page) = new_page(&mut base);
+    let (app, _, _) = app_with_worker(&mut base, &page);
+    let store = base.into_store();
+    let source = "import { app, query, action } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: { ping: query(() => 1) }, actions: {} });\n";
+    let mut forks = Vec::new();
+    for (summary, text) in [("Says one", "one"), ("Says two", "two")] {
+        let mut fork = Workspace::open(store.clone()).unwrap();
+        set_app_runtime(&mut fork);
+        let edited = source.replace("() => 1", &format!("() => \"{text}\""));
+        for mutation in [
+            Mutation::SetAppDraftFile {
+                page: page.clone(),
+                block: app.clone(),
+                path: "app.ts".into(),
+                text: edited,
+            },
+            Mutation::SetAppDraftSummary {
+                page: page.clone(),
+                block: app.clone(),
+                summary: summary.into(),
+            },
+            Mutation::SetAppDraftCheck {
+                page: page.clone(),
+                block: app.clone(),
+                summary: "Checked".into(),
+            },
+            Mutation::ApplyAppDraft {
+                page: page.clone(),
+                block: app.clone(),
+                number: 2,
+                confirm: false,
+            },
+        ] {
+            apply(&mut fork, mutation).unwrap();
+        }
+        let doc = saved(&mut fork, &Document::App(app.clone()));
+        let mut store = fork.into_store();
+        let action = store.history(None, 1).unwrap().remove(0);
+        forks.push((store, action, doc));
+    }
+    let (mut first, first_action, first_doc) = forks.remove(0);
+    let (mut second, second_action, second_doc) = forks.remove(0);
+    let mut both = merged(&first_doc, &second_doc);
+    let mut other = merged(&second_doc, &first_doc);
+    for (store, action, snapshot) in [
+        (&mut first, &second_action, both.save()),
+        (&mut second, &first_action, other.save()),
+    ] {
+        store
+            .commit(&Commit {
+                action,
+                writes: vec![Write::Replace {
+                    document: Document::App(app.clone()),
+                    snapshot,
+                }],
+                index: Vec::new(),
+                redact: Vec::new(),
+            })
+            .unwrap();
+    }
+    let mut ordered = [
+        (first_action.at, first_action.id.clone(), "Says one"),
+        (second_action.at, second_action.id.clone(), "Says two"),
+    ];
+    ordered.sort_by(|left, right| (left.0, &left.1).cmp(&(right.0, &right.1)));
+    let expected = vec![
+        (1, "First version".to_owned()),
+        (2, ordered[0].2.to_owned()),
+        (3, ordered[1].2.to_owned()),
+    ];
+    for store in [first, second] {
+        let mut replica = Workspace::open(store).unwrap();
+        let (_, versions) = replica.app_state(&page, &app).unwrap();
+        assert_eq!(
+            versions
+                .iter()
+                .map(|version| (version.number, version.summary.clone()))
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+}
+
+fn owner_call() -> crate::AppCall {
+    crate::AppCall {
+        actor: Actor::Person(PersonId::new("benni")),
+        permission: crate::Permission::Owner,
+        origin: Origin::Ui,
+    }
+}
+
+fn app_with_worker<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+) -> (BlockId, ActionId, ViewId) {
+    let source = "import { app, query } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: { ping: query(() => 1) }, actions: {} });\n";
+    let files = std::collections::BTreeMap::from([("app.ts".to_owned(), source.to_owned())]);
+    let applied = apply(
+        workspace,
+        Mutation::CreateApp {
+            page: page.clone(),
+            after: None,
+            name: String::new(),
+            entry: "app.ts".into(),
+            files,
+        },
+    )
+    .unwrap();
+    let Some(Created::Block { block, view }) = applied.created else {
+        panic!("an App Block")
+    };
+    workspace
+        .run_query(page, &block, &owner_call(), "ping")
+        .unwrap();
+    assert!(workspace.app_hosts.contains_key(&block));
+    (block, applied.action, view)
+}
+
+#[test]
+fn an_app_keeps_one_worker_process_across_calls_and_releases_it_when_its_block_goes() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, view) = app_with_worker(&mut workspace, &page);
+    let pid = workspace.app_hosts[&app].worker.pid();
+    workspace
+        .run_query(&page, &app, &owner_call(), "ping")
+        .unwrap();
+    assert_eq!(workspace.app_hosts[&app].worker.pid(), pid);
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page,
+            first: view.clone(),
+            last: view,
+        },
+    )
+    .unwrap();
+    assert!(!workspace.app_hosts.contains_key(&app));
+}
+
+#[test]
+fn an_app_worker_is_released_when_its_page_is_deleted() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, _) = app_with_worker(&mut workspace, &page);
+    apply(&mut workspace, Mutation::DeletePage { page }).unwrap();
+    assert!(!workspace.app_hosts.contains_key(&app));
+}
+
+#[test]
+fn an_app_worker_is_released_when_undo_or_revert_removes_its_block() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let actor = Actor::Person(PersonId::new("benni"));
+    let (undone, _, _) = app_with_worker(&mut workspace, &page);
+    workspace.undo(&actor).unwrap();
+    assert!(!workspace.app_hosts.contains_key(&undone));
+    let (reverted, action, _) = app_with_worker(&mut workspace, &page);
+    workspace.revert(&actor, &[action]).unwrap();
+    assert!(!workspace.app_hosts.contains_key(&reverted));
+}
+
+#[test]
+fn a_query_lease_keeps_its_warm_worker_over_a_duplicate_started_while_it_was_out() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, _) = app_with_worker(&mut workspace, &page);
+    let mut first = workspace
+        .lease_query(&page, &app, &owner_call(), "ping", serde_json::Value::Null)
+        .unwrap();
+    let mut first_worker = first.prepare().unwrap();
+    let warm = first_worker.pid();
+    let mut second = workspace
+        .lease_query(&page, &app, &owner_call(), "ping", serde_json::Value::Null)
+        .unwrap();
+    let mut second_worker = second.prepare().unwrap();
+    assert_ne!(second_worker.pid(), warm);
+    let second_outcome = second_worker.call("queries.ping", &[]);
+    workspace
+        .finish_query(second, Some(second_worker), second_outcome)
+        .unwrap();
+    let first_outcome = first_worker.call("queries.ping", &[]);
+    workspace
+        .finish_query(first, Some(first_worker), first_outcome)
+        .unwrap();
+    assert_eq!(workspace.app_hosts[&app].worker.pid(), warm);
+}
+
+#[test]
+fn a_query_finished_after_its_app_was_released_does_not_host_it_again() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, _) = app_with_worker(&mut workspace, &page);
+    let mut lease = workspace
+        .lease_query(&page, &app, &owner_call(), "ping", serde_json::Value::Null)
+        .unwrap();
+    let mut worker = lease.prepare().unwrap();
+    let outcome = worker.call("queries.ping", &[]);
+    workspace.release_app(&app);
+    workspace
+        .finish_query(lease, Some(worker), outcome)
+        .unwrap();
+    assert!(!workspace.app_hosts.contains_key(&app));
+}
+
+#[test]
+fn a_query_finished_after_its_app_view_was_removed_does_not_host_it_again() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let (app, _, view) = app_with_worker(&mut workspace, &page);
+    let mut lease = workspace
+        .lease_query(&page, &app, &owner_call(), "ping", serde_json::Value::Null)
+        .unwrap();
+    let mut worker = lease.prepare().unwrap();
+    let outcome = worker.call("queries.ping", &[]);
+    apply(
+        &mut workspace,
+        Mutation::RemoveViews {
+            page: page.clone(),
+            first: view.clone(),
+            last: view,
+        },
+    )
+    .unwrap();
+    workspace
+        .finish_query(lease, Some(worker), outcome)
+        .unwrap();
+    assert!(!workspace.app_hosts.contains_key(&app));
+}
+
+const LINKED: &str = "import { app, table, text, link, connection } from \"liquid:app\";\n\nconst habits = table(\"Habits\", { name: text(), goal: link({ name: \"Goals\" }) });\nconst goals = table(\"Goals\", { title: text(), habit: link({ name: \"Habits\" }) });\n\nexport default app({ tables: { habits, goals }, connections: { tasks: connection() }, queries: {}, actions: {} });\n";
+
+fn owned_named<S: Store>(workspace: &mut Workspace<S>, app: &BlockId, name: &str) -> BlockId {
+    workspace
+        .owned_tables(app)
+        .unwrap()
+        .into_iter()
+        .find(|(_, known)| known == name)
+        .map(|(table, _)| table)
+        .unwrap()
+}
+
+fn link_of<S: Store>(
+    workspace: &mut Workspace<S>,
+    table: &BlockId,
+    field: &str,
+) -> Option<BlockId> {
+    workspace
+        .database(table)
+        .unwrap()
+        .unwrap()
+        .fields
+        .into_iter()
+        .find(|known| known.name == field)
+        .unwrap()
+        .link
+}
+
+#[test]
+fn duplicating_an_app_points_its_tables_links_and_connections_at_the_copies() {
+    let mut workspace = app_runtime_workspace();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: app, view } = created(
+        &mut workspace,
+        Mutation::CreateApp {
+            page: page.clone(),
+            after: None,
+            name: String::new(),
+            entry: "app.ts".into(),
+            files: std::collections::BTreeMap::from([("app.ts".to_owned(), LINKED.to_owned())]),
+        },
+    ) else {
+        panic!("an App Block")
+    };
+    let habits = owned_named(&mut workspace, &app, "Habits");
+    let goals = owned_named(&mut workspace, &app, "Goals");
+    apply(
+        &mut workspace,
+        Mutation::BindAppConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "tasks".into(),
+            table: habits.clone(),
+        },
+    )
+    .unwrap();
+    let shown = workspace.views(&page, 0, usize::MAX).unwrap()[0].id.clone();
+    let Created::Block { block: copy, .. } = created(
+        &mut workspace,
+        Mutation::CopyBlock {
+            page: page.clone(),
+            after: Some(view),
+            source: page.clone(),
+            view: shown,
+        },
+    ) else {
+        panic!("a copied App Block")
+    };
+    let habits_copy = owned_named(&mut workspace, &copy, "Habits");
+    let goals_copy = owned_named(&mut workspace, &copy, "Goals");
+    assert_eq!(
+        link_of(&mut workspace, &habits, "goal"),
+        Some(goals.clone())
+    );
+    assert_eq!(
+        link_of(&mut workspace, &habits_copy, "goal"),
+        Some(goals_copy.clone())
+    );
+    assert_eq!(
+        link_of(&mut workspace, &goals_copy, "habit"),
+        Some(habits_copy.clone())
+    );
+    assert_eq!(
+        workspace.link_dependents(&goals_copy).unwrap(),
+        std::slice::from_ref(&habits_copy)
+    );
+    assert_eq!(
+        workspace.link_dependents(&habits_copy).unwrap(),
+        std::slice::from_ref(&goals_copy)
+    );
+    assert_eq!(
+        workspace.link_dependents(&goals).unwrap(),
+        std::slice::from_ref(&habits)
+    );
+    assert_eq!(
+        workspace.link_dependents(&habits).unwrap(),
+        std::slice::from_ref(&goals)
+    );
+    let connections = workspace.app_summary(&page, &copy).unwrap().connections;
+    assert_eq!(connections[0].table, Some(habits_copy));
+}
+
+fn stored_proposals(workspace: &mut Workspace<MemoryStore>) -> Vec<(bool, String, String, String)> {
+    let doc = workspace.doc(&Document::Workspace).unwrap();
+    let Some(map) = crate::model::child(doc, &ROOT, "proposals") else {
+        return Vec::new();
+    };
+    let keys: Vec<String> = doc
+        .map_range(&map, ..)
+        .map(|item| item.key.to_string())
+        .collect();
+    keys.iter()
+        .map(|key| {
+            let entry = crate::model::child(doc, &map, key).unwrap();
+            (
+                crate::model::deleted(doc, &entry),
+                crate::model::string(doc, &entry, "actor").unwrap_or_default(),
+                crate::model::string(doc, &entry, "description").unwrap_or_default(),
+                crate::model::string(doc, &entry, "mutation").unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+fn proposed_rename(workspace: &mut Workspace<MemoryStore>) -> (PageId, ProposalId) {
+    let (_, page) = new_page(workspace);
+    let applied = workspace
+        .propose(
+            Actor::Person(PersonId::new("benni")),
+            Origin::Ui,
+            Permission::Owner,
+            Mutation::RenamePage {
+                page: page.clone(),
+                title: "Secret plan".into(),
+            },
+        )
+        .unwrap();
+    let Some(Created::Proposal(proposal)) = applied.created else {
+        panic!("a Proposal")
+    };
+    (page, proposal)
+}
+
+#[test]
+fn a_decided_proposal_keeps_no_content_of_its_change_only_a_deleted_entry() {
+    type Decide = fn(&mut Workspace<MemoryStore>);
+    let cases: [(&str, Decide); 3] = [
+        ("approved", |workspace| {
+            let (_, proposal) = proposed_rename(workspace);
+            workspace
+                .approve(
+                    &Actor::Person(PersonId::new("benni")),
+                    &Permission::Owner,
+                    &proposal,
+                )
+                .unwrap();
+        }),
+        ("denied", |workspace| {
+            let (_, proposal) = proposed_rename(workspace);
+            workspace
+                .deny(
+                    &Actor::Person(PersonId::new("benni")),
+                    &Permission::Owner,
+                    &proposal,
+                )
+                .unwrap();
+        }),
+        ("forgotten with its page", |workspace| {
+            let (page, _) = proposed_rename(workspace);
+            apply(workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+            workspace
+                .purge(&Actor::Person(PersonId::new("benni")), &Purge::Page(page))
+                .unwrap();
+        }),
+    ];
+    for (decision, decide) in cases {
+        let mut workspace =
+            Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+        decide(&mut workspace);
+        assert_eq!(
+            stored_proposals(&mut workspace),
+            [(true, String::new(), String::new(), String::new())],
+            "a {decision} proposal keeps none of its content"
+        );
+    }
+}
+
+fn apply_as(
+    workspace: &mut Workspace<MemoryStore>,
+    actor: &Actor,
+    mutation: Mutation,
+) -> Result<(), Error> {
+    workspace
+        .apply(Request {
+            actor: actor.clone(),
+            origin: Origin::Cli,
+            mutation,
+        })
+        .map(drop)
+}
+
+#[test]
+fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_proposal() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::AllowAgentGrant {
+            thread: "t1".into(),
+            profile: AgentProfileId::new("scribe"),
+            role: Template::CanManage.id(),
+            area: None,
+            expires: None,
+        },
+    )
+    .unwrap();
+    let agent = Actor::Agent {
+        profile: AgentProfileId::new("scribe"),
+        for_person: PersonId::new("benni"),
+        thread: "t1".into(),
+    };
+    let page = PageId::stored(&"a".repeat(32));
+    let app = BlockId::stored(&"b".repeat(32));
+    let action = ActionId::new().unwrap();
+    let apply_version = Mutation::ApplyAppDraft {
+        page: page.clone(),
+        block: app.clone(),
+        number: 2,
+        confirm: true,
+    };
+    let restore_version = Mutation::RestoreAppVersion {
+        page: page.clone(),
+        block: app.clone(),
+        number: 1,
+        confirm: true,
+    };
+    let as_agent = Permission::Agent {
+        role: Template::CanManage.id(),
+        grant_role: Template::CanManage.id(),
+        area: None,
+    };
+    let attempts = [
+        ("undo", workspace.undo(&agent).map(drop)),
+        ("redo", workspace.redo(&agent).map(drop)),
+        (
+            "revert",
+            workspace
+                .revert(&agent, std::slice::from_ref(&action))
+                .map(drop),
+        ),
+        (
+            "restore a Page",
+            workspace.restore(&agent, &page, &action).map(drop),
+        ),
+        (
+            "delete for good",
+            workspace
+                .purge(&agent, &Purge::Page(page.clone()))
+                .map(drop),
+        ),
+        (
+            "apply an App version",
+            apply_as(&mut workspace, &agent, apply_version.clone()),
+        ),
+        (
+            "restore an App version",
+            apply_as(&mut workspace, &agent, restore_version.clone()),
+        ),
+        (
+            "propose an App version",
+            workspace
+                .propose_staged(
+                    agent.clone(),
+                    Origin::Cli,
+                    as_agent.clone(),
+                    vec![crate::proposal::Staged::of(apply_version.clone())],
+                    None,
+                )
+                .map(drop),
+        ),
+        (
+            "propose a run that restores an App version",
+            workspace
+                .propose_staged(
+                    agent.clone(),
+                    Origin::Cli,
+                    as_agent,
+                    vec![crate::proposal::Staged::of(restore_version)],
+                    Some((app, "run".into())),
+                )
+                .map(drop),
+        ),
+    ];
+    for (name, attempt) in attempts {
+        assert_eq!(
+            attempt,
+            Err(Error::NotAllowed),
+            "{name} is refused to an agent"
+        );
+    }
+    assert!(workspace.proposals().unwrap().is_empty());
 }

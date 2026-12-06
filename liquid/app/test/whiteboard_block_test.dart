@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -1294,7 +1295,7 @@ void main() {
     expect(frameOf(text).left, 100.0);
     expect(frameOf(text).right, frameOf(stroke(across(160))).right);
     expect(kit.applied(BridgeMutationKind.editDrawing), hasLength(1));
-  });
+  }, skip: !Platform.isMacOS);
 
   testWidgets('Convert to text needs macOS, and says so where it is dimmed', (
     tester,

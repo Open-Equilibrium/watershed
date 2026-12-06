@@ -59,7 +59,7 @@ impl Credit {
         self.closed.send_replace(true);
     }
 
-    fn applied(&self) -> u64 {
+    pub(crate) fn applied(&self) -> u64 {
         self.applied.load(Ordering::Acquire)
     }
 

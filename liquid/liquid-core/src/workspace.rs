@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
 
+use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::history::Header;
 use crate::id::random_bytes;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
@@ -25,6 +26,10 @@ pub struct Workspace<S: Store> {
     owner: PersonId,
     pub(crate) docs: HashMap<Document, Loaded>,
     pub(crate) reading_charts: Vec<(PageId, BlockId)>,
+    pub(crate) app_runtime: Option<AppRuntimeSource>,
+    pub(crate) app_hosts: HashMap<BlockId, Hosted>,
+    pub(crate) host_epoch: u64,
+    pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
 }
 
 pub(crate) struct Loaded {
@@ -47,6 +52,7 @@ impl Loaded {
     }
 }
 
+#[derive(Default)]
 pub(crate) struct Written {
     pub(crate) created: Option<Created>,
     pub(crate) changed: Vec<Changed>,
@@ -56,6 +62,13 @@ pub(crate) struct Written {
 }
 
 impl Written {
+    pub(crate) fn absorb(&mut self, other: Self) {
+        self.touched.extend(other.touched);
+        self.changed.extend(other.changed);
+        self.index.extend(other.index);
+        self.new.extend(other.new);
+    }
+
     pub(crate) fn new(touched: Document, changed: Changed) -> Self {
         Self {
             created: None,
@@ -75,6 +88,10 @@ impl Written {
             Document::Page(page.clone()),
             Changed::Block(page.clone(), block.clone()),
         )
+    }
+
+    pub(crate) fn app(block: &BlockId) -> Self {
+        Self::new(Document::App(block.clone()), Changed::App(block.clone()))
     }
 
     pub(crate) fn also(mut self, documents: Vec<Document>) -> Self {
@@ -112,6 +129,10 @@ impl<S: Store> Workspace<S> {
             owner: owner.clone(),
             docs: HashMap::new(),
             reading_charts: Vec::new(),
+            app_runtime: None,
+            app_hosts: HashMap::new(),
+            host_epoch: 0,
+            checks: HashMap::new(),
         };
         let action = Action {
             id: ActionId::new()?,
@@ -122,6 +143,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            approver: None,
         };
         this.record(
             action,
@@ -140,6 +162,10 @@ impl<S: Store> Workspace<S> {
             owner: PersonId::new(""),
             docs: HashMap::new(),
             reading_charts: Vec::new(),
+            app_runtime: None,
+            app_hosts: HashMap::new(),
+            host_epoch: 0,
+            checks: HashMap::new(),
         };
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
@@ -149,8 +175,31 @@ impl<S: Store> Workspace<S> {
         Ok(this)
     }
 
+    pub fn app_runtime(&self) -> Result<AppRuntime, Error> {
+        let source = self
+            .app_runtime
+            .as_ref()
+            .ok_or_else(|| Error::App("the App runtime is not configured".into()))?;
+        source()
+    }
+
+    pub fn set_app_runtime(&mut self, runtime: AppRuntime) {
+        self.set_app_runtime_source(move || Ok(runtime.clone()));
+    }
+
+    pub fn set_app_runtime_source(
+        &mut self,
+        source: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
+    ) {
+        self.app_runtime = Some(Box::new(source));
+    }
+
     pub fn into_store(self) -> S {
         self.store
+    }
+
+    pub fn replace_store(&mut self, store: S) -> S {
+        std::mem::replace(&mut self.store, store)
     }
 
     pub fn owner(&self) -> &PersonId {
@@ -180,6 +229,10 @@ impl<S: Store> Workspace<S> {
 
     pub fn is_table_loaded(&self, table: &BlockId) -> bool {
         self.docs.contains_key(&Document::Table(table.clone()))
+    }
+
+    pub fn is_app_loaded(&self, block: &BlockId) -> bool {
+        self.docs.contains_key(&Document::App(block.clone()))
     }
 
     pub fn close_page(&mut self, page: &PageId) {

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const [executable, ...args] = process.argv.slice(2);
@@ -46,10 +46,9 @@ if (!executable) {
     }
     if (spawnFailed) {
       process.exitCode = 1;
-    } else if (signal === "SIGINT") {
-      process.exitCode = 130;
-    } else if (signal === "SIGTERM") {
-      process.exitCode = 143;
+    } else if (signal) {
+      process.stderr.write(`${executable}: terminated by ${signal}\n`);
+      process.exitCode = 128 + (constants.signals[signal] ?? 0);
     } else {
       process.exitCode = code ?? 1;
     }

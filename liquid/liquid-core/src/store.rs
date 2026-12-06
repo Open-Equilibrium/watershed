@@ -39,6 +39,13 @@ pub trait Store {
         before: Option<&ActionId>,
         limit: usize,
     ) -> Result<Vec<Action>, Error>;
+    fn history_strict(
+        &mut self,
+        documents: Option<&[Document]>,
+        before: Option<&ActionId>,
+        limit: usize,
+    ) -> Result<Vec<Action>, Error>;
+    fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error>;
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error>;
     fn finish_upload(
         &mut self,
@@ -61,7 +68,7 @@ pub trait Store {
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error>;
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct MemoryStore {
     chunks: HashMap<Document, Vec<Vec<u8>>>,
     actions: Vec<Action>,
@@ -195,6 +202,22 @@ impl Store for MemoryStore {
             .take(limit)
             .cloned()
             .collect())
+    }
+
+    fn history_strict(
+        &mut self,
+        documents: Option<&[Document]>,
+        before: Option<&ActionId>,
+        limit: usize,
+    ) -> Result<Vec<Action>, Error> {
+        match documents {
+            None => self.history(before, limit),
+            Some(documents) => self.history_of(documents, before, limit),
+        }
+    }
+
+    fn unreadable_after(&mut self, _: &[ActionId]) -> Result<bool, Error> {
+        Ok(false)
     }
 
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {

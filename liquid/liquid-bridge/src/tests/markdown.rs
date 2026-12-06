@@ -132,7 +132,7 @@ fn markdown_over_the_import_cap_is_refused_before_it_is_read() {
         workspace
             .import_markdown(area, None, vec![huge.to_string_lossy().into()])
             .unwrap_err(),
-        "Liquid imports at most 64 MiB of Markdown at once."
+        "Liquid imports at most 64 MiB of Markdown at once (MAX_IMPORT_TEXT)."
     );
 }
 
@@ -195,7 +195,7 @@ fn an_import_over_the_image_budget_copies_no_image() {
                 vec![folder.0.join("Trip.md").to_string_lossy().into()],
             )
             .unwrap_err(),
-        "Liquid copies at most 1 GiB of images in one import."
+        "Liquid copies at most 1 GiB of images in one import (MAX_IMPORT_IMAGES)."
     );
     assert!(workspace.read_attachment(small).is_err());
 }

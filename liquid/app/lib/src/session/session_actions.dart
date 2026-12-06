@@ -30,12 +30,14 @@ extension SessionActions on SessionState {
           base: fromBase,
           worktree: inWorktree,
           permissions: mode,
+          builtIn: nextBuiltIn.value,
         );
       } on Object {
         if (!project) await discardFolder(target.root);
         rethrow;
       }
       _attach(next, switchRequest, target.address, target.root);
+      nextBuiltIn.value = false;
       unawaited(loadStart());
       return true;
     } on Object catch (error) {
@@ -251,8 +253,9 @@ extension SessionActions on SessionState {
       notify(NoticeLevel.error, 'Could not merge back: $error');
       return;
     }
-    if (target != null && generation == _generation) {
-      await open(target, address: _sessionAddress, root: _sessionRoot!);
+    final root = _sessionRoot;
+    if (target != null && generation == _generation && root != null) {
+      await open(target, address: _sessionAddress, root: root);
     }
   }
 

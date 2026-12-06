@@ -13,12 +13,17 @@ workspace = true
 
 [dependencies]
 automerge.workspace = true
+liquid-app-runtime.workspace = true
+liquid-channel.workspace = true
 encoding_rs.workspace = true
 getrandom.workspace = true
 pulldown-cmark.workspace = true
 sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true

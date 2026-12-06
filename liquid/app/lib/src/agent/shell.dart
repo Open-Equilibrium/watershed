@@ -28,6 +28,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/source_page.dart';
+import 'skills_offer.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/page_history.dart';
@@ -35,6 +36,7 @@ import '../workspace/workspace_general.dart';
 import '../workspace/power_bar.dart';
 import '../workspace/roles.dart';
 import '../workspace/page_view.dart';
+import '../workspace/app_page.dart';
 import '../workspace/table_page.dart';
 import '../workspace/workspaces.dart';
 import '../workspace/missing_workspace.dart';
@@ -50,6 +52,7 @@ import 'sidebar.dart';
 import 'start_page.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
+import 'agent_cards.dart';
 
 class AgentShell extends StatefulWidget {
   const AgentShell({
@@ -110,6 +113,9 @@ class _AgentShellState extends State<AgentShell> {
   late final _settings =
       widget.settings ?? ValueNotifier<SettingsSection?>(null);
   final _focus = FocusNode(debugLabel: 'shell');
+  late final _cards = widget.state == null || widget.workspace == null
+      ? null
+      : AgentCards(state: widget.state!, workspace: widget.workspace!);
   late final _shortcuts = widget.shortcuts ?? ShortcutController.memory();
   late final _diffSettings = widget.diffSettings ?? DiffSettingsController();
   late final _cardSettings =
@@ -164,6 +170,7 @@ class _AgentShellState extends State<AgentShell> {
       state.draft.addListener(_applyDraft);
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
+      state.skillsOffer.addListener(_offeredSkills);
       unawaited(state.loadStart());
     }
     widget.workspace?.open.addListener(_pageOpened);
@@ -195,6 +202,14 @@ class _AgentShellState extends State<AgentShell> {
     } else if (_saveFailure.value?.settings == settings) {
       _saveFailure.value = null;
     }
+  }
+
+  void _offeredSkills() {
+    final state = widget.state;
+    final shown = state?.skillsOffer.value;
+    if (state == null || shown == null) return;
+    state.skillsOffer.value = null;
+    unawaited(reviewLiquidSkills(context, state, shown));
   }
 
   void _overlaid() {
@@ -276,6 +291,7 @@ class _AgentShellState extends State<AgentShell> {
 
   @override
   void dispose() {
+    _cards?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     _liquidAlone?.cancel();
@@ -288,6 +304,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.state?.draft.removeListener(_applyDraft);
     widget.state?.mention.removeListener(_applyMention);
     widget.state?.request.removeListener(_requestChanged);
+    widget.state?.skillsOffer.removeListener(_offeredSkills);
     _composer.dispose();
     _composerFocus.dispose();
     _diffOpen.dispose();
@@ -366,11 +383,17 @@ class _AgentShellState extends State<AgentShell> {
     unawaited(_chooseThread(state));
   }
 
-  Future<void> _chooseThread(SessionState state) async {
+  void _newBuiltInThread() {
+    final state = widget.state;
+    if (state == null) return;
+    unawaited(_chooseThread(state, builtIn: true));
+  }
+
+  Future<void> _chooseThread(SessionState state, {bool builtIn = false}) async {
     if (!await pickProject(context, state) || !mounted) return;
     _showSession();
     _composerFocus.requestFocus();
-    await state.newSession();
+    await state.newSession(builtIn: builtIn);
   }
 
   void _newPage() {
@@ -397,6 +420,7 @@ class _AgentShellState extends State<AgentShell> {
         );
       },
       Command.newSession: _newSession,
+      Command.newBuiltInThread: _newBuiltInThread,
       Command.dismissNotice: state.dismissNotice,
     },
     if (widget.workspace != null) ...{
@@ -459,7 +483,10 @@ class _AgentShellState extends State<AgentShell> {
           ],
         ),
         PlatformMenu(label: 'Page', menus: [item(Command.newPage)]),
-        PlatformMenu(label: 'Thread', menus: [item(Command.newSession)]),
+        PlatformMenu(
+          label: 'Thread',
+          menus: [item(Command.newSession), item(Command.newBuiltInThread)],
+        ),
         PlatformMenu(
           label: 'View',
           menus: [
@@ -552,6 +579,7 @@ class _AgentShellState extends State<AgentShell> {
                                 ? null
                                 : () => _powerBar.value = true,
                             onNewSession: _newSession,
+                            onNewBuiltInThread: _newBuiltInThread,
                             onShowSession: _showSession,
                             onMove: widget.state == null
                                 ? null
@@ -577,6 +605,7 @@ class _AgentShellState extends State<AgentShell> {
                               null => ListenableBuilder(
                                 listenable: Listenable.merge([
                                   ?widget.workspace?.open,
+                                  ?widget.state?.agents.list,
                                 ]),
                                 builder: (context, agent) {
                                   final open = widget.workspace?.open.value;
@@ -600,6 +629,26 @@ class _AgentShellState extends State<AgentShell> {
                                                 table: table,
                                                 row: open?.row,
                                               )
+                                            else if (open?.app case final app?)
+                                              AppPage(
+                                                key: ValueKey((
+                                                  open!.page,
+                                                  app,
+                                                  open.review,
+                                                )),
+                                                state: widget.workspace!,
+                                                agents:
+                                                    widget
+                                                        .state
+                                                        ?.agents
+                                                        .list
+                                                        .value ??
+                                                    const [],
+                                                page: open.page,
+                                                block: app,
+                                                title: open.title,
+                                                review: open.review,
+                                              )
                                             else if (open?.source
                                                 case final source?)
                                               SourcePage(
@@ -615,6 +664,13 @@ class _AgentShellState extends State<AgentShell> {
                                                 key: ValueKey(open.page),
                                                 state: widget.workspace!,
                                                 open: open,
+                                                agents:
+                                                    widget
+                                                        .state
+                                                        ?.agents
+                                                        .list
+                                                        .value ??
+                                                    const [],
                                               )
                                             else
                                               const SizedBox.shrink(),
@@ -711,6 +767,7 @@ class _AgentShellState extends State<AgentShell> {
         _automations,
         workspace.history,
         workspace.pageHistory,
+        ?widget.state?.agents.list,
       ]),
       builder: (context, _) => Stack(
         children: [
@@ -720,6 +777,7 @@ class _AgentShellState extends State<AgentShell> {
               child: HistoryDialog(
                 key: ValueKey(shown.block),
                 state: workspace,
+                agents: widget.state?.agents.list.value ?? const [],
                 block: shown,
                 onClose: () {
                   workspace.history.value = null;
@@ -732,6 +790,7 @@ class _AgentShellState extends State<AgentShell> {
               child: PageHistoryDialog(
                 key: ValueKey(page),
                 state: workspace,
+                agents: widget.state?.agents.list.value ?? const [],
                 page: page,
                 onClose: () {
                   workspace.pageHistory.value = null;
@@ -760,6 +819,9 @@ class _AgentShellState extends State<AgentShell> {
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: () => _automations.value = true,
+                onNewBuiltInThread: widget.state == null
+                    ? null
+                    : _newBuiltInThread,
               ),
             ),
         ],
@@ -796,6 +858,7 @@ class _AgentShellState extends State<AgentShell> {
                     );
                     return SessionCardArea(
                       state: state,
+                      workspace: widget.workspace,
                       settings: _cardSettings,
                       visibility: _card,
                       diffSettings: _diffSettings,
@@ -813,6 +876,7 @@ class _AgentShellState extends State<AgentShell> {
                       child: ChatView(
                         state: state,
                         input: input,
+                        cards: _cards,
                         onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
                       ),
                     );
@@ -908,6 +972,14 @@ class _Header extends StatelessWidget {
                     state: state,
                     style: Theme.of(context).textTheme.labelMedium
                         ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+                  ),
+                ),
+                Flexible(
+                  child: ListenableBuilder(
+                    listenable: state.sessionBuiltIn,
+                    builder: (context, _) => state.sessionBuiltIn.value
+                        ? chip('Liquid AI')
+                        : const SizedBox.shrink(),
                   ),
                 ),
                 Flexible(

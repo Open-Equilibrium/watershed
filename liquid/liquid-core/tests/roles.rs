@@ -6,7 +6,7 @@ use common::*;
 use liquid_core::{
     Allows, Applied, AreaId, AutomationId, AutomationSetup, BlockId, Capability, Cell, Created,
     Error, FieldId, FieldKind, Grant, MAX_GRANTS, MAX_ROLE_NAME, Mutation, Permission, Place,
-    RoleId, RoleSetup, Step, Target, Template, Trigger,
+    RoleId, RoleSetup, Sensitive, Step, Target, Template, Trigger,
 };
 
 const READ: Allows = Allows {
@@ -77,6 +77,7 @@ impl Budget {
         let setup = RoleSetup {
             name: name.into(),
             grants,
+            sensitive: Sensitive::ALL.into(),
         };
         match self.edit(Mutation::CreateRole { setup })?.created {
             Some(Created::Role(role)) => Ok(role),
@@ -92,6 +93,7 @@ impl Budget {
         let setup = RoleSetup {
             name: name.into(),
             grants,
+            sensitive: Sensitive::ALL.into(),
         };
         self.edit(Mutation::SetRole { role, setup })
     }
@@ -152,6 +154,7 @@ impl Budget {
         self.edit(Mutation::AddRow {
             block: self.expenses.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         })
         .unwrap()
     }

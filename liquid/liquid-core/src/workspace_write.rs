@@ -1,7 +1,9 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
+use crate::agent_grant::GrantState;
 use crate::model::{ICON, NAME};
+use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
@@ -30,6 +32,69 @@ impl<S: Store> Workspace<S> {
         match mutation {
             Mutation::CreateArea { name } => self.write_create_area(name),
             Mutation::RenameArea { area, name } => self.write_rename_area(area, name),
+            Mutation::CreateApp {
+                page,
+                after,
+                name,
+                entry,
+                files,
+            } => self.write_create_app(page, after.as_ref(), name, entry, files),
+            Mutation::AddAppView {
+                page,
+                after,
+                app,
+                title,
+            } => self.write_add_app_view(page, after.as_ref(), app, title),
+            Mutation::SetAppDraftFile {
+                page,
+                block,
+                path,
+                text,
+            } => self.write_set_app_draft_file(page, block, path, text),
+            Mutation::RemoveAppDraftFile { page, block, path } => {
+                self.write_remove_app_draft_file(page, block, path)
+            }
+            Mutation::SetAppDraftCheck {
+                page,
+                block,
+                summary,
+            } => self.write_app_draft_check(page, block, summary),
+            Mutation::SetAppDraftSummary {
+                page,
+                block,
+                summary,
+            } => self.write_app_draft_summary(page, block, summary),
+            Mutation::DiscardAppDraft { page, block } => self.write_discard_app_draft(page, block),
+            Mutation::ApplyAppDraft {
+                page,
+                block,
+                number,
+                confirm,
+            } => self.write_apply_app_draft(page, block, *number, *confirm),
+            Mutation::RestoreAppVersion {
+                page,
+                block,
+                number,
+                confirm,
+            } => self.write_restore_app_version(page, block, *number, *confirm),
+            Mutation::BindAppConnection {
+                page,
+                block,
+                alias,
+                table,
+            } => self.write_bind_app_connection(page, block, alias, table),
+            Mutation::UnbindAppConnection { page, block, alias } => {
+                self.write_unbind_app_connection(page, block, alias)
+            }
+            Mutation::SetAppDraftConnection {
+                page,
+                block,
+                alias,
+                table,
+            } => self.write_set_app_draft_connection(page, block, alias, table),
+            Mutation::RemoveAppDraftConnection { page, block, alias } => {
+                self.write_remove_app_draft_connection(page, block, alias)
+            }
             Mutation::RenameWorkspace { name } => self.write_workspace(NAME, name),
             Mutation::SetWorkspaceIcon { icon } => self.write_workspace(ICON, checked_icon(icon)?),
             Mutation::CreatePage {
@@ -328,10 +393,25 @@ impl<S: Store> Workspace<S> {
                 database::set_format(self.table_doc(block)?, block, field, format)?;
                 Ok(table_changed(block, None))
             }
-            Mutation::AddRow { block, place } => {
+            Mutation::AddRow {
+                block,
+                place,
+                cells,
+            } => {
                 let (doc, index) = self.table_index(block)?;
                 let row = database::add_row(doc, index, block, place.as_ref())?;
-                Ok(table_changed(block, Some(Created::Row(row))))
+                let mut written = table_changed(block, Some(Created::Row(row.clone())));
+                for (field, value) in cells {
+                    written.absorb(self.write_set_cell(block, &row, field, value)?);
+                }
+                Ok(written)
+            }
+            Mutation::SetCells { block, row, cells } => {
+                let mut written = table_changed(block, None);
+                for (field, value) in cells {
+                    written.absorb(self.write_set_cell(block, row, field, value)?);
+                }
+                Ok(written)
             }
             Mutation::MoveRow {
                 block,
@@ -481,8 +561,43 @@ impl<S: Store> Workspace<S> {
             Mutation::CreateRole { setup } => self.write_create_role(setup),
             Mutation::SetRole { role, setup } => self.write_set_role(role, setup),
             Mutation::RemoveRole { role } => self.write_remove_role(role),
-            Mutation::ProtectTable { table, roles } => self.write_protect(table, roles),
-            Mutation::UnprotectTable { table } => self.write_unprotect(table),
+            Mutation::SetAgentRole { agent, role } => self.write_set_agent_role(agent, role),
+            Mutation::ProtectTable { table, roles } => {
+                self.write_protect(&Scope::Table(table.clone()), roles)
+            }
+            Mutation::UnprotectTable { table } => {
+                self.write_unprotect(&Scope::Table(table.clone()))
+            }
+            Mutation::ProtectPage { page, roles } => {
+                self.write_protect(&Scope::Page(page.clone()), roles)
+            }
+            Mutation::UnprotectPage { page } => self.write_unprotect(&Scope::Page(page.clone())),
+            Mutation::ProtectSource { source, roles } => {
+                self.write_protect(&Scope::Source(source.clone()), roles)
+            }
+            Mutation::UnprotectSource { source } => {
+                self.write_unprotect(&Scope::Source(source.clone()))
+            }
+            Mutation::RequestAgentGrant { thread, profile } => {
+                self.write_request_agent_grant(thread, profile)
+            }
+            Mutation::AllowAgentGrant {
+                thread,
+                profile,
+                role,
+                area,
+                expires,
+            } => self.write_allow_agent_grant(thread, profile, role, area.as_ref(), *expires),
+            Mutation::DenyAgentGrant { thread } => {
+                let written = self.write_agent_grant_state(thread, GrantState::Denied)?;
+                self.end_unlive_checks();
+                Ok(written)
+            }
+            Mutation::RevokeAgentGrant { thread } => {
+                let written = self.write_agent_grant_state(thread, GrantState::Revoked)?;
+                self.end_unlive_checks();
+                Ok(written)
+            }
         }
     }
 

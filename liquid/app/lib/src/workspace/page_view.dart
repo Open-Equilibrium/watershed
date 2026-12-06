@@ -10,6 +10,8 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/history.dart' show BridgeVersionMarks;
 import '../rust/api/workspace.dart';
+import '../session/agents_state.dart' show HostAgent;
+import 'roles.dart' show pageProtected, setProtection;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -23,6 +25,7 @@ import 'page_delete.dart';
 import 'media_block.dart';
 import 'arrange_bar.dart';
 import 'arrange_layout.dart' show arrangedWidth;
+import 'app_block.dart';
 import 'arranged_page.dart';
 import 'block_handle.dart';
 import 'page_views.dart';
@@ -43,11 +46,13 @@ class WorkspacePage extends StatefulWidget {
     this.version = false,
     this.marks,
     this.shownElsewhere = const {},
+    this.agents = const [],
   });
 
   final bool version;
   final BridgeVersionMarks? marks;
   final Map<String, int> shownElsewhere;
+  final List<HostAgent> agents;
 
   final WorkspaceState state;
   final OpenPage open;
@@ -330,7 +335,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
             ),
             BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
             BridgeBlockKind.math => MathBlock(views: _views, view: view),
-            _ => const _Placeholder(),
+            BridgeBlockKind.app => AppBlock(
+              views: _views,
+              view: view,
+              agents: widget.agents,
+            ),
+            _ => const BlockPlaceholder(),
           },
           wide: wide,
           flow: flow,
@@ -682,39 +692,6 @@ class _RenderFloor extends RenderProxyBox {
   }
 }
 
-class _Placeholder extends StatelessWidget {
-  const _Placeholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      height: 40,
-      margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-      ),
-      child: Row(
-        children: [
-          Icon(LucideIcons.puzzle, size: 16, color: ws.textFaint),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              'This Block needs a newer version of Liquid.',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: ws.textMuted),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _Breadcrumb extends StatelessWidget {
   const _Breadcrumb({
     required this.state,
@@ -841,6 +818,24 @@ class _Breadcrumb extends StatelessWidget {
                     label: 'Export as Markdown…',
                     onTap: () =>
                         choose(() => exportMarkdown(context, state, open.page)),
+                  ),
+                  MenuRow.custom(
+                    key: const Key('protect page'),
+                    leading: Icon(LucideIcons.lock, size: WsMetrics.iconSm),
+                    checked: pageProtected(state, open.page),
+                    onTap: () => choose(
+                      () => unawaited(
+                        setProtection(
+                          state,
+                          page: open.page,
+                          on: !pageProtected(state, open.page),
+                        ),
+                      ),
+                    ),
+                    child: const Tooltip(
+                      message: 'Area grants give only Read; only grants naming it give more',
+                      child: Text('Protected'),
+                    ),
                   ),
                   const MenuDivider(),
                   MenuRow(

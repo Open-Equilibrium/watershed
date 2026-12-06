@@ -9,11 +9,7 @@ import 'page_kit.dart';
 void main() {
   final kit = PageKit();
 
-  final rows = [
-    expenseRow('r1', 'Groceries', '2026-11-01', 'food', 84.2, true),
-    expenseRow('r2', 'Electricity', '2026-10-30', 'home', 96, false),
-    expenseRow('r3', 'Rent', '2026-10-27', 'home', 950, true),
-  ];
+  final rows = expenseRows;
 
   BridgeView view() => kit.fake.views[kit.page]!.firstWhere(
     (view) => view.kind == BridgeBlockKind.database,

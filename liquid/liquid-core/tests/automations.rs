@@ -7,7 +7,8 @@ use liquid_core::{
     Actor, Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
     Cell, CellInput, Changed, Created, Error, FieldId, FieldKind, Filter, Grant,
     MAX_AUTOMATION_TEXT, MAX_CONDITIONS, Match, Mutation, Operation, OptionId, Origin, PageId,
-    PersonId, Place, Request, RoleId, RoleSetup, RowId, Step, Target, Template, Trigger, Value,
+    PersonId, Place, Request, RoleId, RoleSetup, RowId, Sensitive, Step, Target, Template, Trigger,
+    Value,
 };
 
 fn setup(name: &str, trigger: Trigger, steps: Vec<Step>) -> AutomationSetup {
@@ -103,6 +104,7 @@ impl Budget {
         self.edit(Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         })
         .unwrap()
     }
@@ -603,6 +605,7 @@ fn no_one_writes_as_an_automation_from_outside() {
         mutation: Mutation::AddRow {
             block: budget.expenses.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     });
     assert_eq!(forged.unwrap_err(), Error::NotAllowed);
@@ -1261,6 +1264,7 @@ fn writer(budget: &mut Budget, grants: Vec<Grant>) -> RoleId {
     let setup = RoleSetup {
         name: "Page writer".into(),
         grants,
+        sensitive: Sensitive::ALL.into(),
     };
     match budget.edit(Mutation::CreateRole { setup }).unwrap().created {
         Some(Created::Role(role)) => role,
@@ -1352,4 +1356,90 @@ fn a_create_page_step_needs_apply_on_every_table_its_template_shows() {
         })
     );
     assert_eq!(budget.workspace.pages(&private).unwrap().len(), 1);
+}
+
+#[test]
+fn a_notification_hides_the_names_of_a_link_target_its_role_cannot_read() {
+    let mut workspace = workspace();
+    let private = area(&mut workspace, "Private");
+    let work = area(&mut workspace, "Work");
+    let page = page(&mut workspace, &private, "Trips");
+    let Created::Table(people) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area: work.clone(),
+            name: "People".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let (trips, _) = table(&mut workspace, &page, "Trips");
+    let name = workspace.database(&people).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let ana = row(&mut workspace, &people);
+    set_cell(
+        &mut workspace,
+        &people,
+        &ana,
+        &name,
+        Cell::Text("Ana".into()),
+    );
+    let host = field(&mut workspace, &trips, "Hosts", FieldKind::Link);
+    apply(
+        &mut workspace,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: host.clone(),
+            table: Some(people.clone()),
+        },
+    )
+    .unwrap();
+    let trip = row(&mut workspace, &trips);
+    let Created::Role(reader) = created(
+        &mut workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Trip writer".into(),
+                grants: vec![Grant {
+                    target: Target::Area(private.clone()),
+                    allows: EDIT,
+                }],
+                sensitive: Sensitive::ALL.into(),
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    let Created::Automation(arrived) = created(
+        &mut workspace,
+        Mutation::CreateAutomation {
+            setup: Box::new(setup(
+                "Arrived",
+                Trigger::FieldChanged(trips.clone(), host.clone()),
+                vec![notify(&format!("Hosts: {{{host}}}"))],
+            )),
+        },
+    ) else {
+        panic!("an Automation")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetAutomationRole {
+            automation: arrived,
+            role: reader,
+        },
+    )
+    .unwrap();
+    let applied = apply(
+        &mut workspace,
+        Mutation::SetCell {
+            block: trips.clone(),
+            row: trip.clone(),
+            field: host.clone(),
+            value: Cell::Links(vec![ana.clone()]),
+        },
+    )
+    .unwrap();
+    assert_eq!(applied.ran[0].notices, ["Hosts: hidden"]);
 }

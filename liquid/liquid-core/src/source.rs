@@ -14,7 +14,7 @@ use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
     Actor, Applied, AreaId, BlockId, Changed, ChartSource, Created, Document, Error, FieldId,
-    IndexEntry, IndexWrite, MAX_FIELDS, Mutation, Origin, PageId, Place, Request, SourceId,
+    IndexEntry, IndexWrite, MAX_FIELDS, Mutation, Origin, PageId, Place, Request, SourceId, Target,
     Workspace,
 };
 
@@ -45,6 +45,7 @@ pub struct SourceEntry {
     pub parent: Option<PageId>,
     pub name: String,
     pub kind: SourceKind,
+    pub protected: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -449,6 +450,7 @@ impl<S: Store> Workspace<S> {
                     parent: entry.get(PARENT).map(PageId::stored),
                     name,
                     kind,
+                    protected: entry.get(crate::role::PROTECTED) == Some("true"),
                 })
             })
             .collect()
@@ -732,10 +734,9 @@ impl<S: Store> Workspace<S> {
                 let map = sources_map(doc)?;
                 let entry = model::live_in(doc, &map, source.as_str()).ok_or(Error::NotFound)?;
                 model::mark_deleted(doc, &entry)?;
-                Ok(Written::new(
-                    Document::Area(area.clone()),
-                    Changed::Pages(area),
-                ))
+                let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area));
+                self.grants_left(&[Target::Source(source.clone())], &mut written)?;
+                Ok(written)
             }
         }
     }

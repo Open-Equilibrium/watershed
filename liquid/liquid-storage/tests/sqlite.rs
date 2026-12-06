@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use liquid_core::{
     ActionId, Actor, Binding, Content, Created, Document, Element, Error, Found, Frame, InkColor,
-    Mutation, Operation, Origin, PageId, PersonId, Place, Request, SectionEdit, Shape, Store,
-    Workspace,
+    Mutation, Operation, Origin, PageId, PersonId, Place, Purge, Request, SectionEdit, Shape,
+    Store, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -244,6 +244,7 @@ fn history_keeps_a_number_cell_exactly() {
     let row = Mutation::AddRow {
         block: block.clone(),
         place: Place::Last,
+        cells: Vec::new(),
     };
     let Some(Created::Row(row)) = apply(&mut workspace, row) else {
         panic!("a row")
@@ -575,11 +576,8 @@ fn a_page_s_earlier_versions_deleted_for_good_stay_gone_after_a_reopen() {
     assert_eq!(count("SELECT count(*) FROM parts"), 0);
 }
 
-#[test]
-fn an_upgrade_that_cannot_index_its_actions_is_retried_on_the_next_open() {
-    let scratch = Scratch::new("upgrade");
-    let (mut workspace, page, _) = lisbon(&scratch.db());
-    let expected: Vec<ActionId> = workspace
+fn page_actions(workspace: &mut Workspace<Sqlite>, page: &PageId) -> Vec<ActionId> {
+    workspace
         .history(None, 100)
         .unwrap()
         .into_iter()
@@ -590,42 +588,59 @@ fn an_upgrade_that_cannot_index_its_actions_is_retried_on_the_next_open() {
                 .any(|(document, _)| *document == Document::Page(page.clone()))
         })
         .map(|action| action.id)
-        .collect();
+        .collect()
+}
+
+#[test]
+fn an_upgrade_that_fails_is_retried_on_the_next_open() {
+    let scratch = Scratch::new("upgrade");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let expected = page_actions(&mut workspace, &page);
     drop(workspace);
-    let connection = keyed(&scratch.db());
-    let (seq, record): (i64, String) = connection
-        .query_row(
-            "SELECT seq, record FROM actions ORDER BY seq LIMIT 1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
+    keyed(&scratch.db())
+        .execute_batch("PRAGMA user_version = 2;")
         .unwrap();
-    connection
-        .execute_batch("DROP TABLE action_documents; PRAGMA user_version = 2;")
-        .unwrap();
-    connection
-        .execute("UPDATE actions SET record = 'torn' WHERE seq = ?1", [seq])
-        .unwrap();
-    drop(connection);
     assert!(matches!(
         Sqlite::open(&scratch.db(), &KEY),
-        Err(Error::Storage(_))
+        Err(Error::Storage(message)) if message.contains("action_documents")
     ));
 
     keyed(&scratch.db())
-        .execute(
-            "UPDATE actions SET record = ?1 WHERE seq = ?2",
-            rusqlite::params![record, seq],
-        )
+        .execute_batch("DROP TABLE action_documents;")
         .unwrap();
     let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    let actual: Vec<ActionId> = store
-        .history_of(&[Document::Page(page)], None, 100)
-        .unwrap()
-        .into_iter()
-        .map(|action| action.id)
-        .collect();
-    assert_eq!(actual, expected);
+    assert_eq!(
+        ids(store
+            .history_of(&[Document::Page(page)], None, 100)
+            .unwrap()),
+        expected
+    );
+}
+
+#[test]
+fn an_upgrade_skips_an_action_it_cannot_decode_and_indexes_the_rest() {
+    let scratch = Scratch::new("upgrade-skip");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let on_page = page_actions(&mut workspace, &page);
+    drop(workspace);
+    let skipped = on_page[0].clone();
+    let connection = keyed(&scratch.db());
+    a_newer_action(&connection, &skipped);
+    connection
+        .execute_batch("DROP TABLE action_documents; PRAGMA user_version = 2;")
+        .unwrap();
+    drop(connection);
+
+    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
+    assert_eq!(
+        ids(store
+            .history_of(&[Document::Page(page)], None, 100)
+            .unwrap()),
+        on_page
+            .into_iter()
+            .filter(|id| *id != skipped)
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -775,6 +790,7 @@ fn a_long_row_is_found_by_a_snippet_of_its_cells_as_text_is() {
         Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a row")
@@ -802,4 +818,131 @@ fn a_long_row_is_found_by_a_snippet_of_its_cells_as_text_is() {
         "a long row shows the snippet around its match: {}",
         hits[0].text
     );
+}
+
+fn a_newer_action(connection: &rusqlite::Connection, id: &ActionId) {
+    let (seq, record): (i64, String) = connection
+        .query_row(
+            "SELECT seq, record FROM actions WHERE id = ?1",
+            [id.as_str()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(&record).unwrap();
+    value["operation"] = serde_json::json!({ "FromANewerLiquid": {} });
+    connection
+        .execute(
+            "UPDATE actions SET record = ?1 WHERE seq = ?2",
+            rusqlite::params![value.to_string(), seq],
+        )
+        .unwrap();
+}
+
+fn ids(actions: Vec<liquid_core::Action>) -> Vec<ActionId> {
+    actions.into_iter().map(|action| action.id).collect()
+}
+
+#[test]
+fn history_skips_an_action_this_liquid_cannot_decode_and_keeps_pages_full() {
+    let scratch = Scratch::new("undecodable-history");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    let all = ids(workspace.history(None, 100).unwrap());
+    let on_page: Vec<ActionId> = workspace
+        .history(None, 100)
+        .unwrap()
+        .into_iter()
+        .filter(|action| {
+            action
+                .changes
+                .iter()
+                .any(|(document, _)| *document == Document::Page(page.clone()))
+        })
+        .map(|action| action.id)
+        .collect();
+    drop(workspace);
+    let skipped = all[1].clone();
+    a_newer_action(&keyed(&scratch.db()), &skipped);
+    let expected: Vec<ActionId> = all.iter().filter(|id| **id != skipped).cloned().collect();
+
+    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
+    assert_eq!(ids(store.history(None, 100).unwrap()), expected);
+    assert_eq!(ids(store.history(None, 2).unwrap()), expected[..2].to_vec());
+    assert_eq!(
+        ids(store.history(Some(&expected[1]), 100).unwrap()),
+        expected[2..].to_vec()
+    );
+    let expected_on_page: Vec<ActionId> = on_page.into_iter().filter(|id| *id != skipped).collect();
+    assert_eq!(
+        ids(store
+            .history_of(&[Document::Page(page)], None, 100)
+            .unwrap()),
+        expected_on_page
+    );
+}
+
+#[test]
+fn a_purge_refuses_while_an_action_this_liquid_cannot_decode_is_kept() {
+    let scratch = Scratch::new("undecodable-purge");
+    let (mut workspace, page, block) = lisbon(&scratch.db());
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: page.clone(),
+            block,
+            edits: vec![SectionEdit::Splice {
+                at: 1,
+                delete: 0,
+                insert: "hunter2 ".into(),
+            }],
+        },
+    );
+    let kept = ids(workspace.history(None, 100).unwrap())[1].clone();
+    drop(workspace);
+    a_newer_action(&keyed(&scratch.db()), &kept);
+
+    let mut workspace = Workspace::open(Sqlite::open(&scratch.db(), &KEY).unwrap()).unwrap();
+    assert!(matches!(
+        workspace.purge(&owner(), &Purge::Page(page)),
+        Err(Error::Storage(_))
+    ));
+}
+
+#[test]
+fn undo_revert_and_restore_refuse_while_a_change_from_a_newer_liquid_lies_after_their_point() {
+    let scratch = Scratch::new("undecodable-undo");
+    let (mut workspace, page, block) = lisbon(&scratch.db());
+    let before = ids(workspace.history(None, 1).unwrap())[0].clone();
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: page.clone(),
+            block,
+            edits: vec![SectionEdit::Splice {
+                at: 1,
+                delete: 0,
+                insert: "hunter2 ".into(),
+            }],
+        },
+    );
+    let edit = ids(workspace.history(None, 1).unwrap())[0].clone();
+    apply(
+        &mut workspace,
+        Mutation::CreateArea {
+            name: "Porto".into(),
+        },
+    );
+    let newer = ids(workspace.history(None, 1).unwrap())[0].clone();
+    drop(workspace);
+    a_newer_action(&keyed(&scratch.db()), &newer);
+
+    let mut workspace = Workspace::open(Sqlite::open(&scratch.db(), &KEY).unwrap()).unwrap();
+    assert!(matches!(workspace.undo(&owner()), Err(Error::Storage(_))));
+    assert!(matches!(
+        workspace.revert(&owner(), std::slice::from_ref(&edit)),
+        Err(Error::Storage(_))
+    ));
+    assert!(matches!(
+        workspace.restore(&owner(), &page, &before),
+        Err(Error::Storage(_))
+    ));
 }

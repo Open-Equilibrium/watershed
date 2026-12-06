@@ -1,14 +1,25 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
-    ActionId, AreaId, AttachmentId, AutomationId, AutomationSetup, BlockId, FieldId, Layout,
-    OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
+    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, AutomationSetup, BlockId,
+    FieldId, Layout, OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Actor {
     Person(PersonId),
     Automation(AutomationId),
+    Agent {
+        profile: AgentProfileId,
+        for_person: PersonId,
+        thread: String,
+    },
+    App {
+        app: BlockId,
+        caller: Box<Actor>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +27,7 @@ pub enum Origin {
     Ui,
     Api,
     Automation,
+    Cli,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -409,6 +421,80 @@ pub enum Mutation {
         change: Vec<crate::ElementChange>,
         remove: Vec<crate::ElementId>,
     },
+    CreateApp {
+        page: PageId,
+        after: Option<ViewId>,
+        name: String,
+        entry: String,
+        files: BTreeMap<String, String>,
+    },
+    AddAppView {
+        page: PageId,
+        after: Option<ViewId>,
+        app: BlockId,
+        title: String,
+    },
+    SetAppDraftFile {
+        page: PageId,
+        block: BlockId,
+        path: String,
+        text: String,
+    },
+    RemoveAppDraftFile {
+        page: PageId,
+        block: BlockId,
+        path: String,
+    },
+    SetAppDraftCheck {
+        page: PageId,
+        block: BlockId,
+        summary: String,
+    },
+    SetAppDraftSummary {
+        page: PageId,
+        block: BlockId,
+        summary: String,
+    },
+    DiscardAppDraft {
+        page: PageId,
+        block: BlockId,
+    },
+    ApplyAppDraft {
+        page: PageId,
+        block: BlockId,
+        number: u32,
+        #[serde(default)]
+        confirm: bool,
+    },
+    RestoreAppVersion {
+        page: PageId,
+        block: BlockId,
+        number: u32,
+        #[serde(default)]
+        confirm: bool,
+    },
+    BindAppConnection {
+        page: PageId,
+        block: BlockId,
+        alias: String,
+        table: BlockId,
+    },
+    UnbindAppConnection {
+        page: PageId,
+        block: BlockId,
+        alias: String,
+    },
+    SetAppDraftConnection {
+        page: PageId,
+        block: BlockId,
+        alias: String,
+        table: BlockId,
+    },
+    RemoveAppDraftConnection {
+        page: PageId,
+        block: BlockId,
+        alias: String,
+    },
     AddDatabaseBlock {
         page: PageId,
         after: Option<ViewId>,
@@ -514,6 +600,8 @@ pub enum Mutation {
         block: BlockId,
         #[serde(alias = "after", deserialize_with = "stored_place")]
         place: Place<RowId>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cells: Vec<(FieldId, Cell)>,
     },
     RemoveRow {
         block: BlockId,
@@ -531,6 +619,11 @@ pub enum Mutation {
         row: RowId,
         field: FieldId,
         value: Cell,
+    },
+    SetCells {
+        block: BlockId,
+        row: RowId,
+        cells: Vec<(FieldId, Cell)>,
     },
     SetFirstCell {
         block: BlockId,
@@ -567,6 +660,10 @@ pub enum Mutation {
     RemoveRole {
         role: crate::RoleId,
     },
+    SetAgentRole {
+        agent: AgentProfileId,
+        role: crate::RoleId,
+    },
     ProtectTable {
         table: BlockId,
         roles: Vec<crate::RoleId>,
@@ -574,6 +671,44 @@ pub enum Mutation {
     UnprotectTable {
         table: BlockId,
     },
+    ProtectPage {
+        page: PageId,
+        roles: Vec<crate::RoleId>,
+    },
+    UnprotectPage {
+        page: PageId,
+    },
+    ProtectSource {
+        source: crate::SourceId,
+        roles: Vec<crate::RoleId>,
+    },
+    UnprotectSource {
+        source: crate::SourceId,
+    },
+    RequestAgentGrant {
+        thread: String,
+        profile: AgentProfileId,
+    },
+    AllowAgentGrant {
+        thread: String,
+        profile: AgentProfileId,
+        role: crate::RoleId,
+        area: Option<AreaId>,
+        expires: Option<i64>,
+    },
+    DenyAgentGrant {
+        thread: String,
+    },
+    RevokeAgentGrant {
+        thread: String,
+    },
+}
+
+fn unread(files: BTreeMap<String, String>) -> BTreeMap<String, String> {
+    files
+        .into_keys()
+        .map(|path| (path, String::new()))
+        .collect()
 }
 
 impl Mutation {
@@ -658,6 +793,27 @@ impl Mutation {
                 at,
                 text: String::new(),
             },
+            Self::CreateApp {
+                page,
+                after,
+                name,
+                entry,
+                files,
+            } => Self::CreateApp {
+                page,
+                after,
+                name,
+                entry,
+                files: unread(files),
+            },
+            Self::SetAppDraftFile {
+                page, block, path, ..
+            } => Self::SetAppDraftFile {
+                page,
+                block,
+                path,
+                text: String::new(),
+            },
             other => other,
         }
     }
@@ -685,6 +841,7 @@ pub enum Created {
     Automation(AutomationId),
     Role(crate::RoleId),
     Source(crate::SourceId),
+    Proposal(crate::ProposalId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -696,9 +853,12 @@ pub enum Changed {
     Views(PageId),
     Block(PageId, BlockId),
     Tables,
+    Apps,
     Table(BlockId),
+    App(BlockId),
     Automations,
     Roles,
+    Proposals,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -710,16 +870,24 @@ pub struct Applied {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Limit {
+    pub name: &'static str,
+    pub value: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     NotAllowed,
     NotFound,
     OutOfRange,
     NoChange,
+    NoCheck,
     SectionBoundary,
     WrongKind,
     TooMany,
     TooLong,
     TooLarge,
+    Limit(Limit),
     Nested,
     Formula {
         at: usize,
@@ -728,10 +896,13 @@ pub enum Error {
         capability: crate::Capability,
         table: String,
     },
+    App(String),
     Changed,
     Conflict,
+    NoGrant,
     Purged,
     Random,
+    Refused(String),
     Document(String),
     Storage(String),
 }

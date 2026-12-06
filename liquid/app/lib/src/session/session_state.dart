@@ -10,6 +10,7 @@ import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/moves.dart';
 import '../rust/api/session.dart';
+import '../rust/api/skills.dart';
 import '../rust/api/thread.dart';
 import 'agent_host_set.dart';
 import 'agents_state.dart';
@@ -39,15 +40,26 @@ enum NoticeLevel { info, warning, error }
 
 @immutable
 class Notice {
-  const Notice(this.level, this.text, this.at, {this.undo});
+  const Notice(
+    this.level,
+    this.text,
+    this.at, {
+    this.undo,
+    this.open,
+    this.review,
+  });
 
   final NoticeLevel level;
   final String text;
   final DateTime at;
   final VoidCallback? undo;
+  final VoidCallback? open;
+  final VoidCallback? review;
 }
 
 const noticeLimit = 50;
+
+typedef SkillsOffer = (BridgeSkillsOffer, Future<void> Function());
 
 @immutable
 class HostThread {
@@ -165,12 +177,15 @@ class SessionState {
 
   final request = ValueNotifier<BridgeRequest?>(null);
   final sessionTitle = ValueNotifier<String?>(null);
+  final nextBuiltIn = ValueNotifier(false);
+  final sessionBuiltIn = ValueNotifier(false);
 
   final draft = ValueNotifier<String?>(null);
   final runningInstances = ValueNotifier<List<RunningInstance>>(const []);
   final mention = ValueNotifier<String?>(null);
   final notice = ValueNotifier<Notice?>(null);
   final notices = ValueNotifier<List<Notice>>(const []);
+  final skillsOffer = ValueNotifier<SkillsOffer?>(null);
   final totals = ValueNotifier(const SessionTotals());
 
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
@@ -226,14 +241,37 @@ class SessionState {
 
   final diff = DiffState();
 
-  void notify(NoticeLevel level, String text, {VoidCallback? undo}) {
-    final next = Notice(level, text, DateTime.now(), undo: undo);
+  void notify(
+    NoticeLevel level,
+    String text, {
+    VoidCallback? undo,
+    VoidCallback? open,
+    VoidCallback? review,
+  }) {
+    final next = Notice(
+      level,
+      text,
+      DateTime.now(),
+      undo: undo,
+      open: open,
+      review: review,
+    );
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;
   }
 
   void dismissNotice() => notice.value = null;
+
+  void hideSkillsNotice() {
+    if (notice.value?.review == null) return;
+    notice.value = null;
+    notices.value = [
+      for (final item in notices.value)
+        if (item.review == null) item,
+    ];
+  }
+
   void clearNotices() {
     notice.value = null;
     notices.value = const [];

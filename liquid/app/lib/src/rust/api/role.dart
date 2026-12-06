@@ -7,8 +7,26 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `of`, `of`, `of`, `role_id`, `to_core`, `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `of`, `of`, `of`, `of`, `role_id`, `to_core`, `to_core`, `to_core`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+class BridgeAgentRole {
+  final String agent;
+  final String role;
+
+  const BridgeAgentRole({required this.agent, required this.role});
+
+  @override
+  int get hashCode => agent.hashCode ^ role.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAgentRole &&
+          runtimeType == other.runtimeType &&
+          agent == other.agent &&
+          role == other.role;
+}
 
 class BridgeAllows {
   final bool read;
@@ -49,11 +67,18 @@ class BridgeGrant {
   final BridgeTargetKind kind;
   final String? id;
   final BridgeAllows allows;
+  final List<String>? actions;
 
-  const BridgeGrant({required this.kind, this.id, required this.allows});
+  const BridgeGrant({
+    required this.kind,
+    this.id,
+    required this.allows,
+    this.actions,
+  });
 
   @override
-  int get hashCode => kind.hashCode ^ id.hashCode ^ allows.hashCode;
+  int get hashCode =>
+      kind.hashCode ^ id.hashCode ^ allows.hashCode ^ actions.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -62,7 +87,8 @@ class BridgeGrant {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           id == other.id &&
-          allows == other.allows;
+          allows == other.allows &&
+          actions == other.actions;
 }
 
 class BridgeRole {
@@ -106,11 +132,16 @@ class BridgeRoleAllows {
 class BridgeRoleSetup {
   final String name;
   final List<BridgeGrant> grants;
+  final List<BridgeSensitive> sensitive;
 
-  const BridgeRoleSetup({required this.name, required this.grants});
+  const BridgeRoleSetup({
+    required this.name,
+    required this.grants,
+    required this.sensitive,
+  });
 
   @override
-  int get hashCode => name.hashCode ^ grants.hashCode;
+  int get hashCode => name.hashCode ^ grants.hashCode ^ sensitive.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -118,9 +149,12 @@ class BridgeRoleSetup {
       other is BridgeRoleSetup &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          grants == other.grants;
+          grants == other.grants &&
+          sensitive == other.sensitive;
 }
 
-enum BridgeTargetKind { workspace, area, table }
+enum BridgeSensitive { deletion, permission, grant, automation }
+
+enum BridgeTargetKind { workspace, area, table, page, source, app }
 
 enum BridgeTemplate { canManage, canEdit, canView }

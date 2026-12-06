@@ -121,7 +121,9 @@ fn a_file_forgotten_while_it_is_read_is_an_error_not_a_shorter_file() {
     let read = workspace.each_part(&id, |_| {
         parts += 1;
         if parts == 1 {
-            workspace.purge(Some(page.clone()), None, None).unwrap();
+            workspace
+                .purge(Some(page.clone()), None, None, None)
+                .unwrap();
         }
         Ok(())
     });

@@ -15,6 +15,7 @@ import 'markdown_export.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'slash_commands.dart';
+import 'app_picker.dart';
 import 'table_pickers.dart';
 import '../rust/api/source.dart';
 import 'page_icon.dart';
@@ -23,6 +24,13 @@ import 'workspace_state.dart';
 
 const _width = 560.0;
 const _shown = 8;
+
+Future<String?> _after(PageViews views) async {
+  final focused = views.lastFocused;
+  final count = views.count ?? 0;
+  final last = count == 0 ? null : await views.viewAt(count - 1);
+  return focused != null && views.indexOf(focused) != null ? focused : last?.id;
+}
 
 typedef _Item = ({
   String group,
@@ -41,6 +49,7 @@ class PowerBar extends StatefulWidget {
     required this.onNewPage,
     required this.onSettings,
     required this.onAutomations,
+    this.onNewBuiltInThread,
   });
 
   final WorkspaceState state;
@@ -48,6 +57,7 @@ class PowerBar extends StatefulWidget {
   final VoidCallback onNewPage;
   final VoidCallback onSettings;
   final VoidCallback onAutomations;
+  final VoidCallback? onNewBuiltInThread;
 
   @override
   State<PowerBar> createState() => _PowerBarState();
@@ -200,6 +210,15 @@ class _PowerBarState extends State<PowerBar> {
         keys: Keymap.of(context).label(Command.newPage),
         run: () async => widget.onNewPage(),
       ),
+      if (widget.onNewBuiltInThread case final newThread?)
+        (
+          group: 'Workspace',
+          icon: LucideIcons.sparkles,
+          label: 'New thread with Liquid AI',
+          detail: null,
+          keys: null,
+          run: () async => newThread(),
+        ),
       if (views != null) ...[
         (
           group: 'This Page',
@@ -292,20 +311,32 @@ class _PowerBarState extends State<PowerBar> {
     ].where((item) => item.label.toLowerCase().contains(filter)).toList();
   }
 
+  Future<void> _addApp(PageViews views, WorkspaceState state) async {
+    final app = await pickApp(Navigator.of(context).context, state);
+    if (app == null) return;
+    final after = await _after(views);
+    await views.write(
+      mutation(
+        BridgeMutationKind.addAppView,
+        page: views.page,
+        after: after,
+        block: app.id,
+        text: app.name,
+      ),
+      const [],
+    );
+  }
+
   Future<void> _add(SlashCommand command) async {
     final views = _state.currentPage.value;
     if (views == null) return;
     final state = _state;
+    if (command.block == BridgeBlockKind.app) return _addApp(views, state);
     final picked = command.block == BridgeBlockKind.database
         ? await pickTable(Navigator.of(context).context, state, command.layout)
         : null;
     if (command.block == BridgeBlockKind.database && picked == null) return;
-    final focused = views.lastFocused;
-    final count = views.count ?? 0;
-    final last = count == 0 ? null : await views.viewAt(count - 1);
-    final after = focused != null && views.indexOf(focused) != null
-        ? focused
-        : last?.id;
+    final after = await _after(views);
     BridgeMutation change(BridgeMutationKind kind, {String text = ''}) =>
         mutation(kind, page: views.page, after: after, text: text);
     try {

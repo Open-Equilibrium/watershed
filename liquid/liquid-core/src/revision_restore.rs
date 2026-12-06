@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
 
+use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
 use crate::model::{self};
 use crate::order::Order;
@@ -9,8 +10,8 @@ use crate::revision::{HISTORY_BATCH, SAVE_POINT_GAP_MS, Version};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockKind, Document, Error, MemoryStore, Operation, Origin,
-    PageId, Permission, Purge, database, patch, section,
+    Action, ActionId, Actor, Applied, BlockId, BlockKind, Document, Error, MemoryStore, Operation,
+    Origin, PageId, Permission, Purge, database, patch, section,
 };
 
 fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
@@ -66,9 +67,11 @@ impl<S: Store> Workspace<S> {
         };
         let then = doc.fork_at(&heads)?;
         for view in Order::read(&then).window(0, usize::MAX) {
-            let table = Document::Table(view.block);
-            if view.kind == BlockKind::Database && !documents.contains(&table) {
-                documents.push(table);
+            for table in self.view_tables(view.kind, &view.block)? {
+                let table = Document::Table(table);
+                if !documents.contains(&table) {
+                    documents.push(table);
+                }
             }
         }
         Ok(documents)
@@ -197,6 +200,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
+        self.readable_after(std::slice::from_ref(to))?;
         let documents = self.page_documents_at(page, to)?;
         let mut targets = Vec::new();
         for (document, target) in self.heads_at(&documents, to)? {
@@ -238,20 +242,31 @@ impl<S: Store> Workspace<S> {
         if touched.is_empty() {
             return Err(Error::NoChange);
         }
-        let mut relinked = false;
+        let mut workspace_changed = false;
+        let mut pages = Vec::new();
         for document in &touched {
             match document {
-                Document::Page(_) => {
+                Document::Page(page) => {
                     section::migrate_page(self.doc(document)?)?;
+                    pages.push(page.clone());
                 }
                 Document::Table(table) => {
                     self.relink_table(table)?;
-                    relinked = true;
+                    workspace_changed = true;
                 }
                 _ => {}
             }
         }
-        if relinked {
+        for page in &pages {
+            workspace_changed |= !self.register_page_apps(page)?.touched.is_empty();
+        }
+        let revived = self.revive_app_tables(&pages)?;
+        for table in &revived {
+            self.relink_table(table)?;
+            touched.push(Document::Table(table.clone()));
+        }
+        workspace_changed |= !revived.is_empty();
+        if workspace_changed {
             touched.push(Document::Workspace);
         }
         let connections = self.restored_connections(&touched)?;
@@ -273,6 +288,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            approver: None,
         };
         let (mut changed, index) = self.reindex(&touched, before)?;
         changed.append(&mut linked_changes);
@@ -283,6 +299,40 @@ impl<S: Store> Workspace<S> {
             changed,
             ran: Vec::new(),
         })
+    }
+
+    fn revive_app_tables(&mut self, pages: &[PageId]) -> Result<Vec<BlockId>, Error> {
+        let mut apps = Vec::new();
+        for page in pages {
+            for view in Order::read(self.doc(&Document::Page(page.clone()))?).window(0, usize::MAX)
+            {
+                if view.kind == BlockKind::App {
+                    apps.push(view.block);
+                }
+            }
+        }
+        let doc = self.doc(&Document::Workspace)?;
+        let Some(map) = model::child(doc, &ROOT, model::TABLES) else {
+            return Ok(Vec::new());
+        };
+        let keys: Vec<String> = doc
+            .map_range(&map, ..)
+            .map(|item| item.key.to_string())
+            .collect();
+        let mut revived = Vec::new();
+        for key in keys {
+            let Some(entry) = model::child(doc, &map, &key) else {
+                continue;
+            };
+            let owner = model::string(doc, &entry, OWNING_APP);
+            if model::deleted(doc, &entry)
+                && owner.is_some_and(|app| apps.iter().any(|known| known.as_str() == app))
+            {
+                model::revive(doc, &entry)?;
+                revived.push(BlockId::stored(&key));
+            }
+        }
+        Ok(revived)
     }
 
     fn restored_connections(&mut self, documents: &[Document]) -> Result<Vec<Connection>, Error> {
@@ -356,7 +406,7 @@ impl<S: Store> Workspace<S> {
     }
 }
 
-fn has_all(doc: &AutoCommit, heads: &[ChangeHash]) -> bool {
+pub(crate) fn has_all(doc: &AutoCommit, heads: &[ChangeHash]) -> bool {
     heads
         .iter()
         .all(|hash| doc.get_change_by_hash(hash).is_some())

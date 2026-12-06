@@ -66,15 +66,26 @@ impl LiquidWorkspace {
     pub(crate) fn add_file_with(
         &self,
         path: String,
-        mut deliver: impl FnMut(BridgeUpload) -> bool,
+        deliver: impl FnMut(BridgeUpload) -> bool,
     ) -> Result<(), String> {
         let failed = |error: std::io::Error| format!("{path}: {error}");
         let mut file = File::open(&path).map_err(failed)?;
         let size = file.metadata().map_err(failed)?.len();
+        self.upload_with(&path, size, &mut file, deliver)
+    }
+
+    pub(crate) fn upload_with(
+        &self,
+        label: &str,
+        size: u64,
+        source: &mut dyn Read,
+        mut deliver: impl FnMut(BridgeUpload) -> bool,
+    ) -> Result<(), String> {
+        let failed = |error: std::io::Error| format!("{label}: {error}");
         let mut upload = self.begin(size)?;
         let mut buffer = vec![0; PART];
         loop {
-            let read = match fill(&mut file, &mut buffer) {
+            let read = match fill(source, &mut buffer) {
                 Ok(read) => read,
                 Err(error) => return Err(self.discard(upload, failed(error))),
             };
@@ -259,10 +270,10 @@ impl LiquidWorkspace {
     }
 }
 
-fn fill(file: &mut File, buffer: &mut [u8]) -> std::io::Result<usize> {
+fn fill(source: &mut dyn Read, buffer: &mut [u8]) -> std::io::Result<usize> {
     let mut read = 0;
     while read < buffer.len() {
-        match file.read(&mut buffer[read..]) {
+        match source.read(&mut buffer[read..]) {
             Ok(0) => break,
             Ok(more) => read += more,
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}

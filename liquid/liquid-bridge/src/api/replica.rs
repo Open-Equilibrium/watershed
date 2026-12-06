@@ -1,14 +1,24 @@
+use std::collections::HashMap;
 use std::fs::{File, TryLockError};
+use std::ops::{Deref, DerefMut};
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
 
+use liquid_app_runtime::Confinement;
 use liquid_core::{
-    Actor, Applied, AreaId, AutomationId, BlockId, Created, Document, Error, FieldId, Found,
-    GroupUnit, Mutation, Origin, PageId, PersonId, Ran, Request, RowId, RowQuery, Workspace,
+    Actor, AgentProfileId, AppCall, AppRuntime, Applied, AreaId, AutomationId, BlockId, Changed,
+    Created, Document, Error, FieldId, Found, GroupUnit, Mutation, Origin, PageId, Permission,
+    PersonId, ProposalId, Ran, Request, RoleId, RowId, RowQuery, Workspace,
 };
 use liquid_storage::Sqlite;
 
+use crate::app_view::{self, ViewMsg, ViewThread};
+use crate::channel::Channel;
 use crate::replica_store::Replica;
+use crate::stream::attach_results;
+use crate::threads;
 
 use super::automation::{BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::BridgeLine;
@@ -19,29 +29,112 @@ use super::database::{
 };
 use super::drawing::BridgeDrawing;
 use super::media::BridgeMedia;
-use super::role::{BridgeAllows, BridgeRole, BridgeRoleAllows};
+use super::role::{BridgeAgentRole, BridgeAllows, BridgeRole, BridgeRoleAllows};
 use super::section::BridgeParagraph;
 use super::workspace::{
-    BridgeAnswer, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeChange, BridgeDependent,
-    BridgeFound, BridgeHit, BridgeMutation, BridgePage, BridgeQuery, BridgeQueryKind,
-    BridgeResource, BridgeShown, BridgeTable, BridgeTile, BridgeView, follows, id, message, window,
+    BridgeAgentGrant, BridgeAnswer, BridgeApp, BridgeAppEntry, BridgeAppView, BridgeApplied,
+    BridgeArea, BridgeChange, BridgeDependent, BridgeFound, BridgeHit, BridgeMutation, BridgePage,
+    BridgeProposal, BridgeQuery, BridgeQueryKind, BridgeResource, BridgeShown, BridgeTable,
+    BridgeView, follows, id, message, window,
 };
 use crate::frb_generated::StreamSink;
 use crate::keys::{DATABASE_FILE, Keychain, Keys, held_key, random_hex, replica_key};
-use crate::subscriptions::Subscriptions;
+use crate::subscriptions::{AppQuery, Rerun, Settled, Subscriptions, ViewOutcome};
+use serde_json::{Value, json};
 
 #[flutter_rust_bridge::frb(opaque)]
 pub struct LiquidWorkspace {
-    inner: Mutex<Inner>,
-    _lock: Option<ReplicaLock>,
+    pub(crate) inner: Arc<Mutex<Inner>>,
     pub(crate) read_only: bool,
+    pub(crate) channel: Option<Channel>,
+    pub(crate) channel_notice: Option<String>,
+    pub(crate) liq_notice: Option<String>,
+    pub(crate) registry: Option<std::path::PathBuf>,
+    pub(crate) owns_threads: bool,
+}
+
+impl Drop for LiquidWorkspace {
+    fn drop(&mut self) {
+        if !self.owns_threads {
+            return;
+        }
+        self.channel = None;
+        let views = lock_inner(&self.inner).take_views();
+        for view in &views {
+            let _ = view.sender.send(ViewMsg::Shutdown);
+        }
+        for view in views {
+            let _ = view.thread.join();
+        }
+        loop {
+            let threads = lock_inner(&self.inner).take_threads();
+            if threads.is_empty() {
+                break;
+            }
+            for thread in threads {
+                let _ = thread.join();
+            }
+        }
+        lock_inner(&self.inner).close_replica();
+    }
+}
+
+fn lock_inner(shared: &Arc<Mutex<Inner>>) -> MutexGuard<'_, Inner> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct ReplicaLock(File);
 
-pub(super) struct Inner {
-    pub(super) workspace: Workspace<Replica>,
-    subscriptions: Subscriptions,
+pub(crate) fn state_of(shared: &Arc<Mutex<Inner>>) -> Result<State<'_>, String> {
+    let guard = shared.lock().map_err(|_| STOPPED.to_string())?;
+    Ok(State {
+        guard: Some(guard),
+        shared,
+    })
+}
+
+pub(crate) struct State<'a> {
+    guard: Option<MutexGuard<'a, Inner>>,
+    shared: &'a Arc<Mutex<Inner>>,
+}
+
+impl Deref for State<'_> {
+    type Target = Inner;
+
+    fn deref(&self) -> &Inner {
+        self.guard.as_deref().expect("the guard is held until drop")
+    }
+}
+
+impl DerefMut for State<'_> {
+    fn deref_mut(&mut self) -> &mut Inner {
+        self.guard
+            .as_deref_mut()
+            .expect("the guard is held until drop")
+    }
+}
+
+impl Drop for State<'_> {
+    fn drop(&mut self) {
+        let Some(mut guard) = self.guard.take() else {
+            return;
+        };
+        let claimed = guard.claim_runner();
+        drop(guard);
+        if claimed {
+            crate::app_query::start(self.shared);
+        }
+    }
+}
+
+pub(crate) struct Inner {
+    pub(crate) workspace: Workspace<Replica>,
+    pub(crate) subscriptions: Subscriptions,
+    runner: bool,
+    views: HashMap<BlockId, ViewThread>,
+    threads: Vec<JoinHandle<()>>,
+    view_owner: HashMap<i64, BlockId>,
+    _lock: Option<ReplicaLock>,
 }
 
 impl Drop for ReplicaLock {
@@ -104,17 +197,105 @@ fn take_lock(lock: &File) -> Result<(), String> {
     }
 }
 
-const STOPPED: &str = "the Workspace stopped after an internal error; quit and reopen Liquid";
+fn installed_app_runtime() -> Result<AppRuntime, Error> {
+    let executable = std::env::current_exe().map_err(|error| Error::App(error.to_string()))?;
+    app_runtime_beside(&executable)
+}
+
+pub(crate) fn app_runtime_beside(executable: &Path) -> Result<AppRuntime, Error> {
+    if !cfg!(target_os = "macos") {
+        return Err(Error::App("Apps need macOS for now".into()));
+    }
+    let program = liquid_app_runtime::worker_program(executable)
+        .ok()
+        .filter(|program| program.is_file())
+        .ok_or_else(|| Error::App("the App worker is missing from the app".into()))?;
+    Ok(AppRuntime {
+        program,
+        confinement: Confinement::Seatbelt,
+    })
+}
+
+#[cfg(test)]
+impl LiquidWorkspace {
+    pub(crate) fn with_core<T>(
+        &self,
+        run: impl FnOnce(&mut Workspace<Replica>) -> T,
+    ) -> Result<T, String> {
+        Ok(run(&mut self.state()?.workspace))
+    }
+}
+
+pub(crate) const STOPPED: &str =
+    "the Workspace stopped after an internal error; quit and reopen Liquid";
 
 impl LiquidWorkspace {
-    pub(super) fn state(&self) -> Result<MutexGuard<'_, Inner>, String> {
-        self.inner.lock().map_err(|_| STOPPED.to_string())
+    pub(super) fn state(&self) -> Result<State<'_>, String> {
+        state_of(&self.inner)
     }
 
     pub fn open(dir: String) -> Result<LiquidWorkspace, String> {
         let dir = Path::new(&dir);
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-        Self::open_with(dir, &Keychain)
+        let mut workspace = Self::open_with(dir, &Keychain)?;
+        workspace.serve_or_note(liquid_channel::socket_path());
+        workspace.point_liq();
+        Ok(workspace)
+    }
+
+    pub(crate) fn shared(inner: Arc<Mutex<Inner>>) -> Self {
+        Self {
+            inner,
+            read_only: false,
+            channel: None,
+            channel_notice: None,
+            liq_notice: None,
+            registry: None,
+            owns_threads: false,
+        }
+    }
+
+    pub(crate) fn serve_or_note(&mut self, path: Result<std::path::PathBuf, String>) {
+        let reason = match path {
+            Ok(path) => match self.serve(&path) {
+                Ok(()) => return,
+                Err(reason) => {
+                    let _ = std::fs::write(liquid_channel::off_path(&path), &reason);
+                    reason
+                }
+            },
+            Err(reason) => reason,
+        };
+        self.channel_notice = Some(reason);
+    }
+
+    pub fn channel_notice(&self) -> Option<String> {
+        self.channel_notice.clone()
+    }
+
+    pub(crate) fn registered_profile(&self, thread: &str) -> Option<AgentProfileId> {
+        threads::profile_of(self.registry.as_deref()?, thread)
+    }
+
+    pub(crate) fn point_liq(&mut self) {
+        self.liq_notice = match liquid_channel::liq_link() {
+            Ok(link) => match std::env::current_exe() {
+                Ok(executable) => {
+                    crate::channel::link_liq(&link, &executable.with_file_name("liq"))
+                }
+                Err(error) => Some(format!("Liquid could not link liq: {error}")),
+            },
+            Err(reason) => Some(format!("Liquid could not link liq: {reason}")),
+        };
+    }
+
+    pub fn liq_notice(&self) -> Option<String> {
+        self.liq_notice.clone()
+    }
+
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn built_in_agent(&self) -> String {
+        liquid_core::LIQUID_AI.to_owned()
     }
 
     pub fn missing_file(dir: String) -> Result<Option<String>, String> {
@@ -173,13 +354,22 @@ impl LiquidWorkspace {
 
     #[flutter_rust_bridge::frb(ignore)]
     pub(crate) fn open_with(dir: &Path, keys: &dyn Keys) -> Result<LiquidWorkspace, String> {
+        Self::open_at(dir, keys, installed_app_runtime)
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn open_at(
+        dir: &Path,
+        keys: &dyn Keys,
+        runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
+    ) -> Result<LiquidWorkspace, String> {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let lock = open_lock(&dir.join("replica.lock"))?;
         take_lock(&lock)?;
         let path = dir.join(DATABASE_FILE);
         let key = replica_key(dir, keys, has_data(&path))?;
         let disk = Replica::Disk(Sqlite::open(&path, &key).map_err(message)?);
-        let workspace = match Workspace::open(disk) {
+        let mut workspace = match Workspace::open(disk) {
             Ok(workspace) => workspace,
             Err(Error::NotFound) => {
                 let store = Replica::Disk(Sqlite::open(&path, &key).map_err(message)?);
@@ -187,26 +377,47 @@ impl LiquidWorkspace {
             }
             Err(error) => return Err(message(error)),
         };
+        workspace.set_app_runtime_source(runtime);
         Ok(Self {
-            inner: Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner {
                 workspace,
                 subscriptions: Subscriptions::default(),
-            }),
-            _lock: Some(ReplicaLock(lock)),
+                runner: false,
+                views: HashMap::new(),
+                threads: Vec::new(),
+                view_owner: HashMap::new(),
+                _lock: Some(ReplicaLock(lock)),
+            })),
             read_only: false,
+            channel: None,
+            channel_notice: None,
+            liq_notice: None,
+            registry: None,
+            owns_threads: true,
         })
     }
 
     #[flutter_rust_bridge::frb(ignore)]
     pub(crate) fn version(documents: Vec<(Document, Vec<u8>)>) -> Result<LiquidWorkspace, String> {
         let store = Replica::Version(liquid_core::MemoryStore::holding(documents));
+        let mut workspace = Workspace::open(store).map_err(message)?;
+        workspace.set_app_runtime_source(installed_app_runtime);
         Ok(Self {
-            inner: Mutex::new(Inner {
-                workspace: Workspace::open(store).map_err(message)?,
+            inner: Arc::new(Mutex::new(Inner {
+                workspace,
                 subscriptions: Subscriptions::default(),
-            }),
-            _lock: None,
+                runner: false,
+                views: HashMap::new(),
+                threads: Vec::new(),
+                view_owner: HashMap::new(),
+                _lock: None,
+            })),
             read_only: true,
+            channel: None,
+            channel_notice: None,
+            liq_notice: None,
+            registry: None,
+            owns_threads: true,
         })
     }
 
@@ -222,9 +433,7 @@ impl LiquidWorkspace {
         let actor = Actor::Person(inner.workspace.owner().clone());
         let applied = change(&mut inner.workspace, &actor);
         if let Ok(applied) = &applied {
-            for changed in &applied.changed {
-                inner.notify(BridgeResource::of(changed));
-            }
+            inner.notify(&applied.changed);
         }
         inner.release_unfollowed();
         applied.map(|applied| applied.action.to_string())
@@ -256,14 +465,24 @@ impl LiquidWorkspace {
 
     #[flutter_rust_bridge::frb(ignore)]
     pub(crate) fn apply_core(&self, mutation: Mutation) -> Result<BridgeApplied, String> {
+        let actor = Actor::Person(self.state()?.workspace.owner().clone());
+        self.apply_as(actor, Origin::Ui, mutation)
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn apply_as(
+        &self,
+        actor: Actor,
+        origin: Origin,
+        mutation: Mutation,
+    ) -> Result<BridgeApplied, String> {
         if self.read_only {
             return Err("a version is read-only".into());
         }
         let mut inner = self.state()?;
-        let actor = Actor::Person(inner.workspace.owner().clone());
         let result = inner.workspace.apply(Request {
             actor,
-            origin: Origin::Ui,
+            origin,
             mutation,
         });
         let applied = match result {
@@ -273,13 +492,13 @@ impl LiquidWorkspace {
                 return Err(message(error));
             }
         };
-        for changed in applied
+        let changed: Vec<Changed> = applied
             .changed
             .iter()
             .chain(applied.ran.iter().flat_map(|ran| &ran.changed))
-        {
-            inner.notify(BridgeResource::of(changed));
-        }
+            .cloned()
+            .collect();
+        inner.notify(&changed);
         inner.release_unfollowed();
         let mut answer = BridgeApplied {
             action: applied.action.to_string(),
@@ -314,7 +533,7 @@ impl LiquidWorkspace {
                 answer.automation = Some(automation.to_string());
             }
             Some(Created::Role(role)) => answer.role = Some(role.to_string()),
-            Some(Created::Source(_)) => {}
+            Some(Created::Source(_) | Created::Proposal(_)) => {}
             Some(Created::Elements(elements)) => {
                 answer.elements = elements.iter().map(ToString::to_string).collect();
             }
@@ -349,6 +568,68 @@ impl LiquidWorkspace {
         Ok(inner.reported(ran)?.remove(0))
     }
 
+    pub fn approve(&self, proposal: String) -> Result<String, String> {
+        let proposal = id(&Some(proposal), ProposalId::parse, "proposal")?;
+        self.change(|workspace, actor| workspace.approve(actor, &Permission::Owner, &proposal))
+            .map_err(message)
+    }
+
+    pub fn deny(&self, proposal: String) -> Result<String, String> {
+        let proposal = id(&Some(proposal), ProposalId::parse, "proposal")?;
+        self.change(|workspace, actor| workspace.deny(actor, &Permission::Owner, &proposal))
+            .map_err(message)
+    }
+
+    pub fn allow_agent_grant(
+        &self,
+        thread: String,
+        profile: String,
+        role: String,
+        area: Option<String>,
+        expires: Option<i64>,
+    ) -> Result<String, String> {
+        let role = id(&Some(role), RoleId::parse, "role")?;
+        let area = area
+            .map(|area| id(&Some(area), AreaId::parse, "area"))
+            .transpose()?;
+        let profile = self
+            .registered_profile(&thread)
+            .unwrap_or_else(|| AgentProfileId::new(profile));
+        self.change(|workspace, actor| {
+            workspace.apply(Request {
+                actor: actor.clone(),
+                origin: Origin::Ui,
+                mutation: Mutation::AllowAgentGrant {
+                    thread,
+                    profile,
+                    role,
+                    area,
+                    expires,
+                },
+            })
+        })
+        .map_err(message)
+    }
+
+    pub fn deny_agent_grant(&self, thread: String) -> Result<String, String> {
+        self.grant_change(Mutation::DenyAgentGrant { thread })
+    }
+
+    pub fn revoke_agent_grant(&self, thread: String) -> Result<String, String> {
+        self.grant_change(Mutation::RevokeAgentGrant { thread })
+    }
+
+    fn grant_change(&self, mutation: Mutation) -> Result<String, String> {
+        self.change(|workspace, actor| {
+            workspace.apply(Request {
+                actor: actor.clone(),
+                origin: Origin::Ui,
+                mutation,
+            })
+        })
+        .map_err(message)
+    }
+
     pub fn remembered(&self, key: String) -> Result<Option<String>, String> {
         self.state()?.workspace.remembered(&key).map_err(message)
     }
@@ -364,19 +645,31 @@ impl LiquidWorkspace {
     pub fn query(&self, query: BridgeQuery) -> Result<BridgeAnswer, String> {
         let mut inner = self.state()?;
         let (start, limit) = window(query.start, query.limit)?;
-        let result = Self::read(&mut inner.workspace, &query, start, limit);
+        let result = Self::read(
+            &mut inner.workspace,
+            self.registry.as_deref(),
+            &query,
+            start,
+            limit,
+        );
         inner.release_unfollowed();
         result
     }
 
     fn read(
         workspace: &mut Workspace<Replica>,
+        registry: Option<&Path>,
         query: &BridgeQuery,
         start: usize,
         limit: usize,
     ) -> Result<BridgeAnswer, String> {
         let mut answer = BridgeAnswer {
             dependents: Vec::new(),
+            apps: Vec::new(),
+            app: None,
+            proposals: Vec::new(),
+            agent_grants: Vec::new(),
+            agent_roles: Vec::new(),
             formulas: Vec::new(),
             areas: Vec::new(),
             pages: Vec::new(),
@@ -443,6 +736,7 @@ impl LiquidWorkspace {
                         title: page.title,
                         icon: page.icon,
                         template: page.template,
+                        protected: page.protected,
                     })
                     .collect();
             }
@@ -454,14 +748,7 @@ impl LiquidWorkspace {
                     .views(&page, start, limit)
                     .map_err(message)?
                     .into_iter()
-                    .map(|view| BridgeView {
-                        id: view.id.to_string(),
-                        block: view.block.to_string(),
-                        title: view.title,
-                        kind: BridgeBlockKind::of(view.kind),
-                        tabs: view.tabs.iter().map(BridgeTab::of).collect(),
-                        tile: view.tile.map(BridgeTile::of),
-                    })
+                    .map(BridgeView::of)
                     .collect();
             }
             BridgeQueryKind::Section => {
@@ -614,6 +901,25 @@ impl LiquidWorkspace {
                     .map(BridgeWorkspaceAutomation::of)
                     .collect();
             }
+            BridgeQueryKind::Apps => {
+                answer.apps = workspace
+                    .apps()
+                    .map_err(message)?
+                    .into_iter()
+                    .map(|app| BridgeAppEntry {
+                        id: app.id.to_string(),
+                        page: app.page.to_string(),
+                        name: app.name,
+                    })
+                    .collect();
+            }
+            BridgeQueryKind::App => {
+                let page = id(&query.page, PageId::parse, "page")?;
+                let block = id(&query.block, BlockId::parse, "block")?;
+                answer.app = Some(BridgeApp::of(
+                    workspace.app_summary(&page, &block).map_err(message)?,
+                ));
+            }
             BridgeQueryKind::Roles => {
                 let roles = workspace.roles().map_err(message)?;
                 answer.count = roles.len() as i64;
@@ -622,6 +928,40 @@ impl LiquidWorkspace {
                     .skip(start)
                     .take(limit)
                     .map(BridgeRole::of)
+                    .collect();
+            }
+            BridgeQueryKind::Proposals => {
+                answer.proposals = workspace
+                    .proposals()
+                    .map_err(message)?
+                    .into_iter()
+                    .map(BridgeProposal::of)
+                    .collect();
+            }
+            BridgeQueryKind::AgentGrants => {
+                answer.agent_grants = workspace
+                    .agent_grants()
+                    .map_err(message)?
+                    .into_iter()
+                    .map(|mut grant| {
+                        if let Some(folder) = registry
+                            && let Some(profile) = threads::profile_of(folder, &grant.thread)
+                        {
+                            grant.profile = profile;
+                        }
+                        BridgeAgentGrant::of(grant)
+                    })
+                    .collect();
+            }
+            BridgeQueryKind::AgentRoles => {
+                answer.agent_roles = workspace
+                    .agent_roles()
+                    .map_err(message)?
+                    .into_iter()
+                    .map(|(agent, role)| BridgeAgentRole {
+                        agent: agent.to_string(),
+                        role: role.to_string(),
+                    })
                     .collect();
             }
             BridgeQueryKind::Formulas => {
@@ -694,9 +1034,219 @@ impl LiquidWorkspace {
         let Ok(mut inner) = self.state() else {
             return;
         };
-        if inner.subscriptions.close(subscription).is_some() {
-            inner.release_unfollowed();
+        inner.close(subscription);
+    }
+
+    pub fn subscribe_app_query(
+        &self,
+        subscription: i64,
+        page: String,
+        block: String,
+        query: String,
+        sink: StreamSink<String>,
+    ) -> Result<(), String> {
+        attach_results(sink, |deliver| {
+            self.watch_app_query(subscription, page, block, query, deliver)
+        })
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn watch_app_query(
+        &self,
+        subscription: i64,
+        page: String,
+        block: String,
+        query: String,
+        deliver: impl FnMut(Result<String, String>) -> bool + Send + 'static,
+    ) -> Result<(), String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let block = id(&Some(block), BlockId::parse, "block")?;
+        let mut inner = self.state()?;
+        let call = inner.owner_call();
+        inner.follow_query(
+            subscription,
+            AppQuery::new(page, block, query, Value::Null, call, Box::new(deliver)),
+        )?;
+        inner.release_unfollowed();
+        Ok(())
+    }
+
+    pub fn open_app_view(
+        &self,
+        view: i64,
+        page: String,
+        block: String,
+        role: Option<String>,
+        sink: StreamSink<BridgeAppView>,
+    ) -> Result<(), String> {
+        attach_results(sink, |mut deliver| {
+            self.watch_app_view(view, page, block, role, move |outcome| {
+                deliver(Ok(BridgeAppView::of(outcome)))
+            })
+        })
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub(crate) fn watch_app_view(
+        &self,
+        view: i64,
+        page: String,
+        block: String,
+        role: Option<String>,
+        deliver: impl FnMut(ViewOutcome) -> bool + Send + 'static,
+    ) -> Result<(), String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let block = id(&Some(block), BlockId::parse, "block")?;
+        let permission = match role {
+            Some(role) => Permission::Role(id(&Some(role), RoleId::parse, "role")?),
+            None => Permission::Owner,
+        };
+        let mut inner = self.state()?;
+        let call = AppCall {
+            permission,
+            ..inner.owner_call()
+        };
+        inner.view_owner.insert(view, block.clone());
+        self.send_view(
+            &mut inner,
+            &block,
+            ViewMsg::Open {
+                view,
+                page,
+                block: block.clone(),
+                call,
+                deliver: Box::new(deliver),
+            },
+        )
+    }
+
+    pub fn send_app_event(&self, view: i64, handler_id: i64, value: String) -> Result<(), String> {
+        let value: Value = serde_json::from_str(&value).map_err(|error| error.to_string())?;
+        let handler = u64::try_from(handler_id).map_err(|error| error.to_string())?;
+        let mut inner = self.state()?;
+        let block = inner
+            .view_owner
+            .get(&view)
+            .cloned()
+            .ok_or_else(|| "the App view is not open".to_owned())?;
+        self.send_view(
+            &mut inner,
+            &block,
+            ViewMsg::Event {
+                view,
+                handler,
+                value,
+            },
+        )
+    }
+
+    pub fn confirm_app_view(&self, view: i64, applied: i64) {
+        let Ok(mut inner) = self.state() else {
+            return;
+        };
+        let Some(block) = inner.view_owner.get(&view).cloned() else {
+            return;
+        };
+        let applied = u64::try_from(applied).unwrap_or(0);
+        let _ = self.send_view(&mut inner, &block, ViewMsg::Confirm { view, applied });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn crash_app_view_worker(&self, view: i64) {
+        let Ok(inner) = self.state() else {
+            return;
+        };
+        if let Some(driver) = inner
+            .view_owner
+            .get(&view)
+            .and_then(|block| inner.views.get(block))
+        {
+            let _ = driver.sender.send(ViewMsg::Crash);
         }
+    }
+
+    pub fn close_app_view(&self, view: i64) {
+        let Ok(mut inner) = self.state() else {
+            return;
+        };
+        let Some(block) = inner.view_owner.remove(&view) else {
+            return;
+        };
+        let _ = self.send_view(&mut inner, &block, ViewMsg::Close { view });
+        if !inner.view_owner.values().any(|owner| *owner == block) {
+            inner.end_view_driver(&block);
+        }
+    }
+
+    pub fn app_files(&self, page: String, block: String) -> Result<String, String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let block = id(&Some(block), BlockId::parse, "block")?;
+        let mut inner = self.state()?;
+        let app = inner.workspace.app(&page, &block).map_err(message)?;
+        Ok(json!({"entry": app.entry, "files": app.files}).to_string())
+    }
+
+    pub fn app_drops(
+        &self,
+        page: String,
+        block: String,
+        version: Option<i64>,
+    ) -> Result<Vec<String>, String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let block = id(&Some(block), BlockId::parse, "block")?;
+        let version = version
+            .map(u32::try_from)
+            .transpose()
+            .map_err(|_| "no such version".to_owned())?;
+        let mut inner = self.state()?;
+        inner
+            .workspace
+            .app_drops(&page, &block, version)
+            .map_err(message)
+    }
+
+    fn send_view(
+        &self,
+        inner: &mut Inner,
+        block: &BlockId,
+        message: ViewMsg,
+    ) -> Result<(), String> {
+        inner
+            .view_driver(block, &self.inner)?
+            .send(message)
+            .map_err(|_| "the App view stopped; open it again".to_owned())
+    }
+
+    pub fn confirm_app_query(&self, subscription: i64, applied: i64) {
+        let Ok(mut inner) = self.state() else {
+            return;
+        };
+        inner.confirm_query(subscription, applied);
+    }
+
+    pub fn run_app_action(
+        &self,
+        page: String,
+        block: String,
+        action: String,
+        args: String,
+    ) -> Result<String, String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let block = id(&Some(block), BlockId::parse, "block")?;
+        let args: serde_json::Value =
+            serde_json::from_str(&args).map_err(|error| error.to_string())?;
+        let mut value = None;
+        self.change_maybe(|workspace, actor| {
+            let call = AppCall {
+                actor: actor.clone(),
+                permission: Permission::Owner,
+                origin: Origin::Ui,
+            };
+            let run = workspace.run_action(&page, &block, &call, &action, args)?;
+            value = Some(run.value.to_string());
+            Ok(run.applied)
+        })?;
+        value.ok_or_else(|| "the App action did not run".to_owned())
     }
 }
 
@@ -708,6 +1258,52 @@ impl LiquidWorkspace {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.workspace.is_loaded(page)
+    }
+
+    pub(crate) fn is_table_loaded(&self, table: &BlockId) -> bool {
+        let inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inner.workspace.is_table_loaded(table)
+    }
+
+    pub(crate) fn app_hosted(&self, block: &BlockId) -> bool {
+        let inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inner.workspace.app_hosted(block)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn view_drivers(&self) -> usize {
+        let inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inner.views.len()
+    }
+
+    pub(crate) fn settle_reruns(&self) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            let idle = {
+                let inner = self
+                    .inner
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                !inner.runner && !inner.subscriptions.has_ready()
+            };
+            if idle {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the reruns never settle"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
     }
 
     pub(crate) fn lifecycle_markers(&self) -> usize {
@@ -728,24 +1324,153 @@ impl Inner {
                 return Err(message(error));
             }
         };
-        for changed in ran.iter().flat_map(|ran| &ran.changed) {
-            self.notify(BridgeResource::of(changed));
-        }
+        let changed: Vec<Changed> = ran
+            .iter()
+            .flat_map(|ran| ran.changed.iter().cloned())
+            .collect();
+        self.notify(&changed);
         self.release_unfollowed();
         Ok(ran.into_iter().map(BridgeRan::of).collect())
     }
 
-    fn notify(&mut self, resource: BridgeResource) {
-        if !self.subscriptions.notify(resource).is_empty() {
-            self.release_unfollowed();
+    pub(crate) fn notify(&mut self, changed: &[Changed]) {
+        for change in changed {
+            self.subscriptions.notify(BridgeResource::of(change));
+            if let Changed::Block(_, block) | Changed::App(block) = change
+                && let Some(view) = self.views.get(block)
+            {
+                let _ = view.sender.send(ViewMsg::Changed);
+            }
+        }
+        let due = self.subscriptions.due(changed);
+        self.subscriptions.schedule(&due);
+    }
+
+    pub(crate) fn follow_query(
+        &mut self,
+        subscription: i64,
+        query: AppQuery,
+    ) -> Result<(), String> {
+        if self.subscriptions.take_closed(subscription) {
+            return Ok(());
+        }
+        if self.subscriptions.is_open(subscription) {
+            return Err(format!("subscription {subscription} is already open"));
+        }
+        self.subscriptions.start_query(subscription, query);
+        Ok(())
+    }
+
+    pub(crate) fn view_driver(
+        &mut self,
+        block: &BlockId,
+        shared: &Arc<Mutex<Inner>>,
+    ) -> Result<Sender<ViewMsg>, String> {
+        if let Some(view) = self.views.get(block) {
+            return Ok(view.sender.clone());
+        }
+        let view = app_view::spawn(Arc::downgrade(shared)).map_err(|error| error.to_string())?;
+        let sender = view.sender.clone();
+        self.views.insert(block.clone(), view);
+        Ok(sender)
+    }
+
+    pub(crate) fn take_views(&mut self) -> Vec<ViewThread> {
+        self.views.drain().map(|(_, view)| view).collect()
+    }
+
+    fn end_view_driver(&mut self, block: &BlockId) {
+        if let Some(view) = self.views.remove(block) {
+            let _ = view.sender.send(ViewMsg::Shutdown);
+            self.keep_thread(view.thread);
+        }
+        self.release_app(block);
+        self.release_unfollowed();
+    }
+
+    pub(crate) fn keep_thread(&mut self, thread: JoinHandle<()>) {
+        self.threads.retain(|thread| !thread.is_finished());
+        self.threads.push(thread);
+    }
+
+    pub(crate) fn take_threads(&mut self) -> Vec<JoinHandle<()>> {
+        std::mem::take(&mut self.threads)
+    }
+
+    fn close_replica(&mut self) {
+        drop(self.workspace.replace_store(Replica::Closed));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn runner_claimed(&self) -> bool {
+        self.runner
+    }
+
+    pub(crate) fn claim_runner(&mut self) -> bool {
+        if self.runner || !self.subscriptions.has_ready() {
+            return false;
+        }
+        self.runner = true;
+        true
+    }
+
+    pub(crate) fn next_rerun(&mut self) -> Option<Rerun> {
+        let next = self.subscriptions.next_ready();
+        if next.is_none() {
+            self.runner = false;
+        }
+        next
+    }
+
+    pub(crate) fn stop_runner(&mut self) {
+        self.runner = false;
+    }
+
+    pub(crate) fn complete_rerun(&mut self, subscription: i64, block: &BlockId, run: Settled) {
+        self.subscriptions.complete(subscription, run);
+        self.release_app(block);
+        self.release_unfollowed();
+    }
+
+    pub(crate) fn close(&mut self, subscription: i64) {
+        match self.subscriptions.take_query(subscription) {
+            Some(query) => self.release_app(&query.block),
+            None => {
+                self.subscriptions.close(subscription);
+            }
+        }
+        self.release_unfollowed();
+    }
+
+    pub(crate) fn confirm_query(&mut self, subscription: i64, applied: i64) {
+        let applied = u64::try_from(applied).unwrap_or(0);
+        if let Some(block) = self.subscriptions.confirm(subscription, applied) {
+            self.release_app(&block);
+        }
+        self.release_unfollowed();
+    }
+
+    pub(crate) fn owner_call(&self) -> AppCall {
+        AppCall {
+            actor: Actor::Person(self.workspace.owner().clone()),
+            permission: Permission::Owner,
+            origin: Origin::Ui,
         }
     }
 
-    fn release_unfollowed(&mut self) {
+    fn release_app(&mut self, block: &BlockId) {
+        if !self.subscriptions.follows_app(block) {
+            self.workspace.release_app(block);
+        }
+    }
+
+    pub(crate) fn release_unfollowed(&mut self) {
         let subscriptions = &self.subscriptions;
+        let views = &self.views;
         self.workspace.retain_loaded(|document| match document {
             Document::Page(page) => subscriptions.follows(page),
             Document::Table(table) => subscriptions.follows_table(table),
+            Document::App(block) => subscriptions.follows_app(block) || views.contains_key(block),
             _ => true,
         });
     }

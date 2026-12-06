@@ -333,6 +333,7 @@ meta help</code></pre>
         <tr><td>D · Several hosts</td><td>T3 Code over Meta-Harness's connection</td><td>Agents start and steer threads on other hosts with T3's tools (ADR-0288, <a href="#orchestration">orchestration</a>).</td></tr>
       </table>
       </div>
+      <p>After a cut (ADR-0229), Meta-Harness journals before display; the agent confirms that a cut-off action did not take effect before any repeat, at most three times in a row, never while the session awaits the person or after a stop or newer input, and again after a usage limit resets. There is no replay-safe tool list or tool-intent journal.</p>
       <h3 id="host-links">Linking hosts</h3>
       <p>Accepted target (ADR-0285): one sign-in per host, nothing else to set up.</p>
       <div class="pd-row">

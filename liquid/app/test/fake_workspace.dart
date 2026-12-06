@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64;
 
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
@@ -55,6 +58,7 @@ BridgeRole _templateRole(
   setup: BridgeRoleSetup(
     name: name,
     grants: [BridgeGrant(kind: BridgeTargetKind.workspace, allows: allows)],
+    sensitive: BridgeSensitive.values,
   ),
 );
 
@@ -69,6 +73,19 @@ BridgeAllows _allowing({bool apply = false}) => BridgeAllows(
 class FakeWorkspace implements LiquidWorkspace {
   @override
   bool isDisposed = false;
+
+  String? offReason;
+
+  String? linkReason;
+
+  @override
+  Future<String?> channelNotice() async => offReason;
+
+  @override
+  Future<String?> liqNotice() async => linkReason;
+
+  @override
+  String builtInAgent() => 'liquid-ai';
 
   @override
   void dispose() => isDisposed = true;
@@ -166,6 +183,8 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   final automations = <BridgeWorkspaceAutomation>[];
+  final apps = <BridgeAppEntry>[];
+  final appSummaries = <String, BridgeApp>{};
   List<BridgeRan> ranNext = const [];
   final pressed = <(String, String, String)>[];
   final tested = <String>[];
@@ -191,6 +210,103 @@ class FakeWorkspace implements LiquidWorkspace {
     tested.add(automation);
     return _takeRan().firstOrNull ??
         BridgeRan(automation: automation, name: '', notices: const []);
+  }
+
+  var agentRoles = <BridgeAgentRole>[
+    const BridgeAgentRole(agent: 'liquid-ai', role: canEdit),
+  ];
+
+  var agentGrants = <BridgeAgentGrant>[];
+  final grantAllowed =
+      <({String thread, String role, String? area, int? expires})>[];
+  final grantDenied = <String>[];
+  final grantRevoked = <String>[];
+  var proposals = <BridgeProposal>[];
+  final approved = <String>[];
+  final proposalDenied = <String>[];
+
+  void _settleProposal(String id) {
+    proposals = [
+      for (final proposal in proposals)
+        if (proposal.id != id) proposal,
+    ];
+    announce(const BridgeResource(kind: BridgeResourceKind.proposals));
+  }
+
+  @override
+  Future<String> approve({required String proposal}) async {
+    approved.add(proposal);
+    _settleProposal(proposal);
+    return 'approved';
+  }
+
+  @override
+  Future<String> deny({required String proposal}) async {
+    proposalDenied.add(proposal);
+    _settleProposal(proposal);
+    return 'denied';
+  }
+
+  void _setGrant(
+    String thread,
+    BridgeGrantState state, {
+    String? role,
+    String? area,
+    int? expires,
+  }) {
+    agentGrants = [
+      for (final grant in agentGrants)
+        if (grant.thread == thread)
+          BridgeAgentGrant(
+            thread: thread,
+            profile: grant.profile,
+            role: role ?? grant.role,
+            area: area,
+            expires: expires,
+            state: state,
+          )
+        else
+          grant,
+    ];
+    announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+  }
+
+  @override
+  Future<String> allowAgentGrant({
+    required String thread,
+    required String profile,
+    required String role,
+    String? area,
+    PlatformInt64? expires,
+  }) async {
+    grantAllowed.add((
+      thread: thread,
+      role: role,
+      area: area,
+      expires: expires,
+    ));
+    _setGrant(
+      thread,
+      BridgeGrantState.allowed,
+      role: role,
+      area: area,
+      expires: expires,
+    );
+    return 'allowed';
+  }
+
+  @override
+  Future<String> denyAgentGrant({required String thread}) async {
+    grantDenied.add(thread);
+    _setGrant(thread, BridgeGrantState.denied);
+    return 'denied';
+  }
+
+  @override
+  Future<String> revokeAgentGrant({required String thread}) async {
+    grantRevoked.add(thread);
+    _setGrant(thread, BridgeGrantState.revoked);
+    return 'revoked';
   }
 
   final roles = <BridgeRole>[
@@ -278,8 +394,12 @@ class FakeWorkspace implements LiquidWorkspace {
   final purged = <(String?, String?, String?)>[];
 
   @override
-  Future<void> purge({String? page, String? table, String? source}) async =>
-      purged.add((page, table, source));
+  Future<void> purge({
+    String? app,
+    String? page,
+    String? table,
+    String? source,
+  }) async => purged.add((page, table, source));
 
   final marksAt = <String, BridgeVersionMarks>{};
 
@@ -404,9 +524,12 @@ class FakeWorkspace implements LiquidWorkspace {
     _changed(_tableResource(block));
   }
 
+  Completer<void>? agentWorkGate;
+
   @override
   Future<BridgeAnswer> query({required BridgeQuery query}) async {
     asked.add(query);
+    if (query.kind == BridgeQueryKind.agentGrants) await agentWorkGate?.future;
     if (refuseQueries case final refused?) throw refused;
     if (refuseNextQuery == query.kind) {
       refuseNextQuery = null;
@@ -561,6 +684,7 @@ class FakeWorkspace implements LiquidWorkspace {
         parent: parent,
         name: path.split('/').last,
         kind: folder ? BridgeSourceKind.folder : BridgeSourceKind.file,
+        protected: false,
       ),
     ];
     sourcePaths[id] = path;
@@ -589,6 +713,7 @@ class FakeWorkspace implements LiquidWorkspace {
                 parent: known.parent,
                 name: name,
                 kind: known.kind,
+                protected: known.protected,
               )
             : known,
     ];
@@ -620,6 +745,7 @@ class FakeWorkspace implements LiquidWorkspace {
       parent: parent,
       name: moved.name,
       kind: moved.kind,
+      protected: moved.protected,
     );
     if (after == null) {
       listed.add(placed);
@@ -711,6 +837,8 @@ class FakeWorkspace implements LiquidWorkspace {
     if (isDisposed) throw StateError('RustArc used after disposed');
   }
 
+  void announce(BridgeResource resource) => _changed(resource);
+
   void _changed(BridgeResource resource) {
     final tree = _treeOf(resource);
     final seq = _seqs[tree] = (_seqs[tree] ?? 0) + 1;
@@ -726,6 +854,70 @@ class FakeWorkspace implements LiquidWorkspace {
       ? BridgeResource(kind: resource.kind, area: resource.area)
       : resource;
 
+  final appSources = <String, (String, Map<String, String>)>{};
+  bool appViewsAnswer = true;
+  final appViews = <int, StreamController<BridgeAppView>>{};
+  final appEvents = <(int, int, String)>[];
+  final appConfirms = <(int, int)>[];
+
+  @override
+  Stream<BridgeAppView> openAppView({
+    required int view,
+    required String page,
+    required String block,
+    String? role,
+  }) {
+    _live();
+    final controller = StreamController<BridgeAppView>();
+    appViews[view] = controller;
+    if (appViewsAnswer) {
+      controller.add(appTree({'type': 'Stack', 'props': {}, 'children': []}));
+    }
+    return controller.stream;
+  }
+
+  @override
+  Future<void> sendAppEvent({
+    required int view,
+    required int handlerId,
+    required String value,
+  }) async => appEvents.add((view, handlerId, value));
+
+  @override
+  Future<void> confirmAppView({
+    required int view,
+    required int applied,
+  }) async => appConfirms.add((view, applied));
+
+  @override
+  Future<void> closeAppView({required int view}) async {
+    await appViews.remove(view)?.close();
+  }
+
+  List<String> drops = const [];
+
+  @override
+  Future<List<String>> appDrops({
+    required String page,
+    required String block,
+    int? version,
+  }) async => drops;
+
+  @override
+  Future<String> appFiles({required String page, required String block}) async {
+    final (entry, files) = appSources[block] ?? (throw 'no App $block');
+    return jsonEncode({'entry': entry, 'files': files});
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+BridgeAppView appTree(Object tree) =>
+    BridgeAppView(kind: BridgeAppViewKind.tree, text: jsonEncode(tree));
+
+BridgeAppView appRefused(String message) =>
+    BridgeAppView(kind: BridgeAppViewKind.refused, text: message);
+
+BridgeAppView appCrashed(String message) =>
+    BridgeAppView(kind: BridgeAppViewKind.crashed, text: message);

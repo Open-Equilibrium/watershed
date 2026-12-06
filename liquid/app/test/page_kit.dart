@@ -69,6 +69,21 @@ class ChartPart extends Part {
   final List<BridgeChartPoint> points;
 }
 
+class AppPart extends Part {
+  const AppPart(
+    this.name, {
+    this.actions = const [],
+    this.connections = const [],
+    this.draft,
+    this.versions = const [],
+  });
+  final String name;
+  final List<BridgeAppAction> actions;
+  final List<BridgeAppConnection> connections;
+  final BridgeAppDraft? draft;
+  final List<BridgeAppVersion> versions;
+}
+
 class UnknownPart extends Part {
   const UnknownPart();
 }
@@ -167,6 +182,11 @@ final expenses = [
   expenseRow('r2', 'Electricity', '2026-10-30', 'home', 96, false),
 ];
 
+final expenseRows = [
+  ...expenses,
+  expenseRow('r3', 'Rent', '2026-10-27', 'home', 950, true),
+];
+
 BridgeRow namedRow(int number) => BridgeRow(
   id: 'r$number',
   cells: [
@@ -195,6 +215,7 @@ class PageKit {
     SessionState? session,
     ShortcutController? shortcuts,
     void Function()? before,
+    bool settle = true,
     bool pdfRenderer = false,
     Map<String, String> device = const {},
   }) async {
@@ -234,7 +255,11 @@ class PageKit {
               ),
             ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
     addTearDown(workspace.dispose);
   }
 
@@ -332,6 +357,37 @@ class PageKit {
           final added = await add(BridgeMutationKind.addChartBlock);
           fake.charts[added.block!] = setup;
           fake.chartPoints[added.block!] = points;
+        case AppPart(
+          :final name,
+          :final actions,
+          :final connections,
+          :final draft,
+          :final versions,
+        ):
+          final views = fake.views[page] ??= [];
+          final id = 'app${fake.apps.length + 1}';
+          final at = after == null
+              ? 0
+              : views.indexWhere((view) => view.id == after) + 1;
+          views.insert(
+            at,
+            BridgeView(
+              id: 'view-$id',
+              block: id,
+              title: name,
+              kind: BridgeBlockKind.app,
+              tabs: const [],
+            ),
+          );
+          fake.apps.add(BridgeAppEntry(id: id, page: page, name: name));
+          fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
+          fake.appSummaries[id] = BridgeApp(
+            actions: actions,
+            connections: connections,
+            draft: draft,
+            versions: versions,
+          );
+          after = 'view-$id';
         case UnknownPart():
           final views = fake.views[page] ??= [];
           final at = after == null

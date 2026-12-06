@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../menu.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
@@ -54,6 +55,7 @@ class Sidebar extends StatelessWidget {
     this.onHistory,
     this.onSearch,
     this.onNewSession,
+    this.onNewBuiltInThread,
     this.onShowSession,
     this.onMove,
   });
@@ -75,6 +77,8 @@ class Sidebar extends StatelessWidget {
   final VoidCallback? onSearch;
 
   final VoidCallback? onNewSession;
+
+  final VoidCallback? onNewBuiltInThread;
 
   final VoidCallback? onShowSession;
 
@@ -226,7 +230,10 @@ class Sidebar extends StatelessWidget {
                         SidebarHeading(
                           'Threads',
                           trailing: switch (onNewSession) {
-                            final onNew? => _NewThreadButton(onTap: onNew),
+                            final onNew? => _NewThreadButton(
+                              onNew: onNew,
+                              onBuiltIn: onNewBuiltInThread ?? onNew,
+                            ),
                             null => null,
                           },
                         ),
@@ -350,16 +357,21 @@ class _FootRow extends StatelessWidget {
 }
 
 class _NewThreadButton extends StatelessWidget {
-  const _NewThreadButton({required this.onTap});
+  const _NewThreadButton({required this.onNew, required this.onBuiltIn});
 
-  final VoidCallback onTap;
+  final VoidCallback onNew;
+  final VoidCallback onBuiltIn;
 
   @override
-  Widget build(BuildContext context) => LiquidIconButton(
+  Widget build(BuildContext context) => MenuButton<bool>(
     key: const Key('new-thread'),
     icon: LucideIcons.plus,
     tooltip: 'New thread',
-    onPressed: onTap,
+    entries: (choose) => [
+      MenuRow(label: 'New thread', onTap: () => choose(false)),
+      MenuRow(label: 'New thread with Liquid AI', onTap: () => choose(true)),
+    ],
+    onSelected: (builtIn) => builtIn ? onBuiltIn() : onNew(),
   );
 }
 
@@ -532,6 +544,11 @@ class _ProjectRow extends StatelessWidget {
         RowAction('New thread', () {
           state.chooseStartRoot(root, address: address);
           unawaited(state.newSession());
+          onShow?.call();
+        }),
+        RowAction('New thread with Liquid AI', () {
+          state.chooseStartRoot(root, address: address);
+          unawaited(state.newSession(builtIn: true));
           onShow?.call();
         }),
         if (address == null &&

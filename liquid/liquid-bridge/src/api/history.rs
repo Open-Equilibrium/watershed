@@ -10,12 +10,14 @@ use super::workspace::{id, message};
 pub enum BridgeActorKind {
     Person,
     Automation,
+    Agent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeActor {
     pub kind: BridgeActorKind,
     pub id: String,
+    pub person: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +25,7 @@ pub enum BridgeOrigin {
     App,
     Api,
     Automation,
+    Cli,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +58,7 @@ pub struct BridgeEntry {
     pub actions: Vec<String>,
     pub at: i64,
     pub actor: BridgeActor,
+    pub approver: Option<BridgeActor>,
     pub origin: BridgeOrigin,
     pub allowed_by: String,
     pub title: String,
@@ -91,16 +95,28 @@ pub struct BridgeReverted {
 }
 
 impl BridgeActor {
-    fn of(actor: &Actor) -> Self {
+    pub(crate) fn of(actor: &Actor) -> Self {
         match actor {
             Actor::Person(person) => Self {
                 kind: BridgeActorKind::Person,
                 id: person.as_str().to_string(),
+                person: None,
             },
             Actor::Automation(automation) => Self {
                 kind: BridgeActorKind::Automation,
                 id: automation.to_string(),
+                person: None,
             },
+            Actor::Agent {
+                profile,
+                for_person,
+                ..
+            } => Self {
+                kind: BridgeActorKind::Agent,
+                id: profile.to_string(),
+                person: Some(for_person.as_str().to_string()),
+            },
+            Actor::App { caller, .. } => Self::of(caller),
         }
     }
 }
@@ -111,6 +127,7 @@ impl BridgeOrigin {
             Origin::Ui => Self::App,
             Origin::Api => Self::Api,
             Origin::Automation => Self::Automation,
+            Origin::Cli => Self::Cli,
         }
     }
 
@@ -119,8 +136,16 @@ impl BridgeOrigin {
             Self::App => Origin::Ui,
             Self::Api => Origin::Api,
             Self::Automation => Origin::Automation,
+            Self::Cli => Origin::Cli,
         }
     }
+}
+
+fn role_name(roles: &[liquid_core::Role], role: &liquid_core::RoleId) -> String {
+    roles
+        .iter()
+        .find(|kept| kept.id == *role)
+        .map_or_else(|| "a deleted Role".into(), |kept| kept.setup.name.clone())
 }
 
 fn ids(texts: &[String]) -> Result<Vec<ActionId>, String> {
@@ -167,13 +192,18 @@ impl LiquidWorkspace {
                 actions: entry.actions.iter().map(ToString::to_string).collect(),
                 at: entry.at,
                 actor: BridgeActor::of(&entry.actor),
+                approver: entry.approver.as_ref().map(BridgeActor::of),
                 origin: BridgeOrigin::of(&entry.origin),
                 allowed_by: match &entry.permission {
                     Permission::Owner => "Can manage".into(),
-                    Permission::Role(role) => roles
-                        .iter()
-                        .find(|kept| kept.id == *role)
-                        .map_or_else(|| "a deleted Role".into(), |kept| kept.setup.name.clone()),
+                    Permission::Role(role) => role_name(&roles, role),
+                    Permission::Agent {
+                        role, grant_role, ..
+                    } => format!(
+                        "{} and {}",
+                        role_name(&roles, role),
+                        role_name(&roles, grant_role)
+                    ),
                 },
                 title: entry.title,
                 page: entry.page.map(|page| page.to_string()),
@@ -286,12 +316,14 @@ impl LiquidWorkspace {
         page: Option<String>,
         table: Option<String>,
         source: Option<String>,
+        app: Option<String>,
     ) -> Result<(), String> {
-        let target = match (&page, &table, &source) {
-            (Some(_), None, None) => Purge::Page(id(&page, PageId::parse, "page")?),
-            (None, Some(_), None) => Purge::Table(id(&table, BlockId::parse, "table")?),
-            (None, None, Some(_)) => Purge::Source(id(&source, SourceId::parse, "source")?),
-            _ => return Err("purge one Page, Table or Source".into()),
+        let target = match (&page, &table, &source, &app) {
+            (Some(_), None, None, None) => Purge::Page(id(&page, PageId::parse, "page")?),
+            (None, Some(_), None, None) => Purge::Table(id(&table, BlockId::parse, "table")?),
+            (None, None, Some(_), None) => Purge::Source(id(&source, SourceId::parse, "source")?),
+            (None, None, None, Some(_)) => Purge::App(id(&app, BlockId::parse, "app")?),
+            _ => return Err("purge one Page, Table, Source or App".into()),
         };
         self.change(|workspace, actor| workspace.purge(actor, &target))
             .map(|_| ())

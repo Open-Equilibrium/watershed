@@ -255,6 +255,7 @@ fn a_file_cell_holds_files_of_finished_attachments() {
         Mutation::AddRow {
             block: block.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a row")
@@ -329,6 +330,7 @@ fn a_file_cell_holds_files_of_finished_attachments() {
         Mutation::AddRow {
             block: block.clone(),
             place: Place::Last,
+            cells: Vec::new(),
         },
     ) else {
         panic!("a row")
