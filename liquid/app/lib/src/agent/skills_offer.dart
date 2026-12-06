@@ -69,40 +69,52 @@ class SkillsOfferDialog extends StatelessWidget {
   final Future<void> Function() approve;
 
   @override
-  Widget build(BuildContext context) => ActionDialog(
-    title: offer.summary,
-    dismiss: 'Not now',
-    cancelled: false,
-    actions: [
-      PrimaryButton(
-        label: 'Approve',
-        onPressed: () async {
-          final navigator = Navigator.of(context);
-          await approve();
-          navigator.pop(true);
-        },
-      ),
-    ],
-    children: [
-      Text(
-        'Agents in your threads use these skills to work in your Workspace with liq.',
-        style: DangerDialog.text(context),
-      ),
-      for (final skill in offer.skills)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: WsMetrics.space2,
-          children: [
-            Text(skill.name, style: monoStyle(context)),
-            Text(skill.description, style: DangerDialog.text(context)),
-            ExpansionTile(
-              title: Text('Show SKILL.md', style: monoStyle(context)),
-              children: [
-                Text(skill.content, style: monoStyle(context)),
-              ],
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return ActionDialog(
+      title: offer.summary,
+      dismiss: 'Not now',
+      cancelled: false,
+      actions: [
+        PrimaryButton(
+          label: 'Approve',
+          onPressed: () async {
+            final navigator = Navigator.of(context);
+            await approve();
+            navigator.pop(true);
+          },
         ),
-    ],
-  );
+      ],
+      children: [
+        Text(
+          'Agents in your threads use these skills to work in your Workspace with liq.',
+          style: DangerDialog.text(context),
+        ),
+        for (final skill in offer.skills)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: WsMetrics.space2,
+            children: [
+              Text(skill.name, style: monoStyle(context)),
+              Text(skill.description, style: DangerDialog.text(context)),
+              ExpansionTile(
+                shape: const Border(),
+                collapsedShape: const Border(),
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(
+                  bottom: WsMetrics.space2,
+                ),
+                iconColor: ws.textMuted,
+                collapsedIconColor: ws.textMuted,
+                title: Text(
+                  'Show SKILL.md',
+                  style: monoStyle(context).copyWith(color: ws.textMuted),
+                ),
+                children: [Text(skill.content, style: monoStyle(context))],
+              ),
+            ],
+          ),
+      ],
+    );
+  }
 }
