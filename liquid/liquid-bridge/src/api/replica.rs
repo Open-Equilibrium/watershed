@@ -67,12 +67,12 @@ impl Drop for LiquidWorkspace {
             let _ = view.thread.join();
         }
         loop {
-            let runners = lock_inner(&self.inner).take_runners();
-            if runners.is_empty() {
+            let threads = lock_inner(&self.inner).take_threads();
+            if threads.is_empty() {
                 break;
             }
-            for runner in runners {
-                let _ = runner.join();
+            for thread in threads {
+                let _ = thread.join();
             }
         }
     }
@@ -131,7 +131,7 @@ pub(crate) struct Inner {
     pub(crate) subscriptions: Subscriptions,
     runner: bool,
     views: HashMap<BlockId, ViewThread>,
-    runners: Vec<JoinHandle<()>>,
+    threads: Vec<JoinHandle<()>>,
     view_owner: HashMap<i64, BlockId>,
     _lock: Option<ReplicaLock>,
 }
@@ -383,7 +383,7 @@ impl LiquidWorkspace {
                 subscriptions: Subscriptions::default(),
                 runner: false,
                 views: HashMap::new(),
-                runners: Vec::new(),
+                threads: Vec::new(),
                 view_owner: HashMap::new(),
                 _lock: Some(ReplicaLock(lock)),
             })),
@@ -407,7 +407,7 @@ impl LiquidWorkspace {
                 subscriptions: Subscriptions::default(),
                 runner: false,
                 views: HashMap::new(),
-                runners: Vec::new(),
+                threads: Vec::new(),
                 view_owner: HashMap::new(),
                 _lock: None,
             })),
@@ -1386,13 +1386,13 @@ impl Inner {
         self.release_unfollowed();
     }
 
-    pub(crate) fn keep_runner(&mut self, runner: JoinHandle<()>) {
-        self.runners.retain(|thread| !thread.is_finished());
-        self.runners.push(runner);
+    pub(crate) fn keep_thread(&mut self, thread: JoinHandle<()>) {
+        self.threads.retain(|thread| !thread.is_finished());
+        self.threads.push(thread);
     }
 
-    pub(crate) fn take_runners(&mut self) -> Vec<JoinHandle<()>> {
-        std::mem::take(&mut self.runners)
+    pub(crate) fn take_threads(&mut self) -> Vec<JoinHandle<()>> {
+        std::mem::take(&mut self.threads)
     }
 
     #[cfg(test)]

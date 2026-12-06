@@ -16,7 +16,7 @@ pub(crate) fn start(shared: &Arc<Mutex<Inner>>) {
         .name("liquid-app-reruns".into())
         .spawn(move || drain(runner))
     {
-        Ok(thread) => lock(shared).keep_runner(thread),
+        Ok(thread) => lock(shared).keep_thread(thread),
         Err(_) => lock(shared).stop_runner(),
     }
 }
