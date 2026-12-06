@@ -14,6 +14,7 @@ pub enum ItemKind {
     DynamicToolCall,
     Error,
     TaskList,
+    ProposedPlan,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

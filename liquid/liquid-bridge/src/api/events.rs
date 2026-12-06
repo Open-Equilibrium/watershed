@@ -38,6 +38,7 @@ pub enum BridgeItemKind {
     DynamicToolCall,
     Error,
     TaskList,
+    ProposedPlan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

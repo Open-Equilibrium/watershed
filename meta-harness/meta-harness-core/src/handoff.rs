@@ -127,6 +127,7 @@ fn message(item: &ChatItem) -> Option<Message> {
             format!("File change: {target}"),
         ),
         ItemKind::Error => (Role::Assistant, "error", item.text.clone()),
+        ItemKind::ProposedPlan => (Role::Assistant, "proposed_plan", item.text.clone()),
         ItemKind::Reasoning | ItemKind::DynamicToolCall | ItemKind::TaskList => return None,
     };
     let speaker = match role {

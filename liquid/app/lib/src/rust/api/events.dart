@@ -226,6 +226,7 @@ enum BridgeItemKind {
   dynamicToolCall,
   error,
   taskList,
+  proposedPlan,
 }
 
 enum BridgeOpening { none, start, handoff }

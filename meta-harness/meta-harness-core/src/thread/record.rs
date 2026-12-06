@@ -176,7 +176,7 @@ pub(super) fn turn_of(projection: &Projection, record: &Value) -> TurnId {
 }
 
 pub(super) fn text_of(item: &Value) -> &str {
-    let text = ["text", "output", "aggregatedOutput", "message"]
+    let text = ["text", "markdown", "output", "aggregatedOutput", "message"]
         .iter()
         .find_map(|key| item[*key].as_str())
         .or_else(|| item["failure"]["message"].as_str())
@@ -248,6 +248,7 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
             tool("edit".to_owned(), line("fileName")),
         ),
         "error" => (ItemKind::Error, ItemDetail::None),
+        "proposed_plan" => (ItemKind::ProposedPlan, ItemDetail::None),
         "todo_list" => (
             ItemKind::TaskList,
             ItemDetail::Tasks {
@@ -293,4 +294,21 @@ pub(crate) fn usage_of(turn: &Value) -> Option<Usage> {
         cache_write,
         reasoning: u["reasoningTokens"].as_u64().unwrap_or_default(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_proposed_plan_is_an_item_whose_text_is_its_markdown() {
+        let item = json!({"id": "p1", "type": "proposed_plan", "markdown": "1. Read\n2. Write"});
+        assert_eq!(
+            describe(&item),
+            Some((ItemKind::ProposedPlan, ItemDetail::None))
+        );
+        assert_eq!(text_of(&item), "1. Read\n2. Write");
+    }
 }

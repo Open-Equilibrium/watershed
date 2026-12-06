@@ -55,6 +55,7 @@ fn item_kind(kind: ItemKind) -> BridgeItemKind {
         ItemKind::DynamicToolCall => BridgeItemKind::DynamicToolCall,
         ItemKind::Error => BridgeItemKind::Error,
         ItemKind::TaskList => BridgeItemKind::TaskList,
+        ItemKind::ProposedPlan => BridgeItemKind::ProposedPlan,
     }
 }
 

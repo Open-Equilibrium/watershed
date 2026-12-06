@@ -1,3 +1,6 @@
+/// Tests that set or read the process-wide thread listing take this lock, so parallel tests do not race.
+pub(crate) static LISTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 mod agent;
 mod app_draft;
 mod app_query;

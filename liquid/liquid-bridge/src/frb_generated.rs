@@ -10985,6 +10985,7 @@ impl SseDecode for crate::api::events::BridgeItemKind {
             5 => crate::api::events::BridgeItemKind::DynamicToolCall,
             6 => crate::api::events::BridgeItemKind::Error,
             7 => crate::api::events::BridgeItemKind::TaskList,
+            8 => crate::api::events::BridgeItemKind::ProposedPlan,
             _ => unreachable!("Invalid variant for BridgeItemKind: {}", inner),
         };
     }
@@ -18068,6 +18069,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItemKind {
             Self::DynamicToolCall => 5.into_dart(),
             Self::Error => 6.into_dart(),
             Self::TaskList => 7.into_dart(),
+            Self::ProposedPlan => 8.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -22317,6 +22319,7 @@ impl SseEncode for crate::api::events::BridgeItemKind {
                 crate::api::events::BridgeItemKind::DynamicToolCall => 5,
                 crate::api::events::BridgeItemKind::Error => 6,
                 crate::api::events::BridgeItemKind::TaskList => 7,
+                crate::api::events::BridgeItemKind::ProposedPlan => 8,
                 _ => {
                     unimplemented!("");
                 }

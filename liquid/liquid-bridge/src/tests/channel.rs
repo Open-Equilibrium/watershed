@@ -144,6 +144,9 @@ fn a_workspace_stays_open_with_the_channel_off_and_keeps_the_reason() {
 
 #[test]
 fn a_grant_ends_when_a_later_host_listing_no_longer_holds_its_thread() {
+    let _listing = super::LISTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let folder = short("ended");
     let path = liquid_channel::socket_path_in(&folder.0);
     let mut workspace =

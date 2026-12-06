@@ -254,6 +254,9 @@ fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
 
 #[test]
 fn a_built_in_start_whose_registry_write_fails_leaves_no_thread_behind() {
+    let _listing = super::LISTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let project = project_at(&host, &fixture.repo());
@@ -609,6 +612,9 @@ fn closing_liquid_leaves_the_service_running() {
 
 #[test]
 fn a_host_lists_every_session_of_each_project_with_its_root() {
+    let _listing = super::LISTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let other = fixture.0.join("other");
@@ -1029,6 +1035,9 @@ fn project_at(host: &AgentHost, folder: &Path) -> AgentProject {
 }
 
 fn listed_in(host: &AgentHost, folder: &Path) -> Vec<BridgeThreadSummary> {
+    let _listing = super::LISTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let root = folder.to_string_lossy().into_owned();
     host.threads()
         .expect("threads")
