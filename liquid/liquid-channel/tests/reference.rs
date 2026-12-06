@@ -129,3 +129,14 @@ fn the_agent_reference_includes_the_workspace_and_tables_topics() {
 fn the_sdk_pages_a_list_by_start_and_limit() {
     assert!(SDK_DECLARATIONS.contains("start?: number; limit?: number"));
 }
+
+#[test]
+fn only_app_and_channel_limits_are_said_to_name_their_value() {
+    let reference = agent_reference();
+    assert!(
+        reference.contains("App and channel limits also name the limit and its value"),
+        "{reference}"
+    );
+    assert!(!reference.contains("names it, its value"), "{reference}");
+    assert!(!reference.contains("a limit also its value"), "{reference}");
+}

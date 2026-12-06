@@ -185,7 +185,7 @@ pub const ERROR_CODES: &[(&str, &str)] = &[
     ),
     (
         "limit",
-        "a limit is reached; the failure names it, its value and the command",
+        "a limit is reached; App and channel limits also name the limit and its value",
     ),
     (
         "usage",
@@ -252,7 +252,7 @@ Build an App as a draft; a person reviews and applies it in Liquid. Agents never
 5. Fix every error it reports, then press through the UI: liq app press <app> \"#<id>\" [--value v].
 6. When a check runs clean: liq app check <app> --done.
 7. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
-Every command prints one JSON line; a failure carries a code and the message, and a limit also its value and command.
+Every command prints one JSON line; a failure carries a code and the message, and App and channel limits also name the limit and its value.
 ";
 
 fn workspace() -> String {
