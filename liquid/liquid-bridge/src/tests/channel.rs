@@ -255,3 +255,17 @@ fn a_liq_link_that_cannot_be_made_is_its_own_notice() {
     );
     assert!(link_liq(&folder.0.join("bin/liq"), &folder.0.join("liq")).is_none());
 }
+
+#[test]
+fn closing_the_channel_ends_its_accept_thread_even_when_the_socket_path_is_gone() {
+    let folder = short("teardown");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
+            .unwrap();
+    workspace.serve(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let inner = std::sync::Arc::clone(&workspace.inner);
+    workspace.channel = None;
+    assert_eq!(std::sync::Arc::weak_count(&inner), 0);
+}
