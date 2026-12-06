@@ -302,6 +302,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                     state: preview,
                     open: OpenPage(page.area, widget.page),
                     version: true,
+                    agents: widget.agents,
                     marks: _marks,
                     shownElsewhere: _elsewhere,
                   ),

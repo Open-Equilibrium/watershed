@@ -660,6 +660,13 @@ class _AgentShellState extends State<AgentShell> {
                                                 key: ValueKey(open.page),
                                                 state: widget.workspace!,
                                                 open: open,
+                                                agents:
+                                                    widget
+                                                        .state
+                                                        ?.agents
+                                                        .list
+                                                        .value ??
+                                                    const [],
                                               )
                                             else
                                               const SizedBox.shrink(),

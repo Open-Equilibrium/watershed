@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
+import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -17,10 +18,16 @@ import 'follow.dart';
 import 'workspace_state.dart';
 
 class AppBlock extends StatefulWidget {
-  const AppBlock({super.key, required this.views, required this.view});
+  const AppBlock({
+    super.key,
+    required this.views,
+    required this.view,
+    this.agents = const [],
+  });
 
   final PageViews views;
   final BridgeView view;
+  final List<HostAgent> agents;
 
   @override
   State<AppBlock> createState() => _AppBlockState();
@@ -170,7 +177,7 @@ class _AppBlockState extends State<AppBlock> {
             padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
             child: AppDraftRow(
               state: widget.views.state,
-              agents: const [],
+              agents: widget.agents,
               page: widget.views.page,
               block: widget.view.block,
               draft: draft,

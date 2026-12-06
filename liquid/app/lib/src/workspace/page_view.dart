@@ -10,6 +10,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/history.dart' show BridgeVersionMarks;
 import '../rust/api/workspace.dart';
+import '../session/agents_state.dart' show HostAgent;
 import 'roles.dart' show pageProtected, setProtection;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -45,11 +46,13 @@ class WorkspacePage extends StatefulWidget {
     this.version = false,
     this.marks,
     this.shownElsewhere = const {},
+    this.agents = const [],
   });
 
   final bool version;
   final BridgeVersionMarks? marks;
   final Map<String, int> shownElsewhere;
+  final List<HostAgent> agents;
 
   final WorkspaceState state;
   final OpenPage open;
@@ -332,7 +335,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
             ),
             BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
             BridgeBlockKind.math => MathBlock(views: _views, view: view),
-            BridgeBlockKind.app => AppBlock(views: _views, view: view),
+            BridgeBlockKind.app => AppBlock(
+              views: _views,
+              view: view,
+              agents: widget.agents,
+            ),
             _ => const BlockPlaceholder(),
           },
           wide: wide,

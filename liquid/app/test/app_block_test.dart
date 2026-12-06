@@ -4,9 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -106,5 +110,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(dialog, findsNothing);
     await mouse.removePointer();
+  });
+
+  testWidgets('an App Block names the persistent agent that wrote its draft', (
+    tester,
+  ) async {
+    final kit = PageKit(statusBar: true);
+    await kit.show(tester, [
+      AppPart(
+        'Fitness overview',
+        draft: const BridgeAppDraft(
+          files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
+          check: 'built, 3 actions and 5 clicks passed on test data',
+          author: BridgeActor(kind: BridgeActorKind.agent, id: 'agent-Scribe'),
+          changes: [],
+          connections: [],
+        ),
+      ),
+    ]);
+    final shell = tester.widget<AgentShell>(find.byType(AgentShell));
+    shell.state!.agents.list.value = [
+      HostAgent(address: null, agent: agentOf('Scribe')),
+    ];
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Draft by Scribe'), findsOneWidget);
   });
 }
