@@ -127,10 +127,33 @@ class Menu extends StatefulWidget {
   State<Menu> createState() => _MenuState();
 }
 
+/// A row the menu shows: a top-level entry, or a row of its open submenu.
+final class _Shown {
+  const _Shown(this.entry, this.top, {this.child = false});
+
+  final MenuEntry entry;
+
+  /// The index of the top-level entry this row belongs to.
+  final int top;
+
+  final bool child;
+}
+
 class _MenuState extends State<Menu> {
   late final _focus = FocusNode(debugLabel: 'Menu', onKeyEvent: _key);
   final _rows = <int, GlobalKey>{};
+  final _opened = <int>{};
   int? _highlight;
+
+  /// The rows on screen, top-level entries with the rows of each open submenu after
+  /// its entry. Keyboard and highlight indices count these.
+  List<_Shown> get _shown => [
+    for (final (top, entry) in widget.entries.indexed) ...[
+      _Shown(entry, top),
+      if (entry is MenuRow && entry.submenu != null && _opened.contains(top))
+        for (final child in entry.submenu!) _Shown(child, top, child: true),
+    ],
+  ];
 
   bool get _owned => widget.highlight == null;
   bool get _keyed => widget.keys ?? _owned;
@@ -152,7 +175,7 @@ class _MenuState extends State<Menu> {
     if (widget.highlight case final index? when index != old.highlight) {
       _reveal(index);
     }
-    final last = widget.entries.length - 1;
+    final last = _shown.length - 1;
     if (_highlight case final at? when at > last) {
       _highlight = last < 0 ? null : last;
     }
@@ -165,12 +188,12 @@ class _MenuState extends State<Menu> {
   }
 
   bool _actionable(int index) {
-    final entry = widget.entries[index];
+    final entry = _shown[index].entry;
     return entry is MenuRow && (entry.onTap != null || entry.submenu != null);
   }
 
   int? _step(int by) {
-    final count = widget.entries.length;
+    final count = _shown.length;
     var at = _at ?? (by > 0 ? -1 : count);
     for (var tries = 0; tries < count; tries++) {
       at = (at + by) % count;
@@ -180,7 +203,7 @@ class _MenuState extends State<Menu> {
   }
 
   int? _edge({required bool last}) {
-    final count = widget.entries.length;
+    final count = _shown.length;
     for (var tries = 0; tries < count; tries++) {
       final index = last ? count - 1 - tries : tries;
       if (_actionable(index)) return index;
@@ -205,6 +228,50 @@ class _MenuState extends State<Menu> {
     _reveal(index);
   }
 
+  int? _flatOf(int top) =>
+      _shown.indexWhere((shown) => !shown.child && shown.top == top);
+
+  void _toggle(int top) {
+    setState(() {
+      if (!_opened.remove(top)) _opened.add(top);
+    });
+    if (_flatOf(top) case final at?) _highlightAt(at);
+  }
+
+  void _activate(int index) {
+    final shown = _shown[index];
+    final entry = shown.entry;
+    if (entry is! MenuRow) return;
+    if (entry.submenu != null) {
+      _toggle(shown.top);
+    } else {
+      entry.onTap?.call();
+    }
+  }
+
+  void _expand() {
+    final at = _at;
+    if (at == null) return;
+    final shown = _shown[at];
+    final entry = shown.entry;
+    if (shown.child || entry is! MenuRow || entry.submenu == null) return;
+    if (!_opened.contains(shown.top)) setState(() => _opened.add(shown.top));
+    final first = _shown.indexWhere((row) => row.child && row.top == shown.top);
+    if (first >= 0) _move(first);
+  }
+
+  void _collapse() {
+    final at = _at;
+    if (at == null) return;
+    final shown = _shown[at];
+    if (shown.child) {
+      setState(() => _opened.remove(shown.top));
+      _move(_flatOf(shown.top));
+    } else if (_opened.contains(shown.top)) {
+      setState(() => _opened.remove(shown.top));
+    }
+  }
+
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (!_keyed || event is KeyUpEvent) return KeyEventResult.ignored;
     switch (event.logicalKey) {
@@ -216,12 +283,14 @@ class _MenuState extends State<Menu> {
         _move(_edge(last: false));
       case LogicalKeyboardKey.end:
         _move(_edge(last: true));
+      case LogicalKeyboardKey.arrowRight:
+        _expand();
+      case LogicalKeyboardKey.arrowLeft:
+        _collapse();
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         final at = _at;
-        if (event is! KeyRepeatEvent &&
-            at != null &&
-            at < widget.entries.length) {
-          if (widget.entries[at] case MenuRow(onTap: final tap?)) tap();
+        if (event is! KeyRepeatEvent && at != null && at < _shown.length) {
+          _activate(at);
         }
       default:
         return KeyEventResult.ignored;
@@ -229,9 +298,16 @@ class _MenuState extends State<Menu> {
     return KeyEventResult.handled;
   }
 
-  Widget _row(BuildContext context, int index, MenuRow row) {
+  Widget _row(
+    BuildContext context,
+    int index,
+    MenuRow row, {
+    required bool child,
+  }) {
     final ws = context.ws;
     final submenu = row.submenu;
+    final top = _shown[index].top;
+    final open = _opened.contains(top);
     final enabled = row.onTap != null || submenu != null;
     final tint = row.danger ? ws.danger : null;
     final reason = row.disabledReason;
@@ -241,13 +317,16 @@ class _MenuState extends State<Menu> {
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: row.onTap,
+        onTap: submenu == null ? row.onTap : () => _toggle(top),
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Container(
             key: row.key,
             height: WsMetrics.rowMenu,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            padding: EdgeInsets.only(
+              left: WsMetrics.space3 + (child ? WsMetrics.space5 : 0),
+              right: WsMetrics.space3,
+            ),
             decoration: BoxDecoration(
               color: enabled && index == _at ? ws.hover : null,
               borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
@@ -295,7 +374,14 @@ class _MenuState extends State<Menu> {
                         ],
                       ),
                 ),
-                ?row.trailing,
+                if (submenu != null)
+                  Icon(
+                    open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                    size: WsMetrics.iconSm,
+                    color: ws.textFaint,
+                  )
+                else
+                  ?row.trailing,
                 if (row.checked)
                   Icon(
                     LucideIcons.check,
@@ -308,12 +394,9 @@ class _MenuState extends State<Menu> {
         ),
       ),
     );
-    final flyout = submenu == null
-        ? shown
-        : _Submenu(entries: submenu, child: shown);
     return reason == null || enabled
-        ? flyout
-        : Tooltip(message: reason, child: flyout);
+        ? shown
+        : Tooltip(message: reason, child: shown);
   }
 
   @override
@@ -327,11 +410,16 @@ class _MenuState extends State<Menu> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (index, entry) in widget.entries.indexed)
+              for (final (index, shown) in _shown.indexed)
                 KeyedSubtree(
                   key: _rows.putIfAbsent(index, GlobalKey.new),
-                  child: switch (entry) {
-                    MenuRow() => _row(context, index, entry),
+                  child: switch (shown.entry) {
+                    MenuRow row => _row(
+                      context,
+                      index,
+                      row,
+                      child: shown.child,
+                    ),
                     MenuHeading(:final text) => Padding(
                       padding: const EdgeInsets.fromLTRB(
                         WsMetrics.space3,
@@ -432,70 +520,6 @@ class _MenuRoute<T> extends PopupRoute<T> {
       ),
     ),
   );
-}
-
-/// A submenu row: a tap opens its rows beneath it, indented. Its rows act through
-/// the menu that holds the row, so a choice closes the whole menu as before.
-class _Submenu extends StatefulWidget {
-  const _Submenu({required this.entries, required this.child});
-
-  final List<MenuEntry> entries;
-
-  final Widget child;
-
-  @override
-  State<_Submenu> createState() => _SubmenuState();
-}
-
-class _SubmenuState extends State<_Submenu> {
-  var _open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _open = !_open),
-          child: widget.child,
-        ),
-        if (_open)
-          Padding(
-            padding: const EdgeInsets.only(left: WsMetrics.space5),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final entry in widget.entries)
-                  if (entry case MenuRow(
-                    label: final label?,
-                    onTap: final tap?,
-                  ))
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: tap,
-                      child: Container(
-                        height: WsMetrics.rowMenu,
-                        alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space3,
-                        ),
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsUi,
-                            color: ws.text,
-                          ),
-                        ),
-                      ),
-                    ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 class _MenuPlacement extends SingleChildLayoutDelegate {
