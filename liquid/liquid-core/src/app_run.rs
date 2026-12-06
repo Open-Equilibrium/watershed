@@ -446,7 +446,7 @@ fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
     };
     let rename_cell = |cell: &mut Cell| {
         if let Cell::Links(rows) = cell {
-            rows.iter_mut().for_each(|row| rename_row(row));
+            rows.iter_mut().for_each(&rename_row);
         }
     };
     match mutation {
