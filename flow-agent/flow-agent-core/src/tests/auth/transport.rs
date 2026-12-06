@@ -3,11 +3,12 @@ use crate::{
     runtime::{
         auth::{
             DeviceAuthorization, DevicePoll, MAX_OAUTH_DEVICE_POLL_BODY_BYTES,
-            MAX_OAUTH_TOKEN_BODY_BYTES, MAX_OAUTH_USER_CODE_BODY_BYTES, exchange_authorization_code_at, exchange_authorization_code_body_with_transport,
+            MAX_OAUTH_TOKEN_BODY_BYTES, MAX_OAUTH_USER_CODE_BODY_BYTES,
+            exchange_authorization_code_at, exchange_authorization_code_body_with_transport,
             parse_device_authorization_body, parse_device_poll_body, parse_token_body,
-            poll_device_authorization_body_with_transport, post_json_with_deadlines, read_loopback_callback, refresh_credential_at,
-            refresh_credential_with_transport, request_device_authorization_body_with_transport,
-            send_auth_request_async,
+            poll_device_authorization_body_with_transport, post_json_with_deadlines,
+            read_loopback_callback, refresh_credential_at, refresh_credential_with_transport,
+            request_device_authorization_body_with_transport, send_auth_request_async,
         },
         deadlines::{AUTH_HTTP_DEADLINES, HttpDeadlines, build_http_client},
         types::RuntimeError,

@@ -1,9 +1,10 @@
 use super::super::helpers::empty_workspace;
 use crate::runtime::tool_runner::{
-    MAX_TOOL_STREAM_BYTES, READY_CANCELLATION_MARKER, ToolExecutionOutcome,
-    ToolInvocation, ToolRunControl, ToolTerminalClassification,
+    MAX_TOOL_STREAM_BYTES, READY_CANCELLATION_MARKER, ToolExecutionOutcome, ToolInvocation,
+    ToolRunControl, ToolTerminalClassification,
     execute_tool_invocation as execute_anchored_tool_invocation, force_reap_timeout_for_test,
-    measure_ready_tool_cancellation, observe_group_signals_for_test, };
+    measure_ready_tool_cancellation, observe_group_signals_for_test,
+};
 use crate::runtime::{fs_guards::AnchoredWorkspace, run_attempts::RunAttemptOutcome};
 use std::{
     cell::RefCell,
@@ -508,5 +509,3 @@ fn runner_cancellation_lifecycle() {
         b"ready"
     );
 }
-
-

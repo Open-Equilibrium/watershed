@@ -7,15 +7,15 @@ pub(crate) use crate::runtime::run_attempts::ToolTerminalClassification;
 pub(crate) use invocation::{build_tool_invocation, validate_parameter_value};
 #[cfg(test)]
 pub(crate) use invocation::{encoded_exec_vector_bytes, validate_tool_invocation};
+#[cfg(test)]
+pub(crate) use unix_process::{
+    READY_CANCELLATION_MARKER, force_reap_timeout_for_test, observe_group_signals_for_test,
+};
 #[cfg(any(test, feature = "m11-budget-evidence"))]
 pub(crate) use unix_process::{
     ToolRunControl, execute_tool_invocation, measure_ready_process_group_cleanup,
     measure_ready_tool_cancellation,
 };
-#[cfg(test)]
-pub(crate) use unix_process::{
-    READY_CANCELLATION_MARKER, force_reap_timeout_for_test,
-    observe_group_signals_for_test, };
 
 #[cfg(test)]
 pub(crate) use proto::{

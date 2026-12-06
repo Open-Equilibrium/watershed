@@ -1,21 +1,14 @@
 use super::super::helpers::empty_workspace;
-use super::support::{
-    assert_no_credential_staging_files, credential, resolve, };
+use super::support::{assert_no_credential_staging_files, credential, resolve};
 use crate::runtime::{
-    credential_store::{
-        CREDENTIAL_LOCK_DEADLINE, CredentialStore, },
+    credential_store::{CREDENTIAL_LOCK_DEADLINE, CredentialStore},
     fs_guards::{
         set_directory_sync_error_for_path_for_test, start_directory_sync_trace_for_test,
         take_directory_sync_trace_for_test,
     },
     types::RuntimeError,
 };
-use std::{
-    cell::Cell,
-    fs, io,
-    os::unix::fs::MetadataExt as _,
-    time::Duration,
-};
+use std::{cell::Cell, fs, io, os::unix::fs::MetadataExt as _, time::Duration};
 
 #[test]
 fn published_credential_finalization_is_retried_by_a_locked_refresh_that_writes_nothing() {

@@ -3,8 +3,7 @@ mod device;
 mod protocol;
 mod transport;
 
-pub(super) use super::oauth_credential::{
-    credential_record, jwt_with_account, };
+pub(super) use super::oauth_credential::{credential_record, jwt_with_account};
 
 pub(super) fn token_body(access: &str, refresh: &str, expires_in: serde_json::Value) -> Vec<u8> {
     token_body_with_id(access, access, refresh, expires_in)
