@@ -179,7 +179,9 @@ fn the_worker_refuses_to_run_app_code_without_a_declared_confinement() {
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn seatbelt_confinement_is_refused_off_macos() {
-    let error = AppWorker::spawn(Path::new(WORKER), Confinement::Seatbelt).expect_err("refused");
+    let Err(error) = AppWorker::spawn(Path::new(WORKER), Confinement::Seatbelt) else {
+        panic!("Seatbelt is refused off macOS");
+    };
     assert_eq!(error.kind(), AppErrorKind::Worker);
 }
 
