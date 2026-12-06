@@ -198,6 +198,10 @@ impl<S: Store> Workspace<S> {
         self.store
     }
 
+    pub fn replace_store(&mut self, store: S) -> S {
+        std::mem::replace(&mut self.store, store)
+    }
+
     pub fn owner(&self) -> &PersonId {
         &self.owner
     }

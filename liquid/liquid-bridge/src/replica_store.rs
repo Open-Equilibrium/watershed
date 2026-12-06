@@ -7,6 +7,11 @@ use liquid_storage::Sqlite;
 pub(crate) enum Replica {
     Disk(Sqlite),
     Version(MemoryStore),
+    Closed,
+}
+
+fn closed() -> Error {
+    Error::Storage("the Liquid replica is closed".into())
 }
 
 macro_rules! each {
@@ -14,6 +19,7 @@ macro_rules! each {
         match $self {
             Replica::Disk($store) => $call,
             Replica::Version($store) => $call,
+            Replica::Closed => Err(closed()),
         }
     };
 }
@@ -27,6 +33,7 @@ impl Store for Replica {
         match self {
             Self::Disk(store) => store.commit(commit),
             Self::Version(_) => Err(Error::NotAllowed),
+            Self::Closed => Err(closed()),
         }
     }
 
@@ -34,6 +41,7 @@ impl Store for Replica {
         match self {
             Self::Disk(store) => store.migrate(writes),
             Self::Version(_) => Err(Error::NotAllowed),
+            Self::Closed => Err(closed()),
         }
     }
 

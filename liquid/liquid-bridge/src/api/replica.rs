@@ -75,6 +75,7 @@ impl Drop for LiquidWorkspace {
                 let _ = thread.join();
             }
         }
+        lock_inner(&self.inner).close_replica();
     }
 }
 
@@ -1381,6 +1382,7 @@ impl Inner {
     fn end_view_driver(&mut self, block: &BlockId) {
         if let Some(view) = self.views.remove(block) {
             let _ = view.sender.send(ViewMsg::Shutdown);
+            self.keep_thread(view.thread);
         }
         self.release_app(block);
         self.release_unfollowed();
@@ -1393,6 +1395,10 @@ impl Inner {
 
     pub(crate) fn take_threads(&mut self) -> Vec<JoinHandle<()>> {
         std::mem::take(&mut self.threads)
+    }
+
+    fn close_replica(&mut self) {
+        drop(self.workspace.replace_store(Replica::Closed));
     }
 
     #[cfg(test)]

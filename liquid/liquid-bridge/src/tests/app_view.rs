@@ -598,6 +598,40 @@ fn dropping_the_workspace_ends_its_view_before_the_drop_returns() {
     );
 }
 
+#[test]
+fn closing_the_last_view_then_dropping_the_workspace_leaves_no_thread_holding_the_replica() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-close-drop");
+    let seen = watch(&workspace, 11, &page, &app, None);
+    wait_for(&workspace, 11, &seen, |tree| !shows_text(tree, "Loading"));
+    workspace.close_app_view(11);
+    let replica = Arc::clone(&workspace.inner);
+    drop(workspace);
+    assert_eq!(
+        Arc::weak_count(&replica),
+        0,
+        "a view driver still holds the replica"
+    );
+    assert_eq!(
+        Arc::strong_count(&replica),
+        1,
+        "a background thread still holds the replica"
+    );
+}
+
+#[test]
+fn a_replica_held_after_its_workspace_drops_fails_its_database_use() {
+    let (_folder, workspace, _page, _app) = todo_fixture("app-view-closed-database");
+    let replica = Arc::clone(&workspace.inner);
+    drop(workspace);
+    let mut inner = replica
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert!(
+        inner.workspace.remembered("probe").is_err(),
+        "the database still answers after its Workspace dropped"
+    );
+}
+
 const PRESS_UI: &str = r#"import { Stack, Text, Button, useAction, useQuery } from "liquid:app";
 
 export default function Press() {
