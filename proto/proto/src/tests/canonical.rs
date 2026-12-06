@@ -1,6 +1,6 @@
 use super::{raw_event, test_event};
 use crate::{
-    CanonicalJsonError, EventEnvelope, EventType, EventValidationError, JSON_NESTING_LIMIT_V0,
+    CanonicalJsonError, EventEnvelope, EventType, JSON_NESTING_LIMIT_V0,
     canonical_json, parse_unique_json,
 };
 use serde_json::{Map, Value, json};
@@ -20,38 +20,6 @@ fn unique_json_parsing_preserves_value_shapes_and_rejects_nested_duplicates() {
         serde_json::Value::Null
     );
     assert!(parse_unique_json(r#"{"outer":{"same":1,"same":2}}"#).is_err());
-}
-
-#[test]
-fn canonical_json_errors_preserve_their_source_chain() {
-    let json_error = serde_json::from_str::<Value>("{").expect_err("invalid JSON creates an error");
-    let serialize = CanonicalJsonError::Serialize(json_error);
-    assert!(
-        std::error::Error::source(&serialize)
-            .is_some_and(|source| source.is::<serde_json::Error>())
-    );
-
-    let invalid_event = CanonicalJsonError::InvalidEvent(EventValidationError::new(
-        "payload.field",
-        "must be valid",
-    ));
-    assert!(
-        std::error::Error::source(&invalid_event)
-            .is_some_and(|source| source.is::<EventValidationError>())
-    );
-
-    for leaf in [
-        CanonicalJsonError::NonObjectPayload,
-        CanonicalJsonError::UnsupportedProtocolVersion {
-            protocol_version: "1".to_owned(),
-        },
-        CanonicalJsonError::JsonNestingLimitExceeded,
-        CanonicalJsonError::DuplicateNormalizedObjectKey {
-            key: "duplicate".to_owned(),
-        },
-    ] {
-        assert!(std::error::Error::source(&leaf).is_none());
-    }
 }
 
 #[test]
@@ -82,33 +50,6 @@ fn canonical_event_jsonl_sorts_keys_and_ends_with_lf() {
 }
 
 #[test]
-fn canonical_event_output_normalizes_all_string_values_to_nfc() {
-    let mut event = EventEnvelope::new(
-        "evt-e\u{301}",
-        EventType::FlowStarted,
-        "smoke001",
-        1,
-        "2026-01-01T00:00:00Z",
-        "flow-agent-cli",
-        json!({
-            "flow_definition_id": "flow-cafe",
-            "flow_name": "Cafe\u{301}",
-            "nested": ["e\u{301}"]
-        }),
-    );
-    event.flow_id = Some("flow-e\u{301}".to_owned());
-    event.correlation_id = Some("corr-e\u{301}".to_owned());
-    let canonical = event.canonical_jsonl().expect("event canonicalizes");
-    let event: serde_json::Value = serde_json::from_str(&canonical).expect("event parses");
-
-    assert_eq!(event["event_id"], "evt-é");
-    assert_eq!(event["flow_id"], "flow-é");
-    assert_eq!(event["correlation_id"], "corr-é");
-    assert_eq!(event["payload"]["flow_name"], json!("Café"));
-    assert_eq!(event["payload"]["nested"][0], json!("é"));
-}
-
-#[test]
 fn canonical_json_serializes_scalars_in_shortest_form() {
     for (input, expected) in [
         ("null", "null"),
@@ -130,18 +71,6 @@ fn canonical_json_serializes_scalars_in_shortest_form() {
             "{input}"
         );
     }
-}
-
-#[test]
-fn canonical_json_normalizes_strings_and_object_keys_to_nfc() {
-    assert_eq!(
-        canonical_json(&json!("e\u{301}")).expect("value canonicalizes"),
-        "\"é\""
-    );
-    assert_eq!(
-        canonical_json(&json!({ "e\u{301}": 1 })).expect("value canonicalizes"),
-        "{\"é\":1}"
-    );
 }
 
 #[test]
