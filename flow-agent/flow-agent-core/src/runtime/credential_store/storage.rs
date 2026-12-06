@@ -169,3 +169,7 @@ pub(super) fn nearest_existing_credential_ancestor(path: &Path) -> PathBuf {
         .expect("test credential path has an existing ancestor")
         .to_owned()
 }
+
+#[cfg(test)]
+pub(crate) const CREDENTIAL_LOCK_DEADLINE: Duration =
+    crate::runtime::fs_guards::PROTECTED_STATE_LOCK_DEADLINE;

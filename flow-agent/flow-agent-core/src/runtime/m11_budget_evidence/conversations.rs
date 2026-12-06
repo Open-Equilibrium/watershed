@@ -1,5 +1,7 @@
 mod history;
 mod quantum;
+#[cfg(test)]
+pub(crate) use quantum::verify_conversation_operation_boundaries_for_test;
 mod replay;
 mod run_log;
 mod status;

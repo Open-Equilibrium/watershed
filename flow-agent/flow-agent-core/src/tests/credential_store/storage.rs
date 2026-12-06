@@ -1,14 +1,21 @@
 use super::super::helpers::empty_workspace;
-use super::support::{assert_no_credential_staging_files, credential, resolve};
+use super::support::{
+    assert_no_credential_staging_files, credential, resolve, };
 use crate::runtime::{
-    credential_store::CredentialStore,
+    credential_store::{
+        CREDENTIAL_LOCK_DEADLINE, CredentialStore, },
     fs_guards::{
         set_directory_sync_error_for_path_for_test, start_directory_sync_trace_for_test,
         take_directory_sync_trace_for_test,
     },
     types::RuntimeError,
 };
-use std::{cell::Cell, fs, io, os::unix::fs::MetadataExt as _};
+use std::{
+    cell::Cell,
+    fs, io,
+    os::unix::fs::MetadataExt as _,
+    time::Duration,
+};
 
 #[test]
 fn published_credential_finalization_is_retried_by_a_locked_refresh_that_writes_nothing() {
@@ -72,4 +79,41 @@ fn failed_credential_refresh_removes_its_atomic_staging_file() {
 
     assert!(result.is_err());
     assert_no_credential_staging_files(&parent);
+}
+
+#[test]
+fn credential_lock_deadline() {
+    assert_eq!(CREDENTIAL_LOCK_DEADLINE, Duration::from_secs(5));
+
+    let workspace = empty_workspace("credential-lock-deadline");
+    let path = workspace.join("private/credentials.json");
+    let store = CredentialStore::at(path.clone());
+    let prior = credential(100);
+    store.replace(&prior).expect("initial credential");
+    let held = store
+        .acquire_lock_for_test(|| Duration::ZERO, |_| {})
+        .expect("first mutation lock acquires");
+
+    let calls = Cell::new(0usize);
+    let result = store.replace_with_clock(
+        &credential(200),
+        || {
+            let call = calls.get();
+            calls.set(call + 1);
+            match call {
+                0 => Duration::ZERO,
+                1 => CREDENTIAL_LOCK_DEADLINE - Duration::from_nanos(1),
+                _ => CREDENTIAL_LOCK_DEADLINE,
+            }
+        },
+        |_| {},
+    );
+    assert!(result.is_err());
+    assert_eq!(store.read().expect("prior remains"), Some(prior));
+    drop(held);
+
+    fs::write(path.with_extension("lock"), b"abandoned").expect("abandoned lock file is staged");
+    store
+        .acquire_lock_for_test(|| Duration::ZERO, |_| {})
+        .expect("a stale lock file does not block authentication");
 }

@@ -26,6 +26,8 @@ pub use bounded_read::{decode_utf8, path_io_error, read_opened_file_with_limit};
 
 mod local_state;
 mod protected_inventory;
+#[cfg(test)]
+pub(crate) use local_state::PROTECTED_STATE_LOCK_DEADLINE;
 pub(crate) use local_state::unix_access_is_private;
 pub(crate) use local_state::{ProtectedStateLock, ProtectedStateLockError, canonical_decimal};
 pub(crate) use protected_inventory::verify_protected_aliases;

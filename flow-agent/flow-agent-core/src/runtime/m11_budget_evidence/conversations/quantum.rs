@@ -164,3 +164,39 @@ fn quantum_segment_writer(base: &Path, ordinal: usize) -> Result<BufWriter<File>
         .map(|file| BufWriter::with_capacity(MAX_CONVERSATION_IO_BUFFER_BYTES, file))
         .map_err(|error| error.to_string())
 }
+
+#[cfg(test)]
+pub(crate) fn verify_conversation_operation_boundaries_for_test(
+    workspace: &Path,
+) -> Result<(), String> {
+    const EVENT_COUNT: usize = MAX_CONVERSATION_SCAN_RECORDS + 1;
+    const EVENT_BYTES: usize = 512;
+    let fixture_bytes = u64::try_from(EVENT_COUNT.saturating_mul(EVENT_BYTES)).unwrap_or(u64::MAX);
+    write_current_event_fixture(
+        workspace,
+        QUANTUM_CONVERSATION_ID,
+        EVENT_COUNT,
+        fixture_bytes,
+    )?;
+    let (output, metrics) = measure_conversation_operation(|| {
+        replay_conversation_run_streaming(
+            workspace,
+            QUANTUM_CONVERSATION_ID,
+            QUANTUM_CONVERSATION_ID,
+            |_| Ok(()),
+        )
+    })
+    .map_err(|error| error.to_string())?;
+    validate_conversation_operation_metrics(&metrics)?;
+    if !metrics
+        .quanta
+        .iter()
+        .any(|quantum| quantum.entries == MAX_CONVERSATION_SCAN_RECORDS)
+    {
+        return Err("replay did not process one exact boundary quantum".to_owned());
+    }
+    if output.event_count != EVENT_COUNT {
+        return Err("replay skipped or duplicated an event".to_owned());
+    }
+    Ok(())
+}

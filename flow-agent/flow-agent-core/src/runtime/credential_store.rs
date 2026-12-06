@@ -10,6 +10,9 @@ pub(crate) use platform::default_credential_store_path;
 
 #[cfg(test)]
 pub(crate) use lifecycle::CREDENTIAL_STORE_MAX_BYTES;
+#[cfg(test)]
+pub(crate) use storage::{
+    CREDENTIAL_LOCK_DEADLINE, };
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use platform::macos_credential_path_has_acl_entries_for_test;
 

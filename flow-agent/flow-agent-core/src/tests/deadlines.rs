@@ -1,4 +1,8 @@
-use crate::runtime::deadlines::{DeadlineElapsed, HttpDeadlines, await_deadline, block_on_network};
+use crate::runtime::deadlines::{
+    AUTH_HTTP_DEADLINES, DeadlineElapsed, HttpDeadlines, RESPONSES_HTTP_DEADLINES, await_deadline,
+    block_on_network, build_http_client_from_builder,
+};
+use reqwest::dns::{Name, Resolve, Resolving};
 use std::{
     collections::HashSet,
     future::Future,
@@ -374,5 +378,41 @@ fn system_dns_timeout_and_cancellation_return_before_lookup_completion() {
         assert_lookup_command_error(result, authentication, cancellation);
         assert_eq!(held.completed.try_recv(), Err(mpsc::TryRecvError::Empty));
         held.release(name);
+    }
+}
+
+#[test]
+fn configured_connect_deadlines_fire_exactly_at_their_limit() {
+    for selected in [AUTH_HTTP_DEADLINES, RESPONSES_HTTP_DEADLINES] {
+        assert_eq!(selected.connect, Duration::from_secs(10));
+        block_on_paused_network(async move {
+            let client = build_http_client_from_builder(
+                reqwest::Client::builder().dns_resolver(PendingResolver),
+                HttpDeadlines {
+                    connect: selected.connect,
+                    header: selected.connect + Duration::from_secs(1),
+                    read: selected.connect + Duration::from_secs(1),
+                    overall: selected.connect + Duration::from_secs(1),
+                },
+            )
+            .expect("client builds");
+            let request =
+                tokio::spawn(async move { client.get("http://pending.invalid").send().await });
+            assert_pending(&request).await;
+            tokio::time::advance(selected.connect - Duration::from_nanos(1)).await;
+            assert_pending(&request).await;
+            tokio::time::advance(Duration::from_nanos(1)).await;
+            let result = expect_ready(request).await;
+            assert!(result.is_err());
+        });
+    }
+}
+
+#[derive(Debug)]
+struct PendingResolver;
+
+impl Resolve for PendingResolver {
+    fn resolve(&self, _name: Name) -> Resolving {
+        Box::pin(std::future::pending())
     }
 }

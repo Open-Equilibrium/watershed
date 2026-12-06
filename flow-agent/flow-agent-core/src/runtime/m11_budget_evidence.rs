@@ -6,6 +6,8 @@ pub(crate) use authoring::maximum_tool;
 mod conversations;
 mod protected_inventory;
 mod runner;
+#[cfg(test)]
+pub(crate) use conversations::verify_conversation_operation_boundaries_for_test;
 
 use std::{hint::black_box, path::Path, time::Duration};
 

@@ -1,9 +1,9 @@
 use super::super::helpers::empty_workspace;
 use crate::runtime::tool_runner::{
-    MAX_TOOL_STREAM_BYTES, ToolExecutionOutcome, ToolInvocation, ToolRunControl,
-    ToolTerminalClassification, execute_tool_invocation as execute_anchored_tool_invocation,
-    force_reap_timeout_for_test, observe_group_signals_for_test,
-};
+    MAX_TOOL_STREAM_BYTES, READY_CANCELLATION_MARKER, ToolExecutionOutcome,
+    ToolInvocation, ToolRunControl, ToolTerminalClassification,
+    execute_tool_invocation as execute_anchored_tool_invocation, force_reap_timeout_for_test,
+    measure_ready_tool_cancellation, observe_group_signals_for_test, };
 use crate::runtime::{fs_guards::AnchoredWorkspace, run_attempts::RunAttemptOutcome};
 use std::{
     cell::RefCell,
@@ -487,3 +487,26 @@ fn runner_term_grace() {
     assert!(started.elapsed() >= Duration::from_secs(1));
     assert!(started.elapsed() < Duration::from_secs(3));
 }
+
+#[test]
+fn runner_cancellation_lifecycle() {
+    let workspace = empty_workspace("runner-cancelled-after-ready");
+    let (_elapsed, outcome) = measure_ready_tool_cancellation(&workspace)
+        .expect("one ready Tool is cancelled through the production controller");
+
+    assert_eq!(outcome.status, RunAttemptOutcome::Cancelled);
+    assert_eq!(
+        outcome.classification,
+        Some(ToolTerminalClassification::Cancelled)
+    );
+    assert_eq!(outcome.exit_code, None);
+    assert!(outcome.stdout.is_empty());
+    assert!(outcome.stderr.is_empty());
+    assert_eq!(
+        std::fs::read(workspace.join(READY_CANCELLATION_MARKER))
+            .expect("the Tool published readiness"),
+        b"ready"
+    );
+}
+
+

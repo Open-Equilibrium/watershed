@@ -116,3 +116,11 @@ where
 {
     Ok(network::runtime()?.block_on(future))
 }
+
+#[cfg(test)]
+pub(crate) fn build_http_client_from_builder(
+    builder: reqwest::ClientBuilder,
+    deadlines: HttpDeadlines,
+) -> Result<reqwest::Client, reqwest::Error> {
+    configure_http_client(builder, deadlines)
+}

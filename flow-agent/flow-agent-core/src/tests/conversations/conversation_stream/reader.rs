@@ -214,3 +214,11 @@ fn exact_byte_quantum_stream(workspace: &Path) -> PathBuf {
     append_jsonl(&stream, &serde_json::json!({"next": true})).expect("next record rotates");
     stream
 }
+
+#[test]
+fn conversation_io_buffer_budget() {
+    crate::runtime::m11_budget_evidence::verify_conversation_operation_boundaries_for_test(
+        &empty_workspace("conversation-io-buffer-budget"),
+    )
+    .expect("replay stays within its finite scan and I/O bounds");
+}

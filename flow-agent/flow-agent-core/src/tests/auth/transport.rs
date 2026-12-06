@@ -3,12 +3,11 @@ use crate::{
     runtime::{
         auth::{
             DeviceAuthorization, DevicePoll, MAX_OAUTH_DEVICE_POLL_BODY_BYTES,
-            MAX_OAUTH_TOKEN_BODY_BYTES, MAX_OAUTH_USER_CODE_BODY_BYTES,
-            exchange_authorization_code_at, exchange_authorization_code_body_with_transport,
+            MAX_OAUTH_TOKEN_BODY_BYTES, MAX_OAUTH_USER_CODE_BODY_BYTES, exchange_authorization_code_at, exchange_authorization_code_body_with_transport,
             parse_device_authorization_body, parse_device_poll_body, parse_token_body,
-            poll_device_authorization_body_with_transport, post_json_with_deadlines,
-            refresh_credential_at, refresh_credential_with_transport,
-            request_device_authorization_body_with_transport, send_auth_request_async,
+            poll_device_authorization_body_with_transport, post_json_with_deadlines, read_loopback_callback, refresh_credential_at,
+            refresh_credential_with_transport, request_device_authorization_body_with_transport,
+            send_auth_request_async,
         },
         deadlines::{AUTH_HTTP_DEADLINES, HttpDeadlines, build_http_client},
         types::RuntimeError,
@@ -465,5 +464,29 @@ fn oauth_user_code_body_budget() {
             .and_then(|body| parse_device_authorization_body(&body));
         assert_eq!(result.is_ok(), accepted);
         assert_eq!(delivered.get(), accepted);
+    }
+}
+
+#[test]
+fn oauth_callback_http_head_budget() {
+    const MAXIMUM: usize = 16_384;
+    let prefix = b"GET /auth/callback?state=s&code=c HTTP/1.1\r\nX-Pad: ";
+    let suffix = b"\r\n\r\n";
+
+    for (head_bytes, accepted) in [(MAXIMUM, true), (MAXIMUM + 1, false)] {
+        let mut request = Vec::from(prefix);
+        request.resize(head_bytes - suffix.len(), b'x');
+        request.extend_from_slice(suffix);
+        let listener = TcpListener::bind("127.0.0.1:0").expect("loopback binds");
+        let address = listener.local_addr().expect("loopback address");
+        let client = thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).expect("loopback connects");
+            stream.write_all(&request).expect("callback head writes");
+        });
+        let (mut stream, _) = listener.accept().expect("callback accepts");
+        let result = read_loopback_callback(&mut stream, "s");
+        client.join().expect("callback client completes");
+
+        assert_eq!(result.is_ok(), accepted, "{head_bytes}");
     }
 }

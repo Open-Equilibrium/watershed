@@ -1,6 +1,6 @@
 use crate::runtime::tool_runner::{
-    MAX_TOOL_EXEC_BYTES, ToolInvocation, ToolRunnerError, build_tool_invocation,
-    encoded_exec_vector_bytes, validate_tool_invocation,
+    MAX_TOOL_EXEC_BYTES, MAX_TOOL_EXEC_ENTRIES, ToolInvocation, ToolRunnerError,
+    build_tool_invocation, encoded_exec_vector_bytes, validate_tool_invocation,
 };
 use std::collections::BTreeMap;
 
@@ -242,5 +242,22 @@ fn predefined_commands_have_only_the_approved_productive_mappings() {
     assert!(matches!(
         build_tool_invocation(&unsupported, &parameters),
         Err(ToolRunnerError::UnsupportedCommand)
+    ));
+}
+
+#[test]
+fn runner_exec_entry_budget() {
+    let exact_entries = ToolInvocation {
+        executable: "/bin/echo".to_owned(),
+        argv: vec![String::new(); MAX_TOOL_EXEC_ENTRIES - 1],
+    };
+    assert!(validate_tool_invocation(&exact_entries).is_ok());
+    let too_many = ToolInvocation {
+        executable: "/bin/echo".to_owned(),
+        argv: vec![String::new(); MAX_TOOL_EXEC_ENTRIES],
+    };
+    assert!(matches!(
+        validate_tool_invocation(&too_many),
+        Err(ToolRunnerError::ExecEntryBudget { actual }) if actual == MAX_TOOL_EXEC_ENTRIES + 1
     ));
 }

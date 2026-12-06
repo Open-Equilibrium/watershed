@@ -198,3 +198,16 @@ pub(crate) fn spawn_reaped(command: &mut Command) -> Result<Pid, RuntimeError> {
     });
     Ok(pid)
 }
+
+#[cfg(test)]
+pub(crate) fn read_loopback_callback(
+    stream: &mut TcpStream,
+    expected_state: &str,
+) -> Result<OAuthCallback, RuntimeError> {
+    read_loopback_callback_until(
+        stream,
+        expected_state,
+        Instant::now() + Duration::from_secs(5),
+        LOOPBACK_CALLBACK_CONNECTION_DEADLINE,
+    )
+}
