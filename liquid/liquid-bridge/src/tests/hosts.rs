@@ -308,6 +308,7 @@ fn a_revoked_device_is_told_to_pair_again_and_is_not_shown_offline() {
 }
 
 #[test]
+#[ignore = "needs the operating system's keychain"]
 fn the_keychain_keeps_a_device_token_under_its_address() {
     let address = "ws://liquid-bridge-test.invalid:3774";
     let keys = DeviceTokens {};

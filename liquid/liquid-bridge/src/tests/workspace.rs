@@ -817,6 +817,7 @@ fn a_window_never_exceeds_its_cap() {
 }
 
 #[test]
+#[ignore = "needs the operating system's keychain"]
 fn the_keychain_keeps_a_replica_key() {
     let keychain = crate::keys::Keychain;
     let name = "liquid-bridge-test";
