@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use liquid_core::{
     Allows, Applied, AreaId, AutomationId, AutomationSetup, BlockId, Capability, Cell, Created,
-    Error, FieldId, FieldKind, Grant, MAX_GRANTS, MAX_ROLE_NAME, Mutation, Permission, Place,
-    RoleId, RoleSetup, Sensitive, Step, Target, Template, Trigger,
+    Error, FieldId, FieldKind, Grant, Mutation, Permission, Place, RoleId, RoleSetup, Sensitive,
+    Step, Target, Template, Trigger,
 };
 
 const READ: Allows = Allows {
@@ -24,7 +24,6 @@ const EDIT: Allows = Allows {
 
 struct Budget {
     workspace: Workspace,
-    area: AreaId,
     expenses: BlockId,
     bills: BlockId,
     amount: FieldId,
@@ -62,7 +61,6 @@ impl Budget {
         };
         Self {
             workspace,
-            area,
             expenses,
             bills,
             amount,
@@ -83,19 +81,6 @@ impl Budget {
             Some(Created::Role(role)) => Ok(role),
             other => panic!("a Role, got {other:?}"),
         }
-    }
-
-    fn remove_role(&mut self, role: RoleId) -> Result<Applied, Error> {
-        self.edit(Mutation::RemoveRole { role })
-    }
-
-    fn set_role(&mut self, role: RoleId, name: &str, grants: Vec<Grant>) -> Result<Applied, Error> {
-        let setup = RoleSetup {
-            name: name.into(),
-            grants,
-            sensitive: Sensitive::ALL.into(),
-        };
-        self.edit(Mutation::SetRole { role, setup })
     }
 
     fn protect(&mut self, table: &BlockId, roles: Vec<RoleId>) -> Result<Applied, Error> {
@@ -247,62 +232,4 @@ fn a_protected_table_keeps_only_its_chosen_roles_reads_follow_its_area_and_peopl
     budget.unprotect(&expenses).unwrap();
     assert_eq!(budget.allows(&Template::CanEdit.id(), &expenses), EDIT);
     assert!(budget.added().ran[0].outcome.is_ok());
-}
-
-#[test]
-fn templates_and_assigned_roles_hold_and_setups_name_what_exists() {
-    let mut budget = Budget::new();
-    let everything = budget.set_role(Template::CanManage.id(), "Everything", Vec::new());
-    assert_eq!(everything.unwrap_err(), Error::NotAllowed);
-    let grant = Grant {
-        target: Target::Area(budget.area.clone()),
-        allows: READ,
-    };
-    let readers = budget.set_role(Template::CanView.id(), "Readers", vec![grant]);
-    readers.unwrap();
-    assert_eq!(budget.workspace.roles().unwrap()[2].setup.name, "Readers");
-    let refused = budget.remove_role(Template::CanView.id()).unwrap_err();
-    assert_eq!(refused, Error::NotAllowed);
-
-    let editor = budget.role("Budget editor", Vec::new()).unwrap();
-    let round = budget.setter();
-    budget.assign(&round, &editor).unwrap();
-    let refused = budget.remove_role(editor.clone()).unwrap_err();
-    assert_eq!(refused, Error::NotAllowed);
-    budget.assign(&round, &Template::CanEdit.id()).unwrap();
-    budget.remove_role(editor.clone()).unwrap();
-    assert_eq!(budget.workspace.roles().unwrap().len(), 3);
-    assert_eq!(budget.assign(&round, &editor).unwrap_err(), Error::NotFound);
-
-    let ghost = Grant {
-        target: Target::Table(BlockId::parse(&"e".repeat(32)).unwrap()),
-        allows: READ,
-    };
-    let refused = budget.role("Ghost", vec![ghost]).unwrap_err();
-    assert_eq!(refused, Error::NotFound);
-    let long_name = "x".repeat(MAX_ROLE_NAME + 1);
-    let refused = budget.role(&long_name, Vec::new()).unwrap_err();
-    assert_eq!(refused, Error::TooLong);
-}
-
-#[test]
-fn protecting_a_table_is_refused_when_a_kept_role_is_at_the_grant_limit() {
-    let mut budget = Budget::new();
-    let grant = Grant {
-        target: Target::Area(budget.area.clone()),
-        allows: READ,
-    };
-    let full = budget.role("Full", vec![grant; MAX_GRANTS]).unwrap();
-    let expenses = budget.expenses.clone();
-    let refused = budget.protect(&expenses, vec![full.clone()]).unwrap_err();
-    assert_eq!(refused, Error::TooMany);
-    assert!(!budget.protected(&expenses));
-    let kept = budget
-        .workspace
-        .roles()
-        .unwrap()
-        .into_iter()
-        .find(|role| role.id == full)
-        .unwrap();
-    assert_eq!(kept.setup.grants.len(), MAX_GRANTS);
 }

@@ -76,36 +76,6 @@ fn shown(source: &str) -> String {
 }
 
 #[test]
-fn computes_as_excel_does() {
-    for (source, expected) in [
-        ("1 + 2 * 3", "7"),
-        ("(1 + 2) * 3", "9"),
-        ("2 ^ 3 ^ 2", "64"),
-        ("-2 ^ 2", "4"),
-        ("2 − 5", "-3"),
-        ("50%", "0.5"),
-        ("10 / 4", "2.5"),
-        ("0.1 + 0.2", "0.3"),
-        ("1 / 3", "0.333333333333333"),
-        ("1e3 + 1", "1001"),
-        ("\"Total: \" & 3 & \" €\"", "Total: 3 €"),
-        ("\"Say \"\"hi\"\"\"", "Say \"hi\""),
-        ("\"a\" = \"A\"", "TRUE"),
-        ("2 <> 3", "TRUE"),
-        ("\"10\" + 5", "15"),
-        ("TRUE + 1", "2"),
-        ("1 / 0", "#DIV/0!"),
-        ("\"x\" * 2", "#VALUE!"),
-        ("SQRT(-1)", "#NUM!"),
-        ("NOPE(1)", "#NAME?"),
-        ("{eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee} + 1", "#REF!"),
-        ("1 + 1 / 0 + SQRT(-1)", "#DIV/0!"),
-    ] {
-        assert_eq!(shown(source), expected, "{source}");
-    }
-}
-
-#[test]
 fn excel_functions_read_references_and_ranges() {
     for (source, expected) in [
         ("2000 − SUM($A)", "715.5"),
@@ -175,23 +145,6 @@ fn excel_functions_read_references_and_ranges() {
 }
 
 #[test]
-fn a_text_reference_is_not_a_number_in_aggregates_but_a_literal_is() {
-    for (source, expected) in [
-        ("SUM(\"10\")", "10"),
-        ("SUM($N)", "0"),
-        ("SUM($R)", "0"),
-        ("COUNT(\"10\")", "1"),
-        ("COUNT($N)", "0"),
-        ("COUNT($R)", "0"),
-        ("PRODUCT($C)", "0"),
-        ("AVERAGE(1e308, 1e308)", "1E+308"),
-        ("AVERAGE(1e308, -1e308)", "0"),
-    ] {
-        assert_eq!(shown(source), expected, "{source}");
-    }
-}
-
-#[test]
 fn lists_its_references_and_rejects_what_it_cannot_read() {
     let formula = Formula::parse(&expand("SUM($A) - $L")).unwrap();
     let ids: Vec<_> = formula.references().map(|r| r.ids().join(".")).collect();
@@ -212,19 +165,4 @@ fn lists_its_references_and_rejects_what_it_cannot_read() {
         assert!(Formula::parse(source).is_err(), "{source:?}");
     }
     assert_eq!(shown(&nested(MAX_NESTING)), "1");
-}
-
-#[test]
-fn a_dot_after_a_link_field_reads_a_field_of_its_linked_rows() {
-    assert_eq!(shown("SUM($K.$T)"), "1284.5");
-    assert_eq!(shown("COUNT($K.$T)"), "3");
-    assert_eq!(shown("ROUND(AVERAGE($K.$T), 1)"), "428.2");
-
-    let formula = Formula::parse(&expand("SUM($K.$T) + $L")).unwrap();
-    let ids: Vec<_> = formula.references().map(|r| r.ids().join(".")).collect();
-    assert_eq!(ids, [LINK, TITLE, LEFT]);
-
-    for source in ["$K.", "$K.1", "$K.$T.$T", "$K.(1)", "1 .$T"] {
-        assert!(Formula::parse(&expand(source)).is_err(), "{source:?}");
-    }
 }

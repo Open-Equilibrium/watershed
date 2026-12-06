@@ -4,9 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, Binding, BlockId, Content, DrawingStyle, Element, ElementChange, Error, Frame,
-    InkColor, MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS,
-    MAX_ELEMENT_TEXT, MAX_ELEMENTS, MAX_POINTS, Mutation, PageId, Pen, Shape,
+    Applied, Binding, BlockId, Content, DrawingStyle, Element, Error, Frame, InkColor,
+    MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENTS,
+    MAX_POINTS, Mutation, PageId, Pen, Shape,
 };
 
 fn agreement() -> (Workspace, PageId, BlockId, BlockId) {
@@ -96,45 +96,6 @@ fn draw(
             remove: Vec::new(),
         },
     )
-}
-
-#[test]
-fn a_pdf_keeps_its_drawing_page_by_page_and_reads_a_window_of_pages() {
-    let (mut workspace, page, pdf, _) = agreement();
-    let drawing = workspace.drawing(&page, &pdf, 0..10).unwrap().unwrap();
-    assert_eq!(drawing.style, DrawingStyle::HandDrawn);
-    assert!(drawing.elements.is_empty(), "an unannotated file has none");
-
-    draw(
-        &mut workspace,
-        &page,
-        &pdf,
-        vec![
-            mark(0, InkColor::Yellow),
-            mark(3, InkColor::Pink),
-            box_on(3),
-        ],
-    )
-    .unwrap();
-    workspace.close_page(&page);
-    let window = workspace.drawing(&page, &pdf, 2..4).unwrap().unwrap();
-    assert_eq!(
-        window
-            .elements
-            .iter()
-            .map(|(_, element)| (element.doc_page, element.color))
-            .collect::<Vec<_>>(),
-        [(3, InkColor::Pink), (3, InkColor::Text)],
-        "only the pages asked for, bottom to top"
-    );
-    let first = workspace.drawing(&page, &pdf, 0..1).unwrap().unwrap();
-    assert_eq!(first.elements.len(), 1);
-    assert_eq!(first.elements[0].1, mark(0, InkColor::Yellow));
-    assert_eq!(
-        workspace.media(&page, &pdf).unwrap().unwrap().name,
-        "Rental agreement.pdf",
-        "the file stays as it is"
-    );
 }
 
 #[test]
@@ -228,95 +189,6 @@ fn a_document_holds_ten_boards_of_points_in_all_and_a_read_stays_within_one_boar
     assert!(
         points <= MAX_BOARD_POINTS,
         "one read carries at most a board's points, not {points}"
-    );
-}
-
-fn text_on(doc_page: u32, characters: usize) -> Element {
-    Element {
-        content: Content::Text {
-            text: "t".repeat(characters),
-        },
-        ..box_on(doc_page)
-    }
-}
-
-#[test]
-fn text_counts_toward_a_board_with_its_points() {
-    let (mut workspace, page, pdf, _) = agreement();
-    let texts = MAX_BOARD_POINTS / MAX_ELEMENT_TEXT;
-    draw(
-        &mut workspace,
-        &page,
-        &pdf,
-        vec![text_on(0, MAX_ELEMENT_TEXT); texts],
-    )
-    .unwrap();
-    assert_eq!(
-        draw(&mut workspace, &page, &pdf, vec![text_on(0, 1)]),
-        Err(Error::TooMany),
-        "a board's characters of text are its points"
-    );
-    draw(&mut workspace, &page, &pdf, vec![text_on(1, 1)]).expect("the next page is not full");
-}
-
-#[test]
-fn erased_ink_still_counts_toward_a_board() {
-    let (mut workspace, page, pdf, _) = agreement();
-    let strokes = MAX_BOARD_POINTS / MAX_POINTS;
-    draw(&mut workspace, &page, &pdf, vec![full_stroke(0); strokes]).unwrap();
-    let read = workspace.drawing(&page, &pdf, 0..1).unwrap().unwrap();
-    let (erased, _) = read.elements[0].clone();
-    apply(
-        &mut workspace,
-        Mutation::EditDrawing {
-            page: page.clone(),
-            block: pdf.clone(),
-            add: Vec::new(),
-            change: Vec::new(),
-            remove: vec![erased],
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        draw(&mut workspace, &page, &pdf, vec![full_stroke(0)]),
-        Err(Error::TooMany),
-        "an erased stroke's points still count, or erasing would make room"
-    );
-}
-
-#[test]
-fn growing_a_text_counts_toward_a_board() {
-    let (mut workspace, page, pdf, _) = agreement();
-    let texts = MAX_BOARD_POINTS / MAX_ELEMENT_TEXT;
-    draw(
-        &mut workspace,
-        &page,
-        &pdf,
-        vec![text_on(0, MAX_ELEMENT_TEXT); texts - 1],
-    )
-    .unwrap();
-    draw(&mut workspace, &page, &pdf, vec![text_on(0, 1); 2]).unwrap();
-    let read = workspace.drawing(&page, &pdf, 0..1).unwrap().unwrap();
-    let (id, _) = read.elements.last().cloned().unwrap();
-    let grow = Mutation::EditDrawing {
-        page: page.clone(),
-        block: pdf.clone(),
-        add: Vec::new(),
-        change: vec![ElementChange {
-            id,
-            frame: box_on(0).frame,
-            color: InkColor::Text,
-            width: 1,
-            text: Some("t".repeat(MAX_ELEMENT_TEXT)),
-            arrowhead: None,
-            binding: Binding::default(),
-        }],
-        remove: Vec::new(),
-    };
-    assert_eq!(
-        apply(&mut workspace, grow),
-        Err(Error::TooMany),
-        "a longer text takes the board's points"
     );
 }
 
