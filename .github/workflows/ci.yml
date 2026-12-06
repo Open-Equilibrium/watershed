@@ -283,7 +283,7 @@ jobs:
           cargo nextest run --no-fail-fast \
             --config 'target."cfg(all())".runner = ["node", "../../scripts/run-isolated-rust-test.mjs"]' \
             --locked -p meta-harness-cli -p meta-harness-core -p liquid_bridge -p liquid-core -p liquid-storage -p liquid-app-runtime -p liquid-cli -p liquid-channel --all-targets --all-features
-          cargo llvm-cov report --fail-under-lines 88 \
+          cargo llvm-cov report --fail-under-lines 85 \
             --ignore-filename-regex "$COVERAGE_EXCLUSIONS" --show-missing-lines
 
   flow-agent:
@@ -472,7 +472,7 @@ jobs:
             --config 'target."cfg(all())".runner = ["node", "../../scripts/run-isolated-rust-test.mjs"]' \
             --locked --workspace --all-targets --all-features
           /bin/sh scripts/run-m12-readiness-negatives.sh
-          cargo llvm-cov report --fail-under-lines 88 \
+          cargo llvm-cov report --fail-under-lines 85 \
             --ignore-filename-regex "$COVERAGE_EXCLUSIONS" --show-missing-lines
 
       - name: Retain tested native download

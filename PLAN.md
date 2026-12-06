@@ -21,6 +21,16 @@ Approved after the dependency audit of 2026-11-23.
 - Before Android: keyring-core with a store per platform. Before Windows or Android: native_toolchain_rust 1.1.1 or later in the lock.
 - Before each product's first release: third-party notices in every bundle for SQLCipher, OpenSSL and the linked Rust crates.
 
+## T3 Code 0.1.14 refactor
+
+ADR-0350, one PR in step commits:
+
+1. Pin T3 Code 0.1.14.
+2. Meta-Harness moves threads and links hosts through T3; its own host move, pairing and tunnel go.
+3. Delete what else T3 now covers.
+4. Halve the test lines across the repository, keep regression tests only, line coverage at least 85% ([TESTING.md](TESTING.md)).
+5. Liquid's agent surface reaches T3's GUI 1:1 in Flutter.
+
 ## Milestones
 
 ### M1.2 — Flow-owned write protection
