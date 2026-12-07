@@ -29,7 +29,7 @@ pub(crate) struct Http {
 
 impl Http {
     pub fn new(origin: &str, issue: Issue) -> Result<Self, String> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let origin = Url::parse(origin).map_err(|e| format!("T3's address is not a URL: {e}"))?;
         let client = reqwest::Client::builder()
             .no_proxy()
@@ -203,5 +203,52 @@ mod tests {
         assert_eq!(answer, json!({}));
         assert_eq!(server.await.unwrap(), ["stale", "fresh"]);
         assert_eq!(issued.load(Ordering::SeqCst), 2);
+    }
+
+    const KEY_SHARE_EXTENSION: u16 = 0x0033;
+    const X25519MLKEM768: u16 = 0x11EC;
+
+    #[tokio::test]
+    async fn an_https_request_offers_the_hybrid_post_quantum_key_share_first() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("https://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut header = [0u8; 5];
+            socket.read_exact(&mut header).await.unwrap();
+            let mut handshake = vec![0u8; usize::from(u16::from_be_bytes([header[3], header[4]]))];
+            socket.read_exact(&mut handshake).await.unwrap();
+            handshake
+        });
+        let issue: Issue = Arc::new(|| Box::pin(async { Ok("token".to_owned()) }));
+        let http = Http::new(&origin, issue).unwrap();
+        assert!(http.post("/api/ping", &json!({})).await.is_err());
+        assert_eq!(
+            first_key_share_group(&server.await.unwrap()),
+            Some(X25519MLKEM768)
+        );
+    }
+
+    fn first_key_share_group(handshake: &[u8]) -> Option<u16> {
+        let be16 = |at: usize| {
+            Some(u16::from_be_bytes([
+                *handshake.get(at)?,
+                *handshake.get(at + 1)?,
+            ]))
+        };
+        let mut at = 4 + 2 + 32;
+        at += 1 + usize::from(*handshake.get(at)?);
+        at += 2 + usize::from(be16(at)?);
+        at += 1 + usize::from(*handshake.get(at)?);
+        let end = at + 2 + usize::from(be16(at)?);
+        at += 2;
+        while at + 4 <= end {
+            let (kind, len) = (be16(at)?, usize::from(be16(at + 2)?));
+            if kind == KEY_SHARE_EXTENSION {
+                return be16(at + 6);
+            }
+            at += 4 + len;
+        }
+        None
     }
 }

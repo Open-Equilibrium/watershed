@@ -49,7 +49,7 @@ fn configure_http_client(
     builder: reqwest::ClientBuilder,
     deadlines: HttpDeadlines,
 ) -> Result<reqwest::Client, reqwest::Error> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     builder
         .connect_timeout(deadlines.connect)
         .read_timeout(deadlines.read)
