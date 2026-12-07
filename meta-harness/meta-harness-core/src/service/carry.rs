@@ -12,16 +12,11 @@ use crate::hosts;
 use crate::remote;
 use crate::thread::Thread;
 
-pub(super) fn once_departed(
-    shared: Arc<Shared>,
-    thread: Thread,
-    environment: String,
-    handoff_id: String,
-) {
+pub(super) fn once_departed(shared: Arc<Shared>, thread: Thread, handoff: Handoff, started: bool) {
     let task = tokio::spawn({
         let shared = shared.clone();
         async move {
-            if let Err(error) = depart(&shared, &thread, &environment, &handoff_id).await {
+            if let Err(error) = depart(&shared, &thread, &handoff, started).await {
                 eprintln!(
                     "meta: the agent of thread {} did not move with it: {error}",
                     thread.id()
@@ -41,25 +36,8 @@ pub(super) fn resume(shared: &Arc<Shared>) {
     detached.push(task.abort_handle());
 }
 
-pub(crate) fn resumable(handoff: &Handoff) -> Option<(String, String)> {
-    match handoff {
-        Handoff::Pending {
-            handoff_id,
-            environment_id,
-            ..
-        }
-        | Handoff::Departing {
-            handoff_id,
-            environment_id,
-            ..
-        }
-        | Handoff::Departed {
-            handoff_id,
-            environment_id,
-            ..
-        } => Some((handoff_id.clone(), environment_id.clone())),
-        Handoff::Failed { .. } => None,
-    }
+pub(crate) fn resumable(handoff: &Handoff) -> bool {
+    !matches!(handoff, Handoff::Failed { .. })
 }
 
 async fn rearm(shared: Arc<Shared>) {
@@ -77,9 +55,9 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
         let project = shared.host.project(Path::new(&agent.root)).await?;
         let thread = project.open(&agent.thread).await?;
         crate::util::lock(armed).insert(agent.id.clone());
-        let resume = thread.snapshot().handoff.as_ref().and_then(resumable);
-        if let Some((handoff_id, environment_id)) = resume {
-            once_departed(shared.clone(), thread, environment_id, handoff_id);
+        let resume = thread.snapshot().handoff.filter(resumable);
+        if let Some(handoff) = resume {
+            once_departed(shared.clone(), thread, handoff, true);
         }
     }
     Ok(())
@@ -135,20 +113,26 @@ fn settled(
 async fn depart(
     shared: &Arc<Shared>,
     thread: &Thread,
-    environment: &str,
-    handoff_id: &str,
+    handoff: &Handoff,
+    started: bool,
 ) -> Result<(), String> {
-    match settle(thread, handoff_id, true).await? {
-        Settled::Departed(departed_as) => carry(shared, thread, environment, &departed_as).await,
+    match settle(thread, handoff, started).await? {
+        Settled::Departed(departed_as) => {
+            carry(shared, thread, handoff.environment_id(), &departed_as).await
+        }
         Settled::Failed | Settled::Over => Ok(()),
     }
 }
 
 pub(crate) async fn settle(
     thread: &Thread,
-    handoff_id: &str,
+    start: &Handoff,
     started: bool,
 ) -> Result<Settled, String> {
+    if let Handoff::Departed { thread_id, .. } = start {
+        return Ok(Settled::Departed(thread_id.clone()));
+    }
+    let handoff_id = start.handoff_id();
     let mut seen = false;
     loop {
         let (snapshot, mut events) = thread.subscribe();
@@ -259,15 +243,14 @@ mod tests {
 
     #[test]
     fn a_restart_resumes_a_move_that_is_pending_or_departed_but_not_a_failed_one() {
-        let expected = Some(("mine".to_owned(), "env-b".to_owned()));
-        assert_eq!(resumable(&pending("mine")), expected);
-        assert_eq!(resumable(&departed("mine", "thread:import:1")), expected);
+        assert!(resumable(&pending("mine")));
+        assert!(resumable(&departed("mine", "thread:import:1")));
         let failed = Handoff::Failed {
             handoff_id: "mine".to_owned(),
             environment_id: "env-b".to_owned(),
             label: "B".to_owned(),
             last_error: "refused".to_owned(),
         };
-        assert_eq!(resumable(&failed), None);
+        assert!(!resumable(&failed));
     }
 }

@@ -46,6 +46,15 @@ impl Handoff {
             | Self::Failed { handoff_id, .. } => handoff_id,
         }
     }
+
+    pub(crate) fn environment_id(&self) -> &str {
+        match self {
+            Self::Pending { environment_id, .. }
+            | Self::Departing { environment_id, .. }
+            | Self::Departed { environment_id, .. }
+            | Self::Failed { environment_id, .. } => environment_id,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

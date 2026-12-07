@@ -736,8 +736,7 @@ impl Session {
                 let state = thread
                     .handoff_start(&environment_id, project_id.as_deref())
                     .await?;
-                let handoff_id = state.handoff_id().to_owned();
-                carry::once_departed(self.shared.clone(), thread, environment_id, handoff_id);
+                carry::once_departed(self.shared.clone(), thread, state.clone(), false);
                 to(state)
             }
             call => thread_call(&thread, call).await,
