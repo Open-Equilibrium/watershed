@@ -5,8 +5,8 @@ use super::{
 use crate::runtime::{
     execution_plan::{FlowExecutionAction, FlowExecutionOptions, ToolSideEffectMode},
     planning::plan_flow,
-    run_input::{parse_flow_run_input, read_flow_run_input_file},
-    types::EventClock,
+    run_input::{MAX_FLOW_RUN_INPUT_BYTES, parse_flow_run_input, read_flow_run_input_file},
+    types::{EventClock, RuntimeError},
 };
 use std::fs;
 
@@ -71,6 +71,32 @@ fn selected_root_flow_input_is_typed_canonical_and_enters_the_first_phase() {
     );
 }
 
+#[test]
+fn run_input_rejects_noncanonical_duplicate_unknown_and_oversized_sources() {
+    let canonical = canonical_input(serde_json::json!({"type":"boolean","value":true}));
+    assert!(parse_flow_run_input(&canonical).is_ok());
+
+    for source in [
+        r#"{ "schema":"flow-run-input-v0","value":{"type":"boolean","value":true}}"#,
+        r#"{"schema":"flow-run-input-v0","schema":"flow-run-input-v0","value":{"type":"boolean","value":true}}"#,
+        r#"{"extra":true,"schema":"flow-run-input-v0","value":{"type":"boolean","value":true}}"#,
+        r#"{"schema":"flow-run-input-v0","value":{"extra":true,"type":"boolean","value":true}}"#,
+        r#"{"schema":"other","value":{"type":"boolean","value":true}}"#,
+        r#"{"schema":"flow-run-input-v0","value":{"type":"map","value":{"x":{"type":"string","value":"a"},"x":{"type":"string","value":"b"}}}}"#,
+    ] {
+        assert!(
+            matches!(parse_flow_run_input(source), Err(RuntimeError::Usage(_))),
+            "source unexpectedly accepted: {source}"
+        );
+    }
+
+    let oversized = "x".repeat(MAX_FLOW_RUN_INPUT_BYTES + 1);
+    assert!(matches!(
+        parse_flow_run_input(&oversized),
+        Err(RuntimeError::Usage(message)) if message.contains("exceeds max")
+    ));
+}
+
 fn typed_container(kind: &str, entries: usize) -> String {
     let value = serde_json::json!({"type": "boolean", "value": true});
     let payload = if kind == "list" {
@@ -125,4 +151,27 @@ fn run_input_file_entrypoint_is_bounded_and_uses_workspace_relative_paths() {
         "{escaped}"
     );
     assert!(read_flow_run_input_file(&workspace, "missing.json").is_err());
+}
+
+#[test]
+fn run_input_diagnostics_distinguish_document_and_typed_value_failures() {
+    let cases = [
+        ("[]", "run input must be a JSON object"),
+        (
+            r#"{"schema":"flow-run-input-v0"}"#,
+            "run input must contain exactly schema and value",
+        ),
+        (
+            r#"{"schema":"flow-run-input-v0","value":{"type":"unknown"}}"#,
+            "run input value is invalid",
+        ),
+        (
+            r#"{"schema":"flow-run-input-v0","value":{"type":"integer","value":"01"}}"#,
+            "run input value is invalid",
+        ),
+    ];
+    for (source, expected) in cases {
+        let error = parse_flow_run_input(source).expect_err("invalid run input is rejected");
+        assert!(error.to_string().contains(expected), "{error}");
+    }
 }

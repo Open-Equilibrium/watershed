@@ -165,3 +165,29 @@ fn production_lines(source: &str) -> Vec<(usize, &str)> {
 fn is_test_attribute(trimmed: &str) -> bool {
     trimmed == "#[test]" || trimmed == "#[cfg(test)]" || trimmed.starts_with("#[cfg(all(test,")
 }
+
+#[test]
+fn production_lines_skip_test_items_and_comments_but_keep_cfg_items_outside_test() {
+    for (source, expected) in [
+        (
+            "fn kept() {\n    // file.sync_all();\n}\n#[cfg(test)]\nmod tests {\n    fn scratch() {\n        f.sync_all();\n    }\n}\nlet kept = 1;\n",
+            vec!["fn kept() {", "}", "let kept = 1;"],
+        ),
+        (
+            "#[cfg(any(test, unix))]\nfn p(f:&File){\n    f.sync_all().unwrap();\n}\n",
+            vec![
+                "#[cfg(any(test, unix))]",
+                "fn p(f:&File){",
+                "    f.sync_all().unwrap();",
+                "}",
+            ],
+        ),
+    ] {
+        let lines: Vec<&str> = production_lines(source)
+            .into_iter()
+            .map(|(_, line)| line)
+            .collect();
+
+        assert_eq!(lines, expected);
+    }
+}

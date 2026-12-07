@@ -107,6 +107,21 @@ fn verified_reader_streams_only_after_cursor_through_high_watermark() {
 }
 
 #[test]
+fn verified_reader_invokes_the_sink_before_reading_later_records() {
+    let (_workspace, path, started, _completed, mut reader) =
+        reader_fixture("tail-verified-streaming", "tailverifiedstream001");
+    fs::write(path, format!("{started}not-json\n")).expect("later invalid record writes");
+
+    let error = reader
+        .visit_verified_after(0, u64::MAX, |_event, _line| {
+            Err(RuntimeError::Usage("sink stopped".to_owned()))
+        })
+        .expect_err("the first streamed callback stops before the later record is retained");
+
+    assert!(matches!(error, RuntimeError::Usage(message) if message == "sink stopped"));
+}
+
+#[test]
 fn reader_buffers_partial_jsonl_and_utf8_until_the_line_is_complete() {
     let workspace = empty_workspace("tail-partial");
     let session_dir = crate::tests::helpers::ensure_workspace_session_dir(&workspace);
@@ -192,6 +207,30 @@ fn incremental_reader_does_not_skip_an_append_after_reading_a_new_segment() {
 }
 
 #[test]
+fn incremental_reader_defers_unverified_segment_layout_to_final_replay() {
+    let (_workspace, path, _started, completed, mut reader) =
+        reader_fixture("tail-deferred-segments", "taildeferredsegments001");
+    assert_eq!(reader.read_after(0).expect("prefix reads").len(), 1);
+    let lock = path.with_extension("lock");
+    fs::write(&lock, b"").expect("session lock written");
+    fs::write(
+        path.with_file_name("taildeferredsegments001.000003.jsonl"),
+        b"",
+    )
+    .expect("unverified high segment written");
+    assert_protocol_contains(reader.read_after(1), "non-contiguous");
+    append_session_log_line(&path, &completed).expect("terminal event appends");
+
+    let appended = reader
+        .read_incremental_after(1)
+        .expect("incremental delivery reads only contiguous committed paths");
+    assert_eq!(appended.len(), 1);
+    assert_eq!(appended[0].event_type, EventType::SessionCompleted);
+    fs::remove_file(lock).expect("session lock removed");
+    assert_protocol_contains(reader.read_after(2), "non-contiguous");
+}
+
+#[test]
 fn incremental_reader_enforces_the_event_segment_limits() {
     let (_workspace, path, _started, _completed, mut reader) =
         reader_fixture("tail-aggregate-limit", "tailaggregatelimit001");
@@ -214,8 +253,15 @@ fn incremental_reader_enforces_the_event_segment_limits() {
 
 #[test]
 fn incremental_reader_recovers_atomically_after_a_semantically_invalid_append() {
-    let (_workspace, path, started, _completed, mut reader) =
-        reader_fixture("tail-invalid-append-recovery", "tailrecovery001");
+    let workspace = empty_workspace("tail-invalid-append-recovery");
+    let session_dir = crate::tests::helpers::ensure_workspace_session_dir(&workspace);
+    let path = session_dir.join("tailrecovery001.jsonl");
+    let started = session_event_line(
+        "tailrecovery001",
+        "evt-recovery-started",
+        EventType::SessionStarted,
+        1,
+    );
     let progress = metric_line(
         "tailrecovery001",
         "evt-recovery-progress",
@@ -234,6 +280,8 @@ fn incremental_reader_recovers_atomically_after_a_semantically_invalid_append() 
     )
     .canonical_jsonl()
     .expect("duplicate event serializes canonically");
+    fs::write(&path, &started).expect("initial event written");
+    let mut reader = SessionEventReader::open(&workspace, "tailrecovery001").expect("reader opens");
     assert_eq!(reader.read_after(0).expect("prefix reads").len(), 1);
 
     append_session_log_line(&path, &format!("{progress}{duplicate_sequence}"))
@@ -360,6 +408,25 @@ fn incremental_reader_recovers_after_callback_error_or_unwind() {
 }
 
 #[test]
+fn replay_and_reader_reject_lossy_null_envelope_metadata() {
+    let (_workspace, path, started, completed, mut reader) =
+        reader_fixture("tail-null-envelope", "tailnull001");
+    let mut started: serde_json::Value =
+        serde_json::from_str(started.trim_end()).expect("start event parses");
+    started["correlation_id"] = serde_json::Value::Null;
+    let started = format!(
+        "{}\n",
+        proto::canonical_json(&started).expect("null event canonicalizes")
+    );
+    fs::write(&path, format!("{started}{completed}")).expect("null stream written");
+
+    assert_protocol_contains(
+        reader.read_after(0),
+        "correlation_id must not be null in protocol v0",
+    );
+}
+
+#[test]
 fn reader_rejects_partial_non_final_segments_and_recovers() {
     let (_workspace, path, started, completed, mut reader) =
         reader_fixture("tail-partial-segment", "tailsegment001");
@@ -442,6 +509,60 @@ fn reader_bounds_empty_streams_by_segment_position_and_live_ownership() {
         1
     );
     ownership.release().expect("session ownership releases");
+}
+
+#[test]
+fn reader_rejects_invalid_utf8_in_full_and_incremental_reads() {
+    let (_workspace, path, started, completed, mut reader) =
+        reader_fixture("tail-invalid-utf8", "tailutf8001");
+    let mut invalid_stream = started.as_bytes().to_vec();
+    invalid_stream.extend_from_slice(&[0xff, b'\n']);
+    fs::write(&path, &invalid_stream).expect("invalid UTF-8 stream written");
+    assert_protocol_contains(reader.read_after(0), "not valid UTF-8");
+    fs::write(&path, &started).expect("invalid full stream repaired");
+    assert_eq!(
+        reader.read_after(0).expect("repaired prefix reads").len(),
+        1
+    );
+
+    let mut file = fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .expect("session log opens for append");
+    file.write_all(&[0xff, b'\n'])
+        .expect("invalid UTF-8 suffix written");
+    assert_protocol_contains(reader.read_incremental_after(1), "not valid UTF-8");
+    drop(file);
+    fs::write(&path, &started).expect("invalid suffix removed");
+    append_session_log_line(&path, &completed).expect("valid terminal event appended");
+    let recovered = reader
+        .read_incremental_after(1)
+        .expect("reader recovers after invalid UTF-8 is removed");
+    assert_eq!(sequences(&recovered), [2]);
+}
+
+#[test]
+fn reader_rejects_cursors_ahead_of_authoritative_history_and_recovers() {
+    let (_workspace, path, _started, completed, mut reader) =
+        reader_fixture("tail-cursor-ahead", "tailcursorahead001");
+    assert_protocol_contains(
+        reader.read_after(2),
+        "no longer contains processed sequence 2",
+    );
+    assert_eq!(
+        reader.read_after(0).expect("valid cursor recovers").len(),
+        1
+    );
+
+    append_session_log_line(&path, &completed).expect("terminal event appended");
+    assert_protocol_contains(
+        reader.read_incremental_after(3),
+        "no longer contains processed sequence 3",
+    );
+    let recovered = reader
+        .read_incremental_after(1)
+        .expect("valid cursor recovers");
+    assert_eq!(sequences(&recovered), [2]);
 }
 
 #[test]
@@ -568,6 +689,84 @@ fn reader_ownership_ignores_an_active_replacement_at_the_original_workspace_path
     fs::rename(&moved_workspace, &workspace).expect("source workspace restored");
 
     assert_protocol_contains(result, "is empty without active session ownership");
+}
+
+#[test]
+fn reader_preserves_extensions_and_rejects_their_mutation() {
+    let workspace = empty_workspace("tail-mutation");
+    let session_dir = crate::tests::helpers::ensure_workspace_session_dir(&workspace);
+    let path = session_dir.join("tailmut001.jsonl");
+    let mut event = EventEnvelope::new(
+        "evt-001",
+        EventType::SessionStarted,
+        "tailmut001",
+        1,
+        "2026-01-01T00:00:00Z",
+        "flow-agent-cli",
+        serde_json::json!({"reason":"fixture-start"}),
+    );
+    event
+        .additional_fields
+        .insert("future".to_owned(), serde_json::json!({"mode": "alpha"}));
+    let started = event.canonical_jsonl().expect("event serializes");
+    fs::write(&path, &started).expect("initial event written");
+    let mut reader = SessionEventReader::open(&workspace, "tailmut001").expect("reader opens");
+    let initial = reader.read_after(0).expect("initial event reads");
+    assert_eq!(initial[0].additional_fields, event.additional_fields);
+    let mut changed: EventEnvelope = serde_json::from_str(started.trim()).expect("event parses");
+    changed
+        .additional_fields
+        .insert("future".to_owned(), serde_json::json!({"mode": "bravo"}));
+    fs::write(
+        &path,
+        changed.canonical_jsonl().expect("changed event serializes"),
+    )
+    .expect("event replaced");
+
+    assert!(
+        reader
+            .read_incremental_after(1)
+            .expect("live suffix read does not replay an unchanged-length prefix")
+            .is_empty()
+    );
+    let err = reader
+        .read_after(1)
+        .expect_err("final authoritative verification rejects the mutation");
+    assert!(matches!(
+        err,
+        RuntimeError::Protocol(message) if message.contains("append-only")
+    ));
+    fs::write(&path, "").expect("observed session log truncated");
+    assert_protocol_contains(reader.read_incremental_after(1), "append-only");
+}
+
+#[test]
+fn reader_rejects_partial_bytes_after_a_terminal_event() {
+    let (workspace, path, started, completed, mut reader) =
+        reader_fixture("tail-terminal-partial", "tailterminalpartial001");
+    fs::write(path.with_extension("lock"), b"").expect("session lock written");
+    assert_eq!(reader.read_after(0).expect("initial event reads").len(), 1);
+    append_session_log_line(&path, &format!("{completed}partial"))
+        .expect("terminal partial suffix written");
+
+    assert_protocol_contains(
+        reader.read_incremental_after(1),
+        "partial line after a terminal event",
+    );
+    let mut fresh_reader =
+        SessionEventReader::open(&workspace, "tailterminalpartial001").expect("reader opens");
+    assert_protocol_contains(
+        fresh_reader.read_after(0),
+        "partial line after a terminal event",
+    );
+    fs::write(&path, format!("{started}{completed}")).expect("uncommitted partial suffix removed");
+    assert_eq!(
+        reader
+            .read_incremental_after(1)
+            .expect("reader recovers after uncommitted suffix removal")
+            .len(),
+        1
+    );
 }
 
 #[test]

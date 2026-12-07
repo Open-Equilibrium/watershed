@@ -6,10 +6,14 @@ use super::super::recovery_fixtures::{
     message_delta_batch, message_delta_event, message_prefix_events,
     second_message_completed_event, second_message_delta_event,
 };
-use super::{open_event_recovery, review_run_dir};
+use super::{catch_up_after, open_event_recovery, review_run_dir};
 use crate::runtime::{
     context::{ContextManifest, ContextManifestCheckpoint},
-    conversations::{ConversationEventWriter, MAX_CONVERSATION_SEGMENT_BYTES},
+    conversations::{
+        ConversationEventWriter, MAX_CONVERSATION_SEGMENT_BYTES,
+        set_conversation_batch_append_error_after_commit_for_path_for_test,
+        set_conversation_file_sync_error_for_path_for_test,
+    },
     event_writer::RuntimeEventSink,
     live_events::live_event_channel,
     productive_capacity::ProductiveDispatchReservation,
@@ -21,7 +25,7 @@ use crate::runtime::{
 use proto::{EventEnvelope, EventType};
 use std::{
     fs::{self, OpenOptions},
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, Read, Seek, SeekFrom, Write},
     time::Duration,
 };
 
@@ -168,6 +172,182 @@ fn exact_recovery_appends_the_event_missing_after_its_durable_context() {
 }
 
 #[test]
+fn readable_context_only_repair_notifies_despite_cleanup_or_sync_failure() {
+    for case in ["event-sync", "append-cleanup"] {
+        let (workspace, prefix, event, checkpoint) = context_only_recovery_fixture(
+            &format!("conversation-failed-repair-notification-{case}"),
+            false,
+        );
+        let run = review_run_dir(&workspace, "review-1");
+        let events_path = run.join("events.jsonl");
+        let contexts_before = fs::read(run.join("contexts.jsonl")).expect("context prefix reads");
+        let (notifier, receiver) = live_event_channel();
+        let mut resumed = ConversationEventWriter::open_for_recovery(
+            &workspace,
+            "review",
+            "review-1",
+            false,
+            Some(notifier),
+        )
+        .expect("recovery writer opens");
+        replay_prefix(&mut resumed, &prefix);
+
+        assert_eq!(
+            receiver.highest_committed_sequence(),
+            0,
+            "replayed prefix stays silent"
+        );
+        match case {
+            "append-cleanup" => {
+                set_conversation_batch_append_error_after_commit_for_path_for_test(&events_path)
+            }
+            "event-sync" => set_conversation_file_sync_error_for_path_for_test(
+                &events_path,
+                io::ErrorKind::Other,
+            ),
+            _ => unreachable!("closed repair failure matrix"),
+        }
+        let canonical = event.canonical_jsonl().expect("completion canonicalizes");
+        let error = resumed
+            .commit(&event, &canonical, Some(checkpoint.clone()))
+            .expect_err("repair failure is reported");
+        assert!(
+            error.to_string().contains(if case == "append-cleanup" {
+                "injected conversation batch append failure"
+            } else {
+                "injected conversation file synchronization failure"
+            }),
+            "{error}"
+        );
+        resumed
+            .commit(&event, &canonical, Some(checkpoint))
+            .expect_err("failed repair stops later events");
+        resumed.finish().expect_err("finish retains repair failure");
+        let events = fs::read_to_string(&events_path).expect("repaired events read");
+        assert_eq!(events.matches(&canonical).count(), 1);
+        assert_eq!(
+            fs::read(run.join("contexts.jsonl")).expect("context prefix reads"),
+            contexts_before
+        );
+        assert_eq!(
+            catch_up_after(
+                &workspace,
+                prefix.last().expect("prefix exists").sequence,
+                receiver.highest_committed_sequence(),
+            ),
+            canonical,
+            "readable repair reaches bounded final catch-up"
+        );
+        assert_eq!(receiver.highest_committed_sequence(), event.sequence);
+        assert_eq!(
+            receiver
+                .recv_timeout(Duration::from_millis(50))
+                .expect("readable repair notifies")
+                .highest_committed_sequence,
+            event.sequence
+        );
+        assert!(
+            receiver.recv_timeout(Duration::from_millis(50)).is_err(),
+            "stopped retry must not notify"
+        );
+    }
+}
+
+#[test]
+fn recovery_does_not_append_completion_when_context_tail_sync_fails() {
+    let (workspace, prefix, event, checkpoint) =
+        context_only_recovery_fixture("conversation-context-tail-sync-failure", false);
+    let run = review_run_dir(&workspace, "review-1");
+    let events_path = run.join("events.jsonl");
+    let mut resumed = open_event_recovery(&workspace);
+    replay_prefix(&mut resumed, &prefix);
+    let events_before = fs::read(&events_path).expect("event prefix reads");
+    let canonical = event.canonical_jsonl().expect("completion canonicalizes");
+    set_conversation_file_sync_error_for_path_for_test(
+        &run.join("contexts.jsonl"),
+        io::ErrorKind::Other,
+    );
+
+    let error = resumed
+        .commit(&event, &canonical, Some(checkpoint))
+        .expect_err("context tail synchronization failure rejects the repair");
+
+    assert!(
+        error
+            .to_string()
+            .contains("injected conversation file synchronization failure"),
+        "{error}"
+    );
+    assert_eq!(
+        fs::read(&events_path).expect("event stream reads after failure"),
+        events_before,
+        "the completion must not be appended before its context tail is synchronized"
+    );
+}
+
+#[test]
+fn message_completion_syncs_context_before_event_append() {
+    let workspace = empty_workspace("conversation-message-context-sync-order");
+    create_review_run(&workspace);
+    let mut prefix = message_prefix_events().to_vec();
+    prefix.push(message_delta_event());
+    let mut writer = ConversationEventWriter::open(&workspace, "review", "review-1", false)
+        .expect("conversation writer opens");
+    replay_prefix(&mut writer, &prefix);
+    writer.finish().expect("prefix writer finishes");
+    drop(writer);
+    let (notifier, receiver) = live_event_channel();
+    let mut writer = ConversationEventWriter::open_for_recovery(
+        &workspace,
+        "review",
+        "review-1",
+        false,
+        Some(notifier),
+    )
+    .expect("prefix recovery writer opens");
+    replay_prefix(&mut writer, &prefix);
+
+    let run = review_run_dir(&workspace, "review-1");
+    let events_path = run.join("events.jsonl");
+    let contexts_path = run.join("contexts.jsonl");
+    let events_before = fs::read(&events_path).expect("event prefix reads");
+    let event = message_completed_event();
+    let canonical = event.canonical_jsonl().expect("completion canonicalizes");
+    let checkpoint = context_checkpoint();
+    set_conversation_file_sync_error_for_path_for_test(&contexts_path, io::ErrorKind::Other);
+
+    let error = writer
+        .commit(&event, &canonical, Some(checkpoint.clone()))
+        .expect_err("context synchronization failure rejects message completion");
+    assert!(
+        error
+            .to_string()
+            .contains("injected conversation file synchronization failure"),
+        "unexpected completion error: {error}"
+    );
+    assert_eq!(
+        fs::read(&events_path).expect("event prefix reads after failure"),
+        events_before,
+        "message.completed must not append before its context is synchronized"
+    );
+    let contexts_after = fs::read(&contexts_path).expect("context-only tail reads");
+    assert_eq!(contexts_after, checkpoint.manifest.line.as_bytes());
+    assert_eq!(
+        receiver.highest_committed_sequence(),
+        0,
+        "unappended completion does not advance notification"
+    );
+    assert!(
+        receiver.recv_timeout(Duration::from_millis(50)).is_err(),
+        "unappended completion does not notify"
+    );
+    writer
+        .finish()
+        .expect_err("failed conversation writer remains failed after cleanup");
+    drop(writer);
+}
+
+#[test]
 fn context_only_recovery_rejects_every_non_exact_pair_without_appending() {
     for case in ["missing", "mismatched", "wrong-event", "extra-context"] {
         let (workspace, prefix, mut event, checkpoint) = context_only_recovery_fixture(
@@ -230,6 +410,64 @@ fn context_only_recovery_rejects_every_non_exact_pair_without_appending() {
                 .expect_err("failed recovery writer reports poison after cleanup");
         }
     }
+}
+
+#[test]
+fn replayed_message_completion_requires_its_exact_context_checkpoint() {
+    let (workspace, prefix, event, _) =
+        context_only_recovery_fixture("conversation-replayed-message-context", false);
+    let events_path = review_run_dir(&workspace, "review-1").join("events.jsonl");
+    let canonical = event.canonical_jsonl().expect("completion canonicalizes");
+    OpenOptions::new()
+        .append(true)
+        .open(&events_path)
+        .expect("event prefix opens")
+        .write_all(canonical.as_bytes())
+        .expect("durable completion appends");
+    let events_before = fs::read(&events_path).expect("complete event prefix reads");
+    let mut resumed = open_event_recovery(&workspace);
+    replay_prefix(&mut resumed, &prefix);
+
+    resumed
+        .commit(&event, &canonical, None)
+        .expect_err("durable message.completed requires its paired checkpoint");
+    resumed
+        .finish()
+        .expect_err("failed replay reports poison after cleanup");
+    assert_eq!(
+        fs::read(events_path).expect("event prefix reads after failure"),
+        events_before
+    );
+}
+
+#[test]
+fn rejected_reservation_cannot_drain_a_recovery_prefix_into_success() {
+    let (workspace, _, _, _) =
+        context_only_recovery_fixture("conversation-reservation-prefix-poison", false);
+    let run = review_run_dir(&workspace, "review-1");
+    let events_before = fs::read(run.join("events.jsonl")).expect("event prefix reads");
+    let contexts_before = fs::read(run.join("contexts.jsonl")).expect("context prefix reads");
+    let mut resumed = open_event_recovery(&workspace);
+
+    for attempt in 1..=6 {
+        assert!(
+            resumed
+                .reserve_productive_dispatch(ProductiveDispatchReservation::default())
+                .is_err(),
+            "premature reservation {attempt} must stay rejected"
+        );
+    }
+    resumed
+        .finish()
+        .expect_err("reservation failure remains visible after cleanup");
+    assert_eq!(
+        fs::read(run.join("events.jsonl")).expect("event prefix reads after rejection"),
+        events_before
+    );
+    assert_eq!(
+        fs::read(run.join("contexts.jsonl")).expect("context prefix reads after rejection"),
+        contexts_before
+    );
 }
 
 #[test]
@@ -314,4 +552,65 @@ fn conversation_progress_batch_keeps_its_durable_prefix_when_the_segment_limit_i
     file.read_exact(&mut durable_suffix)
         .expect("durable prefix reads");
     assert_eq!(durable_suffix, first_canonical.as_bytes());
+}
+
+#[test]
+fn recovery_prefix_stays_silent_before_the_live_suffix_batches() {
+    let workspace = empty_workspace("conversation-recovery-live-suffix-batch");
+    create_review_run(&workspace);
+    let prefix = message_prefix_events();
+    let mut initial = ConversationEventWriter::open(&workspace, "review", "review-1", false)
+        .expect("initial writer opens");
+    let mut expected = String::new();
+    for event in &prefix {
+        let canonical = event.canonical_jsonl().expect("prefix event canonicalizes");
+        initial
+            .commit(event, &canonical, None)
+            .expect("prefix event commits");
+        expected.push_str(&canonical);
+    }
+    initial.finish().expect("initial writer finishes");
+
+    let (notifier, receiver) = live_event_channel();
+    let mut resumed = ConversationEventWriter::open_for_recovery(
+        &workspace,
+        "review",
+        "review-1",
+        false,
+        Some(notifier),
+    )
+    .expect("recovery writer opens");
+    replay_prefix(&mut resumed, &prefix);
+    assert_eq!(
+        receiver.highest_committed_sequence(),
+        0,
+        "replayed prefix must not notify"
+    );
+
+    let suffix = message_delta_event();
+    let canonical = suffix
+        .canonical_jsonl()
+        .expect("suffix event canonicalizes");
+    resumed
+        .commit(&suffix, &canonical, None)
+        .expect("live suffix enqueues");
+    assert_eq!(
+        receiver.highest_committed_sequence(),
+        0,
+        "live suffix must wait for the shared batch deadline"
+    );
+    assert_eq!(
+        receiver
+            .recv_timeout(Duration::from_millis(500))
+            .expect("live suffix notifies")
+            .highest_committed_sequence,
+        suffix.sequence
+    );
+    resumed.finish().expect("recovery writer finishes");
+    expected.push_str(&canonical);
+    assert_eq!(
+        fs::read_to_string(review_run_dir(&workspace, "review-1").join("events.jsonl"))
+            .expect("event stream reads"),
+        expected
+    );
 }

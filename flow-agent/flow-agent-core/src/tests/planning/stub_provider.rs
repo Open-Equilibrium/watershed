@@ -1,10 +1,84 @@
 use super::super::{
-    helpers::replace_registry_text, support::write_registry_definition,
+    helpers::{disable_smoke_echo_tool, load_test_registry, replace_registry_text},
+    support::{completed_phase_result, write_registry_definition},
     test_support::workspace_copy,
 };
-use crate::runtime::{session::run_flow, types::EmitMode, validate::validate_session_log_text};
+use crate::runtime::{
+    execution_plan::{FlowExecutionOptions, ToolSideEffectMode},
+    planning::plan_flow,
+    session::run_flow,
+    types::{EmitMode, EventClock},
+    validate::validate_session_log_text,
+};
 use proto::EventType;
 use std::{collections::BTreeSet, fs, path::Path};
+
+#[test]
+fn planning_rejects_malformed_stub_results() {
+    for (name, prompt, expected) in [
+        (
+            "invalid-list",
+            "fixture-tool-request: none fixture-results: not-json",
+            "fixture-results for say-smoke are invalid",
+        ),
+        (
+            "empty-list",
+            "fixture-tool-request: none fixture-results: []",
+            "fixture-results for say-smoke must not be empty",
+        ),
+        (
+            "invalid-single",
+            "fixture-tool-request: none fixture-result: not-json",
+            "fixture-result for say-smoke is invalid",
+        ),
+    ] {
+        let workspace = workspace_copy("smoke-flow");
+        write_registry_definition(
+            &workspace,
+            "instructions",
+            "say-smoke",
+            &format!("instruction:\n  id: say-smoke\n  name: SaySmoke\n  prompt: '{prompt}'\n"),
+        );
+        disable_smoke_echo_tool(&workspace);
+        let registry = load_test_registry(&workspace, "smoke-flow");
+        let flow = registry.flow_block("smoke-flow").expect("root Flow");
+        let policy =
+            core_policy::compile_policy_artifact(&registry, "smoke-flow").expect("policy compiles");
+        let error = match plan_flow(
+            &workspace,
+            &registry,
+            &policy,
+            flow,
+            name,
+            FlowExecutionOptions::new(EventClock::fixed_fixture(), ToolSideEffectMode::Plan),
+        ) {
+            Ok(_) => panic!("malformed stub result must fail closed"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn stub_model_accepts_explicit_single_results() {
+    let workspace = workspace_copy("smoke-flow");
+    write_registry_definition(
+        &workspace,
+        "instructions",
+        "say-smoke",
+        "instruction:\n  id: say-smoke\n  name: SaySmoke\n  prompt: 'fixture-tool-request: none fixture-result: {\"type\":\"string\",\"value\":\"explicit\"}'\n",
+    );
+    disable_smoke_echo_tool(&workspace);
+    let output =
+        run_flow(&workspace, "smoke-flow", EmitMode::Jsonl).expect("explicit fixture result runs");
+    let events =
+        validate_session_log_text(&output.session_path, &output.session_id, &output.stdout)
+            .expect("event stream validates");
+    assert_eq!(
+        completed_phase_result(&events, "smoke"),
+        &serde_json::json!({"type":"string","value":"explicit"})
+    );
+}
 
 #[test]
 fn repeated_phase_loop_gets_unique_executions() {

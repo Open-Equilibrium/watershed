@@ -1,7 +1,7 @@
 use super::helpers::{
     base_event, event_line, event_line_with_parent, flow_completed_line, flow_started_line,
-    message_delta_line, phase_completed_line, phase_entered_line, session_event_line,
-    tool_started_line,
+    message_completed_line, message_delta_line, phase_completed_line, phase_entered_line,
+    session_event_line, tool_completed_line, tool_failed_line, tool_started_line,
 };
 use crate::runtime::validate::validate_session_log_text;
 use proto::EventType;
@@ -24,6 +24,39 @@ fn assert_rejected(cases: &[(&str, String, &str)]) {
         let err = validate_session_log_text(Path::new(name), "meta001", text).expect_err(name);
         assert!(err.to_string().contains(*expected), "{name}: {err}");
     }
+}
+
+#[test]
+fn session_lifecycle_accepts_terminal_phase_without_kind() {
+    let started = started();
+    let phase_completed = event_line(
+        "evt-004",
+        EventType::PhaseCompleted,
+        "meta001",
+        4,
+        Some("flow-001"),
+        serde_json::json!({
+            "iteration": 1,
+            "phase_execution_id": "phase-000001",
+            "phase_id": "phase",
+            "result": {"type": "string", "value": "done"},
+        }),
+    );
+    let stream = format!(
+        "{started}{}{}{}{}{}",
+        flow_started_line("evt-002", 2),
+        phase_entered_line("evt-003", 3),
+        phase_completed,
+        flow_completed_line("evt-005", 5),
+        session_event_line("meta001", "evt-006", EventType::SessionCompleted, 6),
+    );
+
+    validate_session_log_text(
+        Path::new("terminal-phase-without-kind.jsonl"),
+        "meta001",
+        &stream,
+    )
+    .expect("terminal Phase metadata may omit phase_kind");
 }
 
 #[test]
@@ -111,6 +144,143 @@ fn session_lifecycle_rejects_parent_edges() {
                 child_flow("evt-003", 3, "child-flow", "flow-001"),
             ),
             "must match flow.started",
+        ),
+    ]);
+}
+
+#[test]
+fn session_lifecycle_rejects_phase_active_state_edges() {
+    let started = started();
+    let active = in_active_phase(&started);
+
+    assert_rejected(&[
+        (
+            "phase-below-leaf.jsonl",
+            format!(
+                "{active}{}",
+                event_line(
+                    "evt-004",
+                    EventType::PhaseEntered,
+                    "meta001",
+                    4,
+                    Some("flow-001"),
+                    serde_json::json!({
+                        "instruction_ids":[],
+                        "iteration":1,
+                        "phase_execution_id":"phase-000002",
+                        "phase_id":"child",
+                        "phase_kind":"leaf",
+                        "phase_name":"Child",
+                        "tool_ids":[],
+                    }),
+                )
+            ),
+            "cannot nest below an active leaf Phase",
+        ),
+        (
+            "phase-completed-without-enter.jsonl",
+            format!(
+                "{started}{}{}",
+                flow_started_line("evt-002", 2),
+                phase_completed_line("evt-003", 3)
+            ),
+            "must close active phase_execution_id",
+        ),
+        (
+            "phase-execution-mismatch.jsonl",
+            format!(
+                "{active}{}",
+                event_line(
+                    "evt-004",
+                    EventType::PhaseCompleted,
+                    "meta001",
+                    4,
+                    Some("flow-001"),
+                    serde_json::json!({
+                        "iteration":1,
+                        "phase_execution_id":"phase-000002",
+                        "phase_id":"other-phase",
+                        "result":{"type":"string","value":"done"},
+                    }),
+                )
+            ),
+            "must close active phase_execution_id",
+        ),
+        (
+            "duplicate-active-phase-execution.jsonl",
+            format!("{active}{}", phase_entered_line("evt-004", 4)),
+            "duplicate active phase.entered",
+        ),
+    ]);
+}
+
+#[test]
+fn session_lifecycle_rejects_tool_edges() {
+    let started = started();
+    let active = in_active_phase(&started);
+
+    assert_rejected(&[
+        (
+            "tool-without-phase.jsonl",
+            format!(
+                "{started}{}{}",
+                flow_started_line("evt-002", 2),
+                tool_started_line("evt-003", 3)
+            ),
+            "requires an active Phase",
+        ),
+        (
+            "tool-completed-without-start.jsonl",
+            format!("{active}{}", tool_completed_line("evt-004", 4)),
+            "must follow tool.started",
+        ),
+        (
+            "tool-failed-without-start-after-phase.jsonl",
+            format!("{active}{}", tool_failed_line("evt-004", 4)),
+            "must follow tool.started after phase.entered",
+        ),
+    ]);
+}
+
+#[test]
+fn session_lifecycle_rejects_message_edges() {
+    let started = started();
+    let active = in_active_phase(&started);
+    let message_delta = message_delta_line("evt-004", 4, "assistant", "hello");
+
+    assert_rejected(&[
+        (
+            "message-without-phase.jsonl",
+            format!(
+                "{started}{}{}",
+                flow_started_line("evt-002", 2),
+                message_delta_line("evt-003", 3, "assistant", "hello")
+            ),
+            "requires an active Phase",
+        ),
+        (
+            "message-completed-without-delta.jsonl",
+            format!(
+                "{active}{}",
+                message_completed_line("evt-004", 4, "assistant")
+            ),
+            "must follow message.delta",
+        ),
+        (
+            "message-role-mismatch.jsonl",
+            format!(
+                "{active}{message_delta}{}",
+                message_delta_line("evt-005", 5, "user", "hi")
+            ),
+            "must match active role",
+        ),
+        (
+            "message-completed-role-mismatch.jsonl",
+            format!(
+                "{active}{message_delta}{}",
+                message_completed_line("evt-005", 5, "user")
+            ),
+            "must match active role",
         ),
     ]);
 }

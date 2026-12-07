@@ -35,6 +35,17 @@ fn endpoint_base_url_is_https_or_a_loopback_ip_literal() {
 }
 
 #[test]
+fn endpoint_key_must_be_a_visible_header_value() {
+    for rejected in ["", "has space", "tab\there", "line\nbreak", "naïve"] {
+        assert!(
+            EndpointCredential::new(BASE_URL, rejected).is_err(),
+            "accepted key {rejected:?}"
+        );
+    }
+    EndpointCredential::new(BASE_URL, "sk-proj-0123_fixture").expect("visible key is valid");
+}
+
+#[test]
 fn endpoint_credential_debug_never_prints_the_key() {
     let credential =
         EndpointCredential::new(BASE_URL, "sk-secret-fixture").expect("valid endpoint");

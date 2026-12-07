@@ -1,12 +1,15 @@
 use super::{
     helpers::{
         assert_invalid_session_log, assert_invalid_stream, base_event, event_line,
-        flow_started_line, phase_completed_line, phase_entered_line, phase_failed_line,
-        session_event_line, tool_failed_line, tool_started_line,
+        flow_completed_line, flow_started_line, phase_completed_line, phase_entered_line,
+        phase_failed_line, session_event_line, tool_failed_line, tool_started_line,
     },
-    support::event_timestamp,
+    support::{event_timestamp, validate_appended_session_log_text},
 };
-use crate::runtime::validate::{SessionAppendValidationState, validate_protocol_jsonl_text};
+use crate::runtime::{
+    types::RuntimeError,
+    validate::{SessionAppendValidationState, validate_protocol_jsonl_text},
+};
 use proto::{EventEnvelope, EventType};
 use std::path::Path;
 
@@ -48,6 +51,85 @@ fn constructed_event_payload_failure_preserves_state_for_corrected_retry() {
 }
 
 #[test]
+fn appended_event_visitor_failure_preserves_state_for_identical_retry() {
+    let path = Path::new("visitor-retry.jsonl");
+    let mut validation = SessionAppendValidationState::empty("meta001");
+    validation
+        .validate_appended(
+            path,
+            &base_event().canonical_jsonl().expect("start serializes"),
+        )
+        .expect("session start validates");
+    let paused = session_event_line("meta001", "evt-002", EventType::SessionPaused, 2);
+
+    let err = validation
+        .validate_appended_with(path, &paused, |_| {
+            Err(RuntimeError::Protocol(
+                "injected visitor failure".to_owned(),
+            ))
+        })
+        .expect_err("visitor failure must remain visible");
+    assert!(
+        err.to_string().contains("injected visitor failure"),
+        "{err}"
+    );
+
+    validation
+        .validate_appended_with(path, &paused, |_| Ok(()))
+        .expect("identical event must be retryable after visitor failure");
+}
+
+#[test]
+fn terminal_lifecycle_failure_preserves_state_for_corrected_retry() {
+    let path = Path::new("terminal-lifecycle-retry.jsonl");
+    let mut validation = SessionAppendValidationState::empty("meta001");
+    validation
+        .validate_appended(
+            path,
+            &[
+                base_event().canonical_jsonl().expect("start serializes"),
+                flow_started_line("evt-002", 2),
+            ]
+            .concat(),
+        )
+        .expect("open flow prefix validates");
+    let completed = session_event_line("meta001", "evt-003", EventType::SessionCompleted, 3);
+
+    let err = validation
+        .validate_appended(path, &completed)
+        .expect_err("terminal session with open flow must fail");
+    assert!(err.to_string().contains("open flow"), "{err}");
+
+    validation
+        .validate_appended(path, &flow_completed_line("evt-003", 3))
+        .expect("corrected lifecycle event must reuse its sequence and event id");
+}
+
+#[test]
+fn multi_event_append_failure_preserves_state_for_corrected_retry() {
+    let path = Path::new("multi-event-retry.jsonl");
+    let mut validation = SessionAppendValidationState::empty("meta001");
+    let started = base_event().canonical_jsonl().expect("start serializes");
+    let invalid = [started.clone(), flow_completed_line("evt-002", 2)].concat();
+
+    validation
+        .validate_appended(path, &invalid)
+        .expect_err("flow completion without a start must fail");
+
+    validation
+        .validate_appended(
+            path,
+            &[
+                started,
+                flow_started_line("evt-002", 2),
+                flow_completed_line("evt-003", 3),
+            ]
+            .concat(),
+        )
+        .expect("the corrected complete suffix must remain retryable");
+}
+
+#[test]
 fn sequence_gaps_are_rejected() {
     assert_invalid_stream(
         "sequence-gap.jsonl",
@@ -57,6 +139,28 @@ fn sequence_gaps_are_rejected() {
         ]
         .concat(),
         "sequence must increase by exactly 1",
+    );
+}
+
+#[test]
+fn flow_terminal_definition_must_match_flow_start() {
+    assert_invalid_session_log(
+        "mismatched-flow-completed.jsonl",
+        "meta001",
+        &[
+            session_event_line("meta001", "evt-001", EventType::SessionStarted, 1),
+            flow_started_line("evt-002", 2),
+            event_line(
+                "evt-003",
+                EventType::FlowCompleted,
+                "meta001",
+                3,
+                Some("flow-001"),
+                serde_json::json!({"flow_definition_id":"other-flow"}),
+            ),
+        ]
+        .concat(),
+        "flow_definition_id must match flow.started",
     );
 }
 
@@ -217,4 +321,25 @@ fn lifecycle_validation_rejects_each_event_kind_after_its_terminal() {
             &format!("after terminal {kind}"),
         );
     }
+}
+
+#[test]
+fn protocol_accepts_multiple_message_deltas_in_one_leaf_phase() {
+    let prefix = [
+        session_event_line("meta001", "evt-001", EventType::SessionStarted, 1),
+        flow_started_line("evt-002", 2),
+        phase_entered_line("evt-003", 3),
+        lifecycle_event_line(EventType::MessageDelta, "evt-004", 4),
+    ]
+    .concat();
+    let prior = validate_protocol_jsonl_text(Path::new("valid-transcript.jsonl"), &prefix)
+        .expect("leaf Phase transcript is valid");
+    let appended = validate_appended_session_log_text(
+        Path::new("valid-transcript.jsonl"),
+        "meta001",
+        &prior,
+        &lifecycle_event_line(EventType::MessageDelta, "evt-005", 5),
+    )
+    .expect("a second same-role message delta is valid");
+    assert_eq!(appended.len(), 1);
 }

@@ -7,9 +7,12 @@ use super::{
 use crate::runtime::{
     context::ContextHistory,
     conversations::{ProductiveRecoveryWriter, set_conversation_file_sync_error_for_path_for_test},
-    run_attempts::{ProductiveRecovery, RunAttemptKind, RunAttemptOutcome, RunAttemptResult},
+    run_attempts::{
+        ProductiveRecovery, RunAttemptIntent, RunAttemptKind, RunAttemptOutcome, RunAttemptResult,
+    },
 };
 use std::{
+    collections::BTreeMap,
     fs::{self, OpenOptions},
     io::{self, Write},
 };
@@ -108,16 +111,99 @@ fn productive_recovery_writer_closes_after_an_ambiguous_append() {
     );
 }
 
+#[test]
+fn productive_recovery_round_trips_every_committed_boundary() {
+    let workspace = empty_workspace("conversation-recovery-round-trip");
+    let root_input = core_script::FlowValue::String("review this project".to_owned());
+    let history = ContextHistory::default();
+    let mut recovery = standard_review_recovery_writer(&workspace, Some(&root_input), &history);
+    let intent = provider_intent("provider-000001");
+    let result = completed_provider_result(&intent.attempt_id, "2026-01-01T00:00:01Z");
+    commit_intent(&workspace, &intent);
+    commit_result(&workspace, &result);
+    recovery
+        .record_attempt(None, REQUEST_HASH, &result)
+        .expect("attempt boundary commits");
+    let phase_result = core_script::FlowValue::Map(BTreeMap::from([(
+        "approved".to_owned(),
+        core_script::FlowValue::Boolean(true),
+    )]));
+    recovery
+        .phase_boundary(
+            "flow-000001",
+            "phase-000001",
+            "review-phase",
+            1,
+            &phase_result,
+            true,
+        )
+        .expect("Phase boundary commits");
+    recovery
+        .transition_boundary("flow-000001", "review-phase", Some("summary-phase"))
+        .expect("Transition boundary commits");
+    recovery
+        .flow_boundary("flow-000001", Some(&phase_result))
+        .expect("Flow boundary commits");
+    recovery
+        .terminal_boundary(&history, false, 4)
+        .expect("terminal boundary commits");
+    let snapshot_hash = recovery
+        .terminal_snapshot_hash()
+        .expect("terminal snapshot hash is available")
+        .to_owned();
+
+    let mut resumed = open_recovery_snapshot(&workspace);
+    assert_eq!(
+        resumed.terminal_snapshot_hash(),
+        Some(snapshot_hash.as_str())
+    );
+    assert_eq!(
+        resumed
+            .recover_attempt(
+                RunAttemptKind::Provider,
+                "provider-000001",
+                REQUEST_HASH,
+                None,
+            )
+            .expect("attempt replays"),
+        Some(result)
+    );
+    resumed
+        .phase_boundary(
+            "flow-000001",
+            "phase-000001",
+            "review-phase",
+            1,
+            &phase_result,
+            true,
+        )
+        .expect("Phase boundary replays");
+    resumed
+        .transition_boundary("flow-000001", "review-phase", Some("summary-phase"))
+        .expect("Transition boundary replays");
+    resumed
+        .flow_boundary("flow-000001", Some(&phase_result))
+        .expect("Flow boundary replays");
+    resumed
+        .terminal_boundary(&history, false, 4)
+        .expect("terminal boundary replays");
+    let history_object = history.recovery_object().expect("history serializes");
+    assert_eq!(
+        resumed
+            .read_object(&format!("session-object:sha256:{}", history_object.digest))
+            .expect("history object reads"),
+        history_object.bytes
+    );
+}
+
 struct CompleteRecoveryFixture {
     workspace: TempWorkspace,
     request_hash: String,
-    provider_result: RunAttemptResult,
     phase_result: core_script::FlowValue,
     history: ContextHistory,
-    snapshot_hash: String,
 }
 
-fn complete_recovery_fixture(name: &str) -> CompleteRecoveryFixture {
+fn complete_recovery_fixture(name: &str, extra_completed_attempt: bool) -> CompleteRecoveryFixture {
     let workspace = empty_workspace(name);
     let request_hash = REQUEST_HASH.to_owned();
     let history = ContextHistory::default();
@@ -148,39 +234,43 @@ fn complete_recovery_fixture(name: &str) -> CompleteRecoveryFixture {
     recovery
         .terminal_boundary(&history, false, 4)
         .expect("terminal boundary commits");
-    let snapshot_hash = recovery
-        .terminal_snapshot_hash()
-        .expect("terminal snapshot hash is available")
-        .to_owned();
+    drop(recovery);
+
+    if extra_completed_attempt {
+        commit_intent(
+            &workspace,
+            &RunAttemptIntent {
+                request_hash:
+                    "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                        .to_owned(),
+                ..provider_intent("provider-000002")
+            },
+        );
+        commit_result(
+            &workspace,
+            &completed_provider_result("provider-000002", "2026-07-30T12:00:03Z"),
+        );
+    }
 
     CompleteRecoveryFixture {
         workspace,
         request_hash,
-        provider_result,
         phase_result,
         history,
-        snapshot_hash,
     }
 }
 
-fn replay_provider(fixture: &CompleteRecoveryFixture) -> ProductiveRecoveryWriter {
-    let mut recovery = open_recovery_snapshot(&fixture.workspace);
-    assert_eq!(
-        recovery
-            .recover_attempt(
-                RunAttemptKind::Provider,
-                "provider-000001",
-                &fixture.request_hash,
-                None,
-            )
-            .expect("provider replays"),
-        Some(fixture.provider_result.clone())
-    );
-    recovery
-}
-
 fn replay_provider_and_phase(fixture: &CompleteRecoveryFixture) -> ProductiveRecoveryWriter {
-    let mut recovery = replay_provider(fixture);
+    let mut recovery = open_recovery_snapshot(&fixture.workspace);
+    recovery
+        .recover_attempt(
+            RunAttemptKind::Provider,
+            "provider-000001",
+            &fixture.request_hash,
+            None,
+        )
+        .expect("provider replays")
+        .expect("provider result exists");
     recovery
         .phase_boundary(
             "flow-000001",
@@ -206,31 +296,8 @@ fn replay_through_flow(fixture: &CompleteRecoveryFixture) -> ProductiveRecoveryW
 }
 
 #[test]
-fn productive_recovery_round_trips_every_committed_boundary() {
-    let fixture = complete_recovery_fixture("conversation-recovery-round-trip");
-    assert_eq!(
-        open_recovery_snapshot(&fixture.workspace).terminal_snapshot_hash(),
-        Some(fixture.snapshot_hash.as_str())
-    );
-    let mut resumed = replay_through_flow(&fixture);
-    resumed
-        .terminal_boundary(&fixture.history, false, 4)
-        .expect("terminal boundary replays");
-    let history_object = fixture
-        .history
-        .recovery_object()
-        .expect("history serializes");
-    assert_eq!(
-        resumed
-            .read_object(&format!("session-object:sha256:{}", history_object.digest))
-            .expect("history object reads"),
-        history_object.bytes
-    );
-}
-
-#[test]
 fn productive_recovery_rejects_every_replayed_boundary_divergence() {
-    let fixture = complete_recovery_fixture("conversation-recovery-divergence-matrix");
+    let fixture = complete_recovery_fixture("conversation-recovery-divergence-matrix", false);
 
     for boundary in ["phase", "transition", "flow", "terminal"] {
         let mut recovery = open_recovery_snapshot(&fixture.workspace);
@@ -265,7 +332,15 @@ fn productive_recovery_rejects_every_replayed_boundary_divergence() {
         .expect_err("attempt identity divergence fails closed");
     assert!(error.to_string().contains("diverged"), "{error}");
 
-    let mut recovery = replay_provider(&fixture);
+    let mut recovery = open_recovery_snapshot(&fixture.workspace);
+    recovery
+        .recover_attempt(
+            RunAttemptKind::Provider,
+            "provider-000001",
+            &fixture.request_hash,
+            None,
+        )
+        .expect("provider replays");
     let error = recovery
         .phase_boundary(
             "different-flow",
@@ -278,7 +353,15 @@ fn productive_recovery_rejects_every_replayed_boundary_divergence() {
         .expect_err("Phase identity divergence fails closed");
     assert!(error.to_string().contains("diverged"), "{error}");
 
-    let mut recovery = replay_provider(&fixture);
+    let mut recovery = open_recovery_snapshot(&fixture.workspace);
+    recovery
+        .recover_attempt(
+            RunAttemptKind::Provider,
+            "provider-000001",
+            &fixture.request_hash,
+            None,
+        )
+        .expect("provider replays");
     let error = recovery
         .phase_boundary(
             "flow-000001",
@@ -438,6 +521,45 @@ fn productive_recovery_round_trips_a_tool_attempt_on_every_platform() {
         error.to_string().contains("durable recovery output"),
         "{error}"
     );
+}
+
+#[test]
+fn productive_recovery_rejects_unrecorded_completed_work_at_terminal_snapshot() {
+    let fixture = complete_recovery_fixture("conversation-recovery-extra-attempt", true);
+    let mut recovery = replay_through_flow(&fixture);
+    let error = recovery
+        .terminal_boundary(&fixture.history, false, 4)
+        .expect_err("terminal recovery cannot leave a completed attempt unreplayed");
+    assert!(error.to_string().contains("unreplayed"), "{error}");
+
+    let error = recovery
+        .recover_attempt(
+            RunAttemptKind::Provider,
+            "provider-000002",
+            "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            None,
+        )
+        .expect_err("terminal snapshot cannot omit a completed attempt");
+    assert!(error.to_string().contains("terminal snapshot"), "{error}");
+}
+
+#[test]
+fn productive_recovery_rejects_a_new_attempt_after_terminal_replay() {
+    let fixture = complete_recovery_fixture("conversation-recovery-after-terminal", false);
+    let mut recovery = replay_through_flow(&fixture);
+    recovery
+        .terminal_boundary(&fixture.history, false, 4)
+        .expect("terminal boundary replays");
+
+    let error = recovery
+        .recover_attempt(
+            RunAttemptKind::Provider,
+            "provider-000002",
+            "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            None,
+        )
+        .expect_err("terminal replay must not authorize new work");
+    assert!(error.to_string().contains("recorded boundary"), "{error}");
 }
 
 fn header_only_recovery_with_completed_attempt(
@@ -629,6 +751,28 @@ fn a_recorded_steering_message_replays_only_at_its_boundary() {
             .as_deref(),
         Some("Use British spelling")
     );
+}
+
+#[test]
+fn a_steering_boundary_leaves_the_message_queued_while_a_completed_attempt_awaits_replay() {
+    let workspace = empty_workspace("conversation-recovery-steering-pending-attempt");
+    let recovery = standard_review_recovery_writer(&workspace, None, &ContextHistory::default());
+    let intent = provider_intent("provider-000001");
+    commit_intent(&workspace, &intent);
+    commit_result(
+        &workspace,
+        &completed_provider_result(&intent.attempt_id, "2026-01-01T00:00:01Z"),
+    );
+    drop(recovery);
+
+    let mut resumed = open_recovery_snapshot(&workspace);
+    let taken = resumed
+        .steering_boundary("phase-000001", "provider-000001", &mut || {
+            panic!("a live message is never taken before the completed attempt replays")
+        })
+        .expect("the boundary waits for the completed attempt");
+
+    assert_eq!(taken, None);
 }
 
 #[test]

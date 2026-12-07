@@ -1,7 +1,11 @@
-use crate::runtime::types::{
-    EVENT_STREAM_LIMITS, MAX_SESSION_BUNDLE_BYTES, MAX_SESSION_CONTEXT_MANIFEST_BYTES,
-    MAX_SESSION_EVENT_BYTES, MAX_SESSION_METADATA_BYTES, MAX_SESSION_OBJECT_TOTAL_BYTES,
-    RuntimeError,
+use crate::runtime::{
+    execution_plan::ToolSideEffectMode,
+    session_candidates::suffixed_session_id,
+    types::{
+        EVENT_STREAM_LIMITS, MAX_SESSION_BUNDLE_BYTES, MAX_SESSION_CONTEXT_MANIFEST_BYTES,
+        MAX_SESSION_EVENT_BYTES, MAX_SESSION_METADATA_BYTES, MAX_SESSION_OBJECT_TOTAL_BYTES,
+        RuntimeError,
+    },
 };
 use std::{io, path::PathBuf};
 
@@ -202,4 +206,21 @@ fn runtime_error_diagnostics_cover_every_controlled_failure_shape() {
     assert_eq!(usage.to_string(), "invalid command");
     assert!(std::error::Error::source(&protocol).is_none());
     assert!(std::error::Error::source(&usage).is_none());
+}
+
+#[test]
+fn tool_side_effect_modes_separate_planning_and_execution() {
+    assert!(ToolSideEffectMode::Apply.should_execute_tool(1));
+    assert!(!ToolSideEffectMode::Plan.should_execute_tool(1));
+    for mode in [ToolSideEffectMode::Apply, ToolSideEffectMode::Plan] {
+        assert!(!mode.should_preflight_tool(1));
+    }
+}
+
+#[test]
+fn suffixed_session_id_preserves_maximum_length() {
+    let long = "a".repeat(128);
+    let suffixed = suffixed_session_id(&long, 10_000);
+    assert_eq!(suffixed.len(), 128);
+    assert!(suffixed.ends_with("-10000"));
 }

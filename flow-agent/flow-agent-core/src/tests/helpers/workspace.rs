@@ -10,7 +10,7 @@ use crate::{
         session_store::{WorkspaceStore, workspace_store_path},
         types::{LOG_STORAGE_DIR, SESSION_STORAGE_DIR},
     },
-    tests::test_support::{TempWorkspace, copy_dir, fixture_dir},
+    tests::test_support::{TempWorkspace, copy_dir, fixture_dir, workspace_copy},
 };
 use std::{fs, path::Path};
 
@@ -194,6 +194,38 @@ pub(in crate::tests) fn add_bad_write_tool_to_summarize(workspace: &Path, script
         "tool_refs: [write-summary]",
         "tool_refs: [write-summary, bad-write]",
     );
+}
+
+#[test]
+fn temp_workspace_survives_until_the_last_thread_owner_drops() {
+    let workspace = empty_workspace("temp-workspace-owner");
+    let path = workspace.to_path_buf();
+    fs::write(workspace.join("marker"), "retained").expect("marker written");
+    let retained = workspace.clone();
+    let (release, released) = std::sync::mpsc::channel();
+    let owner = std::thread::spawn(move || {
+        released.recv().expect("owner released");
+        assert!(retained.join("marker").is_file());
+    });
+
+    drop(workspace);
+    assert!(path.is_dir());
+    release.send(()).expect("owner release sent");
+    owner.join().expect("owner joins");
+    assert!(!path.exists());
+}
+
+pub(in crate::tests) fn workspace_with_later_invalid_own_script_path() -> TempWorkspace {
+    let workspace = workspace_copy("hello-flow");
+    replace_registry_text(
+        &workspace,
+        "tools/write-summary.yaml",
+        "printf '%s\\n' \"$SUMMARY\" > out/summary.txt",
+        "printf 'partial\\n' > out/partial.txt",
+    );
+    add_bad_write_tool_to_summarize(&workspace, "printf 'later\\n' > out/summary.txt");
+    fs::create_dir_all(workspace.join("out/summary.txt")).expect("conflicting output directory");
+    workspace
 }
 
 pub(in crate::tests) fn create_directory_alias(link: &Path, target: &Path) {

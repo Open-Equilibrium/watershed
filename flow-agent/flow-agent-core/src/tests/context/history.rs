@@ -5,7 +5,7 @@ use crate::runtime::{
         context_source_bytes,
     },
     digest::sha256_hex,
-    types::{MAX_FLOW_EVENTS, MAX_SESSION_OBJECT_BYTES},
+    types::{MAX_FLOW_EVENTS, MAX_SESSION_OBJECT_BYTES, RuntimeError},
 };
 use proto::{EventEnvelope, EventType};
 
@@ -201,6 +201,21 @@ fn recovery_context_round_trips_active_state_and_rejects_invalid_snapshots() {
 }
 
 #[test]
+fn recovery_context_rejects_a_completed_sequence_beyond_the_event_count() {
+    let bytes = br#"{"completed_interactions":1,"latest_completed":{"deltas":[],"payload":{},"sequence":3},"pending_deltas":{},"unresolved_tools":[]}"#;
+    let error = ContextHistory::from_recovery_bytes(bytes, 2)
+        .err()
+        .expect("a completed sequence beyond the event count is rejected");
+    assert!(
+        matches!(error, RuntimeError::Protocol(_))
+            && error
+                .to_string()
+                .contains("completed sequence exceeds the cumulative event count"),
+        "{error}"
+    );
+}
+
+#[test]
 fn recovery_context_enforces_object_size_and_complete_interaction_boundaries() {
     let oversized =
         vec![b'x'; usize::try_from(MAX_SESSION_OBJECT_BYTES).expect("object limit fits usize") + 1];
@@ -231,4 +246,58 @@ fn recovery_context_enforces_object_size_and_complete_interaction_boundaries() {
     )
     .expect("omitted array entries do not consume provider context");
     assert_eq!(source.content, serde_json::json!([{"included": true}]));
+}
+
+#[test]
+fn recovery_context_size_fallback_drops_completed_deltas_and_keeps_pending_ones() {
+    let object_limit = usize::try_from(MAX_SESSION_OBJECT_BYTES).expect("object limit fits usize");
+    let mut history = ContextHistory::default();
+    history.record(&envelope(
+        1,
+        EventType::MessageDelta,
+        serde_json::json!({"message_id":"completed","content_delta":"x".repeat(object_limit)}),
+    ));
+    history.record(&envelope(
+        2,
+        EventType::MessageCompleted,
+        serde_json::json!({"message_id":"completed","role":"assistant"}),
+    ));
+    history.record(&envelope(
+        3,
+        EventType::MessageDelta,
+        serde_json::json!({"message_id":"pending","content_delta":"pending-content"}),
+    ));
+
+    let object = history
+        .recovery_object()
+        .expect("completed content may be omitted while pending state remains");
+    let restored =
+        ContextHistory::from_recovery_bytes(&object.bytes, 3).expect("fallback snapshot restores");
+    assert_eq!(
+        restored.pending_deltas["pending"][0]["content_delta"],
+        "pending-content"
+    );
+    let (sequence, payload, deltas) = restored
+        .latest_completed
+        .expect("the completed interaction is kept");
+    assert_eq!(sequence, 2);
+    assert_eq!(
+        payload,
+        serde_json::json!({"message_id":"completed","role":"assistant"})
+    );
+    assert!(deltas.is_empty());
+
+    let mut oversized_pending = ContextHistory::default();
+    oversized_pending.record(&envelope(
+        1,
+        EventType::MessageDelta,
+        serde_json::json!({"message_id":"pending","content_delta":"x".repeat(object_limit)}),
+    ));
+    assert!(
+        oversized_pending
+            .recovery_object()
+            .expect_err("oversized pending state must fail closed")
+            .to_string()
+            .contains("object byte limit")
+    );
 }

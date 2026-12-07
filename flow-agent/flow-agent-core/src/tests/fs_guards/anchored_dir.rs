@@ -1,10 +1,11 @@
 use super::super::helpers::empty_workspace;
-use crate::runtime::fs_guards::set_private_directory_create_observer;
-use crate::runtime::fs_guards::set_private_directory_open_observer;
 use crate::runtime::fs_guards::validate_unix_private_directory_metadata;
 use crate::runtime::fs_guards::{
     AnchoredDir, DirectoryErrorMode, create_anchored_file_for_update,
     open_anchored_session_log_append_file,
+};
+use crate::runtime::fs_guards::{
+    set_private_directory_create_observer, set_private_directory_open_observer,
 };
 use crate::runtime::types::RuntimeError;
 use std::{ffi::OsStr, fs, io::Write as _, os::unix::fs::MetadataExt as _, path::Path};
@@ -160,6 +161,31 @@ fn protected_home_publication_waits_for_admission_without_locking_other_homes() 
 }
 
 #[test]
+fn private_child_revalidates_permissions_on_the_opened_directory() {
+    let workspace = empty_workspace("private-directory-open-race");
+    let private = workspace.join("private");
+    let moved = workspace.join("private-checked");
+    private_dir(&private);
+    let checked = private.clone();
+    let replacement = private.clone();
+    set_private_directory_open_observer(move || {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        fs::rename(checked, moved).expect("checked directory moved");
+        fs::create_dir(&replacement).expect("replacement directory created");
+        fs::set_permissions(&replacement, fs::Permissions::from_mode(0o777))
+            .expect("replacement permissions set");
+    });
+    let parent = AnchoredDir::workspace(&workspace).expect("workspace opens");
+
+    let err = parent
+        .private_child("private", false, DirectoryErrorMode::Protocol)
+        .expect_err("permissive replacement must be rejected");
+
+    assert!(err.to_string().contains("group or other access"), "{err}");
+}
+
+#[test]
 fn private_child_creation_does_not_chmod_a_replacement_target() {
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -204,6 +230,30 @@ fn private_directory_validation_rejects_an_owner_other_than_the_effective_user()
     .expect_err("directory owned by another user must be rejected");
 
     assert!(error.to_string().contains("current user"), "{error}");
+}
+
+#[test]
+fn private_child_reports_a_removed_open_race_as_io() {
+    let workspace = empty_workspace("private-directory-removed-open-race");
+    let private = workspace.join("private");
+    private_dir(&private);
+    set_private_directory_open_observer(move || {
+        fs::remove_dir(private).expect("checked directory removed");
+    });
+    let parent = AnchoredDir::workspace(&workspace).expect("workspace opens");
+
+    let err = parent
+        .private_child("private", false, DirectoryErrorMode::ScriptWrite)
+        .expect_err("removed directory must report the open failure");
+
+    assert!(
+        matches!(
+            &err,
+            RuntimeError::Io { source, .. }
+                if source.kind() == std::io::ErrorKind::NotFound
+        ),
+        "{err}"
+    );
 }
 
 #[test]

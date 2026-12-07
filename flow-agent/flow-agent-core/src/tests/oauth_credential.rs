@@ -1,6 +1,9 @@
 use crate::runtime::{
     auth::base64url_encode,
-    oauth_credential::{CredentialRecord, validate_credential_record},
+    oauth_credential::{
+        CredentialRecord, account_routing_from_id_token, base64url_decode,
+        validate_credential_record,
+    },
 };
 
 pub(super) fn credential_record(
@@ -78,4 +81,54 @@ fn credential_record_debug_never_prints_tokens_or_account() {
     ] {
         assert!(!debug.contains(secret), "{debug}");
     }
+}
+
+#[test]
+fn account_routing_debug_never_prints_the_account() {
+    let routing = account_routing_from_id_token(&jwt_with_account("account-secret-fixture"))
+        .expect("account routing parses");
+    let debug = format!("{routing:?}");
+    assert!(!debug.contains("account-secret-fixture"), "{debug}");
+    assert!(debug.contains("<redacted>"), "{debug}");
+}
+
+#[test]
+fn account_routing_defaults_to_standard_and_preserves_fedramp() {
+    for (claim, expected) in [(None, false), (Some(false), false), (Some(true), true)] {
+        let routing = account_routing_from_id_token(&jwt_with_account_routing("account", claim))
+            .expect("account routing parses");
+        assert_eq!(routing.account_id, "account");
+        assert_eq!(routing.is_fedramp, expected);
+    }
+
+    let token = jwt_with_auth_claim(serde_json::json!({
+        "chatgpt_account_id": "account",
+        "chatgpt_account_is_fedramp": "true"
+    }));
+    assert!(account_routing_from_id_token(&token).is_err());
+}
+
+#[test]
+fn base64url_decoder_accepts_canonical_chunk_shapes() {
+    for (encoded, expected) in [
+        ("AA", Vec::from([0_u8])),
+        ("AP8", Vec::from([0_u8, 255])),
+        ("AH__", Vec::from([0_u8, 127, 255])),
+        ("__79_A", Vec::from([255_u8, 254, 253, 252])),
+    ] {
+        assert_eq!(
+            base64url_decode(encoded).expect("canonical base64url"),
+            expected
+        );
+    }
+    for invalid in ["", "A", "A=", "/w", "AB"] {
+        assert!(
+            base64url_decode(invalid).is_err(),
+            "must reject {invalid:?}"
+        );
+    }
+    assert_eq!(
+        base64url_decode("-A").expect("URL-safe dash decodes"),
+        [248]
+    );
 }

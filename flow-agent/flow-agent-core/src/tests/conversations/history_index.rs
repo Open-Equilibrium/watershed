@@ -71,6 +71,18 @@ fn conversation_history_preserves_branches_and_rejects_dangling_or_foreign_runs(
 }
 
 #[test]
+fn conversation_history_rejects_an_uncommitted_event_sequence() {
+    let workspace = empty_workspace("conversation-history-event-pointer");
+    create_terminal_review_run(&workspace);
+    write_history_records(&workspace, "review", [entry("root", None, "review-1", 3)]);
+
+    let error = read_conversation_history(&workspace, "review")
+        .expect_err("history cannot point beyond committed run events");
+    assert!(error.to_string().contains("committed event"), "{error}");
+    assert_history_validation_scratch_is_empty(&workspace);
+}
+
+#[test]
 fn conversation_history_append_rejects_uncommitted_event_sequences_without_mutation() {
     let workspace = empty_workspace("conversation-history-append-event-pointer");
     create_terminal_review_run(&workspace);
@@ -192,6 +204,76 @@ fn conversation_history_raw_count_preserves_record_and_framing_bounds() {
 }
 
 #[test]
+fn conversation_history_raw_count_preserves_root_semantics() {
+    let workspace = empty_workspace("conversation-history-root-semantics");
+    create_terminal_review_run(&workspace);
+
+    for (name, records, expected) in [
+        (
+            "root-with-parent",
+            vec![entry("root", Some("parent"), "review-1", 1)],
+            "root must omit",
+        ),
+        (
+            "second-root",
+            vec![
+                entry("root", None, "review-1", 1),
+                entry("second", None, "review-1", 1),
+            ],
+            "only the conversation root",
+        ),
+    ] {
+        write_history_records(&workspace, "review", &records);
+
+        let error = read_conversation_history(&workspace, "review")
+            .expect_err("raw counting must not replace root semantic validation");
+        assert!(error.to_string().contains(expected), "{name}: {error}");
+        assert_history_validation_scratch_is_empty(&workspace);
+    }
+}
+
+#[test]
+fn conversation_history_external_index_rejects_each_graph_corruption_class() {
+    let workspace = empty_workspace("conversation-history-external-index-corruption");
+    create_terminal_review_run(&workspace);
+    let prefix = [
+        entry("root", None, "review-1", 1),
+        entry("second", Some("root"), "review-1", 1),
+    ];
+
+    for (name, suffix, expected) in [
+        (
+            "duplicate",
+            vec![entry("root", Some("second"), "review-1", 1)],
+            "duplicated",
+        ),
+        (
+            "missing-parent",
+            vec![entry("third", Some("missing"), "review-1", 1)],
+            "does not precede",
+        ),
+        (
+            "later-parent",
+            vec![
+                entry("third", Some("fourth"), "review-1", 1),
+                entry("fourth", Some("second"), "review-1", 1),
+            ],
+            "does not precede",
+        ),
+    ] {
+        write_history_records(&workspace, "review", prefix.iter().chain(&suffix));
+
+        set_history_index_sort_record_limit_for_test(Some(2));
+        let result = read_conversation_history(&workspace, "review");
+        set_history_index_sort_record_limit_for_test(None);
+
+        let error = result.expect_err("external index must reject graph corruption");
+        assert!(error.to_string().contains(expected), "{name}: {error}");
+        assert_history_validation_scratch_is_empty(&workspace);
+    }
+}
+
+#[test]
 fn conversation_entry_validation_rejects_every_malformed_persisted_shape() {
     let workspace = empty_workspace("conversation-entry-validation");
     create_review_run(&workspace);
@@ -231,28 +313,33 @@ fn conversation_entry_validation_rejects_every_malformed_persisted_shape() {
 
 #[test]
 fn productive_entry_types_must_match_their_ancestry() {
-    let mut root = entry("root", None, "review-1", 1);
-    root.recovery_snapshot_hash = "a".repeat(64);
-    let mut wrong_root = root.clone();
-    wrong_root.entry_type = ConversationEntryType::Continuation;
-    let mut wrong_child = entry("child", Some("root"), "review-1", 1);
-    wrong_child.recovery_snapshot_hash = "b".repeat(64);
-    wrong_child.entry_type = ConversationEntryType::Checkpoint;
+    let workspace = empty_workspace("conversation-entry-type-root-continuation");
+    create_terminal_review_run(&workspace);
+    let mut candidate = entry("root", None, "review-1", 1);
+    candidate.schema = "flow-conversation-entry-v1".to_owned();
+    candidate.recovery_snapshot_hash = "a".repeat(64);
+    candidate.entry_type = ConversationEntryType::Continuation;
 
-    for (name, valid, wrong) in [
-        ("root", None, wrong_root),
-        ("child", Some(root), wrong_child),
-    ] {
-        let workspace = empty_workspace(&format!("conversation-entry-type-{name}"));
-        create_terminal_review_run(&workspace);
-        if let Some(valid) = &valid {
-            append_conversation_entry(&workspace, "review", valid)
-                .expect("valid productive root appends");
-        }
-        append_conversation_entry(&workspace, "review", &wrong)
-            .expect_err("a productive entry with the wrong type must not append");
-        write_history_records(&workspace, "review", valid.iter().chain([&wrong]));
-        read_conversation_history(&workspace, "review")
-            .expect_err("a persisted productive entry with the wrong type must fail closed");
-    }
+    append_conversation_entry(&workspace, "review", &candidate)
+        .expect_err("a productive root with the wrong type must not append");
+    write_history_records(&workspace, "review", [&candidate]);
+    read_conversation_history(&workspace, "review")
+        .expect_err("a persisted productive root with the wrong type must fail closed");
+
+    let workspace = empty_workspace("conversation-entry-type-child-checkpoint");
+    create_terminal_review_run(&workspace);
+    let mut root = entry("root", None, "review-1", 1);
+    root.schema = "flow-conversation-entry-v1".to_owned();
+    root.recovery_snapshot_hash = "a".repeat(64);
+    let mut child = entry("child", Some("root"), "review-1", 1);
+    child.schema = "flow-conversation-entry-v1".to_owned();
+    child.recovery_snapshot_hash = "b".repeat(64);
+    child.entry_type = ConversationEntryType::Checkpoint;
+
+    append_conversation_entry(&workspace, "review", &root).expect("valid productive root appends");
+    append_conversation_entry(&workspace, "review", &child)
+        .expect_err("a productive child with the wrong type must not append");
+    write_history_records(&workspace, "review", [&root, &child]);
+    read_conversation_history(&workspace, "review")
+        .expect_err("a persisted productive child with the wrong type must fail closed");
 }

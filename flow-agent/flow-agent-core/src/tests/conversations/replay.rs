@@ -23,6 +23,17 @@ fn review_run_dir(workspace: &Path) -> PathBuf {
 }
 
 #[test]
+fn human_conversation_replay_uses_run_terminology() {
+    let workspace = empty_workspace("human-conversation-replay");
+    create_terminal_review_run(&workspace);
+
+    let output = replay_conversation_run(&workspace, "review", "review-1", EmitMode::Human)
+        .expect("terminal conversation Run replays");
+
+    assert_eq!(output.stdout, "run review-1 replayed\n");
+}
+
+#[test]
 fn same_id_fixture_fallback_refuses_an_existing_productive_conversation() {
     let workspace = test_support::workspace_copy("smoke-flow");
     run_flow(&workspace, "smoke-flow", EmitMode::Jsonl).expect("fixture run completes");
@@ -125,6 +136,11 @@ fn streaming_replay_emits_large_segmented_jsonl_without_returning_it() {
 fn conversation_replay_rejects_inactive_and_malformed_event_boundaries() {
     for (label, bytes, expected) in [
         (
+            "empty",
+            Vec::new(),
+            Some("is empty without active session ownership"),
+        ),
+        (
             "invalid-utf8",
             vec![0xff, b'\n'],
             Some("is not valid UTF-8"),
@@ -147,6 +163,19 @@ fn conversation_replay_rejects_inactive_and_malformed_event_boundaries() {
             }
         }
     }
+
+    let workspace = empty_workspace("conversation-replay-non-final-partial");
+    create_review_run(&workspace);
+    let run = review_run_dir(&workspace);
+    fs::write(run.join("events.jsonl"), b"{}").expect("partial non-final segment writes");
+    fs::write(run.join("events.000002.jsonl"), b"{}\n").expect("complete final segment writes");
+    let error = replay_conversation_run(&workspace, "review", "review-1", EmitMode::Jsonl)
+        .expect_err("partial non-final segment must fail closed");
+    assert!(
+        error
+            .to_string()
+            .contains("non-final segment must end with LF")
+    );
 
     let workspace = empty_workspace("conversation-replay-terminal-partial");
     create_terminal_review_run(&workspace);

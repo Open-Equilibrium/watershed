@@ -192,6 +192,23 @@ fn own_script_uses_the_fixed_runner_and_no_implicit_interpreter() {
 }
 
 #[test]
+fn runner_exec_entry_budget() {
+    let exact_entries = ToolInvocation {
+        executable: "/bin/echo".to_owned(),
+        argv: vec![String::new(); MAX_TOOL_EXEC_ENTRIES - 1],
+    };
+    assert!(validate_tool_invocation(&exact_entries).is_ok());
+    let too_many = ToolInvocation {
+        executable: "/bin/echo".to_owned(),
+        argv: vec![String::new(); MAX_TOOL_EXEC_ENTRIES],
+    };
+    assert!(matches!(
+        validate_tool_invocation(&too_many),
+        Err(ToolRunnerError::ExecEntryBudget { actual }) if actual == MAX_TOOL_EXEC_ENTRIES + 1
+    ));
+}
+
+#[test]
 fn runner_exec_byte_budget() {
     let pointer_bytes = (1 + 2) * std::mem::size_of::<usize>();
     let executable_len = MAX_TOOL_EXEC_BYTES - pointer_bytes - 1;
@@ -227,6 +244,23 @@ fn exec_vectors_reject_nul_bytes() {
 }
 
 #[test]
+fn parameter_patterns_match_the_complete_value() {
+    let mut label = parameter("--label", core_script::ParameterValueType::String, true);
+    label.value_pattern = Some("[a-z]+".to_owned());
+    label.max_length = Some(16);
+    let tool = predefined_tool(vec![label]);
+
+    assert!(build_tool_invocation(&tool, &parameter_map([("--label", text("lowercase"))])).is_ok());
+
+    for value in ["lower-case", "prefix123", "123suffix"] {
+        assert!(matches!(
+            build_tool_invocation(&tool, &parameter_map([("--label", text(value))])),
+            Err(ToolRunnerError::InvalidParameter(_))
+        ));
+    }
+}
+
+#[test]
 fn predefined_commands_have_only_the_approved_productive_mappings() {
     let parameters = core_script::FlowValue::Map(BTreeMap::new());
 
@@ -246,18 +280,24 @@ fn predefined_commands_have_only_the_approved_productive_mappings() {
 }
 
 #[test]
-fn runner_exec_entry_budget() {
-    let exact_entries = ToolInvocation {
-        executable: "/bin/echo".to_owned(),
-        argv: vec![String::new(); MAX_TOOL_EXEC_ENTRIES - 1],
+fn agent_read_adapts_the_file_parameter_to_a_cat_operand() {
+    let mut file = parameter(
+        "--file",
+        core_script::ParameterValueType::WorkspaceRelativePath,
+        true,
+    );
+    file.value_pattern = Some("^[A-Za-z0-9_./-]+$".to_owned());
+    file.max_length = Some(128);
+    let mut read = predefined_tool(vec![file]);
+    read.command = core_script::ToolCommand::Predefined {
+        command_id: "agent-read".to_owned(),
+        argv: Vec::new(),
     };
-    assert!(validate_tool_invocation(&exact_entries).is_ok());
-    let too_many = ToolInvocation {
-        executable: "/bin/echo".to_owned(),
-        argv: vec![String::new(); MAX_TOOL_EXEC_ENTRIES],
-    };
-    assert!(matches!(
-        validate_tool_invocation(&too_many),
-        Err(ToolRunnerError::ExecEntryBudget { actual }) if actual == MAX_TOOL_EXEC_ENTRIES + 1
-    ));
+    let parameters = parameter_map([("--file", text("notes/review.txt"))]);
+
+    let invocation = build_tool_invocation(&read, &parameters)
+        .expect("the checked-in agent-read contract builds an invocation");
+
+    assert_eq!(invocation.executable, "/bin/cat");
+    assert_eq!(invocation.argv, ["--", "notes/review.txt"]);
 }
