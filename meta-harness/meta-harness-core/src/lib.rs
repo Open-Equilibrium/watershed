@@ -32,15 +32,15 @@ pub use event::{
     Request, RequestId, StepStatus, TaskStep, TurnId, Usage,
 };
 pub use git::{
-    BranchChanges, BranchPullRequest, ChangedFile, Git, GitAction, GitActionRequest, GitProgress,
-    GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
+    BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
+    GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
 };
 pub use git::{PullRequestCheck, PullRequestDetail};
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
 pub use host::projects::HostProject;
 pub use host::{
-    AcpAgent, Host, HostConfig, HostThread, Model, ModelChoice, ModelOption, Permissions, Project,
-    Provider, StartThread, ThreadSummary, Workspace,
+    AcpAgent, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite, ModelOption,
+    Permissions, Project, Provider, StartThread, ThreadSummary, Workspace,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use platform::write_atomic;

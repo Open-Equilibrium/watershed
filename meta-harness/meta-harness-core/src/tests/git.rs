@@ -7,8 +7,8 @@ use tokio_tungstenite::tungstenite::Message;
 use super::fake_t3::{Fake, fail, ok};
 use super::within;
 use crate::git::{
-    BranchChanges, BranchPullRequest, ChangedFile, Git, GitAction, GitActionRequest, GitProgress,
-    GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
+    BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
+    GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
 };
 
 const CWD: &str = "/repo";
@@ -198,6 +198,36 @@ async fn refs_are_listed_a_page_at_a_time_with_the_worktrees_they_are_in() {
             json!({"cwd": CWD, "cursor": 0, "limit": 3, "query": "fea"}),
             json!({"cwd": CWD, "cursor": 3, "limit": 50}),
         ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_and_folders_are_searched_under_the_checkout() {
+    let page = json!({
+        "entries": [
+            {"path": "src/main.rs", "kind": "file"},
+            {"path": "src", "kind": "directory"},
+        ],
+        "truncated": false,
+    });
+    let (fake, git) = checkout(move |_, _, id| vec![ok(id, page.clone())]).await;
+    let entries = git.search_entries("ma", 5).await.unwrap();
+    assert_eq!(
+        entries,
+        vec![
+            FileEntry {
+                path: "src/main.rs".to_owned(),
+                directory: false,
+            },
+            FileEntry {
+                path: "src".to_owned(),
+                directory: true,
+            },
+        ]
+    );
+    assert_eq!(
+        fake.payloads("projects.searchEntries"),
+        vec![json!({"cwd": CWD, "query": "ma", "limit": 5})]
     );
 }
 

@@ -72,6 +72,22 @@ async fn the_host_names_its_machine_kind_and_keeps_one_writer_model() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_host_keeps_its_model_favorites_in_t3_settings() {
+    let (_dir, _repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    assert_eq!(host.favorites().await.unwrap(), Vec::new());
+    let favorite = ModelFavorite {
+        provider: "claudeAgent".to_owned(),
+        model: "claude-haiku-5-5".to_owned(),
+    };
+    host.set_favorites(std::slice::from_ref(&favorite))
+        .await
+        .unwrap();
+    assert_eq!(host.favorites().await.unwrap(), vec![favorite]);
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_service_admits_only_clients_with_its_token_and_owns_its_folder() {
     use std::os::unix::fs::PermissionsExt;
     let (dir, _repo, _) = fixture();

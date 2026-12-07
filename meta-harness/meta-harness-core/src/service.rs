@@ -609,6 +609,8 @@ impl Session {
             HostCall::AddProject { root } => to(host.add_project(&root).await?),
             HostCall::WriterModel => to(host.writer_model().await?),
             HostCall::SetWriterModel(choice) => to(host.set_writer_model(&choice).await?),
+            HostCall::Favorites => to(host.favorites().await?),
+            HostCall::SetFavorites(favorites) => to(host.set_favorites(&favorites).await?),
         }
     }
 
@@ -806,6 +808,7 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             cursor,
             limit,
         } => to(git.refs(&query, cursor, limit).await?),
+        GitCall::SearchEntries { query, limit } => to(git.search_entries(&query, limit).await?),
         GitCall::Switch(name) => to(git.switch(&name).await?),
         GitCall::CreateBranch(name) => to(git.create_branch(&name).await?),
         GitCall::Init => to(git.init().await?),

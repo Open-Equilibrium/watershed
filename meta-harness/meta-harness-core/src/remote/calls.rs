@@ -3,7 +3,7 @@ use crate::api::{
 };
 use crate::config::{Change, Current, LogEntry, Proposal};
 use crate::hosts::{Access, ClientKind, HostList};
-use crate::{HostProject, HostThread, ModelChoice, Provider};
+use crate::{HostProject, HostThread, ModelChoice, ModelFavorite, Provider};
 
 use super::Host;
 
@@ -57,6 +57,15 @@ impl Host {
 
     pub async fn set_writer_model(&self, choice: &ModelChoice) -> Result<(), String> {
         self.call(Call::Host(HostCall::SetWriterModel(choice.clone())))
+            .await
+    }
+
+    pub async fn favorites(&self) -> Result<Vec<ModelFavorite>, String> {
+        self.call(Call::Host(HostCall::Favorites)).await
+    }
+
+    pub async fn set_favorites(&self, favorites: &[ModelFavorite]) -> Result<(), String> {
+        self.call(Call::Host(HostCall::SetFavorites(favorites.to_vec())))
             .await
     }
 

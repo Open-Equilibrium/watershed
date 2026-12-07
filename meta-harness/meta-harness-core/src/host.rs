@@ -220,6 +220,15 @@ impl Host {
         .await
     }
 
+    pub async fn favorites(&self) -> Result<Vec<ModelFavorite>, String> {
+        let config = self.config().await?;
+        Ok(serde_json::from_value(config["settings"]["favorites"].clone()).unwrap_or_default())
+    }
+
+    pub async fn set_favorites(&self, favorites: &[ModelFavorite]) -> Result<(), String> {
+        self.update_settings(json!({"favorites": favorites})).await
+    }
+
     pub(crate) async fn provider_instances(&self) -> Result<Value, String> {
         let config = self.config().await?;
         Ok(config["settings"]["providerInstances"].clone())
@@ -270,6 +279,13 @@ pub struct ModelChoice {
     pub instance: String,
     pub model: String,
     pub options: Vec<(String, String)>,
+}
+
+/// A model the person starred in T3 Code's model picker: its provider instance and model.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ModelFavorite {
+    pub provider: String,
+    pub model: String,
 }
 
 impl ModelChoice {

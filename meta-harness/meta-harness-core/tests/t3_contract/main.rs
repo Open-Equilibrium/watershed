@@ -5,8 +5,8 @@ use futures_util::FutureExt;
 use meta_harness_core::{
     Access, AcpAgent, AgentChange, AgentChangeKind, AgentEvent, CONNECTION_FILE, Change, ChatItem,
     ClientKind, GitAction, GitActionRequest, GitProgress, Host, HostConfig, ItemDetail, LineCount,
-    ModelChoice, NewAgent, NewRoutine, Permissions, Request, Schedule, ScheduleKind, Service,
-    ServiceConfig, Snapshot, StartThread, TurnStatus, Workspace, remote, t3_version,
+    ModelChoice, ModelFavorite, NewAgent, NewRoutine, Permissions, Request, Schedule, ScheduleKind,
+    Service, ServiceConfig, Snapshot, StartThread, TurnStatus, Workspace, remote, t3_version,
 };
 use std::path::{Path, PathBuf};
 use std::process::Command;

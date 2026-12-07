@@ -6,10 +6,10 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, Context, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, Lineage,
-    LineageChanges, LocalServer, ModelChoice, Permissions, PullRequestDetail, Refs, RequestId,
-    ResolvedPullRequest, Snapshot, StartThread, Statistics, ThreadEvent, ThreadSummary, Turn,
-    UsageLimits, Watch,
+    Automation, Context, FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff,
+    HandoffOption, Lineage, LineageChanges, LocalServer, ModelChoice, Permissions,
+    PullRequestDetail, Refs, RequestId, ResolvedPullRequest, Snapshot, StartThread, Statistics,
+    ThreadEvent, ThreadSummary, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -373,6 +373,14 @@ impl Git {
         self.call(GitCall::Refs {
             query: query.to_owned(),
             cursor,
+            limit,
+        })
+        .await
+    }
+
+    pub async fn search_entries(&self, query: &str, limit: u64) -> Result<Vec<FileEntry>, String> {
+        self.call(GitCall::SearchEntries {
+            query: query.to_owned(),
             limit,
         })
         .await

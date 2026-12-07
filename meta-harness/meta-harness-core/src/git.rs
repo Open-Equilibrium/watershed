@@ -114,6 +114,13 @@ pub struct Refs {
     pub total: u64,
 }
 
+/// A file or folder of the checkout that matches a search, as the composer's `@` lists it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct FileEntry {
+    pub path: String,
+    pub directory: bool,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedPullRequest {
     pub number: u64,
@@ -223,6 +230,25 @@ impl Git {
             next: result["nextCursor"].as_u64(),
             total: result["totalCount"].as_u64().unwrap_or_default(),
         })
+    }
+
+    pub async fn search_entries(&self, query: &str, limit: u64) -> Result<Vec<FileEntry>, String> {
+        let result = self
+            .client
+            .call(
+                "projects.searchEntries",
+                json!({"cwd": self.cwd, "query": query, "limit": limit}),
+            )
+            .await?;
+        Ok(result["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|entry| FileEntry {
+                path: text(&entry["path"]),
+                directory: entry["kind"] == "directory",
+            })
+            .collect())
     }
 
     pub async fn switch(&self, name: &str) -> Result<(), String> {
