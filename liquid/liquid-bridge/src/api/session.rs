@@ -1576,10 +1576,10 @@ impl AgentSession {
     }
 
     pub fn files_save(&self, path: String) -> Result<String, String> {
-        let file = run(self.thread.read_file(&path))?;
+        let file = BridgeFileContents::from(run(self.thread.read_file(&path))?);
         let downloads = download_dir().ok_or("No Downloads folder was found.")?;
         let name = path.rsplit('/').next().unwrap_or(&path);
-        crate::api::files::save_in(&downloads, name, &file.text)
+        crate::api::files::save_contents(&downloads, name, &file)
             .map(|saved| saved.to_string_lossy().into_owned())
     }
 

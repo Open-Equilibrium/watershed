@@ -5,6 +5,19 @@ use meta_harness_core::{ContentSearch, FileContents, Listing};
 
 use crate::api::git::BridgePathEntry;
 
+pub(crate) fn save_contents(
+    downloads: &Path,
+    name: &str,
+    file: &BridgeFileContents,
+) -> Result<PathBuf, String> {
+    if file.truncated {
+        return Err(format!(
+            "Could not save {name}: the file is too large to save in full, so nothing was saved."
+        ));
+    }
+    save_in(downloads, name, &file.text)
+}
+
 pub(crate) fn save_in(downloads: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
     let (stem, extension) = match name.rfind('.') {
         Some(dot) if dot > 0 => name.split_at(dot),
@@ -131,7 +144,24 @@ impl From<ContentSearch> for BridgeContentSearch {
 
 #[cfg(test)]
 mod tests {
-    use super::save_in;
+    use super::{save_contents, save_in};
+
+    #[test]
+    fn a_truncated_file_is_refused_and_nothing_is_written() {
+        let dir = std::env::temp_dir().join(format!("liquid-truncated-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cut = super::BridgeFileContents {
+            path: "big.log".to_owned(),
+            text: "first part".to_owned(),
+            truncated: true,
+            read_only: false,
+        };
+        let error = save_contents(&dir, "big.log", &cut).unwrap_err();
+        assert!(error.contains("big.log"), "{error}");
+        assert!(error.contains("nothing was saved"), "{error}");
+        assert!(!dir.join("big.log").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_saved_file_keeps_its_name_and_the_next_one_takes_a_free_name() {
