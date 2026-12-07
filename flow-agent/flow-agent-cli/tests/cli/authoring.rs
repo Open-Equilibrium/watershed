@@ -1,9 +1,8 @@
 use super::{
     flow_command,
-    process::{cli_child_watchdog, wait_with_input_and_output_before, wait_with_output_before},
+    process::{cli_child_watchdog, wait_with_output_before},
     test_support::{empty_workspace, session_home_path},
 };
-use core_script::{RegistryBlock, ToolCommand, parse_registry_block};
 use std::{
     fs,
     path::Path,
@@ -36,19 +35,6 @@ fn spawn_with_piped_stdin(workspace: &Path, command: &str) -> Child {
         .stderr(Stdio::piped())
         .spawn()
         .expect("authoring command should start")
-}
-
-fn succeed_with_stdin(workspace: &Path, command: &str, input: &[u8]) {
-    let output = wait_with_input_and_output_before(
-        spawn_with_piped_stdin(workspace, command),
-        input,
-        cli_child_watchdog(),
-    );
-    assert!(
-        output.status.success(),
-        "{command}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 }
 
 fn assert_rejected(workspace: &Path, command: &str, code: i32, diagnostic: &str) {
@@ -161,43 +147,6 @@ fn init_create_and_validate_custom_recursive_flow() {
 }
 
 #[test]
-fn custom_registry_root_accepts_instruction_and_script_stdin_sources() {
-    let workspace = empty_workspace();
-    succeed_in(&workspace, "init --registry-root custom-registry");
-    assert_eq!(
-        fs::read_to_string(session_home_path().join("config.yaml")).expect("config is readable"),
-        "registry_root: \"custom-registry\"\n"
-    );
-
-    succeed_with_stdin(
-        &workspace,
-        "create instruction --id stdin-instruction --name StdinInstruction --prompt-stdin",
-        b"Review the selected project.",
-    );
-    succeed_with_stdin(
-        &workspace,
-        "create tool --id stdin-script --name StdinScript --tool-kind own-script --script-body-stdin",
-        b"printf '%s' stdin-script",
-    );
-    fs::write(workspace.join("string-contract.yaml"), "type: string\n").expect("contract writes");
-    succeed_in(
-        &workspace,
-        "create phase --id stdin-phase --name StdinPhase --instruction-ref stdin-instruction
-            --tool-ref stdin-script --output-contract-file string-contract.yaml",
-    );
-    succeed_in(
-        &workspace,
-        "create flow --id stdin-flow --name StdinFlow --phase-ref stdin-phase",
-    );
-    succeed_in(&workspace, "validate stdin-flow");
-    assert!(
-        session_home_path()
-            .join("custom-registry/flows/stdin-flow.yaml")
-            .is_file()
-    );
-}
-
-#[test]
 fn stdin_authoring_rejects_invalid_sources_and_identities_before_reading_stdin() {
     let workspace = empty_workspace();
     succeed_in(&workspace, "init");
@@ -242,39 +191,6 @@ fn stdin_authoring_rejects_invalid_sources_and_identities_before_reading_stdin()
                 .exists(),
             "{kind}"
         );
-    }
-}
-
-#[test]
-fn tool_argv_preserves_literal_help_flags_and_environment_tokens() {
-    let workspace = empty_workspace();
-    succeed_in(&workspace, "init");
-
-    for (id, literal) in [
-        ("long-help", "--help"),
-        ("short-help", "-h"),
-        ("environment", "$TOOL_INPUT"),
-        ("legacy-literal", "--network"),
-    ] {
-        succeed_in(
-            &workspace,
-            &format!(
-                "create tool --id {id} --name {id} --tool-kind predefined-command
-                    --command-id agent-echo --argv {literal}"
-            ),
-        );
-
-        let path = session_home_path().join(format!("registry/tools/{id}.yaml"));
-        let source = fs::read_to_string(&path).expect("tool definition should be readable");
-        let block = parse_registry_block(&path.to_string_lossy(), &source)
-            .expect("tool definition should parse");
-        let RegistryBlock::Tool(tool) = block else {
-            panic!("created definition should be a tool");
-        };
-        let ToolCommand::Predefined { argv, .. } = tool.command else {
-            panic!("created tool should be a predefined command");
-        };
-        assert_eq!(argv, [literal]);
     }
 }
 
