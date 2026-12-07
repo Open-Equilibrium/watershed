@@ -825,6 +825,8 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         ThreadCall::Editors => to(thread.editors().await?),
         ThreadCall::OpenInEditor(editor) => to(thread.open_in_editor(&editor).await?),
         ThreadCall::HostResources => to(thread.host_resources().await?),
+        ThreadCall::Repositories => to(thread.repositories().await?),
+        ThreadCall::ProjectScripts => to(thread.project_scripts().await?),
         ThreadCall::Lineage => to(thread.lineage().await?),
         ThreadCall::MergeBack => to(thread.merge_back().await?),
         ThreadCall::Disconnect => to(thread.disconnect().await?),

@@ -461,7 +461,7 @@ async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
     Ok(threads)
 }
 
-async fn shell_snapshot(client: &Client) -> Result<Value, String> {
+pub(crate) async fn shell_snapshot(client: &Client) -> Result<Value, String> {
     client
         .first("orchestration.subscribeShell")
         .await?

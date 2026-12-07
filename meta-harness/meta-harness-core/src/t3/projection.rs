@@ -13,6 +13,7 @@ pub(crate) struct Projection {
     pub messages: Vec<Value>,
     pub turn_items: Vec<Value>,
     pub checkpoints: Vec<Value>,
+    pub scopes: Vec<Value>,
     pub subagents: Vec<Value>,
     pub provider_sessions: Vec<Value>,
     pub context_transfers: Vec<Value>,
@@ -44,6 +45,7 @@ impl Projection {
             messages: list("messages"),
             turn_items: list("turnItems"),
             checkpoints: list("checkpoints"),
+            scopes: list("checkpointScopes"),
             subagents: list("subagents"),
             provider_sessions: list("providerSessions"),
             context_transfers: list("contextTransfers"),
@@ -91,6 +93,10 @@ impl Projection {
             "checkpoint.captured" => {
                 upsert(&mut self.checkpoints, payload);
                 Change::Checkpoint
+            }
+            "checkpoint-scope.created" => {
+                upsert(&mut self.scopes, payload);
+                Change::Other
             }
             "subagent.updated" => {
                 let mut payload = payload;

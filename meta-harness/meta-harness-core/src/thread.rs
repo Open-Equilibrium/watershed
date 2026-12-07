@@ -17,6 +17,7 @@ use crate::t3::{Client, Projection, fresh_id};
 pub(crate) mod details;
 pub(crate) mod lineage;
 mod record;
+pub(crate) mod repositories;
 mod stream;
 
 pub(crate) use details::routine;
@@ -27,6 +28,7 @@ pub use details::{
 pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
 use record::{active, predecessor, ready_checkpoint, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
+pub use repositories::{ProjectScript, Repository};
 use stream::{apply, restore, snapshot};
 
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {

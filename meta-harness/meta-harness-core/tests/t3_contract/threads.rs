@@ -337,3 +337,38 @@ async fn listed(project: &remote::Project, id: &str) -> ThreadSummary {
         .find(|t| t.id == id)
         .unwrap()
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_lists_its_project_scripts_as_t3_resolves_them() {
+    let (_dir, repo, home) = fixture();
+    std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
+    std::fs::write(
+        home.join("t3/userdata/settings.json"),
+        json!({"defaultProjectScripts": [{
+            "id": "test", "name": "Test", "command": "npm test",
+            "icon": "test", "runOnWorktreeCreate": false,
+        }]})
+        .to_string(),
+    )
+    .unwrap();
+    let (service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let thread = project
+        .start(start("append first", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&thread, completed(1)).await;
+    assert_eq!(
+        thread.project_scripts().await.unwrap(),
+        vec![ProjectScript {
+            id: "test".to_owned(),
+            name: "Test".to_owned(),
+            icon: "test".to_owned(),
+        }]
+    );
+    assert_eq!(
+        thread.repositories().await.unwrap(),
+        Vec::<Repository>::new()
+    );
+    service.stop().await;
+}

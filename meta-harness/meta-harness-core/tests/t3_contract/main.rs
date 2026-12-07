@@ -5,10 +5,11 @@ use futures_util::FutureExt;
 use meta_harness_core::{
     Access, AcpAgent, AgentChange, AgentChangeKind, AgentEvent, CONNECTION_FILE, Change, ChatItem,
     ClientKind, GitAction, GitActionRequest, GitProgress, Host, HostConfig, ItemDetail, LineCount,
-    ModelChoice, ModelFavorite, NewAgent, NewRoutine, Permissions, Request, Schedule, ScheduleKind,
-    Service, ServiceConfig, Snapshot, StartThread, ThreadChange, ThreadSummary, TurnStatus,
-    Workspace, remote, t3_version,
+    ModelChoice, ModelFavorite, NewAgent, NewRoutine, Permissions, ProjectScript, Repository,
+    Request, Schedule, ScheduleKind, Service, ServiceConfig, Snapshot, StartThread, ThreadChange,
+    ThreadSummary, TurnStatus, Workspace, remote, t3_version,
 };
+use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;

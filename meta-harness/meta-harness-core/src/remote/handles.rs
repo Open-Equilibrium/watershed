@@ -8,8 +8,9 @@ use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     Attachment, Automation, Context, FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff,
     HandoffOption, HostResources, Lineage, LineageChanges, LocalServer, ModelChoice, Permissions,
-    PullRequestDetail, Refs, RequestId, ResolvedPullRequest, Snapshot, StartThread, Statistics,
-    ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, Turn, UsageLimits, Watch,
+    ProjectScript, PullRequestDetail, Refs, Repository, RequestId, ResolvedPullRequest, Snapshot,
+    StartThread, Statistics, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, Turn,
+    UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -210,6 +211,8 @@ reads! {
     usage_limits: UsageLimits -> Option<UsageLimits>;
     editors: Editors -> Vec<String>;
     host_resources: HostResources -> HostResources;
+    repositories: Repositories -> Vec<Repository>;
+    project_scripts: ProjectScripts -> Vec<ProjectScript>;
     lineage: Lineage -> Lineage;
     merge_back: MergeBack -> ();
     disconnect: Disconnect -> ();

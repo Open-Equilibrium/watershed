@@ -272,6 +272,8 @@ pub(crate) enum ThreadCall {
     Editors,
     OpenInEditor(String),
     HostResources,
+    Repositories,
+    ProjectScripts,
     Lineage,
     MergeBack,
     Disconnect,
