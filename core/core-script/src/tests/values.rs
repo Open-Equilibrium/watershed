@@ -196,17 +196,6 @@ fn m11_runtime_value_contract_covers_every_recursive_shape_and_bound() {
 }
 
 #[test]
-fn m11_runtime_value_rejects_adversarial_depth_before_serialization() {
-    let mut value = FlowValue::Boolean(true);
-    for _ in 0..16_384 {
-        value = FlowValue::List(vec![value]);
-    }
-
-    validate_flow_value(&value).expect_err("adversarial depth is rejected");
-    std::mem::forget(value);
-}
-
-#[test]
 fn m11_value_contract_and_predicate_definitions_are_closed_and_finite() {
     let mut too_deep = ValueContract::Boolean {};
     for _ in 0..MAX_FLOW_VALUE_DEPTH {

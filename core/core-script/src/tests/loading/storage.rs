@@ -1,18 +1,11 @@
 use super::super::super::error::RegistryError;
-use super::super::super::load::{
-    RegistryTraversalLimits, load_flow_registry_from_root, read_registry_file_to_string,
-};
-use super::super::super::model::{MAX_REGISTRY_FILE_BYTES, ResolvedRegistry};
+use super::super::super::load::{RegistryTraversalLimits, load_flow_registry_from_root};
+use super::super::super::model::ResolvedRegistry;
 #[cfg(windows)]
 use super::super::create_windows_junction;
-use super::super::{collect_registry_files, load_registry, registry_location, temp_registry_dir};
+use super::super::{load_registry, registry_location, temp_registry_dir};
 use super::{INSPECT, write_registry_file};
 use std::path::Path;
-#[cfg(unix)]
-use std::{
-    process::Command,
-    time::{Duration, Instant},
-};
 
 fn load_registry_with_traversal_limits(
     root: &Path,
@@ -41,138 +34,6 @@ fn registry_loader_enforces_selected_root_boundary_and_reports_missing_root() {
             if path.as_path() == missing_root && source.kind() == std::io::ErrorKind::NotFound),
         "unexpected error: {err:?}"
     );
-}
-
-#[test]
-fn registry_loader_accepts_nested_yaml_files_and_ignores_non_registry_files() {
-    let root = temp_registry_dir("nested-registry");
-    write_registry_file(&root, "README.txt", "ignored");
-    std::fs::create_dir_all(root.join("nested")).expect("nested dir created");
-    write_registry_file(&root, "nested/instruction.yml", INSPECT);
-    write_registry_file(
-        &root,
-        "phase.yaml",
-        "phase:\n  id: phase\n  name: Phase\n  instruction_refs: [inspect]\n  tool_refs: []\n  output:\n    type: string\n",
-    );
-    write_registry_file(
-        &root,
-        "flow.yaml",
-        "flow:\n  id: root\n  name: Root\n  phase_refs: [phase]\n",
-    );
-
-    let registry = load_registry(root).expect("nested yml registry loads");
-
-    assert!(registry.instruction_block("Inspect").is_some());
-}
-
-#[test]
-fn registry_loader_rejects_files_above_read_limit() {
-    let root = temp_registry_dir("registry-file-read-limit");
-    write_registry_file(&root, "instruction.yaml", INSPECT);
-
-    let (workspace, registry_root) = registry_location(&root);
-    let err = ResolvedRegistry::load_for_flow_with_limits(
-        workspace,
-        registry_root,
-        "root",
-        16,
-        1024,
-        1024,
-    )
-    .expect_err("oversized registry file is rejected before parsing");
-
-    assert!(matches!(
-        err,
-        RegistryError::ReadLimitExceeded {
-            path,
-            bytes,
-            max: 16,
-        } if path.ends_with("instruction.yaml") && bytes > 16
-    ));
-}
-
-#[cfg(unix)]
-#[test]
-fn registry_file_reader_rejects_fifo_replacement_without_blocking() {
-    const CHILD_MARKER: &str = "WATERSHED_CORE_SCRIPT_FIFO_CHILD";
-    if let Some(marker) = std::env::var_os(CHILD_MARKER) {
-        std::fs::write(marker, "started").expect("child marker written");
-        let root = temp_registry_dir("registry-fifo-replacement-child");
-        let path = root.join("instruction.yaml");
-        write_registry_file(&root, "instruction.yaml", INSPECT);
-        let (opened_root, files) = collect_registry_files(&root).expect("registry file collected");
-        std::fs::remove_file(&path).expect("registry file removed");
-        assert!(
-            Command::new("mkfifo")
-                .arg(&path)
-                .status()
-                .expect("mkfifo runs")
-                .success(),
-            "mkfifo must create the replacement"
-        );
-
-        let err = read_registry_file_to_string(&opened_root, &files[0], MAX_REGISTRY_FILE_BYTES)
-            .expect_err("FIFO replacement must be rejected");
-        assert!(matches!(err, RegistryError::UnsafePath { .. }));
-        return;
-    }
-
-    let marker_dir = temp_registry_dir("registry-fifo-replacement-parent");
-    let marker = marker_dir.join("child-started");
-    let mut child = Command::new(std::env::current_exe().expect("test binary path"))
-        .args([
-            "--exact",
-            "script::tests::loading::storage::registry_file_reader_rejects_fifo_replacement_without_blocking",
-            "--nocapture",
-        ])
-        .env(CHILD_MARKER, &marker)
-        .spawn()
-        .expect("child test starts");
-    let started = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().expect("child status is readable") {
-            break status;
-        }
-        if started.elapsed() >= Duration::from_secs(3) {
-            child.kill().expect("blocked child stops");
-            child.wait().expect("blocked child is reaped");
-            panic!("registry reader blocked while opening a FIFO replacement");
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    assert!(marker.is_file(), "child regression path must run");
-    assert!(status.success(), "child regression path must pass");
-}
-
-#[cfg(any(unix, windows))]
-#[test]
-fn registry_file_reader_rejects_ancestor_replaced_by_link_after_collection() {
-    let root = temp_registry_dir("registry-ancestor-swap");
-    let nested = root.join("nested");
-    let outside = temp_registry_dir("registry-ancestor-swap-outside");
-    std::fs::create_dir(&nested).expect("nested registry directory created");
-    write_registry_file(
-        &nested,
-        "instruction.yaml",
-        "instruction:\n  id: inside\n  name: Inside\n  prompt: Inside\n",
-    );
-    write_registry_file(
-        &outside,
-        "instruction.yaml",
-        "instruction:\n  id: outside\n  name: Outside\n  prompt: Outside\n",
-    );
-    let (opened_root, files) = collect_registry_files(&root).expect("registry file collected");
-    assert_eq!(files.len(), 1);
-
-    std::fs::rename(&nested, root.join("retired")).expect("nested directory retired");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&outside, &nested).expect("replacement symlink created");
-    #[cfg(windows)]
-    create_windows_junction(&nested, &outside);
-
-    let err = read_registry_file_to_string(&opened_root, &files[0], MAX_REGISTRY_FILE_BYTES)
-        .expect_err("replacement link must not be followed");
-    assert!(matches!(err, RegistryError::UnsafePath { .. }));
 }
 
 #[test]

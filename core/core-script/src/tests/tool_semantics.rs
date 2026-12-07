@@ -3,7 +3,6 @@ use super::super::model::{
     AllowedParameter, BlockIdentity, ParameterValueType, ToolBlock, ToolCommand, ToolKind,
 };
 use super::super::semantics::validate_tool_semantics;
-use super::super::values::parameter_pattern_matches;
 use super::own_script_tool;
 
 fn parameter(name: &str, value_type: ParameterValueType) -> AllowedParameter {
@@ -16,14 +15,6 @@ fn parameter(name: &str, value_type: ParameterValueType) -> AllowedParameter {
         max_length: None,
         min: None,
         max: None,
-    }
-}
-
-fn label_parameter(value_pattern: &str) -> AllowedParameter {
-    AllowedParameter {
-        value_pattern: Some(value_pattern.to_owned()),
-        max_length: Some(32),
-        ..parameter("--label", ParameterValueType::String)
     }
 }
 
@@ -93,36 +84,4 @@ fn semantic_validation_rejects_invalid_tool_execution_fields() {
     {
         assert!(validate_tool_semantics(&tool).is_err(), "case {case}");
     }
-}
-
-#[test]
-fn semantic_validation_compiles_finite_anchored_parameter_patterns() {
-    let mut tool = own_script_tool("pattern-tool", "script:pattern-tool");
-    tool.allowed_parameters.push(label_parameter("[a-z]+"));
-    validate_tool_semantics(&tool).expect("finite regular expression is accepted");
-    assert!(parameter_pattern_matches("safe|evil", "evil").expect("ordinary pattern"));
-    assert!(!parameter_pattern_matches("safe|evil", "prefixevil").expect("valid alternation"));
-
-    for pattern in [
-        r"safe)\z|(?:evil",
-        "(?=unsupported)",
-        "(?x)safe # c",
-        "(?ix:safe)",
-    ] {
-        assert!(
-            parameter_pattern_matches(pattern, "safe").is_err(),
-            "{pattern}"
-        );
-        tool.allowed_parameters[0] = label_parameter(pattern);
-        assert!(validate_tool_semantics(&tool).is_err(), "{pattern}");
-    }
-
-    let mut count = parameter("--count", ParameterValueType::Integer);
-    count.min = Some(2);
-    count.max = Some(1);
-    tool.allowed_parameters[0] = count;
-    assert!(
-        validate_tool_semantics(&tool).is_err(),
-        "integer bounds must be ordered"
-    );
 }

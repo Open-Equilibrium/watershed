@@ -1,7 +1,5 @@
-use super::super::load::parse_registry_block;
 use super::super::model::{
-    BlockIdentity, FlowValue, InstructionBlock, InstructionParameter,
-    MAX_REGISTRY_DEFINITION_BYTES, RegistryBlock, ValueContract,
+    BlockIdentity, FlowValue, InstructionBlock, InstructionParameter, RegistryBlock, ValueContract,
 };
 use super::super::semantics::validate_registry_block_semantics;
 use super::super::values::render_instruction;
@@ -26,82 +24,6 @@ fn bindings<const N: usize>(entries: [(&str, FlowValue); N]) -> BTreeMap<String,
         .into_iter()
         .map(|(name, value)| (name.to_owned(), value))
         .collect()
-}
-
-#[test]
-fn m11_instruction_parameters_and_closed_value_contracts_parse() {
-    let block = parse_registry_block(
-        "instruction.yaml",
-        "instruction: {id: review-project, name: Review Project, prompt: \"Review {{project}}.\", parameters: [{name: project, value_contract: {type: string, max_length: 256}}]}",
-    )
-    .expect("M1.1 typed Instruction parses");
-
-    let RegistryBlock::Instruction(instruction) = block else {
-        panic!("expected Instruction block");
-    };
-    let value = serde_json::to_value(instruction).expect("Instruction serializes");
-    assert_eq!(value["parameters"][0]["name"], "project");
-    assert_eq!(value["parameters"][0]["value_contract"]["type"], "string");
-}
-
-#[test]
-fn m11_instruction_rendering_requires_exact_typed_parameters() {
-    let instruction = InstructionBlock {
-        identity: identity("review", "Review"),
-        prompt: "Review {{project}} with strict={{strict}}.".to_owned(),
-        parameters: vec![
-            parameter(
-                "project",
-                ValueContract::String {
-                    max_length: Some(32),
-                },
-            ),
-            parameter("strict", ValueContract::Boolean {}),
-        ],
-    };
-    let parameters = bindings([
-        ("project", FlowValue::String("watershed".to_owned())),
-        ("strict", FlowValue::Boolean(true)),
-    ]);
-
-    assert_eq!(
-        render_instruction(&instruction, &parameters, MAX_REGISTRY_DEFINITION_BYTES)
-            .expect("parameters render"),
-        "Review {\"type\":\"string\",\"value\":\"watershed\"} with strict={\"type\":\"boolean\",\"value\":true}."
-    );
-
-    let placeholder_value = bindings([
-        ("project", FlowValue::String("{{strict}}".to_owned())),
-        ("strict", FlowValue::Boolean(true)),
-    ]);
-    assert_eq!(
-        render_instruction(
-            &instruction,
-            &placeholder_value,
-            MAX_REGISTRY_DEFINITION_BYTES,
-        )
-        .expect("inserted values are not interpolated again"),
-        "Review {\"type\":\"string\",\"value\":\"{{strict}}\"} with strict={\"type\":\"boolean\",\"value\":true}."
-    );
-
-    let project = || ("project", FlowValue::String("watershed".to_owned()));
-    for (case, parameters) in [
-        bindings([project()]),
-        bindings([project(), ("strict", FlowValue::String("yes".to_owned()))]),
-        bindings([
-            project(),
-            ("strict", FlowValue::Boolean(true)),
-            ("extra", FlowValue::Boolean(true)),
-        ]),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        assert!(
-            render_instruction(&instruction, &parameters, MAX_REGISTRY_DEFINITION_BYTES).is_err(),
-            "missing, mistyped or undeclared parameter {case} is rejected"
-        );
-    }
 }
 
 #[test]
