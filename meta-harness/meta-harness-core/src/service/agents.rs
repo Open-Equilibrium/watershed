@@ -11,7 +11,7 @@ use crate::agents::{self, Agent, AgentChangeKind, Snapshot};
 use crate::api::AgentsCall;
 use crate::hosts::Access;
 use crate::thread::TurnStatus;
-use crate::{AgentEvent, StartThread, Thread, Workspace, handoff};
+use crate::{AgentEvent, Permissions, StartThread, Thread, Workspace, handoff};
 
 pub(super) const RETRY: Duration = Duration::from_secs(10);
 const MAX_LABEL_CHARS: usize = 200;
@@ -293,7 +293,7 @@ pub(super) async fn adopt(
     shared: &Arc<Shared>,
     root: &str,
     thread: &Thread,
-    mut carry: crate::agents::AgentCarry,
+    carry: crate::agents::AgentCarry,
     caller: Access,
 ) -> Result<(), String> {
     let _serial = shared.agents.serial.lock().await;
@@ -323,9 +323,34 @@ pub(super) async fn adopt(
         },
         thread.id(),
     )?;
+    let mut routines = Vec::new();
+    match place(shared, thread, &agent, carry, permissions, &mut routines).await {
+        Ok(()) => {
+            shared.agents.start(shared, &agent.id);
+            Ok(())
+        }
+        Err(error) => {
+            if let Err(cleanup) = discard(shared, thread, &agent, &routines).await {
+                eprintln!(
+                    "meta: the refused carry of {} was not cleaned up: {cleanup}",
+                    agent.name
+                );
+            }
+            Err(error)
+        }
+    }
+}
+
+async fn place(
+    shared: &Shared,
+    thread: &Thread,
+    agent: &Agent,
+    mut carry: crate::agents::AgentCarry,
+    permissions: Permissions,
+    routines: &mut Vec<Value>,
+) -> Result<(), String> {
     let (memory, files) = (agent.memory.clone(), std::mem::take(&mut carry.files));
     blocking(move || agents::unpack(&memory, &files)).await?;
-    let mut routines = Vec::new();
     for routine in &carry.routines {
         let copy = agents::adopted_routine(routine, permissions);
         routines.push(thread.save_routine(&copy, false).await?);
@@ -334,21 +359,38 @@ pub(super) async fn adopt(
         &shared.store.db(),
         &agent.id,
         &Snapshot {
-            instructions: agents::instructions(&agent)?,
-            routines,
+            instructions: agents::instructions(agent)?,
+            routines: routines.clone(),
             fresh: false,
         },
     )?;
-    let opening = agents::opening(&agent, &agents::instructions(&agent)?, None);
+    let opening = agents::opening(agent, &agents::instructions(agent)?, None);
     thread
         .send_once(
             &agents::message_id(&agent.id, agent.generation),
             &opening,
             false,
         )
-        .await?;
-    shared.agents.start(shared, &agent.id);
-    Ok(())
+        .await
+}
+
+async fn discard(
+    shared: &Shared,
+    thread: &Thread,
+    agent: &Agent,
+    routines: &[Value],
+) -> Result<(), String> {
+    agents::remove(&shared.store.db(), &agent.id)?;
+    for routine in routines {
+        thread
+            .remove_routine(routine["id"].as_str().unwrap_or_default())
+            .await?;
+    }
+    match agent.memory.parent() {
+        Some(folder) => std::fs::remove_dir_all(folder)
+            .map_err(|e| format!("Could not remove {}: {e}", folder.display())),
+        None => Ok(()),
+    }
 }
 
 pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), String> {

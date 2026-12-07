@@ -362,3 +362,81 @@ async fn a_carried_routine_cannot_take_over_a_routine_of_this_host() {
         .collect();
     assert_eq!(titles, ["Own"]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_whose_memory_is_refused_leaves_no_agent_and_a_later_carry_of_the_thread_succeeds()
+{
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let mut refused = carried(
+        "news-bot",
+        Permissions::Auto,
+        "Keep the news page current.",
+        Vec::new(),
+    );
+    refused.files.push(CarriedFile {
+        path: "../escape.md".to_owned(),
+        bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("escape"),
+    });
+    assert_refused(carrier.adopt_agent(&id, refused).await, "has no plain path");
+    assert!(
+        link.b.1.agents().await.unwrap().is_empty(),
+        "a refused carry leaves no agent behind"
+    );
+
+    carrier
+        .adopt_agent(
+            &id,
+            carried(
+                "news-bot",
+                Permissions::Auto,
+                "Keep the news page current.",
+                Vec::new(),
+            ),
+        )
+        .await
+        .unwrap();
+    let agents = link.b.1.agents().await.unwrap();
+    assert_eq!(agents.len(), 1);
+    assert_eq!(agents[0].thread, id);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_refused_after_one_of_its_routines_was_saved_leaves_no_routine_and_no_agent() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let mut refused = routine_copy(None, "Refused", "auto");
+    refused["schedule"] = json!({"type": "unknown"});
+    assert!(
+        carrier
+            .adopt_agent(
+                &id,
+                carried(
+                    "news-bot",
+                    Permissions::Auto,
+                    "Keep the news page current.",
+                    vec![routine_copy(None, "Morning", "auto"), refused],
+                ),
+            )
+            .await
+            .is_err()
+    );
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+    let moved = link
+        .b
+        .1
+        .project(&repo_b)
+        .await
+        .unwrap()
+        .open(&id)
+        .await
+        .unwrap();
+    assert!(
+        moved.automations().await.unwrap().current().is_empty(),
+        "the routine saved before the refusal is removed"
+    );
+}
