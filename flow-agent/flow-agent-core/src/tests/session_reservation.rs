@@ -19,8 +19,6 @@ use crate::runtime::{
     session_store::{ensure_runtime_dirs, workspace_store_leaf},
     types::{EmitMode, RuntimeError},
 };
-#[cfg(not(target_os = "macos"))]
-use std::ffi::OsString;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -32,15 +30,6 @@ enum Dir {
     Logs,
 }
 use Dir::{Logs, Sessions};
-
-#[cfg(not(target_os = "macos"))]
-fn non_unicode_object_leaf(session_id: &str) -> OsString {
-    use std::os::unix::ffi::OsStringExt;
-
-    let mut bytes = format!("{session_id}.object.sha256-").into_bytes();
-    bytes.push(0xff);
-    OsString::from_vec(bytes)
-}
 
 fn session_definition_metadata(
     registry_hash: &str,
