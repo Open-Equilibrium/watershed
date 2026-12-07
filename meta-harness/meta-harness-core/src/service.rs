@@ -907,6 +907,7 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             repository,
             public,
         } => to(git.publish(&provider, &repository, public).await?),
+        GitCall::PullRequests(query) => to(git.pull_requests(&query).await?),
         GitCall::PullRequest(number) => to(git.pull_request(number).await?),
         GitCall::RunPullRequestAction {
             number,

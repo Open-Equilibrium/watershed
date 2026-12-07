@@ -9,9 +9,9 @@ use crate::{
     Attachment, Automation, ContentQuery, ContentSearch, Context, FileContents, FileEntry,
     GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources, Lineage,
     LineageChanges, Listing, LocalServer, ModelChoice, Permissions, ProjectScript,
-    PullRequestDetail, Refs, Repository, RequestId, ResolvedPullRequest, Snapshot, StartThread,
-    Statistics, TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, Turn,
-    UsageLimits, Watch,
+    PullRequestDetail, PullRequestQuery, PullRequestSummary, Refs, Repository, RequestId,
+    ResolvedPullRequest, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
+    ThreadEvent, ThreadMatch, ThreadSummary, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -570,6 +570,13 @@ impl Git {
             public,
         })
         .await
+    }
+
+    pub async fn pull_requests(
+        &self,
+        query: &PullRequestQuery,
+    ) -> Result<Vec<PullRequestSummary>, String> {
+        self.call(GitCall::PullRequests(query.clone())).await
     }
 
     pub async fn pull_request(&self, number: u64) -> Result<PullRequestDetail, String> {

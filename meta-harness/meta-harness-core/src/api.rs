@@ -5,7 +5,7 @@ use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Permissions,
-    ProjectSettingsPatch, StartThread, ThreadChange, ThreadSummary,
+    ProjectSettingsPatch, PullRequestQuery, StartThread, ThreadChange, ThreadSummary,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -348,6 +348,7 @@ pub(crate) enum GitCall {
         repository: String,
         public: bool,
     },
+    PullRequests(PullRequestQuery),
     PullRequest(u64),
     RunPullRequestAction {
         number: u64,

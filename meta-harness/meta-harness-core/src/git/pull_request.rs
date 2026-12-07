@@ -34,7 +34,79 @@ pub struct PullRequestDetail {
     pub merge_method: String,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullRequestQuery {
+    pub state: String,
+    pub involvement: String,
+    pub draft: Option<String>,
+    pub review: Option<String>,
+    pub checks: Option<String>,
+    pub query: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PullRequestSummary {
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    pub state: String,
+    pub draft: bool,
+    pub base: String,
+    pub head: String,
+    pub author: Option<String>,
+    pub updated: String,
+    pub checks_state: Option<String>,
+    pub review_decision: Option<String>,
+}
+
 impl Git {
+    pub async fn pull_requests(
+        &self,
+        query: &PullRequestQuery,
+    ) -> Result<Vec<PullRequestSummary>, String> {
+        let (project_id, _) = self.pull_request_project().await?;
+        let mut filters = serde_json::Map::new();
+        for (name, value) in [
+            ("draft", &query.draft),
+            ("review", &query.review),
+            ("checks", &query.checks),
+        ] {
+            if let Some(value) = value {
+                filters.insert(name.to_owned(), json!(value));
+            }
+        }
+        let mut payload = json!({
+            "projectId": project_id,
+            "state": query.state,
+            "involvement": query.involvement,
+            "limit": 50,
+            "filters": filters,
+        });
+        if let Some(search) = query
+            .query
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+        {
+            payload["query"] = json!(search);
+        }
+        let result = self.client.call("pullRequests.list", payload).await?;
+        if let (true, Some(error)) = (
+            result["entries"].as_array().is_none_or(Vec::is_empty),
+            result["errors"]
+                .as_array()
+                .and_then(|errors| errors.first()),
+        ) {
+            return Err(text(&error["message"]));
+        }
+        Ok(result["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(summary)
+            .collect())
+    }
+
     pub async fn pull_request(&self, number: u64) -> Result<PullRequestDetail, String> {
         let reference = self.pull_request_reference(number).await?;
         let mut detail_payload = reference.clone();
@@ -82,6 +154,11 @@ impl Git {
     }
 
     async fn pull_request_reference(&self, number: u64) -> Result<Value, String> {
+        let (project_id, repository) = self.pull_request_project().await?;
+        Ok(json!({"projectId": project_id, "repository": repository, "number": number}))
+    }
+
+    async fn pull_request_project(&self) -> Result<(Value, String), String> {
         let first = self
             .client
             .first("orchestration.subscribeShell")
@@ -119,7 +196,7 @@ impl Git {
                     .map(|(owner, name)| format!("{owner}/{name}"))
             })
             .ok_or("T3 knows no repository for this checkout's project")?;
-        Ok(json!({"projectId": project_id, "repository": repository, "number": number}))
+        Ok((project_id, repository))
     }
 }
 
@@ -252,6 +329,22 @@ fn detail(pull: &Value, checks: &Value) -> PullRequestDetail {
         checks: listed,
         action: action.map(str::to_owned),
         merge_method: merge_method.to_owned(),
+    }
+}
+
+fn summary(entry: &Value) -> PullRequestSummary {
+    PullRequestSummary {
+        number: entry["number"].as_u64().unwrap_or_default(),
+        title: text(&entry["title"]),
+        url: text(&entry["url"]),
+        state: text(&entry["state"]),
+        draft: entry["isDraft"] == true,
+        base: text(&entry["baseBranch"]),
+        head: text(&entry["headBranch"]),
+        author: entry["author"]["login"].as_str().map(str::to_owned),
+        updated: text(&entry["updatedAt"]),
+        checks_state: entry["checksState"].as_str().map(str::to_owned),
+        review_decision: entry["reviewDecision"].as_str().map(str::to_owned),
     }
 }
 

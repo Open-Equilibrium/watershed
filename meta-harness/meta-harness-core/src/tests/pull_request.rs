@@ -5,7 +5,9 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, ok};
 use super::git::checkout_in;
-use crate::git::{Git, LineCount, PullRequestCheck, PullRequestDetail};
+use crate::git::{
+    Git, LineCount, PullRequestCheck, PullRequestDetail, PullRequestQuery, PullRequestSummary,
+};
 
 const CWD: &str = "/repo";
 const URL: &str = "https://github.com/owner/repo/pull/42";
@@ -243,6 +245,60 @@ async fn a_project_without_a_repository_is_not_asked_about_its_pull_requests() {
     let (fake, git) = card(pull, Value::Null).await;
     assert!(git.pull_request(42).await.is_err());
     assert!(fake.payloads("pullRequests.detail").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and_filters() {
+    let entries = json!({
+        "viewers": {}, "providers": [], "errors": [], "truncated": false, "nextCursors": {},
+        "entries": [{
+            "number": 42, "title": "Add it", "url": URL, "state": "open", "isDraft": false,
+            "headBranch": "feature", "baseBranch": "main",
+            "author": {"login": "octo", "name": null, "avatarUrl": null},
+            "updatedAt": "2026-11-16T10:00:00.000Z", "checksState": "failing",
+            "reviewDecision": "approved",
+        }],
+    });
+    let (fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+            "pullRequests.list" => vec![ok(id, entries.clone())],
+            other => panic!("the page asked T3 for {other}"),
+        },
+        Some("thread-1"),
+    )
+    .await;
+    let query = PullRequestQuery {
+        state: "open".to_owned(),
+        involvement: "all".to_owned(),
+        draft: Some("hide".to_owned()),
+        review: None,
+        checks: Some("failing".to_owned()),
+        query: Some("add".to_owned()),
+    };
+    assert_eq!(
+        git.pull_requests(&query).await.unwrap(),
+        vec![PullRequestSummary {
+            number: 42,
+            title: "Add it".to_owned(),
+            url: URL.to_owned(),
+            state: "open".to_owned(),
+            draft: false,
+            base: "main".to_owned(),
+            head: "feature".to_owned(),
+            author: Some("octo".to_owned()),
+            updated: "2026-11-16T10:00:00.000Z".to_owned(),
+            checks_state: Some("failing".to_owned()),
+            review_decision: Some("approved".to_owned()),
+        }]
+    );
+    assert_eq!(
+        fake.payloads("pullRequests.list"),
+        vec![json!({
+            "projectId": "project-1", "state": "open", "involvement": "all", "limit": 50,
+            "filters": {"draft": "hide", "checks": "failing"}, "query": "add",
+        })]
+    );
 }
 
 fn pull_request(checks: Vec<PullRequestCheck>) -> PullRequestDetail {

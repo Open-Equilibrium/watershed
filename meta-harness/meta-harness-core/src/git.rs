@@ -7,7 +7,7 @@ use crate::t3::{Client, Failure, fresh_id};
 
 mod pull_request;
 
-pub use pull_request::{PullRequestCheck, PullRequestDetail};
+pub use pull_request::{PullRequestCheck, PullRequestDetail, PullRequestQuery, PullRequestSummary};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LineCount {

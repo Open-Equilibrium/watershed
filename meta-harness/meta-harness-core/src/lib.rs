@@ -42,7 +42,7 @@ pub use git::{
     BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
     GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
 };
-pub use git::{PullRequestCheck, PullRequestDetail};
+pub use git::{PullRequestCheck, PullRequestDetail, PullRequestQuery, PullRequestSummary};
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
