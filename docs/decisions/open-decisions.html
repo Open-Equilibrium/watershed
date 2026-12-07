@@ -127,26 +127,6 @@
         <p><strong>Acceptance criterion:</strong> a change to the fake that makes it answer a covered scenario differently from the core fails a test in CI, and every mutation kind the fake handles is covered by a scenario.</p>
       </details>
 
-      <details id="d-116" class="decision wide">
-        <summary><h3>D-116 - Checking The Connecting Account At A Preview Relay</h3></summary>
-        <p><strong>Status:</strong> Open.</p>
-        <p><strong>Problem:</strong> A Browser tab on a remote thread opens the thread host's named port on this computer's loopback (ADR-0352). Any account or process of this computer can connect to it, and each connection reaches the host's port with the person's device token. On a shared computer another account could therefore reach a dev server on the agent host. T3 Code's desktop refuses connections from other accounts on macOS and Linux; Liquid does not check yet.</p>
-        <p><strong>Question:</strong> Should a preview relay accept only connections from the account that runs Liquid?</p>
-        <div class="dia">
-          <div class="opt rec"><h4>A: Check the account <span class="tag">Recommended</span></h4>
-            <div class="b ws">The listener asks the operating system which account owns each connection, as T3 Code does</div>
-            <div class="a">connections from other accounts are closed before any bytes flow</div>
-            <ul><li>Pro: other accounts cannot reach the host through the relay; matches T3 Code's desktop.</li><li>Con: one lookup per connection on macOS; Linux and Windows need their own check when Liquid runs there.</li></ul>
-          </div>
-          <div class="opt"><h4>B: Accept the risk</h4>
-            <div class="b ws">No check; the relay is documented as reachable by any account of this computer</div>
-            <ul><li>Pro: no new code, and the same as a local dev server on this computer.</li><li>Con: on a shared computer, other accounts reach the agent host's dev server with the person's device token.</li></ul>
-          </div>
-        </div>
-        <p><strong>Recommendation:</strong> A, before Liquid runs on a shared computer.</p>
-        <p><strong>Acceptance criterion:</strong> a connection to the relay listener from another account of this computer is closed before any byte is relayed, and a test on macOS proves it.</p>
-      </details>
-
       <details id="d-115" class="decision">
         <summary><h3>D-115 - One View Over Several Tables</h3></summary>
         <p><strong>Status:</strong> Open.</p>
