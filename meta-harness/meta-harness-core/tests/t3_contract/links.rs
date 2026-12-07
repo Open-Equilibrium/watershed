@@ -30,7 +30,13 @@ async fn a_host_links_another_hosts_t3_through_t3s_peer_link_behind_the_switch_a
         .await
         .unwrap();
     assert_eq!(name, b.environment_name().await.unwrap().to_lowercase());
-    let listed = a.hosts().await.unwrap();
+    let listed = settle(&a, "the linked host is reachable", |host| async move {
+        host.hosts()
+            .await
+            .ok()
+            .filter(|listed| listed.hosts.first().is_some_and(|linked| linked.reachable))
+    })
+    .await;
     assert_eq!(listed.hosts.len(), 1);
     assert!(listed.hosts[0].reachable);
     assert_eq!(listed.hosts[0].access, Access::Auto);
