@@ -148,70 +148,64 @@ void main() {
     expect(kit.fake.appEvents.last, (view, 10, 'null'));
   });
 
-  testWidgets(
-    'a Button with a label and no children shows the label and presses',
-    (tester) async {
-      final kit = PageKit();
-      await kit.show(tester, [const AppPart('Fitness overview')]);
-      final view = kit.fake.appViews.keys.single;
-      kit.fake.appViews[view]!.add(
-        appTree(el('Button', {'label': 'Add item', 'onPress': handler(1)})),
-      );
-      await tester.pumpAndSettle();
+  testWidgets('a Button with a label and no children shows the label and presses', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, [const AppPart('Fitness overview')]);
+    final view = kit.fake.appViews.keys.single;
+    kit.fake.appViews[view]!.add(
+      appTree(el('Button', {'label': 'Add item', 'onPress': handler(1)})),
+    );
+    await tester.pumpAndSettle();
 
-      expect(find.text('Add item'), findsOneWidget);
-      await tap(tester, find.text('Add item'));
-      expect(kit.fake.appEvents.last, (view, 1, 'null'));
-    },
-  );
+    expect(find.text('Add item'), findsOneWidget);
+    await tap(tester, find.text('Add item'));
+    expect(kit.fake.appEvents.last, (view, 1, 'null'));
+  });
 
-  testWidgets(
-    'a pressable Drawing shape takes keyboard focus and presses on Enter or Space',
-    (tester) async {
-      final kit = PageKit();
-      await kit.show(tester, [const AppPart('Fitness overview')]);
-      final view = kit.fake.appViews.keys.single;
-      kit.fake.appViews[view]!.add(
-        appTree(
-          el(
-            'Drawing',
-            {'width': 100, 'height': 50},
-            [
-              el('Rect', {
-                'x': 0,
-                'y': 0,
-                'width': 50,
-                'height': 50,
-                'fill': 'data1',
-                'onPress': handler(8),
-              }),
-              el('Circle', {
-                'cx': 75,
-                'cy': 25,
-                'r': 20,
-                'fill': 'data2',
-                'onPress': handler(11),
-              }),
-            ],
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+  testWidgets('a pressable Drawing shape takes keyboard focus and presses on Enter or Space', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, [const AppPart('Fitness overview')]);
+    final view = kit.fake.appViews.keys.single;
+    kit.fake.appViews[view]!.add(
+      appTree(
+        el('Drawing', {'width': 100, 'height': 50}, [
+          el('Rect', {
+            'x': 0,
+            'y': 0,
+            'width': 50,
+            'height': 50,
+            'fill': 'data1',
+            'onPress': handler(8),
+          }),
+          el('Circle', {
+            'cx': 75,
+            'cy': 25,
+            'r': 20,
+            'fill': 'data2',
+            'onPress': handler(11),
+          }),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tabTo(tester, find.byType(AppDrawing));
-      expect(find.byKey(const Key('shape focus')), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(kit.fake.appEvents.last, (view, 8, 'null'));
+    await tabTo(tester, find.byType(AppDrawing));
+    expect(find.byKey(const Key('shape focus')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(kit.fake.appEvents.last, (view, 8, 'null'));
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('shape focus')), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      await tester.pumpAndSettle();
-      expect(kit.fake.appEvents.last, (view, 11, 'null'));
-    },
-  );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('shape focus')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(kit.fake.appEvents.last, (view, 11, 'null'));
+  });
 
   testWidgets('a Drawing labels its labelled shapes for assistive technology', (
     tester,
@@ -241,9 +235,7 @@ void main() {
     await tester.pump(WsMetrics.motionPanel);
     expect(find.text('Loading…'), findsOneWidget);
 
-    kit.fake.appViews[view]!.add(
-      appCrashed('the App has no export named tree'),
-    );
+    kit.fake.appViews[view]!.add(appCrashed('the App has no export named tree'));
     await tester.pumpAndSettle();
     expect(find.text('This App could not run.'), findsOneWidget);
     expect(find.text('“the App has no export named tree”'), findsOneWidget);
@@ -280,10 +272,7 @@ void main() {
 
     await tap(tester, find.text('Nov 27, 2026'));
     expect(find.byType(DatePicker), findsOneWidget);
-    await tap(
-      tester,
-      find.descendant(of: find.byType(DatePicker), matching: find.text('15')),
-    );
+    await tap(tester, find.descendant(of: find.byType(DatePicker), matching: find.text('15')));
     await tester.pumpAndSettle();
 
     expect(find.byType(DatePicker), findsNothing);

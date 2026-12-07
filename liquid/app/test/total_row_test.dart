@@ -48,33 +48,30 @@ void main() {
     expect(kit.inTable(find.textContaining('180.2')), findsNothing);
   });
 
-  testWidgets(
-    'a footer cell takes a formula over its column, which the View counts',
-    (tester) async {
-      await kit.show(tester, [TablePart(expenses)]);
-      const formula = 'SUM({amount}) / COUNT({amount})';
-      kit.fake.computed[formula] = '180.2';
-      await tap(tester, amountTotal);
-      await tap(tester, inMenu(find.text('Formula')));
-      String typed() => (tester.widget<EditableText>(
-        find.descendant(
-          of: find.byKey(const ValueKey('footer formula amount')),
-          matching: find.byType(EditableText),
-        ),
-      )).controller.text;
-      await type(tester, '=SUM(Am');
-      await key(tester, LogicalKeyboardKey.tab);
-      await type(tester, '${typed()}) / COUNT(Am');
-      await key(tester, LogicalKeyboardKey.tab);
-      await type(tester, '${typed()})');
-      await key(tester, LogicalKeyboardKey.enter);
+  testWidgets('a footer cell takes a formula over its column, which the View counts', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    const formula = 'SUM({amount}) / COUNT({amount})';
+    kit.fake.computed[formula] = '180.2';
+    await tap(tester, amountTotal);
+    await tap(tester, inMenu(find.text('Formula')));
+    String typed() =>
+        (tester.widget<EditableText>(
+          find.descendant(
+            of: find.byKey(const ValueKey('footer formula amount')),
+            matching: find.byType(EditableText),
+          ),
+        )).controller.text;
+    await type(tester, '=SUM(Am');
+    await key(tester, LogicalKeyboardKey.tab);
+    await type(tester, '${typed()}) / COUNT(Am');
+    await key(tester, LogicalKeyboardKey.tab);
+    await type(tester, '${typed()})');
+    await key(tester, LogicalKeyboardKey.enter);
 
-      final set = kit.applied(BridgeMutationKind.setTabTotal).single;
-      expect(
-        (set.field, set.total, set.text),
-        ('amount', BridgeTotal.formula, formula),
-      );
-      expect(kit.inTable(find.textContaining('Formula 180.2')), findsOneWidget);
-    },
-  );
+    final set = kit.applied(BridgeMutationKind.setTabTotal).single;
+    expect((set.field, set.total, set.text), ('amount', BridgeTotal.formula, formula));
+    expect(kit.inTable(find.textContaining('Formula 180.2')), findsOneWidget);
+  });
 }
