@@ -1,8 +1,9 @@
 use meta_harness_core::{
-    ChatItem, HostResources, ItemDetail, ItemId, ItemKind, Placement, ProjectScript, Repository,
-    ThreadChange, ThreadState, ThreadSummary, TurnId,
+    ChatItem, Group, HostResources, ItemDetail, ItemId, ItemKind, Lineage, LineageRow, Placement,
+    ProjectScript, Relation, Repository, ThreadChange, ThreadState, ThreadSummary, TurnId,
 };
 
+use crate::api::details::{BridgeLineageGroup, BridgeLineageRelation};
 use crate::api::events::{BridgeChangeStatus, BridgeItemKind};
 use crate::api::session::{BridgeThreadChange, BridgeThreadState};
 use crate::convert;
@@ -89,6 +90,72 @@ new file mode 100644
             .collect::<Vec<_>>(),
         [("tab\tname.txt".to_owned(), BridgeChangeStatus::Added)]
     );
+}
+
+#[test]
+fn a_lineage_crosses_with_each_relation_group_and_its_counts() {
+    let relations = [
+        Relation::ContextTransfer,
+        Relation::Subagent,
+        Relation::ParentAgent,
+        Relation::Fork,
+        Relation::ParentThread,
+        Relation::SideChat,
+    ];
+    let groups = [
+        Group::Related,
+        Group::Active,
+        Group::Previous,
+        Group::SideChats,
+    ];
+    let rows = relations
+        .iter()
+        .zip(groups.iter().cycle())
+        .map(|(relation, group)| LineageRow {
+            thread: "t".to_owned(),
+            relation: *relation,
+            group: *group,
+            title: "Run tests".to_owned(),
+            status: Some("running".to_owned()),
+            status_label: "Running".to_owned(),
+            failed: false,
+            started_ms: Some(5),
+            ended_ms: None,
+            merge_target: false,
+            stop_subagent: Some("sub-1".to_owned()),
+        })
+        .collect();
+    let bridged = convert::lineage(Lineage {
+        rows,
+        running: 2,
+        side_chats_running: 1,
+        can_disconnect: true,
+        merge_target_title: Some("Main thread".to_owned()),
+        merge_ready: false,
+        can_merge: true,
+    });
+
+    assert_eq!(
+        bridged
+            .rows
+            .iter()
+            .map(|row| row.relation)
+            .collect::<Vec<_>>(),
+        [
+            BridgeLineageRelation::ContextTransfer,
+            BridgeLineageRelation::Subagent,
+            BridgeLineageRelation::ParentAgent,
+            BridgeLineageRelation::Fork,
+            BridgeLineageRelation::ParentThread,
+            BridgeLineageRelation::SideChat,
+        ]
+    );
+    assert_eq!(bridged.rows[3].group, BridgeLineageGroup::SideChats);
+    assert_eq!(bridged.rows[0].started_ms, Some(5));
+    assert_eq!(bridged.rows[0].stop_subagent.as_deref(), Some("sub-1"));
+    assert_eq!((bridged.running, bridged.side_chats_running), (2, 1));
+    assert_eq!(bridged.merge_target_title.as_deref(), Some("Main thread"));
+    assert!(bridged.can_disconnect && bridged.can_merge && !bridged.merge_ready);
 }
 
 #[test]
