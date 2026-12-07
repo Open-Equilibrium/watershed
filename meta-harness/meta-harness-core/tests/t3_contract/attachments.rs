@@ -6,7 +6,10 @@ const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\nattachment";
 fn stored_under(home: &Path, file: &str) -> bool {
     let mut pending = vec![home.to_path_buf()];
     while let Some(folder) = pending.pop() {
-        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
                 pending.push(path);
