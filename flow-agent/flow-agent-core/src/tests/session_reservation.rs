@@ -19,6 +19,8 @@ use crate::runtime::{
     session_store::{ensure_runtime_dirs, workspace_store_leaf},
     types::{EmitMode, RuntimeError},
 };
+#[cfg(not(target_os = "macos"))]
+use std::ffi::OsString;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -30,6 +32,15 @@ enum Dir {
     Logs,
 }
 use Dir::{Logs, Sessions};
+
+#[cfg(not(target_os = "macos"))]
+fn non_unicode_object_leaf(session_id: &str) -> OsString {
+    use std::os::unix::ffi::OsStringExt;
+
+    let mut bytes = format!("{session_id}.object.sha256-").into_bytes();
+    bytes.push(0xff);
+    OsString::from_vec(bytes)
+}
 
 fn session_definition_metadata(
     registry_hash: &str,
@@ -415,6 +426,41 @@ fn reservation_rollback_never_unlinks_a_replacement_after_identity_check() {
         .expect("orphan inventory advances the unique reservation suffix");
     assert_eq!(next.session_id, "replacement001-2");
     next.simulate_abrupt_termination();
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn unique_reservation_skips_a_non_unicode_object_namespace() {
+    let workspace = empty_workspace("reservation-non-unicode-object-inventory");
+    let object_path = crate::tests::helpers::ensure_workspace_session_dir(&workspace)
+        .join(non_unicode_object_leaf("nonunicode001"));
+    fs::write(&object_path, b"foreign object member").expect("object sentinel written");
+
+    let reservation = reserve_session_log(&workspace, "nonunicode001")
+        .expect("non-Unicode object namespace advances the candidate");
+
+    assert_eq!(reservation.session_id, "nonunicode001-2");
+    reservation.release_lock().expect("reservation rolls back");
+    assert_bytes(&object_path, b"foreign object member");
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn reservation_rejects_a_non_unicode_object_published_after_candidate_selection() {
+    let workspace = empty_workspace("reservation-non-unicode-object-race");
+    let dirs = ensure_runtime_dirs(&workspace).expect("runtime dirs");
+    let object_path = dirs
+        .sessions
+        .path
+        .join(non_unicode_object_leaf("nonunicode002"));
+
+    let error = reserve_session_log_with_publish_observer(&workspace, "nonunicode002", || {
+        fs::write(&object_path, b"foreign object member").expect("object sentinel written");
+    })
+    .expect_err("non-Unicode object namespace collision must reject reservation");
+
+    assert!(error.to_string().contains("already exists"), "{error}");
+    assert_bytes(&object_path, b"foreign object member");
 }
 
 #[cfg(target_os = "linux")]
