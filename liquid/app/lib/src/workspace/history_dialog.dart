@@ -34,24 +34,29 @@ String actorName(
   WorkspaceState state,
   BridgeActor actor,
   List<HostAgent> agents,
-) => switch (actor.kind) {
-  BridgeActorKind.person => 'You',
-  BridgeActorKind.automation =>
-    state.automations.value
-            .where((automation) => automation.id == actor.id)
-            .firstOrNull
-            ?.setup
-            .name ??
-        'An Automation',
-  BridgeActorKind.agent =>
-    '${actor.id == state.builtInAgent ? 'Liquid AI' : _agentName(agents, actor.id)} for you',
-};
+) =>
+    switch (actor.kind) {
+      BridgeActorKind.person => 'You',
+      BridgeActorKind.automation =>
+        state.automations.value
+                .where((automation) => automation.id == actor.id)
+                .firstOrNull
+                ?.setup
+                .name ??
+            'An Automation',
+      BridgeActorKind.agent =>
+        '${actor.id == state.builtInAgent ? 'Liquid AI' : _agentName(agents, actor.id)} for you',
+    };
 
 String _agentName(List<HostAgent> agents, String id) =>
     agents.where((hosted) => hosted.agent.id == id).firstOrNull?.name ??
     'An agent';
 
-String byLine(WorkspaceState state, BridgeEntry entry, List<HostAgent> agents) {
+String byLine(
+  WorkspaceState state,
+  BridgeEntry entry,
+  List<HostAgent> agents,
+) {
   final by = actorName(state, entry.actor, agents);
   final approver = entry.approver;
   if (approver == null) return by;

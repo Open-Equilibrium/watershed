@@ -226,24 +226,23 @@ void main() {
     expect(find.text('New line'), findsOneWidget);
   });
 
-  testWidgets(
-    'Review changes opens the Full View, where the draft can still be applied or discarded',
-    (tester) async {
-      final kit = await _openDraft(tester);
+  testWidgets('Review changes opens the Full View, where the draft can still be applied or discarded', (
+    tester,
+  ) async {
+    final kit = await _openDraft(tester);
 
-      await tap(tester, find.text('Review changes'));
-      await tester.pumpAndSettle();
+    await tap(tester, find.text('Review changes'));
+    await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('app-header')), findsOneWidget);
-      expect(find.text('Discard'), findsOneWidget);
-      await tester.tap(find.text('Apply as v3'));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 200)),
-      );
-      await tester.pump();
-      expect(kit.fake.applied.last.kind, BridgeMutationKind.applyAppDraft);
-    },
-  );
+    expect(find.byKey(const Key('app-header')), findsOneWidget);
+    expect(find.text('Discard'), findsOneWidget);
+    await tester.tap(find.text('Apply as v3'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pump();
+    expect(kit.fake.applied.last.kind, BridgeMutationKind.applyAppDraft);
+  });
 
   testWidgets('a draft row names the Table each connection binds or drops', (
     tester,

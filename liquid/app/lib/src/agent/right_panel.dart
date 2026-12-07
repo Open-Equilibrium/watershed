@@ -34,10 +34,7 @@ class RightPanel extends StatelessWidget {
               ),
               child: Text(
                 'Diff',
-                style: TextStyle(
-                  color: ws.text,
-                  fontWeight: WsMetrics.fwMedium,
-                ),
+                style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
               ),
             ),
           ),
