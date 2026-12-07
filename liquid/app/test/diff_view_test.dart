@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_lines.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
+import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/stacked_diff.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -179,6 +180,43 @@ void main() {
       'big.txt',
     ]);
   });
+
+  testWidgets(
+    'revealing a file below an expanded 2,000-line file shows its header',
+    (tester) async {
+      await show(
+        tester,
+        turns: twoTurns,
+        changes: [fileOf('big.txt'), fileOf('small.txt')],
+        patches: {
+          'big.txt': bigPatch(2000),
+          'small.txt': '@@ -1 +1 @@\n+tail\n',
+        },
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(FileTile),
+          matching: find.text('small.txt'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final header = find.descendant(
+        of: find.byType(StackedDiff),
+        matching: find.text('small.txt'),
+      );
+      expect(header, findsOneWidget);
+      final list = tester.getRect(
+        find.descendant(
+          of: find.byType(StackedDiff),
+          matching: find.byType(ListView),
+        ),
+      );
+      final rect = tester.getRect(header);
+      expect(rect.top, greaterThanOrEqualTo(list.top));
+      expect(rect.bottom, lessThanOrEqualTo(list.bottom));
+    },
+  );
 
   testWidgets('the turn menu lists scopes, and a turn opens', (tester) async {
     await show(tester, turns: twoTurns, changes: [fileOf('a.txt')]);

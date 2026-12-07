@@ -174,6 +174,10 @@ class _DiffViewState extends State<DiffView> {
 
   void _reveal(BridgeFileChange change) {
     setState(() => _selected = change);
+    if (_visible.contains(change)) _scrollToFile(change);
+  }
+
+  void _scrollToFile(BridgeFileChange change, {bool wrapped = false}) {
     final context = _keys[change.path]?.currentContext;
     if (context != null) {
       unawaited(
@@ -184,13 +188,24 @@ class _DiffViewState extends State<DiffView> {
       );
       return;
     }
-    final index = _visible.indexOf(change);
-    if (index >= 0 && _scroll.hasClients) {
-      _scroll.jumpTo(math.min(index * 36.0, _scroll.position.maxScrollExtent));
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    final pixels = position.pixels;
+    final next = math.min(
+      pixels + position.viewportDimension,
+      position.maxScrollExtent,
+    );
+    var again = wrapped;
+    if (next > pixels) {
+      _scroll.jumpTo(next);
+    } else if (!wrapped) {
+      _scroll.jumpTo(0);
+      again = true;
+    } else {
+      return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final later = _keys[change.path]?.currentContext;
-      if (later != null) unawaited(Scrollable.ensureVisible(later));
+      if (mounted) _scrollToFile(change, wrapped: again);
     });
   }
 
