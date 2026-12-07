@@ -1,10 +1,12 @@
 use std::io::ErrorKind;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use base64::Engine as _;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::Thread;
@@ -12,6 +14,8 @@ use super::account::{current_account, may_connect};
 use crate::api::PREVIEW_CHUNK;
 
 const MAX_RELAYS: usize = 64;
+
+const RELAY_IDLE: Duration = Duration::from_secs(300);
 
 static CONNECTIONS: AtomicU64 = AtomicU64::new(1);
 
@@ -42,6 +46,15 @@ impl Drop for Preview {
 
 impl Thread {
     pub async fn preview(&self, port: u16, listen: u16) -> Result<Preview, String> {
+        self.preview_with_idle(port, listen, RELAY_IDLE).await
+    }
+
+    pub(crate) async fn preview_with_idle(
+        &self,
+        port: u16,
+        listen: u16,
+        idle: Duration,
+    ) -> Result<Preview, String> {
         let (ipv4, ipv6) = claim(listen).await?;
         let bound = ipv4
             .local_addr()
@@ -49,7 +62,14 @@ impl Thread {
             .port();
         self.preview_open(port).await?;
         let thread = self.clone();
-        let accepting = tokio::spawn(accept(thread.clone(), port, ipv4, ipv6, current_account()));
+        let accepting = tokio::spawn(accept(
+            thread.clone(),
+            port,
+            ipv4,
+            ipv6,
+            current_account(),
+            idle,
+        ));
         Ok(Preview {
             port: bound,
             thread,
@@ -94,6 +114,7 @@ async fn accept(
     ipv4: TcpListener,
     ipv6: Option<TcpListener>,
     account: u32,
+    idle: Duration,
 ) {
     let mut relays = JoinSet::new();
     loop {
@@ -108,7 +129,14 @@ async fn accept(
             continue;
         }
         let connection = format!("c{}", CONNECTIONS.fetch_add(1, Ordering::Relaxed));
-        relays.spawn(relay(thread.clone(), port, connection, socket, account));
+        relays.spawn(relay(
+            thread.clone(),
+            port,
+            connection,
+            socket,
+            account,
+            idle,
+        ));
     }
 }
 
@@ -119,7 +147,14 @@ async fn accept_on(listener: Option<&TcpListener>) -> std::io::Result<(TcpStream
     }
 }
 
-async fn relay(thread: Thread, port: u16, connection: String, socket: TcpStream, account: u32) {
+async fn relay(
+    thread: Thread,
+    port: u16,
+    connection: String,
+    socket: TcpStream,
+    account: u32,
+    idle: Duration,
+) {
     let (Ok(peer), Ok(listening)) = (socket.peer_addr(), socket.local_addr()) else {
         return;
     };
@@ -130,6 +165,7 @@ async fn relay(thread: Thread, port: u16, connection: String, socket: TcpStream,
         return;
     };
     let (mut reader, mut writer) = socket.into_split();
+    let active = Notify::new();
     let upstream = async {
         let mut buffer = vec![0u8; PREVIEW_CHUNK];
         loop {
@@ -137,11 +173,13 @@ async fn relay(thread: Thread, port: u16, connection: String, socket: TcpStream,
             if read == 0 {
                 return Ok::<(), String>(());
             }
+            active.notify_one();
             thread.preview_write(&connection, &buffer[..read]).await?;
         }
     };
     let downstream = async {
         while let Some(text) = answers.recv().await {
+            active.notify_one();
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(text)
                 .map_err(|e| e.to_string())?;
@@ -149,8 +187,10 @@ async fn relay(thread: Thread, port: u16, connection: String, socket: TcpStream,
         }
         Ok::<(), String>(())
     };
+    let quiet = async { while tokio::time::timeout(idle, active.notified()).await.is_ok() {} };
     tokio::select! {
         _ = upstream => {}
         _ = downstream => {}
+        _ = quiet => {}
     }
 }
