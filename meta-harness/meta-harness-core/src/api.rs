@@ -122,6 +122,8 @@ pub(crate) enum HostCall {
     EnvironmentId,
     TextGenerationModel,
     SetTextGenerationModel(ModelChoice),
+    SourceControlWriterModel,
+    SetSourceControlWriterModel(Option<ModelChoice>),
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
     HostSettings,

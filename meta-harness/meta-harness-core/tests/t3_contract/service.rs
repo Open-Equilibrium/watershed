@@ -1,5 +1,7 @@
 use super::*;
-use meta_harness_core::{HostSettings, HostSettingsPatch, SettleAfter};
+use meta_harness_core::{
+    HostSettings, HostSettingsPatch, SettleAfter, WritingMode, WritingStyle, WritingStylePatch,
+};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_stops_the_t3_server_a_dead_host_left_behind() {
@@ -78,6 +80,73 @@ async fn the_host_names_its_machine_kind_and_keeps_one_text_generation_model() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn picking_a_text_generation_model_keeps_the_source_control_writer_model() {
+    let (_dir, _repo, home) = fixture();
+    std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
+    std::fs::write(
+        home.join("t3/userdata/settings.json"),
+        r#"{"sourceControlWriterModelSelection":{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[]}}"#,
+    )
+    .unwrap();
+    let (service, host) = start_service(&home).await;
+    assert_eq!(
+        host.source_control_writer_model()
+            .await
+            .unwrap()
+            .map(|choice| choice.model),
+        Some("claude-opus-5-5".to_owned())
+    );
+    let text_generation = ModelChoice {
+        instance: "claudeAgent".to_owned(),
+        model: "claude-haiku-5-5".to_owned(),
+        options: Vec::new(),
+    };
+    host.set_text_generation_model(&text_generation)
+        .await
+        .unwrap();
+    assert_eq!(
+        host.source_control_writer_model()
+            .await
+            .unwrap()
+            .map(|choice| choice.model),
+        Some("claude-opus-5-5".to_owned())
+    );
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_writes_its_source_control_writing_style_into_t3() {
+    let (_dir, _repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let defaults = WritingStyle {
+        mode: WritingMode::RepoConventions,
+        custom_instructions: String::new(),
+        follow_templates: true,
+    };
+    assert_eq!(host.host_settings().await.unwrap().writing, defaults);
+    let patch = HostSettingsPatch {
+        writing: WritingStylePatch {
+            mode: Some(WritingMode::Custom),
+            custom_instructions: Some("Keep commit subjects under 60 characters.".to_owned()),
+            follow_templates: Some(false),
+        },
+        ..HostSettingsPatch::default()
+    };
+    host.update_host_settings(&patch).await.unwrap();
+    assert_eq!(
+        host.host_settings().await.unwrap().writing,
+        WritingStyle {
+            mode: WritingMode::Custom,
+            custom_instructions: "Keep commit subjects under 60 characters.".to_owned(),
+            follow_templates: false,
+        }
+    );
+    let saved = json_file(&home.join("t3/userdata/settings.json"));
+    assert_eq!(saved["sourceControlWritingStyle"]["mode"], "custom");
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_host_keeps_its_model_favorites_in_t3_settings() {
     let (_dir, _repo, home) = fixture();
     let (service, host) = start_service(&home).await;
@@ -104,6 +173,11 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
             settle_after: SettleAfter::Days(7),
             keep_pull_requests: false,
             start_from_remote: true,
+            writing: WritingStyle {
+                mode: WritingMode::RepoConventions,
+                custom_instructions: String::new(),
+                follow_templates: true,
+            },
         }
     );
     let patch = HostSettingsPatch {
@@ -111,6 +185,7 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
         settle_after: Some(SettleAfter::Off),
         keep_pull_requests: Some(true),
         start_from_remote: Some(false),
+        ..HostSettingsPatch::default()
     };
     host.update_host_settings(&patch).await.unwrap();
     assert_eq!(
@@ -120,6 +195,11 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
             settle_after: SettleAfter::Off,
             keep_pull_requests: true,
             start_from_remote: false,
+            writing: WritingStyle {
+                mode: WritingMode::RepoConventions,
+                custom_instructions: String::new(),
+                follow_templates: true,
+            },
         }
     );
     let saved: serde_json::Value = serde_json::from_str(

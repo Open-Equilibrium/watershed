@@ -87,6 +87,21 @@ impl Host {
             .await
     }
 
+    pub async fn source_control_writer_model(&self) -> Result<Option<ModelChoice>, String> {
+        self.call(Call::Host(HostCall::SourceControlWriterModel))
+            .await
+    }
+
+    pub async fn set_source_control_writer_model(
+        &self,
+        choice: Option<&ModelChoice>,
+    ) -> Result<(), String> {
+        self.call(Call::Host(HostCall::SetSourceControlWriterModel(
+            choice.cloned(),
+        )))
+        .await
+    }
+
     pub async fn favorites(&self) -> Result<Vec<ModelFavorite>, String> {
         self.call(Call::Host(HostCall::Favorites)).await
     }

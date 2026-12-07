@@ -226,7 +226,23 @@ impl Host {
     pub async fn set_text_generation_model(&self, choice: &ModelChoice) -> Result<(), String> {
         self.update_settings(json!({
             "textGenerationModelSelection": choice.to_t3(),
-            "sourceControlWriterModelSelection": null,
+        }))
+        .await
+    }
+
+    pub async fn source_control_writer_model(&self) -> Result<Option<ModelChoice>, String> {
+        let config = self.config().await?;
+        Ok(ModelChoice::from_t3(
+            &config["settings"]["sourceControlWriterModelSelection"],
+        ))
+    }
+
+    pub async fn set_source_control_writer_model(
+        &self,
+        choice: Option<&ModelChoice>,
+    ) -> Result<(), String> {
+        self.update_settings(json!({
+            "sourceControlWriterModelSelection": choice.map(ModelChoice::to_t3),
         }))
         .await
     }

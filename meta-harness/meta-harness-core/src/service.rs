@@ -626,6 +626,10 @@ impl Session {
             HostCall::SetTextGenerationModel(choice) => {
                 to(host.set_text_generation_model(&choice).await?)
             }
+            HostCall::SourceControlWriterModel => to(host.source_control_writer_model().await?),
+            HostCall::SetSourceControlWriterModel(choice) => to(host
+                .set_source_control_writer_model(choice.as_ref())
+                .await?),
             HostCall::Favorites => to(host.favorites().await?),
             HostCall::SetFavorites(favorites) => to(host.set_favorites(&favorites).await?),
             HostCall::HostSettings => to(host.host_settings().await?),

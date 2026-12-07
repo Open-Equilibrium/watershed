@@ -48,7 +48,9 @@ pub use host::{
     ModelOption, Permissions, Project, Provider, ProviderSkill, SlashCommand, StartThread,
     ThreadChange, ThreadMatch, ThreadSummary, Workspace,
 };
-pub use host_settings::{HostSettings, HostSettingsPatch, SettleAfter};
+pub use host_settings::{
+    HostSettings, HostSettingsPatch, SettleAfter, WritingMode, WritingStyle, WritingStylePatch,
+};
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use platform::write_atomic;
 pub use review::ReviewComment;
