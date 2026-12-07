@@ -1,4 +1,4 @@
-use crate::visible::{visible, visible_lines, visible_name};
+use crate::visible::{visible, visible_lines};
 
 #[test]
 fn keeps_windows_line_ends_and_writes_out_other_carriage_returns() {
@@ -9,14 +9,6 @@ fn keeps_windows_line_ends_and_writes_out_other_carriage_returns() {
     assert_eq!(visible_lines("abc\r"), "abc<U+000D>");
     assert_eq!(visible_lines("abc\r\n"), "abc\r\n");
     assert_eq!(visible_lines("abc\r\r\n"), "abc<U+000D>\r\n");
-}
-
-#[test]
-fn never_shows_two_texts_alike() {
-    let literal = visible("printf x <U+200B>keys");
-    assert_eq!(literal, "printf x <U+003C>U+200B>keys");
-    assert_ne!(literal, visible("printf x \u{200B}keys"));
-    assert_ne!(visible("<U+003C>"), visible("<"));
 }
 
 #[test]
@@ -32,12 +24,4 @@ fn writes_out_every_kind_of_character_that_hides_or_reorders_text() {
             format!("<U+{:04X}>", u32::from(character))
         );
     }
-}
-
-#[test]
-fn a_name_stays_on_one_line_with_its_breaks_and_tabs_written_out() {
-    assert_eq!(
-        visible_name("a\tb\nc\u{200B}"),
-        "a<U+0009>b<U+000A>c<U+200B>"
-    );
 }

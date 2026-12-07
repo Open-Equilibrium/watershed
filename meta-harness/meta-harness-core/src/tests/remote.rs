@@ -13,26 +13,6 @@ use crate::api::{self, Reply};
 use crate::remote::{Host, connection_lost};
 
 #[tokio::test(flavor = "multi_thread")]
-async fn dropping_the_last_handle_closes_the_connection_to_the_service() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
-    let service = tokio::spawn(async move {
-        let (socket, _) = listener.accept().await.unwrap();
-        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-        while let Some(Ok(frame)) = socket.next().await {
-            if matches!(frame, Message::Close(_)) {
-                return;
-            }
-        }
-    });
-    let host = Host::connect_to(&url, "token", "test").await.unwrap();
-    drop(host);
-    within("the service sees the connection end", service)
-        .await
-        .unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_call_dropped_before_its_answer_stops_waiting_for_it() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());

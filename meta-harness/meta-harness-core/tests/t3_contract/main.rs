@@ -2,14 +2,12 @@
 #![allow(clippy::unwrap_used)]
 
 use base64::Engine as _;
-use futures_util::FutureExt;
 use meta_harness_core::{
-    Access, AcpAgent, AgentCarry, AgentChange, AgentChangeKind, AgentEvent, CONNECTION_FILE,
-    CarriedFile, Change, ChatItem, ClientKind, GitAction, GitActionRequest, GitProgress, Host,
-    HostConfig, ItemDetail, LineCount, ModelChoice, ModelFavorite, NewAgent, NewRoutine,
-    Permissions, ProjectScript, PullRequestQuery, Repository, Request, ReviewVerdict, Schedule,
-    ScheduleKind, Service, ServiceConfig, Snapshot, StartThread, ThreadChange, ThreadSummary,
-    TurnStatus, Workspace, remote, t3_version,
+    Access, AcpAgent, AgentCarry, AgentChange, AgentChangeKind, CONNECTION_FILE, CarriedFile,
+    Change, ClientKind, GitAction, GitActionRequest, GitProgress, Host, HostConfig, ItemDetail,
+    LineCount, ModelChoice, NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict,
+    Schedule, ScheduleKind, Service, ServiceConfig, Snapshot, StartThread, ThreadChange,
+    ThreadSummary, TurnStatus, Workspace, remote, t3_version,
 };
 use serde_json::json;
 use std::path::{Path, PathBuf};

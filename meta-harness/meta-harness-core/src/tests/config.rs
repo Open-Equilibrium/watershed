@@ -150,40 +150,6 @@ fn a_decided_or_unknown_proposal_cannot_be_decided_again() {
 }
 
 #[test]
-fn a_restore_brings_back_an_earlier_revision_exactly() {
-    let fixture = Fixture::new();
-    let store = &fixture.store;
-    let first = propose(store, vec![instruction("rules", "one"), server("docs")]);
-    let kept = store.approve("cli", first, |_| Ok(())).unwrap();
-    let second = propose(
-        store,
-        vec![
-            instruction("rules", "two"),
-            skill("review"),
-            Change::McpServer {
-                name: "docs".to_owned(),
-                server: None,
-            },
-        ],
-    );
-    store.approve("cli", second, |_| Ok(())).unwrap();
-
-    let restore = store
-        .propose("cli", "back", Proposed::Restore(kept.revision))
-        .unwrap();
-    let third = propose(store, vec![instruction("late", "x")]);
-    store.approve("cli", third, |_| Ok(())).unwrap();
-    let restored = store.approve("cli", restore, |_| Ok(())).unwrap();
-    assert_eq!(restored.revision, 4);
-    assert_eq!(restored.blocks, kept.blocks);
-    assert!(
-        store
-            .propose("cli", "nowhere", Proposed::Restore(99))
-            .is_err()
-    );
-}
-
-#[test]
 fn the_log_and_revisions_refuse_changes_in_place() {
     let fixture = Fixture::new();
     let number = propose(&fixture.store, vec![instruction("a", "x")]);

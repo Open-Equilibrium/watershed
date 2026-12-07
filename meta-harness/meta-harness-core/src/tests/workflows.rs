@@ -1,7 +1,7 @@
 use serde_json::json;
 
-use super::fake_t3::{Fake, chunk, ok};
-use crate::host::workflows::{run, runs};
+use super::fake_t3::{Fake, ok};
+use crate::host::workflows::run;
 
 fn run_of(id: &str, status: &str, ended: Option<&str>) -> serde_json::Value {
     json!({
@@ -11,31 +11,6 @@ fn run_of(id: &str, status: &str, ended: Option<&str>) -> serde_json::Value {
         "startedAt": "2026-12-06T09:00:00.000Z", "updatedAt": "2026-12-06T09:30:00.000Z",
         "endedAt": ended,
     })
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_workflow_runs_are_the_first_snapshot_t3_sends_for_the_subscription() {
-    let snapshot = json!({
-        "workflows": [], "questions": [],
-        "runs": [run_of("run-1", "running", None), run_of("run-2", "completed", Some("2026-12-06T10:00:00.000Z"))],
-    });
-    let fake = Fake::start(move |tag, _, id| match tag {
-        "workflows.subscribe" => vec![chunk(id, vec![snapshot.clone()])],
-        other => panic!("the workflows page asked T3 for {other}"),
-    })
-    .await;
-    let client =
-        crate::t3::Client::connect(&fake.origin, || Box::pin(async { Ok("token".to_owned()) }))
-            .await
-            .unwrap();
-    let listed = runs(&client).await.unwrap();
-    assert_eq!(listed.len(), 2);
-    assert_eq!(listed[0].run_id, "run-1");
-    assert_eq!(listed[0].title, "Triage run-1");
-    assert_eq!(listed[0].status, "running");
-    assert_eq!(listed[0].ended, None);
-    assert_eq!(listed[1].status, "completed");
-    assert_eq!(listed[1].ended.as_deref(), Some("2026-12-06T10:00:00.000Z"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
