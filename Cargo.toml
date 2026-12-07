@@ -78,7 +78,7 @@ tokio-tungstenite = { version = "=0.30.0", default-features = false, features = 
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 unicode-normalization = "=0.1.26"
 # The peer uid of a channel client (getpeereid, SO_PEERCRED), at the version the lock already holds.
-libc = "=0.2.189"
+libc = "=0.2.191"
 
 [workspace.lints.clippy]
 # Test code may unwrap (clippy.toml); production code states why a value is present.
