@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 mod attachments;
+pub(crate) mod project_settings;
 pub(crate) mod projects;
 
 use crate::git::text;

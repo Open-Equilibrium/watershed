@@ -634,6 +634,10 @@ impl Session {
             HostCall::SetFavorites(favorites) => to(host.set_favorites(&favorites).await?),
             HostCall::HostSettings => to(host.host_settings().await?),
             HostCall::UpdateHostSettings(patch) => to(host.update_host_settings(&patch).await?),
+            HostCall::ProjectSettings { root } => to(host.project_settings(&root).await?),
+            HostCall::UpdateProjectSettings { root, patch } => {
+                to(host.update_project_settings(&root, &patch).await?)
+            }
             HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),
         }
     }

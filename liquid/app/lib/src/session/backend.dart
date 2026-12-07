@@ -7,6 +7,7 @@ import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/handoff.dart' as handoff;
+import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
 import 'project_handles.dart';
@@ -57,6 +58,11 @@ abstract interface class HostBackend {
   Future<void> setSourceControlWriterModel(BridgeModelChoice? model);
   Future<BridgeHostSettings> hostSettings();
   Future<void> updateHostSettings(BridgeHostSettingsPatch patch);
+  Future<BridgeProjectSettings> projectSettings(String root);
+  Future<void> updateProjectSettings(
+    String root,
+    BridgeProjectSettingsPatch patch,
+  );
   Future<List<BridgeModelFavorite>> favorites();
   Future<BridgeCatalog> catalog(String cwd, String instance);
   Future<void> setFavorites(List<BridgeModelFavorite> favorites);
@@ -507,6 +513,14 @@ class RustHostBackend implements HostBackend {
   Future<void> updateHostSettings(BridgeHostSettingsPatch patch) =>
       _host.updateHostSettings(patch: patch);
 
+  @override
+  Future<BridgeProjectSettings> projectSettings(String root) =>
+      _host.projectSettings(root: root);
+  @override
+  Future<void> updateProjectSettings(
+    String root,
+    BridgeProjectSettingsPatch patch,
+  ) => _host.updateProjectSettings(root: root, patch: patch);
   @override
   Future<List<BridgeModelFavorite>> favorites() => _host.favorites();
   @override

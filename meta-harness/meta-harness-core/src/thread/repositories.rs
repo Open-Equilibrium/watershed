@@ -98,7 +98,7 @@ fn last_changes(projection: &Projection) -> HashMap<&str, i64> {
 
 /// T3's `resolveProjectScripts`: the project's own override, then the defaults, else the
 /// project's scripts when it has any.
-fn resolved(settings: &Value, project: &str, own: &Value) -> Value {
+pub(crate) fn resolved(settings: &Value, project: &str, own: &Value) -> Value {
     let defaults = settings["defaultProjectScripts"].clone();
     if let Some(list @ Value::Array(_)) = settings["projectSettingsOverrides"]
         .get(project)

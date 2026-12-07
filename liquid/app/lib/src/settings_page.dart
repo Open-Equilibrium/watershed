@@ -23,6 +23,7 @@ enum SettingsSection {
   providers('Providers'),
   threads('Threads'),
   roles('Roles'),
+  projects('Projects'),
   sourceControl('Source control & issues'),
   worktrees('Worktrees'),
   agentHosts('Agent hosts'),
@@ -50,7 +51,14 @@ const _groups = [
     'Agents',
     [SettingsSection.providers, SettingsSection.threads, SettingsSection.roles],
   ),
-  ('Code', [SettingsSection.sourceControl, SettingsSection.worktrees]),
+  (
+    'Code',
+    [
+      SettingsSection.projects,
+      SettingsSection.sourceControl,
+      SettingsSection.worktrees,
+    ],
+  ),
   ('Connections', [SettingsSection.agentHosts]),
   ('More', [SettingsSection.archive]),
 ];
@@ -96,6 +104,7 @@ class SettingsPage extends StatefulWidget {
     this.diffs,
     this.sourceControl,
     this.worktrees,
+    this.projects,
     this.agentHosts,
     this.archive,
     this.roles,
@@ -121,6 +130,7 @@ class SettingsPage extends StatefulWidget {
   final Widget? diffs;
   final Widget? sourceControl;
   final Widget? worktrees;
+  final Widget? projects;
   final Widget? agentHosts;
   final Widget? archive;
   final Widget? roles;
@@ -173,6 +183,7 @@ class _SettingsPageState extends State<SettingsPage> {
     SettingsSection.diffs => widget.diffs,
     SettingsSection.sourceControl => widget.sourceControl,
     SettingsSection.worktrees => widget.worktrees,
+    SettingsSection.projects => widget.projects,
     SettingsSection.agentHosts => widget.agentHosts,
     SettingsSection.archive => widget.archive,
   };

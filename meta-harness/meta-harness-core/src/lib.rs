@@ -42,6 +42,9 @@ pub use git::{
 };
 pub use git::{PullRequestCheck, PullRequestDetail};
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
+pub use host::project_settings::{
+    ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
+};
 pub use host::projects::HostProject;
 pub use host::{
     AcpAgent, Catalog, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite,

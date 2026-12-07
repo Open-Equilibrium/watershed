@@ -13,6 +13,7 @@ import 'handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'project_settings.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
@@ -117,6 +118,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<AgentProject> project({required String root});
 
+  Future<BridgeProjectSettings> projectSettings({required String root});
+
   Future<List<BridgeProvider>> providers();
 
   Future<void> setFavorites({required List<BridgeModelFavorite> favorites});
@@ -132,6 +135,11 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<List<BridgeHostThread>> threads();
 
   Future<void> updateHostSettings({required BridgeHostSettingsPatch patch});
+
+  Future<void> updateProjectSettings({
+    required String root,
+    required BridgeProjectSettingsPatch patch,
+  });
 
   /// Uploads a message's file to T3 on this host; the bytes are not kept on the Liquid side.
   Future<BridgeAttachment> uploadAttachment({

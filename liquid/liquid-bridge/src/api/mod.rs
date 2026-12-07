@@ -13,6 +13,7 @@ pub mod history;
 pub mod hosts;
 pub mod markdown;
 pub mod media;
+pub mod project_settings;
 pub(crate) mod record;
 pub mod replica;
 pub mod role;

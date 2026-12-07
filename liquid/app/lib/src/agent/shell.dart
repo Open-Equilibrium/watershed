@@ -25,6 +25,7 @@ import '../session/backend.dart';
 import '../settings/host_pages.dart';
 import '../settings/worktrees_pane.dart';
 import '../settings/client_pages.dart';
+import '../settings/projects_pane.dart';
 import '../settings/providers_pane.dart';
 import '../settings/source_control_pane.dart';
 import '../settings_page.dart';
@@ -765,6 +766,7 @@ class _AgentShellState extends State<AgentShell> {
                 diffs: DiffsPane(settings: _diffSettings),
                 providers: host == null ? null : ProvidersPane(host: host),
                 threads: host == null ? null : ThreadsPane(host: host),
+                projects: host == null ? null : ProjectsPane(host: host),
                 sourceControl: host == null
                     ? null
                     : SourceControlPane(host: host),

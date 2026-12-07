@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -89,6 +90,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Object? cloneError;
   String? clonedRoot;
   List<BridgeHostProject> projectList = [];
+  final projectSettingsByRoot = <String, BridgeProjectSettings>{};
   List<BridgeHandoffOption> handoffOptionList = [];
   Object? handoffStartError;
   Object? hostProjectsError;
@@ -342,6 +344,35 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('host settings');
     if (hostSettingsError case final error?) throw error;
     hostSettingsValue = applyHostSettingsPatch(hostSettingsValue, patch);
+  }
+
+  BridgeProjectSettings projectSettingsOf(String root) =>
+      projectSettingsByRoot[root] ??
+      const BridgeProjectSettings(
+        actions: [],
+        autoPull: false,
+        file: BridgeProjectFile(
+          status: BridgeProjectFileStatus.missing,
+          actions: [],
+        ),
+      );
+
+  @override
+  Future<BridgeProjectSettings> projectSettings(String root) async =>
+      projectSettingsOf(root);
+
+  @override
+  Future<void> updateProjectSettings(
+    String root,
+    BridgeProjectSettingsPatch patch,
+  ) async {
+    calls.add('project settings $root');
+    final current = projectSettingsOf(root);
+    projectSettingsByRoot[root] = BridgeProjectSettings(
+      actions: patch.actions ?? current.actions,
+      autoPull: patch.autoPull ?? current.autoPull,
+      file: current.file,
+    );
   }
 
   @override

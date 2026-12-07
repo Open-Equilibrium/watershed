@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -655,7 +657,84 @@ void main() {
       expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
     },
   );
+
+  testWidgets('Projects add an action to a project, saved to T3 Code', (
+    tester,
+  ) async {
+    await show(tester);
+    project.projectList = [acmeProject];
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Projects')));
+    await tap(tester, inSettings(find.text('Add action')));
+    await tester.enterText(find.byKey(const Key('action-name')), 'Unit tests');
+    await tester.enterText(find.byKey(const Key('action-command')), 'npm test');
+    await tap(tester, find.text('Save action'));
+    final actions = project.projectSettingsOf(acmeRoot).actions;
+    expect(actions.map((action) => action.name), ['Unit tests']);
+    expect(actions.single.command, 'npm test');
+  });
+
+  testWidgets(
+    'Projects import the actions t3.json declares, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      project
+        ..projectList = [acmeProject]
+        ..projectSettingsByRoot[acmeRoot] = BridgeProjectSettings(
+          actions: const [],
+          autoPull: false,
+          file: BridgeProjectFile(
+            status: BridgeProjectFileStatus.valid,
+            actions: [lintAction],
+          ),
+        );
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Projects')));
+      await tap(tester, inSettings(find.text('Import scripts')));
+      await tap(tester, find.text('Lint'));
+      expect(
+        project
+            .projectSettingsOf(acmeRoot)
+            .actions
+            .map((action) => action.name),
+        ['Lint'],
+      );
+    },
+  );
+
+  testWidgets(
+    'Projects turn on automatic pull for a project, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      project.projectList = [acmeProject];
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Projects')));
+      await tap(
+        tester,
+        inSettings(find.byKey(Key('automatic-pull $acmeRoot'))),
+      );
+      expect(project.projectSettingsOf(acmeRoot).autoPull, isTrue);
+    },
+  );
 }
+
+const acmeProject = BridgeHostProject(
+  root: acmeRoot,
+  title: 'acme-api',
+  remoteUrl: null,
+);
+
+const lintAction = BridgeProjectAction(
+  id: 'lint',
+  name: 'Lint',
+  command: 'npm run lint',
+  icon: 'lint',
+  runOnWorktreeCreate: false,
+  waitForSetup: false,
+  runOnSettle: false,
+  stopOnSettle: false,
+  autoOpenPreview: false,
+);
 
 Finder inSettings(Finder finder) =>
     find.descendant(of: find.byKey(const Key('settings')), matching: finder);

@@ -7,7 +7,7 @@ use base64::Engine as _;
 
 use crate::{
     Attachment, AttachmentKind, HostProject, HostSettings, HostSettingsPatch, HostThread,
-    ModelChoice, ModelFavorite, Provider,
+    ModelChoice, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider,
 };
 
 use super::Host;
@@ -126,6 +126,25 @@ impl Host {
     pub async fn update_host_settings(&self, patch: &HostSettingsPatch) -> Result<(), String> {
         self.call(Call::Host(HostCall::UpdateHostSettings(patch.clone())))
             .await
+    }
+
+    pub async fn project_settings(&self, root: &str) -> Result<ProjectSettings, String> {
+        self.call(Call::Host(HostCall::ProjectSettings {
+            root: root.to_owned(),
+        }))
+        .await
+    }
+
+    pub async fn update_project_settings(
+        &self,
+        root: &str,
+        patch: &ProjectSettingsPatch,
+    ) -> Result<(), String> {
+        self.call(Call::Host(HostCall::UpdateProjectSettings {
+            root: root.to_owned(),
+            patch: patch.clone(),
+        }))
+        .await
     }
 
     pub async fn config(&self) -> Result<Current, String> {
