@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
@@ -5,6 +7,7 @@ import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
+import 'session_menus.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart' show SourcePlatform;
@@ -122,12 +125,29 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                           );
                         }
                         final root = found[index - 1];
-                        return _Row(
+                        Widget row(Widget? trailing) => _Row(
                           key: Key('project $root'),
                           icon: LucideIcons.folder,
                           label: projectName(root),
                           detail: root,
                           current: root == current,
+                          trailing: trailing,
+                        );
+                        if (!widget.state.projects.canRemove(root)) {
+                          return row(null);
+                        }
+                        return RowMenu(
+                          actions: [
+                            RowAction(
+                              'Remove project',
+                              () => unawaited(
+                                widget.state.removeProject(root).then((_) {
+                                  if (mounted) setState(() {});
+                                }),
+                              ),
+                            ),
+                          ],
+                          builder: (context, menu, _) => row(menu),
                         );
                       },
                     ),
@@ -160,12 +180,14 @@ class _Row extends StatelessWidget {
     required this.label,
     this.detail,
     this.current = false,
+    this.trailing,
   });
 
   final IconData icon;
   final String label;
   final String? detail;
   final bool current;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -210,6 +232,7 @@ class _Row extends StatelessWidget {
                   size: WsMetrics.iconSm,
                   color: ws.textMuted,
                 ),
+              ?trailing,
             ],
           ),
         ),

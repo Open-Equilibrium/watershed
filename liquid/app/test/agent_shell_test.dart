@@ -983,10 +983,9 @@ void main() {
     expect(project.calls.last, 'open thread-2', reason: 'no ninth thread');
   });
 
-  testWidgets('a thread row names its state: Working while it runs, Pending '
-      'Approval for the open thread, Completed when it finished unseen', (
-    tester,
-  ) async {
+  testWidgets('a thread row names its state as T3 Code’s row does: Approval '
+      'for the open thread, Working while it runs, Done when it finished '
+      'unseen', (tester) async {
     await show(
       tester,
       requests: [approvalOf('a1')],
@@ -1000,7 +999,6 @@ void main() {
           visitedMs: 1000,
           state: BridgeThreadState.completed,
         ),
-        threadOf('thread-4', title: 'Plan', state: BridgeThreadState.planReady),
         threadOf('thread-5', title: 'Build', state: BridgeThreadState.failed),
         threadOf(
           'thread-6',
@@ -1012,21 +1010,17 @@ void main() {
     );
     Finder row(String id) => find.byKey(Key('session-$id'));
     expectOne(
-      find.descendant(
-        of: row('thread-1'),
-        matching: find.text('Pending Approval'),
-      ),
+      find.descendant(of: row('thread-1'), matching: find.text('Approval')),
     );
     expectOne(
       find.descendant(of: row('thread-2'), matching: find.text('Working')),
     );
     expectOne(
-      find.descendant(of: row('thread-3'), matching: find.text('Completed')),
+      find.descendant(of: row('thread-3'), matching: find.text('Done')),
     );
     for (final (id, word) in [
-      ('thread-4', 'Plan Ready'),
       ('thread-5', 'Failed'),
-      ('thread-6', 'Connecting'),
+      ('thread-6', 'Setting up'),
       ('thread-7', 'Waiting'),
     ]) {
       expectOne(find.descendant(of: row(id), matching: find.text(word)));

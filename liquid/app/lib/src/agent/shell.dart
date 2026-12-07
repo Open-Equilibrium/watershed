@@ -50,6 +50,7 @@ import 'project_picker.dart';
 import 'session_card_area.dart';
 import 'session_card_layout.dart';
 import 'session_card_settings.dart';
+import 'archive_pane.dart';
 import 'sidebar.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
@@ -424,6 +425,8 @@ class _AgentShellState extends State<AgentShell> {
     if (widget.state case final state?) ...{
       Command.diff: _toggleDiff,
       Command.sessionDetails: _toggleCard,
+      Command.pinThread: () => unawaited(state.toggleOpenPin()),
+      Command.settleThread: () => unawaited(state.toggleOpenSettle()),
       Command.rightPanel: _toggleDiff,
       Command.findInThread: () {
         if (widget.workspace?.open.value != null) return;
@@ -763,6 +766,9 @@ class _AgentShellState extends State<AgentShell> {
                   final workspace? => RolesPane(state: workspace),
                   null => null,
                 },
+                archive: widget.state == null
+                    ? null
+                    : ArchivedThreadsPane(state: widget.state!),
                 agentHosts: widget.agentHosts == null
                     ? null
                     : AgentHostsPane(

@@ -36,6 +36,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   FakeGit gitBackend;
   final calls = <String>[];
   List<BridgeThreadSummary> threadList = [];
+  List<BridgeThreadMatch> matchList = [];
   List<BridgeProvider> providerList = [providerOf()];
   BridgeModelChoice? writer;
   List<BridgeModelFavorite> favoriteList = [];
@@ -170,11 +171,94 @@ class FakeAgentHost with CallHooks implements HostBackend {
       calls.add('rename $id $title');
 
   @override
-  Future<void> archive(
+  Future<void> archive(String root, String id, {required bool archived}) async {
+    calls.add('archive $id $archived');
+    _rebuild(id, archived: archived);
+  }
+
+  @override
+  Future<void> changeThread(
+    String root,
+    String id,
+    BridgeThreadChange change,
+  ) async {
+    calls.add('${change.name} $id');
+    _rebuild(id, change: change);
+  }
+
+  @override
+  Future<void> snoozeThread(
     String root,
     String id, {
-    required bool archived,
-  }) async => calls.add('archive $id $archived');
+    required int untilMs,
+  }) async {
+    calls.add('snooze $id $untilMs');
+    _rebuild(id, snoozedUntilMs: untilMs);
+  }
+
+  @override
+  Future<List<BridgeThreadMatch>> searchThreads(
+    String root,
+    String query,
+  ) async {
+    calls.add('search $query');
+    return matchList;
+  }
+
+  /// Rebuilds one listed thread the way the host would answer after the change.
+  void _rebuild(
+    String id, {
+    bool? archived,
+    BridgeThreadChange? change,
+    int? snoozedUntilMs,
+  }) {
+    threadList = [
+      for (final thread in threadList)
+        if (thread.id != id)
+          thread
+        else
+          BridgeThreadSummary(
+            id: thread.id,
+            title: thread.title,
+            updatedMs: thread.updatedMs,
+            branch: thread.branch,
+            worktree: thread.worktree,
+            running: thread.running,
+            archived: archived ?? thread.archived,
+            visitedMs: thread.visitedMs,
+            state: thread.state,
+            placement: _placed(thread.placement, change, snoozedUntilMs),
+          ),
+    ];
+  }
+
+  BridgeThreadPlacement _placed(
+    BridgeThreadPlacement placement,
+    BridgeThreadChange? change,
+    int? snoozedUntilMs,
+  ) => placementOf(
+    pinned: switch (change) {
+      BridgeThreadChange.pin => true,
+      BridgeThreadChange.unpin => false,
+      _ => placement.pinned,
+    },
+    pinOrderKey: placement.pinOrderKey,
+    createdMs: placement.createdMs,
+    inboxMs: placement.inboxMs,
+    sentMs: placement.sentMs,
+    working: placement.working,
+    settled: switch (change) {
+      BridgeThreadChange.settle => true,
+      BridgeThreadChange.unsettle => false,
+      _ => placement.settled,
+    },
+    settledMs: placement.settledMs,
+    snoozedUntilMs: change == BridgeThreadChange.unsnooze
+        ? null
+        : snoozedUntilMs ?? placement.snoozedUntilMs,
+    raisedHand: placement.raisedHand,
+    completedRun: placement.completedRun,
+  );
 
   @override
   GitBackend git(String root) => gitBackend;
@@ -888,18 +972,47 @@ BridgeThreadSummary threadOf(
   String? title,
   String? worktree,
   bool running = false,
+  bool archived = false,
   int? updatedMs,
   int? visitedMs,
   BridgeThreadState? state,
+  BridgeThreadPlacement? placement,
 }) => BridgeThreadSummary(
   id: id,
   title: title ?? id,
   worktree: worktree,
   running: running,
-  archived: false,
+  archived: archived,
   updatedMs: updatedMs,
   visitedMs: visitedMs,
   state: state,
+  placement: placement ?? placementOf(),
+);
+
+BridgeThreadPlacement placementOf({
+  bool pinned = false,
+  String? pinOrderKey,
+  int? createdMs,
+  int? inboxMs,
+  int? sentMs,
+  bool working = false,
+  bool settled = false,
+  int? settledMs,
+  int? snoozedUntilMs,
+  bool raisedHand = false,
+  bool completedRun = false,
+}) => BridgeThreadPlacement(
+  pinned: pinned,
+  pinOrderKey: pinOrderKey,
+  createdMs: createdMs,
+  inboxMs: inboxMs,
+  sentMs: sentMs,
+  working: working,
+  settled: settled,
+  settledMs: settledMs,
+  snoozedUntilMs: snoozedUntilMs,
+  raisedHand: raisedHand,
+  completedRun: completedRun,
 );
 
 BridgeSnapshot snapshotOf({

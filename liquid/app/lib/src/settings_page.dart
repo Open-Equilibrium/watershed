@@ -24,6 +24,7 @@ enum SettingsSection {
   shortcuts,
   writer,
   agentHosts,
+  archive,
   general,
   roles,
 }
@@ -41,6 +42,7 @@ class SettingsPage extends StatefulWidget {
     this.cardSettings,
     this.writer,
     this.agentHosts,
+    this.archive,
     this.general,
     this.roles,
   });
@@ -61,6 +63,7 @@ class SettingsPage extends StatefulWidget {
   final Widget? writer;
 
   final Widget? agentHosts;
+  final Widget? archive;
 
   final Widget? general;
 
@@ -124,6 +127,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         ('Writer model', SettingsSection.writer),
                       if (widget.agentHosts != null)
                         ('Agent hosts', SettingsSection.agentHosts),
+                      if (widget.archive != null)
+                        ('Archive', SettingsSection.archive),
                       if (widget.general != null || widget.roles != null)
                         ('Workspace', null),
                       if (widget.general != null)
@@ -212,6 +217,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       (SettingsSection.writer, _, final writer?, _) => writer,
                       (SettingsSection.agentHosts, _, _, final hosts?) => hosts,
+                      (SettingsSection.archive, _, _, _)
+                          when widget.archive != null =>
+                        widget.archive!,
                       (SettingsSection.general, _, _, _)
                           when widget.general != null =>
                         widget.general!,

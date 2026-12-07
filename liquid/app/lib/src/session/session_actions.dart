@@ -226,6 +226,79 @@ extension SessionActions on SessionState {
     }
   }
 
+  /// Pins, settles, wakes or marks one thread of the list unread, then reads the list again.
+  Future<void> changeThread({
+    required String? address,
+    required String root,
+    required String id,
+    required BridgeThreadChange change,
+  }) => _act(() async {
+    await _connected(address).changeThread(root, id, change);
+    await loadStart();
+  }, 'change the thread');
+
+  Future<void> snoozeThread({
+    required String? address,
+    required String root,
+    required String id,
+    required DateTime until,
+  }) => _act(() async {
+    await _connected(address)
+        .snoozeThread(root, id, untilMs: until.millisecondsSinceEpoch);
+    await loadStart();
+  }, 'snooze the thread');
+
+  /// Pins the open thread, or unpins it, as ⌘⇧P does.
+  Future<void> toggleOpenPin() => _changeOpen(
+    (placement) =>
+        placement.pinned ? BridgeThreadChange.unpin : BridgeThreadChange.pin,
+  );
+
+  /// Settles the open thread, or un-settles it, as ⌘⇧S does.
+  Future<void> toggleOpenSettle() => _changeOpen(
+    (placement) => placement.settled
+        ? BridgeThreadChange.unsettle
+        : BridgeThreadChange.settle,
+  );
+
+  Future<void> _changeOpen(
+    BridgeThreadChange Function(BridgeThreadPlacement placement) choose,
+  ) async {
+    final id = _session?.id;
+    final root = _sessionRoot;
+    final listed = recent.value
+        .where((l) => l.thread.id == id && l.address == _sessionAddress)
+        .firstOrNull;
+    if (id == null || root == null || listed == null) return;
+    await changeThread(
+      address: _sessionAddress,
+      root: root,
+      id: id,
+      change: choose(listed.thread.placement),
+    );
+  }
+
+  /// The threads whose messages match, with the snippet to show, from every host that answers.
+  Future<Map<String, String>> searchMessages(String query) async {
+    final found = <String, String>{};
+    for (final address in _agents.connected) {
+      final listed = recent.value
+          .where((l) => l.address == address)
+          .firstOrNull;
+      if (listed == null) continue;
+      try {
+        for (final match in await _connected(
+          address,
+        ).searchThreads(listed.root, query)) {
+          found.putIfAbsent(match.threadId, () => match.snippet);
+        }
+      } on Object catch (error) {
+        notify(NoticeLevel.error, 'Could not search the threads: $error');
+      }
+    }
+    return found;
+  }
+
   Future<void> renameSession(String title) => _act(() async {
     final id = _session?.id;
     final root = _sessionRoot;

@@ -319,6 +319,16 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyB, meta: true, shift: true),
   ),
+  pinThread(
+    'Pin or unpin the thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyP, meta: true, shift: true),
+  ),
+  settleThread(
+    'Settle or un-settle the thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyS, meta: true, shift: true),
+  ),
   rightPanel(
     'Right panel',
     Area.app,

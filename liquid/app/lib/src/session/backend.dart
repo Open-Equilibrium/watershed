@@ -33,6 +33,9 @@ abstract interface class HostBackend {
   Future<void> delete(String root, String id, {required bool worktree});
   Future<void> archive(String root, String id, {required bool archived});
   Future<void> rename(String root, String id, {required String title});
+  Future<void> changeThread(String root, String id, BridgeThreadChange change);
+  Future<void> snoozeThread(String root, String id, {required int untilMs});
+  Future<List<BridgeThreadMatch>> searchThreads(String root, String query);
 
   GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
@@ -408,6 +411,24 @@ class RustHostBackend implements HostBackend {
   @override
   Future<void> rename(String root, String id, {required String title}) =>
       _projects.use(root, (project) => project.rename(id: id, title: title));
+  @override
+  Future<void> changeThread(
+    String root,
+    String id,
+    BridgeThreadChange change,
+  ) => _projects.use(
+    root,
+    (project) => project.changeThread(id: id, change: change),
+  );
+  @override
+  Future<void> snoozeThread(String root, String id, {required int untilMs}) =>
+      _projects.use(
+        root,
+        (project) => project.snoozeThread(id: id, untilMs: untilMs),
+      );
+  @override
+  Future<List<BridgeThreadMatch>> searchThreads(String root, String query) =>
+      _projects.use(root, (project) => project.searchThreads(query: query));
   @override
   GitBackend git(String root) =>
       RustGitBackend(_projects.use(root, (project) => project.git()));

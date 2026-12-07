@@ -6,14 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/session.dart' show BridgePermissions;
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/settings_file.dart';
-import 'package:liquid/src/theme/machine_icon.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -54,58 +52,6 @@ void main() {
     );
     await tester.pump();
   }
-
-  testWidgets(
-    'the sidebar groups each project\'s threads under its folder, and No project threads under No project',
-    (tester) async {
-      host.threadList = [
-        ...host.threadList,
-        threadOf('scratch', title: 'Scratch'),
-      ];
-      host.threadRoots['scratch'] = '${folders.path}/2026-11-30 0905';
-      final state = stateWith(remembered: ['/work/two']);
-      await state.loadStart();
-      await show(tester, state);
-
-      double rowOf(String text) => tester
-          .getTopLeft(
-            find.descendant(
-              of: find.byType(Sidebar),
-              matching: find.text(text),
-            ),
-          )
-          .dy;
-      final acme = rowOf('acme-api');
-      final two = rowOf('two');
-      final fix = rowOf('Fix login');
-      final tests = rowOf('Add tests');
-      final none = rowOf('No project');
-      final scratch = rowOf('Scratch');
-      expect(acme < fix && fix < two && two < tests, isTrue);
-      expect(none > tests && none < scratch, isTrue);
-    },
-  );
-
-  testWidgets(
-    'with no projects and no threads, the sidebar asks for a project folder and adds it',
-    (tester) async {
-      final state = SessionState(
-        host,
-        projects: ProjectList(),
-        folders: ThreadFolders(folders.path),
-      );
-      host.threadList = [];
-      await state.loadStart();
-      await show(tester, state);
-
-      expectOne(find.text('Add a project folder to start threads in it.'));
-      await tester.tap(find.byKey(const Key('add-project')));
-      await tester.pumpAndSettle();
-
-      expect(state.projects.roots.value, [pickedFolder]);
-      expectOne(find.text('three'));
-    },
-  );
 
   testWidgets(
     'New thread opens the project picker with No project preselected, and a project starts the new thread there',
@@ -190,6 +136,32 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Remove project in the New thread picker forgets a remembered project, and deletes no folder',
+    (tester) async {
+      final project = Directory('${folders.path}/empty-app')..createSync();
+      host.threadList = [];
+      final state = stateWith(remembered: [project.path]);
+      await state.loadStart();
+      await show(tester, state);
+
+      await chooseNewThread(tester, 'New thread');
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(Key('project ${project.path}')),
+          matching: find.byTooltip('More actions'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove project'));
+      await tester.pumpAndSettle();
+
+      expectNone(find.byKey(Key('project ${project.path}')));
+      expect(state.projects.roots.value, [acmeRoot]);
+      expect(project.existsSync(), isTrue);
+    },
+  );
+
   test('Remove project saves the remembered list without the removed root, and never removes LIQUID_PROJECT', () async {
     final file = SettingsFile(File('${folders.path}/projects.json'));
     final projects = ProjectList(
@@ -206,179 +178,6 @@ void main() {
       'projects': ['/work/three'],
     });
   });
-
-  Future<void> openMenuOf(WidgetTester tester, String row) async {
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(Key('sidebar project $row')),
-        matching: find.byTooltip('More actions'),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets(
-    'Remove project forgets a remembered project in the sidebar and the picker, and deletes no folder',
-    (tester) async {
-      final project = Directory('${folders.path}/empty-app')..createSync();
-      host.threadList = [];
-      final state = stateWith(remembered: [project.path]);
-      await state.loadStart();
-      state.chooseStartRoot(project.path);
-      await show(tester, state);
-
-      await openMenuOf(tester, project.path);
-      await tester.tap(find.text('Remove project'));
-      await tester.pumpAndSettle();
-
-      expectNone(find.byKey(Key('sidebar project ${project.path}')));
-      expect(state.projects.roots.value, [acmeRoot]);
-      expect(state.startRoot.value, isNull);
-      expect(project.existsSync(), isTrue);
-      await chooseNewThread(tester, 'New thread');
-      await tester.pumpAndSettle();
-      expectNone(find.byKey(Key('project ${project.path}')));
-    },
-  );
-
-  testWidgets(
-    'Remove project keeps the row of a project that still has threads, and leaves its threads in place',
-    (tester) async {
-      final state = stateWith(remembered: ['/work/two']);
-      await state.loadStart();
-      await show(tester, state);
-
-      await openMenuOf(tester, '/work/two');
-      await tester.tap(find.text('Remove project'));
-      await tester.pumpAndSettle();
-
-      expect(state.projects.roots.value, [acmeRoot]);
-      expectOne(find.byKey(const Key('sidebar project /work/two')));
-      expectOne(find.text('Add tests'));
-    },
-  );
-
-  testWidgets(
-    'Remove project is offered only for a remembered project, not LIQUID_PROJECT, a project known from threads alone or No project',
-    (tester) async {
-      host.threadList = [
-        ...host.threadList,
-        threadOf('loose', title: 'Loose'),
-        threadOf('scratch', title: 'Scratch'),
-      ];
-      host.threadRoots['loose'] = '/work/loose';
-      host.threadRoots['scratch'] = '${folders.path}/2026-11-30 0905';
-      final state = stateWith(remembered: ['/work/two']);
-      await state.loadStart();
-      await show(tester, state);
-
-      for (final row in [acmeRoot, '/work/loose', 'no project']) {
-        await openMenuOf(tester, row);
-        expectNone(find.text('Remove project'));
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await tester.pumpAndSettle();
-      }
-      await openMenuOf(tester, '/work/two');
-      expectOne(find.text('Remove project'));
-    },
-  );
-
-  testWidgets(
-    'the project row of another agent host names that host, and This Mac’s row for the same folder does not',
-    (tester) async {
-      host.threadList = [threadOf('local', title: 'Local session')];
-      host.threadRoots = {'local': acmeRoot};
-      final studio = FakeAgentHost()
-        ..hostName = 'Studio mini'
-        ..threadList = [threadOf('studio', title: 'Studio session')]
-        ..threadRoots = {'studio': acmeRoot};
-      final state = stateWith();
-      await state.addHost(studioAddress, studio);
-      await show(tester, state);
-
-      expectOne(
-        find.descendant(
-          of: find.byKey(Key('sidebar project $studioAddress $acmeRoot')),
-          matching: find.byTooltip('Studio mini'),
-        ),
-      );
-      expectNone(
-        find.descendant(
-          of: find.byKey(Key('sidebar project $acmeRoot')),
-          matching: find.byType(MachineIcon),
-        ),
-      );
-    },
-  );
-
-  testWidgets(
-    'New thread on a project row of another agent host starts on that host',
-    (tester) async {
-      final studio = FakeAgentHost()
-        ..hostName = 'Studio mini'
-        ..threadList = [threadOf('studio', title: 'Studio session')]
-        ..threadRoots = {'studio': '/work/studio-app'};
-      final state = stateWith();
-      await state.addHost(studioAddress, studio);
-      await show(tester, state);
-
-      await openMenuOf(tester, '$studioAddress /work/studio-app');
-      await tester.tap(
-        find.descendant(
-          of: find.byType(Menu),
-          matching: find.text('New thread'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await state.send('Ship it');
-
-      expect(state.startRoot.value, '/work/studio-app');
-      expect(
-        studio.calls.where((call) => call.startsWith('start Ship it')),
-        hasLength(1),
-      );
-      expect(host.calls.where((call) => call.startsWith('start')), isEmpty);
-    },
-  );
-
-  testWidgets(
-    'the same folder path on two agent hosts is a project row on each',
-    (tester) async {
-      host.threadList = [threadOf('local', title: 'Local session')];
-      host.threadRoots = {'local': acmeRoot};
-      final studio = FakeAgentHost()
-        ..threadList = [threadOf('studio', title: 'Studio session')]
-        ..threadRoots = {'studio': acmeRoot};
-      final state = stateWith();
-      await state.addHost(studioAddress, studio);
-      await show(tester, state);
-
-      expectOne(find.byKey(Key('sidebar project $acmeRoot')));
-      expectOne(find.byKey(Key('sidebar project $studioAddress $acmeRoot')));
-      expectOne(find.text('Local session'));
-      expectOne(find.text('Studio session'));
-    },
-  );
-
-  testWidgets(
-    'a No project thread of another agent host is listed under No project, not as a project',
-    (tester) async {
-      const scratch = '/home/ana/Documents/Liquid/Threads/2026-11-30 0905';
-      final studio = FakeAgentHost()
-        ..threadList = [threadOf('scratch', title: 'Studio scratch')]
-        ..threadRoots = {'scratch': scratch};
-      final state = stateWith();
-      await state.addHost(studioAddress, studio);
-      await show(tester, state);
-
-      final none = tester.getTopLeft(
-        find.byKey(const Key('sidebar project no project')),
-      );
-      final session = tester.getTopLeft(find.text('Studio scratch'));
-      expect(none.dy < session.dy, isTrue);
-      expectNone(find.byKey(Key('sidebar project $studioAddress $scratch')));
-    },
-  );
 
   testWidgets(
     'a project picked in the New thread picker starts on the host chosen for threads, and a row\'s New thread keeps that choice',
@@ -591,48 +390,20 @@ void main() {
   );
 
   testWidgets(
-    'the ··· of a sidebar row opens below it, and esc returns focus to it',
+    'New thread with Liquid AI starts the thread on the built-in agent',
     (tester) async {
       final state = stateWith(remembered: ['/work/two']);
-      await state.loadStart();
       await show(tester, state);
-      final more = find.descendant(
-        of: find.byKey(const Key('sidebar project /work/two')),
-        matching: find.byTooltip('More actions'),
-      );
-      await tester.tap(more);
+
+      await chooseNewThread(tester, 'New thread with Liquid AI');
+      await tester.tap(find.byKey(Key('project $acmeRoot')));
       await tester.pumpAndSettle();
-      final menu = find.byType(Menu);
-      expect(menu, findsOneWidget);
-      expect(
-        tester.getTopLeft(menu).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(more).dy),
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(menu, findsNothing);
-      final focus = FocusManager.instance.primaryFocus?.context;
-      expect(
-        find.descendant(of: more, matching: find.byType(Focus)).evaluate(),
-        contains(focus),
-      );
+      expect(state.nextBuiltIn.value, isTrue);
+      await state.send('Plan the trip');
+
+      expect(host.calls.last, endsWith(' built-in'));
     },
   );
-
-  testWidgets('New thread with Liquid AI starts the thread on the built-in agent', (
-    tester,
-  ) async {
-    final state = stateWith(remembered: ['/work/two']);
-    await show(tester, state);
-
-    await chooseNewThread(tester, 'New thread with Liquid AI');
-    await tester.tap(find.byKey(Key('project $acmeRoot')));
-    await tester.pumpAndSettle();
-    expect(state.nextBuiltIn.value, isTrue);
-    await state.send('Plan the trip');
-
-    expect(host.calls.last, endsWith(' built-in'));
-  });
 
   testWidgets('New thread shows its focus ring when the keyboard reaches it', (
     tester,
