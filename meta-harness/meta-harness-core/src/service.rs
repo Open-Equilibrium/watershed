@@ -3,6 +3,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use base64::Engine as _;
 use futures_util::stream::unfold;
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
@@ -607,6 +608,20 @@ impl Session {
                 to(host.clone_project(&remote_url, &path).await?)
             }
             HostCall::AddProject { root } => to(host.add_project(&root).await?),
+            HostCall::UploadAttachment {
+                kind,
+                name,
+                mime_type,
+                data,
+            } => {
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(data)
+                    .map_err(|_| "The attachment's bytes are not base64.".to_owned())?;
+                to(host
+                    .upload_attachment(kind, &name, &mime_type, &bytes)
+                    .await?)
+            }
+            HostCall::DiscardAttachment(id) => to(host.discard_attachment(&id).await?),
             HostCall::WriterModel => to(host.writer_model().await?),
             HostCall::SetWriterModel(choice) => to(host.set_writer_model(&choice).await?),
             HostCall::Favorites => to(host.favorites().await?),
@@ -758,7 +773,11 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         ThreadCall::Context => to(thread.context()),
         ThreadCall::Model => to(thread.model()),
         ThreadCall::Record => to(thread.record()),
-        ThreadCall::Send { text, steer } => to(thread.send(&text, steer).await?),
+        ThreadCall::Send {
+            text,
+            steer,
+            attachments,
+        } => to(thread.send_with(&text, steer, &attachments).await?),
         ThreadCall::Stop => to(thread.stop().await?),
         ThreadCall::Diff {
             from,

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinHandle;
 
+use crate::Attachment;
 use crate::event::{
     AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Request, RequestId,
     TurnId,
@@ -287,14 +288,25 @@ impl Thread {
     }
 
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.post(&fresh_id("msg"), text, steer, false, None).await
+        self.send_with(text, steer, &[]).await
+    }
+
+    /// Sends a message with attachments that the host has uploaded (ADR-0350).
+    pub async fn send_with(
+        &self,
+        text: &str,
+        steer: bool,
+        attachments: &[Attachment],
+    ) -> Result<(), String> {
+        self.post(&fresh_id("msg"), text, steer, false, attachments, None)
+            .await
     }
 
     pub(crate) async fn send_once(&self, id: &str, text: &str, steer: bool) -> Result<(), String> {
         if self.state().projection.prompts().contains_key(id) {
             return Ok(());
         }
-        self.post(id, text, steer, false, None).await
+        self.post(id, text, steer, false, &[], None).await
     }
 
     async fn post(
@@ -303,6 +315,7 @@ impl Thread {
         text: &str,
         steer: bool,
         queue_only: bool,
+        attachments: &[Attachment],
         context: Option<Value>,
     ) -> Result<(), String> {
         let running = self.state().projection.runs.iter().any(active);
@@ -315,7 +328,7 @@ impl Thread {
             "type": "message.dispatch",
             "messageId": id,
             "text": text,
-            "attachments": [],
+            "attachments": attachments,
             "createdBy": "user",
             "creationSource": "web",
             "dispatchMode": mode,
@@ -335,7 +348,7 @@ impl Thread {
         text: &str,
         context: Value,
     ) -> Result<(), String> {
-        self.post(id, text, false, false, Some(context)).await
+        self.post(id, text, false, false, &[], Some(context)).await
     }
 
     pub async fn visit(&self) -> Result<(), String> {

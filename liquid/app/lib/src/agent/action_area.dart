@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'package:desktop_drop/desktop_drop.dart';
+
 import '../controls.dart';
 import '../text.dart';
 import '../menu.dart';
+import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
@@ -14,6 +17,10 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/media_block.dart';
+import '../workspace/paste.dart';
+import 'attachment_strip.dart';
+import 'composer_attachments.dart';
 import 'mention_menu.dart';
 import 'handoff_notice.dart';
 import 'handoff_dialog.dart';
@@ -213,6 +220,11 @@ class _ComposerState extends State<Composer> {
   String? _foundFor;
   var _chosen = 0;
   String? _dismissedFor;
+  late final _attachments = ComposerAttachments(
+    upload: (address, kind, name, mimeType, bytes) =>
+        widget.state.uploadAttachment(address, kind, name, mimeType, bytes),
+    discard: (address, id) => widget.state.discardAttachment(address, id),
+  );
 
   @override
   void initState() {
@@ -221,6 +233,62 @@ class _ComposerState extends State<Composer> {
     widget.state.runningInstances.addListener(_offer);
     widget.state.agents.list.addListener(_offer);
     widget.focusNode?.onKeyEvent = _keyEvent;
+    HardwareKeyboard.instance.addHandler(_watchPaste);
+  }
+
+  /// A paste that carries files or an image also attaches them; the text paste goes on as usual.
+  bool _watchPaste(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        isPaste(event) &&
+        (widget.focusNode?.hasFocus ?? false)) {
+      unawaited(_pasteFiles());
+    }
+    return false;
+  }
+
+  Future<void> _pasteFiles() async {
+    final Pasted pasted;
+    try {
+      pasted = await readClipboard();
+    } on Object {
+      return;
+    }
+    final sources = [
+      if (pasted.image case final image?)
+        MediaSource.bytes('Pasted image.png', image),
+      for (final path in pasted.files)
+        MediaSource.file(
+          _nameOf(path),
+          path,
+          await MediaPlatform.fileSize(path),
+        ),
+    ];
+    await _addFiles(sources);
+  }
+
+  Future<void> _pickFiles() async => _addFiles(await MediaPlatform.pickFiles());
+
+  Future<void> _dropped(DropDoneDetails details) async {
+    final sources = [
+      for (final item in details.files)
+        if (item is! DropItemDirectory)
+          MediaSource.file(
+            _nameOf(item.path),
+            item.path,
+            await MediaPlatform.fileSize(item.path),
+          ),
+    ];
+    await _addFiles(sources);
+  }
+
+  Future<void> _addFiles(List<MediaSource> sources) async {
+    final refused = await _attachments.add(
+      sources,
+      widget.state.composerAddress,
+    );
+    for (final reason in refused) {
+      widget.state.notify(NoticeLevel.error, reason);
+    }
   }
 
   @override
@@ -242,6 +310,8 @@ class _ComposerState extends State<Composer> {
     widget.state.runningInstances.removeListener(_offer);
     widget.state.agents.list.removeListener(_offer);
     widget.focusNode?.onKeyEvent = null;
+    HardwareKeyboard.instance.removeHandler(_watchPaste);
+    _attachments.dispose();
     super.dispose();
   }
 
@@ -394,8 +464,10 @@ class _ComposerState extends State<Composer> {
   }
 
   void _send({required bool steer}) {
-    final text = widget.controller.text.trim();
-    if (text.isEmpty) return;
+    final typed = widget.controller.text.trim();
+    final files = _attachments.ready;
+    if ((typed.isEmpty && files.isEmpty) || !_attachments.canSend) return;
+    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final draft = widget.controller.value;
     widget.onSent();
     final target = _editing;
@@ -406,7 +478,7 @@ class _ComposerState extends State<Composer> {
     if (editing != null) {
       unawaited(widget.state.editQueued(editing, text));
     } else {
-      unawaited(_deliver(text, steer: steer, draft: draft));
+      unawaited(_deliver(text, steer: steer, draft: draft, attachments: files));
     }
   }
 
@@ -414,8 +486,14 @@ class _ComposerState extends State<Composer> {
     String text, {
     required bool steer,
     required TextEditingValue draft,
+    List<BridgeAttachment> attachments = const [],
   }) async {
-    final sent = await widget.state.send(text, steer: steer);
+    final sent = await widget.state.send(
+      text,
+      steer: steer,
+      attachments: attachments,
+    );
+    if (sent) _attachments.clear();
     if (sent || !mounted) return;
     final typed = widget.controller.text;
     final kept = typed.trim().isEmpty ? draft.text : '${draft.text}\n\n$typed';
@@ -429,9 +507,16 @@ class _ComposerState extends State<Composer> {
   }
 
   void _sendInNewThread(SessionState state) {
-    final text = widget.controller.text.trim();
+    final typed = widget.controller.text.trim();
+    final files = _attachments.ready;
     final root = state.sessionRoot;
-    if (text.isEmpty || state.session == null || root == null) return;
+    if ((typed.isEmpty && files.isEmpty) ||
+        !_attachments.canSend ||
+        state.session == null ||
+        root == null) {
+      return;
+    }
+    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final draft = widget.controller.value;
     widget.onSent();
     state.chooseStartRoot(
@@ -440,7 +525,7 @@ class _ComposerState extends State<Composer> {
     );
     unawaited(
       state.newSession().then(
-        (_) => _deliver(text, steer: false, draft: draft),
+        (_) => _deliver(text, steer: false, draft: draft, attachments: files),
       ),
     );
   }
@@ -468,167 +553,200 @@ class _ComposerState extends State<Composer> {
     final state = widget.state;
     final controller = widget.controller;
     final keys = Keymap.of(context);
-    return InputCard(
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space5,
-        WsMetrics.space4,
-        WsMetrics.space4,
-        WsMetrics.space4,
-      ),
-      child: ListenableBuilder(
-        listenable: Listenable.merge([
-          state.status,
-          state.items,
-          state.queued,
-          state.request,
-          state.agents.open,
-          controller,
-        ]),
-        builder: (context, _) {
-          if (state.agents.earlier) {
-            return Row(
+    return DropTarget(
+      onDragDone: (details) => unawaited(_dropped(details)),
+      child: InputCard(
+        padding: const EdgeInsets.fromLTRB(
+          WsMetrics.space5,
+          WsMetrics.space4,
+          WsMetrics.space4,
+          WsMetrics.space4,
+        ),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            state.status,
+            state.items,
+            state.queued,
+            state.request,
+            state.agents.open,
+            controller,
+            _attachments,
+          ]),
+          builder: (context, _) {
+            if (state.agents.earlier) {
+              return Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'An earlier thread of ${state.agents.open.value?.name}. '
+                      'It stays as it was.',
+                      style: TextStyle(color: ws.textMuted),
+                    ),
+                  ),
+                  GhostButton(
+                    label: 'Open current thread',
+                    onPressed: () =>
+                        unawaited(state.agents.show(state.agents.open.value!)),
+                  ),
+                ],
+              );
+            }
+            final busy = state.status.value != RunStatus.idle;
+            final sendable =
+                (controller.text.trim().isNotEmpty ||
+                    _attachments.ready.isNotEmpty) &&
+                _attachments.canSend;
+            final blocked = _attachments.uploading
+                ? 'Wait for the uploads to finish'
+                : _attachments.failed
+                ? 'Retry or remove the failed uploads to send'
+                : 'Type a message first';
+            final approving = state.request.value?.approval != null;
+            final queued = state.queued.value;
+            final editing = queued
+                .where((turn) => turn.number == _editing?.number)
+                .firstOrNull;
+            final starting = state.items.value.isEmpty;
+            final stopOnly = busy && !sendable && editing == null;
+            return Column(
               children: [
+                if (queued.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+                    child: _Queue(
+                      state: state,
+                      turns: queued,
+                      editing: editing,
+                      onEdit: _edit,
+                      onCancelEdit: () => setState(() => _editing = null),
+                    ),
+                  ),
                 Expanded(
-                  child: Text(
-                    'An earlier thread of ${state.agents.open.value?.name}. '
-                    'It stays as it was.',
-                    style: TextStyle(color: ws.textMuted),
-                  ),
-                ),
-                GhostButton(
-                  label: 'Open current thread',
-                  onPressed: () =>
-                      unawaited(state.agents.show(state.agents.open.value!)),
-                ),
-              ],
-            );
-          }
-          final busy = state.status.value != RunStatus.idle;
-          final sendable = controller.text.trim().isNotEmpty;
-          final approving = state.request.value?.approval != null;
-          final queued = state.queued.value;
-          final editing = queued
-              .where((turn) => turn.number == _editing?.number)
-              .firstOrNull;
-          final starting = state.items.value.isEmpty;
-          final stopOnly = busy && !sendable && editing == null;
-          return Column(
-            children: [
-              if (queued.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: WsMetrics.space2),
-                  child: _Queue(
-                    state: state,
-                    turns: queued,
-                    editing: editing,
-                    onEdit: _edit,
-                    onCancelEdit: () => setState(() => _editing = null),
-                  ),
-                ),
-              Expanded(
-                child: CallbackShortcuts(
-                  bindings: keys.bind({
-                    Command.send: () => _send(steer: busy),
-                    Command.queue: () => _send(steer: false),
-                    Command.steerQueued: () => _sendQueuedNow(state),
-                    Command.sendInNewThread: () => _sendInNewThread(state),
-                    if (busy) Command.stop: state.stop,
-                  }),
-                  child: Focus(
-                    canRequestFocus: false,
-                    skipTraversal: true,
-                    onKeyEvent: (node, event) =>
-                        _menuKey(event) == KeyEventResult.handled
-                        ? KeyEventResult.handled
-                        : event is KeyRepeatEvent &&
-                              [Command.send, Command.queue, Command.stop]
-                                  .expand(keys.bindings)
-                                  .any(
-                                    (held) => held.repeating.accepts(
-                                      event,
-                                      HardwareKeyboard.instance,
-                                    ),
-                                  )
-                        ? KeyEventResult.handled
-                        : KeyEventResult.ignored,
-                    child: AnchoredMenu(
-                      controller: _menu,
-                      height: MentionMenu.heightFor(_choices),
-                      menu: (context) => MentionMenu(
-                        choices: _choices,
-                        chosen: _chosen,
-                        onChoose: _take,
-                        onHover: (index) => setState(() => _chosen = index),
-                      ),
-                      child: composingField(
-                        controller,
-                        TextField(
-                          key: const Key('composer'),
-                          controller: controller,
-                          focusNode: widget.focusNode,
-                          maxLines: null,
-                          expands: true,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                          decoration: InputDecoration.collapsed(
-                            hintText: approving
-                                ? 'Send a message to decline and redirect the agent'
-                                : state.agents.composing.value
-                                ? 'Describe the agent’s job…'
-                                : 'Ask anything. @ files, \$ skills, / commands',
-                            hintStyle: TextStyle(color: ws.textFaint),
+                  child: Column(
+                    children: [
+                      AttachmentStrip(attachments: _attachments),
+                      Expanded(
+                        child: CallbackShortcuts(
+                          bindings: keys.bind({
+                            Command.send: () => _send(steer: busy),
+                            Command.queue: () => _send(steer: false),
+                            Command.steerQueued: () => _sendQueuedNow(state),
+                            Command.sendInNewThread: () =>
+                                _sendInNewThread(state),
+                            if (busy) Command.stop: state.stop,
+                          }),
+                          child: Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onKeyEvent: (node, event) =>
+                                _menuKey(event) == KeyEventResult.handled
+                                ? KeyEventResult.handled
+                                : event is KeyRepeatEvent &&
+                                      [
+                                            Command.send,
+                                            Command.queue,
+                                            Command.stop,
+                                          ]
+                                          .expand(keys.bindings)
+                                          .any(
+                                            (held) => held.repeating.accepts(
+                                              event,
+                                              HardwareKeyboard.instance,
+                                            ),
+                                          )
+                                ? KeyEventResult.handled
+                                : KeyEventResult.ignored,
+                            child: AnchoredMenu(
+                              controller: _menu,
+                              height: MentionMenu.heightFor(_choices),
+                              menu: (context) => MentionMenu(
+                                choices: _choices,
+                                chosen: _chosen,
+                                onChoose: _take,
+                                onHover: (index) =>
+                                    setState(() => _chosen = index),
+                              ),
+                              child: composingField(
+                                controller,
+                                TextField(
+                                  key: const Key('composer'),
+                                  controller: controller,
+                                  focusNode: widget.focusNode,
+                                  maxLines: null,
+                                  expands: true,
+                                  style: Theme.of(context).textTheme.bodyLarge,
+                                  decoration: InputDecoration.collapsed(
+                                    hintText: approving
+                                        ? 'Send a message to decline and redirect the agent'
+                                        : state.agents.composing.value
+                                        ? 'Describe the agent’s job…'
+                                        : 'Ask anything. @ files, \$ skills, / commands',
+                                    hintStyle: TextStyle(color: ws.textFaint),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        if (starting)
-                          Flexible(child: StartChips(state: state))
-                        else
-                          Flexible(child: _ThreadChips(state: state)),
-                      ],
-                    ),
-                  ),
-                  if (stopOnly)
-                    Tooltip(
-                      message: 'Interrupt',
-                      child: SecondaryButton(
-                        label: 'Stop generation',
-                        shortcut: keys.label(Command.stop),
-                        onPressed: state.stop,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          if (starting)
+                            Flexible(child: StartChips(state: state))
+                          else
+                            Flexible(child: _ThreadChips(state: state)),
+                        ],
                       ),
-                    )
-                  else ...[
-                    if (busy) ...[
-                      Hint(keys.hint(Command.queue, 'queue')),
-                      const SizedBox(width: WsMetrics.space3),
-                    ],
-                    PrimaryButton(
-                      label: editing != null
-                          ? 'Update queued message'
-                          : busy
-                          ? 'Steer message'
-                          : 'Submit message',
-                      shortcut: keys.label(Command.send),
-                      onPressed: sendable ? () => _send(steer: busy) : null,
-                      disabledReason: 'Type a message first',
                     ),
+                    LiquidIconButton(
+                      icon: LucideIcons.paperclip,
+                      tooltip: 'Attach files',
+                      onPressed: () => unawaited(_pickFiles()),
+                    ),
+                    const SizedBox(width: WsMetrics.space3),
+                    if (stopOnly)
+                      Tooltip(
+                        message: 'Interrupt',
+                        child: SecondaryButton(
+                          label: 'Stop generation',
+                          shortcut: keys.label(Command.stop),
+                          onPressed: state.stop,
+                        ),
+                      )
+                    else ...[
+                      if (busy) ...[
+                        Hint(keys.hint(Command.queue, 'queue')),
+                        const SizedBox(width: WsMetrics.space3),
+                      ],
+                      PrimaryButton(
+                        label: editing != null
+                            ? 'Update queued message'
+                            : busy
+                            ? 'Steer message'
+                            : 'Submit message',
+                        shortcut: keys.label(Command.send),
+                        onPressed: sendable ? () => _send(steer: busy) : null,
+                        disabledReason: blocked,
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            ],
-          );
-        },
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 }
+
+String _nameOf(String path) => path.split(RegExp(r'[/\\]')).last;
 
 class _Queue extends StatelessWidget {
   const _Queue({

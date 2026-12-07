@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/agents.dart';
+import 'api/attachments.dart';
 import 'api/automation.dart';
 import 'api/calculation.dart';
 import 'api/chart.dart';
@@ -462,6 +463,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeArea dco_decode_bridge_area(dynamic raw);
+
+  @protected
+  BridgeAttachment dco_decode_bridge_attachment(dynamic raw);
+
+  @protected
+  BridgeAttachmentKind dco_decode_bridge_attachment_kind(dynamic raw);
 
   @protected
   BridgeAttention dco_decode_bridge_attention(dynamic raw);
@@ -1066,6 +1073,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeArea> dco_decode_list_bridge_area(dynamic raw);
+
+  @protected
+  List<BridgeAttachment> dco_decode_list_bridge_attachment(dynamic raw);
 
   @protected
   List<BridgeAutomation> dco_decode_list_bridge_automation(dynamic raw);
@@ -1997,6 +2007,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeArea sse_decode_bridge_area(SseDeserializer deserializer);
 
   @protected
+  BridgeAttachment sse_decode_bridge_attachment(SseDeserializer deserializer);
+
+  @protected
+  BridgeAttachmentKind sse_decode_bridge_attachment_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeAttention sse_decode_bridge_attention(SseDeserializer deserializer);
 
   @protected
@@ -2721,6 +2739,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeArea> sse_decode_list_bridge_area(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeAttachment> sse_decode_list_bridge_attachment(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeAutomation> sse_decode_list_bridge_automation(
@@ -3951,6 +3974,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_area(BridgeArea self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_attachment(
+    BridgeAttachment self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_attachment_kind(
+    BridgeAttachmentKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_attention(
     BridgeAttention self,
     SseSerializer serializer,
@@ -4937,6 +4972,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_area(
     List<BridgeArea> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_attachment(
+    List<BridgeAttachment> self,
     SseSerializer serializer,
   );
 

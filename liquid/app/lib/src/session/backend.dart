@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../rust/api/agents.dart';
+import '../rust/api/attachments.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
@@ -26,8 +28,18 @@ abstract interface class HostBackend {
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
+    List<BridgeAttachment> attachments = const [],
   });
   Future<SessionBackend> open(String root, String id);
+
+  /// Uploads a file a message will send; T3 keeps the bytes and the returned id is what it sends.
+  Future<BridgeAttachment> uploadAttachment(
+    BridgeAttachmentKind kind,
+    String name,
+    String mimeType,
+    Uint8List bytes,
+  );
+  Future<void> discardAttachment(String id);
 
   Future<bool> onlySessionInWorktree(String root, String id);
   Future<void> delete(String root, String id, {required bool worktree});
@@ -112,7 +124,11 @@ abstract interface class SessionBackend {
 
   Future<void> confirmApplied(int applied);
   Future<BridgeSnapshot> snapshot();
-  Future<void> send(String text, {required bool steer});
+  Future<void> send(
+    String text, {
+    required bool steer,
+    List<BridgeAttachment> attachments = const [],
+  });
   Future<void> stop();
   Future<List<BridgeTurn>> turns();
 
@@ -372,6 +388,7 @@ class RustHostBackend implements HostBackend {
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
+    List<BridgeAttachment> attachments = const [],
   }) async => RustSessionBackend.of(
     await _projects.use(
       root,
@@ -382,6 +399,7 @@ class RustHostBackend implements HostBackend {
               base: base,
               worktree: worktree,
               permissions: permissions,
+              attachments: attachments,
             )
           : project.start(
               text: text,
@@ -389,9 +407,26 @@ class RustHostBackend implements HostBackend {
               base: base,
               worktree: worktree,
               permissions: permissions,
+              attachments: attachments,
             ),
     ),
   );
+
+  @override
+  Future<BridgeAttachment> uploadAttachment(
+    BridgeAttachmentKind kind,
+    String name,
+    String mimeType,
+    Uint8List bytes,
+  ) => _host.uploadAttachment(
+    kind: kind,
+    name: name,
+    mimeType: mimeType,
+    bytes: bytes,
+  );
+
+  @override
+  Future<void> discardAttachment(String id) => _host.discardAttachment(id: id);
   @override
   Future<SessionBackend> open(String root, String id) async =>
       RustSessionBackend.of(
@@ -486,8 +521,11 @@ class RustSessionBackend implements SessionBackend {
   @override
   Future<BridgeSnapshot> snapshot() => _session.snapshot();
   @override
-  Future<void> send(String text, {required bool steer}) =>
-      _session.send(text: text, steer: steer);
+  Future<void> send(
+    String text, {
+    required bool steer,
+    List<BridgeAttachment> attachments = const [],
+  }) => _session.send(text: text, steer: steer, attachments: attachments);
   @override
   Future<void> stop() => _session.stop();
   @override

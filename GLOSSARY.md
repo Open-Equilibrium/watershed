@@ -222,6 +222,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Picture** — A Drawing element that shows an image Attachment on a Whiteboard Block, placed at a paste or drop point and resized with its aspect ratio kept.
 - **Shape binding** — A Drawing arrow end held on a rectangle's or ellipse's edge, or a Drawing text centred in one, that follows the shape when it moves (ADR-0306).
 - **Attachment** — A file's bytes in a Workspace, kept in the encrypted replica in parts and named by the SHA-256 of its bytes, so a file added twice is kept once (ADR-0305).
+- **Composer attachment** — A file a message sends to an agent, as T3 Code's attachments: uploaded to T3's own store, which keeps its bytes, and referenced by T3's id; not a Workspace Attachment. Canonical: [SECURITY.md](SECURITY.md#meta-harness-agent-sessions) (ADR-0350).
 - **Math Block** — A Block that shows one LaTeX formula typeset and never computes it; `$…$` in a Paragraph typesets one inside a sentence (ADR-0316).
 - **Chart Block** — A Block that draws a Table's groups or a Calculation Block's lines as bars, a line or a pie, through a Connection (ADR-0315).
 - **Formula field** — A Table field whose formula computes each row's value from the row's other fields or a Table's columns; it takes no typing (ADR-0244).

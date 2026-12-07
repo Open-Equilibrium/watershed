@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
-    Automation, LineageChanges, LocalServer, ModelFavorite, StartThread, ThreadChange, ThreadEvent,
-    ThreadSummary, TurnStatus, Watch, Workspace, default_home, visible_name,
+    Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, StartThread, ThreadChange,
+    ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace, default_home, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::permissions_of;
+use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{
     BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeUsageLimits,
 };
@@ -235,6 +236,24 @@ impl AgentHost {
         Ok(run(self.host.writer_model())?.map(|m| convert::model_choice(&m)))
     }
 
+    /// Uploads a message's file to T3 on this host; the bytes are not kept on the Liquid side.
+    pub fn upload_attachment(
+        &self,
+        kind: BridgeAttachmentKind,
+        name: String,
+        mime_type: String,
+        bytes: Vec<u8>,
+    ) -> Result<BridgeAttachment, String> {
+        run(self
+            .host
+            .upload_attachment(kind.into(), &name, &mime_type, &bytes))
+        .map(BridgeAttachment::from)
+    }
+
+    pub fn discard_attachment(&self, id: String) -> Result<(), String> {
+        run(self.host.discard_attachment(&id))
+    }
+
     pub fn set_writer_model(&self, choice: BridgeModelChoice) -> Result<(), String> {
         run(self
             .host
@@ -329,6 +348,7 @@ impl AgentProject {
         base: Option<String>,
         worktree: Option<String>,
         permissions: BridgePermissions,
+        attachments: Vec<BridgeAttachment>,
     ) -> Result<AgentSession, String> {
         let thread = run(self.project.start(StartThread {
             text,
@@ -340,6 +360,7 @@ impl AgentProject {
             },
             permissions: permissions_of(permissions),
             message_id: None,
+            attachments: attachments.into_iter().map(Attachment::from).collect(),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
     }
@@ -351,6 +372,7 @@ impl AgentProject {
         base: Option<String>,
         worktree: Option<String>,
         permissions: BridgePermissions,
+        attachments: Vec<BridgeAttachment>,
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
@@ -359,9 +381,11 @@ impl AgentProject {
             base,
             worktree,
             permissions,
+            attachments,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn start_built_in_in(
         &self,
         folder: &Path,
@@ -370,9 +394,10 @@ impl AgentProject {
         base: Option<String>,
         worktree: Option<String>,
         permissions: BridgePermissions,
+        attachments: Vec<BridgeAttachment>,
     ) -> Result<AgentSession, String> {
         let created_worktree = base.is_some();
-        let session = self.start(text, model, base, worktree, permissions)?;
+        let session = self.start(text, model, base, worktree, permissions, attachments)?;
         if let Err(error) = threads::remember(folder, &session.id(), LIQUID_AI) {
             let _ = self.delete(session.id(), created_worktree);
             return Err(error);
@@ -642,8 +667,14 @@ impl AgentSession {
         snapshot
     }
 
-    pub fn send(&self, text: String, steer: bool) -> Result<(), String> {
-        run(self.thread.send(&text, steer))
+    pub fn send(
+        &self,
+        text: String,
+        steer: bool,
+        attachments: Vec<BridgeAttachment>,
+    ) -> Result<(), String> {
+        let attachments: Vec<Attachment> = attachments.into_iter().map(Attachment::from).collect();
+        run(self.thread.send_with(&text, steer, &attachments))
     }
 
     pub fn stop(&self) -> Result<(), String> {

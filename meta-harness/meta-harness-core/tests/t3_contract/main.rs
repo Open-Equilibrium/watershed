@@ -15,6 +15,7 @@ use std::time::Duration;
 use tokio::io::AsyncReadExt;
 
 mod agents;
+mod attachments;
 mod git;
 mod handoff;
 mod links;

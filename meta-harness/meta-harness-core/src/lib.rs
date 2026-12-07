@@ -1,5 +1,6 @@
 mod agents;
 pub mod api;
+mod attachments;
 mod config;
 mod context;
 mod event;
@@ -23,6 +24,7 @@ pub use agents::{
     AddedRoutine, Agent, AgentChange, AgentChangeKind, Mention, NewAgent, NewRoutine,
 };
 pub use api::RemoteStatus;
+pub use attachments::{Attachment, AttachmentKind};
 pub use config::{
     Action, Blocks, Change, Current, Difference, Direction, LogEntry, McpServer, Proposal,
     Proposed, diff_blocks,

@@ -3,7 +3,11 @@ use crate::api::{
 };
 use crate::config::{Change, Current, LogEntry, Proposal};
 use crate::hosts::{Access, ClientKind, HostList};
-use crate::{HostProject, HostThread, ModelChoice, ModelFavorite, Provider};
+use base64::Engine as _;
+
+use crate::{
+    Attachment, AttachmentKind, HostProject, HostThread, ModelChoice, ModelFavorite, Provider,
+};
 
 use super::Host;
 
@@ -49,6 +53,28 @@ impl Host {
             path: path.to_owned(),
         }))
         .await
+    }
+
+    /// Uploads a message's file to T3's attachment store; the bytes leave here only in this call.
+    pub async fn upload_attachment(
+        &self,
+        kind: AttachmentKind,
+        name: &str,
+        mime_type: &str,
+        bytes: &[u8],
+    ) -> Result<Attachment, String> {
+        self.call(Call::Host(HostCall::UploadAttachment {
+            kind,
+            name: name.to_owned(),
+            mime_type: mime_type.to_owned(),
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        }))
+        .await
+    }
+
+    pub async fn discard_attachment(&self, id: &str) -> Result<(), String> {
+        self.call(Call::Host(HostCall::DiscardAttachment(id.to_owned())))
+            .await
     }
 
     pub async fn writer_model(&self) -> Result<Option<ModelChoice>, String> {

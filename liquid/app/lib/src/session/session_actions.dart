@@ -1,15 +1,49 @@
 part of 'session_state.dart';
 
+const _mentionsTakeNoAttachments =
+    'Attachments do not go to another agent yet. Remove them to send.';
+
 extension SessionActions on SessionState {
-  Future<bool> send(String text, {bool steer = false}) async {
+  /// The agent host a composer's next message goes to: the open thread's, else the new thread's.
+  String? get composerAddress =>
+      _session == null ? startAddress : sessionAddress;
+
+  Future<BridgeAttachment> uploadAttachment(
+    String? address,
+    BridgeAttachmentKind kind,
+    String name,
+    String mimeType,
+    Uint8List bytes,
+  ) => _connected(address).uploadAttachment(kind, name, mimeType, bytes);
+
+  Future<void> discardAttachment(String? address, String id) =>
+      _connected(address).discardAttachment(id);
+
+  Future<bool> send(
+    String text, {
+    bool steer = false,
+    List<BridgeAttachment> attachments = const [],
+  }) async {
     final session = _session;
     try {
       if (session != null) {
-        if (agents.isMention(text)) return await agents.mention(text);
-        await session.send(text, steer: steer);
+        if (agents.isMention(text) && attachments.isEmpty) {
+          return await agents.mention(text);
+        }
+        if (agents.isMention(text)) {
+          notify(NoticeLevel.error, _mentionsTakeNoAttachments);
+          return false;
+        }
+        await session.send(text, steer: steer, attachments: attachments);
         return true;
       }
-      if (agents.composing.value) return await agents.start(text);
+      if (agents.composing.value) {
+        if (attachments.isNotEmpty) {
+          notify(NoticeLevel.error, _mentionsTakeNoAttachments);
+          return false;
+        }
+        return await agents.start(text);
+      }
       final chosen = model.value;
       if (chosen == null) {
         notify(NoticeLevel.error, 'No model is available.');
@@ -31,6 +65,7 @@ extension SessionActions on SessionState {
           worktree: inWorktree,
           permissions: mode,
           builtIn: nextBuiltIn.value,
+          attachments: attachments,
         );
       } on Object {
         if (!project) await discardFolder(target.root);

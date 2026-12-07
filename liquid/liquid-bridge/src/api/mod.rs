@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod attachments;
 pub mod automation;
 pub mod calculation;
 pub mod chart;

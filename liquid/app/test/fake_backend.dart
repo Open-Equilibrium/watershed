@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -14,6 +16,11 @@ import 'package:liquid/src/session/backend.dart';
 
 const fakeEnvironment = 'env-fake';
 const acmeRoot = '/work/acme-api';
+
+/// The attachment ids a fake call records; empty when none is sent, so older expectations hold.
+String _attached(List<BridgeAttachment> attachments) => attachments.isEmpty
+    ? ''
+    : ' attachments=${attachments.map((a) => a.id).join(',')}';
 
 mixin CallHooks {
   final gates = <String, Completer<void>>{};
@@ -87,10 +94,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
+    List<BridgeAttachment> attachments = const [],
   }) async {
     startRoots.add(root);
     calls.add(
-      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}',
+      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}',
     );
     final gate = hold;
     final next = session;
@@ -98,6 +106,30 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await gate?.future;
     return next;
   }
+
+  final discarded = <String>[];
+  var _uploads = 0;
+
+  @override
+  Future<BridgeAttachment> uploadAttachment(
+    BridgeAttachmentKind kind,
+    String name,
+    String mimeType,
+    Uint8List bytes,
+  ) async {
+    calls.add('upload $name ${kind.name} $mimeType ${bytes.length}');
+    await hook('upload $name');
+    return BridgeAttachment(
+      kind: kind,
+      id: 'att-${++_uploads}',
+      name: name,
+      mimeType: mimeType,
+      sizeBytes: bytes.length,
+    );
+  }
+
+  @override
+  Future<void> discardAttachment(String id) async => discarded.add(id);
 
   @override
   Future<SessionBackend> open(String root, String id) async {
@@ -575,8 +607,12 @@ class FakeSession with CallHooks implements SessionBackend {
   }
 
   @override
-  Future<void> send(String text, {required bool steer}) async {
-    calls.add('${steer ? 'steer' : 'send'} $text');
+  Future<void> send(
+    String text, {
+    required bool steer,
+    List<BridgeAttachment> attachments = const [],
+  }) async {
+    calls.add('${steer ? 'steer' : 'send'} $text${_attached(attachments)}');
     if (sendError case final error?) throw error;
   }
 

@@ -565,6 +565,7 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
                     workspace: Workspace::Checkout,
                     permissions: agent.permissions,
                     message_id: Some(agents::message_id(&agent.id, agent.generation)),
+                    attachments: Vec::new(),
                 },
                 agent.name.clone(),
             )

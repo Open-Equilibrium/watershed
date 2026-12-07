@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'agents.dart';
+import 'attachments.dart';
 import 'details.dart';
 import 'events.dart';
 import 'git.dart';
@@ -100,6 +101,8 @@ abstract class AgentHost implements RustOpaqueInterface {
       .api
       .crateApiSessionAgentHostConnectRemote(address: address);
 
+  Future<void> discardAttachment({required String id});
+
   Future<String> environmentId();
 
   Future<String> environmentMachine();
@@ -119,6 +122,14 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<void> setWriterModel({required BridgeModelChoice choice});
 
   Future<List<BridgeHostThread>> threads();
+
+  /// Uploads a message's file to T3 on this host; the bytes are not kept on the Liquid side.
+  Future<BridgeAttachment> uploadAttachment({
+    required BridgeAttachmentKind kind,
+    required String name,
+    required String mimeType,
+    required List<int> bytes,
+  });
 
   Future<BridgeModelChoice?> writerModel();
 }
@@ -155,6 +166,7 @@ abstract class AgentProject implements RustOpaqueInterface {
     String? base,
     String? worktree,
     required BridgePermissions permissions,
+    required List<BridgeAttachment> attachments,
   });
 
   Future<AgentSession> startBuiltIn({
@@ -163,6 +175,7 @@ abstract class AgentProject implements RustOpaqueInterface {
     String? base,
     String? worktree,
     required BridgePermissions permissions,
+    required List<BridgeAttachment> attachments,
   });
 }
 
@@ -242,7 +255,11 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> runAutomationNow({required String id});
 
-  Future<void> send({required String text, required bool steer});
+  Future<void> send({
+    required String text,
+    required bool steer,
+    required List<BridgeAttachment> attachments,
+  });
 
   Future<void> sendQueuedNow({required PlatformInt64 turn});
 

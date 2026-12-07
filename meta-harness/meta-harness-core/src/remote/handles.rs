@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, Context, FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff,
+    Attachment, Automation, Context, FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff,
     HandoffOption, HostResources, Lineage, LineageChanges, LocalServer, ModelChoice, Permissions,
     PullRequestDetail, Refs, RequestId, ResolvedPullRequest, Snapshot, StartThread, Statistics,
     ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, Turn, UsageLimits, Watch,
@@ -243,9 +243,19 @@ impl Thread {
     }
 
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
+        self.send_with(text, steer, &[]).await
+    }
+
+    pub async fn send_with(
+        &self,
+        text: &str,
+        steer: bool,
+        attachments: &[Attachment],
+    ) -> Result<(), String> {
         self.call(ThreadCall::Send {
             text: text.to_owned(),
             steer,
+            attachments: attachments.to_vec(),
         })
         .await
     }

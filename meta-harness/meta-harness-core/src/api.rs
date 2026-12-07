@@ -124,11 +124,27 @@ pub(crate) enum HostCall {
     SetWriterModel(ModelChoice),
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
-    Catalog { cwd: String, instance: String },
+    Catalog {
+        cwd: String,
+        instance: String,
+    },
     Projects,
     Threads,
-    CloneProject { remote_url: String, path: String },
-    AddProject { root: String },
+    CloneProject {
+        remote_url: String,
+        path: String,
+    },
+    AddProject {
+        root: String,
+    },
+    /// The bytes travel base64-encoded in the JSON message.
+    UploadAttachment {
+        kind: crate::AttachmentKind,
+        name: String,
+        mime_type: String,
+        data: String,
+    },
+    DiscardAttachment(String),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -201,6 +217,8 @@ pub(crate) enum ThreadCall {
     Send {
         text: String,
         steer: bool,
+        #[serde(default)]
+        attachments: Vec<crate::Attachment>,
     },
     Stop,
     Diff {

@@ -122,12 +122,15 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
             Some("main".to_owned()),
             None,
             BridgePermissions::FullAccess,
+            Vec::new(),
         )
         .expect("session starts")
 }
 
 fn send(session: &AgentSession, prompt: &str) {
-    session.send(prompt.to_owned(), false).expect("sent");
+    session
+        .send(prompt.to_owned(), false, Vec::new())
+        .expect("sent");
 }
 
 fn turn_ended(event: &BridgeEvent) -> bool {
@@ -244,6 +247,7 @@ fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
             Some("main".to_owned()),
             None,
             BridgePermissions::FullAccess,
+            Vec::new(),
         )
         .expect("session starts");
     let ordinary = begin(&project, "ordinary");
@@ -269,6 +273,7 @@ fn a_built_in_start_whose_registry_write_fails_leaves_no_thread_behind() {
         None,
         None,
         BridgePermissions::FullAccess,
+        Vec::new(),
     );
     assert!(failed.is_err());
     assert!(host.threads().unwrap().is_empty());
@@ -666,6 +671,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             None,
             Some(worktree.to_string_lossy().into_owned()),
             BridgePermissions::FullAccess,
+            Vec::new(),
         )
         .expect("session starts in the existing worktree");
     follow_turns(&second, 1);
@@ -695,6 +701,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             None,
             None,
             BridgePermissions::FullAccess,
+            Vec::new(),
         )
         .expect("session starts in the project folder");
     follow_turns(&checkout, 1);
@@ -728,7 +735,8 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
 
     let fork_id = session.fork(1).expect("forked");
     let fork = project.open(fork_id.clone()).expect("opened");
-    fork.send("append in fork".to_owned(), false).expect("sent");
+    fork.send("append in fork".to_owned(), false, Vec::new())
+        .expect("sent");
     until(|| {
         fork.turns().expect("the turns").iter().any(|t| {
             t.prompt == "append in fork" && t.status == BridgeTurnStatus::Completed && t.checkpoint
@@ -848,7 +856,9 @@ fn follows_end_when_replaced_stopped_or_their_session_or_checkout_drops() {
 
 fn queued_behind_a_running_turn(project: &AgentProject, prompt: &str) -> AgentSession {
     let session = begin(project, "wait");
-    session.send(prompt.to_owned(), false).expect("queued");
+    session
+        .send(prompt.to_owned(), false, Vec::new())
+        .expect("queued");
     until(|| {
         session
             .turns()
@@ -911,6 +921,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             Some("main".to_owned()),
             None,
             BridgePermissions::Supervised,
+            Vec::new(),
         )
         .expect("session starts");
     follow(&asked, |s| {

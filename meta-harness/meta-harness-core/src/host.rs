@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+mod attachments;
 pub(crate) mod projects;
 
 use crate::git::text;
@@ -521,6 +522,7 @@ pub struct StartThread {
     pub workspace: Workspace,
     pub permissions: Permissions,
     pub message_id: Option<String>,
+    pub attachments: Vec<crate::Attachment>,
 }
 
 #[derive(Clone)]
@@ -741,7 +743,7 @@ pub(crate) fn write_settings(home: &Path, agents: &[AcpAgent]) -> Result<(), Str
 }
 
 fn initial_message(start: &StartThread) -> Value {
-    let mut message = json!({"text": start.text, "attachments": []});
+    let mut message = json!({"text": start.text, "attachments": start.attachments});
     if let Some(id) = &start.message_id {
         message["messageId"] = json!(id);
     }
