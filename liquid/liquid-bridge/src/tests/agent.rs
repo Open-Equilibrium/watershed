@@ -7,7 +7,7 @@ use meta_harness_core::{AcpAgent, CONNECTION_FILE, Service, ServiceConfig};
 use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
 use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeItemKind};
-use crate::api::git::{BridgeGitAction, BridgeGitProgressKind};
+use crate::api::git::{BridgeGitAction, BridgeGitProgressKind, BridgeReviewVerdict};
 use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
 use crate::api::session::RUNTIME;
 use crate::api::session::{
@@ -1032,6 +1032,19 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
 
     assert!(git.resolve_pull_request("#1".to_owned()).is_err());
     assert!(git.check_out_pull_request("#1".to_owned(), false).is_err());
+    assert!(git.pull_request_files(1).is_err());
+    assert!(git.pull_request_timeline(1).is_err());
+    for verdict in [
+        BridgeReviewVerdict::Comment,
+        BridgeReviewVerdict::Approve,
+        BridgeReviewVerdict::RequestChanges,
+    ] {
+        assert!(
+            git.submit_pull_request_review(1, verdict, "Hi".to_owned())
+                .is_err()
+        );
+    }
+    assert!(git.comment_on_pull_request(1, "Hi".to_owned()).is_err());
 
     let plain = fixture.0.join("plain");
     std::fs::create_dir(&plain).expect("folder");
