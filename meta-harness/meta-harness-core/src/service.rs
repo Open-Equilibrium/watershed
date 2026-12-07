@@ -640,6 +640,8 @@ impl Session {
                 to(project.archive(&thread, archived).await?)
             }
             ProjectCall::Rename { thread, title } => to(project.rename(&thread, &title).await?),
+            ProjectCall::Change { thread, change } => to(project.change(&thread, &change).await?),
+            ProjectCall::Search { query } => to(project.search(&query).await?),
         }
     }
 

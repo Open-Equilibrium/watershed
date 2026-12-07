@@ -9,7 +9,7 @@ use crate::{
     Automation, Context, FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff,
     HandoffOption, Lineage, LineageChanges, LocalServer, ModelChoice, Permissions,
     PullRequestDetail, Refs, RequestId, ResolvedPullRequest, Snapshot, StartThread, Statistics,
-    ThreadEvent, ThreadSummary, Turn, UsageLimits, Watch,
+    ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -102,6 +102,21 @@ impl Project {
         self.call(ProjectCall::Rename {
             thread: thread.to_owned(),
             title: title.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn change(&self, thread: &str, change: &ThreadChange) -> Result<(), String> {
+        self.call(ProjectCall::Change {
+            thread: thread.to_owned(),
+            change: change.clone(),
+        })
+        .await
+    }
+
+    pub async fn search(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
+        self.call(ProjectCall::Search {
+            query: query.to_owned(),
         })
         .await
     }

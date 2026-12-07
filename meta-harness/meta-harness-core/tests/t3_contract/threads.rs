@@ -271,3 +271,69 @@ async fn the_host_lists_each_thread_of_every_project_with_its_root() {
     assert_eq!(only_first, [in_first.id()]);
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let thread = project
+        .start(start("append one", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&thread, completed(1)).await;
+    let id = thread.id().to_owned();
+
+    project.change(&id, &ThreadChange::Pin).await.unwrap();
+    let pinned = listed(&project, &id).await;
+    assert!(
+        pinned.placement.pinned && pinned.placement.pin_order_key.is_some(),
+        "{pinned:#?}"
+    );
+    project.change(&id, &ThreadChange::Unpin).await.unwrap();
+    assert!(!listed(&project, &id).await.placement.pinned);
+
+    project.change(&id, &ThreadChange::Settle).await.unwrap();
+    let settled = listed(&project, &id).await;
+    assert!(settled.placement.settled && settled.placement.settled_ms.is_some());
+    project.change(&id, &ThreadChange::Unsettle).await.unwrap();
+    assert!(!listed(&project, &id).await.placement.settled);
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let until = now + 3_600_000;
+    project
+        .change(&id, &ThreadChange::Snooze { until_ms: until })
+        .await
+        .unwrap();
+    assert_eq!(
+        listed(&project, &id).await.placement.snoozed_until_ms,
+        Some(until)
+    );
+    project.change(&id, &ThreadChange::Unsnooze).await.unwrap();
+    assert_eq!(listed(&project, &id).await.placement.snoozed_until_ms, None);
+
+    project
+        .change(&id, &ThreadChange::MarkUnread)
+        .await
+        .unwrap();
+    let unread = listed(&project, &id).await;
+    let completed_at = unread.placement.inbox_ms.expect("the run completed");
+    assert!(unread.visited_ms.expect("the read mark is set") < completed_at);
+
+    let found = project.search("append one").await.unwrap();
+    assert!(found.iter().any(|m| m.thread_id == id), "{found:?}");
+    service.stop().await;
+}
+
+async fn listed(project: &remote::Project, id: &str) -> ThreadSummary {
+    project
+        .threads()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|t| t.id == id)
+        .unwrap()
+}

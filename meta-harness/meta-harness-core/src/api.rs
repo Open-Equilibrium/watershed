@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 use crate::config::Change;
 use crate::hosts::{Access, ClientKind};
 use crate::{
-    GitActionRequest, ModelChoice, ModelFavorite, Permissions, StartThread, ThreadSummary,
+    GitActionRequest, ModelChoice, ModelFavorite, Permissions, StartThread, ThreadChange,
+    ThreadSummary,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -175,6 +176,13 @@ pub(crate) enum ProjectCall {
     Rename {
         thread: String,
         title: String,
+    },
+    Change {
+        thread: String,
+        change: ThreadChange,
+    },
+    Search {
+        query: String,
     },
 }
 

@@ -14,6 +14,7 @@ mod statistics;
 mod store;
 mod t3;
 mod thread;
+pub mod thread_placement;
 pub mod thread_state;
 mod util;
 mod visible;
@@ -41,7 +42,7 @@ pub use host::projects::HostProject;
 pub use host::{
     AcpAgent, Catalog, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite,
     ModelOption, Permissions, Project, Provider, ProviderSkill, SlashCommand, StartThread,
-    ThreadSummary, Workspace,
+    ThreadChange, ThreadMatch, ThreadSummary, Workspace,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use platform::write_atomic;
@@ -53,6 +54,7 @@ pub use thread::{
     RunStatus, Schedule, ScheduleKind, Snapshot, Thread, ThreadEvent, Turn, TurnFile, TurnStatus,
     UsageLimits, UsageWindow,
 };
+pub use thread_placement::Placement;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
 pub use visible::{visible, visible_lines, visible_name};

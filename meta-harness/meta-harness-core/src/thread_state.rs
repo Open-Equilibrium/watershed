@@ -2,7 +2,7 @@ use serde_json::Value;
 
 use crate::t3::millis;
 
-/// The state word T3 Code's sidebar gives a thread, in its precedence order.
+/// The state T3 Code's thread row shows for a thread, in its precedence order; Liquid words it as the row does.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadState {
@@ -12,14 +12,13 @@ pub enum ThreadState {
     Connecting,
     Waiting,
     Failed,
-    PlanReady,
     Completed,
 }
 
 /// Derives the state from a shell thread of T3 Code's orchestration snapshot.
 pub(crate) fn of(thread: &Value) -> Option<ThreadState> {
     let request = &thread["pendingRuntimeRequest"];
-    if request["status"] == "pending" {
+    if request.is_object() {
         return Some(if request["kind"] == "user_input" {
             ThreadState::AwaitingInput
         } else {
@@ -45,9 +44,6 @@ pub(crate) fn of(thread: &Value) -> Option<ThreadState> {
     let unseen = completed.is_some_and(|at| visited.is_some_and(|seen| at > seen));
     if !thread["lastError"].is_null() && (visited.is_none() || unseen) {
         return Some(ThreadState::Failed);
-    }
-    if thread["interactionMode"] == "plan" && thread["hasActionableProposedPlan"] == true {
-        return Some(ThreadState::PlanReady);
     }
     unseen.then_some(ThreadState::Completed)
 }
@@ -105,7 +101,7 @@ mod tests {
             ),
             (
                 json!({"interactionMode": "plan", "hasActionableProposedPlan": true}),
-                Some(ThreadState::PlanReady),
+                None,
             ),
             (
                 json!({

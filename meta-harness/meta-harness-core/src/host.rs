@@ -8,6 +8,7 @@ pub(crate) mod projects;
 use crate::git::text;
 use crate::t3::{Client, Server};
 use crate::thread::Thread;
+use crate::thread_placement::{self, Placement};
 use crate::thread_state::{self, ThreadState};
 
 #[derive(Debug, Clone)]
@@ -402,6 +403,7 @@ fn thread_summary(t: &Value) -> ThreadSummary {
         archived: !t["archivedAt"].is_null(),
         visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
         state: thread_state::of(t),
+        placement: thread_placement::of(t),
     }
 }
 
@@ -450,6 +452,28 @@ pub struct ThreadSummary {
     pub visited_ms: Option<u64>,
     #[serde(default)]
     pub state: Option<ThreadState>,
+    #[serde(default)]
+    pub placement: Placement,
+}
+
+/// A change the thread list makes to one thread, as T3 Code's client makes it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadChange {
+    Pin,
+    Unpin,
+    Settle,
+    Unsettle,
+    Snooze { until_ms: u64 },
+    Unsnooze,
+    MarkUnread,
+}
+
+/// A thread whose messages match a search, with the snippet T3 Code shows for it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ThreadMatch {
+    pub thread_id: String,
+    pub snippet: String,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -614,6 +638,60 @@ impl Project {
         self.client
             .dispatch(json!({"type": "thread.metadata.update", "threadId": thread, "title": title}))
             .await
+    }
+
+    pub async fn change(&self, thread: &str, change: &ThreadChange) -> Result<(), String> {
+        let command = match change {
+            ThreadChange::Pin => {
+                let mut command = json!({"type": "thread.pin", "threadId": thread});
+                let keys = listed_threads(&self.client)
+                    .await?
+                    .into_iter()
+                    .filter(|listed| listed.thread.placement.pinned)
+                    .filter_map(|listed| listed.thread.placement.pin_order_key);
+                if let Some(key) = thread_placement::top_of_pinned_run(keys) {
+                    command["orderKey"] = json!(key);
+                }
+                command
+            }
+            ThreadChange::Unpin => json!({"type": "thread.unpin", "threadId": thread}),
+            ThreadChange::Settle => json!({"type": "thread.settle", "threadId": thread}),
+            ThreadChange::Unsettle => {
+                json!({"type": "thread.unsettle", "threadId": thread, "reason": "user"})
+            }
+            ThreadChange::Snooze { until_ms } => json!({
+                "type": "thread.snooze",
+                "threadId": thread,
+                "snoozedUntil": crate::t3::iso(*until_ms),
+            }),
+            ThreadChange::Unsnooze => {
+                json!({"type": "thread.unsnooze", "threadId": thread, "reason": "user"})
+            }
+            ThreadChange::MarkUnread => json!({"type": "thread.mark-unread", "threadId": thread}),
+        };
+        self.client.dispatch(command).await
+    }
+
+    /// Message and title matches across the threads of T3 Code, as its search lists them.
+    pub async fn search(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
+        let found = self
+            .client
+            .call(
+                "orchestration.searchThreads",
+                json!({"query": query.trim(), "limit": 50}),
+            )
+            .await?;
+        Ok(found["matches"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|found| {
+                Some(ThreadMatch {
+                    thread_id: found["threadId"].as_str()?.to_owned(),
+                    snippet: found["snippet"].as_str().unwrap_or_default().to_owned(),
+                })
+            })
+            .collect())
     }
 
     pub async fn open(&self, id: &str) -> Result<Thread, String> {
