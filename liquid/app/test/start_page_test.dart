@@ -122,21 +122,34 @@ void main() {
     expect(state.model.value?.model, 'claude-sonnet-5-5');
   });
 
+  testWidgets('a starred model leads the menu under Favorites, saved to T3 Code', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Model'));
+    await tap(tester, find.byKey(const Key('favorite claude-sonnet-5-5')));
+    expect(find.text('Favorites'), findsOneWidget);
+    expect(project.favoriteList.map((f) => f.model), ['claude-sonnet-5-5']);
+  });
+
   testWidgets(
-    'a starred model leads the menu under Favorites, saved to T3 Code, and ⌥⏎ unstars the highlighted one',
+    '→ moves onto the highlighted model’s star, ⏎ stars it, and ← returns to the model',
     (tester) async {
       await show(tester);
       await tap(tester, find.byTooltip('Model'));
-      await tap(tester, find.byKey(const Key('favorite claude-sonnet-5-5')));
-      expect(find.text('Favorites'), findsOneWidget);
-      expect(project.favoriteList.map((f) => f.model), ['claude-sonnet-5-5']);
-
-      await tap(tester, find.byKey(const Key('model search')));
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.enterText(find.byKey(const Key('model search')), 'sonnet');
       await tester.pumpAndSettle();
-      expect(project.favoriteList, isEmpty);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(project.favoriteList.map((f) => f.model), ['claude-sonnet-5-5']);
+      expect(state.model.value?.model, 'claude-opus-5-5');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(state.model.value?.model, 'claude-sonnet-5-5');
     },
   );
 

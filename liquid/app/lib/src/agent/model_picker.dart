@@ -39,9 +39,14 @@ class _ModelPickerState extends State<ModelPicker> {
   final _query = TextEditingController();
   var _chosen = 0;
 
+  /// Set by → on the highlighted row: ⏎ stars that model until ← returns to the row.
+  var _starring = false;
+  late final _field = FocusNode(onKeyEvent: _fieldKey);
+
   @override
   void dispose() {
     _query.dispose();
+    _field.dispose();
     super.dispose();
   }
 
@@ -100,7 +105,10 @@ class _ModelPickerState extends State<ModelPicker> {
   Picker _picker(List<_Row> rows) => Picker(
     count: rows.length,
     chosen: _chosen,
-    onChoose: (index) => setState(() => _chosen = index),
+    onChoose: (index) => setState(() {
+      _chosen = index;
+      _starring = false;
+    }),
     onTake: (index) => _take(rows[index]),
     before: {
       for (final (index, row) in rows.indexed)
@@ -129,9 +137,8 @@ class _ModelPickerState extends State<ModelPicker> {
   );
 
   KeyEventResult _key(KeyEvent event, List<_Row> rows) {
-    final alt = HardwareKeyboard.instance.isAltPressed;
-    if (event is KeyDownEvent &&
-        alt &&
+    if (_starring &&
+        event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.enter) {
       if (rows.isNotEmpty) _star(rows[_chosen.clamp(0, rows.length - 1)]);
       return KeyEventResult.handled;
@@ -139,9 +146,31 @@ class _ModelPickerState extends State<ModelPicker> {
     return _picker(rows).key(event);
   }
 
+  /// → at the end of the search moves onto the highlighted row's star, and ← returns to the row.
+  KeyEventResult _fieldKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final selection = _query.selection;
+    if (!_starring &&
+        event.logicalKey == LogicalKeyboardKey.arrowRight &&
+        selection.isCollapsed &&
+        selection.baseOffset == _query.text.length &&
+        _rows().isNotEmpty) {
+      setState(() => _starring = true);
+      return KeyEventResult.handled;
+    }
+    if (_starring && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      setState(() => _starring = false);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   void _open() {
     _query.clear();
-    setState(() => _chosen = 0);
+    setState(() {
+      _chosen = 0;
+      _starring = false;
+    });
     _menu.show();
   }
 
@@ -178,8 +207,12 @@ class _ModelPickerState extends State<ModelPicker> {
                       child: TextField(
                         key: const Key('model search'),
                         controller: _query,
+                        focusNode: _field,
                         autofocus: true,
-                        onChanged: (_) => setState(() => _chosen = 0),
+                        onChanged: (_) => setState(() {
+                          _chosen = 0;
+                          _starring = false;
+                        }),
                         style: TextStyle(
                           fontSize: WsMetrics.fsProse,
                           color: ws.text,
@@ -215,10 +248,21 @@ class _ModelPickerState extends State<ModelPicker> {
                         key: Key('favorite ${row.model.id}'),
                         behavior: HitTestBehavior.opaque,
                         onTap: () => _star(row),
-                        child: Icon(
-                          LucideIcons.star,
-                          size: WsMetrics.iconMd,
-                          color: starred ? ws.accent : ws.textFaint,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: _starring && index == _chosen
+                              ? BoxDecoration(
+                                  border: Border.all(color: ws.accent),
+                                  borderRadius: BorderRadius.circular(
+                                    WsMetrics.radiusMd,
+                                  ),
+                                )
+                              : null,
+                          child: Icon(
+                            LucideIcons.star,
+                            size: WsMetrics.iconMd,
+                            color: starred ? ws.accent : ws.textFaint,
+                          ),
                         ),
                       ),
                     ),
