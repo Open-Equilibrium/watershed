@@ -118,6 +118,8 @@ pub struct Refs {
 pub struct FileEntry {
     pub path: String,
     pub directory: bool,
+    #[serde(default)]
+    pub ignored: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -246,6 +248,7 @@ impl Git {
             .map(|entry| FileEntry {
                 path: text(&entry["path"]),
                 directory: entry["kind"] == "directory",
+                ignored: entry["ignored"].as_bool().unwrap_or_default(),
             })
             .collect())
     }

@@ -198,6 +198,10 @@ impl Thread {
         crate::Git::new(self.client.clone(), self.folder(), Some(self.id.clone()))
     }
 
+    pub fn files(&self) -> crate::files::Files {
+        crate::files::Files::new(self.client.clone(), self.folder())
+    }
+
     pub async fn set_branch(
         &self,
         branch: &str,

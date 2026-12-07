@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::Change;
+use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Permissions,
@@ -283,6 +284,9 @@ pub(crate) enum ThreadCall {
     },
     TerminalClear(String),
     TerminalClose(String),
+    ListFiles(Option<String>),
+    ReadFile(String),
+    SearchFiles(ContentQuery),
     SetAutomationEnabled {
         id: String,
         enabled: bool,

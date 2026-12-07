@@ -4,6 +4,7 @@ mod attachments;
 mod config;
 mod context;
 mod event;
+mod files;
 mod git;
 mod handoff;
 mod host;
@@ -36,6 +37,7 @@ pub use event::{
     AgentEvent, ApprovalOption, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Question,
     Request, RequestId, StepStatus, TaskStep, TurnId, Usage,
 };
+pub use files::{ContentMatch, ContentQuery, ContentSearch, FileContents, Listing, Span};
 pub use git::{
     BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
     GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,

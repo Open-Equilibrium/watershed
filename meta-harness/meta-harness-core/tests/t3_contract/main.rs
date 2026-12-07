@@ -17,6 +17,7 @@ use tokio::io::AsyncReadExt;
 
 mod agents;
 mod attachments;
+mod files;
 mod git;
 mod handoff;
 mod links;

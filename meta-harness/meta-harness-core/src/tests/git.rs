@@ -218,10 +218,12 @@ async fn files_and_folders_are_searched_under_the_checkout() {
             FileEntry {
                 path: "src/main.rs".to_owned(),
                 directory: false,
+                ignored: false,
             },
             FileEntry {
                 path: "src".to_owned(),
                 directory: true,
+                ignored: false,
             },
         ]
     );
