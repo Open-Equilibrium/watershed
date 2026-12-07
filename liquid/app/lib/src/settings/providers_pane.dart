@@ -23,6 +23,7 @@ class ProvidersPane extends StatefulWidget {
 
 class _ProvidersPaneState extends State<ProvidersPane> {
   List<BridgeProvider>? _providers;
+  List<BridgeProviderStatus>? _statuses;
   List<BridgeModelFavorite> _favorites = const [];
   BridgeModelChoice? _choice;
   String? _problem;
@@ -53,11 +54,13 @@ class _ProvidersPaneState extends State<ProvidersPane> {
   Future<void> _read() async {
     try {
       final providers = await widget.host.providers();
+      final statuses = await widget.host.providerStatuses();
       final choice = await widget.host.textGenerationModel();
       final favorites = await widget.host.favorites();
       if (!mounted) return;
       setState(() {
         _providers = providers;
+        _statuses = statuses;
         _choice = choice;
         _favorites = favorites;
       });
@@ -108,6 +111,8 @@ class _ProvidersPaneState extends State<ProvidersPane> {
             style: Theme.of(context).textTheme.titleMedium
                 ?.copyWith(fontWeight: WsMetrics.fwSemibold),
           ),
+          for (final status in _statuses ?? const <BridgeProviderStatus>[])
+            _ProviderStatusRow(status: status),
           Text(
             'Text generation',
             style: TextStyle(
@@ -143,6 +148,69 @@ class _ProvidersPaneState extends State<ProvidersPane> {
             WarningNotice(problem, danger: true),
         ],
       ),
+    );
+  }
+}
+
+/// One provider instance: its name and version, then the status T3 Code shows for it, with a dot
+/// and the words, so the state never relies on colour alone.
+class _ProviderStatusRow extends StatelessWidget {
+  const _ProviderStatusRow({required this.status});
+
+  final BridgeProviderStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final dot = switch (status.status) {
+      BridgeProviderStatusKey.ready => ws.success,
+      BridgeProviderStatusKey.warning => ws.warning,
+      BridgeProviderStatusKey.error => ws.danger,
+      BridgeProviderStatusKey.disabled => ws.textFaint,
+      BridgeProviderStatusKey.neutral => ws.textMuted,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: WsMetrics.space2,
+      children: [
+        Row(
+          spacing: WsMetrics.space2,
+          children: [
+            Text(
+              status.name,
+              style: const TextStyle(fontWeight: WsMetrics.fwSemibold),
+            ),
+            if (status.version case final version?)
+              Text(
+                version,
+                style: TextStyle(
+                  color: ws.textMuted,
+                  fontSize: WsMetrics.fsSmall,
+                ),
+              ),
+          ],
+        ),
+        Row(
+          spacing: WsMetrics.space2,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              child: const SizedBox.square(dimension: 6),
+            ),
+            Text(status.headline),
+            if (status.detail case final detail?)
+              Flexible(
+                child: Text(
+                  detail,
+                  style: TextStyle(
+                    color: ws.textMuted,
+                    fontSize: WsMetrics.fsSmall,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

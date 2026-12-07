@@ -658,6 +658,44 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Providers list each instance with the status T3 Code shows for it',
+    (tester) async {
+      await show(tester);
+      project.providerStatusList = const [
+        BridgeProviderStatus(
+          instance: 'claudeAgent',
+          name: 'Claude',
+          enabled: true,
+          status: BridgeProviderStatusKey.ready,
+          headline: 'Authenticated as ada@example.com · Subscription',
+          detail: null,
+          version: 'v2.1.0',
+        ),
+        BridgeProviderStatus(
+          instance: 'codex',
+          name: 'Codex',
+          enabled: false,
+          status: BridgeProviderStatusKey.disabled,
+          headline: 'Disabled',
+          detail: null,
+          version: null,
+        ),
+      ];
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Providers')));
+      expect(inSettings(find.text('Claude')), findsOneWidget);
+      expect(
+        inSettings(
+          find.text('Authenticated as ada@example.com · Subscription'),
+        ),
+        findsOneWidget,
+      );
+      expect(inSettings(find.text('v2.1.0')), findsOneWidget);
+      expect(inSettings(find.text('Disabled')), findsOneWidget);
+    },
+  );
+
   testWidgets('Projects add an action to a project, saved to T3 Code', (
     tester,
   ) async {

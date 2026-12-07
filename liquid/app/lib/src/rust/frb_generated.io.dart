@@ -868,6 +868,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeProviderSkill dco_decode_bridge_provider_skill(dynamic raw);
 
   @protected
+  BridgeProviderStatus dco_decode_bridge_provider_status(dynamic raw);
+
+  @protected
+  BridgeProviderStatusKey dco_decode_bridge_provider_status_key(dynamic raw);
+
+  @protected
   BridgePullRequestCheck dco_decode_bridge_pull_request_check(dynamic raw);
 
   @protected
@@ -1310,6 +1316,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeProviderSkill> dco_decode_list_bridge_provider_skill(dynamic raw);
+
+  @protected
+  List<BridgeProviderStatus> dco_decode_list_bridge_provider_status(
+    dynamic raw,
+  );
 
   @protected
   List<BridgePullRequestCheck> dco_decode_list_bridge_pull_request_check(
@@ -2634,6 +2645,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeProviderStatus sse_decode_bridge_provider_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeProviderStatusKey sse_decode_bridge_provider_status_key(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgePullRequestCheck sse_decode_bridge_pull_request_check(
     SseDeserializer deserializer,
   );
@@ -3218,6 +3239,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeProviderSkill> sse_decode_list_bridge_provider_skill(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeProviderStatus> sse_decode_list_bridge_provider_status(
     SseDeserializer deserializer,
   );
 
@@ -4962,6 +4988,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_provider_status(
+    BridgeProviderStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_provider_status_key(
+    BridgeProviderStatusKey self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_pull_request_check(
     BridgePullRequestCheck self,
     SseSerializer serializer,
@@ -5744,6 +5782,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_provider_skill(
     List<BridgeProviderSkill> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_provider_status(
+    List<BridgeProviderStatus> self,
     SseSerializer serializer,
   );
 

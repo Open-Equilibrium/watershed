@@ -48,6 +48,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeThreadSummary> threadList = [];
   List<BridgeThreadMatch> matchList = [];
   List<BridgeProvider> providerList = [providerOf()];
+  List<BridgeProviderStatus> providerStatusList = [];
   BridgeModelChoice? textGeneration;
   BridgeModelChoice? sourceControlWriter;
   BridgeHostSettings hostSettingsValue = const BridgeHostSettings(
@@ -332,6 +333,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await hook('providers');
     return providerList;
   }
+
+  @override
+  Future<List<BridgeProviderStatus>> providerStatuses() async =>
+      providerStatusList;
 
   @override
   Future<BridgeModelChoice?> textGenerationModel() async => textGeneration;

@@ -52,6 +52,7 @@ abstract interface class HostBackend {
 
   GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
+  Future<List<BridgeProviderStatus>> providerStatuses();
   Future<BridgeModelChoice?> textGenerationModel();
   Future<void> setTextGenerationModel(BridgeModelChoice model);
   Future<BridgeModelChoice?> sourceControlWriterModel();
@@ -494,6 +495,9 @@ class RustHostBackend implements HostBackend {
       RustGitBackend(_projects.use(root, (project) => project.git()));
   @override
   Future<List<BridgeProvider>> providers() => _host.providers();
+  @override
+  Future<List<BridgeProviderStatus>> providerStatuses() =>
+      _host.providerStatuses();
   @override
   Future<BridgeModelChoice?> textGenerationModel() =>
       _host.textGenerationModel();

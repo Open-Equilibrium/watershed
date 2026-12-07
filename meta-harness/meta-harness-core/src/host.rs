@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 mod attachments;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
+pub(crate) mod provider_status;
 
 use crate::git::text;
 use crate::host_settings::{HostSettings, HostSettingsPatch};

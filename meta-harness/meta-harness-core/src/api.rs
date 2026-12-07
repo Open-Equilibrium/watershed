@@ -135,6 +135,7 @@ pub(crate) enum HostCall {
         root: String,
         patch: ProjectSettingsPatch,
     },
+    ProviderStatuses,
     Catalog {
         cwd: String,
         instance: String,

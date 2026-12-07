@@ -8,9 +8,10 @@ use meta_harness_core::ReviewComment;
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, BranchNamingMode, HostSettings, HostSettingsPatch, KeepWhen,
-    LineageChanges, LocalServer, ModelFavorite, Retention, SettleAfter, SnoozeDay, SnoozePreset,
-    StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace,
-    WorktreeSubmodules, WritingMode, WritingStylePatch, default_home, visible_name,
+    LineageChanges, LocalServer, ModelFavorite, ProviderStatusKey, Retention, SettleAfter,
+    SnoozeDay, SnoozePreset, StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus,
+    Watch, Workspace, WorktreeSubmodules, WritingMode, WritingStylePatch, default_home,
+    visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -77,6 +78,28 @@ pub struct BridgeProvider {
     pub name: String,
     pub available: bool,
     pub models: Vec<BridgeModel>,
+}
+
+/// T3's provider status colour, as the Providers page shows it with the status text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeProviderStatusKey {
+    Disabled,
+    Neutral,
+    Ready,
+    Warning,
+    Error,
+}
+
+/// A provider instance with the status T3 Code shows for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderStatus {
+    pub instance: String,
+    pub name: String,
+    pub enabled: bool,
+    pub status: BridgeProviderStatusKey,
+    pub headline: String,
+    pub detail: Option<String>,
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -641,6 +664,27 @@ impl AgentHost {
         Ok(run(self.host.providers())?
             .into_iter()
             .map(convert::provider)
+            .collect())
+    }
+
+    pub fn provider_statuses(&self) -> Result<Vec<BridgeProviderStatus>, String> {
+        Ok(run(self.host.provider_statuses())?
+            .into_iter()
+            .map(|status| BridgeProviderStatus {
+                instance: status.instance,
+                name: status.name,
+                enabled: status.enabled,
+                status: match status.status {
+                    ProviderStatusKey::Disabled => BridgeProviderStatusKey::Disabled,
+                    ProviderStatusKey::Neutral => BridgeProviderStatusKey::Neutral,
+                    ProviderStatusKey::Ready => BridgeProviderStatusKey::Ready,
+                    ProviderStatusKey::Warning => BridgeProviderStatusKey::Warning,
+                    ProviderStatusKey::Error => BridgeProviderStatusKey::Error,
+                },
+                headline: status.headline,
+                detail: status.detail,
+                version: status.version,
+            })
             .collect())
     }
 
