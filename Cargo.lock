@@ -1851,7 +1851,6 @@ dependencies = [
  "base64",
  "futures-util",
  "getrandom 0.4.3",
- "http-body-util",
  "jiff",
  "reqwest",
  "rusqlite",

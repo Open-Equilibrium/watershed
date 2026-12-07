@@ -2,6 +2,7 @@ use super::Dir;
 use crate::agents::{self, AgentChangeKind, NewAgent};
 use crate::store::Store;
 use crate::{ModelChoice, Permissions};
+use base64::Engine as _;
 
 fn new_agent(name: &str) -> NewAgent {
     NewAgent {
@@ -230,7 +231,7 @@ fn carried_memory_files_that_share_one_destination_file_are_refused_whole() {
     let case_insensitive = home.join("PROBE").exists();
     let file = |path: &str, text: &str| agents::CarriedFile {
         path: path.to_owned(),
-        bytes: crate::util::base64url_encode(text.as_bytes()),
+        bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text.as_bytes()),
     };
     let folder = home.join("arrived");
     let outcome = agents::unpack(

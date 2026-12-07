@@ -1,6 +1,8 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -231,7 +233,7 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
         carried += bytes.len() as u64;
         files.push(CarriedFile {
             path,
-            bytes: crate::util::base64url_encode(&bytes),
+            bytes: URL_SAFE_NO_PAD.encode(&bytes),
         });
     }
     Ok(AgentCarry {
@@ -272,7 +274,9 @@ fn stage(staging: &Path, files: &[CarriedFile]) -> Result<(), String> {
                 file.path
             ));
         }
-        let bytes = crate::util::base64url_decode(&file.bytes)
+        let bytes = URL_SAFE_NO_PAD
+            .decode(&file.bytes)
+            .ok()
             .ok_or_else(|| format!("The carried memory file {} is not readable.", file.path))?;
         let target = staging.join(relative);
         if let Some(parent) = target.parent() {

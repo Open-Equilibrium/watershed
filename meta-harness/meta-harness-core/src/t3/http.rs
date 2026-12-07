@@ -70,26 +70,39 @@ impl Http {
         body: Option<&Value>,
     ) -> Result<Response, String> {
         let url = self.route(path)?;
-        let token = self.bearer().await?;
-        let mut request = self.client.request(method, url).bearer_auth(token);
-        if let Some(body) = body {
-            request = request.json(body);
+        let mut response = self.send(&method, &url, body).await?;
+        if response.status() == StatusCode::UNAUTHORIZED {
+            *self.token.lock().await = None;
+            response = self.send(&method, &url, body).await?;
         }
-        let response = request
-            .send()
-            .await
-            .map_err(|e| format!("T3 did not answer: {}", e.without_url()))?;
         let status = response.status();
         if status.is_success() {
             return Ok(response);
-        }
-        if status == StatusCode::UNAUTHORIZED {
-            *self.token.lock().await = None;
         }
         Err(format!(
             "T3 answered {status}: {}",
             read_refusal(response).await
         ))
+    }
+
+    async fn send(
+        &self,
+        method: &Method,
+        url: &Url,
+        body: Option<&Value>,
+    ) -> Result<Response, String> {
+        let token = self.bearer().await?;
+        let mut request = self
+            .client
+            .request(method.clone(), url.clone())
+            .bearer_auth(token);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        request
+            .send()
+            .await
+            .map_err(|e| format!("T3 did not answer: {}", e.without_url()))
     }
 
     fn route(&self, path: &str) -> Result<Url, String> {
@@ -140,4 +153,55 @@ async fn read_capped(mut response: Response, limit: usize) -> Result<Vec<u8>, St
         bytes.extend_from_slice(&chunk);
     }
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use serde_json::json;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    use super::{Http, Issue};
+
+    #[tokio::test]
+    async fn a_refused_session_is_replaced_once_and_the_request_repeats() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut bearers = Vec::new();
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = vec![0u8; 16384];
+                let read = socket.read(&mut request).await.unwrap();
+                let text = String::from_utf8_lossy(&request[..read]).into_owned();
+                let prefix = "authorization: bearer ";
+                let bearer = text
+                    .lines()
+                    .find(|line| line.to_ascii_lowercase().starts_with(prefix))
+                    .map(|line| line[prefix.len()..].trim().to_owned())
+                    .unwrap_or_default();
+                let reply = if bearer == "fresh" {
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                } else {
+                    "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                };
+                socket.write_all(reply.as_bytes()).await.unwrap();
+                bearers.push(bearer);
+            }
+            bearers
+        });
+        let issued = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&issued);
+        let issue: Issue = Arc::new(move || {
+            let n = counter.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move { Ok(if n == 0 { "stale" } else { "fresh" }.to_owned()) })
+        });
+        let http = Http::new(&origin, issue).unwrap();
+        let answer = http.post("/api/ping", &json!({})).await.unwrap();
+        assert_eq!(answer, json!({}));
+        assert_eq!(server.await.unwrap(), ["stale", "fresh"]);
+        assert_eq!(issued.load(Ordering::SeqCst), 2);
+    }
 }

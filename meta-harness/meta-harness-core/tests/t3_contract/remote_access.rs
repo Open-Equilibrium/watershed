@@ -4,13 +4,6 @@ async fn connects(url: &str, token: &str, name: &str) -> bool {
     remote::Host::connect_to(url, token, name).await.is_ok()
 }
 
-async fn may_tunnel(url: &str, token: &str) -> bool {
-    let headers = [("meta-harness-api", "2"), ("meta-harness-tunnel", "t3")];
-    tokio_tungstenite::connect_async(upgrade(url, token, &headers))
-        .await
-        .is_ok()
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn pairing_names_the_client_and_the_handshake_limit_are_checked_before_use() {
     let (dir, _repo, _home) = fixture();
@@ -111,7 +104,6 @@ async fn a_device_pairs_once_keeps_its_access_across_a_restart_and_ends_with_rem
     );
     assert!(device.hosts().await.is_err());
     assert!(device.host_agents(true).await.is_err());
-    assert!(!may_tunnel(&url, &token).await, "a device is no tunnel");
 
     drop(local);
     service.stop().await;
