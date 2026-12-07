@@ -8,11 +8,11 @@ use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     Attachment, Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents,
     FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
-    Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Permissions, ProjectScript,
-    PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary, Refs, Repository,
-    RequestId, ResolvedPullRequest, ReviewVerdict, Snapshot, StartThread, Statistics,
-    TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn,
-    UsageLimits, Watch,
+    IssueDetail, IssueListing, IssueQuery, IssueRef, Lineage, LineageChanges, Listing, LocalServer,
+    ModelChoice, Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
+    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewVerdict, Snapshot,
+    StartThread, Statistics, TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary,
+    TimelineEvent, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -638,5 +638,13 @@ impl Git {
             body: body.to_owned(),
         })
         .await
+    }
+
+    pub async fn issues(&self, query: &IssueQuery) -> Result<IssueListing, String> {
+        self.call(GitCall::Issues(query.clone())).await
+    }
+
+    pub async fn issue(&self, reference: &IssueRef) -> Result<IssueDetail, String> {
+        self.call(GitCall::Issue(reference.clone())).await
     }
 }

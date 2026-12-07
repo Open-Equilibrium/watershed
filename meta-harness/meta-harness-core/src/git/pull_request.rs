@@ -312,7 +312,7 @@ impl Git {
         Ok(json!({"projectId": project_id, "repository": repository, "number": number}))
     }
 
-    async fn pull_request_project(&self) -> Result<(Value, String), String> {
+    pub(crate) async fn pull_request_project(&self) -> Result<(Value, String), String> {
         let first = self
             .client
             .first("orchestration.subscribeShell")

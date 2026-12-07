@@ -372,6 +372,8 @@ pub(crate) enum GitCall {
         number: u64,
         body: String,
     },
+    Issues(crate::IssueQuery),
+    Issue(crate::IssueRef),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

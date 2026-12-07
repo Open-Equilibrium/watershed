@@ -5,7 +5,10 @@ use tokio::sync::mpsc;
 
 use crate::t3::{Client, Failure, fresh_id};
 
+pub(crate) mod issue;
 pub(crate) mod pull_request;
+
+pub use issue::{IssueDetail, IssueListing, IssueQuery, IssueRef, IssueSummary};
 
 pub use pull_request::{
     PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary,

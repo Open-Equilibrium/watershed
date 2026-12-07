@@ -931,5 +931,7 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
         GitCall::PullRequestWorktree(reference) => {
             to(git.pull_request_worktree(&reference).await?)
         }
+        GitCall::Issues(query) => to(git.issues(&query).await?),
+        GitCall::Issue(reference) => to(git.issue(&reference).await?),
     }
 }

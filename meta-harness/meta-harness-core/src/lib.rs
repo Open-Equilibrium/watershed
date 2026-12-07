@@ -45,8 +45,9 @@ pub use git::{
     GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
 };
 pub use git::{
-    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary,
-    ReviewVerdict, TimelineEvent,
+    IssueDetail, IssueListing, IssueQuery, IssueRef, IssueSummary, PullRequestCheck,
+    PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary, ReviewVerdict,
+    TimelineEvent,
 };
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
 pub use host::project_settings::{

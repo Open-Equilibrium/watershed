@@ -20,6 +20,7 @@ mod attachments;
 mod files;
 mod git;
 mod handoff;
+mod issues;
 mod links;
 mod projects;
 mod providers;
