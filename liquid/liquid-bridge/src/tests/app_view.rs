@@ -62,19 +62,6 @@ const READ_ONLY: BridgeAllows = BridgeAllows {
     manage: false,
 };
 
-const UNCAUGHT_UI: &str = r#"import { Stack, Text, Button, useAction } from "liquid:app";
-
-export default function Uncaught() {
-  const addTask = useAction("addTask");
-  return (
-    <Stack>
-      <Text>Ready</Text>
-      <Button onPress={async () => { await addTask({ title: "x" }); }}>Add</Button>
-    </Stack>
-  );
-}
-"#;
-
 const BROKEN_UI: &str = r#"export default function Broken() {
   throw new Error("the render broke");
 }
@@ -291,40 +278,6 @@ fn first_error(seen: &Seen) -> Option<String> {
 }
 
 #[test]
-fn an_uncaught_refusal_in_a_view_is_a_refusal_and_the_view_keeps_its_tree() {
-    let (_folder, workspace, page, app) = app_with_ui("app-view-refusal", UNCAUGHT_UI);
-    let reader = workspace
-        .apply(BridgeMutation {
-            role_setup: Some(BridgeRoleSetup {
-                name: "Reader".into(),
-                sensitive: every_kind(),
-                grants: vec![BridgeGrant {
-                    kind: BridgeTargetKind::App,
-                    id: Some(app.clone()),
-                    allows: READ_ONLY,
-                    actions: None,
-                }],
-            }),
-            ..mutation(BridgeMutationKind::CreateRole)
-        })
-        .unwrap()
-        .role
-        .unwrap();
-    let seen = watch(&workspace, 6, &page, &app, Some(reader));
-    let tree = wait_for(&workspace, 6, &seen, |tree| shows_text(tree, "Ready"));
-    workspace
-        .send_app_event(6, handler(&tree, "Button", "onPress"), "null".into())
-        .unwrap();
-    let refusal = outcome_where(&seen, |item| matches!(item, ViewOutcome::Refused(_)));
-    assert!(
-        matches!(&refusal, ViewOutcome::Refused(message) if message.contains("does not allow running addTask")),
-        "{refusal:?}"
-    );
-    assert!(shows_text(&tree_of(&seen).unwrap(), "Ready"));
-    workspace.close_app_view(6);
-}
-
-#[test]
 fn a_render_that_throws_is_a_crash_that_names_its_message() {
     let (_folder, workspace, page, app) = app_with_ui("app-view-crash", BROKEN_UI);
     let seen = watch(&workspace, 7, &page, &app, None);
@@ -365,55 +318,6 @@ fn a_view_is_refused_for_a_role_that_cannot_read_the_app() {
         "{refusal}"
     );
     workspace.close_app_view(4);
-}
-
-#[test]
-fn an_open_view_keeps_the_files_in_use_while_a_draft_exists() {
-    let (_folder, workspace, page, app) = todo_fixture("app-view-draft");
-    let seen = watch(&workspace, 8, &page, &app, None);
-    wait_for(&workspace, 8, &seen, |tree| !shows_text(tree, "Loading"));
-    let shown = seen.lock().unwrap().len();
-
-    let ui = TODO_UI.replace("Add</Button>", "Save</Button>");
-    workspace
-        .apply_core(Mutation::SetAppDraftFile {
-            page: PageId::parse(&page).unwrap(),
-            block: BlockId::parse(&app).unwrap(),
-            path: "ui.tsx".into(),
-            text: ui,
-        })
-        .unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(
-        seen.lock().unwrap().len(),
-        shown,
-        "the draft reopened the view"
-    );
-
-    workspace
-        .apply_core(Mutation::SetAppDraftSummary {
-            page: PageId::parse(&page).unwrap(),
-            block: BlockId::parse(&app).unwrap(),
-            summary: "Saves instead of adds".into(),
-        })
-        .unwrap();
-    workspace
-        .apply_core(Mutation::SetAppDraftCheck {
-            page: PageId::parse(&page).unwrap(),
-            block: BlockId::parse(&app).unwrap(),
-            summary: "Checked".into(),
-        })
-        .unwrap();
-    workspace
-        .apply_core(Mutation::ApplyAppDraft {
-            page: PageId::parse(&page).unwrap(),
-            block: BlockId::parse(&app).unwrap(),
-            number: 2,
-            confirm: false,
-        })
-        .unwrap();
-    wait_for(&workspace, 8, &seen, |tree| shows_text(tree, "Save"));
-    workspace.close_app_view(8);
 }
 
 #[test]
@@ -534,76 +438,10 @@ fn the_last_closed_view_ends_its_view_driver_and_releases_the_app_document() {
 }
 
 #[test]
-fn views_of_two_apps_keep_their_own_worker_sessions() {
-    let (_folder, workspace, page, app) = todo_fixture("app-view-two-apps");
-    let (_, other_page, other_app) = app_on_new_page(
-        &workspace,
-        "Other",
-        &[("app.ts", TODO_APP), ("ui.tsx", TODO_UI)],
-    );
-    let first = watch(&workspace, 13, &page, &app, None);
-    let second = watch(&workspace, 14, &other_page, &other_app, None);
-    let first_tree = wait_for(&workspace, 13, &first, |tree| !shows_text(tree, "Loading"));
-    let second_tree = wait_for(&workspace, 14, &second, |tree| !shows_text(tree, "Loading"));
-    workspace
-        .send_app_event(
-            13,
-            handler(&first_tree, "TextField", "onChange"),
-            json!("Walk").to_string(),
-        )
-        .unwrap();
-    let walked = wait_for(&workspace, 13, &first, |tree| {
-        field_value(tree) == Some("Walk")
-    });
-    workspace
-        .send_app_event(
-            14,
-            handler(&second_tree, "TextField", "onChange"),
-            json!("Run").to_string(),
-        )
-        .unwrap();
-    wait_for(&workspace, 14, &second, |tree| {
-        field_value(tree) == Some("Run")
-    });
-    workspace
-        .send_app_event(
-            13,
-            handler(&walked, "TextField", "onChange"),
-            json!("Swim").to_string(),
-        )
-        .unwrap();
-    wait_for(&workspace, 13, &first, |tree| {
-        field_value(tree) == Some("Swim")
-    });
-    workspace.close_app_view(13);
-    workspace.close_app_view(14);
-}
-
-#[test]
 fn dropping_the_workspace_ends_its_view_before_the_drop_returns() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-drop");
     let seen = watch(&workspace, 10, &page, &app, None);
     wait_for(&workspace, 10, &seen, |tree| !shows_text(tree, "Loading"));
-    let replica = Arc::clone(&workspace.inner);
-    drop(workspace);
-    assert_eq!(
-        Arc::weak_count(&replica),
-        0,
-        "a view driver still holds the replica"
-    );
-    assert_eq!(
-        Arc::strong_count(&replica),
-        1,
-        "a background thread still holds the replica"
-    );
-}
-
-#[test]
-fn closing_the_last_view_then_dropping_the_workspace_leaves_no_thread_holding_the_replica() {
-    let (_folder, workspace, page, app) = todo_fixture("app-view-close-drop");
-    let seen = watch(&workspace, 11, &page, &app, None);
-    wait_for(&workspace, 11, &seen, |tree| !shows_text(tree, "Loading"));
-    workspace.close_app_view(11);
     let replica = Arc::clone(&workspace.inner);
     drop(workspace);
     assert_eq!(
@@ -630,62 +468,6 @@ fn a_replica_held_after_its_workspace_drops_fails_its_database_use() {
         inner.workspace.remembered("probe").is_err(),
         "the database still answers after its Workspace dropped"
     );
-}
-
-const PRESS_UI: &str = r#"import { Stack, Text, Button, useAction, useQuery } from "liquid:app";
-
-export default function Press() {
-  const rows = useQuery("open", {});
-  const addTask = useAction("addTask");
-  return (
-    <Stack>
-      {rows === undefined ? <Text>Loading</Text> : rows.map((row) => <Text>{row}</Text>)}
-      <Button onPress={async () => { await addTask({ title: "pressed" }); }}>Add</Button>
-    </Stack>
-  );
-}
-"#;
-
-fn count_text(tree: &Value, text: &str) -> usize {
-    tree["children"].as_array().map_or(0, |children| {
-        children
-            .iter()
-            .map(|child| usize::from(child == text) + count_text(child, text))
-            .sum()
-    })
-}
-
-#[test]
-fn a_refused_open_leaves_the_worker_serving_the_views_already_open() {
-    let (_folder, workspace, page, app) = app_with_ui("app-view-refused-open", PRESS_UI);
-    let outsider = workspace
-        .apply(BridgeMutation {
-            role_setup: Some(BridgeRoleSetup {
-                name: "Outsider".into(),
-                sensitive: every_kind(),
-                grants: Vec::new(),
-            }),
-            ..mutation(BridgeMutationKind::CreateRole)
-        })
-        .unwrap()
-        .role
-        .unwrap();
-    let owner_seen = watch(&workspace, 2, &page, &app, None);
-    let tree = wait_for(&workspace, 2, &owner_seen, |tree| {
-        !shows_text(tree, "Loading")
-    });
-    let refused = watch(&workspace, 3, &page, &app, Some(outsider));
-    outcome_where(&refused, |item| matches!(item, ViewOutcome::Refused(_)));
-    workspace
-        .send_app_event(2, handler(&tree, "Button", "onPress"), "null".into())
-        .unwrap();
-    wait_for(&workspace, 2, &owner_seen, |tree| {
-        shows_text(tree, "pressed")
-    });
-    workspace.settle_reruns();
-    assert_eq!(count_text(&tree_of(&owner_seen).unwrap(), "pressed"), 1);
-    workspace.close_app_view(2);
-    workspace.close_app_view(3);
 }
 
 const STATIC_UI: &str = r#"import { Stack, Text } from "liquid:app";

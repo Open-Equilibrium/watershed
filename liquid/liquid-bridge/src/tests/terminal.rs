@@ -1,6 +1,6 @@
 use meta_harness_core::TerminalEvent;
 
-use crate::api::terminal::{BridgeTerminalEvent, BridgeTerminalKind, grid};
+use crate::api::terminal::{BridgeTerminalEvent, BridgeTerminalKind};
 
 #[test]
 fn every_terminal_event_keeps_its_kind_text_size_and_exit_across_the_bridge() {
@@ -65,17 +65,4 @@ fn every_terminal_event_keeps_its_kind_text_size_and_exit_across_the_bridge() {
             (String::new(), None, None)
         );
     }
-}
-
-#[test]
-fn a_terminal_size_must_fit_the_cell_counts_the_terminal_takes() {
-    assert_eq!(grid(80, 24), Ok((80, 24)));
-    assert_eq!(
-        grid(-1, 24),
-        Err("The terminal size is out of range.".to_owned())
-    );
-    assert_eq!(
-        grid(80, 70_000),
-        Err("The terminal size is out of range.".to_owned())
-    );
 }

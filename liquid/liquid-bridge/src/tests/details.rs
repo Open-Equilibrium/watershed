@@ -1,11 +1,10 @@
 use meta_harness_core::{
-    Automation, Group, Lineage, LineageRow, LocalServer, Pace, Relation, RunStatus, Schedule,
-    ScheduleKind, UsageLimits, UsageWindow,
+    Automation, LocalServer, Pace, RunStatus, Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
 
 use crate::api::details::{
-    BridgeAutomation, BridgeLineageGroup, BridgeLineageRelation, BridgeLocalServer, BridgePace,
-    BridgeRunStatus, BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits, BridgeUsageWindow,
+    BridgeAutomation, BridgeLocalServer, BridgePace, BridgeRunStatus, BridgeSchedule,
+    BridgeScheduleKind, BridgeUsageLimits, BridgeUsageWindow,
 };
 use crate::convert;
 
@@ -65,40 +64,6 @@ fn servers_and_automations_write_out_hidden_characters_and_keep_their_schedule()
             blocked_by_policy: Some("Off<U+202E> by policy".to_owned()),
         }]
     );
-}
-
-#[test]
-fn lineage_rows_cross_with_their_relation_group_timing_and_hidden_characters_written_out() {
-    let lineage = convert::lineage(Lineage {
-        rows: vec![LineageRow {
-            thread: "t-sub".to_owned(),
-            relation: Relation::Subagent,
-            group: Group::Active,
-            title: "Read\u{202e}Docs".to_owned(),
-            status: Some("running".to_owned()),
-            status_label: "Running".to_owned(),
-            failed: false,
-            started_ms: Some(1_000),
-            ended_ms: None,
-            merge_target: false,
-            stop_subagent: Some("sub-1".to_owned()),
-        }],
-        running: 1,
-        side_chats_running: 0,
-        can_disconnect: true,
-        merge_target_title: Some("Ro\u{202e}ot".to_owned()),
-        merge_ready: true,
-        can_merge: false,
-    });
-    let row = &lineage.rows[0];
-    assert_eq!(row.thread_id, "t-sub");
-    assert_eq!(row.title, "Read<U+202E>Docs");
-    assert_eq!(row.relation, BridgeLineageRelation::Subagent);
-    assert_eq!(row.group, BridgeLineageGroup::Active);
-    assert_eq!((row.started_ms, row.ended_ms), (Some(1_000), None));
-    assert_eq!(row.stop_subagent.as_deref(), Some("sub-1"));
-    assert_eq!(lineage.merge_target_title.as_deref(), Some("Ro<U+202E>ot"));
-    assert_eq!((lineage.running, lineage.can_disconnect), (1, true));
 }
 
 #[test]

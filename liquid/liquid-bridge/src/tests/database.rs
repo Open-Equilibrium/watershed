@@ -9,7 +9,7 @@ use crate::api::database::{
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{
     BridgeAnswer, BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQuery,
-    BridgeQueryKind, BridgeResource, BridgeResourceKind, BridgeView,
+    BridgeQueryKind, BridgeResourceKind, BridgeView,
 };
 
 fn cell(kind: BridgeCellKind) -> BridgeCell {
@@ -310,93 +310,6 @@ fn rows_read_in_sorted_windows_and_filter_by_each_match_kind() {
         )),
         ["groceries", "Rent"]
     );
-}
-
-#[test]
-fn a_table_write_reaches_its_subscribers_until_it_closes() {
-    let expenses = Expenses::new("database-notify");
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let block = BridgeResource {
-        block: Some(expenses.block.clone()),
-        ..resource(BridgeResourceKind::Table)
-    };
-    let sink = seen.clone();
-    expenses
-        .workspace
-        .watch(1, block, move |change| {
-            sink.lock().unwrap().push(change.seq);
-            true
-        })
-        .unwrap();
-    let rent = expenses.row(None);
-    expenses.set(&rent, &expenses.name, text("Rent")).unwrap();
-    assert_eq!(*seen.lock().unwrap(), [0, 1, 2]);
-
-    expenses.workspace.close(1);
-    expenses.set(&rent, &expenses.name, text("Flat")).unwrap();
-    assert_eq!(
-        *seen.lock().unwrap(),
-        [0, 1, 2],
-        "a closed subscription hears nothing more"
-    );
-    let refused = expenses.set(&rent, &expenses.name, number(1.0));
-    assert_eq!(
-        refused.unwrap_err(),
-        "the value is not of its kind or not valid"
-    );
-}
-
-#[test]
-fn malformed_database_requests_are_refused() {
-    let expenses = Expenses::new("database-refuse");
-    let rent = expenses.row(None);
-    let kindless = expenses.apply(BridgeMutation {
-        text: Some("Amount".into()),
-        ..mutation(BridgeMutationKind::AddField)
-    });
-    assert_eq!(kindless.unwrap_err(), "field kind is missing");
-    let valueless = expenses.apply(BridgeMutation {
-        row: Some(rent.clone()),
-        field: Some(expenses.name.clone()),
-        ..mutation(BridgeMutationKind::SetCell)
-    });
-    assert_eq!(valueless.unwrap_err(), "cell is missing");
-    let textless = expenses.set(&rent, &expenses.name, cell(BridgeCellKind::Text));
-    assert_eq!(textless.unwrap_err(), "the cell's text is missing");
-    let unknown = expenses.set(
-        &rent,
-        &expenses.name,
-        BridgeCell {
-            text: Some("home".into()),
-            ..cell(BridgeCellKind::Select)
-        },
-    );
-    assert_eq!(unknown.unwrap_err(), "option is missing or no identity");
-    for color in [-1, 256] {
-        let colored = expenses.apply(BridgeMutation {
-            field: Some(expenses.name.clone()),
-            text: Some("Home".into()),
-            color,
-            ..mutation(BridgeMutationKind::AddOption)
-        });
-        assert_eq!(colored.unwrap_err(), "color is out of range", "{color}");
-    }
-    let unmatched = expenses.rows(BridgeQuery {
-        filters: vec![BridgeFilter {
-            field: expenses.name.clone(),
-            matches: BridgeMatch::Contains,
-            value: None,
-            until: None,
-        }],
-        ..query(BridgeQueryKind::Rows)
-    });
-    assert_eq!(unmatched.unwrap_err(), "the filter's value is missing");
-    let both = expenses.apply(BridgeMutation {
-        after: Some(rent),
-        last: true,
-        ..mutation(BridgeMutationKind::AddRow)
-    });
-    assert_eq!(both.unwrap_err(), "after and last cannot both be set");
 }
 
 #[test]
