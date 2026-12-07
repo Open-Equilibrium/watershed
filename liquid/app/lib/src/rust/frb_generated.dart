@@ -10394,8 +10394,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHostSettings dco_decode_bridge_host_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return BridgeHostSettings(
       settleOnMerge: dco_decode_bool(arr[0]),
       settleAfterDays: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -10404,6 +10404,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       writingMode: dco_decode_bridge_writing_mode(arr[4]),
       customInstructions: dco_decode_String(arr[5]),
       followTemplates: dco_decode_bool(arr[6]),
+      snoozePresets: dco_decode_list_bridge_snooze_preset(arr[7]),
+      autoResumeLimitedThreads: dco_decode_bool(arr[8]),
+      snoozeLimitedThreads: dco_decode_bool(arr[9]),
+      addProjectBaseDirectory: dco_decode_String(arr[10]),
+      ghqCloneLayout: dco_decode_bool(arr[11]),
+      threadTitleInstructions: dco_decode_String(arr[12]),
     );
   }
 
@@ -10411,8 +10417,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHostSettingsPatch dco_decode_bridge_host_settings_patch(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 14)
+      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
     return BridgeHostSettingsPatch(
       settleOnMerge: dco_decode_opt_box_autoadd_bool(arr[0]),
       settleAfterDays: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -10422,6 +10428,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       writingMode: dco_decode_opt_box_autoadd_bridge_writing_mode(arr[5]),
       customInstructions: dco_decode_opt_String(arr[6]),
       followTemplates: dco_decode_opt_box_autoadd_bool(arr[7]),
+      snoozePresets: dco_decode_opt_list_bridge_snooze_preset(arr[8]),
+      autoResumeLimitedThreads: dco_decode_opt_box_autoadd_bool(arr[9]),
+      snoozeLimitedThreads: dco_decode_opt_box_autoadd_bool(arr[10]),
+      addProjectBaseDirectory: dco_decode_opt_String(arr[11]),
+      ghqCloneLayout: dco_decode_opt_box_autoadd_bool(arr[12]),
+      threadTitleInstructions: dco_decode_opt_String(arr[13]),
     );
   }
 
@@ -11488,6 +11500,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSnoozeDay dco_decode_bridge_snooze_day(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeSnoozeDay.values[raw as int];
+  }
+
+  @protected
+  BridgeSnoozeKind dco_decode_bridge_snooze_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeSnoozeKind.values[raw as int];
+  }
+
+  @protected
+  BridgeSnoozePreset dco_decode_bridge_snooze_preset(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return BridgeSnoozePreset(
+      kind: dco_decode_bridge_snooze_kind(arr[0]),
+      minutes: dco_decode_u_32(arr[1]),
+      day: dco_decode_bridge_snooze_day(arr[2]),
+      time: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
   BridgeSort dco_decode_bridge_sort(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -12518,6 +12556,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeSnoozePreset> dco_decode_list_bridge_snooze_preset(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_snooze_preset).toList();
+  }
+
+  @protected
   List<BridgeSort> dco_decode_list_bridge_sort(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_sort).toList();
@@ -12994,6 +13038,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<String>? dco_decode_opt_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_String(raw);
+  }
+
+  @protected
+  List<BridgeSnoozePreset>? dco_decode_opt_list_bridge_snooze_preset(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_bridge_snooze_preset(raw);
   }
 
   @protected
@@ -15104,6 +15156,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_writingMode = sse_decode_bridge_writing_mode(deserializer);
     var var_customInstructions = sse_decode_String(deserializer);
     var var_followTemplates = sse_decode_bool(deserializer);
+    var var_snoozePresets = sse_decode_list_bridge_snooze_preset(deserializer);
+    var var_autoResumeLimitedThreads = sse_decode_bool(deserializer);
+    var var_snoozeLimitedThreads = sse_decode_bool(deserializer);
+    var var_addProjectBaseDirectory = sse_decode_String(deserializer);
+    var var_ghqCloneLayout = sse_decode_bool(deserializer);
+    var var_threadTitleInstructions = sse_decode_String(deserializer);
     return BridgeHostSettings(
       settleOnMerge: var_settleOnMerge,
       settleAfterDays: var_settleAfterDays,
@@ -15112,6 +15170,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       writingMode: var_writingMode,
       customInstructions: var_customInstructions,
       followTemplates: var_followTemplates,
+      snoozePresets: var_snoozePresets,
+      autoResumeLimitedThreads: var_autoResumeLimitedThreads,
+      snoozeLimitedThreads: var_snoozeLimitedThreads,
+      addProjectBaseDirectory: var_addProjectBaseDirectory,
+      ghqCloneLayout: var_ghqCloneLayout,
+      threadTitleInstructions: var_threadTitleInstructions,
     );
   }
 
@@ -15130,6 +15194,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_customInstructions = sse_decode_opt_String(deserializer);
     var var_followTemplates = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_snoozePresets = sse_decode_opt_list_bridge_snooze_preset(
+      deserializer,
+    );
+    var var_autoResumeLimitedThreads = sse_decode_opt_box_autoadd_bool(
+      deserializer,
+    );
+    var var_snoozeLimitedThreads = sse_decode_opt_box_autoadd_bool(
+      deserializer,
+    );
+    var var_addProjectBaseDirectory = sse_decode_opt_String(deserializer);
+    var var_ghqCloneLayout = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_threadTitleInstructions = sse_decode_opt_String(deserializer);
     return BridgeHostSettingsPatch(
       settleOnMerge: var_settleOnMerge,
       settleAfterDays: var_settleAfterDays,
@@ -15139,6 +15215,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       writingMode: var_writingMode,
       customInstructions: var_customInstructions,
       followTemplates: var_followTemplates,
+      snoozePresets: var_snoozePresets,
+      autoResumeLimitedThreads: var_autoResumeLimitedThreads,
+      snoozeLimitedThreads: var_snoozeLimitedThreads,
+      addProjectBaseDirectory: var_addProjectBaseDirectory,
+      ghqCloneLayout: var_ghqCloneLayout,
+      threadTitleInstructions: var_threadTitleInstructions,
     );
   }
 
@@ -16382,6 +16464,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       transcript: var_transcript,
       requests: var_requests,
       handoff: var_handoff,
+    );
+  }
+
+  @protected
+  BridgeSnoozeDay sse_decode_bridge_snooze_day(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeSnoozeDay.values[inner];
+  }
+
+  @protected
+  BridgeSnoozeKind sse_decode_bridge_snooze_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeSnoozeKind.values[inner];
+  }
+
+  @protected
+  BridgeSnoozePreset sse_decode_bridge_snooze_preset(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_bridge_snooze_kind(deserializer);
+    var var_minutes = sse_decode_u_32(deserializer);
+    var var_day = sse_decode_bridge_snooze_day(deserializer);
+    var var_time = sse_decode_String(deserializer);
+    return BridgeSnoozePreset(
+      kind: var_kind,
+      minutes: var_minutes,
+      day: var_day,
+      time: var_time,
     );
   }
 
@@ -18047,6 +18160,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeSnoozePreset> sse_decode_list_bridge_snooze_preset(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeSnoozePreset>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_snooze_preset(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<BridgeSort> sse_decode_list_bridge_sort(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -18954,6 +19081,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_list_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  List<BridgeSnoozePreset>? sse_decode_opt_list_bridge_snooze_preset(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_bridge_snooze_preset(deserializer));
     } else {
       return null;
     }
@@ -20941,6 +21081,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bridge_writing_mode(self.writingMode, serializer);
     sse_encode_String(self.customInstructions, serializer);
     sse_encode_bool(self.followTemplates, serializer);
+    sse_encode_list_bridge_snooze_preset(self.snoozePresets, serializer);
+    sse_encode_bool(self.autoResumeLimitedThreads, serializer);
+    sse_encode_bool(self.snoozeLimitedThreads, serializer);
+    sse_encode_String(self.addProjectBaseDirectory, serializer);
+    sse_encode_bool(self.ghqCloneLayout, serializer);
+    sse_encode_String(self.threadTitleInstructions, serializer);
   }
 
   @protected
@@ -20960,6 +21106,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     sse_encode_opt_String(self.customInstructions, serializer);
     sse_encode_opt_box_autoadd_bool(self.followTemplates, serializer);
+    sse_encode_opt_list_bridge_snooze_preset(self.snoozePresets, serializer);
+    sse_encode_opt_box_autoadd_bool(self.autoResumeLimitedThreads, serializer);
+    sse_encode_opt_box_autoadd_bool(self.snoozeLimitedThreads, serializer);
+    sse_encode_opt_String(self.addProjectBaseDirectory, serializer);
+    sse_encode_opt_box_autoadd_bool(self.ghqCloneLayout, serializer);
+    sse_encode_opt_String(self.threadTitleInstructions, serializer);
   }
 
   @protected
@@ -21888,6 +22040,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_transcript_item(self.transcript, serializer);
     sse_encode_list_bridge_request(self.requests, serializer);
     sse_encode_opt_box_autoadd_bridge_handoff(self.handoff, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_snooze_day(
+    BridgeSnoozeDay self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_snooze_kind(
+    BridgeSnoozeKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_snooze_preset(
+    BridgeSnoozePreset self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_snooze_kind(self.kind, serializer);
+    sse_encode_u_32(self.minutes, serializer);
+    sse_encode_bridge_snooze_day(self.day, serializer);
+    sse_encode_String(self.time, serializer);
   }
 
   @protected
@@ -23302,6 +23484,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_bridge_snooze_preset(
+    List<BridgeSnoozePreset> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_snooze_preset(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_bridge_sort(
     List<BridgeSort> self,
     SseSerializer serializer,
@@ -24200,6 +24394,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_list_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_list_bridge_snooze_preset(
+    List<BridgeSnoozePreset>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_bridge_snooze_preset(self, serializer);
     }
   }
 

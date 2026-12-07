@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -23,6 +24,16 @@ BridgeHostSettings applyHostSettingsPatch(
   writingMode: patch.writingMode ?? settings.writingMode,
   customInstructions: patch.customInstructions ?? settings.customInstructions,
   followTemplates: patch.followTemplates ?? settings.followTemplates,
+  snoozePresets: patch.snoozePresets ?? settings.snoozePresets,
+  autoResumeLimitedThreads:
+      patch.autoResumeLimitedThreads ?? settings.autoResumeLimitedThreads,
+  snoozeLimitedThreads:
+      patch.snoozeLimitedThreads ?? settings.snoozeLimitedThreads,
+  addProjectBaseDirectory:
+      patch.addProjectBaseDirectory ?? settings.addProjectBaseDirectory,
+  ghqCloneLayout: patch.ghqCloneLayout ?? settings.ghqCloneLayout,
+  threadTitleInstructions:
+      patch.threadTitleInstructions ?? settings.threadTitleInstructions,
 );
 
 /// Builds one settings page from the T3 Code settings the host holds. Each change is shown at once
@@ -206,6 +217,115 @@ class SettingRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A setting's reset button, shown only while the setting differs from T3 Code's default.
+class SettingResetIcon extends StatelessWidget {
+  const SettingResetIcon({
+    super.key,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => LiquidIconButton(
+    icon: LucideIcons.undo2,
+    tooltip: label,
+    onPressed: onPressed,
+  );
+}
+
+/// A text field that saves its text when it loses focus or is submitted, as T3 Code's draft
+/// inputs do. Text that [validate] refuses stays in the field with its problem shown, and saves
+/// nothing.
+class CommitTextField extends StatefulWidget {
+  const CommitTextField({
+    super.key,
+    required this.value,
+    required this.onCommit,
+    this.hint,
+    this.validate,
+    this.minLines,
+    this.maxLines = 1,
+  });
+
+  final String value;
+  final ValueChanged<String> onCommit;
+  final String? hint;
+
+  /// The problem with [text], or null when it may be saved.
+  final String? Function(String text)? validate;
+  final int? minLines;
+  final int maxLines;
+
+  @override
+  State<CommitTextField> createState() => _CommitTextFieldState();
+}
+
+class _CommitTextFieldState extends State<CommitTextField> {
+  late final _text = TextEditingController(text: widget.value);
+  final _focus = FocusNode();
+  String? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_commitOnBlur);
+  }
+
+  @override
+  void didUpdateWidget(CommitTextField old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value && !_focus.hasFocus) {
+      _text.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus
+      ..removeListener(_commitOnBlur)
+      ..dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _commitOnBlur() {
+    if (!_focus.hasFocus) _commit();
+  }
+
+  void _commit() {
+    final text = _text.text.trim();
+    final problem = widget.validate?.call(text);
+    setState(() => _problem = problem);
+    if (problem == null && text != widget.value) widget.onCommit(text);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      TextField(
+        controller: _text,
+        focusNode: _focus,
+        minLines: widget.minLines,
+        maxLines: widget.maxLines,
+        onSubmitted: (_) => _commit(),
+        decoration: InputDecoration(hintText: widget.hint, isDense: true),
+      ),
+      if (_problem case final problem?)
+        Text(
+          problem,
+          style: TextStyle(
+            color: context.ws.danger,
+            fontSize: WsMetrics.fsSmall,
+          ),
+        ),
+    ],
+  );
 }
 
 /// The on/off control of a setting: T3 Code's switch, in the accent colour.

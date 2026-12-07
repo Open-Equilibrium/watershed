@@ -1,6 +1,7 @@
 use super::*;
 use meta_harness_core::{
-    HostSettings, HostSettingsPatch, SettleAfter, WritingMode, WritingStyle, WritingStylePatch,
+    HostSettings, HostSettingsPatch, SettleAfter, SnoozeDay, SnoozePreset, WritingMode,
+    WritingStyle, WritingStylePatch, default_snooze_presets,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -194,6 +195,12 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
                 custom_instructions: String::new(),
                 follow_templates: true,
             },
+            snooze_presets: default_snooze_presets(),
+            auto_resume_limited_threads: false,
+            snooze_limited_threads: false,
+            add_project_base_directory: String::new(),
+            ghq_clone_layout: false,
+            thread_title_instructions: String::new(),
         }
     );
     let patch = HostSettingsPatch {
@@ -216,6 +223,12 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
                 custom_instructions: String::new(),
                 follow_templates: true,
             },
+            snooze_presets: default_snooze_presets(),
+            auto_resume_limited_threads: false,
+            snooze_limited_threads: false,
+            add_project_base_directory: String::new(),
+            ghq_clone_layout: false,
+            thread_title_instructions: String::new(),
         }
     );
     let saved: serde_json::Value = serde_json::from_str(
@@ -224,6 +237,47 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
     .unwrap();
     assert_eq!(saved["sidebarAutoSettleOnMerge"], false);
     assert_eq!(saved["sidebarAutoSettleAfterDays"], serde_json::Value::Null);
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_writes_its_threads_settings_into_t3() {
+    let (_dir, _repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let presets = vec![
+        SnoozePreset::After { minutes: 30 },
+        SnoozePreset::At {
+            day: SnoozeDay::Saturday,
+            time: "09:00".to_owned(),
+        },
+    ];
+    let patch = HostSettingsPatch {
+        snooze_presets: Some(presets.clone()),
+        auto_resume_limited_threads: Some(true),
+        snooze_limited_threads: Some(true),
+        add_project_base_directory: Some("~/Code".to_owned()),
+        ghq_clone_layout: Some(true),
+        thread_title_instructions: Some("Keep titles short.".to_owned()),
+        ..HostSettingsPatch::default()
+    };
+    host.update_host_settings(&patch).await.unwrap();
+    let settings = host.host_settings().await.unwrap();
+    assert_eq!(settings.snooze_presets, presets);
+    assert!(settings.auto_resume_limited_threads && settings.snooze_limited_threads);
+    assert_eq!(settings.add_project_base_directory, "~/Code");
+    assert!(settings.ghq_clone_layout);
+    assert_eq!(settings.thread_title_instructions, "Keep titles short.");
+    let saved: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(home.join("t3/userdata/settings.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        saved["snoozePresets"],
+        serde_json::json!([
+            {"kind": "after", "minutes": 30},
+            {"kind": "at", "day": "saturday", "time": "09:00"},
+        ])
+    );
     service.stop().await;
 }
 

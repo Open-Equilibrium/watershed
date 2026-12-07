@@ -204,6 +204,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Pin** — Keeps a thread at the top of the Pinned section until unpinned; ⌘⇧P pins or unpins the open thread (T3 Code's `thread.pin`).
 - **Settle** — Moves a thread to the Settled section until it is un-settled; ⌘⇧S settles or un-settles the open thread (T3 Code's `thread.settle`).
 - **Snooze** — Hides a thread in the Snoozed section until its wake time, from T3 Code's presets or Indefinitely; a request for the person wakes it early. Wake thread ends it (T3 Code's `thread.snooze`).
+- **Snooze option** — One choice in every snooze menu: wakes after a duration, or at a time on a day (today, tomorrow or a weekday). Settings › Threads edits T3 Code's `snoozePresets`, at most 8 (ADR-0350).
 - **Mark unread** — Sets a thread's read mark back to just before its last finished run, so it reads Done (T3 Code's `thread.mark-unread`).
 - **Archive** — Takes a thread out of the thread list into Settings → Archive until it is restored (T3 Code's `thread.archive`).
 - **Active agent host** — The agent host where a thread started from the New thread picker in a Project runs, chosen under Settings → Agent hosts with “Use for threads”; this Mac when none is chosen. A No project thread always starts on This Mac. Liquid lists the threads of every agent host that answers, not only this one (ADR-0295).

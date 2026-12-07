@@ -12043,6 +12043,13 @@ impl SseDecode for crate::api::session::BridgeHostSettings {
             <crate::api::session::BridgeWritingMode>::sse_decode(deserializer);
         let mut var_customInstructions = <String>::sse_decode(deserializer);
         let mut var_followTemplates = <bool>::sse_decode(deserializer);
+        let mut var_snoozePresets =
+            <Vec<crate::api::session::BridgeSnoozePreset>>::sse_decode(deserializer);
+        let mut var_autoResumeLimitedThreads = <bool>::sse_decode(deserializer);
+        let mut var_snoozeLimitedThreads = <bool>::sse_decode(deserializer);
+        let mut var_addProjectBaseDirectory = <String>::sse_decode(deserializer);
+        let mut var_ghqCloneLayout = <bool>::sse_decode(deserializer);
+        let mut var_threadTitleInstructions = <String>::sse_decode(deserializer);
         return crate::api::session::BridgeHostSettings {
             settle_on_merge: var_settleOnMerge,
             settle_after_days: var_settleAfterDays,
@@ -12051,6 +12058,12 @@ impl SseDecode for crate::api::session::BridgeHostSettings {
             writing_mode: var_writingMode,
             custom_instructions: var_customInstructions,
             follow_templates: var_followTemplates,
+            snooze_presets: var_snoozePresets,
+            auto_resume_limited_threads: var_autoResumeLimitedThreads,
+            snooze_limited_threads: var_snoozeLimitedThreads,
+            add_project_base_directory: var_addProjectBaseDirectory,
+            ghq_clone_layout: var_ghqCloneLayout,
+            thread_title_instructions: var_threadTitleInstructions,
         };
     }
 }
@@ -12067,6 +12080,13 @@ impl SseDecode for crate::api::session::BridgeHostSettingsPatch {
             <Option<crate::api::session::BridgeWritingMode>>::sse_decode(deserializer);
         let mut var_customInstructions = <Option<String>>::sse_decode(deserializer);
         let mut var_followTemplates = <Option<bool>>::sse_decode(deserializer);
+        let mut var_snoozePresets =
+            <Option<Vec<crate::api::session::BridgeSnoozePreset>>>::sse_decode(deserializer);
+        let mut var_autoResumeLimitedThreads = <Option<bool>>::sse_decode(deserializer);
+        let mut var_snoozeLimitedThreads = <Option<bool>>::sse_decode(deserializer);
+        let mut var_addProjectBaseDirectory = <Option<String>>::sse_decode(deserializer);
+        let mut var_ghqCloneLayout = <Option<bool>>::sse_decode(deserializer);
+        let mut var_threadTitleInstructions = <Option<String>>::sse_decode(deserializer);
         return crate::api::session::BridgeHostSettingsPatch {
             settle_on_merge: var_settleOnMerge,
             settle_after_days: var_settleAfterDays,
@@ -12076,6 +12096,12 @@ impl SseDecode for crate::api::session::BridgeHostSettingsPatch {
             writing_mode: var_writingMode,
             custom_instructions: var_customInstructions,
             follow_templates: var_followTemplates,
+            snooze_presets: var_snoozePresets,
+            auto_resume_limited_threads: var_autoResumeLimitedThreads,
+            snooze_limited_threads: var_snoozeLimitedThreads,
+            add_project_base_directory: var_addProjectBaseDirectory,
+            ghq_clone_layout: var_ghqCloneLayout,
+            thread_title_instructions: var_threadTitleInstructions,
         };
     }
 }
@@ -13692,6 +13718,53 @@ impl SseDecode for crate::api::thread::BridgeSnapshot {
             transcript: var_transcript,
             requests: var_requests,
             handoff: var_handoff,
+        };
+    }
+}
+
+impl SseDecode for crate::api::session::BridgeSnoozeDay {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::session::BridgeSnoozeDay::Today,
+            1 => crate::api::session::BridgeSnoozeDay::Tomorrow,
+            2 => crate::api::session::BridgeSnoozeDay::Monday,
+            3 => crate::api::session::BridgeSnoozeDay::Tuesday,
+            4 => crate::api::session::BridgeSnoozeDay::Wednesday,
+            5 => crate::api::session::BridgeSnoozeDay::Thursday,
+            6 => crate::api::session::BridgeSnoozeDay::Friday,
+            7 => crate::api::session::BridgeSnoozeDay::Saturday,
+            8 => crate::api::session::BridgeSnoozeDay::Sunday,
+            _ => unreachable!("Invalid variant for BridgeSnoozeDay: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::session::BridgeSnoozeKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::session::BridgeSnoozeKind::After,
+            1 => crate::api::session::BridgeSnoozeKind::At,
+            _ => unreachable!("Invalid variant for BridgeSnoozeKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::session::BridgeSnoozePreset {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::session::BridgeSnoozeKind>::sse_decode(deserializer);
+        let mut var_minutes = <u32>::sse_decode(deserializer);
+        let mut var_day = <crate::api::session::BridgeSnoozeDay>::sse_decode(deserializer);
+        let mut var_time = <String>::sse_decode(deserializer);
+        return crate::api::session::BridgeSnoozePreset {
+            kind: var_kind,
+            minutes: var_minutes,
+            day: var_day,
+            time: var_time,
         };
     }
 }
@@ -15511,6 +15584,20 @@ impl SseDecode for Vec<crate::api::session::BridgeSlashCommand> {
     }
 }
 
+impl SseDecode for Vec<crate::api::session::BridgeSnoozePreset> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::session::BridgeSnoozePreset>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::database::BridgeSort> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16411,6 +16498,19 @@ impl SseDecode for Option<Vec<String>> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<Vec<String>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<Vec<crate::api::session::BridgeSnoozePreset>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<crate::api::session::BridgeSnoozePreset>>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -19723,6 +19823,14 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeHostSettings {
             self.writing_mode.into_into_dart().into_dart(),
             self.custom_instructions.into_into_dart().into_dart(),
             self.follow_templates.into_into_dart().into_dart(),
+            self.snooze_presets.into_into_dart().into_dart(),
+            self.auto_resume_limited_threads
+                .into_into_dart()
+                .into_dart(),
+            self.snooze_limited_threads.into_into_dart().into_dart(),
+            self.add_project_base_directory.into_into_dart().into_dart(),
+            self.ghq_clone_layout.into_into_dart().into_dart(),
+            self.thread_title_instructions.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19750,6 +19858,14 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeHostSettingsPa
             self.writing_mode.into_into_dart().into_dart(),
             self.custom_instructions.into_into_dart().into_dart(),
             self.follow_templates.into_into_dart().into_dart(),
+            self.snooze_presets.into_into_dart().into_dart(),
+            self.auto_resume_limited_threads
+                .into_into_dart()
+                .into_dart(),
+            self.snooze_limited_threads.into_into_dart().into_dart(),
+            self.add_project_base_directory.into_into_dart().into_dart(),
+            self.ghq_clone_layout.into_into_dart().into_dart(),
+            self.thread_title_instructions.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -21890,6 +22006,78 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeSnapshot>
     for crate::api::thread::BridgeSnapshot
 {
     fn into_into_dart(self) -> crate::api::thread::BridgeSnapshot {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeSnoozeDay {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Today => 0.into_dart(),
+            Self::Tomorrow => 1.into_dart(),
+            Self::Monday => 2.into_dart(),
+            Self::Tuesday => 3.into_dart(),
+            Self::Wednesday => 4.into_dart(),
+            Self::Thursday => 5.into_dart(),
+            Self::Friday => 6.into_dart(),
+            Self::Saturday => 7.into_dart(),
+            Self::Sunday => 8.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeSnoozeDay
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeSnoozeDay>
+    for crate::api::session::BridgeSnoozeDay
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeSnoozeDay {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeSnoozeKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::After => 0.into_dart(),
+            Self::At => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeSnoozeKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeSnoozeKind>
+    for crate::api::session::BridgeSnoozeKind
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeSnoozeKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeSnoozePreset {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.minutes.into_into_dart().into_dart(),
+            self.day.into_into_dart().into_dart(),
+            self.time.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeSnoozePreset
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeSnoozePreset>
+    for crate::api::session::BridgeSnoozePreset
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeSnoozePreset {
         self
     }
 }
@@ -24357,6 +24545,12 @@ impl SseEncode for crate::api::session::BridgeHostSettings {
         <crate::api::session::BridgeWritingMode>::sse_encode(self.writing_mode, serializer);
         <String>::sse_encode(self.custom_instructions, serializer);
         <bool>::sse_encode(self.follow_templates, serializer);
+        <Vec<crate::api::session::BridgeSnoozePreset>>::sse_encode(self.snooze_presets, serializer);
+        <bool>::sse_encode(self.auto_resume_limited_threads, serializer);
+        <bool>::sse_encode(self.snooze_limited_threads, serializer);
+        <String>::sse_encode(self.add_project_base_directory, serializer);
+        <bool>::sse_encode(self.ghq_clone_layout, serializer);
+        <String>::sse_encode(self.thread_title_instructions, serializer);
     }
 }
 
@@ -24371,6 +24565,15 @@ impl SseEncode for crate::api::session::BridgeHostSettingsPatch {
         <Option<crate::api::session::BridgeWritingMode>>::sse_encode(self.writing_mode, serializer);
         <Option<String>>::sse_encode(self.custom_instructions, serializer);
         <Option<bool>>::sse_encode(self.follow_templates, serializer);
+        <Option<Vec<crate::api::session::BridgeSnoozePreset>>>::sse_encode(
+            self.snooze_presets,
+            serializer,
+        );
+        <Option<bool>>::sse_encode(self.auto_resume_limited_threads, serializer);
+        <Option<bool>>::sse_encode(self.snooze_limited_threads, serializer);
+        <Option<String>>::sse_encode(self.add_project_base_directory, serializer);
+        <Option<bool>>::sse_encode(self.ghq_clone_layout, serializer);
+        <Option<String>>::sse_encode(self.thread_title_instructions, serializer);
     }
 }
 
@@ -25629,6 +25832,55 @@ impl SseEncode for crate::api::thread::BridgeSnapshot {
         <Vec<crate::api::thread::BridgeTranscriptItem>>::sse_encode(self.transcript, serializer);
         <Vec<crate::api::events::BridgeRequest>>::sse_encode(self.requests, serializer);
         <Option<crate::api::handoff::BridgeHandoff>>::sse_encode(self.handoff, serializer);
+    }
+}
+
+impl SseEncode for crate::api::session::BridgeSnoozeDay {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::session::BridgeSnoozeDay::Today => 0,
+                crate::api::session::BridgeSnoozeDay::Tomorrow => 1,
+                crate::api::session::BridgeSnoozeDay::Monday => 2,
+                crate::api::session::BridgeSnoozeDay::Tuesday => 3,
+                crate::api::session::BridgeSnoozeDay::Wednesday => 4,
+                crate::api::session::BridgeSnoozeDay::Thursday => 5,
+                crate::api::session::BridgeSnoozeDay::Friday => 6,
+                crate::api::session::BridgeSnoozeDay::Saturday => 7,
+                crate::api::session::BridgeSnoozeDay::Sunday => 8,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::session::BridgeSnoozeKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::session::BridgeSnoozeKind::After => 0,
+                crate::api::session::BridgeSnoozeKind::At => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::session::BridgeSnoozePreset {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::session::BridgeSnoozeKind>::sse_encode(self.kind, serializer);
+        <u32>::sse_encode(self.minutes, serializer);
+        <crate::api::session::BridgeSnoozeDay>::sse_encode(self.day, serializer);
+        <String>::sse_encode(self.time, serializer);
     }
 }
 
@@ -27004,6 +27256,16 @@ impl SseEncode for Vec<crate::api::session::BridgeSlashCommand> {
     }
 }
 
+impl SseEncode for Vec<crate::api::session::BridgeSnoozePreset> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::session::BridgeSnoozePreset>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::database::BridgeSort> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -27720,6 +27982,16 @@ impl SseEncode for Option<Vec<String>> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <Vec<String>>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<crate::api::session::BridgeSnoozePreset>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<crate::api::session::BridgeSnoozePreset>>::sse_encode(value, serializer);
         }
     }
 }

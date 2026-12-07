@@ -40,6 +40,7 @@ void main() {
           'Date arrow keys: a person\'s own change, which stays undoable.',
       'lib/src/workspace/field_menu.dart: name.value = TextEditingValue(': 'The name shown when the menu opens; the menu\'s field is built on each open, so its history starts there.',
       'lib/src/workspace/app_kit.dart: _controller.value = TextEditingValue(': 'A kit field\'s text, set when its App sends a new value while the field is not focused; typing is never overwritten.',
+      'lib/src/settings/host_settings_pane.dart: _text.text = widget.value;': 'A settings field\'s text, set when T3 Code\'s value changes while the field is not focused; typing is never overwritten.',
       'lib/src/workspace/code_block.dart: _text.value = value;': 'Code Block ⏎, ⇥ and ⇧⇥: a person\'s own change, which stays undoable.',
       'lib/src/whiteboard/board_surface.dart: _typed.text = element.text;': 'A Whiteboard text box\'s editor, filled as it opens; it is built only while open.',
       'lib/src/workspace/code_block.dart: _search.clear();': 'The language search, emptied as its picker opens; the field is built only while open.',

@@ -22,6 +22,7 @@ Future<void> tap(
   Finder finder, {
   int buttons = kPrimaryButton,
 }) async {
+  await tester.ensureVisible(finder);
   await tester.tap(finder, buttons: buttons);
   await tester.pumpAndSettle();
 }
@@ -403,6 +404,84 @@ void main() {
       expect(project.hostSettingsValue.settleAfterDays, 7);
     },
   );
+
+  testWidgets(
+    'Threads turns on resuming and snoozing at usage limits, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Threads')));
+      await tap(
+        tester,
+        inSettings(find.byKey(const Key('resume-limited-threads'))),
+      );
+      await tap(
+        tester,
+        inSettings(find.byKey(const Key('snooze-limited-threads'))),
+      );
+      expect(project.hostSettingsValue.autoResumeLimitedThreads, isTrue);
+      expect(project.hostSettingsValue.snoozeLimitedThreads, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Threads saves the base folder of new projects and the host folder layout, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Threads')));
+      await tester.enterText(
+        inSettings(find.byKey(const Key('add-project-base-directory'))),
+        '~/Code',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tap(
+        tester,
+        inSettings(find.byKey(const Key('clone-into-host-folders'))),
+      );
+      expect(project.hostSettingsValue.addProjectBaseDirectory, '~/Code');
+      expect(project.hostSettingsValue.ghqCloneLayout, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Threads saves the thread title instructions when the field loses focus',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Threads')));
+      await tap(tester, inSettings(find.text('Advanced')));
+      await tester.enterText(
+        inSettings(find.byKey(const Key('thread-title-instructions'))),
+        'Keep titles to a few words.',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(
+        project.hostSettingsValue.threadTitleInstructions,
+        'Keep titles to a few words.',
+      );
+    },
+  );
+
+  testWidgets('Threads adds and removes snooze options, saved to T3 Code', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Threads')));
+    await tap(tester, inSettings(find.byKey(const Key('snooze-add'))));
+    expect(project.hostSettingsValue.snoozePresets, hasLength(6));
+    expect(
+      project.hostSettingsValue.snoozePresets.any(
+        (preset) =>
+            preset.kind == BridgeSnoozeKind.after && preset.minutes == 30,
+      ),
+      isTrue,
+    );
+    await tap(tester, inSettings(find.byKey(const Key('snooze-remove-0'))));
+    expect(project.hostSettingsValue.snoozePresets, hasLength(5));
+  });
 
   testWidgets('a setting T3 Code refuses shows a notice and keeps its value', (
     tester,

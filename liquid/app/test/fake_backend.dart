@@ -14,6 +14,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
+import 'package:liquid/src/settings/snooze_options.dart';
 
 const fakeEnvironment = 'env-fake';
 const acmeRoot = '/work/acme-api';
@@ -56,6 +57,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
     writingMode: BridgeWritingMode.repoConventions,
     customInstructions: '',
     followTemplates: true,
+    snoozePresets: defaultSnoozePresets,
+    autoResumeLimitedThreads: false,
+    snoozeLimitedThreads: false,
+    addProjectBaseDirectory: '',
+    ghqCloneLayout: false,
+    threadTitleInstructions: '',
   );
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];

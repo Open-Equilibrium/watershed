@@ -8,8 +8,9 @@ use meta_harness_core::ReviewComment;
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, HostSettings, HostSettingsPatch, LineageChanges, LocalServer,
-    ModelFavorite, SettleAfter, StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus,
-    Watch, Workspace, WritingMode, WritingStylePatch, default_home, visible_name,
+    ModelFavorite, SettleAfter, SnoozeDay, SnoozePreset, StartThread, ThreadChange, ThreadEvent,
+    ThreadSummary, TurnStatus, Watch, Workspace, WritingMode, WritingStylePatch, default_home,
+    visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -119,6 +120,108 @@ pub struct BridgeHostSettings {
     pub writing_mode: BridgeWritingMode,
     pub custom_instructions: String,
     pub follow_templates: bool,
+    pub snooze_presets: Vec<BridgeSnoozePreset>,
+    pub auto_resume_limited_threads: bool,
+    pub snooze_limited_threads: bool,
+    pub add_project_base_directory: String,
+    pub ghq_clone_layout: bool,
+    pub thread_title_instructions: String,
+}
+
+/// T3's snooze option. `kind` picks the fields that apply: `minutes` for After, `day` and `time`
+/// for At; the others are ignored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSnoozePreset {
+    pub kind: BridgeSnoozeKind,
+    pub minutes: u32,
+    pub day: BridgeSnoozeDay,
+    pub time: String,
+}
+
+/// Whether a snooze option wakes after a duration or at a time of day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSnoozeKind {
+    After,
+    At,
+}
+
+/// The day of an `at` snooze option.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSnoozeDay {
+    Today,
+    Tomorrow,
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
+impl From<SnoozeDay> for BridgeSnoozeDay {
+    fn from(day: SnoozeDay) -> Self {
+        match day {
+            SnoozeDay::Today => Self::Today,
+            SnoozeDay::Tomorrow => Self::Tomorrow,
+            SnoozeDay::Monday => Self::Monday,
+            SnoozeDay::Tuesday => Self::Tuesday,
+            SnoozeDay::Wednesday => Self::Wednesday,
+            SnoozeDay::Thursday => Self::Thursday,
+            SnoozeDay::Friday => Self::Friday,
+            SnoozeDay::Saturday => Self::Saturday,
+            SnoozeDay::Sunday => Self::Sunday,
+        }
+    }
+}
+
+impl From<BridgeSnoozeDay> for SnoozeDay {
+    fn from(day: BridgeSnoozeDay) -> Self {
+        match day {
+            BridgeSnoozeDay::Today => Self::Today,
+            BridgeSnoozeDay::Tomorrow => Self::Tomorrow,
+            BridgeSnoozeDay::Monday => Self::Monday,
+            BridgeSnoozeDay::Tuesday => Self::Tuesday,
+            BridgeSnoozeDay::Wednesday => Self::Wednesday,
+            BridgeSnoozeDay::Thursday => Self::Thursday,
+            BridgeSnoozeDay::Friday => Self::Friday,
+            BridgeSnoozeDay::Saturday => Self::Saturday,
+            BridgeSnoozeDay::Sunday => Self::Sunday,
+        }
+    }
+}
+
+impl From<SnoozePreset> for BridgeSnoozePreset {
+    fn from(preset: SnoozePreset) -> Self {
+        match preset {
+            SnoozePreset::After { minutes } => Self {
+                kind: BridgeSnoozeKind::After,
+                minutes,
+                day: BridgeSnoozeDay::Today,
+                time: String::new(),
+            },
+            SnoozePreset::At { day, time } => Self {
+                kind: BridgeSnoozeKind::At,
+                minutes: 0,
+                day: day.into(),
+                time,
+            },
+        }
+    }
+}
+
+impl From<BridgeSnoozePreset> for SnoozePreset {
+    fn from(preset: BridgeSnoozePreset) -> Self {
+        match preset.kind {
+            BridgeSnoozeKind::After => Self::After {
+                minutes: preset.minutes,
+            },
+            BridgeSnoozeKind::At => Self::At {
+                day: preset.day.into(),
+                time: preset.time,
+            },
+        }
+    }
 }
 
 /// T3's source control writing mode.
@@ -141,6 +244,12 @@ pub struct BridgeHostSettingsPatch {
     pub writing_mode: Option<BridgeWritingMode>,
     pub custom_instructions: Option<String>,
     pub follow_templates: Option<bool>,
+    pub snooze_presets: Option<Vec<BridgeSnoozePreset>>,
+    pub auto_resume_limited_threads: Option<bool>,
+    pub snooze_limited_threads: Option<bool>,
+    pub add_project_base_directory: Option<String>,
+    pub ghq_clone_layout: Option<bool>,
+    pub thread_title_instructions: Option<String>,
 }
 
 impl From<WritingMode> for BridgeWritingMode {
@@ -176,6 +285,16 @@ impl From<HostSettings> for BridgeHostSettings {
             writing_mode: settings.writing.mode.into(),
             custom_instructions: settings.writing.custom_instructions,
             follow_templates: settings.writing.follow_templates,
+            snooze_presets: settings
+                .snooze_presets
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            auto_resume_limited_threads: settings.auto_resume_limited_threads,
+            snooze_limited_threads: settings.snooze_limited_threads,
+            add_project_base_directory: settings.add_project_base_directory,
+            ghq_clone_layout: settings.ghq_clone_layout,
+            thread_title_instructions: settings.thread_title_instructions,
         }
     }
 }
@@ -197,6 +316,14 @@ impl From<BridgeHostSettingsPatch> for HostSettingsPatch {
                 custom_instructions: patch.custom_instructions,
                 follow_templates: patch.follow_templates,
             },
+            snooze_presets: patch
+                .snooze_presets
+                .map(|presets| presets.into_iter().map(Into::into).collect()),
+            auto_resume_limited_threads: patch.auto_resume_limited_threads,
+            snooze_limited_threads: patch.snooze_limited_threads,
+            add_project_base_directory: patch.add_project_base_directory,
+            ghq_clone_layout: patch.ghq_clone_layout,
+            thread_title_instructions: patch.thread_title_instructions,
         }
     }
 }

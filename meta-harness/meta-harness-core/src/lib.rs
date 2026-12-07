@@ -49,7 +49,8 @@ pub use host::{
     ThreadChange, ThreadMatch, ThreadSummary, Workspace,
 };
 pub use host_settings::{
-    HostSettings, HostSettingsPatch, SettleAfter, WritingMode, WritingStyle, WritingStylePatch,
+    HostSettings, HostSettingsPatch, SettleAfter, SnoozeDay, SnoozePreset, WritingMode,
+    WritingStyle, WritingStylePatch, default_snooze_presets,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use platform::write_atomic;

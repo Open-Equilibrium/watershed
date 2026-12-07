@@ -5,6 +5,7 @@ import '../session/backend.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
+import 'snooze_options.dart';
 
 /// T3 Code's Auto-settle: a thread settles when its pull request merges, or after a number of days
 /// without activity (T3's sidebarAutoSettle settings).
@@ -22,6 +23,113 @@ class ThreadsPane extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SettingsSectionTitle('New projects'),
+          SettingRow(
+            title: 'Add project starts in',
+            description:
+                'Leave empty to use "~/" when the Add Project browser opens.',
+            control: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 240,
+                  child: CommitTextField(
+                    key: const Key('add-project-base-directory'),
+                    value: settings.addProjectBaseDirectory,
+                    hint: '~/',
+                    onCommit: (directory) => save(
+                      BridgeHostSettingsPatch(
+                        settleAfterOff: false,
+                        addProjectBaseDirectory: directory,
+                      ),
+                    ),
+                  ),
+                ),
+                if (settings.addProjectBaseDirectory.isNotEmpty)
+                  SettingResetIcon(
+                    label: 'Reset add project base directory to default',
+                    onPressed: () => save(
+                      const BridgeHostSettingsPatch(
+                        settleAfterOff: false,
+                        addProjectBaseDirectory: '',
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          SettingRow(
+            title: 'Clone into host folders',
+            description: 'Clones go to github.com/owner/repo under the folder above, like ghq.',
+            control: SettingSwitch(
+              key: const Key('clone-into-host-folders'),
+              value: settings.ghqCloneLayout,
+              onChanged: (on) => save(
+                BridgeHostSettingsPatch(
+                  settleAfterOff: false,
+                  ghqCloneLayout: on,
+                ),
+              ),
+            ),
+          ),
+          const SettingsSectionTitle('Snooze'),
+          SettingRow(
+            title: 'Snooze options',
+            description: 'Choices in every snooze menu, listed soonest first. Weekdays mean the next one after today.',
+            control:
+                sameSnoozePresets(settings.snoozePresets, defaultSnoozePresets)
+                ? null
+                : SettingResetIcon(
+                    label: 'Reset snooze options to default',
+                    onPressed: () => save(
+                      BridgeHostSettingsPatch(
+                        settleAfterOff: false,
+                        snoozePresets: sortSnoozePresets(
+                          defaultSnoozePresets,
+                          DateTime.now(),
+                        ),
+                      ),
+                    ),
+                  ),
+            below: SnoozeOptionsEditor(
+              presets: settings.snoozePresets,
+              onSave: (presets) => save(
+                BridgeHostSettingsPatch(
+                  settleAfterOff: false,
+                  snoozePresets: presets,
+                ),
+              ),
+            ),
+          ),
+          const SettingsSectionTitle('Usage limits'),
+          SettingRow(
+            title: 'Resume after usage limits',
+            description: 'Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.',
+            control: SettingSwitch(
+              key: const Key('resume-limited-threads'),
+              value: settings.autoResumeLimitedThreads,
+              onChanged: (on) => save(
+                BridgeHostSettingsPatch(
+                  settleAfterOff: false,
+                  autoResumeLimitedThreads: on,
+                ),
+              ),
+            ),
+          ),
+          SettingRow(
+            title: 'Snooze until limits reset',
+            description: 'Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.',
+            control: SettingSwitch(
+              key: const Key('snooze-limited-threads'),
+              value: settings.snoozeLimitedThreads,
+              onChanged: (on) => save(
+                BridgeHostSettingsPatch(
+                  settleAfterOff: false,
+                  snoozeLimitedThreads: on,
+                ),
+              ),
+            ),
+          ),
           const SettingsSectionTitle('Auto-settle'),
           SettingRow(
             title: 'Auto-settle merged threads',
@@ -84,10 +192,68 @@ class ThreadsPane extends StatelessWidget {
               ),
             ),
           ],
+          _AdvancedFold(
+            children: [
+              SettingRow(
+                title: 'Thread title instructions',
+                description: 'Appended to the prompt for new and regenerated thread titles.',
+                control: settings.threadTitleInstructions.isEmpty
+                    ? null
+                    : SettingResetIcon(
+                        label: 'Reset thread title instructions to default',
+                        onPressed: () => save(
+                          const BridgeHostSettingsPatch(
+                            settleAfterOff: false,
+                            threadTitleInstructions: '',
+                          ),
+                        ),
+                      ),
+                below: CommitTextField(
+                  key: const Key('thread-title-instructions'),
+                  value: settings.threadTitleInstructions,
+                  hint:
+                      'Keep titles to a few words. Lead with the main subject.',
+                  minLines: 4,
+                  maxLines: 4,
+                  onCommit: (text) => save(
+                    BridgeHostSettingsPatch(
+                      settleAfterOff: false,
+                      threadTitleInstructions: text,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       );
     },
   );
+}
+
+/// T3 Code's Advanced fold: collapsed until opened, with its title in muted text.
+class _AdvancedFold extends StatelessWidget {
+  const _AdvancedFold({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        title: Text('Advanced', style: TextStyle(color: ws.textMuted)),
+        iconColor: ws.textMuted,
+        collapsedIconColor: ws.textMuted,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.zero,
+        children: children,
+      ),
+    );
+  }
 }
 
 /// T3 Code's Worktrees page, its Creation section.

@@ -16,7 +16,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -360,6 +360,12 @@ class BridgeHostSettings {
   final BridgeWritingMode writingMode;
   final String customInstructions;
   final bool followTemplates;
+  final List<BridgeSnoozePreset> snoozePresets;
+  final bool autoResumeLimitedThreads;
+  final bool snoozeLimitedThreads;
+  final String addProjectBaseDirectory;
+  final bool ghqCloneLayout;
+  final String threadTitleInstructions;
 
   const BridgeHostSettings({
     required this.settleOnMerge,
@@ -369,6 +375,12 @@ class BridgeHostSettings {
     required this.writingMode,
     required this.customInstructions,
     required this.followTemplates,
+    required this.snoozePresets,
+    required this.autoResumeLimitedThreads,
+    required this.snoozeLimitedThreads,
+    required this.addProjectBaseDirectory,
+    required this.ghqCloneLayout,
+    required this.threadTitleInstructions,
   });
 
   @override
@@ -379,7 +391,13 @@ class BridgeHostSettings {
       startFromRemote.hashCode ^
       writingMode.hashCode ^
       customInstructions.hashCode ^
-      followTemplates.hashCode;
+      followTemplates.hashCode ^
+      snoozePresets.hashCode ^
+      autoResumeLimitedThreads.hashCode ^
+      snoozeLimitedThreads.hashCode ^
+      addProjectBaseDirectory.hashCode ^
+      ghqCloneLayout.hashCode ^
+      threadTitleInstructions.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -392,7 +410,13 @@ class BridgeHostSettings {
           startFromRemote == other.startFromRemote &&
           writingMode == other.writingMode &&
           customInstructions == other.customInstructions &&
-          followTemplates == other.followTemplates;
+          followTemplates == other.followTemplates &&
+          snoozePresets == other.snoozePresets &&
+          autoResumeLimitedThreads == other.autoResumeLimitedThreads &&
+          snoozeLimitedThreads == other.snoozeLimitedThreads &&
+          addProjectBaseDirectory == other.addProjectBaseDirectory &&
+          ghqCloneLayout == other.ghqCloneLayout &&
+          threadTitleInstructions == other.threadTitleInstructions;
 }
 
 /// The settings to change; an unset field keeps T3's value. `settle_after_off` turns inactive
@@ -406,6 +430,12 @@ class BridgeHostSettingsPatch {
   final BridgeWritingMode? writingMode;
   final String? customInstructions;
   final bool? followTemplates;
+  final List<BridgeSnoozePreset>? snoozePresets;
+  final bool? autoResumeLimitedThreads;
+  final bool? snoozeLimitedThreads;
+  final String? addProjectBaseDirectory;
+  final bool? ghqCloneLayout;
+  final String? threadTitleInstructions;
 
   const BridgeHostSettingsPatch({
     this.settleOnMerge,
@@ -416,6 +446,12 @@ class BridgeHostSettingsPatch {
     this.writingMode,
     this.customInstructions,
     this.followTemplates,
+    this.snoozePresets,
+    this.autoResumeLimitedThreads,
+    this.snoozeLimitedThreads,
+    this.addProjectBaseDirectory,
+    this.ghqCloneLayout,
+    this.threadTitleInstructions,
   });
 
   static Future<BridgeHostSettingsPatch> default_() =>
@@ -430,7 +466,13 @@ class BridgeHostSettingsPatch {
       startFromRemote.hashCode ^
       writingMode.hashCode ^
       customInstructions.hashCode ^
-      followTemplates.hashCode;
+      followTemplates.hashCode ^
+      snoozePresets.hashCode ^
+      autoResumeLimitedThreads.hashCode ^
+      snoozeLimitedThreads.hashCode ^
+      addProjectBaseDirectory.hashCode ^
+      ghqCloneLayout.hashCode ^
+      threadTitleInstructions.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -444,7 +486,13 @@ class BridgeHostSettingsPatch {
           startFromRemote == other.startFromRemote &&
           writingMode == other.writingMode &&
           customInstructions == other.customInstructions &&
-          followTemplates == other.followTemplates;
+          followTemplates == other.followTemplates &&
+          snoozePresets == other.snoozePresets &&
+          autoResumeLimitedThreads == other.autoResumeLimitedThreads &&
+          snoozeLimitedThreads == other.snoozeLimitedThreads &&
+          addProjectBaseDirectory == other.addProjectBaseDirectory &&
+          ghqCloneLayout == other.ghqCloneLayout &&
+          threadTitleInstructions == other.threadTitleInstructions;
 }
 
 class BridgeHostThread {
@@ -710,6 +758,52 @@ class BridgeSlashCommand {
           runtimeType == other.runtimeType &&
           name == other.name &&
           description == other.description;
+}
+
+/// The day of an `at` snooze option.
+enum BridgeSnoozeDay {
+  today,
+  tomorrow,
+  monday,
+  tuesday,
+  wednesday,
+  thursday,
+  friday,
+  saturday,
+  sunday,
+}
+
+/// Whether a snooze option wakes after a duration or at a time of day.
+enum BridgeSnoozeKind { after, at }
+
+/// T3's snooze option. `kind` picks the fields that apply: `minutes` for After, `day` and `time`
+/// for At; the others are ignored.
+class BridgeSnoozePreset {
+  final BridgeSnoozeKind kind;
+  final int minutes;
+  final BridgeSnoozeDay day;
+  final String time;
+
+  const BridgeSnoozePreset({
+    required this.kind,
+    required this.minutes,
+    required this.day,
+    required this.time,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^ minutes.hashCode ^ day.hashCode ^ time.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSnoozePreset &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          minutes == other.minutes &&
+          day == other.day &&
+          time == other.time;
 }
 
 class BridgeSubscription {

@@ -931,6 +931,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSnapshot dco_decode_bridge_snapshot(dynamic raw);
 
   @protected
+  BridgeSnoozeDay dco_decode_bridge_snooze_day(dynamic raw);
+
+  @protected
+  BridgeSnoozeKind dco_decode_bridge_snooze_kind(dynamic raw);
+
+  @protected
+  BridgeSnoozePreset dco_decode_bridge_snooze_preset(dynamic raw);
+
+  @protected
   BridgeSort dco_decode_bridge_sort(dynamic raw);
 
   @protected
@@ -1308,6 +1317,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeSlashCommand> dco_decode_list_bridge_slash_command(dynamic raw);
 
   @protected
+  List<BridgeSnoozePreset> dco_decode_list_bridge_snooze_preset(dynamic raw);
+
+  @protected
   List<BridgeSort> dco_decode_list_bridge_sort(dynamic raw);
 
   @protected
@@ -1550,6 +1562,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  List<BridgeSnoozePreset>? dco_decode_opt_list_bridge_snooze_preset(
+    dynamic raw,
+  );
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -2612,6 +2629,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSnapshot sse_decode_bridge_snapshot(SseDeserializer deserializer);
 
   @protected
+  BridgeSnoozeDay sse_decode_bridge_snooze_day(SseDeserializer deserializer);
+
+  @protected
+  BridgeSnoozeKind sse_decode_bridge_snooze_kind(SseDeserializer deserializer);
+
+  @protected
+  BridgeSnoozePreset sse_decode_bridge_snooze_preset(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeSort sse_decode_bridge_sort(SseDeserializer deserializer);
 
   @protected
@@ -3125,6 +3153,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeSnoozePreset> sse_decode_list_bridge_snooze_preset(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeSort> sse_decode_list_bridge_sort(SseDeserializer deserializer);
 
   @protected
@@ -3449,6 +3482,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeSnoozePreset>? sse_decode_opt_list_bridge_snooze_preset(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -4852,6 +4890,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_snooze_day(
+    BridgeSnoozeDay self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_snooze_kind(
+    BridgeSnoozeKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_snooze_preset(
+    BridgeSnoozePreset self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_sort(BridgeSort self, SseSerializer serializer);
 
   @protected
@@ -5539,6 +5595,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_snooze_preset(
+    List<BridgeSnoozePreset> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_sort(
     List<BridgeSort> self,
     SseSerializer serializer,
@@ -5948,6 +6010,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_bridge_snooze_preset(
+    List<BridgeSnoozePreset>? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
