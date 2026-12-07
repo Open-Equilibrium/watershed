@@ -172,6 +172,28 @@ class SettingsSectionTitle extends StatelessWidget {
   );
 }
 
+/// A setting's T3 Code title and description. A row and the Settings search read the same text.
+class SettingText {
+  const SettingText(this.title, this.description);
+
+  final String title;
+  final String description;
+}
+
+/// The setting that [SettingsFocus] names, which the search opened; an [AdvancedFold] holding
+/// it starts expanded.
+class SettingsFocus extends InheritedWidget {
+  const SettingsFocus({super.key, required this.setting, required super.child});
+
+  final SettingText? setting;
+
+  static SettingText? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsFocus>()?.setting;
+
+  @override
+  bool updateShouldNotify(SettingsFocus old) => setting != old.setting;
+}
+
 /// A setting laid out as T3 Code's settings rows are: its title and description, then its control.
 class SettingRow extends StatelessWidget {
   const SettingRow({
@@ -180,11 +202,26 @@ class SettingRow extends StatelessWidget {
     required this.description,
     this.control,
     this.below,
-  });
+    this.reset,
+  }) : text = null;
 
+  SettingRow.text(
+    SettingText text, {
+    super.key,
+    this.control,
+    this.below,
+    this.reset,
+  }) : text = text,
+       title = text.title,
+       description = text.description;
+
+  final SettingText? text;
   final String title;
   final String description;
   final Widget? control;
+
+  /// The reset button of a setting that differs from T3 Code's default, before its control.
+  final Widget? reset;
 
   /// A control too wide for the row's right side, shown at full width under its text.
   final Widget? below;
@@ -219,6 +256,10 @@ class SettingRow extends StatelessWidget {
                   ],
                 ),
               ),
+              if (reset case final reset?) ...[
+                reset,
+                const SizedBox(width: WsMetrics.space2),
+              ],
               if (control case final control?) ...[
                 const SizedBox(width: WsMetrics.space5),
                 control,
@@ -341,7 +382,8 @@ class _CommitTextFieldState extends State<CommitTextField> {
   );
 }
 
-/// T3 Code's Advanced fold: collapsed until opened, with its title in muted text.
+/// T3 Code's Advanced fold: collapsed until opened, with its title in muted text. It starts open
+/// when the search opened a setting in it.
 class AdvancedFold extends StatelessWidget {
   const AdvancedFold({super.key, required this.children});
 
@@ -350,9 +392,13 @@ class AdvancedFold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final focus = SettingsFocus.of(context);
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
+        initiallyExpanded:
+            focus != null &&
+            children.any((child) => child is SettingRow && child.text == focus),
         title: Text('Advanced', style: TextStyle(color: ws.textMuted)),
         iconColor: ws.textMuted,
         collapsedIconColor: ws.textMuted,
@@ -366,21 +412,35 @@ class AdvancedFold extends StatelessWidget {
   }
 }
 
-/// The on/off control of a setting: T3 Code's switch, in the accent colour.
+/// The on/off control of a setting: T3 Code's switch, in the accent colour. While [onReset] is set,
+/// the setting differs from T3 Code's default, and its reset button comes before the switch.
 class SettingSwitch extends StatelessWidget {
   const SettingSwitch({
     super.key,
     required this.value,
     required this.onChanged,
+    this.resetLabel,
+    this.onReset,
   });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final String? resetLabel;
+  final VoidCallback? onReset;
 
   @override
-  Widget build(BuildContext context) => Switch(
-    value: value,
-    onChanged: onChanged,
-    activeTrackColor: context.ws.accent,
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (resetLabel != null && onReset != null) ...[
+        SettingResetIcon(label: resetLabel!, onPressed: onReset!),
+        const SizedBox(width: WsMetrics.space2),
+      ],
+      Switch(
+        value: value,
+        onChanged: onChanged,
+        activeTrackColor: context.ws.accent,
+      ),
+    ],
   );
 }

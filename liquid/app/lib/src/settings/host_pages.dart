@@ -24,10 +24,8 @@ class ThreadsPane extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SettingsSectionTitle('New projects'),
-          SettingRow(
-            title: 'Add project starts in',
-            description:
-                'Leave empty to use "~/" when the Add Project browser opens.',
+          SettingRow.text(
+            addProjectStartsInText,
             control: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -58,11 +56,19 @@ class ThreadsPane extends StatelessWidget {
               ],
             ),
           ),
-          SettingRow(
-            title: 'Clone into host folders',
-            description: 'Clones go to github.com/owner/repo under the folder above, like ghq.',
+          SettingRow.text(
+            cloneIntoHostFoldersText,
             control: SettingSwitch(
               key: const Key('clone-into-host-folders'),
+              resetLabel: 'Reset clone into host folders to default',
+              onReset: settings.ghqCloneLayout
+                  ? () => save(
+                      const BridgeHostSettingsPatch(
+                        ghqCloneLayout: false,
+                        settleAfterOff: false,
+                      ),
+                    )
+                  : null,
               value: settings.ghqCloneLayout,
               onChanged: (on) => save(
                 BridgeHostSettingsPatch(
@@ -73,9 +79,8 @@ class ThreadsPane extends StatelessWidget {
             ),
           ),
           const SettingsSectionTitle('Snooze'),
-          SettingRow(
-            title: 'Snooze options',
-            description: 'Choices in every snooze menu, listed soonest first. Weekdays mean the next one after today.',
+          SettingRow.text(
+            snoozeOptionsText,
             control:
                 sameSnoozePresets(settings.snoozePresets, defaultSnoozePresets)
                 ? null
@@ -102,9 +107,8 @@ class ThreadsPane extends StatelessWidget {
             ),
           ),
           const SettingsSectionTitle('Usage limits'),
-          SettingRow(
-            title: 'Resume after usage limits',
-            description: 'Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.',
+          SettingRow.text(
+            resumeAfterUsageLimitsText,
             control: SettingSwitch(
               key: const Key('resume-limited-threads'),
               value: settings.autoResumeLimitedThreads,
@@ -116,9 +120,8 @@ class ThreadsPane extends StatelessWidget {
               ),
             ),
           ),
-          SettingRow(
-            title: 'Snooze until limits reset',
-            description: 'Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.',
+          SettingRow.text(
+            snoozeUntilLimitsResetText,
             control: SettingSwitch(
               key: const Key('snooze-limited-threads'),
               value: settings.snoozeLimitedThreads,
@@ -131,11 +134,19 @@ class ThreadsPane extends StatelessWidget {
             ),
           ),
           const SettingsSectionTitle('Auto-settle'),
-          SettingRow(
-            title: 'Auto-settle merged threads',
-            description: 'Settle a thread when its pull request merges. Closed pull requests still settle automatically.',
+          SettingRow.text(
+            autoSettleMergedThreadsText,
             control: SettingSwitch(
               key: const Key('auto-settle-merged'),
+              resetLabel: 'Reset auto-settle on merge to default',
+              onReset: settings.settleOnMerge
+                  ? null
+                  : () => save(
+                      const BridgeHostSettingsPatch(
+                        settleOnMerge: true,
+                        settleAfterOff: false,
+                      ),
+                    ),
               value: settings.settleOnMerge,
               onChanged: (on) => save(
                 BridgeHostSettingsPatch(
@@ -145,11 +156,19 @@ class ThreadsPane extends StatelessWidget {
               ),
             ),
           ),
-          SettingRow(
-            title: 'Auto-settle inactive threads',
-            description: 'Sidebar threads with no activity for this long settle automatically.',
+          SettingRow.text(
+            autoSettleInactiveThreadsText,
             control: SettingSwitch(
               key: const Key('auto-settle-inactive'),
+              resetLabel: 'Reset auto-settle to default',
+              onReset: days == 7
+                  ? null
+                  : () => save(
+                      const BridgeHostSettingsPatch(
+                        settleAfterDays: 7,
+                        settleAfterOff: false,
+                      ),
+                    ),
               value: days != null,
               onChanged: (on) => save(
                 on
@@ -162,10 +181,8 @@ class ThreadsPane extends StatelessWidget {
             ),
           ),
           if (days != null) ...[
-            SettingRow(
-              title: 'Days of inactivity before auto-settle',
-              description:
-                  'Any new activity un-settles a thread automatically.',
+            SettingRow.text(
+              daysOfInactivityBeforeAutoSettleText,
               control: _DaysField(
                 key: const Key('auto-settle-days'),
                 days: days,
@@ -177,9 +194,8 @@ class ThreadsPane extends StatelessWidget {
                 ),
               ),
             ),
-            SettingRow(
-              title: 'Keep threads with a PR',
-              description: 'Inactivity does not settle threads with a pull request. Merge and close still do.',
+            SettingRow.text(
+              keepThreadsWithAPrText,
               control: SettingSwitch(
                 key: const Key('keep-pull-requests'),
                 value: settings.keepPullRequests,
@@ -194,9 +210,8 @@ class ThreadsPane extends StatelessWidget {
           ],
           AdvancedFold(
             children: [
-              SettingRow(
-                title: 'Thread title instructions',
-                description: 'Appended to the prompt for new and regenerated thread titles.',
+              SettingRow.text(
+                threadTitleInstructionsText,
                 control: settings.threadTitleInstructions.isEmpty
                     ? null
                     : SettingResetIcon(
@@ -286,3 +301,58 @@ class _DaysFieldState extends State<_DaysField> {
     ],
   );
 }
+
+const addProjectStartsInText = SettingText(
+  'Add project starts in',
+  'Leave empty to use "~/" when the Add Project browser opens.',
+);
+const cloneIntoHostFoldersText = SettingText(
+  'Clone into host folders',
+  'Clones go to github.com/owner/repo under the folder above, like ghq.',
+);
+const snoozeOptionsText = SettingText(
+  'Snooze options',
+  'Choices in every snooze menu, listed soonest first. Weekdays mean the next one after today.',
+);
+const resumeAfterUsageLimitsText = SettingText(
+  'Resume after usage limits',
+  'Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.',
+);
+const snoozeUntilLimitsResetText = SettingText(
+  'Snooze until limits reset',
+  'Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.',
+);
+const autoSettleMergedThreadsText = SettingText(
+  'Auto-settle merged threads',
+  'Settle a thread when its pull request merges. Closed pull requests still settle automatically.',
+);
+const autoSettleInactiveThreadsText = SettingText(
+  'Auto-settle inactive threads',
+  'Sidebar threads with no activity for this long settle automatically.',
+);
+const daysOfInactivityBeforeAutoSettleText = SettingText(
+  'Days of inactivity before auto-settle',
+  'Any new activity un-settles a thread automatically.',
+);
+const keepThreadsWithAPrText = SettingText(
+  'Keep threads with a PR',
+  'Inactivity does not settle threads with a pull request. Merge and close still do.',
+);
+const threadTitleInstructionsText = SettingText(
+  'Thread title instructions',
+  'Appended to the prompt for new and regenerated thread titles.',
+);
+
+/// The settings of this page that the Settings search finds.
+const threadsTexts = [
+  addProjectStartsInText,
+  cloneIntoHostFoldersText,
+  snoozeOptionsText,
+  resumeAfterUsageLimitsText,
+  snoozeUntilLimitsResetText,
+  autoSettleMergedThreadsText,
+  autoSettleInactiveThreadsText,
+  daysOfInactivityBeforeAutoSettleText,
+  keepThreadsWithAPrText,
+  threadTitleInstructionsText,
+];

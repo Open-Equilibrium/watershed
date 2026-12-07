@@ -3,6 +3,13 @@ import 'package:flutter/material.dart';
 
 import 'agent/session_card_settings.dart';
 import 'appearance.dart';
+import 'settings/client_pages.dart';
+import 'settings/host_pages.dart';
+import 'settings/host_settings_pane.dart';
+import 'settings/projects_pane.dart';
+import 'settings/providers_pane.dart';
+import 'settings/source_control_pane.dart';
+import 'settings/worktrees_pane.dart';
 import 'controls.dart';
 import 'settings_file.dart';
 import 'shortcuts/keymap.dart';
@@ -63,27 +70,15 @@ const _groups = [
   ('More', [SettingsSection.archive]),
 ];
 
-/// The settings the search finds by their T3 Code titles, besides each page's own name.
-const _settingTitles = {
-  SettingsSection.providers: ['Text generation'],
-  SettingsSection.threads: [
-    'Auto-settle merged threads',
-    'Auto-settle inactive threads',
-    'Days of inactivity before auto-settle',
-    'Keep threads with a PR',
-  ],
-  SettingsSection.sourceControl: [
-    'Commit and pull request writing',
-    'Follow pull request templates',
-    'Source control writer model',
-  ],
-  SettingsSection.chat: ['Follow-up behavior', 'Tool calls in chat'],
-  SettingsSection.diffs: [
-    'Diff layout',
-    'Hide whitespace changes',
-    'Default diff file state',
-  ],
-  SettingsSection.worktrees: ['Start from remote'],
+/// The settings the search finds by their T3 Code title or description, by page.
+const _settingTexts = {
+  SettingsSection.providers: providersTexts,
+  SettingsSection.threads: threadsTexts,
+  SettingsSection.sourceControl: sourceControlTexts,
+  SettingsSection.chat: chatTexts,
+  SettingsSection.diffs: diffsTexts,
+  SettingsSection.worktrees: worktreesTexts,
+  SettingsSection.projects: projectsTexts,
 };
 
 class SettingsPage extends StatefulWidget {
@@ -143,6 +138,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _focus = FocusNode(debugLabel: 'settings');
   final _search = TextEditingController();
   String _query = '';
+  SettingText? _searched;
 
   @override
   void initState() {
@@ -188,20 +184,26 @@ class _SettingsPageState extends State<SettingsPage> {
     SettingsSection.archive => widget.archive,
   };
 
-  /// The pages and settings whose title holds the search text, pages first.
-  List<(String, SettingsSection)> _found() => [
+  /// The pages and settings whose title or description holds the search text, pages first.
+  List<(String, SettingsSection, SettingText?)> _found() => [
     for (final section in SettingsSection.values)
       if (_page(section) != null) ...[
         if (section.label.toLowerCase().contains(_query))
-          (section.label, section),
-        for (final title in _settingTitles[section] ?? const <String>[])
-          if (title.toLowerCase().contains(_query)) (title, section),
+          (section.label, section, null),
+        for (final text in _settingTexts[section] ?? const <SettingText>[])
+          if (text.title.toLowerCase().contains(_query) ||
+              text.description.toLowerCase().contains(_query))
+            (text.title, section, text),
       ],
   ];
 
-  void _open(SettingsSection section) {
+  /// Opens [section]; a [setting] the search found is shown in its page, with its fold open.
+  void _open(SettingsSection section, [SettingText? setting]) {
     _search.clear();
-    setState(() => _query = '');
+    setState(() {
+      _query = '';
+      _searched = setting;
+    });
     widget.onSection(section);
   }
 
@@ -270,9 +272,9 @@ class _SettingsPageState extends State<SettingsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (title, section) in found)
+        for (final (title, section, setting) in found)
           InkWell(
-            onTap: () => _open(section),
+            onTap: () => _open(section, setting),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
               child: Column(
@@ -351,9 +353,12 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                   ),
                   Expanded(
-                    child:
-                        _page(widget.section) ??
-                        ShortcutsPane(shortcuts: widget.shortcuts),
+                    child: SettingsFocus(
+                      setting: _searched,
+                      child:
+                          _page(widget.section) ??
+                          ShortcutsPane(shortcuts: widget.shortcuts),
+                    ),
                   ),
                 ],
               ),

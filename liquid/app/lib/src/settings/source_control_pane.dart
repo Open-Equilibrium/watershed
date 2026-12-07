@@ -28,6 +28,17 @@ class SourceControlPane extends StatelessWidget {
         SettingRow(
           title: 'Commit and pull request writing',
           description: _writingDescription(settings.writingMode),
+          reset: settings.writingMode == BridgeWritingMode.repoConventions
+              ? null
+              : SettingResetIcon(
+                  label: 'Reset commit and pull request writing to default',
+                  onPressed: () => save(
+                    const BridgeHostSettingsPatch(
+                      writingMode: BridgeWritingMode.repoConventions,
+                      settleAfterOff: false,
+                    ),
+                  ),
+                ),
           below: Segments<BridgeWritingMode>(
             options: const [
               (BridgeWritingMode.repoConventions, 'Repository conventions'),
@@ -54,12 +65,19 @@ class SourceControlPane extends StatelessWidget {
               ),
             ),
           ),
-        SettingRow(
-          title: 'Follow pull request templates',
-          description:
-              'Use the repository’s pull request template when it has one.',
+        SettingRow.text(
+          followPullRequestTemplatesText,
           control: SettingSwitch(
             key: const Key('follow-templates'),
+            resetLabel: 'Reset pull request templates to default',
+            onReset: settings.followTemplates
+                ? null
+                : () => save(
+                    const BridgeHostSettingsPatch(
+                      followTemplates: true,
+                      settleAfterOff: false,
+                    ),
+                  ),
             value: settings.followTemplates,
             onChanged: (on) => save(
               BridgeHostSettingsPatch(
@@ -219,9 +237,8 @@ class _WriterModelRowState extends State<_WriterModelRow> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SettingRow(
-          title: 'Source control writer model',
-          description: 'Model for commit messages, pull request text, and branch or bookmark names. When disabled, use the text generation model.',
+        SettingRow.text(
+          sourceControlWriterModelText,
           control: SettingSwitch(
             key: const Key('source-control-writer-switch'),
             value: writer != null,
@@ -246,3 +263,19 @@ class _WriterModelRowState extends State<_WriterModelRow> {
     );
   }
 }
+
+const followPullRequestTemplatesText = SettingText(
+  'Follow pull request templates',
+  'Use the repository’s pull request template when it has one.',
+);
+
+const sourceControlWriterModelText = SettingText(
+  'Source control writer model',
+  'Model for commit messages, pull request text, and branch or bookmark names. When disabled, use the text generation model.',
+);
+
+/// The settings of this page that the Settings search finds.
+const sourceControlTexts = [
+  followPullRequestTemplatesText,
+  sourceControlWriterModelText,
+];

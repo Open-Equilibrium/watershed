@@ -20,9 +20,8 @@ class WorktreesPane extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SettingsSectionTitle('Creation'),
-        SettingRow(
-          title: 'Worktree location',
-          description: 'Folder where new worktrees are created, on any drive, such as D:\\worktrees or ~/worktrees. Existing worktrees stay where they are. Leave empty to use the T3 home folder.',
+        SettingRow.text(
+          worktreeLocationText,
           control: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -53,11 +52,19 @@ class WorktreesPane extends StatelessWidget {
             ],
           ),
         ),
-        SettingRow(
-          title: 'Start from remote',
-          description: 'Uses the latest commit of the base branch’s tracked remote branch, even if its name differs. Otherwise uses the same-named branch on origin. Uses your local branch if that remote branch is missing.',
+        SettingRow.text(
+          startFromRemoteText,
           control: SettingSwitch(
             key: const Key('start-from-remote'),
+            resetLabel: 'Reset new worktrees start from remote to default',
+            onReset: settings.startFromRemote
+                ? null
+                : () => save(
+                    const BridgeHostSettingsPatch(
+                      startFromRemote: true,
+                      settleAfterOff: false,
+                    ),
+                  ),
             value: settings.startFromRemote,
             onChanged: (on) => save(
               BridgeHostSettingsPatch(
@@ -69,9 +76,8 @@ class WorktreesPane extends StatelessWidget {
         ),
         AdvancedFold(
           children: [
-            SettingRow(
-              title: 'Submodules',
-              description: 'How new worktrees populate git submodules. Projects and their t3.json can override it.',
+            SettingRow.text(
+              submodulesText,
               control: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -108,9 +114,8 @@ class WorktreesPane extends StatelessWidget {
           ],
         ),
         const SettingsSectionTitle('Branches'),
-        SettingRow(
-          title: 'Worktree branch naming',
-          description: 'Choose how new worktree branches are named from your first message.',
+        SettingRow.text(
+          worktreeBranchNamingText,
           control: settings.branchNamingMode == BridgeBranchNamingMode.static_
               ? null
               : SettingResetIcon(
@@ -151,9 +156,8 @@ class WorktreesPane extends StatelessWidget {
           ),
         ),
         if (settings.branchNamingMode == BridgeBranchNamingMode.static_)
-          SettingRow(
-            title: 'Branch prefix',
-            description: 'For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.',
+          SettingRow.text(
+            branchPrefixText,
             control: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -185,9 +189,8 @@ class WorktreesPane extends StatelessWidget {
             ),
           ),
         if (settings.branchNamingMode == BridgeBranchNamingMode.custom)
-          SettingRow(
-            title: 'Branch naming instructions',
-            description: 'Appended to the naming prompt. The model returns the complete branch name; no prefix or suffix is added.',
+          SettingRow.text(
+            branchNamingInstructionsText,
             control: settings.branchNameInstructions.isEmpty
                 ? null
                 : SettingResetIcon(
@@ -214,9 +217,8 @@ class WorktreesPane extends StatelessWidget {
             ),
           ),
         const SettingsSectionTitle('Cleanup'),
-        SettingRow(
-          title: 'Delete worktrees with deleted threads',
-          description: 'Remove unused worktrees when active or archived threads are deleted. Worktrees with local changes are kept.',
+        SettingRow.text(
+          deleteWorktreesWithDeletedThreadsText,
           control: SettingSwitch(
             key: const Key('delete-deleted-worktrees'),
             value: settings.worktreeOnDelete,
@@ -228,9 +230,8 @@ class WorktreesPane extends StatelessWidget {
             ),
           ),
         ),
-        SettingRow(
-          title: 'Delete merged worktrees',
-          description: 'Remove worktrees whose pull request is merged and whose commits are included in the default branch.',
+        SettingRow.text(
+          deleteMergedWorktreesText,
           control: SettingSwitch(
             key: const Key('delete-merged-worktrees'),
             value: settings.worktreeOnMerge,
@@ -242,9 +243,8 @@ class WorktreesPane extends StatelessWidget {
             ),
           ),
         ),
-        SettingRow(
-          title: 'Delete inactive worktrees',
-          description: 'Remove worktrees after their threads have been inactive for this many days. Branches and thread history are kept.',
+        SettingRow.text(
+          deleteInactiveWorktreesText,
           control: RetentionField(
             switchKey: const Key('delete-inactive-worktrees'),
             fieldKey: const Key('inactive-worktree-days'),
@@ -260,9 +260,8 @@ class WorktreesPane extends StatelessWidget {
         ),
         AdvancedFold(
           children: [
-            SettingRow(
-              title: 'Delete settled worktrees',
-              description: 'Remove worktrees this many days after their thread settles. Set 0 days to remove them at the next cleanup. Branches and thread history are kept.',
+            SettingRow.text(
+              deleteSettledWorktreesText,
               control: RetentionField(
                 switchKey: const Key('delete-settled-worktrees'),
                 fieldKey: const Key('settled-worktree-days'),
@@ -276,10 +275,8 @@ class WorktreesPane extends StatelessWidget {
                 ),
               ),
             ),
-            SettingRow(
-              title: 'Delete unchanged worktrees',
-              description:
-                  'Remove worktrees with no commits beyond the default branch.',
+            SettingRow.text(
+              deleteUnchangedWorktreesText,
               control: SettingSwitch(
                 key: const Key('delete-unchanged-worktrees'),
                 value: settings.worktreeUnchanged,
@@ -376,3 +373,63 @@ class RetentionField extends StatelessWidget {
     ],
   );
 }
+
+const worktreeLocationText = SettingText(
+  'Worktree location',
+  'Folder where new worktrees are created, on any drive, such as D:\\worktrees or ~/worktrees. Existing worktrees stay where they are. Leave empty to use the T3 home folder.',
+);
+const startFromRemoteText = SettingText(
+  'Start from remote',
+  'Uses the latest commit of the base branch’s tracked remote branch, even if its name differs. Otherwise uses the same-named branch on origin. Uses your local branch if that remote branch is missing.',
+);
+const submodulesText = SettingText(
+  'Submodules',
+  'How new worktrees populate git submodules. Projects and their t3.json can override it.',
+);
+const worktreeBranchNamingText = SettingText(
+  'Worktree branch naming',
+  'Choose how new worktree branches are named from your first message.',
+);
+const branchPrefixText = SettingText(
+  'Branch prefix',
+  'For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.',
+);
+const branchNamingInstructionsText = SettingText(
+  'Branch naming instructions',
+  'Appended to the naming prompt. The model returns the complete branch name; no prefix or suffix is added.',
+);
+const deleteWorktreesWithDeletedThreadsText = SettingText(
+  'Delete worktrees with deleted threads',
+  'Remove unused worktrees when active or archived threads are deleted. Worktrees with local changes are kept.',
+);
+const deleteMergedWorktreesText = SettingText(
+  'Delete merged worktrees',
+  'Remove worktrees whose pull request is merged and whose commits are included in the default branch.',
+);
+const deleteInactiveWorktreesText = SettingText(
+  'Delete inactive worktrees',
+  'Remove worktrees after their threads have been inactive for this many days. Branches and thread history are kept.',
+);
+const deleteSettledWorktreesText = SettingText(
+  'Delete settled worktrees',
+  'Remove worktrees this many days after their thread settles. Set 0 days to remove them at the next cleanup. Branches and thread history are kept.',
+);
+const deleteUnchangedWorktreesText = SettingText(
+  'Delete unchanged worktrees',
+  'Remove worktrees with no commits beyond the default branch.',
+);
+
+/// The settings of this page that the Settings search finds.
+const worktreesTexts = [
+  worktreeLocationText,
+  startFromRemoteText,
+  submodulesText,
+  worktreeBranchNamingText,
+  branchPrefixText,
+  branchNamingInstructionsText,
+  deleteWorktreesWithDeletedThreadsText,
+  deleteMergedWorktreesText,
+  deleteInactiveWorktreesText,
+  deleteSettledWorktreesText,
+  deleteUnchangedWorktreesText,
+];

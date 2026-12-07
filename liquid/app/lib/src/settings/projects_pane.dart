@@ -230,10 +230,8 @@ class _ProjectSettingsState extends State<_ProjectSettings> {
         if (settings == null) ...[
           if (_problem == null) const LoadingRow(),
         ] else ...[
-          SettingRow(
-            title: 'Actions',
-            description:
-                "Commands that run in this project's checkout or its worktree.",
+          SettingRow.text(
+            actionsText,
             control: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -256,13 +254,9 @@ class _ProjectSettingsState extends State<_ProjectSettings> {
               onEdit: () => unawaited(_edit(settings, action)),
             ),
           if (settings.file.status == BridgeProjectFileStatus.invalid)
-            const SettingRow(
-              title: 't3.json is invalid',
-              description: 'A t3.json exists in this checkout but fails to parse, so every action and icon it declares is ignored. Check the JSON syntax and icon values.',
-            ),
-          SettingRow(
-            title: 'Automatically pull',
-            description: "Keeps this project's default branch current when the checkout has no local changes or commits.",
+            SettingRow.text(t3JsonIsInvalidText),
+          SettingRow.text(
+            automaticallyPullText,
             control: SettingSwitch(
               key: Key('automatic-pull ${widget.project.root}'),
               value: settings.autoPull,
@@ -488,3 +482,19 @@ class _ImportDialog extends StatelessWidget {
     ],
   );
 }
+
+const actionsText = SettingText(
+  'Actions',
+  "Commands that run in this project's checkout or its worktree.",
+);
+const t3JsonIsInvalidText = SettingText(
+  't3.json is invalid',
+  'A t3.json exists in this checkout but fails to parse, so every action and icon it declares is ignored. Check the JSON syntax and icon values.',
+);
+const automaticallyPullText = SettingText(
+  'Automatically pull',
+  "Keeps this project's default branch current when the checkout has no local changes or commits.",
+);
+
+/// The settings of this page that the Settings search finds.
+const projectsTexts = [actionsText, t3JsonIsInvalidText, automaticallyPullText];

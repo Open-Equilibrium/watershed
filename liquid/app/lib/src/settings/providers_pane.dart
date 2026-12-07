@@ -9,6 +9,7 @@ import '../session/backend.dart';
 import '../session/model_favorites.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'host_settings_pane.dart';
 
 /// T3 Code's Providers page with its Text generation section: the model T3 Code uses for thread
 /// titles and other generated text, saved as T3's text generation setting.
@@ -114,7 +115,7 @@ class _ProvidersPaneState extends State<ProvidersPane> {
           for (final status in _statuses ?? const <BridgeProviderStatus>[])
             _ProviderStatusRow(status: status),
           Text(
-            'Text generation',
+            textGenerationText.title,
             style: TextStyle(
               fontSize: WsMetrics.fsUi,
               fontWeight: WsMetrics.fwSemibold,
@@ -122,7 +123,7 @@ class _ProvidersPaneState extends State<ProvidersPane> {
             ),
           ),
           Text(
-            'For thread titles and other generated text.',
+            textGenerationText.description,
             style: TextStyle(
               fontSize: WsMetrics.fsCompact,
               color: ws.textMuted,
@@ -214,3 +215,11 @@ class _ProviderStatusRow extends StatelessWidget {
     );
   }
 }
+
+const textGenerationText = SettingText(
+  'Text generation',
+  'For thread titles and other generated text.',
+);
+
+/// The settings of this page that the Settings search finds.
+const providersTexts = [textGenerationText];

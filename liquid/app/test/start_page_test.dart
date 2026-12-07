@@ -659,6 +659,67 @@ void main() {
   );
 
   testWidgets(
+    'Settings search finds a setting by its description and opens its folded Advanced section',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tester.enterText(
+        inSettings(find.byKey(const Key('settings-search'))),
+        'populate',
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, inSettings(find.text('Submodules')));
+      expect(inSettings(find.text('Top level only')), findsOneWidget);
+    },
+  );
+
+  testWidgets('Threads reset auto-settle to T3 Code\'s defaults', (tester) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Threads')));
+    await tap(tester, inSettings(find.byKey(const Key('auto-settle-merged'))));
+    expect(project.hostSettingsValue.settleOnMerge, isFalse);
+    await tap(
+      tester,
+      inSettings(find.byTooltip('Reset auto-settle on merge to default')),
+    );
+    expect(project.hostSettingsValue.settleOnMerge, isTrue);
+    await tap(tester, inSettings(find.byKey(const Key('auto-settle-inactive'))));
+    expect(project.hostSettingsValue.settleAfterDays, isNull);
+    await tap(tester, inSettings(find.byTooltip('Reset auto-settle to default')));
+    expect(project.hostSettingsValue.settleAfterDays, 7);
+  });
+
+  testWidgets(
+    'Worktrees reset starting new worktrees from the remote to T3 Code\'s default',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Worktrees')));
+      await tap(tester, inSettings(find.byKey(const Key('start-from-remote'))));
+      expect(project.hostSettingsValue.startFromRemote, isFalse);
+      await tap(
+        tester,
+        inSettings(
+          find.byTooltip('Reset new worktrees start from remote to default'),
+        ),
+      );
+      expect(project.hostSettingsValue.startFromRemote, isTrue);
+    },
+  );
+
+  testWidgets('Diffs reset the layout to T3 Code\'s default', (tester) async {
+    final diff = DiffSettingsController();
+    await show(tester, diff: diff);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Diffs & pull requests')));
+    await tap(tester, inSettings(find.text('Split')));
+    expect(diff.value.layout, DiffLayout.split);
+    await tap(tester, inSettings(find.byTooltip('Reset diff layout to default')));
+    expect(diff.value.layout, DiffLayout.stacked);
+  });
+
+  testWidgets(
     'Providers list each instance with the status T3 Code shows for it',
     (tester) async {
       await show(tester);
