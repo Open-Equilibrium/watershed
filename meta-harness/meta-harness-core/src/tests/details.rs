@@ -212,3 +212,44 @@ async fn the_usage_limits_of_the_thread_provider_show_remaining_room_pace_and_no
         Some("This account has no subscription limits.")
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_editors_the_server_offers_open_the_thread_folder_and_the_host_load_is_read() {
+    let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let seen = opened.clone();
+    let (_fake, thread) =
+        follow_answering(
+            projection(json!({})),
+            1,
+            move |tag, payload, id| match tag {
+                "server.getConfig" => {
+                    vec![ok(id, json!({"availableEditors": ["cursor", "vscode"]}))]
+                }
+                "shell.openInEditor" => {
+                    seen.lock().unwrap().push(payload.clone());
+                    vec![ok(id, json!(null))]
+                }
+                "server.getHostResources" => vec![ok(
+                    id,
+                    json!({"sampledAt": 1, "cpuUtilization": 0.25, "cpuCount": 8,
+                       "availableMemoryBytes": 4, "totalMemoryBytes": 16,
+                       "diskFreeBytes": 100, "diskTotalBytes": 400}),
+                )],
+                _ => vec![ok(id, json!({}))],
+            },
+        )
+        .await;
+    assert_eq!(
+        thread.editors().await.unwrap(),
+        vec!["cursor".to_owned(), "vscode".to_owned()]
+    );
+    thread.open_in_editor("vscode").await.unwrap();
+    assert_eq!(
+        opened.lock().unwrap().as_slice(),
+        [json!({"cwd": thread.folder(), "editor": "vscode"})]
+    );
+    let load = thread.host_resources().await.unwrap();
+    assert_eq!(load.cpu_utilization, Some(0.25));
+    assert_eq!((load.cpu_count, load.total_memory_bytes), (8, 16));
+    assert_eq!(load.disk_free_bytes, Some(100));
+}

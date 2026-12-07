@@ -7,7 +7,7 @@ use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     Automation, Context, FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff,
-    HandoffOption, Lineage, LineageChanges, LocalServer, ModelChoice, Permissions,
+    HandoffOption, HostResources, Lineage, LineageChanges, LocalServer, ModelChoice, Permissions,
     PullRequestDetail, Refs, RequestId, ResolvedPullRequest, Snapshot, StartThread, Statistics,
     ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, Turn, UsageLimits, Watch,
 };
@@ -208,6 +208,8 @@ reads! {
     record: Record -> Value;
     stop: Stop -> ();
     usage_limits: UsageLimits -> Option<UsageLimits>;
+    editors: Editors -> Vec<String>;
+    host_resources: HostResources -> HostResources;
     lineage: Lineage -> Lineage;
     merge_back: MergeBack -> ();
     disconnect: Disconnect -> ();
@@ -353,6 +355,10 @@ impl Thread {
     pub async fn stop_subagent(&self, subagent: &str) -> Result<(), String> {
         self.call(ThreadCall::StopSubagent(subagent.to_owned()))
             .await
+    }
+
+    pub async fn open_in_editor(&self, editor: &str) -> Result<(), String> {
+        self.call(ThreadCall::OpenInEditor(editor.to_owned())).await
     }
 }
 

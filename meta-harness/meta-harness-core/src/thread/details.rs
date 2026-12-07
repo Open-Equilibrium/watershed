@@ -14,6 +14,17 @@ pub struct LocalServer {
     pub terminal: bool,
 }
 
+/// The machine a thread runs on, as T3 samples it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+pub struct HostResources {
+    pub cpu_utilization: Option<f64>,
+    pub cpu_count: u64,
+    pub available_memory_bytes: u64,
+    pub total_memory_bytes: u64,
+    pub disk_free_bytes: Option<u64>,
+    pub disk_total_bytes: Option<u64>,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunStatus {
     Never,
@@ -346,6 +357,43 @@ impl Thread {
             self.save_routine(&task, true).await?;
         }
         Ok(())
+    }
+
+    /// The editors T3 found installed on the host, by T3's editor id.
+    pub async fn editors(&self) -> Result<Vec<String>, String> {
+        let config = self.client.call("server.getConfig", json!({})).await?;
+        Ok(config["availableEditors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|id| id.as_str().map(str::to_owned))
+            .collect())
+    }
+
+    /// Opens the thread's folder in an editor on the host, as T3's shell does.
+    pub async fn open_in_editor(&self, editor: &str) -> Result<(), String> {
+        self.client
+            .call(
+                "shell.openInEditor",
+                json!({"cwd": self.folder(), "editor": editor}),
+            )
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn host_resources(&self) -> Result<HostResources, String> {
+        let value = self
+            .client
+            .call("server.getHostResources", json!({}))
+            .await?;
+        Ok(HostResources {
+            cpu_utilization: value["cpuUtilization"].as_f64(),
+            cpu_count: value["cpuCount"].as_u64().unwrap_or_default(),
+            available_memory_bytes: value["availableMemoryBytes"].as_u64().unwrap_or_default(),
+            total_memory_bytes: value["totalMemoryBytes"].as_u64().unwrap_or_default(),
+            disk_free_bytes: value["diskFreeBytes"].as_u64(),
+            disk_total_bytes: value["diskTotalBytes"].as_u64(),
+        })
     }
 
     pub async fn usage_limits(&self) -> Result<Option<UsageLimits>, String> {

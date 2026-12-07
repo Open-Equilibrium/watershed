@@ -20,7 +20,8 @@ mod stream;
 
 pub(crate) use details::routine;
 pub use details::{
-    Automation, LocalServer, Pace, RunStatus, Schedule, ScheduleKind, UsageLimits, UsageWindow,
+    Automation, HostResources, LocalServer, Pace, RunStatus, Schedule, ScheduleKind, UsageLimits,
+    UsageWindow,
 };
 pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
 use record::{active, predecessor, ready_checkpoint, run_id, turns};
@@ -181,12 +182,16 @@ impl Thread {
         &self.id
     }
 
-    pub fn git(&self) -> crate::Git {
-        let cwd = self.worktree().map_or_else(
+    /// The folder the thread works in: its worktree, else its project root.
+    pub(crate) fn folder(&self) -> String {
+        self.worktree().map_or_else(
             || self.root.clone(),
             |path| path.to_string_lossy().into_owned(),
-        );
-        crate::Git::new(self.client.clone(), cwd, Some(self.id.clone()))
+        )
+    }
+
+    pub fn git(&self) -> crate::Git {
+        crate::Git::new(self.client.clone(), self.folder(), Some(self.id.clone()))
     }
 
     pub async fn set_branch(
