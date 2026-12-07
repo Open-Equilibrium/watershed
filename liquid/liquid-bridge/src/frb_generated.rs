@@ -11031,6 +11031,19 @@ impl SseDecode for crate::api::workspace::BridgeBlockKind {
     }
 }
 
+impl SseDecode for crate::api::session::BridgeBranchNamingMode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::session::BridgeBranchNamingMode::Static,
+            1 => crate::api::session::BridgeBranchNamingMode::Semantic,
+            2 => crate::api::session::BridgeBranchNamingMode::Custom,
+            _ => unreachable!("Invalid variant for BridgeBranchNamingMode: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::git::BridgeBranchPullRequest {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -12050,6 +12063,22 @@ impl SseDecode for crate::api::session::BridgeHostSettings {
         let mut var_addProjectBaseDirectory = <String>::sse_decode(deserializer);
         let mut var_ghqCloneLayout = <bool>::sse_decode(deserializer);
         let mut var_threadTitleInstructions = <String>::sse_decode(deserializer);
+        let mut var_worktreesDirectory = <String>::sse_decode(deserializer);
+        let mut var_worktreeSubmodules =
+            <crate::api::session::BridgeWorktreeSubmodules>::sse_decode(deserializer);
+        let mut var_branchNamingMode =
+            <crate::api::session::BridgeBranchNamingMode>::sse_decode(deserializer);
+        let mut var_branchNamePrefix = <String>::sse_decode(deserializer);
+        let mut var_branchNameInstructions = <String>::sse_decode(deserializer);
+        let mut var_worktreeKeepWhen =
+            <crate::api::session::BridgeKeepWhen>::sse_decode(deserializer);
+        let mut var_worktreeAfter =
+            <crate::api::session::BridgeRetention>::sse_decode(deserializer);
+        let mut var_worktreeSettledAfter =
+            <crate::api::session::BridgeRetention>::sse_decode(deserializer);
+        let mut var_worktreeOnDelete = <bool>::sse_decode(deserializer);
+        let mut var_worktreeOnMerge = <bool>::sse_decode(deserializer);
+        let mut var_worktreeUnchanged = <bool>::sse_decode(deserializer);
         return crate::api::session::BridgeHostSettings {
             settle_on_merge: var_settleOnMerge,
             settle_after_days: var_settleAfterDays,
@@ -12064,6 +12093,17 @@ impl SseDecode for crate::api::session::BridgeHostSettings {
             add_project_base_directory: var_addProjectBaseDirectory,
             ghq_clone_layout: var_ghqCloneLayout,
             thread_title_instructions: var_threadTitleInstructions,
+            worktrees_directory: var_worktreesDirectory,
+            worktree_submodules: var_worktreeSubmodules,
+            branch_naming_mode: var_branchNamingMode,
+            branch_name_prefix: var_branchNamePrefix,
+            branch_name_instructions: var_branchNameInstructions,
+            worktree_keep_when: var_worktreeKeepWhen,
+            worktree_after: var_worktreeAfter,
+            worktree_settled_after: var_worktreeSettledAfter,
+            worktree_on_delete: var_worktreeOnDelete,
+            worktree_on_merge: var_worktreeOnMerge,
+            worktree_unchanged: var_worktreeUnchanged,
         };
     }
 }
@@ -12087,6 +12127,22 @@ impl SseDecode for crate::api::session::BridgeHostSettingsPatch {
         let mut var_addProjectBaseDirectory = <Option<String>>::sse_decode(deserializer);
         let mut var_ghqCloneLayout = <Option<bool>>::sse_decode(deserializer);
         let mut var_threadTitleInstructions = <Option<String>>::sse_decode(deserializer);
+        let mut var_worktreesDirectory = <Option<String>>::sse_decode(deserializer);
+        let mut var_worktreeSubmodules =
+            <Option<crate::api::session::BridgeWorktreeSubmodules>>::sse_decode(deserializer);
+        let mut var_branchNamingMode =
+            <Option<crate::api::session::BridgeBranchNamingMode>>::sse_decode(deserializer);
+        let mut var_branchNamePrefix = <Option<String>>::sse_decode(deserializer);
+        let mut var_branchNameInstructions = <Option<String>>::sse_decode(deserializer);
+        let mut var_worktreeKeepWhen =
+            <Option<crate::api::session::BridgeKeepWhen>>::sse_decode(deserializer);
+        let mut var_worktreeAfter =
+            <Option<crate::api::session::BridgeRetention>>::sse_decode(deserializer);
+        let mut var_worktreeSettledAfter =
+            <Option<crate::api::session::BridgeRetention>>::sse_decode(deserializer);
+        let mut var_worktreeOnDelete = <Option<bool>>::sse_decode(deserializer);
+        let mut var_worktreeOnMerge = <Option<bool>>::sse_decode(deserializer);
+        let mut var_worktreeUnchanged = <Option<bool>>::sse_decode(deserializer);
         return crate::api::session::BridgeHostSettingsPatch {
             settle_on_merge: var_settleOnMerge,
             settle_after_days: var_settleAfterDays,
@@ -12102,6 +12158,17 @@ impl SseDecode for crate::api::session::BridgeHostSettingsPatch {
             add_project_base_directory: var_addProjectBaseDirectory,
             ghq_clone_layout: var_ghqCloneLayout,
             thread_title_instructions: var_threadTitleInstructions,
+            worktrees_directory: var_worktreesDirectory,
+            worktree_submodules: var_worktreeSubmodules,
+            branch_naming_mode: var_branchNamingMode,
+            branch_name_prefix: var_branchNamePrefix,
+            branch_name_instructions: var_branchNameInstructions,
+            worktree_keep_when: var_worktreeKeepWhen,
+            worktree_after: var_worktreeAfter,
+            worktree_settled_after: var_worktreeSettledAfter,
+            worktree_on_delete: var_worktreeOnDelete,
+            worktree_on_merge: var_worktreeOnMerge,
+            worktree_unchanged: var_worktreeUnchanged,
         };
     }
 }
@@ -12161,6 +12228,19 @@ impl SseDecode for crate::api::events::BridgeItemKind {
             7 => crate::api::events::BridgeItemKind::TaskList,
             8 => crate::api::events::BridgeItemKind::ProposedPlan,
             _ => unreachable!("Invalid variant for BridgeItemKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::session::BridgeKeepWhen {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::session::BridgeKeepWhen::AnyLocalFiles,
+            1 => crate::api::session::BridgeKeepWhen::UncommittedChanges,
+            2 => crate::api::session::BridgeKeepWhen::TrackedChanges,
+            _ => unreachable!("Invalid variant for BridgeKeepWhen: {}", inner),
         };
     }
 }
@@ -13420,6 +13500,18 @@ impl SseDecode for crate::api::workspace::BridgeResourceKind {
     }
 }
 
+impl SseDecode for crate::api::session::BridgeRetention {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_enabled = <bool>::sse_decode(deserializer);
+        let mut var_days = <u32>::sse_decode(deserializer);
+        return crate::api::session::BridgeRetention {
+            enabled: var_enabled,
+            days: var_days,
+        };
+    }
+}
+
 impl SseDecode for crate::api::history::BridgeReverted {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -14472,6 +14564,20 @@ impl SseDecode for crate::api::automation::BridgeWorkspaceAutomation {
             last: var_last,
             owner: var_owner,
             role: var_role,
+        };
+    }
+}
+
+impl SseDecode for crate::api::session::BridgeWorktreeSubmodules {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::session::BridgeWorktreeSubmodules::Inherit,
+            1 => crate::api::session::BridgeWorktreeSubmodules::Recursive,
+            2 => crate::api::session::BridgeWorktreeSubmodules::TopLevel,
+            3 => crate::api::session::BridgeWorktreeSubmodules::Skip,
+            _ => unreachable!("Invalid variant for BridgeWorktreeSubmodules: {}", inner),
         };
     }
 }
@@ -16010,6 +16116,19 @@ impl SseDecode for Option<crate::api::automation::BridgeAutomationSetup> {
     }
 }
 
+impl SseDecode for Option<crate::api::session::BridgeBranchNamingMode> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::session::BridgeBranchNamingMode>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::git::BridgeBranchPullRequest> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16186,6 +16305,19 @@ impl SseDecode for Option<crate::api::events::BridgeItem> {
     }
 }
 
+impl SseDecode for Option<crate::api::session::BridgeKeepWhen> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::session::BridgeKeepWhen>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::automation::BridgeLastRun> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16291,6 +16423,19 @@ impl SseDecode for Option<crate::api::events::BridgeRequest> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::events::BridgeRequest>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::session::BridgeRetention> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::session::BridgeRetention>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -16417,6 +16562,19 @@ impl SseDecode for Option<crate::api::details::BridgeUsageLimits> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::details::BridgeUsageLimits>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::session::BridgeWorktreeSubmodules> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::session::BridgeWorktreeSubmodules>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -18422,6 +18580,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeBlockKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeBranchNamingMode {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Static => 0.into_dart(),
+            Self::Semantic => 1.into_dart(),
+            Self::Custom => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeBranchNamingMode
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeBranchNamingMode>
+    for crate::api::session::BridgeBranchNamingMode
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeBranchNamingMode {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::git::BridgeBranchPullRequest {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -19831,6 +20011,17 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeHostSettings {
             self.add_project_base_directory.into_into_dart().into_dart(),
             self.ghq_clone_layout.into_into_dart().into_dart(),
             self.thread_title_instructions.into_into_dart().into_dart(),
+            self.worktrees_directory.into_into_dart().into_dart(),
+            self.worktree_submodules.into_into_dart().into_dart(),
+            self.branch_naming_mode.into_into_dart().into_dart(),
+            self.branch_name_prefix.into_into_dart().into_dart(),
+            self.branch_name_instructions.into_into_dart().into_dart(),
+            self.worktree_keep_when.into_into_dart().into_dart(),
+            self.worktree_after.into_into_dart().into_dart(),
+            self.worktree_settled_after.into_into_dart().into_dart(),
+            self.worktree_on_delete.into_into_dart().into_dart(),
+            self.worktree_on_merge.into_into_dart().into_dart(),
+            self.worktree_unchanged.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19866,6 +20057,17 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeHostSettingsPa
             self.add_project_base_directory.into_into_dart().into_dart(),
             self.ghq_clone_layout.into_into_dart().into_dart(),
             self.thread_title_instructions.into_into_dart().into_dart(),
+            self.worktrees_directory.into_into_dart().into_dart(),
+            self.worktree_submodules.into_into_dart().into_dart(),
+            self.branch_naming_mode.into_into_dart().into_dart(),
+            self.branch_name_prefix.into_into_dart().into_dart(),
+            self.branch_name_instructions.into_into_dart().into_dart(),
+            self.worktree_keep_when.into_into_dart().into_dart(),
+            self.worktree_after.into_into_dart().into_dart(),
+            self.worktree_settled_after.into_into_dart().into_dart(),
+            self.worktree_on_delete.into_into_dart().into_dart(),
+            self.worktree_on_merge.into_into_dart().into_dart(),
+            self.worktree_unchanged.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19956,6 +20158,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::events::BridgeItemKind>
     for crate::api::events::BridgeItemKind
 {
     fn into_into_dart(self) -> crate::api::events::BridgeItemKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeKeepWhen {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::AnyLocalFiles => 0.into_dart(),
+            Self::UncommittedChanges => 1.into_dart(),
+            Self::TrackedChanges => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeKeepWhen
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeKeepWhen>
+    for crate::api::session::BridgeKeepWhen
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeKeepWhen {
         self
     }
 }
@@ -21571,6 +21795,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeResourceKind
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeRetention {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.enabled.into_into_dart().into_dart(),
+            self.days.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeRetention
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeRetention>
+    for crate::api::session::BridgeRetention
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeRetention {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeReverted {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -23050,6 +23295,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::automation::BridgeWorkspaceAu
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeWorktreeSubmodules {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Inherit => 0.into_dart(),
+            Self::Recursive => 1.into_dart(),
+            Self::TopLevel => 2.into_dart(),
+            Self::Skip => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeWorktreeSubmodules
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeWorktreeSubmodules>
+    for crate::api::session::BridgeWorktreeSubmodules
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeWorktreeSubmodules {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeWritingMode {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -23736,6 +24004,23 @@ impl SseEncode for crate::api::workspace::BridgeBlockKind {
                 crate::api::workspace::BridgeBlockKind::Math => 7,
                 crate::api::workspace::BridgeBlockKind::App => 8,
                 crate::api::workspace::BridgeBlockKind::Unknown => 9,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::session::BridgeBranchNamingMode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::session::BridgeBranchNamingMode::Static => 0,
+                crate::api::session::BridgeBranchNamingMode::Semantic => 1,
+                crate::api::session::BridgeBranchNamingMode::Custom => 2,
                 _ => {
                     unimplemented!("");
                 }
@@ -24551,6 +24836,23 @@ impl SseEncode for crate::api::session::BridgeHostSettings {
         <String>::sse_encode(self.add_project_base_directory, serializer);
         <bool>::sse_encode(self.ghq_clone_layout, serializer);
         <String>::sse_encode(self.thread_title_instructions, serializer);
+        <String>::sse_encode(self.worktrees_directory, serializer);
+        <crate::api::session::BridgeWorktreeSubmodules>::sse_encode(
+            self.worktree_submodules,
+            serializer,
+        );
+        <crate::api::session::BridgeBranchNamingMode>::sse_encode(
+            self.branch_naming_mode,
+            serializer,
+        );
+        <String>::sse_encode(self.branch_name_prefix, serializer);
+        <String>::sse_encode(self.branch_name_instructions, serializer);
+        <crate::api::session::BridgeKeepWhen>::sse_encode(self.worktree_keep_when, serializer);
+        <crate::api::session::BridgeRetention>::sse_encode(self.worktree_after, serializer);
+        <crate::api::session::BridgeRetention>::sse_encode(self.worktree_settled_after, serializer);
+        <bool>::sse_encode(self.worktree_on_delete, serializer);
+        <bool>::sse_encode(self.worktree_on_merge, serializer);
+        <bool>::sse_encode(self.worktree_unchanged, serializer);
     }
 }
 
@@ -24574,6 +24876,29 @@ impl SseEncode for crate::api::session::BridgeHostSettingsPatch {
         <Option<String>>::sse_encode(self.add_project_base_directory, serializer);
         <Option<bool>>::sse_encode(self.ghq_clone_layout, serializer);
         <Option<String>>::sse_encode(self.thread_title_instructions, serializer);
+        <Option<String>>::sse_encode(self.worktrees_directory, serializer);
+        <Option<crate::api::session::BridgeWorktreeSubmodules>>::sse_encode(
+            self.worktree_submodules,
+            serializer,
+        );
+        <Option<crate::api::session::BridgeBranchNamingMode>>::sse_encode(
+            self.branch_naming_mode,
+            serializer,
+        );
+        <Option<String>>::sse_encode(self.branch_name_prefix, serializer);
+        <Option<String>>::sse_encode(self.branch_name_instructions, serializer);
+        <Option<crate::api::session::BridgeKeepWhen>>::sse_encode(
+            self.worktree_keep_when,
+            serializer,
+        );
+        <Option<crate::api::session::BridgeRetention>>::sse_encode(self.worktree_after, serializer);
+        <Option<crate::api::session::BridgeRetention>>::sse_encode(
+            self.worktree_settled_after,
+            serializer,
+        );
+        <Option<bool>>::sse_encode(self.worktree_on_delete, serializer);
+        <Option<bool>>::sse_encode(self.worktree_on_merge, serializer);
+        <Option<bool>>::sse_encode(self.worktree_unchanged, serializer);
     }
 }
 
@@ -24615,6 +24940,23 @@ impl SseEncode for crate::api::events::BridgeItemKind {
                 crate::api::events::BridgeItemKind::Error => 6,
                 crate::api::events::BridgeItemKind::TaskList => 7,
                 crate::api::events::BridgeItemKind::ProposedPlan => 8,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::session::BridgeKeepWhen {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::session::BridgeKeepWhen::AnyLocalFiles => 0,
+                crate::api::session::BridgeKeepWhen::UncommittedChanges => 1,
+                crate::api::session::BridgeKeepWhen::TrackedChanges => 2,
                 _ => {
                     unimplemented!("");
                 }
@@ -25600,6 +25942,14 @@ impl SseEncode for crate::api::workspace::BridgeResourceKind {
     }
 }
 
+impl SseEncode for crate::api::session::BridgeRetention {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.enabled, serializer);
+        <u32>::sse_encode(self.days, serializer);
+    }
+}
+
 impl SseEncode for crate::api::history::BridgeReverted {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -26425,6 +26775,24 @@ impl SseEncode for crate::api::automation::BridgeWorkspaceAutomation {
         <Option<crate::api::automation::BridgeLastRun>>::sse_encode(self.last, serializer);
         <Option<String>>::sse_encode(self.owner, serializer);
         <String>::sse_encode(self.role, serializer);
+    }
+}
+
+impl SseEncode for crate::api::session::BridgeWorktreeSubmodules {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::session::BridgeWorktreeSubmodules::Inherit => 0,
+                crate::api::session::BridgeWorktreeSubmodules::Recursive => 1,
+                crate::api::session::BridgeWorktreeSubmodules::TopLevel => 2,
+                crate::api::session::BridgeWorktreeSubmodules::Skip => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -27586,6 +27954,16 @@ impl SseEncode for Option<crate::api::automation::BridgeAutomationSetup> {
     }
 }
 
+impl SseEncode for Option<crate::api::session::BridgeBranchNamingMode> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::session::BridgeBranchNamingMode>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::git::BridgeBranchPullRequest> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -27726,6 +28104,16 @@ impl SseEncode for Option<crate::api::events::BridgeItem> {
     }
 }
 
+impl SseEncode for Option<crate::api::session::BridgeKeepWhen> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::session::BridgeKeepWhen>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::automation::BridgeLastRun> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -27812,6 +28200,16 @@ impl SseEncode for Option<crate::api::events::BridgeRequest> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::events::BridgeRequest>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::session::BridgeRetention> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::session::BridgeRetention>::sse_encode(value, serializer);
         }
     }
 }
@@ -27912,6 +28310,16 @@ impl SseEncode for Option<crate::api::details::BridgeUsageLimits> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::details::BridgeUsageLimits>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::session::BridgeWorktreeSubmodules> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::session::BridgeWorktreeSubmodules>::sse_encode(value, serializer);
         }
     }
 }

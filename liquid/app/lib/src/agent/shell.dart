@@ -23,6 +23,7 @@ import '../session/session_state.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
+import '../settings/worktrees_pane.dart';
 import '../settings/client_pages.dart';
 import '../settings/providers_pane.dart';
 import '../settings/source_control_pane.dart';

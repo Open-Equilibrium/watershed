@@ -1,7 +1,8 @@
 use super::*;
 use meta_harness_core::{
-    HostSettings, HostSettingsPatch, SettleAfter, SnoozeDay, SnoozePreset, WritingMode,
-    WritingStyle, WritingStylePatch, default_snooze_presets,
+    BranchNamingMode, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter, SnoozeDay,
+    SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle, WritingStylePatch,
+    default_snooze_presets,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -201,6 +202,17 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
             add_project_base_directory: String::new(),
             ghq_clone_layout: false,
             thread_title_instructions: String::new(),
+            worktrees_directory: String::new(),
+            worktree_submodules: WorktreeSubmodules::Inherit,
+            branch_naming_mode: BranchNamingMode::Static,
+            branch_name_prefix: "t3".to_owned(),
+            branch_name_instructions: String::new(),
+            worktree_keep_when: KeepWhen::UncommittedChanges,
+            worktree_after: Retention::Off,
+            worktree_settled_after: Retention::Off,
+            worktree_on_delete: false,
+            worktree_on_merge: false,
+            worktree_unchanged: false,
         }
     );
     let patch = HostSettingsPatch {
@@ -229,6 +241,17 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
             add_project_base_directory: String::new(),
             ghq_clone_layout: false,
             thread_title_instructions: String::new(),
+            worktrees_directory: String::new(),
+            worktree_submodules: WorktreeSubmodules::Inherit,
+            branch_naming_mode: BranchNamingMode::Static,
+            branch_name_prefix: "t3".to_owned(),
+            branch_name_instructions: String::new(),
+            worktree_keep_when: KeepWhen::UncommittedChanges,
+            worktree_after: Retention::Off,
+            worktree_settled_after: Retention::Off,
+            worktree_on_delete: false,
+            worktree_on_merge: false,
+            worktree_unchanged: false,
         }
     );
     let saved: serde_json::Value = serde_json::from_str(
@@ -277,6 +300,60 @@ async fn the_host_writes_its_threads_settings_into_t3() {
             {"kind": "after", "minutes": 30},
             {"kind": "at", "day": "saturday", "time": "09:00"},
         ])
+    );
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_writes_its_worktrees_settings_into_t3() {
+    let (_dir, _repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let patch = HostSettingsPatch {
+        worktrees_directory: Some("~/worktrees".to_owned()),
+        worktree_submodules: Some(WorktreeSubmodules::TopLevel),
+        branch_naming_mode: Some(BranchNamingMode::Custom),
+        branch_name_instructions: Some("Use julius/ and the issue ID.".to_owned()),
+        worktree_keep_when: Some(KeepWhen::TrackedChanges),
+        worktree_after: Some(Retention::Days(30)),
+        worktree_settled_after: Some(Retention::Days(0)),
+        worktree_on_delete: Some(true),
+        worktree_on_merge: Some(true),
+        worktree_unchanged: Some(true),
+        ..HostSettingsPatch::default()
+    };
+    host.update_host_settings(&patch).await.unwrap();
+    let settings = host.host_settings().await.unwrap();
+    assert_eq!(settings.worktrees_directory, "~/worktrees");
+    assert_eq!(settings.worktree_submodules, WorktreeSubmodules::TopLevel);
+    assert_eq!(settings.branch_naming_mode, BranchNamingMode::Custom);
+    assert_eq!(
+        settings.branch_name_instructions,
+        "Use julius/ and the issue ID."
+    );
+    assert_eq!(settings.worktree_keep_when, KeepWhen::TrackedChanges);
+    assert_eq!(settings.worktree_after, Retention::Days(30));
+    assert_eq!(settings.worktree_settled_after, Retention::Days(0));
+    assert!(settings.worktree_on_delete && settings.worktree_on_merge);
+    assert!(settings.worktree_unchanged);
+    let saved = json_file(&home.join("t3/userdata/settings.json"));
+    assert_eq!(saved["worktreeSubmodules"], "top-level");
+    assert_eq!(saved["branchNamingMode"], "custom");
+    assert_eq!(saved["storageCleanup"]["worktreeAfterDays"], 30);
+    assert_eq!(
+        saved["storageCleanup"]["worktreeKeepWhen"],
+        "tracked-changes"
+    );
+    let inherit = HostSettingsPatch {
+        worktree_submodules: Some(WorktreeSubmodules::Inherit),
+        worktree_after: Some(Retention::Off),
+        ..HostSettingsPatch::default()
+    };
+    host.update_host_settings(&inherit).await.unwrap();
+    let saved = json_file(&home.join("t3/userdata/settings.json"));
+    assert_eq!(saved["worktreeSubmodules"], serde_json::Value::Null);
+    assert_eq!(
+        saved["storageCleanup"]["worktreeAfterDays"],
+        serde_json::Value::Null
     );
     service.stop().await;
 }

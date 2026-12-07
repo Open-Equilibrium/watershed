@@ -8945,6 +8945,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeBranchNamingMode dco_decode_box_autoadd_bridge_branch_naming_mode(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_branch_naming_mode(raw);
+  }
+
+  @protected
   BridgeBranchPullRequest dco_decode_box_autoadd_bridge_branch_pull_request(
     dynamic raw,
   ) {
@@ -9045,6 +9053,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeKeepWhen dco_decode_box_autoadd_bridge_keep_when(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_keep_when(raw);
+  }
+
+  @protected
   BridgeLastRun dco_decode_box_autoadd_bridge_last_run(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_last_run(raw);
@@ -9117,6 +9131,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeRetention dco_decode_box_autoadd_bridge_retention(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_retention(raw);
+  }
+
+  @protected
   BridgeRoleSetup dco_decode_box_autoadd_bridge_role_setup(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_role_setup(raw);
@@ -9180,6 +9200,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeUsageLimits dco_decode_box_autoadd_bridge_usage_limits(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_usage_limits(raw);
+  }
+
+  @protected
+  BridgeWorktreeSubmodules dco_decode_box_autoadd_bridge_worktree_submodules(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_worktree_submodules(raw);
   }
 
   @protected
@@ -9676,6 +9704,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeBlockKind dco_decode_bridge_block_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeBlockKind.values[raw as int];
+  }
+
+  @protected
+  BridgeBranchNamingMode dco_decode_bridge_branch_naming_mode(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeBranchNamingMode.values[raw as int];
   }
 
   @protected
@@ -10394,8 +10428,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHostSettings dco_decode_bridge_host_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 24)
+      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
     return BridgeHostSettings(
       settleOnMerge: dco_decode_bool(arr[0]),
       settleAfterDays: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -10410,6 +10444,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       addProjectBaseDirectory: dco_decode_String(arr[10]),
       ghqCloneLayout: dco_decode_bool(arr[11]),
       threadTitleInstructions: dco_decode_String(arr[12]),
+      worktreesDirectory: dco_decode_String(arr[13]),
+      worktreeSubmodules: dco_decode_bridge_worktree_submodules(arr[14]),
+      branchNamingMode: dco_decode_bridge_branch_naming_mode(arr[15]),
+      branchNamePrefix: dco_decode_String(arr[16]),
+      branchNameInstructions: dco_decode_String(arr[17]),
+      worktreeKeepWhen: dco_decode_bridge_keep_when(arr[18]),
+      worktreeAfter: dco_decode_bridge_retention(arr[19]),
+      worktreeSettledAfter: dco_decode_bridge_retention(arr[20]),
+      worktreeOnDelete: dco_decode_bool(arr[21]),
+      worktreeOnMerge: dco_decode_bool(arr[22]),
+      worktreeUnchanged: dco_decode_bool(arr[23]),
     );
   }
 
@@ -10417,8 +10462,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHostSettingsPatch dco_decode_bridge_host_settings_patch(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 25)
+      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
     return BridgeHostSettingsPatch(
       settleOnMerge: dco_decode_opt_box_autoadd_bool(arr[0]),
       settleAfterDays: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -10434,6 +10479,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       addProjectBaseDirectory: dco_decode_opt_String(arr[11]),
       ghqCloneLayout: dco_decode_opt_box_autoadd_bool(arr[12]),
       threadTitleInstructions: dco_decode_opt_String(arr[13]),
+      worktreesDirectory: dco_decode_opt_String(arr[14]),
+      worktreeSubmodules: dco_decode_opt_box_autoadd_bridge_worktree_submodules(
+        arr[15],
+      ),
+      branchNamingMode: dco_decode_opt_box_autoadd_bridge_branch_naming_mode(
+        arr[16],
+      ),
+      branchNamePrefix: dco_decode_opt_String(arr[17]),
+      branchNameInstructions: dco_decode_opt_String(arr[18]),
+      worktreeKeepWhen: dco_decode_opt_box_autoadd_bridge_keep_when(arr[19]),
+      worktreeAfter: dco_decode_opt_box_autoadd_bridge_retention(arr[20]),
+      worktreeSettledAfter: dco_decode_opt_box_autoadd_bridge_retention(
+        arr[21],
+      ),
+      worktreeOnDelete: dco_decode_opt_box_autoadd_bool(arr[22]),
+      worktreeOnMerge: dco_decode_opt_box_autoadd_bool(arr[23]),
+      worktreeUnchanged: dco_decode_opt_box_autoadd_bool(arr[24]),
     );
   }
 
@@ -10473,6 +10535,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeItemKind dco_decode_bridge_item_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeItemKind.values[raw as int];
+  }
+
+  @protected
+  BridgeKeepWhen dco_decode_bridge_keep_when(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeKeepWhen.values[raw as int];
   }
 
   @protected
@@ -11274,6 +11342,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeRetention dco_decode_bridge_retention(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeRetention(
+      enabled: dco_decode_bool(arr[0]),
+      days: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
   BridgeReverted dco_decode_bridge_reverted(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -12023,6 +12103,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       owner: dco_decode_opt_String(arr[5]),
       role: dco_decode_String(arr[6]),
     );
+  }
+
+  @protected
+  BridgeWorktreeSubmodules dco_decode_bridge_worktree_submodules(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeWorktreeSubmodules.values[raw as int];
   }
 
   @protected
@@ -12776,6 +12862,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeBranchNamingMode? dco_decode_opt_box_autoadd_bridge_branch_naming_mode(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_bridge_branch_naming_mode(raw);
+  }
+
+  @protected
   BridgeBranchPullRequest?
   dco_decode_opt_box_autoadd_bridge_branch_pull_request(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -12869,6 +12965,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeKeepWhen? dco_decode_opt_box_autoadd_bridge_keep_when(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_keep_when(raw);
+  }
+
+  @protected
   BridgeLastRun? dco_decode_opt_box_autoadd_bridge_last_run(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_last_run(raw);
@@ -12928,6 +13030,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeRequest? dco_decode_opt_box_autoadd_bridge_request(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_request(raw);
+  }
+
+  @protected
+  BridgeRetention? dco_decode_opt_box_autoadd_bridge_retention(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_retention(raw);
   }
 
   @protected
@@ -12994,6 +13102,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_usage_limits(raw);
+  }
+
+  @protected
+  BridgeWorktreeSubmodules?
+  dco_decode_opt_box_autoadd_bridge_worktree_submodules(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_bridge_worktree_submodules(raw);
   }
 
   @protected
@@ -13476,6 +13593,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeBranchNamingMode sse_decode_box_autoadd_bridge_branch_naming_mode(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_branch_naming_mode(deserializer));
+  }
+
+  @protected
   BridgeBranchPullRequest sse_decode_box_autoadd_bridge_branch_pull_request(
     SseDeserializer deserializer,
   ) {
@@ -13600,6 +13725,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeKeepWhen sse_decode_box_autoadd_bridge_keep_when(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_keep_when(deserializer));
+  }
+
+  @protected
   BridgeLastRun sse_decode_box_autoadd_bridge_last_run(
     SseDeserializer deserializer,
   ) {
@@ -13694,6 +13827,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeRetention sse_decode_box_autoadd_bridge_retention(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_retention(deserializer));
+  }
+
+  @protected
   BridgeRoleSetup sse_decode_box_autoadd_bridge_role_setup(
     SseDeserializer deserializer,
   ) {
@@ -13777,6 +13918,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bridge_usage_limits(deserializer));
+  }
+
+  @protected
+  BridgeWorktreeSubmodules sse_decode_box_autoadd_bridge_worktree_submodules(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_worktree_submodules(deserializer));
   }
 
   @protected
@@ -14336,6 +14485,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return BridgeBlockKind.values[inner];
+  }
+
+  @protected
+  BridgeBranchNamingMode sse_decode_bridge_branch_naming_mode(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeBranchNamingMode.values[inner];
   }
 
   @protected
@@ -15162,6 +15320,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_addProjectBaseDirectory = sse_decode_String(deserializer);
     var var_ghqCloneLayout = sse_decode_bool(deserializer);
     var var_threadTitleInstructions = sse_decode_String(deserializer);
+    var var_worktreesDirectory = sse_decode_String(deserializer);
+    var var_worktreeSubmodules = sse_decode_bridge_worktree_submodules(
+      deserializer,
+    );
+    var var_branchNamingMode = sse_decode_bridge_branch_naming_mode(
+      deserializer,
+    );
+    var var_branchNamePrefix = sse_decode_String(deserializer);
+    var var_branchNameInstructions = sse_decode_String(deserializer);
+    var var_worktreeKeepWhen = sse_decode_bridge_keep_when(deserializer);
+    var var_worktreeAfter = sse_decode_bridge_retention(deserializer);
+    var var_worktreeSettledAfter = sse_decode_bridge_retention(deserializer);
+    var var_worktreeOnDelete = sse_decode_bool(deserializer);
+    var var_worktreeOnMerge = sse_decode_bool(deserializer);
+    var var_worktreeUnchanged = sse_decode_bool(deserializer);
     return BridgeHostSettings(
       settleOnMerge: var_settleOnMerge,
       settleAfterDays: var_settleAfterDays,
@@ -15176,6 +15349,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       addProjectBaseDirectory: var_addProjectBaseDirectory,
       ghqCloneLayout: var_ghqCloneLayout,
       threadTitleInstructions: var_threadTitleInstructions,
+      worktreesDirectory: var_worktreesDirectory,
+      worktreeSubmodules: var_worktreeSubmodules,
+      branchNamingMode: var_branchNamingMode,
+      branchNamePrefix: var_branchNamePrefix,
+      branchNameInstructions: var_branchNameInstructions,
+      worktreeKeepWhen: var_worktreeKeepWhen,
+      worktreeAfter: var_worktreeAfter,
+      worktreeSettledAfter: var_worktreeSettledAfter,
+      worktreeOnDelete: var_worktreeOnDelete,
+      worktreeOnMerge: var_worktreeOnMerge,
+      worktreeUnchanged: var_worktreeUnchanged,
     );
   }
 
@@ -15206,6 +15390,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_addProjectBaseDirectory = sse_decode_opt_String(deserializer);
     var var_ghqCloneLayout = sse_decode_opt_box_autoadd_bool(deserializer);
     var var_threadTitleInstructions = sse_decode_opt_String(deserializer);
+    var var_worktreesDirectory = sse_decode_opt_String(deserializer);
+    var var_worktreeSubmodules =
+        sse_decode_opt_box_autoadd_bridge_worktree_submodules(deserializer);
+    var var_branchNamingMode =
+        sse_decode_opt_box_autoadd_bridge_branch_naming_mode(deserializer);
+    var var_branchNamePrefix = sse_decode_opt_String(deserializer);
+    var var_branchNameInstructions = sse_decode_opt_String(deserializer);
+    var var_worktreeKeepWhen = sse_decode_opt_box_autoadd_bridge_keep_when(
+      deserializer,
+    );
+    var var_worktreeAfter = sse_decode_opt_box_autoadd_bridge_retention(
+      deserializer,
+    );
+    var var_worktreeSettledAfter = sse_decode_opt_box_autoadd_bridge_retention(
+      deserializer,
+    );
+    var var_worktreeOnDelete = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_worktreeOnMerge = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_worktreeUnchanged = sse_decode_opt_box_autoadd_bool(deserializer);
     return BridgeHostSettingsPatch(
       settleOnMerge: var_settleOnMerge,
       settleAfterDays: var_settleAfterDays,
@@ -15221,6 +15424,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       addProjectBaseDirectory: var_addProjectBaseDirectory,
       ghqCloneLayout: var_ghqCloneLayout,
       threadTitleInstructions: var_threadTitleInstructions,
+      worktreesDirectory: var_worktreesDirectory,
+      worktreeSubmodules: var_worktreeSubmodules,
+      branchNamingMode: var_branchNamingMode,
+      branchNamePrefix: var_branchNamePrefix,
+      branchNameInstructions: var_branchNameInstructions,
+      worktreeKeepWhen: var_worktreeKeepWhen,
+      worktreeAfter: var_worktreeAfter,
+      worktreeSettledAfter: var_worktreeSettledAfter,
+      worktreeOnDelete: var_worktreeOnDelete,
+      worktreeOnMerge: var_worktreeOnMerge,
+      worktreeUnchanged: var_worktreeUnchanged,
     );
   }
 
@@ -15264,6 +15478,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return BridgeItemKind.values[inner];
+  }
+
+  @protected
+  BridgeKeepWhen sse_decode_bridge_keep_when(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeKeepWhen.values[inner];
   }
 
   @protected
@@ -16228,6 +16449,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeRetention sse_decode_bridge_retention(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_enabled = sse_decode_bool(deserializer);
+    var var_days = sse_decode_u_32(deserializer);
+    return BridgeRetention(enabled: var_enabled, days: var_days);
+  }
+
+  @protected
   BridgeReverted sse_decode_bridge_reverted(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_action = sse_decode_opt_String(deserializer);
@@ -17066,6 +17295,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       owner: var_owner,
       role: var_role,
     );
+  }
+
+  @protected
+  BridgeWorktreeSubmodules sse_decode_bridge_worktree_submodules(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeWorktreeSubmodules.values[inner];
   }
 
   @protected
@@ -18578,6 +18816,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeBranchNamingMode? sse_decode_opt_box_autoadd_bridge_branch_naming_mode(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_branch_naming_mode(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeBranchPullRequest?
   sse_decode_opt_box_autoadd_bridge_branch_pull_request(
     SseDeserializer deserializer,
@@ -18761,6 +19012,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeKeepWhen? sse_decode_opt_box_autoadd_bridge_keep_when(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_keep_when(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeLastRun? sse_decode_opt_box_autoadd_bridge_last_run(
     SseDeserializer deserializer,
   ) {
@@ -18872,6 +19136,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_bridge_request(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BridgeRetention? sse_decode_opt_box_autoadd_bridge_retention(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_retention(deserializer));
     } else {
       return null;
     }
@@ -19002,6 +19279,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_bridge_usage_limits(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BridgeWorktreeSubmodules?
+  sse_decode_opt_box_autoadd_bridge_worktree_submodules(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_worktree_submodules(deserializer));
     } else {
       return null;
     }
@@ -19649,6 +19940,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_branch_naming_mode(
+    BridgeBranchNamingMode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_branch_naming_mode(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_branch_pull_request(
     BridgeBranchPullRequest self,
     SseSerializer serializer,
@@ -19793,6 +20093,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_keep_when(
+    BridgeKeepWhen self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_keep_when(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_last_run(
     BridgeLastRun self,
     SseSerializer serializer,
@@ -19901,6 +20210,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_retention(
+    BridgeRetention self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_retention(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_role_setup(
     BridgeRoleSetup self,
     SseSerializer serializer,
@@ -19997,6 +20315,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_usage_limits(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bridge_worktree_submodules(
+    BridgeWorktreeSubmodules self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_worktree_submodules(self, serializer);
   }
 
   @protected
@@ -20435,6 +20762,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_bridge_block_kind(
     BridgeBlockKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_branch_naming_mode(
+    BridgeBranchNamingMode self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -21087,6 +21423,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.addProjectBaseDirectory, serializer);
     sse_encode_bool(self.ghqCloneLayout, serializer);
     sse_encode_String(self.threadTitleInstructions, serializer);
+    sse_encode_String(self.worktreesDirectory, serializer);
+    sse_encode_bridge_worktree_submodules(self.worktreeSubmodules, serializer);
+    sse_encode_bridge_branch_naming_mode(self.branchNamingMode, serializer);
+    sse_encode_String(self.branchNamePrefix, serializer);
+    sse_encode_String(self.branchNameInstructions, serializer);
+    sse_encode_bridge_keep_when(self.worktreeKeepWhen, serializer);
+    sse_encode_bridge_retention(self.worktreeAfter, serializer);
+    sse_encode_bridge_retention(self.worktreeSettledAfter, serializer);
+    sse_encode_bool(self.worktreeOnDelete, serializer);
+    sse_encode_bool(self.worktreeOnMerge, serializer);
+    sse_encode_bool(self.worktreeUnchanged, serializer);
   }
 
   @protected
@@ -21112,6 +21459,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.addProjectBaseDirectory, serializer);
     sse_encode_opt_box_autoadd_bool(self.ghqCloneLayout, serializer);
     sse_encode_opt_String(self.threadTitleInstructions, serializer);
+    sse_encode_opt_String(self.worktreesDirectory, serializer);
+    sse_encode_opt_box_autoadd_bridge_worktree_submodules(
+      self.worktreeSubmodules,
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_bridge_branch_naming_mode(
+      self.branchNamingMode,
+      serializer,
+    );
+    sse_encode_opt_String(self.branchNamePrefix, serializer);
+    sse_encode_opt_String(self.branchNameInstructions, serializer);
+    sse_encode_opt_box_autoadd_bridge_keep_when(
+      self.worktreeKeepWhen,
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_bridge_retention(self.worktreeAfter, serializer);
+    sse_encode_opt_box_autoadd_bridge_retention(
+      self.worktreeSettledAfter,
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_bool(self.worktreeOnDelete, serializer);
+    sse_encode_opt_box_autoadd_bool(self.worktreeOnMerge, serializer);
+    sse_encode_opt_box_autoadd_bool(self.worktreeUnchanged, serializer);
   }
 
   @protected
@@ -21142,6 +21512,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_bridge_item_kind(
     BridgeItemKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_keep_when(
+    BridgeKeepWhen self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -21848,6 +22227,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_retention(
+    BridgeRetention self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.enabled, serializer);
+    sse_encode_u_32(self.days, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_reverted(
     BridgeReverted self,
     SseSerializer serializer,
@@ -22509,6 +22898,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bridge_last_run(self.last, serializer);
     sse_encode_opt_String(self.owner, serializer);
     sse_encode_String(self.role, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_worktree_submodules(
+    BridgeWorktreeSubmodules self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -23890,6 +24288,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_branch_naming_mode(
+    BridgeBranchNamingMode? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_branch_naming_mode(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_branch_pull_request(
     BridgeBranchPullRequest? self,
     SseSerializer serializer,
@@ -24072,6 +24483,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_keep_when(
+    BridgeKeepWhen? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_keep_when(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_last_run(
     BridgeLastRun? self,
     SseSerializer serializer,
@@ -24185,6 +24609,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_request(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_retention(
+    BridgeRetention? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_retention(self, serializer);
     }
   }
 
@@ -24315,6 +24752,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_usage_limits(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_worktree_submodules(
+    BridgeWorktreeSubmodules? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_worktree_submodules(self, serializer);
     }
   }
 

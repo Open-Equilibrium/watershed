@@ -192,7 +192,7 @@ class ThreadsPane extends StatelessWidget {
               ),
             ),
           ],
-          _AdvancedFold(
+          AdvancedFold(
             children: [
               SettingRow(
                 title: 'Thread title instructions',
@@ -228,64 +228,6 @@ class ThreadsPane extends StatelessWidget {
         ],
       );
     },
-  );
-}
-
-/// T3 Code's Advanced fold: collapsed until opened, with its title in muted text.
-class _AdvancedFold extends StatelessWidget {
-  const _AdvancedFold({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Theme(
-      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
-        title: Text('Advanced', style: TextStyle(color: ws.textMuted)),
-        iconColor: ws.textMuted,
-        collapsedIconColor: ws.textMuted,
-        shape: const Border(),
-        collapsedShape: const Border(),
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: EdgeInsets.zero,
-        children: children,
-      ),
-    );
-  }
-}
-
-/// T3 Code's Worktrees page, its Creation section.
-class WorktreesPane extends StatelessWidget {
-  const WorktreesPane({super.key, required this.host});
-
-  final HostBackend host;
-
-  @override
-  Widget build(BuildContext context) => HostSettingsPane(
-    host: host,
-    title: 'Worktrees',
-    builder: (context, settings, save) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SettingsSectionTitle('Creation'),
-        SettingRow(
-          title: 'Start from remote',
-          description: 'Uses the latest commit of the base branch’s tracked remote branch, even if its name differs. Otherwise uses the same-named branch on origin. Uses your local branch if that remote branch is missing.',
-          control: SettingSwitch(
-            key: const Key('start-from-remote'),
-            value: settings.startFromRemote,
-            onChanged: (on) => save(
-              BridgeHostSettingsPatch(
-                startFromRemote: on,
-                settleAfterOff: false,
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
   );
 }
 

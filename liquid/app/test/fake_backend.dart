@@ -63,6 +63,17 @@ class FakeAgentHost with CallHooks implements HostBackend {
     addProjectBaseDirectory: '',
     ghqCloneLayout: false,
     threadTitleInstructions: '',
+    worktreesDirectory: '',
+    worktreeSubmodules: BridgeWorktreeSubmodules.inherit,
+    branchNamingMode: BridgeBranchNamingMode.static_,
+    branchNamePrefix: 't3',
+    branchNameInstructions: '',
+    worktreeKeepWhen: BridgeKeepWhen.uncommittedChanges,
+    worktreeAfter: BridgeRetention(enabled: false, days: 0),
+    worktreeSettledAfter: BridgeRetention(enabled: false, days: 0),
+    worktreeOnDelete: false,
+    worktreeOnMerge: false,
+    worktreeUnchanged: false,
   );
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];

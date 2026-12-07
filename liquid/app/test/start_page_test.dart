@@ -510,6 +510,78 @@ void main() {
   );
 
   testWidgets(
+    'Worktrees saves where new worktrees go, their submodules and naming, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Worktrees')));
+      await tester.enterText(
+        inSettings(find.byKey(const Key('worktree-location'))),
+        '~/worktrees',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tap(tester, inSettings(find.text('Advanced').first));
+      await tap(tester, inSettings(find.text('Top level only')));
+      await tap(tester, inSettings(find.text('Semantic prefix')));
+      expect(project.hostSettingsValue.worktreesDirectory, '~/worktrees');
+      expect(
+        project.hostSettingsValue.worktreeSubmodules,
+        BridgeWorktreeSubmodules.topLevel,
+      );
+      expect(
+        project.hostSettingsValue.branchNamingMode,
+        BridgeBranchNamingMode.semantic,
+      );
+    },
+  );
+
+  testWidgets(
+    'Worktrees saves the naming instructions of custom naming when the field loses focus',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Worktrees')));
+      await tap(tester, inSettings(find.text('Custom instructions')));
+      await tester.enterText(
+        inSettings(find.byKey(const Key('branch-naming-instructions'))),
+        'Use julius/ and the issue ID.',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(
+        project.hostSettingsValue.branchNameInstructions,
+        'Use julius/ and the issue ID.',
+      );
+    },
+  );
+
+  testWidgets(
+    'Worktrees turn on cleanup rules and set their age in days, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Worktrees')));
+      await tap(
+        tester,
+        inSettings(find.byKey(const Key('delete-merged-worktrees'))),
+      );
+      await tap(
+        tester,
+        inSettings(find.byKey(const Key('delete-inactive-worktrees'))),
+      );
+      await tester.enterText(
+        inSettings(find.byKey(const Key('inactive-worktree-days'))),
+        '30',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(project.hostSettingsValue.worktreeOnMerge, isTrue);
+      expect(project.hostSettingsValue.worktreeAfter.enabled, isTrue);
+      expect(project.hostSettingsValue.worktreeAfter.days, 30);
+    },
+  );
+
+  testWidgets(
     'Diffs shows the layout and default file state, saved to Liquid',
     (tester) async {
       final diff = DiffSettingsController();

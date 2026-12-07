@@ -16,7 +16,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -332,6 +332,9 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<String?> worktree();
 }
 
+/// T3's `branchNamingMode`.
+enum BridgeBranchNamingMode { static_, semantic, custom }
+
 class BridgeCatalog {
   final List<BridgeSlashCommand> commands;
   final List<BridgeProviderSkill> skills;
@@ -366,6 +369,17 @@ class BridgeHostSettings {
   final String addProjectBaseDirectory;
   final bool ghqCloneLayout;
   final String threadTitleInstructions;
+  final String worktreesDirectory;
+  final BridgeWorktreeSubmodules worktreeSubmodules;
+  final BridgeBranchNamingMode branchNamingMode;
+  final String branchNamePrefix;
+  final String branchNameInstructions;
+  final BridgeKeepWhen worktreeKeepWhen;
+  final BridgeRetention worktreeAfter;
+  final BridgeRetention worktreeSettledAfter;
+  final bool worktreeOnDelete;
+  final bool worktreeOnMerge;
+  final bool worktreeUnchanged;
 
   const BridgeHostSettings({
     required this.settleOnMerge,
@@ -381,6 +395,17 @@ class BridgeHostSettings {
     required this.addProjectBaseDirectory,
     required this.ghqCloneLayout,
     required this.threadTitleInstructions,
+    required this.worktreesDirectory,
+    required this.worktreeSubmodules,
+    required this.branchNamingMode,
+    required this.branchNamePrefix,
+    required this.branchNameInstructions,
+    required this.worktreeKeepWhen,
+    required this.worktreeAfter,
+    required this.worktreeSettledAfter,
+    required this.worktreeOnDelete,
+    required this.worktreeOnMerge,
+    required this.worktreeUnchanged,
   });
 
   @override
@@ -397,7 +422,18 @@ class BridgeHostSettings {
       snoozeLimitedThreads.hashCode ^
       addProjectBaseDirectory.hashCode ^
       ghqCloneLayout.hashCode ^
-      threadTitleInstructions.hashCode;
+      threadTitleInstructions.hashCode ^
+      worktreesDirectory.hashCode ^
+      worktreeSubmodules.hashCode ^
+      branchNamingMode.hashCode ^
+      branchNamePrefix.hashCode ^
+      branchNameInstructions.hashCode ^
+      worktreeKeepWhen.hashCode ^
+      worktreeAfter.hashCode ^
+      worktreeSettledAfter.hashCode ^
+      worktreeOnDelete.hashCode ^
+      worktreeOnMerge.hashCode ^
+      worktreeUnchanged.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -416,7 +452,18 @@ class BridgeHostSettings {
           snoozeLimitedThreads == other.snoozeLimitedThreads &&
           addProjectBaseDirectory == other.addProjectBaseDirectory &&
           ghqCloneLayout == other.ghqCloneLayout &&
-          threadTitleInstructions == other.threadTitleInstructions;
+          threadTitleInstructions == other.threadTitleInstructions &&
+          worktreesDirectory == other.worktreesDirectory &&
+          worktreeSubmodules == other.worktreeSubmodules &&
+          branchNamingMode == other.branchNamingMode &&
+          branchNamePrefix == other.branchNamePrefix &&
+          branchNameInstructions == other.branchNameInstructions &&
+          worktreeKeepWhen == other.worktreeKeepWhen &&
+          worktreeAfter == other.worktreeAfter &&
+          worktreeSettledAfter == other.worktreeSettledAfter &&
+          worktreeOnDelete == other.worktreeOnDelete &&
+          worktreeOnMerge == other.worktreeOnMerge &&
+          worktreeUnchanged == other.worktreeUnchanged;
 }
 
 /// The settings to change; an unset field keeps T3's value. `settle_after_off` turns inactive
@@ -436,6 +483,17 @@ class BridgeHostSettingsPatch {
   final String? addProjectBaseDirectory;
   final bool? ghqCloneLayout;
   final String? threadTitleInstructions;
+  final String? worktreesDirectory;
+  final BridgeWorktreeSubmodules? worktreeSubmodules;
+  final BridgeBranchNamingMode? branchNamingMode;
+  final String? branchNamePrefix;
+  final String? branchNameInstructions;
+  final BridgeKeepWhen? worktreeKeepWhen;
+  final BridgeRetention? worktreeAfter;
+  final BridgeRetention? worktreeSettledAfter;
+  final bool? worktreeOnDelete;
+  final bool? worktreeOnMerge;
+  final bool? worktreeUnchanged;
 
   const BridgeHostSettingsPatch({
     this.settleOnMerge,
@@ -452,6 +510,17 @@ class BridgeHostSettingsPatch {
     this.addProjectBaseDirectory,
     this.ghqCloneLayout,
     this.threadTitleInstructions,
+    this.worktreesDirectory,
+    this.worktreeSubmodules,
+    this.branchNamingMode,
+    this.branchNamePrefix,
+    this.branchNameInstructions,
+    this.worktreeKeepWhen,
+    this.worktreeAfter,
+    this.worktreeSettledAfter,
+    this.worktreeOnDelete,
+    this.worktreeOnMerge,
+    this.worktreeUnchanged,
   });
 
   static Future<BridgeHostSettingsPatch> default_() =>
@@ -472,7 +541,18 @@ class BridgeHostSettingsPatch {
       snoozeLimitedThreads.hashCode ^
       addProjectBaseDirectory.hashCode ^
       ghqCloneLayout.hashCode ^
-      threadTitleInstructions.hashCode;
+      threadTitleInstructions.hashCode ^
+      worktreesDirectory.hashCode ^
+      worktreeSubmodules.hashCode ^
+      branchNamingMode.hashCode ^
+      branchNamePrefix.hashCode ^
+      branchNameInstructions.hashCode ^
+      worktreeKeepWhen.hashCode ^
+      worktreeAfter.hashCode ^
+      worktreeSettledAfter.hashCode ^
+      worktreeOnDelete.hashCode ^
+      worktreeOnMerge.hashCode ^
+      worktreeUnchanged.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -492,7 +572,18 @@ class BridgeHostSettingsPatch {
           snoozeLimitedThreads == other.snoozeLimitedThreads &&
           addProjectBaseDirectory == other.addProjectBaseDirectory &&
           ghqCloneLayout == other.ghqCloneLayout &&
-          threadTitleInstructions == other.threadTitleInstructions;
+          threadTitleInstructions == other.threadTitleInstructions &&
+          worktreesDirectory == other.worktreesDirectory &&
+          worktreeSubmodules == other.worktreeSubmodules &&
+          branchNamingMode == other.branchNamingMode &&
+          branchNamePrefix == other.branchNamePrefix &&
+          branchNameInstructions == other.branchNameInstructions &&
+          worktreeKeepWhen == other.worktreeKeepWhen &&
+          worktreeAfter == other.worktreeAfter &&
+          worktreeSettledAfter == other.worktreeSettledAfter &&
+          worktreeOnDelete == other.worktreeOnDelete &&
+          worktreeOnMerge == other.worktreeOnMerge &&
+          worktreeUnchanged == other.worktreeUnchanged;
 }
 
 class BridgeHostThread {
@@ -512,6 +603,9 @@ class BridgeHostThread {
           root == other.root &&
           thread == other.thread;
 }
+
+/// T3's `worktreeKeepWhen`.
+enum BridgeKeepWhen { anyLocalFiles, uncommittedChanges, trackedChanges }
 
 class BridgeModel {
   final String id;
@@ -688,6 +782,25 @@ class BridgeQuestionAnswer {
           question == other.question &&
           values == other.values &&
           typed == other.typed;
+}
+
+/// A cleanup age: off, or after `days` days.
+class BridgeRetention {
+  final bool enabled;
+  final int days;
+
+  const BridgeRetention({required this.enabled, required this.days});
+
+  @override
+  int get hashCode => enabled.hashCode ^ days.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRetention &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          days == other.days;
 }
 
 /// A diff comment sent with a message as T3 Code's review-comment context (ADR-0350).
@@ -973,6 +1086,9 @@ class BridgeThreadSummary {
           state == other.state &&
           placement == other.placement;
 }
+
+/// T3's `worktreeSubmodules`; `Inherit` takes the project's t3.json, then recursive.
+enum BridgeWorktreeSubmodules { inherit, recursive, topLevel, skip }
 
 /// T3's source control writing mode.
 enum BridgeWritingMode { repoConventions, conventionalCommits, custom }

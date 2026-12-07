@@ -34,6 +34,19 @@ BridgeHostSettings applyHostSettingsPatch(
   ghqCloneLayout: patch.ghqCloneLayout ?? settings.ghqCloneLayout,
   threadTitleInstructions:
       patch.threadTitleInstructions ?? settings.threadTitleInstructions,
+  worktreesDirectory: patch.worktreesDirectory ?? settings.worktreesDirectory,
+  worktreeSubmodules: patch.worktreeSubmodules ?? settings.worktreeSubmodules,
+  branchNamingMode: patch.branchNamingMode ?? settings.branchNamingMode,
+  branchNamePrefix: patch.branchNamePrefix ?? settings.branchNamePrefix,
+  branchNameInstructions:
+      patch.branchNameInstructions ?? settings.branchNameInstructions,
+  worktreeKeepWhen: patch.worktreeKeepWhen ?? settings.worktreeKeepWhen,
+  worktreeAfter: patch.worktreeAfter ?? settings.worktreeAfter,
+  worktreeSettledAfter:
+      patch.worktreeSettledAfter ?? settings.worktreeSettledAfter,
+  worktreeOnDelete: patch.worktreeOnDelete ?? settings.worktreeOnDelete,
+  worktreeOnMerge: patch.worktreeOnMerge ?? settings.worktreeOnMerge,
+  worktreeUnchanged: patch.worktreeUnchanged ?? settings.worktreeUnchanged,
 );
 
 /// Builds one settings page from the T3 Code settings the host holds. Each change is shown at once
@@ -326,6 +339,31 @@ class _CommitTextFieldState extends State<CommitTextField> {
         ),
     ],
   );
+}
+
+/// T3 Code's Advanced fold: collapsed until opened, with its title in muted text.
+class AdvancedFold extends StatelessWidget {
+  const AdvancedFold({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        title: Text('Advanced', style: TextStyle(color: ws.textMuted)),
+        iconColor: ws.textMuted,
+        collapsedIconColor: ws.textMuted,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.zero,
+        children: children,
+      ),
+    );
+  }
 }
 
 /// The on/off control of a setting: T3 Code's switch, in the accent colour.

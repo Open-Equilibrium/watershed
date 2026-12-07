@@ -7,10 +7,10 @@ use std::time::Duration;
 use meta_harness_core::ReviewComment;
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
-    Attachment, Automation, HostSettings, HostSettingsPatch, LineageChanges, LocalServer,
-    ModelFavorite, SettleAfter, SnoozeDay, SnoozePreset, StartThread, ThreadChange, ThreadEvent,
-    ThreadSummary, TurnStatus, Watch, Workspace, WritingMode, WritingStylePatch, default_home,
-    visible_name,
+    Attachment, Automation, BranchNamingMode, HostSettings, HostSettingsPatch, KeepWhen,
+    LineageChanges, LocalServer, ModelFavorite, Retention, SettleAfter, SnoozeDay, SnoozePreset,
+    StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace,
+    WorktreeSubmodules, WritingMode, WritingStylePatch, default_home, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -126,6 +126,136 @@ pub struct BridgeHostSettings {
     pub add_project_base_directory: String,
     pub ghq_clone_layout: bool,
     pub thread_title_instructions: String,
+    pub worktrees_directory: String,
+    pub worktree_submodules: BridgeWorktreeSubmodules,
+    pub branch_naming_mode: BridgeBranchNamingMode,
+    pub branch_name_prefix: String,
+    pub branch_name_instructions: String,
+    pub worktree_keep_when: BridgeKeepWhen,
+    pub worktree_after: BridgeRetention,
+    pub worktree_settled_after: BridgeRetention,
+    pub worktree_on_delete: bool,
+    pub worktree_on_merge: bool,
+    pub worktree_unchanged: bool,
+}
+
+/// T3's `worktreeSubmodules`; `Inherit` takes the project's t3.json, then recursive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeWorktreeSubmodules {
+    Inherit,
+    Recursive,
+    TopLevel,
+    Skip,
+}
+
+/// T3's `branchNamingMode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeBranchNamingMode {
+    Static,
+    Semantic,
+    Custom,
+}
+
+/// T3's `worktreeKeepWhen`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeKeepWhen {
+    AnyLocalFiles,
+    UncommittedChanges,
+    TrackedChanges,
+}
+
+/// A cleanup age: off, or after `days` days.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeRetention {
+    pub enabled: bool,
+    pub days: u32,
+}
+
+impl From<WorktreeSubmodules> for BridgeWorktreeSubmodules {
+    fn from(submodules: WorktreeSubmodules) -> Self {
+        match submodules {
+            WorktreeSubmodules::Inherit => Self::Inherit,
+            WorktreeSubmodules::Recursive => Self::Recursive,
+            WorktreeSubmodules::TopLevel => Self::TopLevel,
+            WorktreeSubmodules::Skip => Self::Skip,
+        }
+    }
+}
+
+impl From<BridgeWorktreeSubmodules> for WorktreeSubmodules {
+    fn from(submodules: BridgeWorktreeSubmodules) -> Self {
+        match submodules {
+            BridgeWorktreeSubmodules::Inherit => Self::Inherit,
+            BridgeWorktreeSubmodules::Recursive => Self::Recursive,
+            BridgeWorktreeSubmodules::TopLevel => Self::TopLevel,
+            BridgeWorktreeSubmodules::Skip => Self::Skip,
+        }
+    }
+}
+
+impl From<BranchNamingMode> for BridgeBranchNamingMode {
+    fn from(mode: BranchNamingMode) -> Self {
+        match mode {
+            BranchNamingMode::Static => Self::Static,
+            BranchNamingMode::Semantic => Self::Semantic,
+            BranchNamingMode::Custom => Self::Custom,
+        }
+    }
+}
+
+impl From<BridgeBranchNamingMode> for BranchNamingMode {
+    fn from(mode: BridgeBranchNamingMode) -> Self {
+        match mode {
+            BridgeBranchNamingMode::Static => Self::Static,
+            BridgeBranchNamingMode::Semantic => Self::Semantic,
+            BridgeBranchNamingMode::Custom => Self::Custom,
+        }
+    }
+}
+
+impl From<KeepWhen> for BridgeKeepWhen {
+    fn from(keep: KeepWhen) -> Self {
+        match keep {
+            KeepWhen::AnyLocalFiles => Self::AnyLocalFiles,
+            KeepWhen::UncommittedChanges => Self::UncommittedChanges,
+            KeepWhen::TrackedChanges => Self::TrackedChanges,
+        }
+    }
+}
+
+impl From<BridgeKeepWhen> for KeepWhen {
+    fn from(keep: BridgeKeepWhen) -> Self {
+        match keep {
+            BridgeKeepWhen::AnyLocalFiles => Self::AnyLocalFiles,
+            BridgeKeepWhen::UncommittedChanges => Self::UncommittedChanges,
+            BridgeKeepWhen::TrackedChanges => Self::TrackedChanges,
+        }
+    }
+}
+
+impl From<Retention> for BridgeRetention {
+    fn from(retention: Retention) -> Self {
+        match retention {
+            Retention::Off => Self {
+                enabled: false,
+                days: 0,
+            },
+            Retention::Days(days) => Self {
+                enabled: true,
+                days,
+            },
+        }
+    }
+}
+
+impl From<BridgeRetention> for Retention {
+    fn from(retention: BridgeRetention) -> Self {
+        if retention.enabled {
+            Self::Days(retention.days)
+        } else {
+            Self::Off
+        }
+    }
 }
 
 /// T3's snooze option. `kind` picks the fields that apply: `minutes` for After, `day` and `time`
@@ -250,6 +380,17 @@ pub struct BridgeHostSettingsPatch {
     pub add_project_base_directory: Option<String>,
     pub ghq_clone_layout: Option<bool>,
     pub thread_title_instructions: Option<String>,
+    pub worktrees_directory: Option<String>,
+    pub worktree_submodules: Option<BridgeWorktreeSubmodules>,
+    pub branch_naming_mode: Option<BridgeBranchNamingMode>,
+    pub branch_name_prefix: Option<String>,
+    pub branch_name_instructions: Option<String>,
+    pub worktree_keep_when: Option<BridgeKeepWhen>,
+    pub worktree_after: Option<BridgeRetention>,
+    pub worktree_settled_after: Option<BridgeRetention>,
+    pub worktree_on_delete: Option<bool>,
+    pub worktree_on_merge: Option<bool>,
+    pub worktree_unchanged: Option<bool>,
 }
 
 impl From<WritingMode> for BridgeWritingMode {
@@ -295,6 +436,17 @@ impl From<HostSettings> for BridgeHostSettings {
             add_project_base_directory: settings.add_project_base_directory,
             ghq_clone_layout: settings.ghq_clone_layout,
             thread_title_instructions: settings.thread_title_instructions,
+            worktrees_directory: settings.worktrees_directory,
+            worktree_submodules: settings.worktree_submodules.into(),
+            branch_naming_mode: settings.branch_naming_mode.into(),
+            branch_name_prefix: settings.branch_name_prefix,
+            branch_name_instructions: settings.branch_name_instructions,
+            worktree_keep_when: settings.worktree_keep_when.into(),
+            worktree_after: settings.worktree_after.into(),
+            worktree_settled_after: settings.worktree_settled_after.into(),
+            worktree_on_delete: settings.worktree_on_delete,
+            worktree_on_merge: settings.worktree_on_merge,
+            worktree_unchanged: settings.worktree_unchanged,
         }
     }
 }
@@ -324,6 +476,17 @@ impl From<BridgeHostSettingsPatch> for HostSettingsPatch {
             add_project_base_directory: patch.add_project_base_directory,
             ghq_clone_layout: patch.ghq_clone_layout,
             thread_title_instructions: patch.thread_title_instructions,
+            worktrees_directory: patch.worktrees_directory,
+            worktree_submodules: patch.worktree_submodules.map(Into::into),
+            branch_naming_mode: patch.branch_naming_mode.map(Into::into),
+            branch_name_prefix: patch.branch_name_prefix,
+            branch_name_instructions: patch.branch_name_instructions,
+            worktree_keep_when: patch.worktree_keep_when.map(Into::into),
+            worktree_after: patch.worktree_after.map(Into::into),
+            worktree_settled_after: patch.worktree_settled_after.map(Into::into),
+            worktree_on_delete: patch.worktree_on_delete,
+            worktree_on_merge: patch.worktree_on_merge,
+            worktree_unchanged: patch.worktree_unchanged,
         }
     }
 }
