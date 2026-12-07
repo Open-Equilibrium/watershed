@@ -21,24 +21,18 @@ Approved after the dependency audit of 2026-11-23.
 - Before Android: keyring-core with a store per platform. Before Windows or Android: native_toolchain_rust 1.1.1 or later in the lock.
 - Before each product's first release: third-party notices in every bundle for SQLCipher, OpenSSL and the linked Rust crates.
 
-## T3 Code 0.1.14 refactor
+## T3 Code parity follow-ups
 
-ADR-0350, one PR in step commits:
+Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 
-1. Pin T3 Code 0.1.14.
-2. Meta-Harness moves threads and links hosts through T3; its own host move and tunnel go, its host pairing stays for the persistent agent carry (ADR-0350). T3 stays on loopback and publishes itself over Tailscale Serve (ADR-0350).
-3. Delete what else T3 now covers.
-4. Halve the test lines across the repository, keep regression tests only, line coverage at least 85% ([TESTING.md](TESTING.md)).
-5. Liquid's agent surface reaches T3's GUI 1:1 in Flutter, including terminal, files, browser preview, pull requests, issues, workflows and usage; new dependencies pass the [supply-chain check](SECURITY.md#supply-chain). Liquid keeps the term "agent host".
-   Open gaps after the first pass:
-   - Pull request: file tree, viewed marks and inline review comments; ready, update and close actions.
-   - Files: Office and notebook previews, editing, context menus, drag to the composer.
-   - Issues: comments, label, assignee and project filters, saved views, close and link actions.
-   - Workflows: questions and answers, queue, resume, cancel, definition editor.
-   - Usage: limits, daily chart, prices.
-   - Browser: stop, find, zoom, viewports, element picking, one Browser per thread; another host's dev servers wait on [D-121](docs/decisions/open-decisions.html#d-121).
-   - Sidebar: custom snooze, regenerate title, move to project, drag to reorder, hover card, badges.
-   - Mermaid diagrams, once a renderer passes the supply-chain check.
+- Browser: a dev server on the thread's agent host through T3's preview tunnel (ADR-0352); stop, find, zoom, viewports, element picking, one Browser per thread.
+- Pull request: file tree, viewed marks and inline review comments; ready, update and close actions.
+- Files: Office and notebook previews, editing, context menus, drag to the composer.
+- Issues: comments, label, assignee and project filters, saved views, close and link actions.
+- Workflows: questions and answers, queue, resume, cancel, definition editor.
+- Usage: limits, daily chart, prices.
+- Sidebar: custom snooze, regenerate title, move to project, drag to reorder, hover card, badges.
+- Mermaid diagrams, once a renderer passes the [supply-chain check](SECURITY.md#supply-chain).
 
 ## Milestones
 
