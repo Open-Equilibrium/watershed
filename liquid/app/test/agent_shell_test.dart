@@ -16,6 +16,7 @@ import 'package:liquid/src/agent/start_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/usage_page.dart';
+import 'package:liquid/src/agent/workflows_page.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -1300,6 +1301,17 @@ void main() {
     await tap(tester, find.byKey(const Key('sidebar pull requests')));
     expectOne(find.byType(PullRequestsPage));
   });
+
+  testWidgets(
+    'the sidebar’s Workflows opens the Workflows page over the thread',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byKey(const Key('sidebar workflows')));
+      expectOne(find.byType(WorkflowsPage));
+      await tap(tester, find.byTooltip('Close'));
+      expectNone(find.byType(WorkflowsPage));
+    },
+  );
 
   testWidgets('the sidebar’s Issues opens the Issues page over the thread', (
     tester,

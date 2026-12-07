@@ -30,5 +30,6 @@ mod source;
 mod stream;
 mod terminal;
 mod usage;
+mod workflows;
 mod workspace;
 mod workspace_details;

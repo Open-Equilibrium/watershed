@@ -13,6 +13,7 @@ import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/usage.dart';
+import '../rust/api/workflows.dart';
 import 'project_handles.dart';
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
@@ -56,6 +57,8 @@ abstract interface class HostBackend {
   Future<List<BridgeProvider>> providers();
   Future<List<BridgeProviderStatus>> providerStatuses();
   Future<BridgeUsageReport> usage(int days);
+  Future<List<BridgeWorkflowRun>> workflowRuns();
+  Future<BridgeWorkflowDetail> workflowRun(String runId);
   Future<BridgeModelChoice?> textGenerationModel();
   Future<void> setTextGenerationModel(BridgeModelChoice model);
   Future<BridgeModelChoice?> sourceControlWriterModel();
@@ -546,6 +549,11 @@ class RustHostBackend implements HostBackend {
       _host.providerStatuses();
   @override
   Future<BridgeUsageReport> usage(int days) => _host.usage(days: days);
+  @override
+  Future<List<BridgeWorkflowRun>> workflowRuns() => _host.workflowRuns();
+  @override
+  Future<BridgeWorkflowDetail> workflowRun(String runId) =>
+      _host.workflowRun(runId: runId);
   @override
   Future<BridgeModelChoice?> textGenerationModel() =>
       _host.textGenerationModel();

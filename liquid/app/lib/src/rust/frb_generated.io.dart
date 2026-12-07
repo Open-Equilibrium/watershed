@@ -29,6 +29,7 @@ import 'api/source.dart';
 import 'api/terminal.dart';
 import 'api/thread.dart';
 import 'api/usage.dart';
+import 'api/workflows.dart';
 import 'api/workspace.dart';
 
 import 'dart:async';
@@ -1191,6 +1192,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeView dco_decode_bridge_view(dynamic raw);
 
   @protected
+  BridgeWorkflowDetail dco_decode_bridge_workflow_detail(dynamic raw);
+
+  @protected
+  BridgeWorkflowRun dco_decode_bridge_workflow_run(dynamic raw);
+
+  @protected
+  BridgeWorkflowStep dco_decode_bridge_workflow_step(dynamic raw);
+
+  @protected
   BridgeWorkspaceAutomation dco_decode_bridge_workspace_automation(dynamic raw);
 
   @protected
@@ -1543,6 +1553,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeView> dco_decode_list_bridge_view(dynamic raw);
+
+  @protected
+  List<BridgeWorkflowRun> dco_decode_list_bridge_workflow_run(dynamic raw);
+
+  @protected
+  List<BridgeWorkflowStep> dco_decode_list_bridge_workflow_step(dynamic raw);
 
   @protected
   List<BridgeWorkspaceAutomation> dco_decode_list_bridge_workspace_automation(
@@ -3160,6 +3176,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeView sse_decode_bridge_view(SseDeserializer deserializer);
 
   @protected
+  BridgeWorkflowDetail sse_decode_bridge_workflow_detail(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeWorkflowRun sse_decode_bridge_workflow_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeWorkflowStep sse_decode_bridge_workflow_step(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeWorkspaceAutomation sse_decode_bridge_workspace_automation(
     SseDeserializer deserializer,
   );
@@ -3658,6 +3689,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeView> sse_decode_list_bridge_view(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeWorkflowRun> sse_decode_list_bridge_workflow_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeWorkflowStep> sse_decode_list_bridge_workflow_step(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeWorkspaceAutomation> sse_decode_list_bridge_workspace_automation(
@@ -5803,6 +5844,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_view(BridgeView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_workflow_detail(
+    BridgeWorkflowDetail self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_workflow_run(
+    BridgeWorkflowRun self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_workflow_step(
+    BridgeWorkflowStep self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_workspace_automation(
     BridgeWorkspaceAutomation self,
     SseSerializer serializer,
@@ -6459,6 +6518,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_view(
     List<BridgeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_workflow_run(
+    List<BridgeWorkflowRun> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_workflow_step(
+    List<BridgeWorkflowStep> self,
     SseSerializer serializer,
   );
 

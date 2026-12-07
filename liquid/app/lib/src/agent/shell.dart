@@ -30,6 +30,7 @@ import 'pull_request_tab.dart';
 import 'pull_requests_page.dart';
 import 'usage_page.dart';
 import 'issues_page.dart';
+import 'workflows_page.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
@@ -344,6 +345,7 @@ class _AgentShellState extends State<AgentShell> {
     _pullRequests.dispose();
     _usage.dispose();
     _issues.dispose();
+    _workflows.dispose();
     _terminals?.dispose();
     _finding.dispose();
     _card.dispose();
@@ -378,8 +380,21 @@ class _AgentShellState extends State<AgentShell> {
     _settings.value = null;
     _pullRequests.value = false;
     _issues.value = false;
+    _workflows.value = false;
     _usage.value = false;
     widget.workspace?.open.value = null;
+  }
+
+  final _workflows = ValueNotifier(false);
+
+  void _showWorkflows() {
+    _settings.value = null;
+    _workflows.value = true;
+  }
+
+  void _closeWorkflows() {
+    _workflows.value = false;
+    _focus.requestFocus();
   }
 
   final _issues = ValueNotifier(false);
@@ -714,6 +729,9 @@ class _AgentShellState extends State<AgentShell> {
                                 : _showPullRequests,
                             onIssues: widget.state == null ? null : _showIssues,
                             onUsage: widget.state == null ? null : _showUsage,
+                            onWorkflows: widget.state == null
+                                ? null
+                                : _showWorkflows,
                             onAutomations: widget.workspace == null
                                 ? null
                                 : () => _automations.value = true,
@@ -1107,6 +1125,7 @@ class _AgentShellState extends State<AgentShell> {
                     _projectSearch,
                     _pullRequests,
                     _issues,
+                    _workflows,
                     _usage,
                   ]),
                   builder: (context, _) => Stack(
@@ -1123,6 +1142,13 @@ class _AgentShellState extends State<AgentShell> {
                           child: IssuesPage(
                             state: state,
                             onClose: _closeIssues,
+                          ),
+                        ),
+                      if (_workflows.value)
+                        Positioned.fill(
+                          child: WorkflowsPage(
+                            state: state,
+                            onClose: _closeWorkflows,
                           ),
                         ),
                       if (_usage.value)

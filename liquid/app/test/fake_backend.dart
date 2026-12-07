@@ -16,6 +16,7 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
@@ -346,6 +347,23 @@ class FakeAgentHost with CallHooks implements HostBackend {
     providers: [],
     problems: [],
   );
+
+  List<BridgeWorkflowRun> workflowList = [];
+  BridgeWorkflowDetail? workflowDetail;
+
+  @override
+  Future<List<BridgeWorkflowRun>> workflowRuns() async {
+    calls.add('workflows');
+    await hook('workflows');
+    return workflowList;
+  }
+
+  @override
+  Future<BridgeWorkflowDetail> workflowRun(String runId) async {
+    calls.add('workflow $runId');
+    await hook('workflow');
+    return workflowDetail!;
+  }
 
   @override
   Future<BridgeUsageReport> usage(int days) async {
