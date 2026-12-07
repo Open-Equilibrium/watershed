@@ -173,3 +173,50 @@ async fn a_preview_bounds_its_connections_and_writes_and_closes_its_tunnels() {
     held.abort();
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_preview_is_refused_while_the_tunnel_is_turned_off_on_the_host() {
+    let (_dir, repo, home) = fixture();
+    let state = home.join("t3").join("userdata");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("settings.json"),
+        r#"{"enablePreviewTunnel": false}"#,
+    )
+    .unwrap();
+    let (service, local) = start_service(&home).await;
+    let port = remote_on_free(&local).await;
+    let url = format!("ws://127.0.0.1:{port}");
+    let code = local
+        .invite(ClientKind::Device, Access::Auto)
+        .await
+        .unwrap();
+    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
+    let device = remote::Host::connect_to(&url, &token, "laptop")
+        .await
+        .unwrap();
+    let thread = device
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start(
+            "Preview with the tunnel off",
+            worktree(),
+            Permissions::FullAccess,
+        ))
+        .await
+        .unwrap();
+
+    let target = free_port();
+    thread.preview_open(target).await.unwrap();
+    let refused = thread
+        .preview_stream("off", target)
+        .await
+        .err()
+        .expect("the tunnel is off, so the preview is refused");
+    assert_eq!(
+        refused,
+        "The preview tunnel is turned off on this T3 Code server."
+    );
+    service.stop().await;
+}
