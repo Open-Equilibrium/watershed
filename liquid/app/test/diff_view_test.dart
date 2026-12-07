@@ -395,6 +395,44 @@ void main() {
     expect(code('keep'), findsOneWidget);
   });
 
+  testWidgets('a comment on lines goes with the next message to the agent', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('a.txt')],
+      patches: {'a.txt': '@@ -1 +1,3 @@\n a\n+b\n+c\n'},
+    );
+    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tap(find.bySemanticsLabel('Comment on line 3'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('diff-comment-field')),
+      'Rename this.',
+    );
+    await tester.tap(find.text('Comment'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rename this.'), findsOneWidget, reason: 'kept on its lines');
+    expect(find.text('a.txt +2 to +3'), findsOneWidget, reason: 'the composer chip');
+
+    await tester.enterText(find.byKey(const Key('composer')), 'Please fix it');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit message'));
+    await tester.pumpAndSettle();
+
+    final sent = project.session.reviewComments.single;
+    expect(sent.text, 'Rename this.');
+    expect(sent.rangeLabel, '+2 to +3');
+    expect(sent.filePath, 'a.txt');
+    expect(find.text('a.txt +2 to +3'), findsNothing, reason: 'sent with the message');
+    semantics.dispose();
+  });
+
   testWidgets('reverts the shown turn, but not all turns', (tester) async {
     await show(tester, turns: twoTurns, changes: [fileOf('a.txt')]);
     await tester.tap(find.text('Revert files to before this turn…'));

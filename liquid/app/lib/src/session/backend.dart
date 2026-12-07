@@ -128,6 +128,7 @@ abstract interface class SessionBackend {
     String text, {
     required bool steer,
     List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
   });
   Future<void> stop();
   Future<List<BridgeTurn>> turns();
@@ -533,7 +534,13 @@ class RustSessionBackend implements SessionBackend {
     String text, {
     required bool steer,
     List<BridgeAttachment> attachments = const [],
-  }) => _session.send(text: text, steer: steer, attachments: attachments);
+    List<BridgeReviewComment> reviewComments = const [],
+  }) => _session.send(
+    text: text,
+    steer: steer,
+    attachments: attachments,
+    reviewComments: reviewComments,
+  );
   @override
   Future<void> stop() => _session.stop();
   @override

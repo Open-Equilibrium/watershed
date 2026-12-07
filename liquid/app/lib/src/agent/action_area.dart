@@ -7,10 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 
 import '../controls.dart';
+import '../diff/review_comment_views.dart';
 import '../text.dart';
 import '../menu.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
+import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -478,7 +480,11 @@ class _ComposerState extends State<Composer> {
   void _send({required bool steer}) {
     final typed = widget.controller.text.trim();
     final files = _attachments.ready;
-    if ((typed.isEmpty && files.isEmpty) || !_attachmentsCanSend()) return;
+    final reviews = widget.state.diff.comments.value;
+    if ((typed.isEmpty && files.isEmpty && reviews.isEmpty) ||
+        !_attachmentsCanSend()) {
+      return;
+    }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final draft = widget.controller.value;
     widget.onSent();
@@ -490,8 +496,31 @@ class _ComposerState extends State<Composer> {
     if (editing != null) {
       unawaited(widget.state.editQueued(editing, text));
     } else {
-      unawaited(_deliver(text, steer: steer, draft: draft, attachments: files));
+      unawaited(
+        _deliver(
+          text,
+          steer: steer,
+          draft: draft,
+          attachments: files,
+          reviewComments: reviews,
+        ),
+      );
     }
+  }
+
+  /// The comments that stay in the composer once [removing] is gone or [sent] has gone.
+  void _keepReviews(
+    SessionState state,
+    List<BridgeReviewComment> comments, {
+    BridgeReviewComment? removing,
+    List<BridgeReviewComment> sent = const [],
+  }) {
+    state.diff.comments.value = [
+      for (final comment in comments)
+        if (!identical(comment, removing) &&
+            !sent.any((gone) => identical(gone, comment)))
+          comment,
+    ];
   }
 
   Future<void> _deliver(
@@ -499,13 +528,22 @@ class _ComposerState extends State<Composer> {
     required bool steer,
     required TextEditingValue draft,
     List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
   }) async {
     final sent = await widget.state.send(
       text,
       steer: steer,
       attachments: attachments,
+      reviewComments: reviewComments,
     );
     if (sent) _attachments.clear();
+    if (sent && reviewComments.isNotEmpty) {
+      _keepReviews(
+        widget.state,
+        widget.state.diff.comments.value,
+        sent: reviewComments,
+      );
+    }
     if (sent || !mounted) return;
     final typed = widget.controller.text;
     final kept = typed.trim().isEmpty ? draft.text : '${draft.text}\n\n$typed';
@@ -607,7 +645,8 @@ class _ComposerState extends State<Composer> {
             final busy = state.status.value != RunStatus.idle;
             final sendable =
                 (controller.text.trim().isNotEmpty ||
-                    _attachments.ready.isNotEmpty) &&
+                    _attachments.ready.isNotEmpty ||
+                    state.diff.comments.value.isNotEmpty) &&
                 _attachments.canSend;
             final blocked = _attachments.uploading
                 ? 'Wait for the uploads to finish'
@@ -637,6 +676,24 @@ class _ComposerState extends State<Composer> {
                 Expanded(
                   child: Column(
                     children: [
+                      ValueListenableBuilder(
+                        valueListenable: state.diff.comments,
+                        builder: (context, comments, _) => comments.isEmpty
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: WsMetrics.space2,
+                                ),
+                                child: ReviewCommentChips(
+                                  comments: comments,
+                                  onRemove: (comment) => _keepReviews(
+                                    state,
+                                    comments,
+                                    removing: comment,
+                                  ),
+                                ),
+                              ),
+                      ),
                       AttachmentStrip(attachments: _attachments),
                       Expanded(
                         child: CallbackShortcuts(

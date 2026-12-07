@@ -606,14 +606,19 @@ class FakeSession with CallHooks implements SessionBackend {
     );
   }
 
+  /// The diff comments the sent messages carried, in order.
+  final reviewComments = <BridgeReviewComment>[];
+
   @override
   Future<void> send(
     String text, {
     required bool steer,
     List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
   }) async {
     calls.add('${steer ? 'steer' : 'send'} $text${_attached(attachments)}');
     if (sendError case final error?) throw error;
+    this.reviewComments.addAll(reviewComments);
   }
 
   @override

@@ -2,6 +2,8 @@ part of 'session_state.dart';
 
 const _mentionsTakeNoAttachments =
     'Attachments do not go to another agent yet. Remove them to send.';
+const _mentionsTakeNoReviews =
+    'Diff comments do not go to another agent yet. Remove them to send.';
 
 extension SessionActions on SessionState {
   /// The agent host a composer's next message goes to: the open thread's, else the new thread's.
@@ -23,23 +25,40 @@ extension SessionActions on SessionState {
     String text, {
     bool steer = false,
     List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
   }) async {
     final session = _session;
     try {
       if (session != null) {
-        if (agents.isMention(text) && attachments.isEmpty) {
+        if (agents.isMention(text) &&
+            attachments.isEmpty &&
+            reviewComments.isEmpty) {
           return await agents.mention(text);
         }
         if (agents.isMention(text)) {
-          notify(NoticeLevel.error, _mentionsTakeNoAttachments);
+          notify(
+            NoticeLevel.error,
+            attachments.isEmpty
+                ? _mentionsTakeNoReviews
+                : _mentionsTakeNoAttachments,
+          );
           return false;
         }
-        await session.send(text, steer: steer, attachments: attachments);
+        await session.send(
+          text,
+          steer: steer,
+          attachments: attachments,
+          reviewComments: reviewComments,
+        );
         return true;
       }
       if (agents.composing.value) {
         if (attachments.isNotEmpty) {
           notify(NoticeLevel.error, _mentionsTakeNoAttachments);
+          return false;
+        }
+        if (reviewComments.isNotEmpty) {
+          notify(NoticeLevel.error, _mentionsTakeNoReviews);
           return false;
         }
         return await agents.start(text);

@@ -129,7 +129,7 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
 
 fn send(session: &AgentSession, prompt: &str) {
     session
-        .send(prompt.to_owned(), false, Vec::new())
+        .send(prompt.to_owned(), false, Vec::new(), Vec::new())
         .expect("sent");
 }
 
@@ -735,7 +735,7 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
 
     let fork_id = session.fork(1).expect("forked");
     let fork = project.open(fork_id.clone()).expect("opened");
-    fork.send("append in fork".to_owned(), false, Vec::new())
+    fork.send("append in fork".to_owned(), false, Vec::new(), Vec::new())
         .expect("sent");
     until(|| {
         fork.turns().expect("the turns").iter().any(|t| {
@@ -857,7 +857,7 @@ fn follows_end_when_replaced_stopped_or_their_session_or_checkout_drops() {
 fn queued_behind_a_running_turn(project: &AgentProject, prompt: &str) -> AgentSession {
     let session = begin(project, "wait");
     session
-        .send(prompt.to_owned(), false, Vec::new())
+        .send(prompt.to_owned(), false, Vec::new(), Vec::new())
         .expect("queued");
     until(|| {
         session

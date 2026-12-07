@@ -20,6 +20,7 @@ mod git;
 mod handoff;
 mod links;
 mod remote_access;
+mod reviews;
 mod service;
 mod support;
 mod threads;

@@ -4104,6 +4104,8 @@ fn wire__crate__api__session__AgentSession_send_impl(
             let api_steer = <bool>::sse_decode(&mut deserializer);
             let api_attachments =
                 <Vec<crate::api::attachments::BridgeAttachment>>::sse_decode(&mut deserializer);
+            let api_review_comments =
+                <Vec<crate::api::session::BridgeReviewComment>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -4126,6 +4128,7 @@ fn wire__crate__api__session__AgentSession_send_impl(
                         api_text,
                         api_steer,
                         api_attachments,
+                        api_review_comments,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -12977,6 +12980,32 @@ impl SseDecode for crate::api::history::BridgeReverted {
     }
 }
 
+impl SseDecode for crate::api::session::BridgeReviewComment {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sectionId = <String>::sse_decode(deserializer);
+        let mut var_sectionTitle = <String>::sse_decode(deserializer);
+        let mut var_filePath = <String>::sse_decode(deserializer);
+        let mut var_startIndex = <i64>::sse_decode(deserializer);
+        let mut var_endIndex = <i64>::sse_decode(deserializer);
+        let mut var_rangeLabel = <String>::sse_decode(deserializer);
+        let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_diff = <String>::sse_decode(deserializer);
+        let mut var_fenceLanguage = <Option<String>>::sse_decode(deserializer);
+        return crate::api::session::BridgeReviewComment {
+            section_id: var_sectionId,
+            section_title: var_sectionTitle,
+            file_path: var_filePath,
+            start_index: var_startIndex,
+            end_index: var_endIndex,
+            range_label: var_rangeLabel,
+            text: var_text,
+            diff: var_diff,
+            fence_language: var_fenceLanguage,
+        };
+    }
+}
+
 impl SseDecode for crate::api::role::BridgeRole {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -14870,6 +14899,20 @@ impl SseDecode for Vec<crate::api::workspace::BridgeResource> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::workspace::BridgeResource>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::session::BridgeReviewComment> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::session::BridgeReviewComment>::sse_decode(
                 deserializer,
             ));
         }
@@ -20783,6 +20826,34 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::history::BridgeReverted>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeReviewComment {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.section_id.into_into_dart().into_dart(),
+            self.section_title.into_into_dart().into_dart(),
+            self.file_path.into_into_dart().into_dart(),
+            self.start_index.into_into_dart().into_dart(),
+            self.end_index.into_into_dart().into_dart(),
+            self.range_label.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+            self.diff.into_into_dart().into_dart(),
+            self.fence_language.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeReviewComment
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeReviewComment>
+    for crate::api::session::BridgeReviewComment
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeReviewComment {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::role::BridgeRole {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -24611,6 +24682,21 @@ impl SseEncode for crate::api::history::BridgeReverted {
     }
 }
 
+impl SseEncode for crate::api::session::BridgeReviewComment {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.section_id, serializer);
+        <String>::sse_encode(self.section_title, serializer);
+        <String>::sse_encode(self.file_path, serializer);
+        <i64>::sse_encode(self.start_index, serializer);
+        <i64>::sse_encode(self.end_index, serializer);
+        <String>::sse_encode(self.range_label, serializer);
+        <String>::sse_encode(self.text, serializer);
+        <String>::sse_encode(self.diff, serializer);
+        <Option<String>>::sse_encode(self.fence_language, serializer);
+    }
+}
+
 impl SseEncode for crate::api::role::BridgeRole {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -26051,6 +26137,16 @@ impl SseEncode for Vec<crate::api::workspace::BridgeResource> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::workspace::BridgeResource>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::session::BridgeReviewComment> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::session::BridgeReviewComment>::sse_encode(item, serializer);
         }
     }
 }

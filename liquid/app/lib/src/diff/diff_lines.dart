@@ -6,6 +6,7 @@ import '../highlight.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'diff_model.dart';
+import 'review_comments.dart';
 
 ({Color? background, Widget number, Widget sign}) _lineParts(
   BuildContext context,
@@ -101,6 +102,8 @@ class UnifiedLineRow extends StatelessWidget {
     required this.line,
     this.language = '',
     this.wrap = false,
+    this.selected = false,
+    this.onComment,
   });
 
   static const height = 22.0;
@@ -118,16 +121,32 @@ class UnifiedLineRow extends StatelessWidget {
   final String language;
   final bool wrap;
 
+  /// Within a comment's selected lines.
+  final bool selected;
+
+  /// Starts a comment on this line when its number is pressed; null where none can start.
+  final VoidCallback? onComment;
+
   @override
   Widget build(BuildContext context) {
     final old = _lineParts(context, line, line.oldNumber);
     final now = _lineParts(context, line, line.newNumber);
+    final numbers = Row(children: [old.number, now.number]);
+    final target = onComment;
     return Container(
-      color: old.background,
+      color: selected ? context.ws.accentSubtle : old.background,
       child: Row(
         children: [
-          old.number,
-          now.number,
+          target == null
+              ? numbers
+              : Semantics(
+                  button: true,
+                  label: 'Comment on line ${lineNumberOf(line)}',
+                  child: InkWell(
+                    onTap: target,
+                    child: ExcludeSemantics(child: numbers),
+                  ),
+                ),
           old.sign,
           Expanded(
             child: _code(context, line, language: language, wrap: wrap),

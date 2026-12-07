@@ -219,6 +219,8 @@ pub(crate) enum ThreadCall {
         steer: bool,
         #[serde(default)]
         attachments: Vec<crate::Attachment>,
+        #[serde(default)]
+        review_comments: Vec<crate::ReviewComment>,
     },
     Stop,
     Diff {

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
+import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
@@ -14,6 +15,7 @@ import 'base_ref_picker.dart';
 import 'diff_model.dart';
 import 'diff_settings.dart';
 import 'file_tile.dart';
+import 'review_comments.dart';
 import 'revert_dialog.dart';
 import 'stacked_diff.dart';
 import 'test_files.dart';
@@ -62,6 +64,45 @@ class _DiffViewState extends State<DiffView> {
   final _scroll = ScrollController();
 
   final _turnMenu = GlobalKey<MenuButtonState<DiffScope>>();
+
+  /// The comment being written; one at a time, as T3 Code's diff has one draft.
+  ReviewDraft? _draft;
+
+  DiffComments _comments(List<BridgeReviewComment> saved) {
+    final shown = widget.state.diff.shownScope.value;
+    final turn = widget.state.diff.shown.value?.to.number;
+    final (sectionId, title) = switch (shown) {
+      OneTurn() || LatestTurn() when turn != null => (
+        'turn:$turn',
+        'Turn $turn',
+      ),
+      AllTurns() => ('all-turns', 'All turns'),
+      UncommittedChanges() => ('uncommitted', 'Uncommitted changes'),
+      BranchChanges() => ('branch', 'Branch changes'),
+      _ => ('diff', 'Diff'),
+    };
+    return DiffComments(
+      comments: saved,
+      draft: _draft,
+      sectionId: sectionId,
+      sectionTitle: title,
+      onSelect: (path, index, {required extend}) => setState(() {
+        final draft = _draft;
+        _draft = extend && draft != null && draft.path == path
+            ? (path: path, anchor: draft.anchor, end: index)
+            : (path: path, anchor: index, end: index);
+      }),
+      onCancel: () => setState(() => _draft = null),
+      onSubmit: (comment) {
+        widget.state.diff.comments.value = [...saved, comment];
+        setState(() => _draft = null);
+      },
+      onDelete: (comment) => widget.state.diff.comments.value = [
+        for (final kept in saved)
+          if (!identical(kept, comment)) kept,
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -492,15 +533,19 @@ class _DiffViewState extends State<DiffView> {
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
-              final stack = StackedDiff(
-                files: visible,
-                generation: _generation,
-                load: _load,
-                settings: settings,
-                collapsed: _collapsed,
-                onToggle: _toggleFile,
-                keys: _keys,
-                controller: _scroll,
+              final stack = ValueListenableBuilder(
+                valueListenable: widget.state.diff.comments,
+                builder: (context, saved, _) => StackedDiff(
+                  files: visible,
+                  generation: _generation,
+                  load: _load,
+                  settings: settings,
+                  collapsed: _collapsed,
+                  onToggle: _toggleFile,
+                  keys: _keys,
+                  controller: _scroll,
+                  comments: _comments(saved),
+                ),
               );
               if (!settings.fileTree) return stack;
               return Row(

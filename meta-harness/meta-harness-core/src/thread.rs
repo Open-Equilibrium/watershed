@@ -288,17 +288,19 @@ impl Thread {
     }
 
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.send_with(text, steer, &[]).await
+        self.send_with(text, steer, &[], &[]).await
     }
 
-    /// Sends a message with attachments that the host has uploaded (ADR-0350).
+    /// Sends a message with uploaded attachments and diff review comments (ADR-0350).
     pub async fn send_with(
         &self,
         text: &str,
         steer: bool,
         attachments: &[Attachment],
+        review_comments: &[crate::ReviewComment],
     ) -> Result<(), String> {
-        self.post(&fresh_id("msg"), text, steer, false, attachments, None)
+        let (text, context) = crate::review::message(text, review_comments);
+        self.post(&fresh_id("msg"), &text, steer, false, attachments, context)
             .await
     }
 

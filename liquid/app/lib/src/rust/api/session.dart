@@ -16,7 +16,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -259,6 +259,7 @@ abstract class AgentSession implements RustOpaqueInterface {
     required String text,
     required bool steer,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
   });
 
   Future<void> sendQueuedNow({required PlatformInt64 turn});
@@ -530,6 +531,58 @@ class BridgeQuestionAnswer {
           question == other.question &&
           values == other.values &&
           typed == other.typed;
+}
+
+/// A diff comment sent with a message as T3 Code's review-comment context (ADR-0350).
+class BridgeReviewComment {
+  final String sectionId;
+  final String sectionTitle;
+  final String filePath;
+  final PlatformInt64 startIndex;
+  final PlatformInt64 endIndex;
+  final String rangeLabel;
+  final String text;
+  final String diff;
+  final String? fenceLanguage;
+
+  const BridgeReviewComment({
+    required this.sectionId,
+    required this.sectionTitle,
+    required this.filePath,
+    required this.startIndex,
+    required this.endIndex,
+    required this.rangeLabel,
+    required this.text,
+    required this.diff,
+    this.fenceLanguage,
+  });
+
+  @override
+  int get hashCode =>
+      sectionId.hashCode ^
+      sectionTitle.hashCode ^
+      filePath.hashCode ^
+      startIndex.hashCode ^
+      endIndex.hashCode ^
+      rangeLabel.hashCode ^
+      text.hashCode ^
+      diff.hashCode ^
+      fenceLanguage.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeReviewComment &&
+          runtimeType == other.runtimeType &&
+          sectionId == other.sectionId &&
+          sectionTitle == other.sectionTitle &&
+          filePath == other.filePath &&
+          startIndex == other.startIndex &&
+          endIndex == other.endIndex &&
+          rangeLabel == other.rangeLabel &&
+          text == other.text &&
+          diff == other.diff &&
+          fenceLanguage == other.fenceLanguage;
 }
 
 class BridgeSlashCommand {

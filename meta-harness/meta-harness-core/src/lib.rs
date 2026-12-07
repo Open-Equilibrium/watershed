@@ -10,6 +10,7 @@ mod host;
 mod hosts;
 mod platform;
 pub mod remote;
+mod review;
 mod service;
 mod statistics;
 mod store;
@@ -48,6 +49,7 @@ pub use host::{
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use platform::write_atomic;
+pub use review::ReviewComment;
 pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, t3_version};

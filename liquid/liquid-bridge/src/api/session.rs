@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
+use meta_harness_core::ReviewComment;
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, StartThread, ThreadChange,
@@ -28,6 +29,36 @@ use crate::threads;
 use liquid_core::LIQUID_AI;
 
 const LINEAGE_SETTLE: Duration = Duration::from_millis(250);
+
+/// A diff comment sent with a message as T3 Code's review-comment context (ADR-0350).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeReviewComment {
+    pub section_id: String,
+    pub section_title: String,
+    pub file_path: String,
+    pub start_index: i64,
+    pub end_index: i64,
+    pub range_label: String,
+    pub text: String,
+    pub diff: String,
+    pub fence_language: Option<String>,
+}
+
+impl From<BridgeReviewComment> for ReviewComment {
+    fn from(comment: BridgeReviewComment) -> Self {
+        Self {
+            section_id: comment.section_id,
+            section_title: comment.section_title,
+            file_path: comment.file_path,
+            start_index: comment.start_index.max(0) as u64,
+            end_index: comment.end_index.max(0) as u64,
+            range_label: comment.range_label,
+            text: comment.text,
+            diff: comment.diff,
+            fence_language: comment.fence_language,
+        }
+    }
+}
 
 pub(crate) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread()
@@ -672,9 +703,16 @@ impl AgentSession {
         text: String,
         steer: bool,
         attachments: Vec<BridgeAttachment>,
+        review_comments: Vec<BridgeReviewComment>,
     ) -> Result<(), String> {
         let attachments: Vec<Attachment> = attachments.into_iter().map(Attachment::from).collect();
-        run(self.thread.send_with(&text, steer, &attachments))
+        let review_comments: Vec<ReviewComment> = review_comments
+            .into_iter()
+            .map(ReviewComment::from)
+            .collect();
+        run(self
+            .thread
+            .send_with(&text, steer, &attachments, &review_comments))
     }
 
     pub fn stop(&self) -> Result<(), String> {

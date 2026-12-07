@@ -1,19 +1,51 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../highlight.dart';
 import '../rust/api/events.dart';
+import '../rust/api/session.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'diff_lines.dart';
 import 'diff_model.dart';
+import 'review_comment_views.dart';
+import 'review_comments.dart';
 import 'diff_settings.dart';
 
 /// One file's parsed patch, or why it could not be shown.
 typedef FilePatch = ({List<DiffLine> lines, String? note});
+
+/// The comment state the stacked diff shows and changes: the comments saved for the next message,
+/// the draft being written and what each gesture does (ADR-0350).
+class DiffComments {
+  const DiffComments({
+    required this.comments,
+    required this.draft,
+    required this.sectionId,
+    required this.sectionTitle,
+    required this.onSelect,
+    required this.onCancel,
+    required this.onSubmit,
+    required this.onDelete,
+  });
+
+  final List<BridgeReviewComment> comments;
+  final ReviewDraft? draft;
+
+  /// The shown scope, as T3 Code names the section a comment belongs to.
+  final String sectionId;
+  final String sectionTitle;
+
+  /// A line's number was pressed: starts a draft there, or with [extend] moves its end to there.
+  final void Function(String path, int index, {required bool extend}) onSelect;
+  final VoidCallback onCancel;
+  final ValueChanged<BridgeReviewComment> onSubmit;
+  final ValueChanged<BridgeReviewComment> onDelete;
+}
 
 /// Every changed file stacked, as T3 Code's diff does: a header per file with its chevron, and its
 /// lines under it. A file's patch loads when its section first opens, so a collapsed file costs
@@ -29,6 +61,7 @@ class StackedDiff extends StatelessWidget {
     required this.onToggle,
     required this.keys,
     required this.controller,
+    this.comments,
   });
 
   final List<BridgeFileChange> files;
@@ -41,6 +74,7 @@ class StackedDiff extends StatelessWidget {
   /// Keys by path, so the view can scroll a file into place.
   final Map<String, GlobalKey> keys;
   final ScrollController controller;
+  final DiffComments? comments;
 
   @override
   Widget build(BuildContext context) => ListView.builder(
@@ -56,6 +90,7 @@ class StackedDiff extends StatelessWidget {
         settings: settings,
         collapsed: collapsed.contains(change.path),
         onToggle: () => onToggle(change.path),
+        comments: comments,
       );
     },
   );
@@ -70,6 +105,7 @@ class _FileSection extends StatefulWidget {
     required this.settings,
     required this.collapsed,
     required this.onToggle,
+    this.comments,
   });
 
   final BridgeFileChange change;
@@ -78,6 +114,7 @@ class _FileSection extends StatefulWidget {
   final DiffSettings settings;
   final bool collapsed;
   final VoidCallback onToggle;
+  final DiffComments? comments;
 
   @override
   State<_FileSection> createState() => _FileSectionState();
@@ -122,6 +159,7 @@ class _FileSectionState extends State<_FileSection> {
                 change: widget.change,
                 lines: result.lines,
                 settings: widget.settings,
+                comments: widget.comments,
               );
             },
           ),
@@ -192,24 +230,45 @@ class _Lines extends StatelessWidget {
     required this.change,
     required this.lines,
     required this.settings,
+    this.comments,
   });
 
   final BridgeFileChange change;
   final List<DiffLine> lines;
   final DiffSettings settings;
 
+  /// Comments run on unified lines only; a split view shows none and starts none.
+  final DiffComments? comments;
+
+  bool get _unified => comments != null && settings.layout != DiffLayout.split;
+
   @override
   Widget build(BuildContext context) {
     final language = languageOf(change.shown);
     final split = settings.layout == DiffLayout.split;
     final wrap = settings.wordWrap;
+    final scaler = MediaQuery.textScalerOf(context);
+    final rowHeight = UnifiedLineRow.heightIn(scaler);
+    Widget sized(Widget row) => wrap ? row : SizedBox(height: rowHeight, child: row);
     final rows = <Widget>[
       if (split)
         for (final row in splitRows(lines))
-          SplitLineRow(row: row, language: language, wrap: wrap)
+          sized(SplitLineRow(row: row, language: language, wrap: wrap))
       else
-        for (final line in lines)
-          UnifiedLineRow(line: line, language: language, wrap: wrap),
+        for (final (index, line) in lines.indexed) ...[
+          sized(
+            UnifiedLineRow(
+              line: line,
+              language: language,
+              wrap: wrap,
+              selected: _selected(index),
+              onComment: _unified && line.kind != DiffKind.hunk
+                  ? () => _select(index)
+                  : null,
+            ),
+          ),
+          if (_unified) ..._commentsEndingAt(index),
+        ],
     ];
     if (wrap) {
       return Column(
@@ -217,8 +276,6 @@ class _Lines extends StatelessWidget {
         children: rows,
       );
     }
-    final scaler = MediaQuery.textScalerOf(context);
-    final rowHeight = UnifiedLineRow.heightIn(scaler);
     return LayoutBuilder(
       builder: (context, constraints) {
         final style = DefaultTextStyle.of(context).style
@@ -245,13 +302,72 @@ class _Lines extends StatelessWidget {
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final row in rows) SizedBox(height: rowHeight, child: row),
-              ],
+              children: rows,
             ),
           ),
         );
       },
+    );
+  }
+
+  bool _selected(int index) {
+    final draft = comments?.draft;
+    if (draft == null || draft.path != change.path) return false;
+    final range = draftRange(draft);
+    return index >= range.start && index <= range.end;
+  }
+
+  void _select(int index) {
+    final shift = HardwareKeyboard.instance.logicalKeysPressed.any(
+      (key) =>
+          key == LogicalKeyboardKey.shiftLeft ||
+          key == LogicalKeyboardKey.shiftRight,
+    );
+    comments!.onSelect(change.path, index, extend: shift);
+  }
+
+  /// The saved comments and the draft that end on [index], each under its last line.
+  Iterable<Widget> _commentsEndingAt(int index) sync* {
+    final shared = comments!;
+    for (final comment in shared.comments) {
+      if (comment.filePath != change.path || comment.endIndex != index) continue;
+      yield Padding(
+        padding: const EdgeInsets.all(WsMetrics.space3),
+        child: ReviewCommentBlock(
+          comment: comment,
+          onDelete: () => shared.onDelete(comment),
+        ),
+      );
+    }
+    final draft = shared.draft;
+    if (draft == null || draft.path != change.path) return;
+    final range = draftRange(draft);
+    if (range.end != index) return;
+    yield Padding(
+      padding: const EdgeInsets.all(WsMetrics.space3),
+      child: ReviewCommentBox(
+        rangeLabel: reviewCommentOf(
+          sectionId: shared.sectionId,
+          sectionTitle: shared.sectionTitle,
+          filePath: change.path,
+          lines: lines,
+          start: range.start,
+          end: range.end,
+          text: '',
+        ).rangeLabel,
+        onCancel: shared.onCancel,
+        onComment: (text) => shared.onSubmit(
+          reviewCommentOf(
+            sectionId: shared.sectionId,
+            sectionTitle: shared.sectionTitle,
+            filePath: change.path,
+            lines: lines,
+            start: range.start,
+            end: range.end,
+            text: text,
+          ),
+        ),
+      ),
     );
   }
 }

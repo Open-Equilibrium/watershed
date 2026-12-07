@@ -2,8 +2,12 @@ import 'package:flutter/foundation.dart';
 
 import '../diff/turn_scope.dart';
 import '../rust/api/events.dart';
+import '../rust/api/session.dart';
 
 class DiffState {
+  /// The diff comments the composer sends with its next message (ADR-0350).
+  final comments = ValueNotifier<List<BridgeReviewComment>>(const []);
+
   final scope = ValueNotifier<DiffScope>(const LatestTurn());
   final shown = ValueNotifier<Compared?>(null);
   final shownScope = ValueNotifier<DiffScope>(const LatestTurn());

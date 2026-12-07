@@ -491,6 +491,7 @@ abstract class RustLibApi extends BaseApi {
     required String text,
     required bool steer,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
   });
 
   Future<void> crateApiSessionAgentSessionSendQueuedNow({
@@ -4063,6 +4064,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String text,
     required bool steer,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -4075,6 +4077,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(text, serializer);
           sse_encode_bool(steer, serializer);
           sse_encode_list_bridge_attachment(attachments, serializer);
+          sse_encode_list_bridge_review_comment(reviewComments, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -4087,7 +4090,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentSessionSendConstMeta,
-        argValues: [that, text, steer, attachments],
+        argValues: [that, text, steer, attachments, reviewComments],
         apiImpl: this,
       ),
     );
@@ -4096,7 +4099,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentSessionSendConstMeta =>
       const TaskConstMeta(
         debugName: "AgentSession_send",
-        argNames: ["that", "text", "steer", "attachments"],
+        argNames: ["that", "text", "steer", "attachments", "reviewComments"],
       );
 
   @override
@@ -10904,6 +10907,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeReviewComment dco_decode_bridge_review_comment(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return BridgeReviewComment(
+      sectionId: dco_decode_String(arr[0]),
+      sectionTitle: dco_decode_String(arr[1]),
+      filePath: dco_decode_String(arr[2]),
+      startIndex: dco_decode_i_64(arr[3]),
+      endIndex: dco_decode_i_64(arr[4]),
+      rangeLabel: dco_decode_String(arr[5]),
+      text: dco_decode_String(arr[6]),
+      diff: dco_decode_String(arr[7]),
+      fenceLanguage: dco_decode_opt_String(arr[8]),
+    );
+  }
+
+  @protected
   BridgeRole dco_decode_bridge_role(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -12041,6 +12063,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeResource> dco_decode_list_bridge_resource(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_resource).toList();
+  }
+
+  @protected
+  List<BridgeReviewComment> dco_decode_list_bridge_review_comment(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_bridge_review_comment)
+        .toList();
   }
 
   @protected
@@ -15615,6 +15645,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeReviewComment sse_decode_bridge_review_comment(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_sectionId = sse_decode_String(deserializer);
+    var var_sectionTitle = sse_decode_String(deserializer);
+    var var_filePath = sse_decode_String(deserializer);
+    var var_startIndex = sse_decode_i_64(deserializer);
+    var var_endIndex = sse_decode_i_64(deserializer);
+    var var_rangeLabel = sse_decode_String(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    var var_diff = sse_decode_String(deserializer);
+    var var_fenceLanguage = sse_decode_opt_String(deserializer);
+    return BridgeReviewComment(
+      sectionId: var_sectionId,
+      sectionTitle: var_sectionTitle,
+      filePath: var_filePath,
+      startIndex: var_startIndex,
+      endIndex: var_endIndex,
+      rangeLabel: var_rangeLabel,
+      text: var_text,
+      diff: var_diff,
+      fenceLanguage: var_fenceLanguage,
+    );
+  }
+
+  @protected
   BridgeRole sse_decode_bridge_role(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
@@ -17300,6 +17357,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeResource>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_resource(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeReviewComment> sse_decode_list_bridge_review_comment(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeReviewComment>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_review_comment(deserializer));
     }
     return ans_;
   }
@@ -20967,6 +21038,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_review_comment(
+    BridgeReviewComment self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.sectionId, serializer);
+    sse_encode_String(self.sectionTitle, serializer);
+    sse_encode_String(self.filePath, serializer);
+    sse_encode_i_64(self.startIndex, serializer);
+    sse_encode_i_64(self.endIndex, serializer);
+    sse_encode_String(self.rangeLabel, serializer);
+    sse_encode_String(self.text, serializer);
+    sse_encode_String(self.diff, serializer);
+    sse_encode_opt_String(self.fenceLanguage, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_role(BridgeRole self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
@@ -22386,6 +22474,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_resource(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_review_comment(
+    List<BridgeReviewComment> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_review_comment(item, serializer);
     }
   }
 
@@ -23907,11 +24007,13 @@ class AgentSessionImpl extends RustOpaque implements AgentSession {
     required String text,
     required bool steer,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
   }) => RustLib.instance.api.crateApiSessionAgentSessionSend(
     that: this,
     text: text,
     steer: steer,
     attachments: attachments,
+    reviewComments: reviewComments,
   );
 
   Future<void> sendQueuedNow({required PlatformInt64 turn}) => RustLib
