@@ -2,7 +2,8 @@ use super::{jwt_with_account, token_body, token_body_with_id};
 use crate::runtime::{
     auth::{
         OAuthCallback, next_poll_interval, parse_device_authorization_body, parse_device_poll_body,
-        parse_oauth_callback, parse_token_body, read_loopback_callback_until,
+        parse_oauth_callback, parse_token_body, read_loopback_callback,
+        read_loopback_callback_until,
     },
     oauth_credential::{MAX_OAUTH_FIELD_BYTES, MAX_OAUTH_SECRET_BYTES},
 };
@@ -229,4 +230,20 @@ fn device_authorization_body(field: &str, size: usize) -> Vec<u8> {
     });
     value[field] = serde_json::Value::String("x".repeat(size));
     serde_json::to_vec(&value).expect("device JSON")
+}
+
+#[test]
+fn oauth_loopback_rejects_a_truncated_request_header() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("loopback binds");
+    let address = listener.local_addr().expect("loopback address");
+    let client = thread::spawn(move || {
+        let mut stream = TcpStream::connect(address).expect("loopback connects");
+        stream
+            .write_all(b"GET /auth/callback?state=s&code=c HTTP/1.1\r\n")
+            .expect("partial callback writes");
+    });
+    let (mut stream, _) = listener.accept().expect("callback accepts");
+
+    assert!(read_loopback_callback(&mut stream, "s").is_err());
+    client.join().expect("partial callback client completes");
 }
