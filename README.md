@@ -133,6 +133,7 @@ Each topic's canonical home; other files link there.
 | Testing and CI gates | [TESTING.md](TESTING.md#ci) |
 | Performance evidence | [PERFORMANCE.md](PERFORMANCE.md#evidence-convention) |
 | Design guidelines and tokens | [docs/design/guidelines.md](docs/design/guidelines.md) |
+| Liquid Browser tab and its WebView boundary | [SECURITY.md](SECURITY.md#liquid-browser-tab) |
 | Markdown import and export | [V-Spec](docs/concept/V-Spec_Liquid.html#markdown) |
 | Rules for contributors and agents | [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Open decisions | [docs/decisions/open-decisions.html](docs/decisions/open-decisions.html) |

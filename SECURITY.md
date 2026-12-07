@@ -202,6 +202,19 @@ Accepted risks:
 - Linux and Windows have no App worker confinement yet. The shipped worker refuses the `unconfined-for-tests` token; the token exists only in test builds (the `unconfined-for-tests` Cargo feature, which dev-dependencies enable), so no product build runs App code unconfined.
 - The confined worker can list the names of the entries in `/`, because it must read that directory entry to start. It reads no file contents there.
 
+## Liquid Browser tab
+
+The Browser tab (GLOSSARY) shows a page in the macOS WebKit view of `webview_flutter_wkwebview` (ADR-0350). Implemented:
+
+- It loads only `https`, `http` and `about:blank` pages and refuses any other navigation. Liquid registers no JavaScript channel, so a page cannot call Liquid's bridge, Workspace or keys.
+- Text that is not an address is searched on DuckDuckGo, T3 Code's default engine, so that text reaches DuckDuckGo.
+- Open in system browser hands only `https` and loopback `http` addresses to macOS.
+- A localhost address on another agent host is refused: T3 Code forwards such ports only in its desktop app, which Liquid does not run.
+
+Shared storage: the WebView uses the package's default WebKit data store of the Liquid app. Its cookies, local storage and caches persist across launches and are shared by every Browser tab of this Liquid install. Liquid's Flutter surfaces keep no web storage, and the replica, its key and the device tokens are kept outside WebKit's store.
+
+Accepted risks: a page reaches this computer's loopback services as any browser page does, and a web page cannot send Meta-Harness's bearer token. Pages run JavaScript, which WebKit's engine updates with macOS. Liquid adds no handler for popups, downloads, permission requests or certificate prompts, so the package's defaults decide them.
+
 ## Supply chain
 
 Dependency hygiene: committed lockfiles, exact pins and minimal dependencies; CI runs `cargo audit` (RustSec advisories), `cargo deny` (license/bans/sources/advisory policy via `deny.toml`) and `pnpm audit`. Rust reduces but does not eliminate supply-chain risk (`build.rs`/proc-macros run at build time); future isolated runtimes must limit blast radius regardless of language.
