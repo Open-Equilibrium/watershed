@@ -171,6 +171,15 @@ extension SessionActions on SessionState {
     }
   }
 
+  /// Stars or unstars a model in T3 Code's settings, which every T3 Code client shares.
+  Future<void> toggleFavorite(BridgeModelFavorite model) async {
+    final next = toggleModelFavorite(favorites.value, model);
+    favorites.value = next;
+    final host = _viewProject;
+    if (host == null) return;
+    await _act(() => host.setFavorites(next), 'save the favorite models');
+  }
+
   Future<void> setPermissions(BridgePermissions next) async {
     if (_session case final session?) {
       final generation = _generation;

@@ -63,8 +63,10 @@ extension SessionHosts on SessionState {
       final view = _viewProject;
       if (view != null) {
         final listed = await view.providers();
+        final starred = await view.favorites();
         if (identical(view, _viewProject)) {
           providers.value = listed;
+          favorites.value = starred;
           model.value ??= _firstModel(listed);
         }
       }

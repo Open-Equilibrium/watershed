@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -110,6 +111,34 @@ void main() {
       startsWith('start Fix login claude-sonnet-5-5 '),
     );
   });
+
+  testWidgets('the model menu searches the models by name', (tester) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Model'));
+    await tester.enterText(find.byKey(const Key('model search')), 'sonnet');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('favorite claude-opus-5-5')), findsNothing);
+    await tap(tester, find.text('Claude Sonnet 5.5'));
+    expect(state.model.value?.model, 'claude-sonnet-5-5');
+  });
+
+  testWidgets(
+    'a starred model leads the menu under Favorites, saved to T3 Code, and ⌥⏎ unstars the highlighted one',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Model'));
+      await tap(tester, find.byKey(const Key('favorite claude-sonnet-5-5')));
+      expect(find.text('Favorites'), findsOneWidget);
+      expect(project.favoriteList.map((f) => f.model), ['claude-sonnet-5-5']);
+
+      await tap(tester, find.byKey(const Key('model search')));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(project.favoriteList, isEmpty);
+    },
+  );
 
   testWidgets('the permissions menu picks a mode', (tester) async {
     await show(tester);

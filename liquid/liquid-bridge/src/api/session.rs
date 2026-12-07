@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
-    Automation, LineageChanges, LocalServer, StartThread, ThreadEvent, ThreadSummary, TurnStatus,
-    Watch, Workspace, default_home, visible_name,
+    Automation, LineageChanges, LocalServer, ModelFavorite, StartThread, ThreadEvent,
+    ThreadSummary, TurnStatus, Watch, Workspace, default_home, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -64,6 +64,12 @@ pub struct BridgeModelChoice {
     pub model: String,
     pub option_ids: Vec<String>,
     pub values: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeModelFavorite {
+    pub provider: String,
+    pub model: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -179,6 +185,27 @@ impl AgentHost {
         run(self
             .host
             .set_writer_model(&convert::to_model_choice(choice)?))
+    }
+
+    pub fn favorites(&self) -> Result<Vec<BridgeModelFavorite>, String> {
+        Ok(run(self.host.favorites())?
+            .into_iter()
+            .map(|favorite| BridgeModelFavorite {
+                provider: favorite.provider,
+                model: favorite.model,
+            })
+            .collect())
+    }
+
+    pub fn set_favorites(&self, favorites: Vec<BridgeModelFavorite>) -> Result<(), String> {
+        let favorites: Vec<ModelFavorite> = favorites
+            .into_iter()
+            .map(|favorite| ModelFavorite {
+                provider: favorite.provider,
+                model: favorite.model,
+            })
+            .collect();
+        run(self.host.set_favorites(&favorites))
     }
 
     pub fn threads(&self) -> Result<Vec<BridgeHostThread>, String> {

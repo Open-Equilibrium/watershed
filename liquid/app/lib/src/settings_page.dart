@@ -9,6 +9,7 @@ import 'appearance.dart';
 import 'controls.dart';
 import 'rust/api/session.dart';
 import 'session/backend.dart';
+import 'session/model_favorites.dart';
 import 'settings_file.dart';
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_store.dart';
@@ -317,10 +318,26 @@ class WriterModelPane extends StatefulWidget {
 
 class _WriterModelPaneState extends State<WriterModelPane> {
   List<BridgeProvider>? _providers;
+  List<BridgeModelFavorite> _favorites = const [];
   BridgeModelChoice? _choice;
   String? _problem;
   int _generation = 0;
   Future<void> _saves = Future.value();
+
+  Future<void> _star(BridgeModelFavorite model) async {
+    final next = toggleModelFavorite(_favorites, model);
+    setState(() {
+      _favorites = next;
+      _problem = null;
+    });
+    try {
+      await widget.host.setFavorites(next);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _problem = 'Could not save the favorite models: $error');
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -332,10 +349,12 @@ class _WriterModelPaneState extends State<WriterModelPane> {
     try {
       final providers = await widget.host.providers();
       final choice = await widget.host.writerModel();
+      final favorites = await widget.host.favorites();
       if (!mounted) return;
       setState(() {
         _providers = providers;
         _choice = choice;
+        _favorites = favorites;
       });
     } on Object catch (error) {
       if (mounted) {
@@ -388,8 +407,10 @@ class _WriterModelPaneState extends State<WriterModelPane> {
           if (_providers case final providers?)
             ModelMenu(
               providers: providers,
+              favorites: _favorites,
               choice: _choice,
               onChanged: (next) => unawaited(_set(next)),
+              onFavorite: (model) => unawaited(_star(model)),
             )
           else
             Text(

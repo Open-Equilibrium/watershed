@@ -111,6 +111,12 @@ pub struct BridgeRefs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePathEntry {
+    pub path: String,
+    pub directory: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeResolvedPullRequest {
     pub number: i64,
     pub title: String,
@@ -167,6 +173,23 @@ impl GitCheckout {
 
     pub fn watch_stop(&self) {
         self.status.stop();
+    }
+
+    pub fn search_entries(
+        &self,
+        query: String,
+        limit: i64,
+    ) -> Result<Vec<BridgePathEntry>, String> {
+        let entries = run(self
+            .git
+            .search_entries(&query, u64::try_from(limit).unwrap_or(8)))?;
+        Ok(entries
+            .into_iter()
+            .map(|entry| BridgePathEntry {
+                path: entry.path,
+                directory: entry.directory,
+            })
+            .collect())
     }
 
     pub fn refs(&self, query: String, cursor: i64, limit: i64) -> Result<BridgeRefs, String> {

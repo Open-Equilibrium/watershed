@@ -13,6 +13,7 @@ import '../rust/api/session.dart';
 import '../rust/api/skills.dart';
 import '../rust/api/thread.dart';
 import 'agent_host_set.dart';
+import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
 import 'task_tree.dart';
@@ -197,6 +198,7 @@ class SessionState {
 
   final recent = ValueNotifier<List<HostThread>>(const []);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
+  final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
 
   final model = ValueNotifier<BridgeModelChoice?>(null);
   final permissions = ValueNotifier(BridgePermissions.supervised);

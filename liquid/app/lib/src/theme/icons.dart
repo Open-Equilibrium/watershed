@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 abstract final class LucideIcons {
   static const _family = 'Lucide';
   static const check = IconData(0xe06c, fontFamily: _family);
+  static const star = IconData(0xe176, fontFamily: _family);
   static const x = IconData(0xe1b2, fontFamily: _family);
   static const clock = IconData(0xe087, fontFamily: _family);
   static const loader = IconData(0xe109, fontFamily: _family);

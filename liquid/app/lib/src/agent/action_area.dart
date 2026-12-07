@@ -8,6 +8,7 @@ import '../controls.dart';
 import '../text.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
+import '../rust/api/git.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -209,6 +210,8 @@ class _ComposerState extends State<Composer> {
   BridgeTurn? _editing;
   final _menu = OverlayPortalController();
   var _choices = const <MentionChoice>[];
+  var _files = const <MentionChoice>[];
+  String? _filesFor;
   var _chosen = 0;
   String? _dismissedFor;
 
@@ -263,26 +266,61 @@ class _ComposerState extends State<Composer> {
   void _offer() {
     final value = widget.controller.value;
     final state = widget.state;
+    final query = mentionQuery(value);
+    if (query != _filesFor) {
+      _filesFor = query;
+      _files = const [];
+      if (query != null && state.session != null) {
+        unawaited(_findFiles(query));
+      }
+    }
     final own = state.agents.ofThread(state.session?.id, state.sessionAddress);
     final choices = value.text == _dismissedFor || state.session == null
         ? const <MentionChoice>[]
-        : mentionChoices(
-            value,
-            state.runningInstances.value,
-            agents: [
-              for (final hosted in state.agents.list.value)
-                if (hosted.address == state.sessionAddress &&
-                    hosted.agent.named &&
-                    hosted != own)
-                  (name: hosted.name, detail: 'Agent', agent: true),
-            ],
-          );
+        : [
+            ...mentionChoices(
+              value,
+              state.runningInstances.value,
+              agents: [
+                for (final hosted in state.agents.list.value)
+                  if (hosted.address == state.sessionAddress &&
+                      hosted.agent.named &&
+                      hosted != own)
+                    (
+                      name: hosted.name,
+                      detail: 'Agent',
+                      kind: MentionKind.agent,
+                    ),
+              ],
+            ),
+            ..._files,
+          ];
     if (choices.isEmpty && _choices.isEmpty) return;
     setState(() {
       if (!listEquals(choices, _choices)) _chosen = 0;
       _choices = choices;
     });
     choices.isEmpty ? _menu.hide() : _menu.show();
+  }
+
+  /// The files and folders of the checkout that match the text after `@`, as the composer lists them.
+  Future<void> _findFiles(String query) async {
+    final List<BridgePathEntry> found;
+    try {
+      found = await widget.state.git.value.backend.searchEntries(query, 8);
+    } on Object {
+      return;
+    }
+    if (!mounted || query != _filesFor) return;
+    _files = [
+      for (final entry in found)
+        (
+          name: entry.path,
+          detail: entry.directory ? 'Folder' : 'File',
+          kind: MentionKind.file,
+        ),
+    ];
+    _offer();
   }
 
   void _take(MentionChoice choice) {
@@ -646,6 +684,7 @@ class _ThreadChips extends StatelessWidget {
     listenable: Listenable.merge([
       state.model,
       state.providers,
+      state.favorites,
       state.permissions,
     ]),
     builder: (context, _) => Wrap(
@@ -654,8 +693,10 @@ class _ThreadChips extends StatelessWidget {
       children: [
         ModelMenu(
           providers: state.providers.value,
+          favorites: state.favorites.value,
           choice: state.model.value,
           onChanged: (next) => unawaited(state.setModel(next)),
+          onFavorite: (model) => unawaited(state.toggleFavorite(model)),
         ),
         PermissionsMenu(
           value: state.permissions.value,

@@ -382,6 +382,9 @@ class NoCheckout implements GitBackend {
   static Never _unanswered() => throw _error;
 
   @override
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
+      _unanswered();
+  @override
   Future<BridgeGitStatus> status() async => _unanswered();
   @override
   Stream<BridgeGitStatus> watch() => Stream.error(_error);

@@ -38,6 +38,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeThreadSummary> threadList = [];
   List<BridgeProvider> providerList = [providerOf()];
   BridgeModelChoice? writer;
+  List<BridgeModelFavorite> favoriteList = [];
   final writerGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
   Object? openError;
@@ -185,6 +186,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<BridgeModelChoice?> writerModel() async => writer;
+
+  @override
+  Future<List<BridgeModelFavorite>> favorites() async => favoriteList;
+
+  @override
+  Future<void> setFavorites(List<BridgeModelFavorite> favorites) async {
+    calls.add('favorites ${favorites.map((f) => f.model).join(',')}');
+    favoriteList = favorites;
+  }
 
   @override
   Future<void> setWriterModel(BridgeModelChoice model) async {
@@ -679,6 +689,7 @@ class FakeGit with CallHooks implements GitBackend {
   ];
   Object? refError;
   List<BridgeFileChange> branchFiles = [];
+  List<BridgePathEntry> pathList = [];
   BridgePullRequestDetail? detail;
   bool closed = false;
 
@@ -714,6 +725,13 @@ class FakeGit with CallHooks implements GitBackend {
     ];
     return BridgeRefs(refs: found.take(limit).toList(), total: found.length);
   }
+
+  @override
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
+      [
+        for (final entry in pathList)
+          if (entry.path.contains(query)) entry,
+      ].take(limit).toList();
 
   @override
   Future<void> switchTo(String name) async {

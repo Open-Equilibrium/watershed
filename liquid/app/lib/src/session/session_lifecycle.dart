@@ -218,6 +218,12 @@ extension SessionLifecycle on SessionState {
       ),
       _read(
         generation,
+        'the favorite models',
+        host.favorites,
+        (value) => favorites.value = value,
+      ),
+      _read(
+        generation,
         'the host name',
         host.environmentName,
         (value) => hostName.value = value,

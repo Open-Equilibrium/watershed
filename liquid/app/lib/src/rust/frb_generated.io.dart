@@ -716,6 +716,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeModelChoice dco_decode_bridge_model_choice(dynamic raw);
 
   @protected
+  BridgeModelFavorite dco_decode_bridge_model_favorite(dynamic raw);
+
+  @protected
   BridgeModelOption dco_decode_bridge_model_option(dynamic raw);
 
   @protected
@@ -762,6 +765,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePastedKind dco_decode_bridge_pasted_kind(dynamic raw);
+
+  @protected
+  BridgePathEntry dco_decode_bridge_path_entry(dynamic raw);
 
   @protected
   BridgePen dco_decode_bridge_pen(dynamic raw);
@@ -1139,6 +1145,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeModel> dco_decode_list_bridge_model(dynamic raw);
 
   @protected
+  List<BridgeModelFavorite> dco_decode_list_bridge_model_favorite(dynamic raw);
+
+  @protected
   List<BridgeModelOption> dco_decode_list_bridge_model_option(dynamic raw);
 
   @protected
@@ -1158,6 +1167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePasted> dco_decode_list_bridge_pasted(dynamic raw);
+
+  @protected
+  List<BridgePathEntry> dco_decode_list_bridge_path_entry(dynamic raw);
 
   @protected
   List<BridgeProjectChoice> dco_decode_list_bridge_project_choice(dynamic raw);
@@ -2243,6 +2255,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeModelFavorite sse_decode_bridge_model_favorite(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeModelOption sse_decode_bridge_model_option(
     SseDeserializer deserializer,
   );
@@ -2299,6 +2316,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePastedKind sse_decode_bridge_pasted_kind(SseDeserializer deserializer);
+
+  @protected
+  BridgePathEntry sse_decode_bridge_path_entry(SseDeserializer deserializer);
 
   @protected
   BridgePen sse_decode_bridge_pen(SseDeserializer deserializer);
@@ -2776,6 +2796,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeModel> sse_decode_list_bridge_model(SseDeserializer deserializer);
 
   @protected
+  List<BridgeModelFavorite> sse_decode_list_bridge_model_favorite(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeModelOption> sse_decode_list_bridge_model_option(
     SseDeserializer deserializer,
   );
@@ -2805,6 +2830,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePasted> sse_decode_list_bridge_pasted(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgePathEntry> sse_decode_list_bridge_path_entry(
     SseDeserializer deserializer,
   );
 
@@ -4245,6 +4275,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_model_favorite(
+    BridgeModelFavorite self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_model_option(
     BridgeModelOption self,
     SseSerializer serializer,
@@ -4316,6 +4352,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_pasted_kind(
     BridgePastedKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_path_entry(
+    BridgePathEntry self,
     SseSerializer serializer,
   );
 
@@ -4965,6 +5007,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_model_favorite(
+    List<BridgeModelFavorite> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_model_option(
     List<BridgeModelOption> self,
     SseSerializer serializer,
@@ -5003,6 +5051,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_pasted(
     List<BridgePasted> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_path_entry(
+    List<BridgePathEntry> self,
     SseSerializer serializer,
   );
 

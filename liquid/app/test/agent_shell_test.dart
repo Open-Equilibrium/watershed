@@ -13,6 +13,7 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -658,6 +659,24 @@ void main() {
     await typeInComposer(tester, 'mail @scr');
     expectNone(find.text('Running instances'));
   });
+
+  testWidgets(
+    '@ lists the files that match the text after it, and Tab inserts the first',
+    (tester) async {
+      await show(tester);
+      project.session.gitBackend.pathList = [
+        BridgePathEntry(path: 'src/main.rs', directory: false),
+        BridgePathEntry(path: 'docs/guide.md', directory: false),
+      ];
+      await typeInComposer(tester, '@main');
+      expect(find.text('src/main.rs'), findsOneWidget);
+      expect(find.text('docs/guide.md'), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), '@src/main.rs ');
+    },
+  );
 
   testWidgets('reasoning, tool calls and errors each show as their '
       'row', (tester) async {

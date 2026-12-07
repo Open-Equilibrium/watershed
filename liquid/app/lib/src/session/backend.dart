@@ -38,6 +38,8 @@ abstract interface class HostBackend {
   Future<List<BridgeProvider>> providers();
   Future<BridgeModelChoice?> writerModel();
   Future<void> setWriterModel(BridgeModelChoice model);
+  Future<List<BridgeModelFavorite>> favorites();
+  Future<void> setFavorites(List<BridgeModelFavorite> favorites);
 
   Future<String> environmentName();
 
@@ -170,6 +172,7 @@ abstract interface class GitBackend {
   Future<BridgeGitStatus> status();
   Stream<BridgeGitStatus> watch();
   Future<BridgeRefs> refs(String query, {int cursor = 0, int limit = 50});
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit);
   Future<void> switchTo(String name);
   Future<void> createBranch(String name);
   Future<void> init();
@@ -415,6 +418,11 @@ class RustHostBackend implements HostBackend {
   Future<void> setWriterModel(BridgeModelChoice model) =>
       _host.setWriterModel(choice: model);
   @override
+  Future<List<BridgeModelFavorite>> favorites() => _host.favorites();
+  @override
+  Future<void> setFavorites(List<BridgeModelFavorite> favorites) =>
+      _host.setFavorites(favorites: favorites);
+  @override
   Future<String> environmentName() => _host.environmentName();
   @override
   void close() => unawaited(_projects.close().whenComplete(_host.dispose));
@@ -576,6 +584,9 @@ class RustGitBackend implements GitBackend {
     int cursor = 0,
     int limit = 50,
   }) async => (await _git).refs(query: query, cursor: cursor, limit: limit);
+  @override
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
+      (await _git).searchEntries(query: query, limit: limit);
   @override
   Future<void> switchTo(String name) async => (await _git).switch_(name: name);
   @override
