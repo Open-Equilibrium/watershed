@@ -29,5 +29,6 @@ mod service;
 mod support;
 mod terminal;
 mod threads;
+mod usage;
 
 use support::*;

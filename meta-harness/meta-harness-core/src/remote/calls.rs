@@ -8,6 +8,7 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, HostProject, HostSettings, HostSettingsPatch, HostThread,
     ModelChoice, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderStatus,
+    UsageReport,
 };
 
 use super::Host;
@@ -148,6 +149,10 @@ impl Host {
 
     pub async fn provider_statuses(&self) -> Result<Vec<ProviderStatus>, String> {
         self.call(Call::Host(HostCall::ProviderStatuses)).await
+    }
+
+    pub async fn usage(&self, days: u32) -> Result<UsageReport, String> {
+        self.call(Call::Host(HostCall::Usage { days })).await
     }
 
     pub async fn config(&self) -> Result<Current, String> {

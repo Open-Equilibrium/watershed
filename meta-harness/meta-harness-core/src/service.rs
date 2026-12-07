@@ -639,6 +639,7 @@ impl Session {
                 to(host.update_project_settings(&root, &patch).await?)
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
+            HostCall::Usage { days } => to(host.usage(days).await?),
             HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),
         }
     }

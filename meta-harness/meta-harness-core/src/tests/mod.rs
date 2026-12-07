@@ -21,6 +21,7 @@ mod statistics;
 mod t3_server;
 mod thread;
 mod timeouts;
+mod usage;
 mod visible;
 
 use std::future::Future;
