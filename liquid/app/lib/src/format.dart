@@ -22,6 +22,30 @@ String formatTokens(int count) {
       : '${millions.round()} M';
 }
 
+String formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  var value = bytes / 1024;
+  var unit = 0;
+  while (unit < units.length - 1 && _roundedBytes(value).$1 >= 1024) {
+    value /= 1024;
+    unit++;
+  }
+  final (rounded, digits) = _roundedBytes(value);
+  return '${rounded.toStringAsFixed(digits)} ${units[unit]}';
+}
+
+(double, int) _roundedBytes(double value) {
+  final two = double.parse(value.toStringAsFixed(2));
+  if (two < 10) return (two, 2);
+  final one = double.parse(value.toStringAsFixed(1));
+  if (one < 100) return (one, 1);
+  return (double.parse(value.toStringAsFixed(0)), 0);
+}
+
+String formatPercent(double fraction) =>
+    '${(fraction.clamp(0.0, 1.0) * 100).round()}%';
+
 String formatShare(int part, int whole) =>
     whole == 0 ? '0%' : '${(part * 100 / whole).round()}%';
 

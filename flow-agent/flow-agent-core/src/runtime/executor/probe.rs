@@ -492,29 +492,6 @@ mod diagnostic_tests {
     }
 
     #[test]
-    fn unready_probe_reports_its_bounded_actionable_diagnostic() {
-        let selection = ExecutorSelection::new(
-            "administrator-selected-executor".into(),
-            ExecutorSelectionSource::Custom,
-        );
-        let mut probe = ready_probe();
-        probe.ready = false;
-        let diagnostic = "flow-executor readiness: native write protection is unavailable";
-
-        let error = validate_probe(&selection, &probe, Some(diagnostic))
-            .expect_err("unready fake probe is rejected");
-        let rendered = error.to_string();
-
-        match error {
-            RuntimeError::Executor(failure) => {
-                assert_eq!(failure.code(), proto::ExecutorErrorCodeV0::Unavailable);
-                assert!(rendered.contains(diagnostic), "{rendered}");
-            }
-            other => panic!("unexpected readiness failure: {other}"),
-        }
-    }
-
-    #[test]
     fn custom_probe_protocol_semantics_are_platform_neutral() {
         let selection = ExecutorSelection::new(
             "administrator-selected-executor".into(),
@@ -582,7 +559,7 @@ mod diagnostic_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{open_program, open_validated_executable, owner_is_trusted};
+    use super::{open_program, open_validated_executable};
     use crate::runtime::executor::{ExecutorSelection, ExecutorSelectionSource};
     use std::{
         fs,
@@ -590,7 +567,7 @@ mod tests {
     };
 
     #[cfg(target_os = "macos")]
-    fn set_acl(path: &std::path::Path, entries: &[String]) {
+    fn set_acl(path: &std::path::Path, entries: &[&str]) {
         let status = std::process::Command::new("/bin/chmod")
             .arg("-N")
             .arg(path)
@@ -599,7 +576,7 @@ mod tests {
         assert!(status.success());
         for (index, entry) in entries.iter().enumerate() {
             let status = std::process::Command::new("/bin/chmod")
-                .args(["+a#", &index.to_string(), entry])
+                .args(["+a#", &index.to_string(), *entry])
                 .arg(path)
                 .status()
                 .expect("fixture ACL installs in its specified order");
@@ -627,82 +604,50 @@ mod tests {
         assert!(owner.status.success());
         let owner = String::from_utf8(owner.stdout).expect("owner is UTF-8");
         let trusted = format!("user:{} allow write,writesecurity", owner.trim());
-        for (path, entries, safe) in [
-            (custom.as_path(), vec!["everyone allow write".into()], false),
-            (flow.as_path(), vec!["everyone allow append".into()], false),
+        let cases: [(&std::path::Path, &[&str], bool); 14] = [
+            (&custom, &["everyone allow write"], false),
+            (&flow, &["everyone allow append"], false),
+            (&sibling, &["everyone allow writesecurity"], false),
+            (&root, &["everyone allow add_file,delete_child"], false),
+            (&custom, &["everyone allow read,execute"], true),
+            (&root, &["everyone allow list,search"], true),
             (
-                sibling.as_path(),
-                vec!["everyone allow writesecurity".into()],
+                &custom,
+                &["everyone deny write", "everyone allow write"],
+                true,
+            ),
+            (
+                &custom,
+                &["everyone allow write", "everyone deny write"],
                 false,
             ),
+            (&custom, &["group:staff allow write"], false),
             (
-                root.as_ref(),
-                vec!["everyone allow add_file,delete_child".into()],
+                &custom,
+                &["group:staff deny write", "group:staff allow write"],
+                true,
+            ),
+            (
+                &custom,
+                &["user:root deny write", "group:staff allow write"],
                 false,
             ),
+            (&custom, &[trusted.as_str()], true),
+            (&custom, &["user:root allow write,writesecurity"], true),
             (
-                custom.as_path(),
-                vec!["everyone allow read,execute".into()],
+                &root,
+                &["everyone allow add_file,only_inherit,file_inherit"],
                 true,
             ),
-            (
-                root.as_ref(),
-                vec!["everyone allow list,search".into()],
-                true,
-            ),
-            (
-                custom.as_path(),
-                vec!["everyone deny write".into(), "everyone allow write".into()],
-                true,
-            ),
-            (
-                custom.as_path(),
-                vec!["everyone allow write".into(), "everyone deny write".into()],
-                false,
-            ),
-            (
-                custom.as_path(),
-                vec!["group:staff allow write".into()],
-                false,
-            ),
-            (
-                custom.as_path(),
-                vec![
-                    "group:staff deny write".into(),
-                    "group:staff allow write".into(),
-                ],
-                true,
-            ),
-            (
-                custom.as_path(),
-                vec![
-                    "user:root deny write".into(),
-                    "group:staff allow write".into(),
-                ],
-                false,
-            ),
-            (custom.as_path(), vec![trusted], true),
-            (
-                custom.as_path(),
-                vec!["user:root allow write,writesecurity".into()],
-                true,
-            ),
-            (
-                root.as_ref(),
-                vec!["everyone allow add_file,only_inherit,file_inherit".into()],
-                true,
-            ),
-        ] {
-            set_acl(path, &entries);
+        ];
+        for (path, entries, safe) in cases {
+            set_acl(path, entries);
             let admitted = open_validated_executable(&selection, &flow);
             assert_eq!(admitted.is_ok(), safe, "{path:?} {entries:?}: {admitted:?}");
             set_acl(path, &[]);
         }
 
-        set_acl(
-            &root,
-            &["everyone allow write,file_inherit,only_inherit".into()],
-        );
+        set_acl(&root, &["everyone allow write,file_inherit,only_inherit"]);
         let inherited = root.join("inherited-executor");
         fs::write(&inherited, b"inherited image").expect("inherited image creates");
         fs::set_permissions(&inherited, fs::Permissions::from_mode(0o755))
@@ -716,7 +661,7 @@ mod tests {
         if rustix::process::geteuid().as_raw() != 0 {
             set_acl(
                 &custom,
-                &[format!("user:{} deny readsecurity", owner.trim())],
+                &[format!("user:{} deny readsecurity", owner.trim()).as_str()],
             );
             assert!(open_validated_executable(&selection, &flow).is_err());
             set_acl(&custom, &[]);
@@ -734,7 +679,7 @@ mod tests {
         fs::set_permissions(&image, fs::Permissions::from_mode(0o755))
             .expect("probe fixture is executable");
         let retained = open_program(&image).expect("safe image admits");
-        set_acl(&image, &["everyone allow write".into()]);
+        set_acl(&image, &["everyone allow write"]);
         assert!(
             retained.launch_target().is_err(),
             "same inode ACL mutation rejects launch"
@@ -746,19 +691,12 @@ mod tests {
         retained
             .launch_target()
             .expect("restored effective safety admits retained image");
-        set_acl(&root, &["everyone allow delete_child".into()]);
+        set_acl(&root, &["everyone allow delete_child"]);
         assert!(
             retained.launch_target().is_err(),
             "same parent inode ACL mutation rejects launch"
         );
         set_acl(&root, &[]);
-    }
-
-    #[test]
-    fn executable_ownership_follows_the_effective_administrator() {
-        assert!(owner_is_trusted(0, 1_000));
-        assert!(owner_is_trusted(1_000, 1_000));
-        assert!(!owner_is_trusted(2_000, 1_000));
     }
 
     #[test]

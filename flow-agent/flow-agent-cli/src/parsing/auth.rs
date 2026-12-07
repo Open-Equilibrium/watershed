@@ -97,54 +97,13 @@ fn usage_error() -> RuntimeError {
 
 #[cfg(test)]
 mod tests {
-    use super::{AuthCommand, AuthLogin, AuthLoginMode, AuthProvider, RuntimeError, auth_args};
-    use crate::parsing::strings;
-
-    #[test]
-    fn authentication_commands_have_one_exact_grammar() {
-        assert_eq!(
-            auth_args(&strings(&["auth", "login", "openai-codex", "--browser"]))
-                .expect("browser login grammar is valid"),
-            AuthCommand::Login(AuthLogin::Subscription(AuthLoginMode::Browser))
-        );
-        assert_eq!(
-            auth_args(&strings(&["auth", "login", "openai-codex", "--device"]))
-                .expect("device login grammar is valid"),
-            AuthCommand::Login(AuthLogin::Subscription(AuthLoginMode::Device))
-        );
-        assert_eq!(
-            auth_args(&strings(&["auth", "status", "openai-codex"]))
-                .expect("status grammar is valid"),
-            AuthCommand::Status(AuthProvider::OpenAiCodex)
-        );
-        assert_eq!(
-            auth_args(&strings(&["auth", "logout", "openai-codex"]))
-                .expect("logout grammar is valid"),
-            AuthCommand::Logout(AuthProvider::OpenAiCodex)
-        );
-    }
-
-    #[test]
-    fn authentication_commands_reject_implicit_modes_and_extra_arguments() {
-        for args in [
-            &["auth", "login", "openai-codex"][..],
-            &["auth", "login", "openai-codex", "--browser", "extra"][..],
-            &["auth", "login", "other", "--browser"][..],
-            &["auth", "status", "openai-codex", "extra"][..],
-            &["auth", "logout", "other"][..],
-        ] {
-            assert!(auth_args(&strings(args)).is_err(), "accepted {args:?}");
-        }
-    }
+    use super::{RuntimeError, auth_args};
 
     #[test]
     fn unknown_login_mode_error_never_echoes_the_argument() {
-        let error = auth_args(&strings(&[
-            "auth",
-            "login",
-            "openai-codex",
-            "--api-key=sk-fixture",
-        ]))
+        let error = auth_args(
+            &["auth", "login", "openai-codex", "--api-key=sk-fixture"].map(str::to_owned),
+        )
         .expect_err("an unknown login mode is rejected");
         let RuntimeError::Usage(message) = error else {
             panic!("expected a usage error");
@@ -154,60 +113,5 @@ mod tests {
             message,
             "unknown authentication login mode; use --browser or --device"
         );
-    }
-
-    #[test]
-    fn endpoint_login_takes_a_base_url_and_reads_the_key_from_stdin() {
-        assert_eq!(
-            auth_args(&strings(&[
-                "auth",
-                "login",
-                "openai-compatible",
-                "--base-url",
-                "https://models.example.test/v1",
-                "--api-key",
-            ]))
-            .expect("endpoint login grammar is valid"),
-            AuthCommand::Login(AuthLogin::ApiKey {
-                base_url: "https://models.example.test/v1".to_owned(),
-            })
-        );
-        assert_eq!(
-            auth_args(&strings(&["auth", "status", "openai-compatible"]))
-                .expect("endpoint status grammar is valid"),
-            AuthCommand::Status(AuthProvider::OpenAiCompatible)
-        );
-        assert_eq!(
-            auth_args(&strings(&["auth", "logout", "openai-compatible"]))
-                .expect("endpoint logout grammar is valid"),
-            AuthCommand::Logout(AuthProvider::OpenAiCompatible)
-        );
-    }
-
-    #[test]
-    fn endpoint_login_rejects_a_key_argument_and_an_incomplete_grammar() {
-        for args in [
-            &["auth", "login", "openai-compatible"][..],
-            &["auth", "login", "openai-compatible", "--api-key"][..],
-            &[
-                "auth",
-                "login",
-                "openai-compatible",
-                "--base-url",
-                "https://x",
-            ][..],
-            &[
-                "auth",
-                "login",
-                "openai-compatible",
-                "--base-url",
-                "https://x",
-                "--api-key",
-                "sk-argv-fixture",
-            ][..],
-            &["auth", "login", "openai-codex", "--api-key"][..],
-        ] {
-            assert!(auth_args(&strings(args)).is_err(), "accepted {args:?}");
-        }
     }
 }

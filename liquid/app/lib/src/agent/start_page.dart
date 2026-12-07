@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'input_lane.dart';
+import 'model_picker.dart';
 import 'project_picker.dart';
 
 class StartPage extends StatelessWidget {
@@ -59,6 +60,7 @@ class StartChips extends StatelessWidget {
     listenable: Listenable.merge([
       state.model,
       state.providers,
+      state.favorites,
       state.permissions,
       state.agents.composing,
       state.startRoot,
@@ -69,16 +71,52 @@ class StartChips extends StatelessWidget {
       children: [
         if (!state.agents.composing.value && state.startRoot.value != null)
           WorkspaceMenu(state: state),
+        RunOnMenu(state: state),
         ModelMenu(
           providers: state.providers.value,
+          favorites: state.favorites.value,
           choice: state.model.value,
           onChanged: (next) => unawaited(state.setModel(next)),
+          onFavorite: (model) => unawaited(state.toggleFavorite(model)),
         ),
         PermissionsMenu(
           value: state.permissions.value,
           onChanged: (next) => unawaited(state.setPermissions(next)),
         ),
       ],
+    ),
+  );
+}
+
+class RunOnMenu extends StatelessWidget {
+  const RunOnMenu({super.key, required this.state});
+
+  final SessionState state;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state.startRoot,
+    builder: (context, _) => MenuButton<String?>(
+      tooltip: 'Agent host',
+      entries: (choose) => [
+        for (final address in state.hostAddresses)
+          MenuRow(
+            label: state.hostNameOf(address),
+            checked: address == state.startAddress,
+            onTap: () => choose(address),
+          ),
+      ],
+      onSelected: (address) => unawaited(state.startOn(address)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        child: Text(
+          'Run on ${state.hostNameOf(state.startAddress)}',
+          style: TextStyle(
+            fontSize: WsMetrics.fsSmall,
+            color: context.ws.textMuted,
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -196,13 +234,17 @@ class ModelMenu extends StatelessWidget {
   const ModelMenu({
     super.key,
     required this.providers,
+    required this.favorites,
     required this.choice,
     required this.onChanged,
+    required this.onFavorite,
   });
 
   final List<BridgeProvider> providers;
+  final List<BridgeModelFavorite> favorites;
   final BridgeModelChoice? choice;
   final ValueChanged<BridgeModelChoice> onChanged;
+  final ValueChanged<BridgeModelFavorite> onFavorite;
 
   @override
   Widget build(BuildContext context) {
@@ -213,29 +255,11 @@ class ModelMenu extends StatelessWidget {
       spacing: WsMetrics.space2,
       children: [
         Flexible(
-          child: MenuButton<BridgeModelChoice>(
-            tooltip: 'Model',
-            onSelected: onChanged,
-            entries: (choose) => [
-              for (final provider in providers)
-                if (provider.models.isNotEmpty) ...[
-                  MenuHeading(provider.name),
-                  for (final entry in provider.models)
-                    MenuRow(
-                      label: entry.name,
-                      onTap: provider.available
-                          ? () => choose(
-                              BridgeModelChoice(
-                                instance: provider.instance,
-                                model: entry.id,
-                                optionIds: const [],
-                                values: const [],
-                              ),
-                            )
-                          : null,
-                    ),
-                ],
-            ],
+          child: ModelPicker(
+            providers: providers,
+            favorites: favorites,
+            onChanged: onChanged,
+            onFavorite: onFavorite,
             child: _Chip(
               icon: LucideIcons.sparkles,
               label: model?.name ?? current?.model ?? 'Choose model',

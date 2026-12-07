@@ -245,6 +245,17 @@ enum Fixed {
     Keys(LogicalKeyboardKey.digit7, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit8, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit9, meta: true, alt: true),
+  ], repeats: false),
+  jumpToThread('Jump to a thread', Area.app, '⌘1–⌘9', [
+    Keys(LogicalKeyboardKey.digit1, meta: true),
+    Keys(LogicalKeyboardKey.digit2, meta: true),
+    Keys(LogicalKeyboardKey.digit3, meta: true),
+    Keys(LogicalKeyboardKey.digit4, meta: true),
+    Keys(LogicalKeyboardKey.digit5, meta: true),
+    Keys(LogicalKeyboardKey.digit6, meta: true),
+    Keys(LogicalKeyboardKey.digit7, meta: true),
+    Keys(LogicalKeyboardKey.digit8, meta: true),
+    Keys(LogicalKeyboardKey.digit9, meta: true),
   ], repeats: false);
 
   const Fixed(
@@ -297,28 +308,48 @@ enum Command {
     Keys(LogicalKeyboardKey.keyK, meta: true),
     liquid: true,
   ),
-  chat(
-    'Chat',
-    Area.app,
-    Keys(LogicalKeyboardKey.digit1, meta: true),
-    liquid: true,
-  ),
   diff(
     'Diff',
     Area.app,
     Keys(LogicalKeyboardKey.keyD, meta: true),
     liquid: true,
   ),
+  terminal(
+    'Terminal',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyJ, meta: true),
+    liquid: true,
+  ),
+  browser(
+    'Browser',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyJ, meta: true, shift: true),
+  ),
+  usage(
+    'Usage',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyU, meta: true),
+    liquid: true,
+  ),
   sessionDetails(
     'Thread details',
     Area.app,
-    Keys(LogicalKeyboardKey.keyB, meta: true, alt: true),
-    liquid: true,
+    Keys(LogicalKeyboardKey.keyB, meta: true, shift: true),
   ),
-  statistics(
-    'Statistics',
+  pinThread(
+    'Pin or unpin the thread',
     Area.app,
-    Keys(LogicalKeyboardKey.keyU, meta: true),
+    Keys(LogicalKeyboardKey.keyP, meta: true, shift: true),
+  ),
+  settleThread(
+    'Settle or un-settle the thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyS, meta: true, shift: true),
+  ),
+  rightPanel(
+    'Right panel',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyB, meta: true, alt: true),
     liquid: true,
   ),
   focusInput(
@@ -326,6 +357,23 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyL, meta: true),
     liquid: true,
+  ),
+  findInThread(
+    'Find in the thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyF, meta: true),
+    liquid: true,
+  ),
+  filePicker(
+    'File picker',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyP, meta: true),
+    liquid: true,
+  ),
+  projectSearch(
+    'Project search',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyF, meta: true, shift: true),
   ),
   dismissNotice(
     'Dismiss a notification',
@@ -340,7 +388,22 @@ enum Command {
   queue(
     'Queue a follow-up',
     Area.input,
-    Keys(LogicalKeyboardKey.enter, alt: true),
+    Keys(LogicalKeyboardKey.enter, meta: true),
+  ),
+  sendInNewThread(
+    'Send and start a new thread',
+    Area.input,
+    Keys(LogicalKeyboardKey.enter, meta: true, alt: true),
+  ),
+  steerQueued(
+    'Send the queued message now',
+    Area.input,
+    Keys(LogicalKeyboardKey.enter, meta: true, shift: true),
+  ),
+  editQueued(
+    'Edit the last queued message',
+    Area.input,
+    Keys(LogicalKeyboardKey.arrowUp, alt: true),
   ),
   toggleToDo(
     'Tick or untick a to-do',
@@ -403,10 +466,10 @@ const _menuCommands = {
   Command.settings,
   Command.newSession,
   Command.newPage,
-  Command.chat,
   Command.diff,
+  Command.terminal,
+  Command.usage,
   Command.sessionDetails,
-  Command.statistics,
   Command.focusInput,
 };
 

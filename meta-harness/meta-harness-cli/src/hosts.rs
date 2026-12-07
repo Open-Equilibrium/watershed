@@ -75,7 +75,7 @@ pub async fn host(host: &remote::Host, args: &[&str]) -> Result<(), String> {
         ["remove", name] => {
             let client = host.host_remove(name).await?;
             println!(
-                "Removed {name}. Its T3 session stays until \"meta host revoke {client}\" runs on {name}."
+                "Removed {name}. Its Meta-Harness pairing stays on {name} until \"meta host revoke {client}\" runs there."
             );
             Ok(())
         }

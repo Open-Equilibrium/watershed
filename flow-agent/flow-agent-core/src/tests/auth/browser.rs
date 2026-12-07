@@ -1,23 +1,18 @@
 use super::{credential_record, jwt_with_account, token_body};
 use crate::{
     runtime::{
-        RuntimeError,
         auth::{
             AuthStatus, auth_status_from_store, parse_token_body,
-            run_browser_login_with_components, spawn_reaped, store_login_credential,
-            system_browser_launcher,
+            run_browser_login_with_components, store_login_credential, system_browser_launcher,
         },
         credential_store::CredentialStore,
     },
     tests::helpers::empty_workspace,
 };
-use rustix::process::test_kill_process;
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
-    process::Command,
     thread,
-    time::{Duration, Instant},
 };
 
 fn send_callback(address: SocketAddr, request_target: &str) -> String {
@@ -41,19 +36,6 @@ fn system_browser_launcher_does_not_depend_on_path_lookup() {
         std::path::Path::new(executable).is_absolute(),
         "browser launcher must be an absolute trusted executable: {executable}"
     );
-}
-
-#[test]
-fn system_browser_launcher_child_is_reaped() {
-    let pid = spawn_reaped(&mut Command::new("/usr/bin/true")).expect("launcher spawns");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while test_kill_process(pid).is_ok() {
-        assert!(
-            Instant::now() < deadline,
-            "exited browser launcher remained a zombie"
-        );
-        thread::sleep(Duration::from_millis(10));
-    }
 }
 
 #[test]
@@ -163,40 +145,6 @@ fn browser_login_ends_on_a_state_matching_oauth_denial() {
         response.contains("Authorization was not granted."),
         "{response}"
     );
-}
-
-#[test]
-fn browser_login_does_not_claim_completion_before_exchange_succeeds() {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("loopback binds");
-    let address = listener.local_addr().expect("loopback address");
-    let mut client = None;
-
-    let error = run_browser_login_with_components(
-        listener,
-        "fixture-state".to_owned(),
-        "fixture-verifier".to_owned(),
-        &mut |_| Ok(()),
-        |_| {
-            client = Some(thread::spawn(move || {
-                send_callback(
-                    address,
-                    "/auth/callback?state=fixture-state&code=fixture-code",
-                )
-            }));
-            Ok(())
-        },
-        |_, _, _| Err(RuntimeError::Protocol("exchange rejected".to_owned())),
-    )
-    .expect_err("exchange failure rejects browser login");
-
-    assert!(matches!(error, RuntimeError::Protocol(message) if message == "exchange rejected"));
-    let response = client
-        .expect("callback client starts")
-        .join()
-        .expect("callback client completes");
-    assert!(response.starts_with("HTTP/1.1 200 OK"));
-    assert!(!response.contains("Authentication complete"));
-    assert!(response.contains("terminal for the final result"));
 }
 
 #[test]

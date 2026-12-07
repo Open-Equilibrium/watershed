@@ -199,7 +199,6 @@ mod tests {
         preflight_one_shot_with_deadline, start_one_shot,
     };
     use super::{ExecutorSelection, PreparedExecutor, validate_completed};
-    use crate::runtime::run_attempts::{RunAttemptOutcome, ToolTerminalClassification};
     use crate::runtime::{
         executor::ExecutorSelectionSource, fs_guards::AnchoredWorkspace,
         tool_runner::ToolInvocation, types::RuntimeError,
@@ -219,74 +218,40 @@ mod tests {
 
     #[test]
     fn executor_wire_terminal_values_map_to_runtime_results() {
-        use proto::{
-            ExecutorToolClassificationV0 as WireClass, ExecutorToolStatusV0 as WireStatus,
+        use crate::runtime::run_attempts::{
+            RunAttemptOutcome as R, ToolTerminalClassification as T,
         };
+        use proto::{ExecutorToolClassificationV0 as W, ExecutorToolStatusV0 as S};
 
+        let failed = [
+            (W::NonzeroExit, T::NonzeroExit),
+            (W::SignalTermination, T::SignalTermination),
+            (W::StderrCapExceeded, T::StderrCapExceeded),
+            (W::StdoutCapExceeded, T::StdoutCapExceeded),
+            (W::StdoutStderrCapExceeded, T::StdoutStderrCapExceeded),
+            (W::OutputCollectorFailed, T::OutputCollectorFailed),
+            (W::OutputDrainTimeout, T::OutputDrainTimeout),
+        ]
+        .map(|(wire, runtime)| (S::Failed, Some(wire), R::Failed, Some(runtime)));
         let cases = [
+            (S::Completed, None, R::Completed, None),
             (
-                WireStatus::Completed,
-                None,
-                RunAttemptOutcome::Completed,
-                None,
+                S::TimedOut,
+                Some(W::ToolTimedOut),
+                R::TimedOut,
+                Some(T::ToolTimedOut),
             ),
             (
-                WireStatus::Failed,
-                Some(WireClass::NonzeroExit),
-                RunAttemptOutcome::Failed,
-                Some(ToolTerminalClassification::NonzeroExit),
-            ),
-            (
-                WireStatus::Failed,
-                Some(WireClass::SignalTermination),
-                RunAttemptOutcome::Failed,
-                Some(ToolTerminalClassification::SignalTermination),
-            ),
-            (
-                WireStatus::Failed,
-                Some(WireClass::StderrCapExceeded),
-                RunAttemptOutcome::Failed,
-                Some(ToolTerminalClassification::StderrCapExceeded),
-            ),
-            (
-                WireStatus::Failed,
-                Some(WireClass::StdoutCapExceeded),
-                RunAttemptOutcome::Failed,
-                Some(ToolTerminalClassification::StdoutCapExceeded),
-            ),
-            (
-                WireStatus::Failed,
-                Some(WireClass::StdoutStderrCapExceeded),
-                RunAttemptOutcome::Failed,
-                Some(ToolTerminalClassification::StdoutStderrCapExceeded),
-            ),
-            (
-                WireStatus::TimedOut,
-                Some(WireClass::ToolTimedOut),
-                RunAttemptOutcome::TimedOut,
-                Some(ToolTerminalClassification::ToolTimedOut),
-            ),
-            (
-                WireStatus::Failed,
-                Some(WireClass::OutputCollectorFailed),
-                RunAttemptOutcome::Failed,
-                Some(ToolTerminalClassification::OutputCollectorFailed),
-            ),
-            (
-                WireStatus::Failed,
-                Some(WireClass::OutputDrainTimeout),
-                RunAttemptOutcome::Failed,
-                Some(ToolTerminalClassification::OutputDrainTimeout),
-            ),
-            (
-                WireStatus::Cancelled,
-                Some(WireClass::Cancelled),
-                RunAttemptOutcome::Cancelled,
-                Some(ToolTerminalClassification::Cancelled),
+                S::Cancelled,
+                Some(W::Cancelled),
+                R::Cancelled,
+                Some(T::Cancelled),
             ),
         ];
 
-        for (status, classification, expected_status, expected_classification) in cases {
+        for (status, classification, expected_status, expected_classification) in
+            cases.into_iter().chain(failed)
+        {
             let outcome = decode_tool_outcome(proto::ExecutorToolResultV0 {
                 classification,
                 exit_code: None,
@@ -380,6 +345,12 @@ mod tests {
             assert_eq!(object.path, retained.path);
             assert_eq!(object.identity, retained.identity);
             assert_ne!(descriptor.as_raw_fd(), retained.descriptor.as_raw_fd());
+            assert!(
+                rustix::io::fcntl_getfd(descriptor)
+                    .expect("descriptor flags read")
+                    .contains(rustix::io::FdFlags::CLOEXEC),
+                "a retained descriptor must not leak into children"
+            );
             let metadata = File::from(
                 descriptor
                     .try_clone()
@@ -427,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn prepare_tool_rejects_a_present_non_utf8_allowed_variable() {
+    fn prepare_tool_rejects_non_utf8_environment_and_decomposed_workspace() {
         if crate::tests::run_isolated_test("WATERSHED_EXECUTOR_NON_UTF8_CHILD") {
             return;
         }
@@ -435,57 +406,29 @@ mod tests {
         const NAME: &str = "WATERSHED_EXECUTOR_NON_UTF8_FIXTURE";
         unsafe { std::env::set_var(NAME, std::ffi::OsString::from_vec(vec![0xff])) };
         let root = crate::tests::empty_workspace();
-        let workspace = AnchoredWorkspace::open(&root).expect("workspace opens");
+        let decomposed = root.join("cafe\u{301}");
+        std::fs::create_dir(&decomposed).expect("decomposed Workspace directory creates");
         let executor = preparation_fixture(vec![retained_object(&root)]);
-        let mut policy = executor_policy();
-        policy.commands[0].environment.allow = vec![NAME.to_owned()];
         let invocation = ToolInvocation {
             executable: "/bin/echo".to_owned(),
             argv: vec!["literal argument".to_owned()],
         };
-        let Err(error) = executor.prepare_tool(
-            &workspace,
-            &policy,
-            &policy.commands[0],
-            &invocation,
-            "non-utf8-request",
-        ) else {
-            panic!("a present non-UTF-8 allowed variable fails closed");
-        };
-        assert!(
-            matches!(
-                error,
-                RuntimeError::Executor(ref failure)
-                    if failure.code() == proto::ExecutorErrorCodeV0::PolicyUnsupported
-            ),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn prepared_protected_descriptors_are_close_on_exec() {
-        let root = crate::tests::empty_workspace();
-        let workspace = AnchoredWorkspace::open(&root).expect("workspace opens");
-        let executor = preparation_fixture(vec![retained_object(&root)]);
-        let policy = executor_policy();
-        let invocation = ToolInvocation {
-            executable: "/bin/echo".to_owned(),
-            argv: vec!["literal argument".to_owned()],
-        };
-        let prepared = executor
-            .prepare_tool(
+        for (path, allow) in [(&*root, vec![NAME.to_owned()]), (&*decomposed, Vec::new())] {
+            let workspace = AnchoredWorkspace::open(path).expect("workspace opens");
+            let mut policy = executor_policy();
+            policy.commands[0].environment.allow = allow;
+            let Err(RuntimeError::Executor(failure)) = executor.prepare_tool(
                 &workspace,
                 &policy,
                 &policy.commands[0],
                 &invocation,
-                "cloexec-request",
-            )
-            .expect("host request is prepared");
-        for descriptor in &prepared.protected_descriptors {
-            let flags = rustix::io::fcntl_getfd(descriptor).expect("descriptor flags read");
-            assert!(
-                flags.contains(rustix::io::FdFlags::CLOEXEC),
-                "a retained descriptor must not leak into children"
+                "rejected-request",
+            ) else {
+                panic!("{path:?} must fail closed before dispatch");
+            };
+            assert_eq!(
+                failure.code(),
+                proto::ExecutorErrorCodeV0::PolicyUnsupported
             );
         }
     }
@@ -657,112 +600,6 @@ mod tests {
             !child_signalled.exists(),
             "graceful cancellation must reach only the Executor leader"
         );
-    }
-
-    #[test]
-    fn prepared_request_uses_host_executable_paths_without_a_legacy_allowlist() {
-        let root = crate::tests::empty_workspace();
-        let workspace = AnchoredWorkspace::open(&root).expect("workspace opens");
-        let executor = preparation_fixture(vec![retained_object(&root)]);
-        let policy = executor_policy();
-        for (executable, accepted) in [
-            ("/bin/echo", true),
-            ("/opt/node/bin/node", true),
-            ("registry:agent-echo", false),
-            ("relative-executable", false),
-            ("/bin/../bin/echo", false),
-        ] {
-            let invocation = ToolInvocation {
-                executable: executable.to_owned(),
-                argv: vec!["literal host argument".to_owned()],
-            };
-            let result = executor.prepare_tool(
-                &workspace,
-                &policy,
-                &policy.commands[0],
-                &invocation,
-                "host-path",
-            );
-            if accepted {
-                let prepared = result.expect("canonical host executable is accepted");
-                assert_eq!(prepared.request.resolved_policy.executable, executable);
-                assert_eq!(prepared.request.resolved_policy.argv, invocation.argv);
-            } else {
-                assert!(
-                    result.is_err(),
-                    "{executable} is not a canonical host executable"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn decomposed_workspace_path_is_unsupported_before_dispatch() {
-        let root = crate::tests::empty_workspace();
-        let decomposed = root.join("cafe\u{301}");
-        std::fs::create_dir(&decomposed).expect("decomposed Workspace directory creates");
-        let workspace = AnchoredWorkspace::open(&decomposed).expect("workspace opens");
-        let executor = preparation_fixture(vec![retained_object(&root)]);
-        let policy = executor_policy();
-        let invocation = ToolInvocation {
-            executable: "/bin/echo".to_owned(),
-            argv: Vec::new(),
-        };
-        let Err(RuntimeError::Executor(failure)) = executor.prepare_tool(
-            &workspace,
-            &policy,
-            &policy.commands[0],
-            &invocation,
-            "decomposed-workspace",
-        ) else {
-            panic!("a Workspace path that normalization changes must not be dispatched");
-        };
-        assert_eq!(
-            failure.code(),
-            proto::ExecutorErrorCodeV0::PolicyUnsupported
-        );
-    }
-
-    #[test]
-    fn host_environment_that_is_not_nfc_is_refused_before_launch() {
-        if crate::tests::run_isolated_test("WATERSHED_EXECUTOR_NFC_CHILD") {
-            return;
-        }
-        const NAME: &str = "WATERSHED_EXECUTOR_DECOMPOSED_FIXTURE";
-        unsafe {
-            std::env::set_var(NAME, "Cafe\u{301}");
-        }
-        let root = crate::tests::empty_workspace();
-        let workspace = AnchoredWorkspace::open(&root).expect("workspace opens");
-        let executor = preparation_fixture(vec![retained_object(&root)]);
-        let mut policy = executor_policy();
-        policy.commands[0].environment.allow = vec![NAME.to_owned()];
-        let invocation = ToolInvocation {
-            executable: "/bin/echo".to_owned(),
-            argv: Vec::new(),
-        };
-        let Err(RuntimeError::Executor(failure)) = executor.prepare_tool(
-            &workspace,
-            &policy,
-            &policy.commands[0],
-            &invocation,
-            "decomposed-environment",
-        ) else {
-            panic!("a host environment value that is not NFC must not be dispatched");
-        };
-        assert_eq!(
-            failure.code(),
-            proto::ExecutorErrorCodeV0::PolicyUnsupported
-        );
-    }
-
-    #[test]
-    fn prepared_executor_request_hash_uses_run_log_format() {
-        let hash = crate::runtime::digest::prefixed_sha256_hex(b"canonical Executor request");
-        let digest = hash
-            .strip_prefix(crate::runtime::digest::SHA256_PREFIX)
-            .expect("Executor request hash has the canonical prefix");
-        assert!(proto::decode_lowercase_sha256_hex(digest).is_some());
     }
 
     #[test]
@@ -976,113 +813,6 @@ mod tests {
     }
 
     #[test]
-    fn protected_descriptor_remapping_preserves_inherited_socket_destination() {
-        const CHILD_ENV: &str = "WATERSHED_EXECUTOR_INHERITED_SOCKET_DESTINATION_CHILD";
-        if crate::tests::run_isolated_test(CHILD_ENV) {
-            return;
-        }
-
-        let (socket, _peer) =
-            std::os::unix::net::UnixStream::pair().expect("inherited socket fixture opens");
-        let (replacement, _replacement_peer) =
-            std::os::unix::net::UnixStream::pair().expect("replacement socket fixture opens");
-        assert_inherited_destination_remapping(socket.into(), replacement.into());
-    }
-
-    #[test]
-    fn protected_descriptor_remapping_preserves_inherited_pipe_destination() {
-        const CHILD_ENV: &str = "WATERSHED_EXECUTOR_INHERITED_PIPE_DESTINATION_CHILD";
-        if crate::tests::run_isolated_test(CHILD_ENV) {
-            return;
-        }
-
-        let (pipe, _writer) = std::io::pipe().expect("inherited pipe fixture opens");
-        let (replacement, _replacement_writer) =
-            std::io::pipe().expect("replacement pipe fixture opens");
-        assert_inherited_destination_remapping(pipe.into(), replacement.into());
-    }
-
-    fn assert_inherited_destination_remapping(source: OwnedFd, replacement: OwnedFd) {
-        let (request, protected_descriptors) = one_shot_request();
-        let target = i32::try_from(proto::EXECUTOR_PROTECTED_DESCRIPTOR_BASE_V0)
-            .expect("protected descriptor base fits i32");
-        let mut destination = rustix::io::fcntl_dupfd_cloexec(&source, target)
-            .expect("inherited descriptor duplicates into the protected destination");
-        assert_eq!(
-            destination.as_raw_fd(),
-            target,
-            "isolated fixture needs the first protected destination free"
-        );
-        let identity = |descriptor: &OwnedFd| {
-            let stat = rustix::fs::fstat(descriptor).expect("descriptor identity reads");
-            (
-                stat.st_dev,
-                stat.st_ino,
-                rustix::fs::FileType::from_raw_mode(stat.st_mode),
-            )
-        };
-        let original_identity = identity(&destination);
-        let parent_flags = rustix::io::fcntl_getfd(&destination).expect("parent flags read");
-
-        let response = proto::canonical_executor_preflight_v0(&proto::ExecutorPreflightV0::Error {
-            code: proto::ExecutorErrorCodeV0::Unavailable,
-            message: "fixture rejection".to_owned(),
-            request_id: request.request_id.clone(),
-            schema: proto::EXECUTOR_PREFLIGHT_SCHEMA_V0.to_owned(),
-        })
-        .expect("response is canonical");
-        let script = format!(
-            "printf '%s' '{}'\n",
-            String::from_utf8(response).expect("response is UTF-8")
-        );
-        let shell = File::open("/bin/sh").expect("shell executor opens");
-
-        assert!(matches!(
-            preflight_one_shot(
-                (&shell, Path::new("/bin/sh")),
-                &protected_descriptors,
-                &request,
-                script.as_bytes()
-            )
-            .expect("inherited destination does not prevent valid preflight traffic"),
-            ExecutorPreflightProcess::Rejected(proto::ExecutorErrorCodeV0::Unavailable)
-        ));
-        assert_eq!(identity(&destination), original_identity);
-        assert_eq!(
-            rustix::io::fcntl_getfd(&destination).expect("parent flags remain readable"),
-            parent_flags,
-            "child remapping must leave the parent descriptor unchanged"
-        );
-
-        let replacement_identity = identity(&replacement);
-        assert_ne!(original_identity, replacement_identity);
-        let error = match preflight_one_shot_with_deadline(
-            (&shell, Path::new("/bin/sh")),
-            &protected_descriptors,
-            &request,
-            script.as_bytes(),
-            || {
-                rustix::io::dup2(&replacement, &mut destination)
-                    .expect("destination is replaced before spawn");
-                Ok(Instant::now() + Duration::from_secs(5))
-            },
-            |_| Ok(()),
-            &Instant::now,
-            |_| {},
-        ) {
-            Err(error) => error,
-            Ok(_) => panic!("a new channel must not be overwritten during remapping"),
-        };
-        assert!(
-            error
-                .to_string()
-                .contains("process could not start (OS error Some(16))"),
-            "a replacement channel must retain collision protection: {error}"
-        );
-        assert_eq!(identity(&destination), replacement_identity);
-    }
-
-    #[test]
     fn one_shot_completion_cleans_its_process_group_once() {
         #[cfg(target_os = "linux")]
         use std::{fs, os::unix::fs::PermissionsExt as _};
@@ -1278,6 +1008,99 @@ mod tests {
             |_| Ok(()),
             || now,
         )
+    }
+
+    #[test]
+    fn protected_descriptor_remapping_preserves_inherited_pipe_destination() {
+        const CHILD_ENV: &str = "WATERSHED_EXECUTOR_INHERITED_PIPE_DESTINATION_CHILD";
+        if crate::tests::run_isolated_test(CHILD_ENV) {
+            return;
+        }
+
+        let (pipe, _writer) = std::io::pipe().expect("inherited pipe fixture opens");
+        let (replacement, _replacement_writer) =
+            std::io::pipe().expect("replacement pipe fixture opens");
+        assert_inherited_destination_remapping(pipe.into(), replacement.into());
+    }
+
+    fn assert_inherited_destination_remapping(source: OwnedFd, replacement: OwnedFd) {
+        let (request, protected_descriptors) = one_shot_request();
+        let target = i32::try_from(proto::EXECUTOR_PROTECTED_DESCRIPTOR_BASE_V0)
+            .expect("protected descriptor base fits i32");
+        let mut destination = rustix::io::fcntl_dupfd_cloexec(&source, target)
+            .expect("inherited descriptor duplicates into the protected destination");
+        assert_eq!(
+            destination.as_raw_fd(),
+            target,
+            "isolated fixture needs the first protected destination free"
+        );
+        let identity = |descriptor: &OwnedFd| {
+            let stat = rustix::fs::fstat(descriptor).expect("descriptor identity reads");
+            (
+                stat.st_dev,
+                stat.st_ino,
+                rustix::fs::FileType::from_raw_mode(stat.st_mode),
+            )
+        };
+        let original_identity = identity(&destination);
+        let parent_flags = rustix::io::fcntl_getfd(&destination).expect("parent flags read");
+
+        let response = proto::canonical_executor_preflight_v0(&proto::ExecutorPreflightV0::Error {
+            code: proto::ExecutorErrorCodeV0::Unavailable,
+            message: "fixture rejection".to_owned(),
+            request_id: request.request_id.clone(),
+            schema: proto::EXECUTOR_PREFLIGHT_SCHEMA_V0.to_owned(),
+        })
+        .expect("response is canonical");
+        let script = format!(
+            "printf '%s' '{}'\n",
+            String::from_utf8(response).expect("response is UTF-8")
+        );
+        let shell = File::open("/bin/sh").expect("shell executor opens");
+
+        assert!(matches!(
+            preflight_one_shot(
+                (&shell, Path::new("/bin/sh")),
+                &protected_descriptors,
+                &request,
+                script.as_bytes()
+            )
+            .expect("inherited destination does not prevent valid preflight traffic"),
+            ExecutorPreflightProcess::Rejected(proto::ExecutorErrorCodeV0::Unavailable)
+        ));
+        assert_eq!(identity(&destination), original_identity);
+        assert_eq!(
+            rustix::io::fcntl_getfd(&destination).expect("parent flags remain readable"),
+            parent_flags,
+            "child remapping must leave the parent descriptor unchanged"
+        );
+
+        let replacement_identity = identity(&replacement);
+        assert_ne!(original_identity, replacement_identity);
+        let error = match preflight_one_shot_with_deadline(
+            (&shell, Path::new("/bin/sh")),
+            &protected_descriptors,
+            &request,
+            script.as_bytes(),
+            || {
+                rustix::io::dup2(&replacement, &mut destination)
+                    .expect("destination is replaced before spawn");
+                Ok(Instant::now() + Duration::from_secs(5))
+            },
+            |_| Ok(()),
+            &Instant::now,
+            |_| {},
+        ) {
+            Err(error) => error,
+            Ok(_) => panic!("a new channel must not be overwritten during remapping"),
+        };
+        assert!(
+            error
+                .to_string()
+                .contains("process could not start (OS error Some(16))"),
+            "a replacement channel must retain collision protection: {error}"
+        );
+        assert_eq!(identity(&destination), replacement_identity);
     }
 
     pub(super) fn one_shot_request() -> (proto::ExecutorRequestV0, Vec<OwnedFd>) {

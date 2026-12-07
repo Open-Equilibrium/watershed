@@ -4,13 +4,6 @@ async fn connects(url: &str, token: &str, name: &str) -> bool {
     remote::Host::connect_to(url, token, name).await.is_ok()
 }
 
-async fn may_tunnel(url: &str, token: &str) -> bool {
-    let headers = [("meta-harness-api", "2"), ("meta-harness-tunnel", "t3")];
-    tokio_tungstenite::connect_async(upgrade(url, token, &headers))
-        .await
-        .is_ok()
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn pairing_names_the_client_and_the_handshake_limit_are_checked_before_use() {
     let (dir, _repo, _home) = fixture();
@@ -44,25 +37,6 @@ async fn remote_access_refuses_port_zero_and_binds_a_busy_port_once_it_is_free()
     let port = remote_on_free(&local).await;
     drop(local);
     service.stop().await;
-    exec_sql(
-        &meta,
-        "INSERT INTO peer (name, address, token, access, tunnel_port, linked_ms, client) \
-         VALUES ('bad', 'ws://127.0.0.1:1', 'token', 'unknown', 1, NULL, 'client')",
-    );
-    let failed = Service::start_with_remote(
-        service_config(&meta),
-        Some(vec![std::net::Ipv4Addr::LOCALHOST.into()]),
-    )
-    .await;
-    assert!(
-        failed.is_err(),
-        "a linked host with an unknown access level"
-    );
-    assert!(
-        std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
-        "nothing listens after the failed start"
-    );
-    exec_sql(&meta, "DELETE FROM peer WHERE name = 'bad'");
     let holder = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
     let (service, local) = start_service(&meta).await;
     let waiting = local.remote_status().await.unwrap().expect("still on");
@@ -130,7 +104,6 @@ async fn a_device_pairs_once_keeps_its_access_across_a_restart_and_ends_with_rem
     );
     assert!(device.hosts().await.is_err());
     assert!(device.host_agents(true).await.is_err());
-    assert!(!may_tunnel(&url, &token).await, "a device is no tunnel");
 
     drop(local);
     service.stop().await;
@@ -152,7 +125,14 @@ async fn a_device_pairs_once_keeps_its_access_across_a_restart_and_ends_with_rem
         host.status().await.is_err(),
         "a host asks for a T3 pairing code only"
     );
-    assert!(!host.t3_pairing().await.unwrap().is_empty());
+    assert!(
+        !host
+            .t3_pairing("Other machine")
+            .await
+            .unwrap()
+            .code
+            .is_empty()
+    );
     assert!(!connects(&url, &"0".repeat(64), "other").await);
 
     let tablet = remote::Host::connect_to(&url, &tablet_token, "tablet")

@@ -1,5 +1,7 @@
 mod history;
 mod quantum;
+#[cfg(test)]
+pub(crate) use quantum::verify_conversation_operation_boundaries_for_test;
 mod replay;
 mod run_log;
 mod status;
@@ -14,8 +16,6 @@ use std::path::{Path, PathBuf};
 pub(super) use history::HISTORY_VALIDATION_RECORDS;
 pub(super) use history::conversation_history_validation_quantum;
 pub(super) use quantum::conversation_replay_quantum;
-#[cfg(test)]
-pub(crate) use quantum::verify_conversation_operation_boundaries_for_test;
 pub(super) use replay::conversation_full_run_streaming_replay;
 pub(super) use run_log::{SYNC_APPEND_RECORD_BYTES, SYNC_APPEND_RECORDS};
 pub(super) use run_log::{run_log_eight_sync_appends, run_log_projection_page};

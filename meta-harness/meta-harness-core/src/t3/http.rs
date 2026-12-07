@@ -1,0 +1,207 @@
+use std::sync::Arc;
+
+use futures_util::future::BoxFuture;
+use reqwest::header::CONTENT_TYPE;
+use reqwest::redirect::Policy;
+use reqwest::{Method, Response, StatusCode, Url};
+use serde_json::Value;
+use tokio::sync::Mutex;
+
+use crate::util::TIMEOUT;
+
+pub(crate) type Issue = Arc<dyn Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync>;
+
+const MAX_BYTES: usize = 50 * 1024 * 1024;
+const MAX_REFUSAL_BYTES: usize = 4096;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Fetched {
+    pub mime_type: String,
+    pub bytes: Vec<u8>,
+}
+
+pub(crate) struct Http {
+    origin: Url,
+    issue: Issue,
+    token: Mutex<Option<String>>,
+    client: reqwest::Client,
+}
+
+impl Http {
+    pub fn new(origin: &str, issue: Issue) -> Result<Self, String> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let origin = Url::parse(origin).map_err(|e| format!("T3's address is not a URL: {e}"))?;
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(Policy::none())
+            .timeout(TIMEOUT)
+            .build()
+            .map_err(|e| format!("Could not set up the connection to T3: {e}"))?;
+        Ok(Self {
+            origin,
+            issue,
+            token: Mutex::new(None),
+            client,
+        })
+    }
+
+    pub async fn get(&self, path: &str) -> Result<Fetched, String> {
+        let response = self.request(Method::GET, path, None).await?;
+        let mime_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("application/octet-stream")
+            .to_owned();
+        let bytes = read_capped(response, MAX_BYTES).await?;
+        Ok(Fetched { mime_type, bytes })
+    }
+
+    pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        let response = self.request(Method::POST, path, Some(body)).await?;
+        let bytes = read_capped(response, MAX_BYTES).await?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("T3 answered with no JSON: {e}"))
+    }
+
+    async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Response, String> {
+        let url = self.route(path)?;
+        let mut response = self.send(&method, &url, body).await?;
+        if response.status() == StatusCode::UNAUTHORIZED {
+            *self.token.lock().await = None;
+            response = self.send(&method, &url, body).await?;
+        }
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        Err(format!(
+            "T3 answered {status}: {}",
+            read_refusal(response).await
+        ))
+    }
+
+    async fn send(
+        &self,
+        method: &Method,
+        url: &Url,
+        body: Option<&Value>,
+    ) -> Result<Response, String> {
+        let token = self.bearer().await?;
+        let mut request = self
+            .client
+            .request(method.clone(), url.clone())
+            .bearer_auth(token);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        request
+            .send()
+            .await
+            .map_err(|e| format!("T3 did not answer: {}", e.without_url()))
+    }
+
+    fn route(&self, path: &str) -> Result<Url, String> {
+        let refused = || "Meta-Harness reads only T3's own /api routes".to_owned();
+        if !path.starts_with("/api/") {
+            return Err(refused());
+        }
+        let url = self.origin.join(path).map_err(|_| refused())?;
+        if url.origin() != self.origin.origin() || !url.path().starts_with("/api/") {
+            return Err(refused());
+        }
+        Ok(url)
+    }
+
+    async fn bearer(&self) -> Result<String, String> {
+        let mut token = self.token.lock().await;
+        if let Some(current) = token.as_ref() {
+            return Ok(current.clone());
+        }
+        let fresh = (self.issue)().await?;
+        *token = Some(fresh.clone());
+        Ok(fresh)
+    }
+}
+
+async fn read_refusal(mut response: Response) -> String {
+    let mut bytes = Vec::new();
+    while let Ok(Some(chunk)) = response.chunk().await {
+        let room = MAX_REFUSAL_BYTES - bytes.len();
+        bytes.extend_from_slice(&chunk[..room.min(chunk.len())]);
+        if bytes.len() == MAX_REFUSAL_BYTES {
+            break;
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+async fn read_capped(mut response: Response, limit: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("T3 stopped answering: {}", e.without_url()))?
+    {
+        if bytes.len() + chunk.len() > limit {
+            return Err(format!("T3 answered with more than {limit} bytes"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use serde_json::json;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    use super::{Http, Issue};
+
+    #[tokio::test]
+    async fn a_refused_session_is_replaced_once_and_the_request_repeats() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut bearers = Vec::new();
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = vec![0u8; 16384];
+                let read = socket.read(&mut request).await.unwrap();
+                let text = String::from_utf8_lossy(&request[..read]).into_owned();
+                let prefix = "authorization: bearer ";
+                let bearer = text
+                    .lines()
+                    .find(|line| line.to_ascii_lowercase().starts_with(prefix))
+                    .map(|line| line[prefix.len()..].trim().to_owned())
+                    .unwrap_or_default();
+                let reply = if bearer == "fresh" {
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                } else {
+                    "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                };
+                socket.write_all(reply.as_bytes()).await.unwrap();
+                bearers.push(bearer);
+            }
+            bearers
+        });
+        let issued = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&issued);
+        let issue: Issue = Arc::new(move || {
+            let n = counter.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move { Ok(if n == 0 { "stale" } else { "fresh" }.to_owned()) })
+        });
+        let http = Http::new(&origin, issue).unwrap();
+        let answer = http.post("/api/ping", &json!({})).await.unwrap();
+        assert_eq!(answer, json!({}));
+        assert_eq!(server.await.unwrap(), ["stale", "fresh"]);
+        assert_eq!(issued.load(Ordering::SeqCst), 2);
+    }
+}

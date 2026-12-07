@@ -37,58 +37,29 @@ pub(in super::super) struct ScriptedRun {
     pub(in super::super) tools: FakeToolExecutor,
 }
 
-pub(in super::super) fn execute_scripted_productive_case(
-    name: &str,
-    turns: impl IntoIterator<Item = ProviderTurn>,
-    configure_flow: impl FnOnce(&mut core_script::FlowBlock),
-) -> ScriptedCaseResult {
-    execute_scripted_productive_case_with_tools(name, turns, configure_flow, |_| {})
-}
-
 pub(in super::super) fn execute_scripted_productive_case_with_tools(
     name: &str,
     turns: impl IntoIterator<Item = ProviderTurn>,
-    configure_flow: impl FnOnce(&mut core_script::FlowBlock),
     configure_tools: impl FnOnce(&mut FakeToolExecutor),
 ) -> ScriptedCaseResult {
-    let mut recovery = DefaultRecovery;
-    execute_scripted_productive_case_with_tools_and_recovery(
-        name,
-        turns,
-        configure_flow,
-        configure_tools,
-        &mut recovery,
-    )
-}
-
-pub(in super::super) fn execute_scripted_productive_case_with_tools_and_recovery(
-    name: &str,
-    turns: impl IntoIterator<Item = ProviderTurn>,
-    configure_flow: impl FnOnce(&mut core_script::FlowBlock),
-    configure_tools: impl FnOnce(&mut FakeToolExecutor),
-    recovery: &mut dyn ProductiveRecovery,
-) -> ScriptedCaseResult {
-    let run = run_scripted_productive_case(name, turns, configure_flow, configure_tools, recovery);
+    let run = run_scripted_productive_case(name, turns, configure_tools, &mut DefaultRecovery);
     Ok((run.result?, run.provider, run.attempts, run.sink, run.tools))
 }
 
 pub(in super::super) fn run_scripted_productive_case(
     name: &str,
     turns: impl IntoIterator<Item = ProviderTurn>,
-    configure_flow: impl FnOnce(&mut core_script::FlowBlock),
     configure_tools: impl FnOnce(&mut FakeToolExecutor),
     recovery: &mut dyn ProductiveRecovery,
 ) -> ScriptedRun {
     let (_workspace, fixture) = smoke_productive_execution_fixture();
-    let mut flow = fixture.smoke_flow().clone();
-    configure_flow(&mut flow);
     let mut provider = ScriptedProvider::new(turns);
     let mut attempts = MemoryAttempts::default();
     let mut sink = MemorySink::default();
     let mut tools = FakeToolExecutor::default();
     configure_tools(&mut tools);
     let result = execute_productive_flow_with_tool_executor_and_recovery(
-        fixture.execution(&flow, name),
+        fixture.execution(fixture.smoke_flow(), name),
         &mut provider,
         &mut attempts,
         &mut sink,

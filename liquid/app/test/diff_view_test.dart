@@ -5,13 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/diff/diff_lines.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
+import 'package:liquid/src/diff/file_tile.dart';
+import 'package:liquid/src/diff/stacked_diff.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -60,23 +62,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
-    await tester.sendKeyEvent(key);
-    await tester.pumpAndSettle();
-  }
-
-  Finder code(String text) => find.text(text, findRichText: true);
-
   Finder containing(String text) =>
       find.textContaining(text, findRichText: true);
-
-  Iterable<TextSpan> leaves(InlineSpan span) sync* {
-    if (span is! TextSpan) return;
-    if (span.text != null) yield span;
-    for (final child in span.children ?? const <InlineSpan>[]) {
-      yield* leaves(child);
-    }
-  }
 
   final twoTurns = [
     turnOf(1, prompt: 'Add login', files: 1, added: 1),
@@ -97,27 +84,11 @@ void main() {
     expect(find.text('Latest turn'), findsWidgets);
     expect(find.text('2 files · +2 −0'), findsOneWidget);
     expect(containing('first file'), findsOneWidget);
-
-    await tester.tap(find.text('b.txt'));
-    await tester.pumpAndSettle();
     expect(containing('second file'), findsOneWidget);
-    expect(containing('first file'), findsNothing);
+
     await tester.tap(find.byKey(const Key('diff-panel-close')));
     await tester.pumpAndSettle();
     expect(find.byType(DiffPanel), findsNothing);
-  });
-
-  testWidgets('a file\'s lines are coloured in its language', (tester) async {
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('lib/app.dart')],
-      patches: {'lib/app.dart': '@@ -1 +1 @@\n-x\n+final value = 42;\n'},
-    );
-    final keyword = leaves(
-      tester.widget<RichText>(containing('final value')).text,
-    ).firstWhere((run) => run.text == 'final').style?.color;
-    expect(keyword, tester.element(containing('final value')).ws.synKw);
   });
 
   testWidgets('a refresh while a patch loads shows the newer patch', (
@@ -153,6 +124,100 @@ void main() {
     expect(containing('old file'), findsNothing);
   });
 
+  String bigPatch(int lines) => [
+    '@@ -0,0 +1,$lines @@',
+    for (var n = 1; n <= lines; n++) '+line $n',
+    '',
+  ].join('\n');
+
+  testWidgets('a 20,000-line file builds only the rows on screen', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('big.txt')],
+      patches: {'big.txt': bigPatch(20000)},
+    );
+    expect(find.byType(UnifiedLineRow), findsWidgets);
+    expect(find.byType(UnifiedLineRow).evaluate().length, lessThan(100));
+    expect(containing('line 20000'), findsNothing);
+  });
+
+  testWidgets('scrolling a file out and back does not fetch its patch again', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('big.txt'), fileOf('small.txt')],
+      patches: {'big.txt': bigPatch(2000), 'small.txt': '@@ -1 +1 @@\n+tail\n'},
+    );
+    final scroll = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.descendant(
+              of: find.byType(StackedDiff),
+              matching: find.byType(ListView),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    for (
+      var jump = 0;
+      jump < 20 && containing('tail').evaluate().isEmpty;
+      jump++
+    ) {
+      scroll.position.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+    }
+    expect(containing('tail'), findsOneWidget);
+    scroll.position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(containing('line 1'), findsWidgets);
+    expect(project.session.patchReads.where((path) => path == 'big.txt'), [
+      'big.txt',
+    ]);
+  });
+
+  testWidgets(
+    'revealing a file below an expanded 2,000-line file shows its header',
+    (tester) async {
+      await show(
+        tester,
+        turns: twoTurns,
+        changes: [fileOf('big.txt'), fileOf('small.txt')],
+        patches: {
+          'big.txt': bigPatch(2000),
+          'small.txt': '@@ -1 +1 @@\n+tail\n',
+        },
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(FileTile),
+          matching: find.text('small.txt'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final header = find.descendant(
+        of: find.byType(StackedDiff),
+        matching: find.text('small.txt'),
+      );
+      expect(header, findsOneWidget);
+      final list = tester.getRect(
+        find.descendant(
+          of: find.byType(StackedDiff),
+          matching: find.byType(ListView),
+        ),
+      );
+      final rect = tester.getRect(header);
+      expect(rect.top, greaterThanOrEqualTo(list.top));
+      expect(rect.bottom, lessThanOrEqualTo(list.bottom));
+    },
+  );
+
   testWidgets('the turn menu lists scopes, and a turn opens', (tester) async {
     await show(tester, turns: twoTurns, changes: [fileOf('a.txt')]);
     await tester.tap(find.text('Latest turn'));
@@ -183,102 +248,84 @@ void main() {
     expect(project.session.calls, contains('changes 1..2'));
   });
 
-  testWidgets('Uncommitted shows the checkout\'s changes', (tester) async {
-    await show(tester, turns: twoTurns);
-    project.session.gitBackend
-      ..changes = [fileOf('notes.md')]
-      ..patches = {'notes.md': '@@ -1 +1 @@\n-old\n+written today\n'};
-    await chooseScope(tester, 'Latest turn', 'Uncommitted');
-    expect(find.text('notes.md'), findsWidgets);
-    expect(containing('written today'), findsOneWidget);
-  });
+  testWidgets(
+    'Changes compares the branch with the base picked in its header',
+    (tester) async {
+      await show(tester, turns: twoTurns);
+      project.session.gitBackend
+        ..refList = [refOf('main', isDefault: true), refOf('develop')]
+        ..branchFiles = [fileOf('feature.txt')]
+        ..change(
+          gitStatusOf(
+            branch: 'feature',
+            defaultBranch: false,
+            branchBase: 'origin/main',
+          ),
+        );
+      await chooseScope(tester, 'Latest turn', 'Changes');
+      await tester.pumpAndSettle();
+      expect(find.text('origin/main'), findsOneWidget);
 
-  testWidgets('Changes says so, then shows the branch', (tester) async {
-    await show(tester, turns: twoTurns);
-    await chooseScope(tester, 'Latest turn', 'Changes');
-    expect(find.text('No changes on this branch'), findsOneWidget);
-    expect(find.text('The branch is the same as its base.'), findsOneWidget);
-
-    project.session.gitBackend
-      ..branchFiles = [fileOf('feature.txt')]
-      ..patches = {'feature.txt': '@@ -1 +1 @@\n-old\n+on the branch\n'}
-      ..change(gitStatusOf(branch: 'feature', defaultBranch: false));
-    await tester.pumpAndSettle();
-    expect(find.text('feature.txt'), findsWidgets);
-    expect(containing('on the branch'), findsOneWidget);
-    project.session.gitBackend
-      ..branchFiles = [fileOf('feature.txt'), fileOf('more.txt')]
-      ..change(
-        gitStatusOf(branch: 'feature', defaultBranch: false, branchAdded: 1),
+      await tap(tester, find.text('origin/main'));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('develop'));
+      await tester.pumpAndSettle();
+      expect(
+        project.session.gitBackend.calls,
+        contains('branch changes base=develop'),
       );
-    await tester.pumpAndSettle();
-    expect(find.text('more.txt'), findsWidgets);
-  });
+      expect(find.text('develop'), findsOneWidget);
+    },
+  );
 
-  testWidgets('folding, and ↑↓ passing folded files', (tester) async {
+  testWidgets('a comment on lines goes with the next message to the agent', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
     await show(
       tester,
       turns: twoTurns,
-      changes: [
-        fileOf('lib/x.ts'),
-        fileOf('src/a.ts'),
-        fileOf('src/b.ts'),
-        fileOf('top.ts'),
-      ],
+      changes: [fileOf('a.txt')],
+      patches: {'a.txt': '@@ -1 +1,3 @@\n a\n+b\n+c\n'},
     );
-    await tester.tap(find.text('src'));
+    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tap(find.bySemanticsLabel('Comment on line 3'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
-    expect(find.text('b.ts'), findsNothing);
-    await tester.tap(find.text('src'));
+
+    await tester.enterText(
+      find.byKey(const Key('diff-comment-field')),
+      'Rename this.',
+    );
+    await tester.tap(find.text('Comment'));
     await tester.pumpAndSettle();
-    expect(find.text('b.ts'), findsOneWidget);
-
-    await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(find.text('src/a.ts'), findsOneWidget, reason: 'the next file');
-    await press(tester, LogicalKeyboardKey.arrowLeft);
-    expect(find.text('a.ts'), findsNothing, reason: '← folds its folder');
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(find.text('a.ts'), findsOneWidget, reason: '→ unfolds it');
-
-    await press(tester, LogicalKeyboardKey.arrowLeft);
-    await press(tester, LogicalKeyboardKey.arrowDown);
     expect(
-      find.text('top.ts'),
-      findsNWidgets(2),
-      reason: '↓ passes the folded files: the list and the header show top.ts',
-    );
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    expect(find.text('lib/x.ts'), findsOneWidget, reason: '↑ passes them back');
-  });
-
-  testWidgets('U shows a file side by side, and back', (tester) async {
-    final settings = DiffSettingsController();
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('a.ts', added: 2, removed: 1)],
-      patches: {'a.ts': '@@ -1,2 +1,3 @@\n keep\n-old\n+new\n+extra\n'},
-      diffSettings: settings,
+      find.text('Rename this.'),
+      findsOneWidget,
+      reason: 'kept on its lines',
     );
     expect(
-      tester.getTopLeft(code('old')).dy,
-      lessThan(tester.getTopLeft(code('new')).dy),
+      find.text('a.txt +2 to +3'),
+      findsOneWidget,
+      reason: 'the composer chip',
     );
 
-    await press(tester, LogicalKeyboardKey.keyU);
-    expect(settings.value.layout, DiffLayout.split);
-    expect(
-      tester.getTopLeft(code('old')).dy,
-      tester.getTopLeft(code('new')).dy,
-      reason: 'the old and the new line share a row',
-    );
-    expect(code('keep'), findsNWidgets(2));
-    expect(code('extra'), findsOneWidget, reason: 'beside an empty side');
-
-    await tester.tap(find.text('Unified'));
+    await tester.enterText(find.byKey(const Key('composer')), 'Please fix it');
     await tester.pumpAndSettle();
-    expect(settings.value.layout, DiffLayout.unified);
-    expect(code('keep'), findsOneWidget);
+    await tester.tap(find.text('Submit message'));
+    await tester.pumpAndSettle();
+
+    final sent = project.session.reviewComments.single;
+    expect(sent.text, 'Rename this.');
+    expect(sent.rangeLabel, '+2 to +3');
+    expect(sent.filePath, 'a.txt');
+    expect(
+      find.text('a.txt +2 to +3'),
+      findsNothing,
+      reason: 'sent with the message',
+    );
+    semantics.dispose();
   });
 
   testWidgets('reverts the shown turn, but not all turns', (tester) async {

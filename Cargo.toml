@@ -27,6 +27,8 @@ publish = false
 
 [workspace.dependencies]
 automerge = { version = "=0.12.0", default-features = false }
+# Attachment bytes in Meta-Harness's JSON socket messages, at the version tungstenite already locks.
+base64 = "=0.23.1"
 cap-fs-ext = { version = "=4.0.3", default-features = false, features = ["std"] }
 cap-std = { version = "=4.0.3", default-features = false }
 core-policy = { path = "core/core-policy", version = "0.0.0" }
@@ -34,6 +36,7 @@ core-script = { path = "core/core-script", version = "0.0.0" }
 flow-agent-core = { path = "flow-agent/flow-agent-core", version = "0.0.0" }
 flutter_rust_bridge = "=2.13.0"
 getrandom = { version = "=0.4.3", default-features = false, features = ["std"] }
+jiff = "=1.1.0"
 keyring = "=4.2.0"
 liquid-app-runtime = { path = "liquid/liquid-app-runtime", version = "0.0.0" }
 liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }
@@ -58,7 +61,7 @@ encoding_rs = "=0.8.44"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_ignored = "=0.1.14"
 # Exact float parsing, so a Database number reads back from History as it was written.
-serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+serde_json = { version = "=1.0.157", features = ["float_roundtrip", "raw_value"] }
 sha2 = { version = "=0.11.1", default-features = false }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 regex = { version = "=1.13.2", default-features = false, features = ["perf", "std", "unicode"] }
@@ -73,10 +76,6 @@ tokio = { version = "=1.54.1", features = ["rt-multi-thread", "sync", "time"] }
 # Meta-Harness's client for T3 Code's WebSocket protocol (ADR-0292).
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
-# The HTTP server and client of a host tunnel (ADR-0301), at the versions reqwest already locks.
-hyper = { version = "=1.12.0", default-features = false, features = ["client", "http1", "server"] }
-hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
-http-body-util = { version = "=0.1.5", default-features = false }
 unicode-normalization = "=0.1.26"
 # The peer uid of a channel client (getpeereid, SO_PEERCRED), at the version the lock already holds.
 libc = "=0.2.189"

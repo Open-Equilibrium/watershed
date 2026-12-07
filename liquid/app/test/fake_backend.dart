@@ -1,16 +1,34 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/host_settings.dart';
+import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/moves.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/project_settings.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/api/workflows.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/settings/host_settings_pane.dart';
+import 'package:liquid/src/settings/snooze_options.dart';
 
 const fakeEnvironment = 'env-fake';
 const acmeRoot = '/work/acme-api';
+
+String _attached(List<BridgeAttachment> attachments) => attachments.isEmpty
+    ? ''
+    : ' attachments=${attachments.map((a) => a.id).join(',')}';
 
 mixin CallHooks {
   final gates = <String, Completer<void>>{};
@@ -30,13 +48,44 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   FakeSession session;
   String environment = fakeEnvironment;
-  String? moveOutEnvironment;
   FakeGit gitBackend;
   final calls = <String>[];
   List<BridgeThreadSummary> threadList = [];
+  List<BridgeThreadMatch> matchList = [];
   List<BridgeProvider> providerList = [providerOf()];
-  BridgeModelChoice? writer;
-  final writerGates = <String, Completer<void>>{};
+  List<BridgeProviderStatus> providerStatusList = [];
+  BridgeModelChoice? textGeneration;
+  BridgeModelChoice? sourceControlWriter;
+  BridgeHostSettings hostSettingsValue = const BridgeHostSettings(
+    settleOnMerge: true,
+    settleAfterDays: 7,
+    keepPullRequests: false,
+    startFromRemote: true,
+    writingMode: BridgeWritingMode.repoConventions,
+    customInstructions: '',
+    followTemplates: true,
+    snoozePresets: defaultSnoozePresets,
+    autoResumeLimitedThreads: false,
+    snoozeLimitedThreads: false,
+    addProjectBaseDirectory: '',
+    ghqCloneLayout: false,
+    threadTitleInstructions: '',
+    worktreesDirectory: '',
+    worktreeSubmodules: BridgeWorktreeSubmodules.inherit,
+    branchNamingMode: BridgeBranchNamingMode.static_,
+    branchNamePrefix: 't3',
+    branchNameInstructions: '',
+    worktreeKeepWhen: BridgeKeepWhen.uncommittedChanges,
+    worktreeAfter: BridgeRetention(enabled: false, days: 0),
+    worktreeSettledAfter: BridgeRetention(enabled: false, days: 0),
+    worktreeOnDelete: false,
+    worktreeOnMerge: false,
+    worktreeUnchanged: false,
+  );
+  Object? hostSettingsError;
+  List<BridgeModelFavorite> favoriteList = [];
+  BridgeCatalog providerCatalog = const BridgeCatalog(commands: [], skills: []);
+  final textGenerationGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
   Object? openError;
   Completer<void>? hold;
@@ -44,27 +93,16 @@ class FakeAgentHost with CallHooks implements HostBackend {
   String root = '/work/acme-api';
   Map<String, String> threadRoots = {};
   final startRoots = <String>[];
-  BridgeMoveCheck moveCheckAnswer = moveCheckOf();
-  Map<String, BridgeLanding> landings = {};
-  Object? moveCheckError;
-  Object? moveOutError;
   Object? cloneError;
-  Object? moveInError;
   String? clonedRoot;
   List<BridgeHostProject> projectList = [];
+  final projectSettingsByRoot = <String, BridgeProjectSettings>{};
+  List<BridgeHandoffOption> handoffOptionList = [];
+  Object? handoffStartError;
   Object? hostProjectsError;
-  BridgeMoveRecord? moveRecordAnswer;
   List<BridgeConfigChange> configChanges = [];
   BridgeHostProject? addedProject;
   Object? addProjectError;
-  bool moveOutLostAfterHandover = false;
-  BridgeMoving? moving;
-  bool _sealed = false;
-  int moveInLostReplies = 0;
-  bool lostRepliesLanded = false;
-  String? landedThread;
-  bool startingThread = false;
-  bool undelivered = false;
   ConfigurationChanges? broughtChanges;
   String hostName = 'Mac mini';
   bool closed = false;
@@ -73,13 +111,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeMention> mentionList = [];
   Object? mentionError;
   String instructionsText = '';
-
-  @override
-  Future<BridgeLanding> preflight(String root, String branch) async {
-    calls.add('preflight $root $branch');
-    return landings[root] ??
-        const BridgeLanding(kind: BridgeLandingKind.newWorktree);
-  }
 
   @override
   Future<List<BridgeHostThread>> threads() async {
@@ -99,10 +130,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
+    List<BridgeAttachment> attachments = const [],
   }) async {
     startRoots.add(root);
     calls.add(
-      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}',
+      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}',
     );
     final gate = hold;
     final next = session;
@@ -110,6 +142,30 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await gate?.future;
     return next;
   }
+
+  final discarded = <String>[];
+  var _uploads = 0;
+
+  @override
+  Future<BridgeAttachment> uploadAttachment(
+    BridgeAttachmentKind kind,
+    String name,
+    String mimeType,
+    Uint8List bytes,
+  ) async {
+    calls.add('upload $name ${kind.name} $mimeType ${bytes.length}');
+    await hook('upload $name');
+    return BridgeAttachment(
+      kind: kind,
+      id: 'att-${++_uploads}',
+      name: name,
+      mimeType: mimeType,
+      sizeBytes: bytes.length,
+    );
+  }
+
+  @override
+  Future<void> discardAttachment(String id) async => discarded.add(id);
 
   @override
   Future<SessionBackend> open(String root, String id) async {
@@ -132,80 +188,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
       calls.add('delete $id worktree=$worktree');
 
   @override
-  Future<BridgeMoveCheck> moveCheck(String root, String id) async {
-    await hook('moveCheck');
-    calls.add('move check $id');
-    if (moveCheckError case final error?) throw error;
-    return moveCheckWith(
-      moveCheckAnswer,
-      moved: moveCheckAnswer.moved || _sealed,
-      moving: moving,
-    );
-  }
-
-  @override
   Future<String> environmentId() async => environment;
-
-  @override
-  Future<CarriedMove> moveOut(
-    String root,
-    String id, {
-    required String transfer,
-    required String targetAddress,
-    required String targetName,
-    required String targetEnvironment,
-    required bool commit,
-  }) async {
-    moveOutEnvironment = targetEnvironment;
-    calls.add('move out $id commit=$commit');
-    if (moveOutLostAfterHandover) {
-      moving = _movingOf(transfer, targetName, targetEnvironment);
-      throw moveOutError ??
-          'Meta-Harness closed the connection before it answered.';
-    }
-    if (moveOutError case final error?) throw error;
-    moving = _movingOf(transfer, targetName, targetEnvironment);
-    return FakeCarriedMove(transfer);
-  }
-
-  @override
-  Future<void> moveFinish(
-    String root,
-    String id,
-    String transfer,
-    String? toHost,
-  ) async {
-    await hook('moveFinish');
-    calls.add('move finish $id $transfer ${toHost ?? 'null'}');
-    if (toHost != null) _sealed = true;
-    moving = null;
-    threadList = [
-      for (final thread in threadList)
-        thread.moving == null
-            ? thread
-            : threadOf(thread.id, title: thread.title),
-    ];
-  }
-
-  BridgeArrival? _landedArrival() {
-    final landed = landedThread;
-    if (landed != null && undelivered) {
-      return const BridgeArrival(kind: BridgeArrivalKind.starting);
-    }
-    if (landed == null) return null;
-    return BridgeArrival(kind: BridgeArrivalKind.landed, thread: landed);
-  }
-
-  @override
-  Future<BridgeArrival> moveAbort(String transfer) async {
-    calls.add('move abort $transfer');
-    return _landedArrival() ??
-        const BridgeArrival(kind: BridgeArrivalKind.refused);
-  }
-
-  @override
-  Future<BridgeMoveRecord?> moveRecord(String root, String id) async =>
-      moveRecordAnswer;
 
   @override
   Future<List<BridgeHostProject>> hostProjects() async {
@@ -238,34 +221,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<SessionBackend> moveIn(
-    CarriedMove move, {
-    required String root,
-  }) async {
-    await hook('moveIn');
-    calls.add('move in $root');
-    if (moveInError case final error?) throw error;
-    if (moveInLostReplies > 0) {
-      moveInLostReplies--;
-      if (lostRepliesLanded) landedThread = session.id;
-      throw MoveConnectionLost(
-        'Meta-Harness closed the connection before it answered.',
-      );
-    }
-    landedThread = session.id;
-    return session;
-  }
-
-  @override
-  Future<BridgeArrival> moveStatus(String transfer) async {
-    calls.add('move status $transfer');
-    return _landedArrival() ??
-        (startingThread
-            ? const BridgeArrival(kind: BridgeArrivalKind.starting)
-            : const BridgeArrival(kind: BridgeArrivalKind.unknown));
-  }
-
-  @override
   Future<ConfigurationChanges> configurationChanges(HostBackend from) async =>
       FakeConfigurationChanges(configChanges);
 
@@ -279,11 +234,98 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<void> archive(
+  @override
+  Future<void> rename(String root, String id, {required String title}) async =>
+      calls.add('rename $id $title');
+
+  @override
+  Future<void> archive(String root, String id, {required bool archived}) async {
+    calls.add('archive $id $archived');
+    _rebuild(id, archived: archived);
+  }
+
+  @override
+  Future<void> changeThread(
+    String root,
+    String id,
+    BridgeThreadChange change,
+  ) async {
+    calls.add('${change.name} $id');
+    _rebuild(id, change: change);
+  }
+
+  @override
+  Future<void> snoozeThread(
     String root,
     String id, {
-    required bool archived,
-  }) async => calls.add('archive $id $archived');
+    required int untilMs,
+  }) async {
+    calls.add('snooze $id $untilMs');
+    _rebuild(id, snoozedUntilMs: untilMs);
+  }
+
+  @override
+  Future<List<BridgeThreadMatch>> searchThreads(
+    String root,
+    String query,
+  ) async {
+    calls.add('search $query');
+    return matchList;
+  }
+
+  void _rebuild(
+    String id, {
+    bool? archived,
+    BridgeThreadChange? change,
+    int? snoozedUntilMs,
+  }) {
+    threadList = [
+      for (final thread in threadList)
+        if (thread.id != id)
+          thread
+        else
+          BridgeThreadSummary(
+            id: thread.id,
+            title: thread.title,
+            updatedMs: thread.updatedMs,
+            branch: thread.branch,
+            worktree: thread.worktree,
+            running: thread.running,
+            archived: archived ?? thread.archived,
+            visitedMs: thread.visitedMs,
+            state: thread.state,
+            placement: _placed(thread.placement, change, snoozedUntilMs),
+          ),
+    ];
+  }
+
+  BridgeThreadPlacement _placed(
+    BridgeThreadPlacement placement,
+    BridgeThreadChange? change,
+    int? snoozedUntilMs,
+  ) => placementOf(
+    pinned: switch (change) {
+      BridgeThreadChange.pin => true,
+      BridgeThreadChange.unpin => false,
+      _ => placement.pinned,
+    },
+    pinOrderKey: placement.pinOrderKey,
+    createdMs: placement.createdMs,
+    inboxMs: placement.inboxMs,
+    sentMs: placement.sentMs,
+    working: placement.working,
+    settled: switch (change) {
+      BridgeThreadChange.settle => true,
+      BridgeThreadChange.unsettle => false,
+      _ => placement.settled,
+    },
+    settledMs: placement.settledMs,
+    snoozedUntilMs: change == BridgeThreadChange.unsnooze
+        ? null
+        : snoozedUntilMs ?? placement.snoozedUntilMs,
+    raisedHand: placement.raisedHand,
+    completedRun: placement.completedRun,
+  );
 
   @override
   GitBackend git(String root) => gitBackend;
@@ -295,13 +337,110 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<BridgeModelChoice?> writerModel() async => writer;
+  Future<List<BridgeProviderStatus>> providerStatuses() async =>
+      providerStatusList;
+
+  BridgeUsageReport usageReport = const BridgeUsageReport(
+    costUsd: 0,
+    totalTokens: 0,
+    providers: [],
+    problems: [],
+  );
+
+  List<BridgeWorkflowRun> workflowList = [];
+  BridgeWorkflowDetail? workflowDetail;
 
   @override
-  Future<void> setWriterModel(BridgeModelChoice model) async {
-    calls.add('writer ${model.model}');
-    await writerGates[model.model]?.future;
-    writer = model;
+  Future<List<BridgeWorkflowRun>> workflowRuns() async {
+    calls.add('workflows');
+    await hook('workflows');
+    return workflowList;
+  }
+
+  @override
+  Future<BridgeWorkflowDetail> workflowRun(String runId) async {
+    calls.add('workflow $runId');
+    await hook('workflow');
+    return workflowDetail!;
+  }
+
+  @override
+  Future<BridgeUsageReport> usage(int days) async {
+    calls.add('usage $days');
+    await hook('usage');
+    return usageReport;
+  }
+
+  @override
+  Future<BridgeModelChoice?> textGenerationModel() async => textGeneration;
+
+  @override
+  Future<BridgeHostSettings> hostSettings() async => hostSettingsValue;
+
+  @override
+  Future<void> updateHostSettings(BridgeHostSettingsPatch patch) async {
+    calls.add('host settings');
+    if (hostSettingsError case final error?) throw error;
+    hostSettingsValue = applyHostSettingsPatch(hostSettingsValue, patch);
+  }
+
+  BridgeProjectSettings projectSettingsOf(String root) =>
+      projectSettingsByRoot[root] ??
+      const BridgeProjectSettings(
+        actions: [],
+        autoPull: false,
+        file: BridgeProjectFile(
+          status: BridgeProjectFileStatus.missing,
+          actions: [],
+        ),
+      );
+
+  @override
+  Future<BridgeProjectSettings> projectSettings(String root) async =>
+      projectSettingsOf(root);
+
+  @override
+  Future<void> updateProjectSettings(
+    String root,
+    BridgeProjectSettingsPatch patch,
+  ) async {
+    calls.add('project settings $root');
+    final current = projectSettingsOf(root);
+    projectSettingsByRoot[root] = BridgeProjectSettings(
+      actions: patch.actions ?? current.actions,
+      autoPull: patch.autoPull ?? current.autoPull,
+      file: current.file,
+    );
+  }
+
+  @override
+  Future<List<BridgeModelFavorite>> favorites() async => favoriteList;
+
+  @override
+  Future<BridgeCatalog> catalog(String cwd, String instance) async =>
+      providerCatalog;
+
+  @override
+  Future<void> setFavorites(List<BridgeModelFavorite> favorites) async {
+    calls.add('favorites ${favorites.map((f) => f.model).join(',')}');
+    favoriteList = favorites;
+  }
+
+  @override
+  Future<void> setTextGenerationModel(BridgeModelChoice model) async {
+    calls.add('text generation ${model.model}');
+    await textGenerationGates[model.model]?.future;
+    textGeneration = model;
+  }
+
+  @override
+  Future<BridgeModelChoice?> sourceControlWriterModel() async =>
+      sourceControlWriter;
+
+  @override
+  Future<void> setSourceControlWriterModel(BridgeModelChoice? model) async {
+    calls.add('source control writer ${model?.model ?? 'off'}');
+    sourceControlWriter = model;
   }
 
   @override
@@ -331,6 +470,50 @@ class FakeAgentHost with CallHooks implements HostBackend {
     final started = agentOf('agent-1', named: false);
     agentList = [...agentList, started];
     return started;
+  }
+
+  @override
+  @override
+  Future<List<BridgeHandoffOption>> handoffOptions(
+    String root,
+    String id,
+  ) async {
+    await hook('handoffOptions');
+    calls.add('handoff options $id');
+    return handoffOptionList;
+  }
+
+  @override
+  Future<BridgeHandoff> handoffStart(
+    String root,
+    String id, {
+    required String environment,
+    String? project,
+  }) async {
+    await hook('handoffStart');
+    calls.add('handoff start $id $environment ${project ?? 'null'}');
+    if (handoffStartError case final error?) throw error;
+    final option = handoffOptionList.firstWhere(
+      (option) => option.environmentId == environment,
+    );
+    final answer = BridgeHandoff(
+      state: BridgeHandoffState.departing,
+      handoffId: 'handoff-1',
+      environmentId: environment,
+      label: option.label,
+      projectId: project,
+      acceptedAt: null,
+      threadId: null,
+      lastError: null,
+    );
+    session.handoff = answer;
+    return answer;
+  }
+
+  @override
+  Future<void> handoffCancel(String root, String id) async {
+    calls.add('handoff cancel $id');
+    session.handoff = null;
   }
 
   @override
@@ -451,13 +634,10 @@ BridgeAgent agentOf(
   nextRunMs: nextRunMs,
 );
 
-class UnreachableProject extends FakeAgentHost {
-  @override
-  Future<List<BridgeHostThread>> threads() => Future.error('the host is down');
-}
-
 class FakeSession with CallHooks implements SessionBackend {
   FakeSession({this.id = 'thread-1'});
+
+  BridgeHandoff? handoff;
 
   @override
   final String id;
@@ -467,6 +647,7 @@ class FakeSession with CallHooks implements SessionBackend {
   List<BridgeTurn> turnList = [];
   List<BridgeFileChange> changes = [];
   Map<String, String> patches = {};
+  final patchReads = <String>[];
   BridgeStatistics stats = statisticsOf();
   BridgeContext? contextWindow;
   BridgeModelChoice? chosen;
@@ -479,6 +660,8 @@ class FakeSession with CallHooks implements SessionBackend {
   final confirmed = <int>[];
   final _firstRead = <String>{};
   List<BridgeLocalServer> serverList = [];
+  List<BridgeRepository> repositoryList = [];
+  List<BridgeProjectScript> scriptList = [];
   final serverUpdates = StreamController<List<BridgeLocalServer>>.broadcast();
   List<BridgeAutomation> automationList = [];
   final automationUpdates =
@@ -486,6 +669,15 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgeLineage family = lineageOf();
   final lineageUpdates = StreamController<BridgeLineage>.broadcast();
   BridgeUsageLimits? limits;
+  List<String> editorList = const ['cursor', 'vscode'];
+  BridgeHostResources hostLoad = const BridgeHostResources(
+    cpuUtilization: 0.25,
+    cpuCount: 8,
+    availableMemoryBytes: 4294967296,
+    totalMemoryBytes: 17179869184,
+    diskFreeBytes: 107374182400,
+    diskTotalBytes: 214748364800,
+  );
   bool closed = false;
   void emit(BridgeEvent event) => _events.add(event);
   void fail(Object error) => _events.addError(error);
@@ -522,13 +714,27 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   Future<BridgeSnapshot> snapshot() async {
     await hook('snapshot');
-    return current;
+    return snapshotOf(
+      sequence: current.sequence,
+      turns: current.turns,
+      transcript: current.transcript,
+      requests: current.requests,
+      handoff: handoff,
+    );
   }
 
+  final reviewComments = <BridgeReviewComment>[];
+
   @override
-  Future<void> send(String text, {required bool steer}) async {
-    calls.add('${steer ? 'steer' : 'send'} $text');
+  Future<void> send(
+    String text, {
+    required bool steer,
+    List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
+  }) async {
+    calls.add('${steer ? 'steer' : 'send'} $text${_attached(attachments)}');
     if (sendError case final error?) throw error;
+    this.reviewComments.addAll(reviewComments);
   }
 
   @override
@@ -556,7 +762,10 @@ class FakeSession with CallHooks implements SessionBackend {
     int to,
     String path, {
     required bool hideWhitespace,
-  }) async => patches[path] ?? '';
+  }) async {
+    patchReads.add(path);
+    return patches[path] ?? '';
+  }
 
   @override
   Future<String> revert(int turn, {required bool restoreFiles}) async {
@@ -665,6 +874,12 @@ class FakeSession with CallHooks implements SessionBackend {
         );
 
   @override
+  Future<List<BridgeRepository>> repositories() async => repositoryList;
+
+  @override
+  Future<List<BridgeProjectScript>> projectScripts() async => scriptList;
+
+  @override
   Future<List<BridgeLocalServer>> servers() async {
     _firstRead.add('servers');
     return serverList;
@@ -723,6 +938,172 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   Future<BridgeUsageLimits?> usageLimits() async => limits;
+
+  @override
+  Future<List<String>> editors() async => editorList;
+
+  @override
+  Future<void> openInEditor(String editor) async =>
+      calls.add('open in editor $editor');
+
+  int resourceReads = 0;
+  Completer<void>? resourceGate;
+  Object? resourceError;
+
+  @override
+  Future<BridgeHostResources> hostResources() async {
+    resourceReads++;
+    await resourceGate?.future;
+    if (resourceError case final error?) throw error;
+    return hostLoad;
+  }
+
+  Completer<void>? openGate;
+  final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
+
+  StreamController<BridgeTerminalEvent> _terminal(String terminal) =>
+      terminalOutput.putIfAbsent(
+        terminal,
+        () => StreamController<BridgeTerminalEvent>.broadcast(
+          onCancel: () => calls.add('terminal stop $terminal'),
+        ),
+      );
+
+  void emitTerminal(String terminal, BridgeTerminalEvent event) =>
+      _terminal(terminal).add(event);
+
+  @override
+  Future<void> terminalOpen(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) async {
+    calls.add('terminal open $terminal ${cols}x$rows');
+    await openGate?.future;
+  }
+
+  @override
+  Stream<BridgeTerminalEvent> terminalEvents(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) => _terminal(terminal).stream;
+
+  @override
+  Future<void> terminalWrite(String terminal, String data) async =>
+      calls.add('terminal write $terminal ${jsonEncode(data)}');
+
+  @override
+  Future<void> terminalResize(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) async => calls.add('terminal resize $terminal ${cols}x$rows');
+
+  @override
+  Future<void> terminalClose(String terminal) async =>
+      calls.add('terminal close $terminal');
+
+  final files = <String, String>{};
+  final assets = <String, BridgeFileAsset>{};
+
+  @override
+  Future<BridgeFileListing> listFiles(String? directory) async {
+    calls.add('list files ${directory ?? ''}');
+    final prefix = directory == null ? '' : '$directory/';
+    final children = <String, bool>{};
+    for (final path in files.keys) {
+      if (!path.startsWith(prefix)) continue;
+      final rest = path.substring(prefix.length);
+      final slash = rest.indexOf('/');
+      if (slash < 0) {
+        children['$prefix$rest'] = false;
+      } else {
+        children['$prefix${rest.substring(0, slash)}'] = true;
+      }
+    }
+    return BridgeFileListing(
+      entries: [
+        for (final child in children.entries)
+          BridgePathEntry(
+            path: child.key,
+            directory: child.value,
+            ignored: false,
+          ),
+      ],
+      truncated: false,
+    );
+  }
+
+  @override
+  Future<BridgeFileContents> readFile(String path) async {
+    calls.add('read file $path');
+    final text = files[path];
+    if (text == null) throw Exception('$path is not in the checkout');
+    return BridgeFileContents(
+      path: path,
+      text: text,
+      truncated: false,
+      readOnly: false,
+    );
+  }
+
+  @override
+  Future<BridgeFileAsset> readAsset(String path) async {
+    calls.add('read asset $path');
+    final asset = assets[path];
+    if (asset == null) throw Exception('$path is not in the checkout');
+    return asset;
+  }
+
+  @override
+  Future<BridgeContentSearch> searchContents(
+    String query, {
+    required bool caseSensitive,
+    required bool wholeWord,
+    required bool regex,
+  }) async {
+    calls.add('search contents $query');
+    final body = regex ? query : RegExp.escape(query);
+    final RegExp pattern;
+    try {
+      pattern = RegExp(
+        wholeWord ? '\\b$body\\b' : body,
+        caseSensitive: caseSensitive,
+      );
+    } on FormatException {
+      return const BridgeContentSearch(
+        matches: [],
+        truncated: false,
+        regexError: 'Invalid regular expression',
+      );
+    }
+    final matches = <BridgeContentMatch>[
+      for (final path in files.keys.toList()..sort())
+        for (final (index, line) in files[path]!.split('\n').indexed)
+          if (pattern.hasMatch(line))
+            BridgeContentMatch(
+              path: path,
+              line: index + 1,
+              text: line,
+              spans: [
+                for (final found in pattern.allMatches(line))
+                  BridgeTextSpan(start: found.start, end: found.end),
+              ],
+            ),
+    ];
+    return BridgeContentSearch(
+      matches: matches.take(200).toList(),
+      truncated: matches.length > 200,
+      regexError: null,
+    );
+  }
+
+  @override
+  Future<String> saveFile(String path) async {
+    calls.add('save file $path');
+    return '/Downloads/${path.split('/').last}';
+  }
 }
 
 class FakeGit with CallHooks implements GitBackend {
@@ -738,6 +1119,7 @@ class FakeGit with CallHooks implements GitBackend {
   ];
   Object? refError;
   List<BridgeFileChange> branchFiles = [];
+  List<BridgePathEntry> pathList = [];
   BridgePullRequestDetail? detail;
   bool closed = false;
 
@@ -773,6 +1155,13 @@ class FakeGit with CallHooks implements GitBackend {
     ];
     return BridgeRefs(refs: found.take(limit).toList(), total: found.length);
   }
+
+  @override
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
+      [
+        for (final entry in pathList)
+          if (entry.path.contains(query)) entry,
+      ].take(limit).toList();
 
   @override
   Future<void> switchTo(String name) async {
@@ -863,17 +1252,69 @@ class FakeGit with CallHooks implements GitBackend {
   @override
   Future<List<BridgeFileChange>> branchChanges({
     required bool hideWhitespace,
-  }) async => branchFiles;
+    String? baseRef,
+  }) async {
+    calls.add('branch changes base=$baseRef');
+    return branchFiles;
+  }
 
   @override
   Future<String> branchPatch(
     String path, {
     required bool hideWhitespace,
+    String? baseRef,
   }) async => patches[path] ?? '';
 
   @override
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       detail ?? pullRequestDetailOf(number: number);
+
+  List<BridgePullRequestSummary> listed = [];
+
+  @override
+  Future<List<BridgePullRequestSummary>> pullRequests(
+    BridgePullRequestFilter filter,
+  ) async {
+    calls.add(
+      [
+        'list',
+        filter.state,
+        filter.involvement,
+        filter.draft,
+        filter.review,
+        filter.checks,
+        filter.query,
+      ].whereType<String>().join(' '),
+    );
+    return listed;
+  }
+
+  BridgeIssueListing issueListing = const BridgeIssueListing(
+    issues: [],
+    problems: [],
+  );
+  BridgeIssueDetail? issueDetail;
+
+  @override
+  Future<BridgeIssueListing> issues(BridgeIssueQuery query) async {
+    calls.add(
+      [
+        'issues',
+        query.state,
+        query.involvement,
+        query.query,
+      ].whereType<String>().join(' '),
+    );
+    await hook('issues');
+    return issueListing;
+  }
+
+  @override
+  Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async {
+    calls.add('issue ${reference.key}');
+    await hook('issue');
+    return issueDetail!;
+  }
 
   @override
   Future<void> runPullRequestAction(
@@ -889,6 +1330,33 @@ class FakeGit with CallHooks implements GitBackend {
   Future<BridgeCheckedOut> pullRequestWorktree(String url) async {
     calls.add('pr worktree $url');
     return const BridgeCheckedOut(branch: 'feature', worktree: '/worktrees/pr');
+  }
+
+  List<BridgePullRequestFile> changedFiles = [];
+  List<BridgeTimelineEvent> timeline = [];
+
+  @override
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
+      changedFiles;
+
+  @override
+  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
+      timeline;
+
+  @override
+  Future<void> submitPullRequestReview(
+    int number,
+    BridgeReviewVerdict verdict,
+    String body,
+  ) async {
+    await hook('submitPullRequestReview');
+    calls.add('pr $number review ${verdict.name} $body');
+  }
+
+  @override
+  Future<void> commentOnPullRequest(int number, String body) async {
+    await hook('commentOnPullRequest');
+    calls.add('pr $number comment $body');
   }
 }
 
@@ -912,25 +1380,6 @@ BridgeModelChoice choiceOf(String model) => BridgeModelChoice(
   values: const [],
 );
 
-BridgeMoveCheck moveCheckOf({
-  int uncommittedFiles = 0,
-  String? blocked,
-  String? remoteUrl = 'git@github.com:acme/api.git',
-  BridgeAgentMove? agent,
-}) => BridgeMoveCheck(
-  agent: agent,
-  title: 'Fix the flaky port test',
-  movable: true,
-  harness: 'Codex',
-  model: 'gpt-6.1',
-  running: false,
-  uncommittedFiles: uncommittedFiles,
-  branch: 'fix/ports',
-  remoteUrl: remoteUrl,
-  blocked: blocked,
-  moved: false,
-);
-
 class FakeConfigurationChanges implements ConfigurationChanges {
   FakeConfigurationChanges(this.changes);
 
@@ -938,64 +1387,52 @@ class FakeConfigurationChanges implements ConfigurationChanges {
   final List<BridgeConfigChange> changes;
 }
 
-BridgeMoving _movingOf(
-  String transfer,
-  String targetName,
-  String targetEnvironment,
-) => BridgeMoving(
-  transfer: transfer,
-  phase: BridgeMovePhase.handed,
-  targetAddress: '',
-  targetName: targetName,
-  targetEnvironment: targetEnvironment,
-  sinceMs: 0,
-);
-
-BridgeMoveCheck moveCheckWith(
-  BridgeMoveCheck check, {
-  required bool moved,
-  BridgeMoving? moving,
-}) => BridgeMoveCheck(
-  title: check.title,
-  movable: check.movable,
-  harness: check.harness,
-  model: check.model,
-  running: check.running,
-  uncommittedFiles: check.uncommittedFiles,
-  branch: check.branch,
-  remoteUrl: check.remoteUrl,
-  blocked: check.blocked,
-  moved: moved,
-  moving: moving,
-  agent: check.agent,
-);
-
-class FakeCarriedMove implements CarriedMove {
-  FakeCarriedMove(this.transfer);
-
-  @override
-  final String transfer;
-}
-
 BridgeThreadSummary threadOf(
   String id, {
   String? title,
   String? worktree,
   bool running = false,
+  bool archived = false,
   int? updatedMs,
-  bool movable = true,
-  bool harnessKnown = true,
-  BridgeMoving? moving,
+  int? visitedMs,
+  BridgeThreadState? state,
+  BridgeThreadPlacement? placement,
 }) => BridgeThreadSummary(
   id: id,
   title: title ?? id,
   worktree: worktree,
   running: running,
-  archived: false,
+  archived: archived,
   updatedMs: updatedMs,
-  movable: movable,
-  harnessKnown: harnessKnown,
-  moving: moving,
+  visitedMs: visitedMs,
+  state: state,
+  placement: placement ?? placementOf(),
+);
+
+BridgeThreadPlacement placementOf({
+  bool pinned = false,
+  String? pinOrderKey,
+  int? createdMs,
+  int? inboxMs,
+  int? sentMs,
+  bool working = false,
+  bool settled = false,
+  int? settledMs,
+  int? snoozedUntilMs,
+  bool raisedHand = false,
+  bool completedRun = false,
+}) => BridgeThreadPlacement(
+  pinned: pinned,
+  pinOrderKey: pinOrderKey,
+  createdMs: createdMs,
+  inboxMs: inboxMs,
+  sentMs: sentMs,
+  working: working,
+  settled: settled,
+  settledMs: settledMs,
+  snoozedUntilMs: snoozedUntilMs,
+  raisedHand: raisedHand,
+  completedRun: completedRun,
 );
 
 BridgeSnapshot snapshotOf({
@@ -1003,11 +1440,13 @@ BridgeSnapshot snapshotOf({
   List<BridgeTurn> turns = const [],
   List<BridgeTranscriptItem> transcript = const [],
   List<BridgeRequest> requests = const [],
+  BridgeHandoff? handoff,
 }) => BridgeSnapshot(
   sequence: sequence,
   turns: turns,
   transcript: transcript,
   requests: requests,
+  handoff: handoff,
 );
 
 BridgeEvent event(
@@ -1227,10 +1666,11 @@ BridgeLineage lineageOf({List<BridgeLineageRow> rows = const []}) =>
       canMerge: false,
     );
 
-BridgePullRequestDetail pullRequestDetailOf({int number = 7}) =>
+BridgePullRequestDetail pullRequestDetailOf({int number = 7, String? action}) =>
     BridgePullRequestDetail(
       number: number,
       title: 'Add a feature',
+      body: '',
       url: 'https://github.com/o/r/pull/$number',
       state: 'open',
       draft: false,
@@ -1243,8 +1683,87 @@ BridgePullRequestDetail pullRequestDetailOf({int number = 7}) =>
       checks: const [],
       checksState: 'none',
       checksSummary: '',
-      action: null,
+      action: action,
       mergeMethod: 'squash',
       fixPrompt: 'Fix the checks',
       resolvePrompt: 'Resolve the conflicts',
     );
+
+List<BridgePasted> plainMarkdown(String text, bool ours) {
+  final pasted = <BridgePasted>[];
+  final code = <String>[];
+  var fenced = false;
+  var language = '';
+  final table = <String>[];
+  void flushTable() {
+    if (table.isEmpty) return;
+    pasted.add(
+      BridgePasted(
+        kind: BridgePastedKind.table,
+        paragraph: BridgeParagraph(
+          indent: 0,
+          id: '',
+          style: BridgeTextStyle.paragraph,
+          runs: const [],
+        ),
+        language: '',
+        text: table.join('\n'),
+      ),
+    );
+    table.clear();
+  }
+
+  BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
+    kind: BridgePastedKind.paragraph,
+    paragraph: BridgeParagraph(
+      indent: 0,
+      id: '',
+      style: style,
+      runs: [BridgeRun(text: text, marks: const [])],
+    ),
+    language: '',
+    text: '',
+  );
+  for (final text in text.split('\n')) {
+    if (text.startsWith('|')) {
+      if (!text.contains('---')) {
+        table.add(
+          [
+            for (final cell in text.split('|').skip(1).toList()..removeLast())
+              cell.trim(),
+          ].join('\t'),
+        );
+      }
+      continue;
+    }
+    flushTable();
+    if (text.startsWith('```')) {
+      if (fenced) {
+        pasted.add(
+          BridgePasted(
+            kind: BridgePastedKind.code,
+            paragraph: BridgeParagraph(
+              indent: 0,
+              id: '',
+              style: BridgeTextStyle.paragraph,
+              runs: const [],
+            ),
+            language: language,
+            text: code.join('\n'),
+          ),
+        );
+        code.clear();
+      }
+      if (!fenced) language = text.substring(3).trim();
+      fenced = !fenced;
+    } else if (fenced) {
+      code.add(text);
+    } else if (text.startsWith('- ')) {
+      pasted.add(line(text.substring(2), BridgeTextStyle.bullet));
+    } else if (text.trim().isNotEmpty) {
+      pasted.add(line(text, BridgeTextStyle.paragraph));
+    }
+  }
+  flushTable();
+  return pasted;
+}

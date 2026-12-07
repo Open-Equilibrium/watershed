@@ -5,6 +5,7 @@ import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import '../diff/turn_scope.dart';
 import '../session/session_state.dart';
+import '../rust/api/details.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
@@ -80,6 +81,8 @@ class SessionCardArea extends StatelessWidget {
     required this.diffSettings,
     required this.viewportWidth,
     required this.onChanges,
+    required this.onRunScript,
+    required this.onPullRequest,
     required this.onDismiss,
     required this.child,
     this.workspace,
@@ -96,6 +99,10 @@ class SessionCardArea extends StatelessWidget {
   final double viewportWidth;
 
   final ValueChanged<DiffScope> onChanges;
+
+  final ValueChanged<BridgeProjectScript> onRunScript;
+
+  final VoidCallback onPullRequest;
 
   final VoidCallback onDismiss;
 
@@ -137,6 +144,8 @@ class SessionCardArea extends StatelessWidget {
         workspace: workspace,
         settings: settings,
         onChanges: onChanges,
+        onRunScript: onRunScript,
+        onPullRequest: onPullRequest,
         beside: visibility.beside,
         onOutsidePress: visibility.closePopover,
       ),

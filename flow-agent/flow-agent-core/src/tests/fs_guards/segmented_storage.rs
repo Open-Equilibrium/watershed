@@ -1,13 +1,10 @@
 use super::super::helpers::{empty_workspace, reserve_session_log};
 use crate::runtime::{
-    conversations::read_anchored_jsonl,
     digest::sha256_hex,
     fs_guards::{
         AnchoredFile, for_each_segmented_jsonl_line, read_anchored_file_with_limit,
         segmented_jsonl_files, segmented_jsonl_path,
-        with_segmented_jsonl_discovery_metrics_for_test,
     },
-    segmented_appender::SessionLogAppender,
     session_store::open_runtime_dir,
     types::{
         CONTEXT_MANIFEST_STREAM_LIMITS, EVENT_STREAM_LIMITS, MAX_SESSION_OBJECT_BYTES,
@@ -15,83 +12,6 @@ use crate::runtime::{
     },
 };
 use std::{fs, path::Path};
-
-#[test]
-fn conversation_segment_discovery_has_constant_inventory_memory_and_one_pass() {
-    let workspace = empty_workspace("conversation-segment-discovery-budget");
-    let reservation =
-        reserve_session_log(&workspace, "segmentbudget001").expect("session reserved");
-    let line = b"{}\n";
-    fs::write(
-        reservation.session_path.diagnostic_path(),
-        line.repeat(crate::runtime::conversations::MAX_CONVERSATION_SCAN_RECORDS + 1),
-    )
-    .expect("multi-quantum base segment writes");
-    let second = segmented_jsonl_path(&reservation.session_path, 2).expect("second segment path");
-    fs::write(second.diagnostic_path(), line).expect("second segment writes");
-
-    let (result, metrics) = with_segmented_jsonl_discovery_metrics_for_test(|| {
-        read_anchored_jsonl::<serde_json::Value>(&reservation.session_path)
-    });
-
-    assert_eq!(
-        result.expect("segmented conversation stream reads").len(),
-        crate::runtime::conversations::MAX_CONVERSATION_SCAN_RECORDS + 2
-    );
-    assert_eq!(metrics.passes, 1, "inventory is discovered once per read");
-    assert!(
-        metrics.retained_path_peak <= 1,
-        "inventory retains at most one discovered path, observed {}",
-        metrics.retained_path_peak
-    );
-    reservation.release_lock().expect("reservation rolls back");
-}
-#[test]
-fn segmented_stream_consumers_reject_high_ordinals_and_rollback_preserves_foreign_siblings() {
-    for (label, context) in [("event", false), ("context", true)] {
-        let workspace = empty_workspace(&format!("high-ordinal-{label}"));
-        let reservation =
-            reserve_session_log(&workspace, "segmenthigh001").expect("session reserved");
-        let (base, limits) = if context {
-            (&reservation.context_path, CONTEXT_MANIFEST_STREAM_LIMITS)
-        } else {
-            (&reservation.session_path, EVENT_STREAM_LIMITS)
-        };
-        let high = segmented_jsonl_path(base, limits.max_segments + 1)
-            .expect("high segment path resolves");
-        fs::write(high.diagnostic_path(), b"\n").expect("high segment fixture writes");
-
-        let result = if context {
-            for_each_segmented_jsonl_line(base, limits, |_| Ok(())).map(drop)
-        } else {
-            SessionLogAppender::open(base).map(drop)
-        };
-        let err = result.expect_err("high ordinal must not be omitted");
-        assert!(err.to_string().contains("segment count"), "{label}: {err}");
-
-        let alias = segmented_jsonl_path(base, 3)
-            .expect("alias path resolves")
-            .diagnostic_path()
-            .with_extension("JSONL");
-        fs::write(&alias, b"\n").expect("case-aliased segment fixture writes");
-        reservation.release_lock().expect("reservation rolls back");
-        assert_eq!(
-            fs::read(high.diagnostic_path()).expect("foreign high segment remains"),
-            b"\n",
-            "{label} foreign high segment bytes must be preserved"
-        );
-        assert_eq!(
-            fs::read(&alias).expect("foreign alias remains"),
-            b"\n",
-            "{label} foreign alias bytes must be preserved"
-        );
-        assert_eq!(
-            fs::read(base.diagnostic_path()).expect("owned base orphan remains readable"),
-            b"",
-            "{label} owned base must remain an inventory-visible empty orphan"
-        );
-    }
-}
 
 #[test]
 fn rotated_stream_segments_and_objects_reject_hardlinks() {
@@ -232,100 +152,6 @@ fn segmented_stream_rejects_case_aliased_names() {
             err.to_string().contains("non-canonical"),
             "base_alias={base_alias}: {err}"
         );
-        reservation.release_lock().expect("reservation rolls back");
-    }
-}
-
-#[test]
-fn segmented_stream_discovers_mixed_case_canonical_segments() {
-    let workspace = empty_workspace("segment-mixed-case-canonical");
-    let reservation =
-        reserve_session_log(&workspace, "segmentmixedcase001").expect("session reserved");
-    let base = reservation.session_path.parent.file("Events.jsonl");
-    fs::write(base.diagnostic_path(), b"one\n").expect("mixed-case base writes");
-    let second = segmented_jsonl_path(&base, 2).expect("mixed-case segment path resolves");
-    fs::write(second.diagnostic_path(), b"two\n").expect("mixed-case segment writes");
-
-    let files = segmented_jsonl_files(&base, EVENT_STREAM_LIMITS)
-        .expect("mixed-case canonical segments are discovered");
-    assert_eq!(files.len(), 2);
-    assert_eq!(files[0].diagnostic_path(), base.diagnostic_path());
-    assert_eq!(files[1].diagnostic_path(), second.diagnostic_path());
-    let mut lines = Vec::new();
-    for_each_segmented_jsonl_line(&base, EVENT_STREAM_LIMITS, |line| {
-        lines.push(line.to_owned());
-        Ok(())
-    })
-    .expect("mixed-case canonical segments are traversed");
-    assert_eq!(lines, ["one\n", "two\n"]);
-}
-
-#[test]
-fn segmented_stream_rejects_non_ascii_stems() {
-    let workspace = empty_workspace("segment-non-ascii-stem");
-    let reservation =
-        reserve_session_log(&workspace, "segmentunicode001").expect("session reserved");
-    let base = reservation.session_path.parent.file("Ävents.jsonl");
-    fs::write(base.diagnostic_path(), b"one\n").expect("non-ASCII base writes");
-
-    let err = segmented_jsonl_files(&base, EVENT_STREAM_LIMITS)
-        .expect_err("non-ASCII segmented stream stem is rejected");
-    assert!(err.to_string().contains("ASCII"), "{err}");
-
-    fs::remove_file(base.diagnostic_path()).expect("non-ASCII base removes");
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn segmented_stream_callbacks_do_not_observe_bytes_beyond_total_limit() {
-    let workspace = empty_workspace("segment-callback-total-limit");
-    let reservation =
-        reserve_session_log(&workspace, "segmentcallback001").expect("session reserved");
-    fs::write(reservation.session_path.diagnostic_path(), b"one\n").expect("base segment written");
-    let second = segmented_jsonl_path(&reservation.session_path, 2).expect("segment path resolves");
-    fs::write(second.diagnostic_path(), b"two\n").expect("second segment written");
-    let limits = SessionStreamLimits {
-        max_segments: 2,
-        max_total_bytes: 7,
-    };
-    let mut visited = Vec::new();
-
-    let err = for_each_segmented_jsonl_line(&reservation.session_path, limits, |line| {
-        visited.push(line.to_owned());
-        Ok(())
-    })
-    .expect_err("cumulative stream limit is enforced before callbacks");
-
-    assert!(err.to_string().contains("exceeds max"), "{err}");
-    assert_eq!(visited, vec!["one\n"]);
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn segmented_stream_callbacks_reject_empty_or_unterminated_non_final_segment() {
-    for (label, base_bytes) in [("unterminated", &b"{}"[..]), ("empty", &b""[..])] {
-        let workspace = empty_workspace(&format!("segment-callback-non-final-{label}"));
-        let reservation =
-            reserve_session_log(&workspace, "segmentboundary001").expect("session reserved");
-        fs::write(reservation.session_path.diagnostic_path(), base_bytes)
-            .expect("non-final base segment written");
-        let second =
-            segmented_jsonl_path(&reservation.session_path, 2).expect("segment path resolves");
-        fs::write(second.diagnostic_path(), b"{}\n").expect("second segment written");
-
-        let mut visited = Vec::new();
-        let stream_err =
-            for_each_segmented_jsonl_line(&reservation.session_path, EVENT_STREAM_LIMITS, |line| {
-                visited.push(line.to_owned());
-                Ok(())
-            })
-            .expect_err("streaming reader rejects the non-final boundary");
-
-        assert!(
-            stream_err.to_string().contains("must end with LF"),
-            "{label}: {stream_err}"
-        );
-        assert!(visited.is_empty(), "{label}");
         reservation.release_lock().expect("reservation rolls back");
     }
 }

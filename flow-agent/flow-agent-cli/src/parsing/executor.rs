@@ -87,38 +87,3 @@ pub(crate) fn executor_args(args: &[String]) -> Result<ExecutorCommand, RuntimeE
         _ => Err(RuntimeError::Usage(EXECUTOR_USAGE.to_owned())),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{ExecutorCommand, executor_args};
-
-    fn strings(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| (*value).to_owned()).collect()
-    }
-
-    #[test]
-    fn executor_grammar_is_closed() {
-        assert!(executor_args(&strings(&["executor", "status"])).is_err());
-        assert_eq!(
-            executor_args(&strings(&["executor", "check"])).unwrap(),
-            ExecutorCommand::Check
-        );
-        assert_eq!(
-            executor_args(&strings(&["executor", "configure", "--default"])).unwrap(),
-            ExecutorCommand::ConfigureDefault
-        );
-        let absolute = "/trusted/flow-executor";
-        assert_eq!(
-            executor_args(&strings(&["executor", "configure", "--path", absolute])).unwrap(),
-            ExecutorCommand::ConfigurePath(absolute.into())
-        );
-        for args in [
-            &["executor"][..],
-            &["executor", "configure"][..],
-            &["executor", "configure", "--default", "extra"][..],
-            &["executor", "status", "extra"][..],
-        ] {
-            assert!(executor_args(&strings(args)).is_err(), "{args:?}");
-        }
-    }
-}

@@ -1,31 +1,26 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../rust/api/agents.dart';
+import '../rust/api/host_settings.dart';
+import '../rust/api/attachments.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
+import '../rust/api/files.dart';
 import '../rust/api/git.dart';
-import '../rust/api/moves.dart' as moves;
+import '../rust/api/handoff.dart' as handoff;
+import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
+import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/usage.dart';
+import '../rust/api/workflows.dart';
 import 'project_handles.dart';
-
-class MoveConnectionLost implements Exception {
-  const MoveConnectionLost(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
 
-abstract interface class CarriedMove {
-  String get transfer;
-}
-
 abstract interface class ConfigurationChanges {
-  List<moves.BridgeConfigChange> get changes;
+  List<handoff.BridgeConfigChange> get changes;
 }
 
 abstract interface class HostBackend {
@@ -39,49 +34,68 @@ abstract interface class HostBackend {
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
+    List<BridgeAttachment> attachments = const [],
   });
   Future<SessionBackend> open(String root, String id);
+
+  Future<BridgeAttachment> uploadAttachment(
+    BridgeAttachmentKind kind,
+    String name,
+    String mimeType,
+    Uint8List bytes,
+  );
+  Future<void> discardAttachment(String id);
 
   Future<bool> onlySessionInWorktree(String root, String id);
   Future<void> delete(String root, String id, {required bool worktree});
   Future<void> archive(String root, String id, {required bool archived});
+  Future<void> rename(String root, String id, {required String title});
+  Future<void> changeThread(String root, String id, BridgeThreadChange change);
+  Future<void> snoozeThread(String root, String id, {required int untilMs});
+  Future<List<BridgeThreadMatch>> searchThreads(String root, String query);
 
   GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
-  Future<BridgeModelChoice?> writerModel();
-  Future<void> setWriterModel(BridgeModelChoice model);
+  Future<List<BridgeProviderStatus>> providerStatuses();
+  Future<BridgeUsageReport> usage(int days);
+  Future<List<BridgeWorkflowRun>> workflowRuns();
+  Future<BridgeWorkflowDetail> workflowRun(String runId);
+  Future<BridgeModelChoice?> textGenerationModel();
+  Future<void> setTextGenerationModel(BridgeModelChoice model);
+  Future<BridgeModelChoice?> sourceControlWriterModel();
+  Future<void> setSourceControlWriterModel(BridgeModelChoice? model);
+  Future<BridgeHostSettings> hostSettings();
+  Future<void> updateHostSettings(BridgeHostSettingsPatch patch);
+  Future<BridgeProjectSettings> projectSettings(String root);
+  Future<void> updateProjectSettings(
+    String root,
+    BridgeProjectSettingsPatch patch,
+  );
+  Future<List<BridgeModelFavorite>> favorites();
+  Future<BridgeCatalog> catalog(String cwd, String instance);
+  Future<void> setFavorites(List<BridgeModelFavorite> favorites);
 
   Future<String> environmentName();
 
-  Future<moves.BridgeMoveCheck> moveCheck(String root, String id);
   Future<String> environmentId();
-  Future<CarriedMove> moveOut(
-    String root,
-    String id, {
-    required String transfer,
-    required String targetAddress,
-    required String targetName,
-    required String targetEnvironment,
-    required bool commit,
-  });
-  Future<void> moveFinish(
+
+  Future<List<handoff.BridgeHandoffOption>> handoffOptions(
     String root,
     String id,
-    String transfer,
-    String? toHost,
   );
-  Future<moves.BridgeArrival> moveStatus(String transfer);
-  Future<moves.BridgeArrival> moveAbort(String transfer);
-  Future<moves.BridgeLanding> preflight(String root, String branch);
+  Future<handoff.BridgeHandoff> handoffStart(
+    String root,
+    String id, {
+    required String environment,
+    String? project,
+  });
+  Future<void> handoffCancel(String root, String id);
 
-  Future<moves.BridgeMoveRecord?> moveRecord(String root, String id);
-
-  Future<List<moves.BridgeHostProject>> hostProjects();
-  Future<moves.BridgeHostProject> addProject(String root);
-  Future<moves.BridgeHostProject> cloneProject(String remoteUrl, String path);
+  Future<List<handoff.BridgeHostProject>> hostProjects();
+  Future<handoff.BridgeHostProject> addProject(String root);
+  Future<handoff.BridgeHostProject> cloneProject(String remoteUrl, String path);
   Future<ConfigurationChanges> configurationChanges(HostBackend from);
   Future<void> bringConfiguration(HostBackend from, ConfigurationChanges shown);
-  Future<SessionBackend> moveIn(CarriedMove move, {required String root});
   Future<String> environmentMachine();
 
   Future<List<BridgeAgent>> agents();
@@ -128,7 +142,12 @@ abstract interface class SessionBackend {
 
   Future<void> confirmApplied(int applied);
   Future<BridgeSnapshot> snapshot();
-  Future<void> send(String text, {required bool steer});
+  Future<void> send(
+    String text, {
+    required bool steer,
+    List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
+  });
   Future<void> stop();
   Future<List<BridgeTurn>> turns();
 
@@ -169,6 +188,8 @@ abstract interface class SessionBackend {
 
   Future<List<BridgeLocalServer>> servers();
   Stream<List<BridgeLocalServer>> serverChanges();
+  Future<List<BridgeRepository>> repositories();
+  Future<List<BridgeProjectScript>> projectScripts();
   Future<void> stopServer(int pid, int port);
 
   Future<List<BridgeAutomation>> automations();
@@ -185,6 +206,41 @@ abstract interface class SessionBackend {
 
   Future<BridgeUsageLimits?> usageLimits();
 
+  Future<List<String>> editors();
+  Future<void> openInEditor(String editor);
+  Future<BridgeHostResources> hostResources();
+
+  Future<void> terminalOpen(
+    String terminal, {
+    required int cols,
+    required int rows,
+  });
+
+  Stream<BridgeTerminalEvent> terminalEvents(
+    String terminal, {
+    required int cols,
+    required int rows,
+  });
+  Future<void> terminalWrite(String terminal, String data);
+  Future<void> terminalResize(
+    String terminal, {
+    required int cols,
+    required int rows,
+  });
+
+  Future<void> terminalClose(String terminal);
+
+  Future<BridgeFileListing> listFiles(String? directory);
+  Future<BridgeFileContents> readFile(String path);
+  Future<BridgeFileAsset> readAsset(String path);
+  Future<BridgeContentSearch> searchContents(
+    String query, {
+    required bool caseSensitive,
+    required bool wholeWord,
+    required bool regex,
+  });
+  Future<String> saveFile(String path);
+
   void close();
 }
 
@@ -192,6 +248,7 @@ abstract interface class GitBackend {
   Future<BridgeGitStatus> status();
   Stream<BridgeGitStatus> watch();
   Future<BridgeRefs> refs(String query, {int cursor = 0, int limit = 50});
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit);
   Future<void> switchTo(String name);
   Future<void> createBranch(String name);
   Future<void> init();
@@ -218,14 +275,34 @@ abstract interface class GitBackend {
     required bool public,
   });
 
-  Future<List<BridgeFileChange>> branchChanges({required bool hideWhitespace});
-  Future<String> branchPatch(String path, {required bool hideWhitespace});
+  Future<List<BridgeFileChange>> branchChanges({
+    required bool hideWhitespace,
+    String? baseRef,
+  });
+  Future<String> branchPatch(
+    String path, {
+    required bool hideWhitespace,
+    String? baseRef,
+  });
   Future<BridgePullRequestDetail> pullRequest(int number);
+  Future<List<BridgePullRequestSummary>> pullRequests(
+    BridgePullRequestFilter filter,
+  );
+  Future<BridgeIssueListing> issues(BridgeIssueQuery query);
+  Future<BridgeIssueDetail> issue(BridgeIssueRef reference);
   Future<void> runPullRequestAction(
     int number,
     String action, {
     String? mergeMethod,
   });
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number);
+  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number);
+  Future<void> submitPullRequestReview(
+    int number,
+    BridgeReviewVerdict verdict,
+    String body,
+  );
+  Future<void> commentOnPullRequest(int number, String body);
 
   Future<BridgeCheckedOut> pullRequestWorktree(String url);
 
@@ -247,69 +324,47 @@ class RustHostBackend implements HostBackend {
   Future<List<BridgeHostThread>> threads() => _host.threads();
 
   @override
-  Future<moves.BridgeMoveCheck> moveCheck(String root, String id) => _projects
-      .use(root, (project) async => (await project.open(id: id)).moveCheck());
-  @override
   Future<String> environmentId() => _host.environmentId();
 
   @override
-  Future<CarriedMove> moveOut(
-    String root,
-    String id, {
-    required String transfer,
-    required String targetAddress,
-    required String targetName,
-    required String targetEnvironment,
-    required bool commit,
-  }) async {
-    final package = await _projects.use(
-      root,
-      (project) async => (await project.open(id: id)).moveOut(
-        transfer: transfer,
-        targetAddress: targetAddress,
-        targetName: targetName,
-        targetEnvironment: targetEnvironment,
-        commit: commit,
-      ),
-    );
-    return _RustCarriedMove(package, await package.transfer());
-  }
-
-  @override
-  Future<void> moveFinish(
+  Future<List<handoff.BridgeHandoffOption>> handoffOptions(
     String root,
     String id,
-    String transfer,
-    String? toHost,
   ) => _projects.use(
     root,
-    (project) async =>
-        (await project.open(id: id))
-            .moveFinish(transfer: transfer, toHost: toHost),
+    (project) async => (await project.open(id: id)).handoffOptions(),
   );
+
   @override
-  Future<moves.BridgeArrival> moveStatus(String transfer) =>
-      _host.moveStatus(transfer: transfer);
+  Future<handoff.BridgeHandoff> handoffStart(
+    String root,
+    String id, {
+    required String environment,
+    String? project,
+  }) => _projects.use(
+    root,
+    (host) async =>
+        (await host.open(id: id))
+            .handoffStart(environmentId: environment, projectId: project),
+  );
+
   @override
-  Future<moves.BridgeArrival> moveAbort(String transfer) =>
-      _host.moveAbort(transfer: transfer);
+  Future<void> handoffCancel(String root, String id) => _projects.use(
+    root,
+    (project) async => (await project.open(id: id)).handoffCancel(),
+  );
+
   @override
-  Future<moves.BridgeLanding> preflight(String root, String branch) =>
-      _host.preflight(root: root, branch: branch);
+  Future<List<handoff.BridgeHostProject>> hostProjects() =>
+      _host.hostProjects();
   @override
-  Future<moves.BridgeMoveRecord?> moveRecord(String root, String id) =>
-      _projects.use(
-        root,
-        (project) async => (await project.open(id: id)).moveRecord(),
-      );
-  @override
-  Future<List<moves.BridgeHostProject>> hostProjects() => _host.hostProjects();
-  @override
-  Future<moves.BridgeHostProject> addProject(String root) =>
+  Future<handoff.BridgeHostProject> addProject(String root) =>
       _host.addHostProject(root: root);
   @override
-  Future<moves.BridgeHostProject> cloneProject(String remoteUrl, String path) =>
-      _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
+  Future<handoff.BridgeHostProject> cloneProject(
+    String remoteUrl,
+    String path,
+  ) => _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
   @override
   Future<ConfigurationChanges> configurationChanges(HostBackend from) async {
     final plan = await _host.configurationChanges(
@@ -326,22 +381,6 @@ class RustHostBackend implements HostBackend {
     from: (from as RustHostBackend)._host,
     shown: (shown as _RustConfigurationChanges).plan,
   );
-  @override
-  Future<SessionBackend> moveIn(
-    CarriedMove move, {
-    required String root,
-  }) async {
-    final package = (move as _RustCarriedMove).package;
-    final arrival = await _host.moveIn(root: root, package: package);
-    final thread = arrival.thread;
-    if (thread == null) {
-      if (arrival.lost) throw MoveConnectionLost(arrival.message);
-      throw arrival.message;
-    }
-    return RustSessionBackend.of(
-      await _projects.use(root, (project) => project.open(id: thread)),
-    );
-  }
 
   @override
   Future<String> environmentMachine() => _host.environmentMachine();
@@ -421,6 +460,7 @@ class RustHostBackend implements HostBackend {
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
+    List<BridgeAttachment> attachments = const [],
   }) async => RustSessionBackend.of(
     await _projects.use(
       root,
@@ -431,6 +471,7 @@ class RustHostBackend implements HostBackend {
               base: base,
               worktree: worktree,
               permissions: permissions,
+              attachments: attachments,
             )
           : project.start(
               text: text,
@@ -438,9 +479,26 @@ class RustHostBackend implements HostBackend {
               base: base,
               worktree: worktree,
               permissions: permissions,
+              attachments: attachments,
             ),
     ),
   );
+
+  @override
+  Future<BridgeAttachment> uploadAttachment(
+    BridgeAttachmentKind kind,
+    String name,
+    String mimeType,
+    Uint8List bytes,
+  ) => _host.uploadAttachment(
+    kind: kind,
+    name: name,
+    mimeType: mimeType,
+    bytes: bytes,
+  );
+
+  @override
+  Future<void> discardAttachment(String id) => _host.discardAttachment(id: id);
   @override
   Future<SessionBackend> open(String root, String id) async =>
       RustSessionBackend.of(
@@ -462,15 +520,76 @@ class RustHostBackend implements HostBackend {
         (project) => project.archive(id: id, archived: archived),
       );
   @override
+  Future<void> rename(String root, String id, {required String title}) =>
+      _projects.use(root, (project) => project.rename(id: id, title: title));
+  @override
+  Future<void> changeThread(
+    String root,
+    String id,
+    BridgeThreadChange change,
+  ) => _projects.use(
+    root,
+    (project) => project.changeThread(id: id, change: change),
+  );
+  @override
+  Future<void> snoozeThread(String root, String id, {required int untilMs}) =>
+      _projects.use(
+        root,
+        (project) => project.snoozeThread(id: id, untilMs: untilMs),
+      );
+  @override
+  Future<List<BridgeThreadMatch>> searchThreads(String root, String query) =>
+      _projects.use(root, (project) => project.searchThreads(query: query));
+  @override
   GitBackend git(String root) =>
       RustGitBackend(_projects.use(root, (project) => project.git()));
   @override
   Future<List<BridgeProvider>> providers() => _host.providers();
   @override
-  Future<BridgeModelChoice?> writerModel() => _host.writerModel();
+  Future<List<BridgeProviderStatus>> providerStatuses() =>
+      _host.providerStatuses();
   @override
-  Future<void> setWriterModel(BridgeModelChoice model) =>
-      _host.setWriterModel(choice: model);
+  Future<BridgeUsageReport> usage(int days) => _host.usage(days: days);
+  @override
+  Future<List<BridgeWorkflowRun>> workflowRuns() => _host.workflowRuns();
+  @override
+  Future<BridgeWorkflowDetail> workflowRun(String runId) =>
+      _host.workflowRun(runId: runId);
+  @override
+  Future<BridgeModelChoice?> textGenerationModel() =>
+      _host.textGenerationModel();
+  @override
+  Future<void> setTextGenerationModel(BridgeModelChoice model) =>
+      _host.setTextGenerationModel(choice: model);
+  @override
+  Future<BridgeModelChoice?> sourceControlWriterModel() =>
+      _host.sourceControlWriterModel();
+  @override
+  Future<void> setSourceControlWriterModel(BridgeModelChoice? model) =>
+      _host.setSourceControlWriterModel(choice: model);
+  @override
+  Future<BridgeHostSettings> hostSettings() => _host.hostSettings();
+
+  @override
+  Future<void> updateHostSettings(BridgeHostSettingsPatch patch) =>
+      _host.updateHostSettings(patch: patch);
+
+  @override
+  Future<BridgeProjectSettings> projectSettings(String root) =>
+      _host.projectSettings(root: root);
+  @override
+  Future<void> updateProjectSettings(
+    String root,
+    BridgeProjectSettingsPatch patch,
+  ) => _host.updateProjectSettings(root: root, patch: patch);
+  @override
+  Future<List<BridgeModelFavorite>> favorites() => _host.favorites();
+  @override
+  Future<BridgeCatalog> catalog(String cwd, String instance) =>
+      _host.catalog(cwd: cwd, instance: instance);
+  @override
+  Future<void> setFavorites(List<BridgeModelFavorite> favorites) =>
+      _host.setFavorites(favorites: favorites);
   @override
   Future<String> environmentName() => _host.environmentName();
   @override
@@ -480,17 +599,9 @@ class RustHostBackend implements HostBackend {
 class _RustConfigurationChanges implements ConfigurationChanges {
   _RustConfigurationChanges(this.plan, this.changes);
 
-  final moves.BridgeConfigChanges plan;
+  final handoff.BridgeConfigChanges plan;
   @override
-  final List<moves.BridgeConfigChange> changes;
-}
-
-class _RustCarriedMove implements CarriedMove {
-  _RustCarriedMove(this.package, this.transfer);
-
-  final moves.BridgeMovePackage package;
-  @override
-  final String transfer;
+  final List<handoff.BridgeConfigChange> changes;
 }
 
 class RustSessionBackend implements SessionBackend {
@@ -514,8 +625,17 @@ class RustSessionBackend implements SessionBackend {
   @override
   Future<BridgeSnapshot> snapshot() => _session.snapshot();
   @override
-  Future<void> send(String text, {required bool steer}) =>
-      _session.send(text: text, steer: steer);
+  Future<void> send(
+    String text, {
+    required bool steer,
+    List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
+  }) => _session.send(
+    text: text,
+    steer: steer,
+    attachments: attachments,
+    reviewComments: reviewComments,
+  );
   @override
   Future<void> stop() => _session.stop();
   @override
@@ -586,6 +706,11 @@ class RustSessionBackend implements SessionBackend {
   Future<String> exportRecord({required String host, required String day}) =>
       _session.exportRecord(host: host, day: day);
   @override
+  Future<List<BridgeRepository>> repositories() => _session.repositories();
+  @override
+  Future<List<BridgeProjectScript>> projectScripts() =>
+      _session.projectScripts();
+  @override
   Future<List<BridgeLocalServer>> servers() => _session.serversSubscribe();
   @override
   Stream<List<BridgeLocalServer>> serverChanges() =>
@@ -620,6 +745,67 @@ class RustSessionBackend implements SessionBackend {
   @override
   Future<BridgeUsageLimits?> usageLimits() => _session.usageLimits();
   @override
+  Future<List<String>> editors() => _session.editors();
+  @override
+  Future<void> openInEditor(String editor) =>
+      _session.openInEditor(editor: editor);
+  @override
+  Future<BridgeHostResources> hostResources() => _session.hostResources();
+
+  @override
+  Future<void> terminalOpen(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) => _session.terminalOpen(terminal: terminal, cols: cols, rows: rows);
+  @override
+  Stream<BridgeTerminalEvent> terminalEvents(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) => stopOnCancel(
+    _session.terminalEvents(terminal: terminal, cols: cols, rows: rows),
+    () => _session.terminalStop(terminal: terminal),
+  );
+  @override
+  Future<void> terminalWrite(String terminal, String data) =>
+      _session.terminalWrite(terminal: terminal, data: data);
+  @override
+  Future<void> terminalResize(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) => _session.terminalResize(terminal: terminal, cols: cols, rows: rows);
+  @override
+  Future<void> terminalClose(String terminal) =>
+      _session.terminalClose(terminal: terminal);
+
+  @override
+  Future<BridgeFileListing> listFiles(String? directory) =>
+      _session.filesList(directory: directory);
+  @override
+  Future<BridgeFileContents> readFile(String path) =>
+      _session.filesRead(path: path);
+  @override
+  Future<BridgeFileAsset> readAsset(String path) =>
+      _session.filesAsset(path: path);
+  @override
+  Future<BridgeContentSearch> searchContents(
+    String query, {
+    required bool caseSensitive,
+    required bool wholeWord,
+    required bool regex,
+  }) => _session.filesSearch(
+    query: query,
+    limit: 200,
+    caseSensitive: caseSensitive,
+    wholeWord: wholeWord,
+    regex: regex,
+  );
+  @override
+  Future<String> saveFile(String path) => _session.filesSave(path: path);
+
+  @override
   void close() => _session.dispose();
 }
 
@@ -641,6 +827,9 @@ class RustGitBackend implements GitBackend {
     int cursor = 0,
     int limit = 50,
   }) async => (await _git).refs(query: query, cursor: cursor, limit: limit);
+  @override
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
+      (await _git).searchEntries(query: query, limit: limit);
   @override
   Future<void> switchTo(String name) async => (await _git).switch_(name: name);
   @override
@@ -703,16 +892,34 @@ class RustGitBackend implements GitBackend {
   @override
   Future<List<BridgeFileChange>> branchChanges({
     required bool hideWhitespace,
-  }) async => (await _git).branchFiles(hideWhitespace: hideWhitespace);
+    String? baseRef,
+  }) async => (await _git).branchFiles(
+    hideWhitespace: hideWhitespace,
+    baseRef: baseRef,
+  );
   @override
   Future<String> branchPatch(
     String path, {
     required bool hideWhitespace,
-  }) async =>
-      (await _git).branchPatch(path: path, hideWhitespace: hideWhitespace);
+    String? baseRef,
+  }) async => (await _git).branchPatch(
+    path: path,
+    hideWhitespace: hideWhitespace,
+    baseRef: baseRef,
+  );
   @override
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       (await _git).pullRequest(number: number);
+  @override
+  Future<List<BridgePullRequestSummary>> pullRequests(
+    BridgePullRequestFilter filter,
+  ) async => (await _git).pullRequests(filter: filter);
+  @override
+  Future<BridgeIssueListing> issues(BridgeIssueQuery query) async =>
+      (await _git).issues(query: query);
+  @override
+  Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async =>
+      (await _git).issue(reference: reference);
   @override
   Future<void> runPullRequestAction(
     int number,
@@ -723,6 +930,25 @@ class RustGitBackend implements GitBackend {
     action: action,
     mergeMethod: mergeMethod,
   );
+  @override
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
+      (await _git).pullRequestFiles(number: number);
+  @override
+  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
+      (await _git).pullRequestTimeline(number: number);
+  @override
+  Future<void> submitPullRequestReview(
+    int number,
+    BridgeReviewVerdict verdict,
+    String body,
+  ) async => (await _git).submitPullRequestReview(
+    number: number,
+    verdict: verdict,
+    body: body,
+  );
+  @override
+  Future<void> commentOnPullRequest(int number, String body) async =>
+      (await _git).commentOnPullRequest(number: number, body: body);
   @override
   Future<BridgeCheckedOut> pullRequestWorktree(String url) async =>
       (await _git).pullRequestWorktree(url: url);

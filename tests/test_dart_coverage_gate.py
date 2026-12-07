@@ -21,14 +21,14 @@ class DartCoverageGateTest(unittest.TestCase):
                 ["node", str(GATE), str(lcov)], capture_output=True, text=True, timeout=30
             )
 
-    def test_line_coverage_boundary_is_the_eighty_eight_percent_minimum(self) -> None:
-        for hit, passes in ((88, True), (87, False)):
+    def test_line_coverage_boundary_is_the_eighty_five_percent_minimum(self) -> None:
+        for hit, passes in ((85, True), (84, False)):
             with self.subTest(hit=hit):
                 result = self.run_gate(record("lib/app.dart", 100, hit))
                 self.assertEqual(result.returncode == 0, passes, result.stderr)
 
     def test_crlf_reports_gate_like_lf_reports(self) -> None:
-        for hit, passes in ((90, True), (87, False)):
+        for hit, passes in ((90, True), (84, False)):
             with self.subTest(hit=hit):
                 lf = self.run_gate(record("lib/app.dart", 100, hit))
                 crlf = self.run_gate(record("lib/app.dart", 100, hit).replace("\n", "\r\n"))

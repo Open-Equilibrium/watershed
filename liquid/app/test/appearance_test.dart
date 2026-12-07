@@ -100,8 +100,8 @@ void main() {
         'Choose what the thread details card shows. You can also right-click the card.',
       ),
     );
-    expectOne(find.bySemanticsLabel('Thread details: 9 of 11 on'));
-    await tap(tester, find.text('9 of 11 on'));
+    expectOne(find.bySemanticsLabel('Thread details: 11 of 14 on'));
+    await tap(tester, find.text('11 of 14 on'));
     expectOne(find.text('Show in thread details'));
     await tap(
       tester,
@@ -112,7 +112,7 @@ void main() {
     );
 
     expect(cards.value.shows(CardItem.usage), isTrue);
-    expectOne(find.text('10 of 11 on'));
+    expectOne(find.text('12 of 14 on'));
   });
 
   testWidgets('says in the status bar when settings could not be '

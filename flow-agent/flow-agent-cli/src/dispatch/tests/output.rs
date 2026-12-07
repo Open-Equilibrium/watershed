@@ -1,31 +1,9 @@
 use crate::{
     interrupt::InterruptCoordinator,
-    output::{set_stdout_write_observer, write_stdout},
     streaming::{set_final_drain_observer, stream_live_operation},
     test_support,
 };
 use flow_agent_core::{EmitMode, LiveEventNotifyStatus};
-
-#[test]
-fn productive_registration_remains_active_through_human_stdout() {
-    if test_support::run_current_test_isolated_session_home() {
-        return;
-    }
-
-    let coordinator = InterruptCoordinator::new();
-    let operation = coordinator.operation();
-    operation.activate().expect("operation activates");
-    let output = "committed output\n";
-    set_stdout_write_observer(|| {
-        assert_eq!(
-            flow_agent_core::request_productive_interrupt(),
-            flow_agent_core::ProductiveInterruptAction::Cancel,
-            "productive registration must remain armed while human stdout is written"
-        );
-    });
-
-    write_stdout(output).expect("human output is written");
-}
 
 #[test]
 fn productive_registration_remains_active_through_jsonl_final_drain() {

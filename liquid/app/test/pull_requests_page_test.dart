@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/pull_request_tab.dart';
+import 'package:liquid/src/agent/pull_requests_page.dart';
+import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
+
+import 'fake_backend.dart';
+import 'focus_kit.dart';
+
+BridgePullRequestSummary summaryOf({
+  required int number,
+  required String title,
+  String state = 'open',
+}) => BridgePullRequestSummary(
+  number: number,
+  title: title,
+  url: 'https://github.com/o/r/pull/$number',
+  state: state,
+  draft: false,
+  base: 'main',
+  head: 'branch-$number',
+  author: 'octo',
+  updated: '2026-11-16T10:00:00.000Z',
+  checksState: 'passing',
+  reviewDecision: 'approved',
+);
+
+void main() {
+  setUp(() {
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  });
+
+  Future<FakeGit> pumpPage(
+    WidgetTester tester, {
+    List<BridgePullRequestSummary> listed = const [],
+  }) async {
+    final git = FakeGit()..listed = [...listed];
+    final state = SessionState(FakeAgentHost(git: git))
+      ..chooseStartRoot(acmeRoot);
+    addTearDown(state.dispose);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: PullRequestsPage(state: state, onClose: () {}),
+      ),
+    );
+    return git;
+  }
+
+  testWidgets(
+    'the Pull requests page lists the project’s open pull requests, filters '
+    'them by state and involvement, and opens one in the detail view',
+    (tester) async {
+      final git = await pumpPage(
+        tester,
+        listed: [
+          summaryOf(number: 7, title: 'Add a feature'),
+          summaryOf(number: 9, title: 'Refactor the parser', state: 'merged'),
+        ],
+      );
+      expect(git.calls, ['list open all']);
+      expect(find.text('Add a feature'), findsOneWidget);
+      await tap(tester, find.text('Merged'));
+      expect(git.calls.last, 'list merged all');
+      await tap(tester, find.text('Authored'));
+      expect(git.calls.last, 'list merged authored');
+      await tap(tester, find.text('Failing'));
+      expect(git.calls.last, 'list merged authored failing');
+      await tap(tester, find.text('All').last);
+      expect(git.calls.last, 'list merged authored');
+      await tap(tester, find.text('Refactor the parser'));
+      expectOne(find.byType(PullRequestView));
+      expectOne(find.text('#9'));
+      await tap(tester, find.byTooltip('Back to the list'));
+      expectOne(find.text('Refactor the parser'));
+    },
+  );
+
+  testWidgets(
+    'a search narrows the list by the words typed, and a project without '
+    'pull requests says so',
+    (tester) async {
+      final git = await pumpPage(tester);
+      expectOne(find.text('No pull requests yet.'));
+      await tester.enterText(
+        find.byKey(const Key('pull requests search')),
+        'parser',
+      );
+      await tester.pumpAndSettle();
+      expect(git.calls.last, 'list open all parser');
+      expectOne(find.text('No results'));
+    },
+  );
+}

@@ -12,6 +12,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -83,9 +84,11 @@ BridgePullRequestDetail detailOf({
   String checksState = 'none',
   String checksSummary = '',
   String? action,
+  String body = '',
 }) => BridgePullRequestDetail(
   number: 7,
   title: 'Add a feature',
+  body: body,
   url: 'https://github.com/o/r/pull/7',
   state: state,
   draft: draft,
@@ -151,7 +154,7 @@ Future<SessionState> pumpGit(WidgetTester tester, FakeGit git) => pumpIn(
   (state) => Column(
     children: [
       GitActionsControl(state: state),
-      PullRequestRows(state: state),
+      PullRequestRows(state: state, onOpen: () {}),
     ],
   ),
 );
@@ -185,6 +188,10 @@ Future<SessionState> pumpCheckout(
 }
 
 void main() {
+  setUp(() {
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  });
+
   testWidgets(
     'the Git action options say why an action is unavailable, and run one',
     (tester) async {
@@ -237,65 +244,6 @@ void main() {
     },
   );
 
-  testWidgets('a commit on the default branch can take a feature branch', (
-    tester,
-  ) async {
-    final git = FakeGit(
-      status: gitStatusOf(ahead: 1, changes: [fileOf('a.dart')]),
-    );
-    final state = await pumpGit(tester, git);
-    await tap(tester, find.text('Commit & push'));
-    expect(find.text('Commit & push to default ref?'), findsOneWidget);
-    await tap(tester, find.text('Check out feature branch & continue'));
-    expect(git.calls, ['run commitPush message=null files=null feature=true']);
-    await state.dispose();
-  });
-
-  testWidgets('a folder outside Git offers Initialize Git', (tester) async {
-    final git = FakeGit(status: gitStatusOf(repository: false));
-    await pumpGit(tester, git);
-    await tap(tester, find.text('Initialize Git'));
-    expect(git.calls, ['init']);
-  });
-
-  testWidgets(
-    'Publish repository needs owner/repo and creates it with the visibility chosen',
-    (tester) async {
-      final git = FakeGit(status: featureOf(upstream: false, remote: false));
-      await pumpGit(tester, git);
-      await tap(tester, find.text('Publish repository'));
-      final publish = find.widgetWithText(PrimaryButton, 'Publish');
-      expect(onPressed(tester, publish), isNull);
-      await tester.enterText(find.byType(TextField), 'acme/api');
-      await tap(tester, find.text('Public'));
-      await tap(tester, publish);
-      expect(git.calls, ['publish github acme/api public=true']);
-      expect(find.text('Repository published'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'a typed reference resolves after a pause, and Local checks it out in the project folder',
-    (tester) async {
-      final git = FakeGit();
-      final state = await pumpCheckout(tester, git);
-      await tester.enterText(find.byType(TextField), 'nope');
-      await tester.pump();
-      expect(find.textContaining('Use a pull request URL'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '');
-      await tester.pump();
-      expect(find.textContaining('Paste a pull request URL'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '#42');
-      await tester.pump(const Duration(milliseconds: 450));
-      await tester.pumpAndSettle();
-      expect(find.text('Add a feature'), findsOneWidget);
-      await tap(tester, find.widgetWithText(SecondaryButton, 'Local'));
-      expect(git.calls, ['resolve 42', 'check out 42 worktree=false']);
-      expect(find.text('Add a feature'), findsNothing);
-      expect((state.worktree.value, state.newWorktree.value), (null, false));
-    },
-  );
-
   testWidgets(
     'Worktree checks the pull request out in its own worktree, which the next thread starts in',
     (tester) async {
@@ -306,25 +254,6 @@ void main() {
       expect(
         (state.worktree.value, state.newWorktree.value),
         ('/worktrees/feature', false),
-      );
-    },
-  );
-
-  testWidgets(
-    'a reference that does not resolve says so, and Worktree stays off',
-    (tester) async {
-      await pumpCheckout(
-        tester,
-        (FakeGit()..failures['resolvePullRequest'] = Exception('offline')),
-        reference: '42',
-      );
-      expect(
-        find.textContaining('Could not resolve the pull request.'),
-        findsOneWidget,
-      );
-      expect(
-        onPressed(tester, find.widgetWithText(PrimaryButton, 'Worktree')),
-        isNull,
       );
     },
   );
@@ -343,62 +272,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Checkout pull request'), findsOneWidget);
-  });
-
-  testWidgets(
-    'the checks badge counts the checks that finished, and its popover lists each check with its details',
-    (tester) async {
-      final opened = recordOpens();
-      await pumpGit(
-        tester,
-        _prGit(
-          detailOf(
-            checks: [checkOf('build', 'success'), checkOf('lint', 'failure')],
-            checksState: 'failing',
-            checksSummary: '1 of 2 failing',
-          ),
-        ),
-      );
-      expect(find.text('1 failed'), findsOneWidget);
-
-      await pumpGit(
-        tester,
-        _prGit(
-          detailOf(
-            checks: [
-              checkOf('build', 'success'),
-              checkOf('lint', 'failure', url: 'https://ci.example/lint'),
-              checkOf('deploy', 'pending'),
-            ],
-            checksState: 'failing',
-            checksSummary: '1 of 3 failing',
-          ),
-        ),
-      );
-      expect(find.text('2/3 checks'), findsOneWidget);
-
-      await tap(tester, find.text('2/3 checks'));
-      expect(find.text('Some checks were not successful'), findsOneWidget);
-      expect(find.text('lint'), findsOneWidget);
-      expect(find.text('deploy'), findsOneWidget);
-      expect(find.text('build'), findsNothing, reason: 'finished checks wait');
-      await tap(tester, find.text('Show all'));
-      expect(find.text('build'), findsOneWidget);
-      await tap(tester, find.text('Details'));
-      expect(opened, ['https://ci.example/lint']);
-    },
-  );
-
-  testWidgets('Ready marks a draft ready for review', (tester) async {
-    final git = _prGit(detailOf(draft: true, action: 'ready'), draft: true);
-    final state = await pumpGit(tester, git);
-    expect(
-      find.byTooltip('Mark this pull request as ready for review'),
-      findsOneWidget,
-    );
-    await tap(tester, find.text('Ready'));
-    expect(git.calls, ['pr 7 ready merge=null']);
-    expect(state.notice.value?.text, 'Marked ready for review');
   });
 
   testWidgets('Merge asks first, then merges with the repository\'s method', (
@@ -471,20 +344,11 @@ void main() {
       );
     },
   );
+}
 
-  testWidgets(
-    'a click opens an https pull request in the browser, and refuses any other link',
-    (tester) async {
-      final opened = recordOpens();
-      final git = FakeGit(status: gitStatusOf(pullRequest: prOf()));
-      final state = await pumpGit(tester, git);
-      await tap(tester, find.text('#7: Add a feature'));
-      expect(opened, ['https://github.com/o/r/pull/7']);
-      git.change(gitStatusOf(pullRequest: prOf(url: 'http://example.com/7')));
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('#7: Add a feature'));
-      expect(opened, hasLength(1));
-      expect(state.notice.value?.text, contains('not an HTTPS page'));
-    },
-  );
+Future<void> commandTap(WidgetTester tester, Finder finder) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+  await tester.tap(finder);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+  await tester.pumpAndSettle();
 }

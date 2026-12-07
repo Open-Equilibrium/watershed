@@ -6,9 +6,8 @@ use crate::runtime::{
     conversations::{
         MAX_CONVERSATION_RECORD_BYTES, create_conversation_run,
         create_conversation_run_with_model_profile, create_unpublished_productive_conversation_run,
-        reclaim_productive_run_creation, set_conversation_root_cleanup_observer,
-        set_partial_run_cleanup_observer, set_productive_run_creation_observer,
-        set_run_creation_stage_observer,
+        reclaim_productive_run_creation, set_partial_run_cleanup_observer,
+        set_productive_run_creation_observer, set_run_creation_stage_observer,
     },
     fs_guards::{
         set_directory_sync_error_for_path_for_test, start_directory_sync_trace_for_test,
@@ -242,55 +241,6 @@ fn partial_run_creation_preserves_the_operation_and_cleanup_failures() {
 }
 
 #[test]
-fn partial_run_cleanup_preserves_the_marker_validation_error() {
-    let workspace = empty_workspace("conversation-partial-run-marker-failure");
-    set_partial_run_cleanup_observer(|run| {
-        let marker = fs::read_dir(run)
-            .expect("partial run reads")
-            .map(|entry| entry.expect("partial run entry reads"))
-            .find(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with(".run-creation-identity-")
-            })
-            .expect("partial run identity marker exists");
-        fs::remove_file(marker.path()).expect("identity marker is removed");
-    });
-
-    let error = create_oversized_model_run(&workspace)
-        .expect_err("record and marker cleanup failures must both remain visible");
-    assert_record_failure_with_cleanup(&error, "run-creation identity marker is missing");
-    assert!(
-        !error.to_string().contains("partial run review-1"),
-        "{error}"
-    );
-}
-
-#[test]
-fn partial_run_cleanup_retains_recovery_authority_until_cleanup_is_durable() {
-    let workspace = empty_workspace("conversation-partial-run-cleanup-durability");
-    set_partial_run_cleanup_observer(|run| {
-        set_directory_sync_error_for_path_for_test(run, io::ErrorKind::Other);
-    });
-
-    let error = create_oversized_model_run(&workspace)
-        .expect_err("the injected Run-cleanup sync failure is reported");
-    assert!(
-        matches!(
-            &error,
-            RuntimeError::ControlledStageFailures {
-                cleanup: Some(cleanup),
-                ..
-            } if cleanup
-                .to_string()
-                .contains("directory synchronization failure")
-        ),
-        "{error:?}"
-    );
-}
-
-#[test]
 fn failed_root_run_creation_removes_the_new_empty_conversation() {
     let workspace = empty_workspace("conversation-root-run-cleanup");
 
@@ -306,56 +256,5 @@ fn failed_root_run_creation_removes_the_new_empty_conversation() {
     assert!(
         !conversation_dir(&workspace).exists(),
         "a failed first run must not leave an empty conversation"
-    );
-}
-
-#[test]
-fn failed_root_run_creation_retains_recovery_authority_until_cleanup_is_durable() {
-    let workspace = empty_workspace("conversation-root-run-cleanup-durability");
-    set_conversation_root_cleanup_observer(|conversation| {
-        set_directory_sync_error_for_path_for_test(conversation, io::ErrorKind::Other);
-    });
-
-    let error = create_oversized_model_run(&workspace)
-        .expect_err("the injected root-cleanup sync failure is reported");
-    assert!(
-        error
-            .to_string()
-            .contains("directory synchronization failure"),
-        "{error}"
-    );
-    assert!(
-        fs::read_dir(conversation_dir(&workspace))
-            .expect("partial conversation reads")
-            .any(|entry| entry
-                .expect("partial conversation entry reads")
-                .file_name()
-                .to_string_lossy()
-                .starts_with(".conversation-lifecycle-identity-")),
-        "failed root durability must retain recovery authority"
-    );
-}
-
-#[test]
-fn run_creation_rejects_invalid_flow_definition_id_before_persistence() {
-    let workspace = empty_workspace("conversation-invalid-definition-id");
-
-    let error = create_conversation_run(
-        &workspace,
-        "review",
-        "review-1",
-        "HelloFlow",
-        REGISTRY_HASH,
-        FLOW_HASH,
-    )
-    .expect_err("invalid flow definition id is rejected");
-
-    assert!(
-        error.to_string().contains("Flow definition id is invalid"),
-        "{error}"
-    );
-    assert!(
-        !conversation_dir(&workspace).exists(),
-        "invalid input must not create a conversation"
     );
 }

@@ -322,6 +322,10 @@ fn the_keychain_keeps_a_device_token_under_its_address() {
 
 #[test]
 fn a_remote_hosts_thread_listing_is_not_taken_as_this_computers() {
+    let _listing = super::LISTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    crate::threads::forget();
     let home = Home::new();
     let (service, local, url) = remote_service(&home);
     let code = RUNTIME

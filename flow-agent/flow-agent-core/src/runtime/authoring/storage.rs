@@ -181,17 +181,3 @@ fn write_new_file_with(
         Ok(())
     })
 }
-
-#[cfg(test)]
-pub(crate) fn write_new_file_for_test(
-    target: &crate::runtime::fs_guards::AnchoredFile,
-    bytes: &[u8],
-    kind: &str,
-) -> Result<(), RuntimeError> {
-    write_new_file_with(target, bytes, kind, |_, _| {
-        Err(RuntimeError::Io {
-            path: target.diagnostic_path().to_owned(),
-            source: std::io::Error::other("injected authoring write failure"),
-        })
-    })
-}

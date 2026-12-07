@@ -747,3 +747,124 @@ impl Thread {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::{
+        Edge, Kind, add_edge, agent_title, current_subagent, display_title, prompt_title, span,
+        subagent_status,
+    };
+
+    #[test]
+    fn a_title_is_the_prompt_cut_to_eighty_units_and_a_subagent_path_reads_as_words() {
+        assert_eq!(prompt_title("Check the feeds"), "Check the feeds");
+        assert_eq!(
+            prompt_title(&"x".repeat(100)),
+            format!("{}...", "x".repeat(77))
+        );
+        assert_eq!(agent_title(&json!({"prompt": "Plan it"})), "Plan it");
+        assert_eq!(
+            agent_title(&json!({"title": "Named", "prompt": "ignored"})),
+            "Named"
+        );
+        assert_eq!(
+            display_title("Subagent: /root/news_scraper/"),
+            "News Scraper"
+        );
+        assert_eq!(display_title("/root/a/b_c"), "B C");
+        assert_eq!(display_title("/root//x"), "/root//x");
+        assert_eq!(display_title("Plan"), "Plan");
+    }
+
+    #[test]
+    fn a_subagent_takes_its_live_run_status_and_a_newer_run_replaces_its_times() {
+        let live = json!({"activityRunStatus": "running"});
+        assert_eq!(
+            subagent_status(&json!({"status": "completed"}), Some(&live)),
+            Some("running".to_owned())
+        );
+        let finished = json!({"status": "failed", "latestRunId": "r2"});
+        assert_eq!(
+            subagent_status(&json!({"status": "completed"}), Some(&finished)),
+            Some("failed".to_owned())
+        );
+        assert_eq!(
+            subagent_status(&json!({"status": "running"}), None),
+            Some("running".to_owned())
+        );
+
+        let agent = json!({"status": "completed", "startedAt": "2026-12-07T10:00:00Z", "completedAt": "2026-12-07T10:05:00Z"});
+        let child = json!({"status": "queued", "latestRunRequestedAt": "2026-12-07T11:00:00Z"});
+        let replaced = current_subagent(agent.clone(), Some(&child));
+        assert_eq!(replaced["status"], "pending");
+        assert_eq!(replaced["completedAt"], serde_json::Value::Null);
+        assert_eq!(current_subagent(agent.clone(), None), agent);
+    }
+
+    #[test]
+    fn a_running_subagent_reports_its_start_and_only_an_app_owned_one_can_be_stopped() {
+        let owned_running = json!({"id": "run-1", "origin": "app_owned", "status": "running"});
+        let started = json!({"startedAt": "2026-12-07T10:00:00Z", "status": "running"});
+        let (start, end, stop) = span(Some((&started, &owned_running)));
+        assert!(start.is_some());
+        assert_eq!(end, None);
+        assert_eq!(stop.as_deref(), Some("run-1"));
+
+        let finished = json!({"startedAt": "2026-12-07T10:00:00Z", "completedAt": "2026-12-07T10:05:00Z", "status": "completed"});
+        let (start, end, stop) = span(Some((
+            &finished,
+            &json!({"id": "run-2", "origin": "app_owned", "status": "completed"}),
+        )));
+        assert!(start.is_some() && end.is_some());
+        assert_eq!(stop, None);
+        assert_eq!(span(None), (None, None, None));
+    }
+
+    #[test]
+    fn a_subagent_reads_the_run_that_last_ran_for_it() {
+        let agent = json!({"status": "completed", "startedAt": "2026-12-07T10:00:00Z", "completedAt": "2026-12-07T10:05:00Z"});
+        let running =
+            json!({"activityRunStatus": "running", "activityRunStartedAt": "2026-12-07T11:00:00Z"});
+        let shown = current_subagent(agent.clone(), Some(&running));
+        assert_eq!(shown["status"], "running");
+        assert_eq!(shown["startedAt"], "2026-12-07T11:00:00Z");
+        assert_eq!(shown["completedAt"], Value::Null);
+
+        let newer = json!({
+            "status": "completed",
+            "latestRunRequestedAt": "2026-12-07T11:00:00Z",
+            "latestRunStartedAt": "2026-12-07T11:01:00Z",
+            "latestRunCompletedAt": "2026-12-07T11:02:00Z",
+        });
+        let finished = current_subagent(agent.clone(), Some(&newer));
+        assert_eq!(finished["status"], "completed");
+        assert_eq!(finished["startedAt"], "2026-12-07T11:01:00Z");
+        assert_eq!(finished["completedAt"], "2026-12-07T11:02:00Z");
+
+        let rolled = current_subagent(
+            agent.clone(),
+            Some(&json!({"activityRunStatus": "rolled_back"})),
+        );
+        assert_eq!(rolled["status"], "interrupted");
+        let preparing = current_subagent(agent, Some(&json!({"activityRunStatus": "preparing"})));
+        assert_eq!(preparing["status"], "pending");
+    }
+
+    #[test]
+    fn a_rolled_back_subagent_edge_is_shown_as_interrupted_and_an_edge_is_kept_once() {
+        let mut edges = Vec::new();
+        let edge = |status: Option<&str>| Edge {
+            source: "parent".to_owned(),
+            target: "child".to_owned(),
+            kind: Kind::Subagent,
+            status: status.map(str::to_owned),
+        };
+        add_edge(&mut edges, edge(Some("rolled_back")));
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0].status.as_deref(), Some("interrupted"));
+        add_edge(&mut edges, edge(Some("completed")));
+        assert_eq!(edges, vec![edge(Some("completed"))]);
+    }
+}

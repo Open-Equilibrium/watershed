@@ -6,6 +6,7 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
+import 'package:liquid/src/shortcuts/shortcuts_page.dart';
 import 'package:liquid/src/settings_page.dart';
 
 import 'fake_backend.dart';
@@ -271,7 +272,7 @@ void main() {
       expect(find.text(replaceAsk), findsOneWidget);
       await tester.tap(
         find.descendant(
-          of: find.byKey(const Key('settings')),
+          of: find.byType(ShortcutsPane),
           matching: find.byType(TextField),
         ),
       );

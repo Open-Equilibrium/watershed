@@ -6,13 +6,6 @@ use super::super::semantics::validate_tool_semantics;
 use super::super::values::parameter_pattern_matches;
 use super::own_script_tool;
 
-fn identity(id: &str, name: &str) -> BlockIdentity {
-    BlockIdentity {
-        id: id.to_owned(),
-        name: name.to_owned(),
-    }
-}
-
 fn parameter(name: &str, value_type: ParameterValueType) -> AllowedParameter {
     AllowedParameter {
         name: name.to_owned(),
@@ -41,7 +34,10 @@ fn predefined_tool(argv: Vec<String>, script_body: Option<String>) -> ToolBlock 
             command_id: "agent-echo".to_owned(),
             argv,
         },
-        identity: identity("echo", "Echo"),
+        identity: BlockIdentity {
+            id: "echo".to_owned(),
+            name: "Echo".to_owned(),
+        },
         script_body,
         script_runtime: None,
         tool_kind: ToolKind::PredefinedCommand,
@@ -54,7 +50,6 @@ fn semantic_validation_requires_own_script_command_to_match_tool_id() {
 
     let err = validate_tool_semantics(&tool).expect_err("mismatched script id rejected");
 
-    assert!(err.to_string().contains("script:<tool-id>"));
     assert_eq!(
         err,
         SemanticValidationError::OwnScriptCommandIdMismatch {
@@ -68,110 +63,66 @@ fn semantic_validation_requires_own_script_command_to_match_tool_id() {
 }
 
 #[test]
-fn semantic_validation_enforces_tool_kind_specific_script_fields() {
-    let mut missing_runtime = own_script_tool("write-summary", "script:write-summary");
-    missing_runtime.script_runtime = None;
+fn semantic_validation_rejects_invalid_tool_execution_fields() {
+    validate_tool_semantics(&predefined_tool(Vec::new(), None))
+        .expect("a predefined tool without script fields is valid");
+    let script = |edit: fn(&mut ToolBlock)| {
+        let mut tool = own_script_tool("write-summary", "script:write-summary");
+        edit(&mut tool);
+        tool
+    };
+    let mut nul_enum = parameter("--mode", ParameterValueType::Enum);
+    nul_enum.allowed_values = vec!["unsafe\0value".to_owned()];
+    let mut nul_enum_tool = own_script_tool("parameterized", "script:parameterized");
+    nul_enum_tool.allowed_parameters.push(nul_enum);
+    let mut kind_mismatch = predefined_tool(Vec::new(), Some("echo unexpected".to_owned()));
+    kind_mismatch.tool_kind = ToolKind::OwnScript;
 
-    let err =
-        validate_tool_semantics(&missing_runtime).expect_err("own-script runtime is required");
-
-    assert!(matches!(
-        err,
-        SemanticValidationError::InvalidToolDefinition { message, .. }
-            if message.contains("script_runtime")
-    ));
-
-    let mut predefined = predefined_tool(Vec::new(), Some("echo unexpected".to_owned()));
-
-    let err =
-        validate_tool_semantics(&predefined).expect_err("predefined tools must omit script fields");
-
-    assert!(matches!(
-        err,
-        SemanticValidationError::InvalidToolDefinition { message, .. }
-            if message.contains("omit script_runtime")
-    ));
-
-    predefined.tool_kind = ToolKind::OwnScript;
-    let err = validate_tool_semantics(&predefined).expect_err("command shape must match tool kind");
-    assert!(err.to_string().contains("own-script"));
+    for (case, tool) in [
+        script(|tool| tool.script_runtime = None),
+        script(|tool| tool.script_body = None),
+        script(|tool| tool.script_body = Some("   \n".to_owned())),
+        script(|tool| tool.script_body = Some("printf '\0'".to_owned())),
+        nul_enum_tool,
+        predefined_tool(Vec::new(), Some("echo unexpected".to_owned())),
+        predefined_tool(vec!["unsafe\0argument".to_owned()], None),
+        kind_mismatch,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(validate_tool_semantics(&tool).is_err(), "case {case}");
+    }
 }
 
 #[test]
-fn semantic_validation_rejects_nul_bearing_tool_execution_fields() {
-    let mut script = own_script_tool("write-summary", "script:write-summary");
-    script.script_body = Some("printf '\0'".to_owned());
-    let error = validate_tool_semantics(&script).expect_err("NUL script body is rejected");
-    assert!(error.to_string().contains("NUL"));
-
-    let predefined = predefined_tool(vec!["unsafe\0argument".to_owned()], None);
-    let error = validate_tool_semantics(&predefined).expect_err("NUL argv is rejected");
-    assert!(error.to_string().contains("NUL"));
-
-    let mut parameterized = own_script_tool("parameterized", "script:parameterized");
-    let mut mode = parameter("--mode", ParameterValueType::Enum);
-    mode.allowed_values = vec!["unsafe\0value".to_owned()];
-    parameterized.allowed_parameters.push(mode);
-    let error = validate_tool_semantics(&parameterized)
-        .expect_err("NUL enum parameter values are rejected");
-    assert!(error.to_string().contains("NUL"));
-}
-
-#[test]
-fn semantic_validation_compiles_tool_parameter_patterns() {
+fn semantic_validation_compiles_finite_anchored_parameter_patterns() {
     let mut tool = own_script_tool("pattern-tool", "script:pattern-tool");
     tool.allowed_parameters.push(label_parameter("[a-z]+"));
     validate_tool_semantics(&tool).expect("finite regular expression is accepted");
+    assert!(parameter_pattern_matches("safe|evil", "evil").expect("ordinary pattern"));
     assert!(!parameter_pattern_matches("safe|evil", "prefixevil").expect("valid alternation"));
 
-    let escaped = r"safe)\z|(?:evil";
-    assert!(parameter_pattern_matches(escaped, "prefixevil").is_err());
-    tool.allowed_parameters[0].value_pattern = Some(escaped.to_owned());
-    let error = validate_tool_semantics(&tool).expect_err("unbalanced expression is rejected");
-    assert!(matches!(
-        error,
-        SemanticValidationError::InvalidToolDefinition { message, .. }
-            if message.contains("value_pattern")
-    ));
-
-    tool.allowed_parameters[0].value_pattern = Some("(?=unsupported)".to_owned());
-    let error = validate_tool_semantics(&tool).expect_err("unsupported expression is rejected");
-    assert!(matches!(
-        error,
-        SemanticValidationError::InvalidToolDefinition { message, .. }
-            if message.contains("value_pattern")
-    ));
+    for pattern in [
+        r"safe)\z|(?:evil",
+        "(?=unsupported)",
+        "(?x)safe # c",
+        "(?ix:safe)",
+    ] {
+        assert!(
+            parameter_pattern_matches(pattern, "safe").is_err(),
+            "{pattern}"
+        );
+        tool.allowed_parameters[0] = label_parameter(pattern);
+        assert!(validate_tool_semantics(&tool).is_err(), "{pattern}");
+    }
 
     let mut count = parameter("--count", ParameterValueType::Integer);
     count.min = Some(2);
     count.max = Some(1);
     tool.allowed_parameters[0] = count;
-    let error = validate_tool_semantics(&tool).expect_err("integer bounds must be ordered");
-    assert!(matches!(
-        error,
-        SemanticValidationError::InvalidToolDefinition { message, .. }
-            if message.contains("min must be <= max")
-    ));
-}
-
-#[test]
-fn tool_parameter_pattern_with_verbose_flag_is_refused() {
-    for pattern in ["(?x)safe # c", "(?ix:safe)"] {
-        let error = parameter_pattern_matches(pattern, "safe").expect_err("verbose flag");
-        assert!(
-            error.contains("verbose flag is not supported"),
-            "{pattern}: {error}"
-        );
-    }
-    assert!(parameter_pattern_matches("safe|evil", "evil").expect("ordinary pattern"));
-
-    let mut tool = own_script_tool("verbose-tool", "script:verbose-tool");
-    tool.allowed_parameters
-        .push(label_parameter("(?x)safe # c"));
-    let error = validate_tool_semantics(&tool).expect_err("verbose flag is refused");
-    assert!(matches!(
-        error,
-        SemanticValidationError::InvalidToolDefinition { message, .. }
-            if message.contains("verbose flag is not supported")
-    ));
+    assert!(
+        validate_tool_semantics(&tool).is_err(),
+        "integer bounds must be ordered"
+    );
 }

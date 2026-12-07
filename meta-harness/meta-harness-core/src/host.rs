@@ -3,12 +3,19 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+mod attachments;
+pub(crate) mod project_settings;
 pub(crate) mod projects;
+pub(crate) mod provider_status;
+pub(crate) mod usage;
+pub(crate) mod workflows;
 
 use crate::git::text;
-use crate::host_move::Harness;
+use crate::host_settings::{HostSettings, HostSettingsPatch};
 use crate::t3::{Client, Server};
 use crate::thread::Thread;
+use crate::thread_placement::{self, Placement};
+use crate::thread_state::{self, ThreadState};
 
 #[derive(Debug, Clone)]
 pub struct HostConfig {
@@ -43,10 +50,6 @@ impl Host {
             server: tokio::sync::Mutex::new(server),
             client,
         })
-    }
-
-    pub(crate) fn t3_address(&self) -> &str {
-        self.origin.trim_start_matches("http://")
     }
 
     async fn config(&self) -> Result<Value, String> {
@@ -118,6 +121,13 @@ impl Host {
         listed_threads(&self.client).await
     }
 
+    pub async fn catalog(&self, cwd: &str, instance: &str) -> Result<Catalog, String> {
+        self.client
+            .call("server.refreshProviders", json!({"cwd": cwd}))
+            .await?;
+        Ok(catalog_of(&self.config().await?, cwd, instance))
+    }
+
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {
         let config = self.config().await?;
         Ok(config["providers"]
@@ -179,6 +189,17 @@ impl Host {
         list.ok_or_else(|| "T3 sent no routines".to_owned())
     }
 
+    pub(crate) async fn peer_url(&self) -> Result<String, String> {
+        let config = self.config().await?;
+        let tailnet = config["directEndpoints"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|endpoint| endpoint["kind"] == "tailnet")
+            .and_then(|endpoint| endpoint["httpBaseUrl"].as_str().map(str::to_owned));
+        Ok(tailnet.unwrap_or_else(|| self.origin.clone()))
+    }
+
     pub async fn environment_id(&self) -> Result<String, String> {
         let config = self.config().await?;
         match config["environment"]["environmentId"].as_str() {
@@ -196,19 +217,53 @@ impl Host {
             .to_owned())
     }
 
-    pub async fn writer_model(&self) -> Result<Option<ModelChoice>, String> {
+    pub async fn text_generation_model(&self) -> Result<Option<ModelChoice>, String> {
         let config = self.config().await?;
         Ok(ModelChoice::from_t3(
             &config["settings"]["textGenerationModelSelection"],
         ))
     }
 
-    pub async fn set_writer_model(&self, choice: &ModelChoice) -> Result<(), String> {
+    pub async fn set_text_generation_model(&self, choice: &ModelChoice) -> Result<(), String> {
         self.update_settings(json!({
             "textGenerationModelSelection": choice.to_t3(),
-            "sourceControlWriterModelSelection": null,
         }))
         .await
+    }
+
+    pub async fn source_control_writer_model(&self) -> Result<Option<ModelChoice>, String> {
+        let config = self.config().await?;
+        Ok(ModelChoice::from_t3(
+            &config["settings"]["sourceControlWriterModelSelection"],
+        ))
+    }
+
+    pub async fn set_source_control_writer_model(
+        &self,
+        choice: Option<&ModelChoice>,
+    ) -> Result<(), String> {
+        self.update_settings(json!({
+            "sourceControlWriterModelSelection": choice.map(ModelChoice::to_t3),
+        }))
+        .await
+    }
+
+    pub async fn favorites(&self) -> Result<Vec<ModelFavorite>, String> {
+        let config = self.config().await?;
+        Ok(serde_json::from_value(config["settings"]["favorites"].clone()).unwrap_or_default())
+    }
+
+    pub async fn set_favorites(&self, favorites: &[ModelFavorite]) -> Result<(), String> {
+        self.update_settings(json!({"favorites": favorites})).await
+    }
+
+    pub async fn host_settings(&self) -> Result<HostSettings, String> {
+        let config = self.config().await?;
+        Ok(HostSettings::from_t3(&config["settings"]))
+    }
+
+    pub async fn update_host_settings(&self, patch: &HostSettingsPatch) -> Result<(), String> {
+        self.update_settings(patch.to_t3()).await
     }
 
     pub(crate) async fn provider_instances(&self) -> Result<Value, String> {
@@ -256,11 +311,74 @@ pub struct ModelOption {
     pub default: Option<String>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+pub struct SlashCommand {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProviderSkill {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Catalog {
+    pub commands: Vec<SlashCommand>,
+    pub skills: Vec<ProviderSkill>,
+}
+
+pub fn catalog_of(config: &Value, cwd: &str, instance: &str) -> Catalog {
+    let Some(snapshot) = config["providers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|p| p["instanceId"] == instance)
+        .and_then(|p| {
+            p["workspaceSnapshots"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|s| s["cwd"] == cwd)
+        })
+    else {
+        return Catalog::default();
+    };
+    Catalog {
+        commands: snapshot["slashCommands"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| SlashCommand {
+                name: text(&c["name"]),
+                description: text(&c["description"]),
+            })
+            .collect(),
+        skills: snapshot["skills"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|s| s["enabled"] == true)
+            .map(|s| ProviderSkill {
+                name: text(&s["name"]),
+                description: text(&s["description"]),
+            })
+            .collect(),
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ModelChoice {
     pub instance: String,
     pub model: String,
     pub options: Vec<(String, String)>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ModelFavorite {
+    pub provider: String,
+    pub model: String,
 }
 
 impl ModelChoice {
@@ -306,12 +424,9 @@ fn thread_summary(t: &Value) -> ThreadSummary {
         worktree: t["worktreePath"].as_str().map(PathBuf::from),
         running: !t["activeRunId"].is_null(),
         archived: !t["archivedAt"].is_null(),
-        harness: t["modelSelection"]["instanceId"]
-            .as_str()
-            .and_then(Harness::of_instance),
-        harness_known: true,
-        moving: None,
         visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
+        state: thread_state::of(t),
+        placement: thread_placement::of(t),
     }
 }
 
@@ -341,7 +456,7 @@ async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
     Ok(threads)
 }
 
-async fn shell_snapshot(client: &Client) -> Result<Value, String> {
+pub(crate) async fn shell_snapshot(client: &Client) -> Result<Value, String> {
     client
         .first("orchestration.subscribeShell")
         .await?
@@ -357,10 +472,29 @@ pub struct ThreadSummary {
     pub worktree: Option<PathBuf>,
     pub running: bool,
     pub archived: bool,
-    pub harness: Option<Harness>,
-    pub harness_known: bool,
-    pub moving: Option<crate::host_move::Moving>,
     pub visited_ms: Option<u64>,
+    #[serde(default)]
+    pub state: Option<ThreadState>,
+    #[serde(default)]
+    pub placement: Placement,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadChange {
+    Pin,
+    Unpin,
+    Settle,
+    Unsettle,
+    Snooze { until_ms: u64 },
+    Unsnooze,
+    MarkUnread,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ThreadMatch {
+    pub thread_id: String,
+    pub snippet: String,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -371,7 +505,9 @@ pub enum Workspace {
     FromOrigin { branch: String },
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(
+    serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord,
+)]
 pub enum Permissions {
     Supervised,
     AutoAcceptEdits,
@@ -408,6 +544,7 @@ pub struct StartThread {
     pub workspace: Workspace,
     pub permissions: Permissions,
     pub message_id: Option<String>,
+    pub attachments: Vec<crate::Attachment>,
 }
 
 #[derive(Clone)]
@@ -521,6 +658,65 @@ impl Project {
             .await
     }
 
+    pub async fn rename(&self, thread: &str, title: &str) -> Result<(), String> {
+        self.client
+            .dispatch(json!({"type": "thread.metadata.update", "threadId": thread, "title": title}))
+            .await
+    }
+
+    pub async fn change(&self, thread: &str, change: &ThreadChange) -> Result<(), String> {
+        let command = match change {
+            ThreadChange::Pin => {
+                let mut command = json!({"type": "thread.pin", "threadId": thread});
+                let keys = listed_threads(&self.client)
+                    .await?
+                    .into_iter()
+                    .filter(|listed| listed.thread.placement.pinned)
+                    .filter_map(|listed| listed.thread.placement.pin_order_key);
+                if let Some(key) = thread_placement::top_of_pinned_run(keys) {
+                    command["orderKey"] = json!(key);
+                }
+                command
+            }
+            ThreadChange::Unpin => json!({"type": "thread.unpin", "threadId": thread}),
+            ThreadChange::Settle => json!({"type": "thread.settle", "threadId": thread}),
+            ThreadChange::Unsettle => {
+                json!({"type": "thread.unsettle", "threadId": thread, "reason": "user"})
+            }
+            ThreadChange::Snooze { until_ms } => json!({
+                "type": "thread.snooze",
+                "threadId": thread,
+                "snoozedUntil": crate::t3::iso(*until_ms),
+            }),
+            ThreadChange::Unsnooze => {
+                json!({"type": "thread.unsnooze", "threadId": thread, "reason": "user"})
+            }
+            ThreadChange::MarkUnread => json!({"type": "thread.mark-unread", "threadId": thread}),
+        };
+        self.client.dispatch(command).await
+    }
+
+    pub async fn search(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
+        let found = self
+            .client
+            .call(
+                "orchestration.searchThreads",
+                json!({"query": query.trim(), "limit": 50}),
+            )
+            .await?;
+        Ok(found["matches"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|found| {
+                Some(ThreadMatch {
+                    thread_id: found["threadId"].as_str()?.to_owned(),
+                    snippet: found["snippet"].as_str().unwrap_or_default().to_owned(),
+                })
+            })
+            .collect())
+    }
+
     pub async fn open(&self, id: &str) -> Result<Thread, String> {
         Thread::follow(self.client.clone(), id.to_owned(), self.root.clone()).await
     }
@@ -568,7 +764,7 @@ pub(crate) fn write_settings(home: &Path, agents: &[AcpAgent]) -> Result<(), Str
 }
 
 fn initial_message(start: &StartThread) -> Value {
-    let mut message = json!({"text": start.text, "attachments": []});
+    let mut message = json!({"text": start.text, "attachments": start.attachments});
     if let Some(id) = &start.message_id {
         message["messageId"] = json!(id);
     }

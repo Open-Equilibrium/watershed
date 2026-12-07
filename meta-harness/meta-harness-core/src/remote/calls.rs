@@ -1,9 +1,15 @@
 use crate::api::{
-    self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus,
+    self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
 use crate::config::{Change, Current, LogEntry, Proposal};
 use crate::hosts::{Access, ClientKind, HostList};
-use crate::{Arrival, HostProject, HostThread, Landing, ModelChoice, Provider};
+use base64::Engine as _;
+
+use crate::{
+    Attachment, AttachmentKind, HostProject, HostSettings, HostSettingsPatch, HostThread,
+    ModelChoice, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderStatus,
+    UsageReport, WorkflowRunDetail, WorkflowRunSummary,
+};
 
 use super::Host;
 
@@ -36,28 +42,6 @@ impl Host {
         self.call(Call::Host(HostCall::Projects)).await
     }
 
-    pub async fn preflight(&self, root: &str, branch: &str) -> Result<Landing, String> {
-        self.call(Call::Host(HostCall::Preflight {
-            root: root.to_owned(),
-            branch: branch.to_owned(),
-        }))
-        .await
-    }
-
-    pub async fn move_status(&self, transfer: &str) -> Result<Arrival, String> {
-        self.call(Call::Host(HostCall::MoveStatus {
-            transfer: transfer.to_owned(),
-        }))
-        .await
-    }
-
-    pub async fn move_abort(&self, transfer: &str) -> Result<Arrival, String> {
-        self.call(Call::Host(HostCall::MoveAbort {
-            transfer: transfer.to_owned(),
-        }))
-        .await
-    }
-
     pub async fn add_project(&self, root: &str) -> Result<HostProject, String> {
         self.call(Call::Host(HostCall::AddProject {
             root: root.to_owned(),
@@ -73,12 +57,114 @@ impl Host {
         .await
     }
 
-    pub async fn writer_model(&self) -> Result<Option<ModelChoice>, String> {
-        self.call(Call::Host(HostCall::WriterModel)).await
+    pub async fn upload_attachment(
+        &self,
+        kind: AttachmentKind,
+        name: &str,
+        mime_type: &str,
+        bytes: &[u8],
+    ) -> Result<Attachment, String> {
+        self.call(Call::Host(HostCall::UploadAttachment {
+            kind,
+            name: name.to_owned(),
+            mime_type: mime_type.to_owned(),
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        }))
+        .await
     }
 
-    pub async fn set_writer_model(&self, choice: &ModelChoice) -> Result<(), String> {
-        self.call(Call::Host(HostCall::SetWriterModel(choice.clone())))
+    pub async fn discard_attachment(&self, id: &str) -> Result<(), String> {
+        self.call(Call::Host(HostCall::DiscardAttachment(id.to_owned())))
+            .await
+    }
+
+    pub async fn text_generation_model(&self) -> Result<Option<ModelChoice>, String> {
+        self.call(Call::Host(HostCall::TextGenerationModel)).await
+    }
+
+    pub async fn set_text_generation_model(&self, choice: &ModelChoice) -> Result<(), String> {
+        self.call(Call::Host(HostCall::SetTextGenerationModel(choice.clone())))
+            .await
+    }
+
+    pub async fn source_control_writer_model(&self) -> Result<Option<ModelChoice>, String> {
+        self.call(Call::Host(HostCall::SourceControlWriterModel))
+            .await
+    }
+
+    pub async fn set_source_control_writer_model(
+        &self,
+        choice: Option<&ModelChoice>,
+    ) -> Result<(), String> {
+        self.call(Call::Host(HostCall::SetSourceControlWriterModel(
+            choice.cloned(),
+        )))
+        .await
+    }
+
+    pub async fn favorites(&self) -> Result<Vec<ModelFavorite>, String> {
+        self.call(Call::Host(HostCall::Favorites)).await
+    }
+
+    pub async fn catalog(&self, cwd: &str, instance: &str) -> Result<crate::Catalog, String> {
+        self.call(Call::Host(HostCall::Catalog {
+            cwd: cwd.to_owned(),
+            instance: instance.to_owned(),
+        }))
+        .await
+    }
+
+    pub async fn set_favorites(&self, favorites: &[ModelFavorite]) -> Result<(), String> {
+        self.call(Call::Host(HostCall::SetFavorites(favorites.to_vec())))
+            .await
+    }
+
+    pub async fn host_settings(&self) -> Result<HostSettings, String> {
+        self.call(Call::Host(HostCall::HostSettings)).await
+    }
+
+    pub async fn update_host_settings(&self, patch: &HostSettingsPatch) -> Result<(), String> {
+        self.call(Call::Host(HostCall::UpdateHostSettings(patch.clone())))
+            .await
+    }
+
+    pub async fn project_settings(&self, root: &str) -> Result<ProjectSettings, String> {
+        self.call(Call::Host(HostCall::ProjectSettings {
+            root: root.to_owned(),
+        }))
+        .await
+    }
+
+    pub async fn update_project_settings(
+        &self,
+        root: &str,
+        patch: &ProjectSettingsPatch,
+    ) -> Result<(), String> {
+        self.call(Call::Host(HostCall::UpdateProjectSettings {
+            root: root.to_owned(),
+            patch: patch.clone(),
+        }))
+        .await
+    }
+
+    pub async fn provider_statuses(&self) -> Result<Vec<ProviderStatus>, String> {
+        self.call(Call::Host(HostCall::ProviderStatuses)).await
+    }
+
+    pub async fn usage(&self, days: u32, time_zone: &str) -> Result<UsageReport, String> {
+        self.call(Call::Host(HostCall::Usage {
+            days,
+            time_zone: time_zone.to_owned(),
+        }))
+        .await
+    }
+
+    pub async fn workflow_runs(&self) -> Result<Vec<WorkflowRunSummary>, String> {
+        self.call(Call::Host(HostCall::Workflows)).await
+    }
+
+    pub async fn workflow_run(&self, run_id: &str) -> Result<WorkflowRunDetail, String> {
+        self.call(Call::Host(HostCall::WorkflowRun(run_id.to_owned())))
             .await
     }
 
@@ -130,8 +216,23 @@ impl Host {
         self.call(Call::Invite { kind, access }).await
     }
 
-    pub async fn t3_pairing(&self) -> Result<String, String> {
-        self.call(Call::Hosts(HostsCall::T3Pairing)).await
+    pub async fn t3_pairing(&self, label: &str) -> Result<T3Pairing, String> {
+        self.call(Call::Hosts(HostsCall::T3Pairing {
+            label: label.to_owned(),
+        }))
+        .await
+    }
+
+    pub async fn adopt_agent(
+        &self,
+        thread: &str,
+        carry: crate::agents::AgentCarry,
+    ) -> Result<(), String> {
+        self.call(Call::Hosts(HostsCall::Carry {
+            thread: thread.to_owned(),
+            carry,
+        }))
+        .await
     }
 
     pub async fn revoke_client(&self, name: &str) -> Result<(), String> {

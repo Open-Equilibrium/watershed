@@ -41,20 +41,6 @@ fn record_retained_paths(retained: usize) {
     });
 }
 
-#[cfg(test)]
-pub fn with_segmented_jsonl_discovery_metrics_for_test<T>(
-    operation: impl FnOnce() -> T,
-) -> (T, SegmentedJsonlDiscoveryMetrics) {
-    DISCOVERY_METRICS.with(|slot| {
-        let previous = slot.replace(Some(SegmentedJsonlDiscoveryMetrics::default()));
-        let result = operation();
-        let metrics = slot
-            .replace(previous)
-            .expect("segmented JSONL discovery metrics are active");
-        (result, metrics)
-    })
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SegmentedJsonlLeaf {
     Unrelated,

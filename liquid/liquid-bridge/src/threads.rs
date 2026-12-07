@@ -75,3 +75,10 @@ pub(crate) fn observe(at: i64, live: Vec<String>) {
 pub(crate) fn listing() -> Option<(i64, Vec<String>)> {
     LISTING.lock().ok()?.clone()
 }
+
+#[cfg(test)]
+pub(crate) fn forget() {
+    if let Ok(mut listing) = LISTING.lock() {
+        *listing = None;
+    }
+}

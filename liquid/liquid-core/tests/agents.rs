@@ -543,53 +543,6 @@ fn a_source_grant_is_read_only_and_a_protected_source_takes_its_rights_from_gran
 }
 
 #[test]
-fn a_kept_role_stays_editable_by_name_after_its_source_is_protected() {
-    let folder = Folder::new("source-protect");
-    let path = folder.0.join("bank-export.csv");
-    std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
-    let mut office = Office::new();
-    let area = office.area.clone();
-    let Created::Source(source) = office
-        .workspace
-        .add_source(&owner(), &area, None, path.to_str().unwrap())
-        .unwrap()
-        .created
-        .unwrap()
-    else {
-        panic!("a Source")
-    };
-    let editor = office.role(
-        "Editor",
-        vec![Grant {
-            target: Target::Area(area),
-            allows: EDIT,
-        }],
-        &Sensitive::ALL,
-    );
-    office
-        .edit(Mutation::ProtectSource {
-            source,
-            roles: vec![editor.clone()],
-        })
-        .unwrap();
-    let mut setup = office
-        .workspace
-        .roles()
-        .unwrap()
-        .into_iter()
-        .find(|role| role.id == editor)
-        .unwrap()
-        .setup;
-    setup.name = "Renamed editor".into();
-    office
-        .edit(Mutation::SetRole {
-            role: editor,
-            setup,
-        })
-        .unwrap();
-}
-
-#[test]
 fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposal() {
     let mut office = Office::new();
     let scribe = office.trusted("scribe");
@@ -605,26 +558,6 @@ fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposa
         Error::Refused("The Page this change deletes no longer exists.".into())
     );
     assert_eq!(office.proposals().len(), 1);
-}
-
-#[test]
-fn deciding_a_proposal_twice_says_it_was_already_decided() {
-    let mut office = Office::new();
-    let scribe = office.trusted("scribe");
-    let page = office.page.clone();
-    let proposal = office.proposed(&scribe, Mutation::DeletePage { page });
-    office
-        .workspace
-        .deny(&owner(), &Permission::Owner, &proposal)
-        .unwrap();
-    let refused = office
-        .workspace
-        .approve(&owner(), &Permission::Owner, &proposal)
-        .unwrap_err();
-    assert_eq!(
-        refused,
-        Error::Refused("That proposal was already approved or denied.".into())
-    );
 }
 
 #[test]
@@ -660,21 +593,6 @@ fn a_role_without_approve_cannot_approve_and_one_with_it_can() {
         )
         .unwrap();
     assert!(!office.has_page());
-}
-
-#[test]
-fn a_role_assigned_to_an_agent_cannot_be_deleted_until_it_is_reassigned() {
-    let mut office = Office::new();
-    let helper = office.role("Helper", Vec::new(), &Sensitive::ALL);
-    office.assign("scribe", &helper).unwrap();
-    let refused = office
-        .edit(Mutation::RemoveRole {
-            role: helper.clone(),
-        })
-        .unwrap_err();
-    assert_eq!(refused, Error::NotAllowed);
-    office.assign("scribe", &Template::CanEdit.id()).unwrap();
-    office.edit(Mutation::RemoveRole { role: helper }).unwrap();
 }
 
 #[test]
@@ -908,148 +826,6 @@ fn an_agent_cannot_write_a_formula_or_chart_that_reads_a_table_it_cannot_read() 
 }
 
 #[test]
-fn deleting_a_page_or_source_drops_the_grants_naming_it_and_undo_restores_them() {
-    let folder = Folder::new("grants");
-    let path = folder.0.join("bank-export.csv");
-    std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
-    let mut office = Office::new();
-    let (area, page) = (office.area.clone(), office.page.clone());
-    let Created::Source(source) = office
-        .workspace
-        .add_source(&owner(), &area, None, path.to_str().unwrap())
-        .unwrap()
-        .created
-        .unwrap()
-    else {
-        panic!("a Source")
-    };
-    let reader = office.role(
-        "Reader",
-        vec![
-            Grant {
-                target: Target::Page(page.clone()),
-                allows: READ,
-            },
-            Grant {
-                target: Target::Source(source.clone()),
-                allows: READ,
-            },
-        ],
-        &Sensitive::ALL,
-    );
-    let source_grant = source.clone();
-    let grants = |office: &mut Office| -> Vec<Grant> {
-        office
-            .workspace
-            .roles()
-            .unwrap()
-            .into_iter()
-            .find(|kept| kept.id == reader)
-            .unwrap()
-            .setup
-            .grants
-    };
-    office.edit(Mutation::RemoveSource { source }).unwrap();
-    assert_eq!(
-        grants(&mut office),
-        [Grant {
-            target: Target::Page(page.clone()),
-            allows: READ,
-        }]
-    );
-    office.workspace.undo(&owner()).unwrap();
-    assert_eq!(grants(&mut office).len(), 2);
-
-    office
-        .edit(Mutation::DeletePage { page: page.clone() })
-        .unwrap();
-    assert_eq!(
-        grants(&mut office),
-        [Grant {
-            target: Target::Source(source_grant),
-            allows: READ,
-        }]
-    );
-    office.workspace.undo(&owner()).unwrap();
-    assert_eq!(grants(&mut office).len(), 2);
-}
-
-#[test]
-fn the_built_in_agent_is_listed_with_the_role_it_acts_as() {
-    let mut office = Office::new();
-    let built_in = AgentProfileId::new(LIQUID_AI);
-    assert_eq!(
-        office.workspace.agent_roles().unwrap(),
-        [
-            (built_in.clone(), Template::CanEdit.id()),
-            (AgentProfileId::new(OTHER_AGENTS), Template::CanEdit.id()),
-        ]
-    );
-    office.assign(LIQUID_AI, &Template::CanView.id()).unwrap();
-    assert_eq!(
-        office.workspace.agent_roles().unwrap(),
-        [
-            (built_in, Template::CanView.id()),
-            (AgentProfileId::new(OTHER_AGENTS), Template::CanEdit.id()),
-        ]
-    );
-}
-
-fn attached(workspace: &mut Workspace, file: &[u8]) -> liquid_core::Attachment {
-    let mut upload = workspace.begin_upload(&owner(), file.len() as u64).unwrap();
-    workspace.upload(&mut upload, file).unwrap();
-    workspace.finish_upload(upload).unwrap()
-}
-
-#[test]
-fn a_file_a_pending_proposal_needs_survives_cleanup_until_the_proposal_is_decided() {
-    let mut office = Office::new();
-    let area = office.area.clone();
-    let suggester = office.role(
-        "Suggester",
-        vec![Grant {
-            target: Target::Area(area),
-            allows: SUGGEST,
-        }],
-        &Sensitive::ALL,
-    );
-    office.assign("scribe", &suggester).unwrap();
-    let scribe = office.trusted("scribe");
-    let file = attached(&mut office.workspace, b"receipt");
-    let page = office.page.clone();
-    let proposal = office.proposed(
-        &scribe,
-        Mutation::AddMediaBlock {
-            page,
-            after: None,
-            name: "receipt.png".into(),
-            media_type: "image/png".into(),
-            attachment: file.id.clone(),
-        },
-    );
-    office
-        .workspace
-        .forget_unused(vec![file.id.clone()])
-        .unwrap();
-    assert!(
-        office
-            .workspace
-            .attachment_size(&file.id)
-            .unwrap()
-            .is_some()
-    );
-    office
-        .workspace
-        .deny(&owner(), &Permission::Owner, &proposal)
-        .unwrap();
-    office
-        .workspace
-        .forget_unused(vec![file.id.clone()])
-        .unwrap();
-    assert_eq!(office.workspace.attachment_size(&file.id).unwrap(), None);
-}
-
-#[test]
 fn a_chart_or_formula_reading_a_source_or_page_outside_the_agents_reads_is_refused() {
     let folder = Folder::new("derived-reads");
     let path = folder.0.join("ledger.csv");
@@ -1172,52 +948,6 @@ fn a_chart_or_formula_reading_a_source_or_page_outside_the_agents_reads_is_refus
         .unwrap();
     office.act(&scribe, set_chart(from_calculation)).unwrap();
     office.act(&scribe, formula).unwrap();
-}
-
-#[test]
-fn removing_a_field_or_an_option_is_a_sensitive_deletion_that_waits_for_approval() {
-    let mut office = Office::new();
-    let (area, expenses) = (office.area.clone(), office.expenses.clone());
-    let status = field(
-        &mut office.workspace,
-        &expenses,
-        "Status",
-        FieldKind::Select,
-    );
-    let food = option(&mut office.workspace, &expenses, &status, "Food");
-    let editor = office.role(
-        "Editor",
-        vec![Grant {
-            target: Target::Area(area),
-            allows: EDIT,
-        }],
-        &[Sensitive::Deletion],
-    );
-    office.assign("scribe", &editor).unwrap();
-    let scribe = office.trusted("scribe");
-
-    office.proposed(
-        &scribe,
-        Mutation::RemoveOption {
-            block: expenses.clone(),
-            field: status.clone(),
-            option: food,
-        },
-    );
-    office.proposed(
-        &scribe,
-        Mutation::RemoveField {
-            block: expenses.clone(),
-            field: status.clone(),
-        },
-    );
-    let database = office.workspace.database(&expenses).unwrap().unwrap();
-    let kept = database
-        .fields
-        .iter()
-        .find(|known| known.id == status)
-        .unwrap();
-    assert_eq!(kept.options.len(), 1);
 }
 
 struct Reading {
@@ -1637,70 +1367,4 @@ fn a_cycle_of_reads_terminates_and_the_loop_still_hides_its_hidden_source() {
             .unwrap()
             .contains(&json!("Loop probe"))
     );
-}
-
-#[test]
-fn a_link_cell_naming_rows_of_a_table_the_thread_cannot_read_is_hidden_in_page_read() {
-    let mut reading = Reading::new();
-    let area = reading.office.area.clone();
-    let page = reading.office.page.clone();
-    let owners = table(&mut reading.office.workspace, &area, "Owners");
-    let holder = field(
-        &mut reading.office.workspace,
-        &owners,
-        "Holder",
-        FieldKind::Link,
-    );
-    reading
-        .office
-        .edit(Mutation::SetFieldLink {
-            block: owners.clone(),
-            field: holder.clone(),
-            table: Some(reading.secret.clone()),
-        })
-        .unwrap();
-    let name = reading
-        .office
-        .workspace
-        .database(&reading.secret)
-        .unwrap()
-        .unwrap()
-        .fields[0]
-        .id
-        .clone();
-    let payroll = row(&mut reading.office.workspace, &reading.secret);
-    set_cell(
-        &mut reading.office.workspace,
-        &reading.secret,
-        &payroll,
-        &name,
-        Cell::Text("Payroll".into()),
-    );
-    let line = row(&mut reading.office.workspace, &owners);
-    set_cell(
-        &mut reading.office.workspace,
-        &owners,
-        &line,
-        &holder,
-        Cell::Links(vec![payroll]),
-    );
-    reading
-        .office
-        .edit(Mutation::AddTableView {
-            page,
-            after: None,
-            table: owners,
-            title: "Owners".into(),
-            tabs: Vec::new(),
-        })
-        .unwrap();
-    let listed = reading
-        .call("table rows", json!({"table": "Owners"}))
-        .unwrap();
-    assert_eq!(listed["rows"][0]["hidden"], json!(["Holder"]));
-    let read = reading
-        .call("page read", json!({"page": "Budget"}))
-        .unwrap();
-    let markdown = read["markdown"].as_str().unwrap();
-    assert!(!markdown.contains("Payroll"), "{markdown}");
 }

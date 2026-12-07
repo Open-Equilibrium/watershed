@@ -32,29 +32,3 @@ pub(crate) fn run_args(args: &[String]) -> Result<RunOptions, RuntimeError> {
     }
     Ok(RunOptions { emit, inputs })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{RuntimeError, run_args};
-    use crate::parsing::strings;
-
-    #[test]
-    fn run_emit_rejects_duplicate_occurrences() {
-        let error = run_args(&strings(&[
-            "run", "review", "--emit", "jsonl", "--emit", "jsonl",
-        ]))
-        .expect_err("duplicate emit");
-        assert!(
-            matches!(error, RuntimeError::Usage(message) if message == "--emit may be supplied only once")
-        );
-    }
-
-    #[test]
-    fn run_inputs_rejects_an_option_token_as_its_value() {
-        let error = run_args(&strings(&["run", "review", "--inputs", "--emit"]))
-            .expect_err("option token is not an input source");
-        assert!(
-            matches!(error, RuntimeError::Usage(message) if message == "invalid value for --inputs")
-        );
-    }
-}

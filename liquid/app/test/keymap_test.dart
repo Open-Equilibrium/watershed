@@ -9,6 +9,11 @@ void main() {
   const liquidD = Keys(LogicalKeyboardKey.keyD, liquid: true);
   const liquidE = Keys(LogicalKeyboardKey.keyE, liquid: true);
   const commandD = Keys(LogicalKeyboardKey.keyD, meta: true);
+  const liquidCommandD = Keys(
+    LogicalKeyboardKey.keyD,
+    liquid: true,
+    meta: true,
+  );
 
   test('a changed shortcut switches to Custom from its base', () {
     final keys = ShortcutSettings.standard().change(Command.diff, commandE);
@@ -25,15 +30,9 @@ void main() {
 
   test('conflicts stay within an area, esc is shared, and taking keys', () {
     const esc = Keys(LogicalKeyboardKey.escape);
-    const commandOne = Keys(LogicalKeyboardKey.digit1, meta: true);
     const commandEnter = Keys(LogicalKeyboardKey.enter, meta: true);
     const liquidCommandN = Keys(
       LogicalKeyboardKey.keyN,
-      liquid: true,
-      meta: true,
-    );
-    const liquidCommandOne = Keys(
-      LogicalKeyboardKey.digit1,
       liquid: true,
       meta: true,
     );
@@ -46,11 +45,11 @@ void main() {
       (liquid, Command.dismissQuestion, esc, isEmpty),
       (liquid, Command.newSession, liquidN, isEmpty),
       (standard, Command.stop, esc, isEmpty),
-      (liquid, Command.send, commandEnter, isEmpty),
+      (liquid, Command.send, commandEnter, [Command.queue]),
       (liquid, Command.diff, liquidCommandN, [Command.newSession]),
-      (standard, Command.toggleToDo, commandOne, [Command.chat]),
-      (standard, Command.chat, commandEnter, contains(Command.toggleToDo)),
-      (standard, Command.toggleToDo, liquidCommandOne, [Command.chat]),
+      (standard, Command.toggleToDo, commandD, [Command.diff]),
+      (standard, Command.diff, commandEnter, contains(Command.toggleToDo)),
+      (standard, Command.toggleToDo, liquidCommandD, [Command.diff]),
     ];
     for (final (keys, command, bound, owners) in cases) {
       expect(
@@ -74,11 +73,11 @@ void main() {
 
     final takenPair = standard.change(
       Command.toggleToDo,
-      commandOne,
-      clear: [Command.chat],
+      commandD,
+      clear: [Command.diff],
     );
-    expect(takenPair.bindings(Command.chat), isEmpty);
-    expect(takenPair.bindings(Command.toggleToDo), [commandOne]);
+    expect(takenPair.bindings(Command.diff), isEmpty);
+    expect(takenPair.bindings(Command.toggleToDo), [commandD]);
 
     expect(
       liquid.change(Command.send, commandEnter).bindings(Command.toggleToDo),
@@ -126,12 +125,20 @@ void main() {
     const commandEnter = Keys(LogicalKeyboardKey.enter, meta: true);
     final keys = ShortcutSettings.standard();
     final owners = keys.conflicts(Command.newSession, commandEnter);
-    expect(owners, unorderedEquals([Command.toggleToDo, Command.answerEditor]));
+    expect(
+      owners,
+      unorderedEquals([
+        Command.toggleToDo,
+        Command.answerEditor,
+        Command.queue,
+      ]),
+    );
 
     final taken = keys.change(Command.newSession, commandEnter, clear: owners);
     expect(taken.conflicts(Command.newSession, commandEnter), isEmpty);
     expect(taken.bindings(Command.toggleToDo), isNot(contains(commandEnter)));
     expect(taken.bindings(Command.answerEditor), isNot(contains(commandEnter)));
+    expect(taken.bindings(Command.queue), isNot(contains(commandEnter)));
   });
 
   test('resetting a command takes its default keys back from the others', () {
@@ -248,7 +255,7 @@ void main() {
     const commandF = Keys(LogicalKeyboardKey.keyF, meta: true);
     const commandK = Keys(LogicalKeyboardKey.keyK, meta: true);
     expect(reserved(Command.newSession, commandF), 'Find in the document');
-    expect(reserved(Command.chat, commandK), 'Add or edit a link');
+    expect(reserved(Command.diff, commandK), 'Add or edit a link');
     expect(
       reserved(Command.powerBar, commandF),
       isNull,
@@ -257,24 +264,23 @@ void main() {
   });
 
   test('a default the user’s own binding takes stays unbound', () {
-    const commandU = Keys(LogicalKeyboardKey.keyU, meta: true);
     final json = ShortcutSettings.standard()
-        .change(Command.focusInput, commandU)
+        .change(Command.focusInput, commandD)
         .toJson();
 
     final read = ShortcutSettings.fromJson(json)!;
 
-    expect(read.bindings(Command.focusInput), [commandU]);
+    expect(read.bindings(Command.focusInput), [commandD]);
     expect(
-      read.bindings(Command.statistics),
+      read.bindings(Command.diff),
       isEmpty,
-      reason: 'the user’s own ⌘U wins over the Statistics default',
+      reason: 'the user’s own ⌘D wins over the Diff default',
     );
-    expect(read.label(Command.statistics), '');
-    expect(read.changed(Command.statistics), isTrue);
-    expect(read.defaultLabel(Command.statistics), '⌘U');
-    expect(read.bindings(Command.diff), [
-      commandD,
+    expect(read.label(Command.diff), '');
+    expect(read.changed(Command.diff), isTrue);
+    expect(read.defaultLabel(Command.diff), '⌘D');
+    expect(read.bindings(Command.sessionDetails), [
+      const Keys(LogicalKeyboardKey.keyB, meta: true, shift: true),
     ], reason: 'a default that nothing takes keeps its keys');
     expect(ShortcutSettings.fromJson(read.toJson()), read);
   });
@@ -291,7 +297,7 @@ void main() {
       ...custom['changes']! as Map<String, Object?>,
       'gone': ['meta+0x6e'],
       'diff': 'not keys',
-      'chat': ['meta+0x31', 'meta+0x31'],
+      'steerQueued': ['meta+0x31', 'meta+0x31'],
     };
     final read = ShortcutSettings.fromJson({...json, 'custom': custom})!;
     expect(read.bindings(Command.diff), [
@@ -301,7 +307,7 @@ void main() {
     expect(read.bindings(Command.focusInput), [
       const Keys(LogicalKeyboardKey.keyL, meta: true),
     ]);
-    expect(read.bindings(Command.chat), [
+    expect(read.bindings(Command.steerQueued), [
       const Keys(LogicalKeyboardKey.digit1, meta: true),
     ], reason: 'keys listed twice would run the command twice');
     expect(ShortcutSettings.fromJson({...json, 'version': 2}), isNull);

@@ -1,30 +1,48 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
-import '../controls.dart';
+import '../browser/browser_engine.dart';
+import '../browser/browser_webkit.dart';
+import 'right_panel.dart';
 import '../text.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
+import 'chat_settings.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
-import '../session/projects.dart';
+import '../rust/api/details.dart';
 import '../session/session_state.dart';
+import '../terminal/terminal_panel.dart';
+import '../terminal/thread_terminals.dart';
+import 'browser_tab.dart';
+import 'file_picker.dart';
+import 'files_panel.dart';
+import 'project_search.dart';
+import 'pull_request_tab.dart';
+import 'session_menus.dart';
+import 'session_header.dart';
+import 'shell_menus.dart';
+import 'side_pages.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
+import '../settings/host_pages.dart';
+import '../settings/worktrees_pane.dart';
+import '../settings/client_pages.dart';
+import '../settings/projects_pane.dart';
+import '../settings/providers_pane.dart';
+import '../settings/source_control_pane.dart';
 import '../settings_page.dart';
 import '../shortcuts/first_start.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/shortcut_reveal.dart';
 import '../shortcuts/shortcut_store.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/source_page.dart';
@@ -43,13 +61,12 @@ import '../workspace/missing_workspace.dart';
 import '../workspace/workspace_state.dart';
 import 'action_area.dart';
 import 'chat_view.dart';
-import 'move_dialog.dart';
+import 'handoff_dialog.dart';
 import 'project_picker.dart';
 import 'session_card_area.dart';
-import 'session_card_layout.dart';
 import 'session_card_settings.dart';
+import 'archive_pane.dart';
 import 'sidebar.dart';
-import 'start_page.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'agent_cards.dart';
@@ -64,12 +81,14 @@ class AgentShell extends StatefulWidget {
     this.agentProblem,
     this.shortcuts,
     this.diffSettings,
+    this.chatSettings,
     this.cardSettings,
     this.whiteboardInks,
     this.appearance,
     this.agentHosts,
     this.settings,
     this.parseDiff = parsePatchInBackground,
+    this.browserEngine,
   });
 
   final SessionState? state;
@@ -87,6 +106,8 @@ class AgentShell extends StatefulWidget {
 
   final DiffSettingsController? diffSettings;
 
+  final ChatSettingsController? chatSettings;
+
   final SessionCardSettingsController? cardSettings;
 
   final SavedSettings<Map<String, Object?>>? whiteboardInks;
@@ -96,6 +117,8 @@ class AgentShell extends StatefulWidget {
   final ValueNotifier<SettingsSection?>? settings;
 
   final PatchParser parseDiff;
+
+  final BrowserEngineFactory? browserEngine;
 
   @override
   State<AgentShell> createState() => _AgentShellState();
@@ -107,23 +130,29 @@ class _AgentShellState extends State<AgentShell> {
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
   final _inputKey = GlobalKey(debugLabel: 'input area');
-  final _diffOpen = ValueNotifier(false);
+  final _rightTab = ValueNotifier<RightTab?>(null);
+  ThreadTerminals? _terminals;
+  SessionBackend? _terminalSession;
+  BrowserPage? _browser;
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
   late final _settings =
       widget.settings ?? ValueNotifier<SettingsSection?>(null);
   final _focus = FocusNode(debugLabel: 'shell');
+  final _finding = ValueNotifier(false);
   late final _cards = widget.state == null || widget.workspace == null
       ? null
       : AgentCards(state: widget.state!, workspace: widget.workspace!);
   late final _shortcuts = widget.shortcuts ?? ShortcutController.memory();
   late final _diffSettings = widget.diffSettings ?? DiffSettingsController();
+  late final _chatSettings = widget.chatSettings ?? ChatSettingsController();
   late final _cardSettings =
       widget.cardSettings ?? SessionCardSettingsController();
 
   late final _saved = <SavedSettings<Object?>?>[
     _shortcuts,
     _diffSettings,
+    _chatSettings,
     _cardSettings,
     widget.appearance,
     widget.whiteboardInks,
@@ -157,6 +186,8 @@ class _AgentShellState extends State<AgentShell> {
     for (final other in [
       _powerBar,
       _automations,
+      _filePicker,
+      _projectSearch,
       ?widget.workspace?.pageHistory,
       ?widget.workspace?.history,
     ]) {
@@ -218,6 +249,8 @@ class _AgentShellState extends State<AgentShell> {
       widget.workspace?.history.value != null,
       _automations.value,
       widget.workspace?.pageHistory.value != null,
+      _filePicker.value,
+      _projectSearch.value,
     ];
     if (shown.contains(true)) _settings.value = null;
   }
@@ -299,6 +332,9 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.pageHistory.removeListener(_overlaid);
     _powerBar.dispose();
     _automations.dispose();
+    _filePicker.dispose();
+    _projectSearch.dispose();
+    _files.dispose();
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
     widget.state?.draft.removeListener(_applyDraft);
@@ -307,7 +343,11 @@ class _AgentShellState extends State<AgentShell> {
     widget.state?.skillsOffer.removeListener(_offeredSkills);
     _composer.dispose();
     _composerFocus.dispose();
-    _diffOpen.dispose();
+    _rightTab.dispose();
+    _page.dispose();
+    _terminals?.dispose();
+    _browser?.dispose();
+    _finding.dispose();
     _card.dispose();
     _cardToggleFocus.dispose();
     if (widget.settings == null) _settings.dispose();
@@ -338,28 +378,100 @@ class _AgentShellState extends State<AgentShell> {
 
   void _showSession() {
     _settings.value = null;
+    _page.value = null;
     widget.workspace?.open.value = null;
+  }
+
+  final _page = ValueNotifier<AgentPage?>(null);
+
+  void _showPage(AgentPage page) {
+    _settings.value = null;
+    _page.value = page;
+  }
+
+  void _closePage() {
+    _page.value = null;
+    _focus.requestFocus();
   }
 
   void _openDiff(DiffScope scope) {
     unawaited(widget.state!.showTurns(scope));
     _showSession();
-    _diffOpen.value = true;
+    _rightTab.value = RightTab.diff;
   }
 
-  void _toggleDiff() {
+  ThreadTerminals? _threadTerminals() {
+    final session = widget.state?.session;
+    if (session == null) return null;
+    if (!identical(session, _terminalSession)) {
+      _terminals?.dispose();
+      _terminals = null;
+      _terminalSession = session;
+    }
+    return _terminals ??= ThreadTerminals(
+      session,
+      onError: (text) => widget.state?.notify(NoticeLevel.error, text),
+    );
+  }
+
+  BrowserPage _browserPage() =>
+      _browser ??= BrowserPage(widget.browserEngine ?? webKitBrowserEngine);
+
+  void _selectRight(RightTab tab) {
     _showSession();
-    if (_diffOpen.value) {
-      _diffOpen.value = false;
-      _focus.requestFocus();
-    } else {
-      _diffOpen.value = true;
+    _rightTab.value = tab;
+    final terminals = tab == RightTab.terminal ? _threadTerminals() : null;
+    if (terminals != null && terminals.terminals.isEmpty) {
+      unawaited(terminals.add());
     }
   }
 
-  void _toggleStatistics(SessionState state) {
+  void _openPullRequest() => _selectRight(RightTab.pullRequest);
+
+  final _files = FilesController();
+  final _filePicker = ValueNotifier(false);
+  final _projectSearch = ValueNotifier(false);
+
+  void _openFile(String path, {int? line}) {
+    _filePicker.value = false;
+    _projectSearch.value = false;
     _showSession();
-    state.statisticsOpen.value = !state.statisticsOpen.value;
+    _files.open(path, line: line);
+    _rightTab.value = RightTab.files;
+    _focus.requestFocus();
+  }
+
+  void _runScript(BridgeProjectScript script) {
+    final terminals = _threadTerminals();
+    if (terminals == null) return;
+    _showSession();
+    _rightTab.value = RightTab.terminal;
+    if (!terminals.full) unawaited(terminals.add());
+    terminals.active?.type(' ${script.command}\r');
+  }
+
+  void _toggleRight(RightTab tab) {
+    if (_rightTab.value != tab) return _selectRight(tab);
+    _showSession();
+    _rightTab.value = null;
+    _focus.requestFocus();
+  }
+
+  void _jumpToThread(SessionState state, int index) {
+    final threads = sidebarThreads(state);
+    if (index >= threads.length) return;
+    final listed = threads[index];
+    _showSession();
+    if (state.session?.id != listed.thread.id ||
+        state.sessionAddress != listed.address) {
+      unawaited(
+        state.open(
+          listed.thread.id,
+          address: listed.address,
+          root: listed.root,
+        ),
+      );
+    }
   }
 
   void _toggleCard() {
@@ -407,10 +519,21 @@ class _AgentShellState extends State<AgentShell> {
 
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
-      Command.chat: _showSession,
-      Command.diff: _toggleDiff,
+      Command.diff: () => _toggleRight(RightTab.diff),
+      Command.browser: () => _toggleRight(RightTab.browser),
+      Command.terminal: () => _toggleRight(RightTab.terminal),
+      Command.usage: () => _showPage(AgentPage.usage),
+      Command.filePicker: () => _filePicker.value = !_filePicker.value,
+      Command.projectSearch: () => _projectSearch.value = !_projectSearch.value,
       Command.sessionDetails: _toggleCard,
-      Command.statistics: () => _toggleStatistics(state),
+      Command.pinThread: () => unawaited(state.toggleOpenPin()),
+      Command.settleThread: () => unawaited(state.toggleOpenSettle()),
+      Command.rightPanel: () => _toggleRight(RightTab.diff),
+      Command.findInThread: () {
+        if (widget.workspace?.open.value != null) return;
+        _showSession();
+        _finding.value = true;
+      },
       Command.focusInput: () {
         _showSession();
         unawaited(
@@ -454,66 +577,6 @@ class _AgentShellState extends State<AgentShell> {
     return false;
   }
 
-  Widget _menus(ShortcutSettings keys, Widget child) {
-    if (defaultTargetPlatform != TargetPlatform.macOS) return child;
-    PlatformMenuItem item(Command command) => PlatformMenuItem(
-      label: command.label,
-      shortcut: keys.menu(command)?.menuShortcut,
-      onSelected: _actions[command],
-    );
-    PlatformMenuItem provided(PlatformProvidedMenuItemType type) =>
-        PlatformProvidedMenuItem(type: type);
-    return PlatformMenuBar(
-      menus: [
-        PlatformMenu(
-          label: 'Liquid',
-          menus: [
-            PlatformMenuItemGroup(
-              members: [provided(PlatformProvidedMenuItemType.about)],
-            ),
-            PlatformMenuItemGroup(members: [item(Command.settings)]),
-            PlatformMenuItemGroup(
-              members: [
-                provided(PlatformProvidedMenuItemType.hide),
-                provided(PlatformProvidedMenuItemType.hideOtherApplications),
-                provided(PlatformProvidedMenuItemType.showAllApplications),
-              ],
-            ),
-            provided(PlatformProvidedMenuItemType.quit),
-          ],
-        ),
-        PlatformMenu(label: 'Page', menus: [item(Command.newPage)]),
-        PlatformMenu(
-          label: 'Thread',
-          menus: [item(Command.newSession), item(Command.newBuiltInThread)],
-        ),
-        PlatformMenu(
-          label: 'View',
-          menus: [
-            PlatformMenuItemGroup(
-              members: [
-                item(Command.chat),
-                item(Command.diff),
-                item(Command.sessionDetails),
-                item(Command.statistics),
-              ],
-            ),
-            PlatformMenuItemGroup(members: [item(Command.focusInput)]),
-            provided(PlatformProvidedMenuItemType.toggleFullScreen),
-          ],
-        ),
-        PlatformMenu(
-          label: 'Window',
-          menus: [
-            provided(PlatformProvidedMenuItemType.minimizeWindow),
-            provided(PlatformProvidedMenuItemType.zoomWindow),
-          ],
-        ),
-      ],
-      child: child,
-    );
-  }
-
   @override
   Widget build(BuildContext context) => Keymap(
     notifier: _shortcuts,
@@ -530,9 +593,10 @@ class _AgentShellState extends State<AgentShell> {
       _composerReplaced = false;
       _composer = adoptController(_composer);
     }
-    return _menus(
-      keys,
-      ShortcutReveal(
+    return AppMenuBar(
+      keys: keys,
+      actions: _actions,
+      child: ShortcutReveal(
         liquid: keys.liquidKey,
         child: CallbackShortcuts(
           bindings: {
@@ -541,6 +605,11 @@ class _AgentShellState extends State<AgentShell> {
               ...Fixed.switchWorkspace.bind([
                 for (var index = 0; index < 9; index++)
                   () => unawaited(workspaces.switchTo(index)),
+              ]),
+            if (widget.state case final state?)
+              ...Fixed.jumpToThread.bind([
+                for (var index = 0; index < 9; index++)
+                  () => _jumpToThread(state, index),
               ]),
           },
           child: UndoScope(
@@ -566,6 +635,18 @@ class _AgentShellState extends State<AgentShell> {
                             workspaces: widget.workspaces,
                             agentProblem: widget.agentProblem,
                             onSettings: _toggleSettings,
+                            onPullRequests: widget.state == null
+                                ? null
+                                : () => _showPage(AgentPage.pullRequests),
+                            onIssues: widget.state == null
+                                ? null
+                                : () => _showPage(AgentPage.issues),
+                            onUsage: widget.state == null
+                                ? null
+                                : () => _showPage(AgentPage.usage),
+                            onWorkflows: widget.state == null
+                                ? null
+                                : () => _showPage(AgentPage.workflows),
                             onAutomations: widget.workspace == null
                                 ? null
                                 : () => _automations.value = true,
@@ -584,7 +665,7 @@ class _AgentShellState extends State<AgentShell> {
                             onMove: widget.state == null
                                 ? null
                                 : (listed) => unawaited(
-                                    moveSession(
+                                    handoffSession(
                                       context,
                                       widget.state!,
                                       listed,
@@ -679,10 +760,11 @@ class _AgentShellState extends State<AgentShell> {
                                       ),
                                       if (widget.state case final state?)
                                         ListenableBuilder(
-                                          listenable: _diffOpen,
+                                          listenable: _rightTab,
                                           builder: (context, _) => StatusBar(
                                             state: state,
-                                            keys: _diffOpen.value
+                                            keys:
+                                                _rightTab.value == RightTab.diff
                                                 ? diffKeys()
                                                 : '',
                                           ),
@@ -728,7 +810,21 @@ class _AgentShellState extends State<AgentShell> {
                 onClose: _toggleSettings,
                 saveFailure: _saveFailure,
                 onDismissSaveFailure: () => _saveFailure.value = null,
-                writer: host == null ? null : WriterModelPane(host: host),
+                chat: ChatPane(settings: _chatSettings),
+                diffs: DiffsPane(settings: _diffSettings),
+                providers: host == null ? null : ProvidersPane(host: host),
+                threads: host == null
+                    ? null
+                    : ThreadsPane(
+                        host: host,
+                        onSaved: () =>
+                            unawaited(widget.state?.readSnoozePresets()),
+                      ),
+                projects: host == null ? null : ProjectsPane(host: host),
+                sourceControl: host == null
+                    ? null
+                    : SourceControlPane(host: host),
+                worktrees: host == null ? null : WorktreesPane(host: host),
                 general: switch (widget.workspace) {
                   final workspace? => WorkspaceGeneralPane(
                     state: workspace,
@@ -744,6 +840,9 @@ class _AgentShellState extends State<AgentShell> {
                   final workspace? => RolesPane(state: workspace),
                   null => null,
                 },
+                archive: widget.state == null
+                    ? null
+                    : ArchivedThreadsPane(state: widget.state!),
                 agentHosts: widget.agentHosts == null
                     ? null
                     : AgentHostsPane(
@@ -833,20 +932,20 @@ class _AgentShellState extends State<AgentShell> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(
+        SessionHeader(
           state: state,
           card: _card,
           toggleFocus: _cardToggleFocus,
           onDetails: _toggleCard,
         ),
-        const _Tabs(),
         Expanded(
           child: Stack(
             children: [
               Positioned.fill(
-                child: ValueListenableBuilder(
-                  valueListenable: _diffOpen,
-                  builder: (context, diffOpen, _) {
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([_rightTab, state.readingChat]),
+                  builder: (context, _) {
+                    final tab = _rightTab.value;
                     final input = KeyedSubtree(
                       key: _inputKey,
                       child: ActionArea(
@@ -854,6 +953,7 @@ class _AgentShellState extends State<AgentShell> {
                         composer: _composer,
                         composerFocus: _composerFocus,
                         onSent: _sent,
+                        chatSettings: _chatSettings,
                       ),
                     );
                     return SessionCardArea(
@@ -864,20 +964,61 @@ class _AgentShellState extends State<AgentShell> {
                       diffSettings: _diffSettings,
                       viewportWidth: MediaQuery.sizeOf(context).width,
                       onChanges: _openDiff,
+                      onRunScript: _runScript,
+                      onPullRequest: _openPullRequest,
                       onDismiss: _closeCardPopover,
-                      diff: diffOpen
-                          ? DiffPanel(
-                              state: state,
-                              settings: _diffSettings,
-                              parse: widget.parseDiff,
-                              onClose: _toggleDiff,
-                            )
-                          : null,
+                      diff: tab == null
+                          ? null
+                          : RightPanel(
+                              tab: tab,
+                              onTab: _selectRight,
+                              child: switch (tab) {
+                                RightTab.diff => DiffPanel(
+                                  state: state,
+                                  settings: _diffSettings,
+                                  parse: widget.parseDiff,
+                                  onClose: () => _toggleRight(RightTab.diff),
+                                ),
+                                RightTab.browser => BrowserTab(
+                                  page: _browserPage(),
+                                  remote: state.sessionAddress != null,
+                                  onError: (text) =>
+                                      state.notify(NoticeLevel.error, text),
+                                  onOpenInBrowser: (url) =>
+                                      openInBrowser(state, url.toString()),
+                                ),
+                                RightTab.terminal =>
+                                  switch (_threadTerminals()) {
+                                    final terminals? => TerminalPanel(
+                                      terminals: terminals,
+                                    ),
+                                    null => const SizedBox.shrink(),
+                                  },
+                                RightTab.pullRequest => PullRequestTab(
+                                  state: state,
+                                ),
+                                RightTab.files => switch (state.session) {
+                                  final session? => FilesPanel(
+                                    session: session,
+                                    files: _files,
+                                    onSaved: (where) => state.notify(
+                                      NoticeLevel.info,
+                                      'Saved to $where',
+                                    ),
+                                    onError: (text) =>
+                                        state.notify(NoticeLevel.error, text),
+                                  ),
+                                  null => const SizedBox.shrink(),
+                                },
+                              },
+                            ),
                       child: ChatView(
                         state: state,
                         input: input,
                         cards: _cards,
+                        finding: _finding,
                         onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
+                        chatSettings: _chatSettings,
                       ),
                     );
                   },
@@ -908,198 +1049,48 @@ class _AgentShellState extends State<AgentShell> {
                       : const SizedBox.shrink(),
                 ),
               ),
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([
+                    _filePicker,
+                    _projectSearch,
+                    _page,
+                  ]),
+                  builder: (context, _) => Stack(
+                    children: [
+                      if (_page.value case final page?)
+                        Positioned.fill(
+                          child: SidePage(
+                            page: page,
+                            state: state,
+                            onClose: _closePage,
+                          ),
+                        ),
+                      if (_filePicker.value)
+                        Positioned.fill(
+                          child: FilePicker(
+                            git: state.git.value.backend,
+                            onOpen: _openFile,
+                            onClose: () => _filePicker.value = false,
+                          ),
+                        ),
+                      if (_projectSearch.value)
+                        if (state.session case final session?)
+                          Positioned.fill(
+                            child: ProjectSearch(
+                              session: session,
+                              onOpen: (path, line) =>
+                                  _openFile(path, line: line),
+                              onClose: () => _projectSearch.value = false,
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.state,
-    required this.card,
-    required this.toggleFocus,
-    required this.onDetails,
-  });
-
-  final SessionState state;
-  final CardVisibility card;
-  final FocusNode toggleFocus;
-  final VoidCallback onDetails;
-
-  String get _project {
-    final root = state.session == null
-        ? state.startRoot.value
-        : state.sessionRoot;
-    return root == null || state.isNoProjectRoot(root)
-        ? 'No project'
-        : projectName(root);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    Widget chip(String text) => Container(
-      margin: const EdgeInsets.only(left: WsMetrics.space3),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-        border: Border.all(color: ws.borderStrong),
-      ),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-      ),
-    );
-    return Container(
-      key: const Key('session-header'),
-      height: WsMetrics.rowHeader,
-      padding: const EdgeInsets.only(
-        left: WsMetrics.space7,
-        right: WsMetrics.space5,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: SessionTitle(
-                    state: state,
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-                  ),
-                ),
-                Flexible(
-                  child: ListenableBuilder(
-                    listenable: state.sessionBuiltIn,
-                    builder: (context, _) => state.sessionBuiltIn.value
-                        ? chip('Liquid AI')
-                        : const SizedBox.shrink(),
-                  ),
-                ),
-                Flexible(
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      state.startRoot,
-                      state.sessionTitle,
-                    ]),
-                    builder: (context, _) => chip(_project),
-                  ),
-                ),
-                Flexible(
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      state.model,
-                      state.providers,
-                    ]),
-                    builder: (context, _) => switch (state.model.value) {
-                      final model? => chip(
-                        modelName(state.providers.value, model),
-                      ),
-                      null => const SizedBox.shrink(),
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          _DetailsButton(card: card, focus: toggleFocus, onPressed: onDetails),
-        ],
-      ),
-    );
-  }
-}
-
-class _DetailsButton extends StatelessWidget {
-  const _DetailsButton({
-    required this.card,
-    required this.focus,
-    required this.onPressed,
-  });
-
-  final CardVisibility card;
-  final FocusNode focus;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: card,
-    builder: (context, _) => TapRegion(
-      groupId: cardTapGroup,
-      child: CommandHint(
-        command: Command.sessionDetails,
-        child: LiquidIconButton(
-          key: const Key('session-card-toggle'),
-          icon: LucideIcons.slidersHorizontal,
-          tooltip: 'Toggle thread details',
-          on: card.shown,
-          focusNode: focus,
-          onPressed: onPressed,
-        ),
-      ),
-    ),
-  );
-}
-
-class _Tabs extends StatelessWidget {
-  const _Tabs();
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space6),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
-      child: Semantics(
-        selected: true,
-        inMutuallyExclusiveGroup: true,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: ws.accent, width: 2)),
-          ),
-          child: CommandHint(
-            command: Command.chat,
-            child: Text(
-              'Chat',
-              style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class CommandHint extends StatelessWidget {
-  const CommandHint({super.key, required this.command, required this.child});
-
-  final Command command;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final keys = Keymap.of(context);
-    final label = keys.label(command);
-    if (!ShortcutReveal.shown(context) ||
-        label.isEmpty ||
-        label == keys.menu(command)?.label) {
-      return child;
-    }
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        child,
-        Positioned(top: -11, right: -14, child: KeyBadge(label)),
       ],
     );
   }

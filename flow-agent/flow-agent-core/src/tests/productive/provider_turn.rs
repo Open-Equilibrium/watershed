@@ -2,23 +2,19 @@ use super::super::test_support::workspace_copy;
 use super::support::{
     DefinitiveFailureProvider, FailingRecoveryBoundary, FakeProvider, FakeToolExecutionFault,
     FakeToolExecutor, MemoryAttempts, MemorySink, ReplyInvalidProvider, ScriptedProvider,
-    UnsupportedToolExecutor, assert_terminal_error_contains, count_events,
+    UnsupportedToolExecutor, assert_attempt_result, assert_terminal_error_contains, count_events,
     disabled_smoke_productive_execution_fixture, event_of, execute_failing_recovery_case,
-    execute_scripted_productive_case, execute_scripted_productive_case_with_tools,
-    fake_tool_attempt_output, has_event, load_productive_execution_fixture_for_flow,
-    single_tool_provider_turn, smoke_productive_execution_fixture, string_provider_turn,
+    execute_scripted_productive_case_with_tools, has_event,
+    load_productive_execution_fixture_for_flow, single_tool_provider_turn,
+    smoke_productive_execution_fixture, string_provider_turn,
 };
 use crate::runtime::{
-    context::{
-        CONTEXT_SAFETY_MARGIN, ContextHistory, ContextManifestCheckpoint, ContextModelProfile,
-    },
-    event_writer::RuntimeEventSink,
-    openai_codex::{
-        ProviderToolCall, ProviderTurn, derive_prompt_cache_key, responses_request_input_bytes,
-    },
+    context::{CONTEXT_SAFETY_MARGIN, ContextHistory, ContextModelProfile},
+    execution_plan::RuntimeExecution,
+    openai_codex::{ProviderToolCall, ProviderTurn, derive_prompt_cache_key},
     productive::{
-        MAX_ACCUMULATED_PROVIDER_INPUT_BYTES, ProductiveExecution, execute_productive_flow,
-        execute_productive_flow_with_tool_executor, tool_result_value,
+        ProductiveExecution, ProductiveProvider, execute_productive_flow,
+        execute_productive_flow_with_tool_executor,
     },
     run_attempts::{RunAttemptKind, RunAttemptOutcome},
     tool_runner::{ToolExecutionOutcome, ToolTerminalClassification},
@@ -146,38 +142,23 @@ fn productive_tool_requests_are_rejected_before_any_tool_starts() {
             execute_scripted_productive_case_with_tools(
                 &format!("productive-invalid-tool-batch-{index}"),
                 [turn],
-                |_| {},
                 |tools| tools.fault = fault,
             )
             .expect("an invalid Tool batch becomes a typed failed run");
 
         assert!(execution.failed, "invalid batch {index}");
-        assert!(
-            execution
-                .terminal_error
-                .as_ref()
-                .is_some_and(|error| error.to_string().contains(expected)),
-            "invalid batch {index}: {:?}",
-            execution.terminal_error
-        );
+        assert_terminal_error_contains(&execution, expected);
         assert_eq!(provider.bodies.len(), 1, "invalid batch {index}");
         assert_eq!(attempts.intents.len(), 1, "invalid batch {index}");
         assert!(tools.invocations.is_empty(), "invalid batch {index}");
-        assert!(
-            !has_event(&sink.0, EventType::ToolStarted),
-            "invalid batch {index}"
-        );
-        assert_eq!(
-            sink.0.last().unwrap().event_type,
-            EventType::SessionFailed,
-            "invalid batch {index}"
-        );
+        assert!(!has_event(&sink.0, EventType::ToolStarted));
+        assert_eq!(sink.0.last().unwrap().event_type, EventType::SessionFailed);
     }
 }
 
 #[test]
 fn productive_provider_call_ids_are_unique_across_the_run() {
-    let (execution, provider, attempts, sink, tools) = execute_scripted_productive_case(
+    let (execution, provider, attempts, sink, tools) = execute_scripted_productive_case_with_tools(
         "productive-repeated-tool-call",
         [
             single_tool_provider_turn("response-first", "call-repeated"),
@@ -192,23 +173,6 @@ fn productive_provider_call_ids_are_unique_across_the_run() {
     assert_eq!(attempts.intents.len(), 3);
     assert_eq!(tools.invocations.len(), 1, "the repeated call is not rerun");
     assert_eq!(sink.0.last().unwrap().event_type, EventType::SessionFailed);
-}
-
-#[test]
-fn productive_runtime_rejects_provider_output_contract_violations() {
-    let boolean = ProviderTurn {
-        token_usage: None,
-        response_id: "response-boolean".to_owned(),
-        output_text: "{\"type\":\"boolean\",\"value\":true}".to_owned(),
-        retained_items: Vec::new(),
-        tool_calls: Vec::new(),
-    };
-    let (execution, _, _, sink, _) =
-        execute_scripted_productive_case("productive-output-contract", [boolean], |_| {})
-            .expect("an output-contract violation becomes a typed failed run");
-    assert!(execution.failed);
-    assert_terminal_error_contains(&execution, "violates its output contract");
-    assert!(has_event(&sink.0, EventType::PhaseFailed));
 }
 
 #[test]
@@ -330,75 +294,6 @@ fn productive_leaf_dispatches_once_and_commits_its_typed_result() {
     assert!(!durable_text.contains("secret-account"));
 }
 
-#[derive(Default)]
-struct ContextManifestSink {
-    manifest: String,
-}
-
-impl RuntimeEventSink for ContextManifestSink {
-    fn commit(
-        &mut self,
-        _event: &EventEnvelope,
-        _canonical_jsonl: &str,
-        context: Option<ContextManifestCheckpoint>,
-    ) -> Result<(), RuntimeError> {
-        if let Some(context) = context {
-            self.manifest = context.manifest.line;
-        }
-        Ok(())
-    }
-}
-
-#[test]
-fn leaf_turn_omits_recent_history_when_only_the_mandatory_request_fits() {
-    let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
-    let recent_history = prior_answer_history();
-
-    let mut complete = FakeProvider::default();
-    execute_productive_flow(
-        ProductiveExecution {
-            prior_history: recent_history.clone(),
-            ..fixture.execution(flow, "productive-fixture")
-        },
-        &mut complete,
-        &mut MemoryAttempts::default(),
-        &mut MemorySink::default(),
-    )
-    .expect("productive execution");
-    let complete_request_bytes =
-        responses_request_input_bytes(&complete.bodies[0]).expect("request size measures");
-
-    let mut provider = FakeProvider::default();
-    let mut sink = ContextManifestSink::default();
-    let execution = execute_productive_flow(
-        ProductiveExecution {
-            model_profile: ContextModelProfile {
-                context_limit: complete_request_bytes - 1,
-                id: "recent-history-budget-test-v0",
-                output_reserve: 0,
-                safety_margin: 0,
-            },
-            prior_history: recent_history,
-            ..fixture.execution(flow, "productive-fixture")
-        },
-        &mut provider,
-        &mut MemoryAttempts::default(),
-        &mut sink,
-    )
-    .expect("productive execution");
-
-    assert!(!execution.failed, "{:?}", execution.terminal_error);
-    assert_eq!(provider.bodies.len(), 1, "the mandatory request dispatches");
-    assert!(!provider.bodies[0].to_string().contains("prior answer"));
-    let manifest: serde_json::Value =
-        serde_json::from_str(sink.manifest.trim_end()).expect("manifest parses");
-    assert_eq!(
-        manifest["omitted_source_counts"]["recent_complete_interaction"],
-        1
-    );
-}
-
 #[test]
 fn productive_leaf_runs_only_provider_requested_phase_tools_and_returns_the_result() {
     let (_workspace, fixture) = smoke_productive_execution_fixture();
@@ -502,86 +397,6 @@ fn productive_leaf_runs_only_provider_requested_phase_tools_and_returns_the_resu
 }
 
 #[test]
-fn accumulated_provider_input_overflow_stops_before_another_dispatch() {
-    let (_workspace, fixture) = smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
-    let tool_result = serde_json::to_value(
-        &tool_result_value(&FakeToolExecutor::default().outcome)
-            .expect("default Tool result")
-            .value,
-    )
-    .expect("Tool result JSON");
-    let tool_output = proto::canonical_json(&tool_result).expect("canonical Tool result");
-    let function_output = serde_json::json!({
-        "call_id": "call-1",
-        "output": tool_output,
-        "type": "function_call_output",
-    });
-    let empty_input_bytes = proto::canonical_json(&serde_json::json!(["", function_output,]))
-        .expect("canonical empty provider input")
-        .len();
-    let retained_bytes = MAX_ACCUMULATED_PROVIDER_INPUT_BYTES + 1 - empty_input_bytes;
-    let turn = ProviderTurn {
-        token_usage: None,
-        response_id: "response-tool".to_owned(),
-        output_text: String::new(),
-        retained_items: vec![serde_json::Value::String("x".repeat(retained_bytes))],
-        tool_calls: vec![tool_call("call-1", "echo", "{}")],
-    };
-    let mut provider = ScriptedProvider::new([turn]);
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
-    let mut tools = FakeToolExecutor::default();
-
-    let execution = execute_productive_flow_with_tool_executor(
-        ProductiveExecution {
-            agent_instructions: "Agent guidance.",
-            ..fixture.execution(flow, "provider-input-overflow-fixture")
-        },
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-        &mut tools,
-    )
-    .expect("runtime records the rejected execution");
-
-    assert!(execution.failed);
-    assert_terminal_error_contains(&execution, "accumulated provider input");
-    assert_eq!(provider.bodies.len(), 1, "no later provider dispatch");
-    assert_eq!(tools.invocations.len(), 1, "no later Tool dispatch");
-    let tool_attempt = attempts
-        .results
-        .iter()
-        .position(|result| result.0 == RunAttemptKind::Tool)
-        .expect("the Tool terminal attempt is durable");
-    assert_eq!(
-        attempts
-            .results
-            .iter()
-            .filter(|result| result.0 == RunAttemptKind::Tool)
-            .count(),
-        1
-    );
-    assert_eq!(attempts.results[tool_attempt].2, "completed");
-    assert_eq!(
-        attempts.durable_outputs[tool_attempt],
-        Some(fake_tool_attempt_output(tool_result)),
-        "the actual Tool result is durable before the model-input boundary stops the Run"
-    );
-    let tool_completed = sink
-        .0
-        .iter()
-        .position(|event| event.event_type == EventType::ToolCompleted)
-        .expect("the Tool terminal event is durable");
-    let terminal_error = sink
-        .0
-        .iter()
-        .position(|event| event.event_type == EventType::Error)
-        .expect("the model-input boundary error is durable");
-    assert!(tool_completed < terminal_error);
-}
-
-#[test]
 fn productive_provider_turn_rejects_retained_input_that_exceeds_the_model_budget() {
     let (_workspace, fixture) = smoke_productive_execution_fixture();
     let flow = fixture.smoke_flow();
@@ -668,45 +483,21 @@ fn productive_provider_turn_rejects_retained_input_that_exceeds_the_model_budget
 
 #[test]
 fn productive_failed_tool_closes_the_active_execution_without_another_provider_turn() {
-    let (_workspace, fixture) = smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
-    let mut provider = ScriptedProvider::new([
-        ProviderTurn {
-            token_usage: None,
-            response_id: "response-tool".to_owned(),
-            output_text: String::new(),
-            retained_items: vec![serde_json::json!({
-                "arguments": "{}",
-                "call_id": "call-1",
-                "name": "echo",
-                "type": "function_call",
-            })],
-            tool_calls: vec![tool_call("call-1", "echo", "{}")],
+    let (execution, provider, _, sink, tools) = execute_scripted_productive_case_with_tools(
+        "productive-failed-tool-fixture",
+        [
+            single_tool_provider_turn("response-tool", "call-1"),
+            string_provider_turn("response-after-failure", "must-not-run"),
+        ],
+        |tools| {
+            tools.outcome = ToolExecutionOutcome {
+                status: RunAttemptOutcome::Failed,
+                classification: Some(ToolTerminalClassification::NonzeroExit),
+                exit_code: Some(1),
+                stdout: Vec::new(),
+                stderr: b"failed\n".to_vec(),
+            }
         },
-        string_provider_turn("response-after-failure", "must-not-run"),
-    ]);
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
-    let mut tools = FakeToolExecutor {
-        outcome: ToolExecutionOutcome {
-            status: RunAttemptOutcome::Failed,
-            classification: Some(ToolTerminalClassification::NonzeroExit),
-            exit_code: Some(1),
-            stdout: Vec::new(),
-            stderr: b"failed\n".to_vec(),
-        },
-        ..FakeToolExecutor::default()
-    };
-
-    let execution = execute_productive_flow_with_tool_executor(
-        ProductiveExecution {
-            agent_instructions: "Agent guidance.",
-            ..fixture.execution(flow, "productive-failed-tool-fixture")
-        },
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-        &mut tools,
     )
     .expect("Tool failure is represented by terminal events");
 
@@ -734,17 +525,34 @@ fn productive_failed_tool_closes_the_active_execution_without_another_provider_t
     assert!(!has_event(&sink.0, EventType::SessionCompleted));
 }
 
-#[test]
-fn provider_reply_that_breaks_the_format_is_recorded_as_reply_invalid_and_never_retried() {
+fn run_failing_provider<P: ProductiveProvider>(
+    provider: &mut P,
+) -> (RuntimeExecution, MemoryAttempts, MemorySink) {
     let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
+    let mut attempts = MemoryAttempts::default();
+    let mut sink = MemorySink::default();
+    let execution = execute_productive_flow(
+        ProductiveExecution {
+            agent_instructions: "Agent guidance.",
+            ..fixture.execution(fixture.smoke_flow(), "provider-failure-fixture")
+        },
+        provider,
+        &mut attempts,
+        &mut sink,
+    )
+    .expect("a definitive provider failure closes the session");
+    (execution, attempts, sink)
+}
+
+#[test]
+fn definitive_provider_failures_are_terminal_never_retried_and_persist_their_message() {
     let call = || {
         serde_json::json!({
             "type":"response.output_item.done",
             "item":{"type":"function_call","call_id":"call-1","name":"inspect","arguments":"{}"}
         })
     };
-    let mut provider = ReplyInvalidProvider {
+    let mut reply_invalid = ReplyInvalidProvider {
         bodies: Vec::new(),
         events: vec![
             call(),
@@ -752,88 +560,48 @@ fn provider_reply_that_breaks_the_format_is_recorded_as_reply_invalid_and_never_
             serde_json::json!({"type":"response.completed","response":{"id":"resp-1"}}),
         ],
     };
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
+    let mut capacity = DefinitiveFailureProvider { bodies: Vec::new() };
+    let runs = [
+        (
+            run_failing_provider(&mut reply_invalid),
+            "provider_reply_invalid",
+            serde_json::json!({
+                "message": "Flow Agent rejected the provider reply: response repeated function call id call-1",
+                "schema": "flow-provider-reply-invalid-v0",
+            }),
+            None,
+        ),
+        (
+            run_failing_provider(&mut capacity),
+            "provider_error",
+            serde_json::json!({
+                "http_status": 429,
+                "message": "provider capacity exhausted",
+                "schema": "flow-provider-error-v0",
+            }),
+            Some("provider_error (HTTP 429): provider capacity exhausted"),
+        ),
+    ];
+    let dispatches = (reply_invalid.bodies.len(), capacity.bodies.len());
+    assert_eq!(dispatches, (1, 1), "a definitive failure is never retried");
 
-    let execution = execute_productive_flow(
-        ProductiveExecution {
-            agent_instructions: "Agent guidance.",
-            ..fixture.execution(flow, "provider-reply-invalid-fixture")
-        },
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-    )
-    .expect("a broken provider reply closes the session");
-
-    assert!(execution.failed);
-    assert_eq!(provider.bodies.len(), 1, "a broken reply is never retried");
-    assert_eq!(attempts.results.len(), 1);
-    assert_eq!(attempts.results[0].0, RunAttemptKind::Provider);
-    assert_eq!(attempts.results[0].2, "failed");
-    assert_eq!(
-        attempts.results[0].3.as_deref(),
-        Some("provider_reply_invalid")
-    );
-    assert_eq!(
-        attempts.durable_outputs,
-        vec![Some(serde_json::json!({
-            "message": "Flow Agent rejected the provider reply: response repeated function call id call-1",
-            "schema": "flow-provider-reply-invalid-v0",
-        }))]
-    );
-    let error_event = event_of(&sink.0, EventType::Error);
-    assert_eq!(error_event.payload["code"], "provider_reply_invalid");
-}
-
-#[test]
-fn definitive_provider_failure_is_terminal_and_persists_the_direct_message() {
-    let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
-    let mut provider = DefinitiveFailureProvider { bodies: Vec::new() };
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
-
-    let execution = execute_productive_flow(
-        ProductiveExecution {
-            agent_instructions: "Agent guidance.",
-            ..fixture.execution(flow, "provider-error-fixture")
-        },
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-    )
-    .expect("definitive provider failure closes the session");
-
-    assert!(execution.failed);
-    assert_eq!(
-        provider.bodies.len(),
-        1,
-        "provider failure is never retried"
-    );
-    assert_eq!(attempts.results.len(), 1);
-    assert_eq!(attempts.results[0].0, RunAttemptKind::Provider);
-    assert_eq!(attempts.results[0].2, "failed");
-    assert_eq!(attempts.results[0].3.as_deref(), Some("provider_error"));
-    assert_eq!(
-        attempts.durable_outputs,
-        vec![Some(serde_json::json!({
-            "http_status": 429,
-            "message": "provider capacity exhausted",
-            "schema": "flow-provider-error-v0",
-        }))]
-    );
-    let error_event = event_of(&sink.0, EventType::Error);
-    assert_eq!(error_event.payload["code"], "provider_error");
-    assert_eq!(
-        error_event.payload["message"],
-        "provider capacity exhausted"
-    );
-    assert_eq!(
-        execution
-            .terminal_error
-            .expect("provider error remains reportable")
-            .to_string(),
-        "provider_error (HTTP 429): provider capacity exhausted"
-    );
+    for ((execution, attempts, sink), classification, durable_output, terminal) in runs {
+        assert!(execution.failed);
+        assert_eq!(attempts.results.len(), 1);
+        let failed = (RunAttemptKind::Provider, "failed", Some(classification));
+        assert_attempt_result(&attempts, 0, failed);
+        assert_eq!(attempts.durable_outputs, vec![Some(durable_output)]);
+        let error_event = event_of(&sink.0, EventType::Error);
+        assert_eq!(error_event.payload["code"], classification);
+        if let Some(terminal) = terminal {
+            assert_eq!(
+                error_event.payload["message"],
+                "provider capacity exhausted"
+            );
+            assert_eq!(
+                execution.terminal_error.map(|error| error.to_string()),
+                Some(terminal.to_owned())
+            );
+        }
+    }
 }

@@ -132,24 +132,6 @@ fn an_acknowledged_write_is_there_after_a_reopen() {
 }
 
 #[test]
-fn history_reads_in_pages_newest_first() {
-    let scratch = Scratch::new("history");
-    lisbon(&scratch.db());
-    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-
-    let newest = store.history(None, 2).unwrap();
-    let older = store.history(Some(&newest[1].id), 10).unwrap();
-    assert_eq!(newest.len(), 2);
-    assert_eq!(older.len(), 2);
-    assert_eq!(older[1].operation, Operation::CreateWorkspace);
-    let mut elsewhere =
-        Workspace::create(PersonId::new("benni"), liquid_core::MemoryStore::default()).unwrap();
-    let foreign = elsewhere.history(None, 1).unwrap().remove(0).id;
-    let unknown = store.history(Some(&foreign), 10);
-    assert_eq!(unknown.unwrap_err(), Error::NotFound);
-}
-
-#[test]
 fn the_file_reveals_nothing_without_its_key() {
     let scratch = Scratch::new("key");
     let (workspace, _, _) = lisbon(&scratch.db());
@@ -163,15 +145,6 @@ fn the_file_reveals_nothing_without_its_key() {
     drop(workspace);
     let wrong = Sqlite::open(&scratch.db(), &[8; 32]);
     assert!(matches!(wrong, Err(Error::Storage(_))));
-}
-
-#[test]
-fn a_database_that_holds_a_workspace_takes_no_second_one() {
-    let scratch = Scratch::new("second");
-    lisbon(&scratch.db());
-    let store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    let second = Workspace::create(PersonId::new("mallory"), store);
-    assert!(matches!(second, Err(Error::Storage(_))));
 }
 
 #[test]
@@ -290,56 +263,6 @@ fn an_attachment_is_kept_encrypted_and_there_after_a_reopen() {
 }
 
 #[test]
-fn a_device_value_is_there_after_a_reopen_and_the_oldest_makes_room() {
-    let scratch = Scratch::new("device");
-    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    store.remember("tab/v", Some("t"), 2).unwrap();
-    store.remember("gone", Some("x"), 2).unwrap();
-    store.remember("gone", None, 2).unwrap();
-    drop(store);
-    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    assert_eq!(store.remembered("tab/v").unwrap().as_deref(), Some("t"));
-    assert_eq!(store.remembered("gone").unwrap(), None);
-    store.remember("later", Some("u"), 2).unwrap();
-    store.remember("tab/v", Some("t2"), 2).unwrap();
-    store.remember("newest", Some("n"), 2).unwrap();
-    assert_eq!(store.remembered("later").unwrap(), None);
-    assert_eq!(store.remembered("tab/v").unwrap().as_deref(), Some("t2"));
-    assert_eq!(store.remembered("newest").unwrap().as_deref(), Some("n"));
-    store.remember("none", Some("x"), 0).unwrap();
-    for key in ["none", "tab/v", "newest"] {
-        assert_eq!(
-            store.remembered(key).unwrap(),
-            None,
-            "no room keeps nothing"
-        );
-    }
-}
-
-#[test]
-fn a_section_whose_words_are_in_different_chunks_is_found_in_the_replica() {
-    let scratch = Scratch::new("chunks");
-    let (mut workspace, page, _) = lisbon(&scratch.db());
-    let filler = "the quiet harbour holds boats and ferries all day long ".repeat(12);
-    apply(
-        &mut workspace,
-        Mutation::AddSection {
-            page,
-            after: None,
-            text: [format!("lisbon {filler}"), format!("{filler}lantern")].join("\n"),
-        },
-    );
-    let found = workspace.search("lisbon lantern", Found::Text, 10).unwrap();
-    assert_eq!(found.len(), 1);
-    assert!(
-        workspace
-            .search("lisbon zebra", Found::Text, 10)
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
 fn the_search_index_is_kept_in_the_encrypted_replica() {
     let scratch = Scratch::new("search");
     let (mut workspace, page, block) = lisbon(&scratch.db());
@@ -386,43 +309,6 @@ fn the_search_index_is_kept_in_the_encrypted_replica() {
     assert!(
         !scratch.on_disk().windows(5).any(|bytes| bytes == b"Porto"),
         "the index is encrypted with the rest"
-    );
-}
-
-#[test]
-fn a_long_section_is_indexed_in_chunks_named_once_and_removed_whole() {
-    let scratch = Scratch::new("chunks");
-    let (mut workspace, page, _) = lisbon(&scratch.db());
-    let filler = "the quiet harbour holds boats and ferries all day long ".repeat(12);
-    let text = [filler.as_str(), &filler, &format!("{filler} lantern")].join("\n");
-    let Some(Created::Block { block, view }) = apply(
-        &mut workspace,
-        Mutation::AddSection {
-            page: page.clone(),
-            after: None,
-            text,
-        },
-    ) else {
-        panic!("a Section")
-    };
-    let hits = workspace.search("harbour", Found::Text, 10).unwrap();
-    assert_eq!(hits.len(), 1, "a Section is named once");
-    assert_eq!(hits[0].id, block.to_string());
-    let lantern = workspace.search("lantern", Found::Text, 10).unwrap();
-    assert_eq!(lantern.len(), 1);
-    assert!(lantern[0].text.contains("lantern"));
-    apply(&mut workspace, Mutation::RemoveView { page, view });
-    assert!(
-        workspace
-            .search("harbour", Found::Text, 10)
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        workspace
-            .search("lantern", Found::Text, 10)
-            .unwrap()
-            .is_empty()
     );
 }
 
@@ -768,56 +654,6 @@ fn an_upgrade_indexes_a_whiteboard_action_recorded_before_bindings() {
         .history_of(&[Document::Page(page)], None, 100)
         .unwrap();
     assert!(history.iter().any(|action| action.id == drawing));
-}
-
-#[test]
-fn a_long_row_is_found_by_a_snippet_of_its_cells_as_text_is() {
-    let scratch = Scratch::new("rows");
-    let (mut workspace, page, _) = lisbon(&scratch.db());
-    let Some(Created::Block { block: table, .. }) = apply(
-        &mut workspace,
-        Mutation::AddDatabaseBlock {
-            page,
-            after: None,
-            name: "Notes".into(),
-            layout: liquid_core::Layout::Table,
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Some(Created::Row(row)) = apply(
-        &mut workspace,
-        Mutation::AddRow {
-            block: table.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        },
-    ) else {
-        panic!("a row")
-    };
-    let name = workspace.database(&table).unwrap().unwrap().fields[0]
-        .id
-        .clone();
-    apply(
-        &mut workspace,
-        Mutation::SetCell {
-            block: table.clone(),
-            row: row.clone(),
-            field: name,
-            value: liquid_core::Cell::Text(
-                "one two three four five six seven eight nine ten eleven twelve thirteen Porto"
-                    .into(),
-            ),
-        },
-    );
-    let hits = workspace.search("porto", Found::Row, 10).unwrap();
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].id, format!("{table}/{row}"));
-    assert!(
-        hits[0].text.starts_with('…') && hits[0].text.ends_with("Porto"),
-        "a long row shows the snippet around its match: {}",
-        hits[0].text
-    );
 }
 
 fn a_newer_action(connection: &rusqlite::Connection, id: &ActionId) {

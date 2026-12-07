@@ -1,9 +1,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::Change;
-use crate::host_move::{MoveFinish, MovePackage};
+use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
-use crate::{GitActionRequest, ModelChoice, Permissions, StartThread, ThreadSummary};
+use crate::{
+    GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Permissions,
+    ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, StartThread, ThreadChange,
+    ThreadSummary,
+};
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
 
@@ -11,9 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const TUNNEL_HEADER: &str = "meta-harness-tunnel";
-
-pub const API_VERSION: u32 = 2;
+pub const API_VERSION: u32 = 3;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -22,6 +24,13 @@ pub struct Pairing {
     pub name: String,
     pub token: String,
     pub access: Access,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct T3Pairing {
+    pub url: String,
+    pub code: String,
+    pub environment: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -111,15 +120,48 @@ pub(crate) enum HostCall {
     EnvironmentName,
     EnvironmentMachine,
     EnvironmentId,
-    WriterModel,
-    SetWriterModel(ModelChoice),
+    TextGenerationModel,
+    SetTextGenerationModel(ModelChoice),
+    SourceControlWriterModel,
+    SetSourceControlWriterModel(Option<ModelChoice>),
+    Favorites,
+    SetFavorites(Vec<ModelFavorite>),
+    HostSettings,
+    UpdateHostSettings(HostSettingsPatch),
+    ProjectSettings {
+        root: String,
+    },
+    UpdateProjectSettings {
+        root: String,
+        patch: ProjectSettingsPatch,
+    },
+    ProviderStatuses,
+    Usage {
+        days: u32,
+        time_zone: String,
+    },
+    Workflows,
+    WorkflowRun(String),
+    Catalog {
+        cwd: String,
+        instance: String,
+    },
     Projects,
     Threads,
-    CloneProject { remote_url: String, path: String },
-    AddProject { root: String },
-    MoveStatus { transfer: String },
-    MoveAbort { transfer: String },
-    Preflight { root: String, branch: String },
+    CloneProject {
+        remote_url: String,
+        path: String,
+    },
+    AddProject {
+        root: String,
+    },
+    UploadAttachment {
+        kind: crate::AttachmentKind,
+        name: String,
+        mime_type: String,
+        data: String,
+    },
+    DiscardAttachment(String),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -133,7 +175,13 @@ pub(crate) enum RemoteCall {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum HostsCall {
-    T3Pairing,
+    T3Pairing {
+        label: String,
+    },
+    Carry {
+        thread: String,
+        carry: crate::agents::AgentCarry,
+    },
     Revoke(String),
     Add {
         address: String,
@@ -150,7 +198,6 @@ pub(crate) enum HostsCall {
 pub(crate) enum ProjectCall {
     Threads,
     Start(StartThread),
-    MoveIn(MovePackage),
     Open(String),
     OnlyThreadInWorktree(ThreadSummary),
     Delete {
@@ -160,6 +207,17 @@ pub(crate) enum ProjectCall {
     Archive {
         thread: String,
         archived: bool,
+    },
+    Rename {
+        thread: String,
+        title: String,
+    },
+    Change {
+        thread: String,
+        change: ThreadChange,
+    },
+    Search {
+        query: String,
     },
 }
 
@@ -178,6 +236,10 @@ pub(crate) enum ThreadCall {
     Send {
         text: String,
         steer: bool,
+        #[serde(default)]
+        attachments: Vec<crate::Attachment>,
+        #[serde(default)]
+        review_comments: Vec<crate::ReviewComment>,
     },
     Stop,
     Diff {
@@ -215,6 +277,26 @@ pub(crate) enum ThreadCall {
         pid: u32,
         port: u16,
     },
+    TerminalOpen {
+        terminal: String,
+        cols: u16,
+        rows: u16,
+    },
+    TerminalWrite {
+        terminal: String,
+        data: String,
+    },
+    TerminalResize {
+        terminal: String,
+        cols: u16,
+        rows: u16,
+    },
+    TerminalClear(String),
+    TerminalClose(String),
+    ListFiles(Option<String>),
+    ReadFile(String),
+    ReadAsset(String),
+    SearchFiles(ContentQuery),
     SetAutomationEnabled {
         id: String,
         enabled: bool,
@@ -222,24 +304,22 @@ pub(crate) enum ThreadCall {
     RunAutomationNow(String),
     Visit,
     UsageLimits,
+    Editors,
+    OpenInEditor(String),
+    HostResources,
+    Repositories,
+    ProjectScripts,
     Lineage,
     MergeBack,
     Disconnect,
     StopSubagent(String),
-    MoveCheck,
-    MoveOut {
-        transfer: String,
-        target_address: String,
-        target_name: String,
-        target_environment: String,
-        commit: bool,
-        message: Option<String>,
+    HandoffOptions,
+    HandoffStart {
+        environment_id: String,
+        project_id: Option<String>,
     },
-    MoveFinish {
-        transfer: String,
-        finish: MoveFinish,
-    },
-    MoveRecord,
+    HandoffCancel,
+    HandoffAdopt,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -258,11 +338,15 @@ pub(crate) enum GitCall {
         cursor: u64,
         limit: u64,
     },
+    SearchEntries {
+        query: String,
+        limit: u64,
+    },
     Switch(String),
     CreateBranch(String),
     Init,
     Pull,
-    BranchDiff(bool),
+    BranchDiff(bool, Option<String>),
     UncommittedDiff(bool),
     ResolvePullRequest(String),
     CheckOutPullRequest {
@@ -274,6 +358,7 @@ pub(crate) enum GitCall {
         repository: String,
         public: bool,
     },
+    PullRequests(PullRequestQuery),
     PullRequest(u64),
     RunPullRequestAction {
         number: u64,
@@ -281,6 +366,19 @@ pub(crate) enum GitCall {
         merge_method: Option<String>,
     },
     PullRequestWorktree(String),
+    PullRequestFiles(u64),
+    PullRequestTimeline(u64),
+    SubmitReview {
+        number: u64,
+        verdict: ReviewVerdict,
+        body: String,
+    },
+    CommentOnPullRequest {
+        number: u64,
+        body: String,
+    },
+    Issues(crate::IssueQuery),
+    Issue(crate::IssueRef),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -321,6 +419,13 @@ pub(crate) enum Stream {
     GitRun {
         checkout: Checkout,
         request: GitActionRequest,
+    },
+    Terminal {
+        root: String,
+        id: String,
+        terminal: String,
+        cols: u16,
+        rows: u16,
     },
 }
 

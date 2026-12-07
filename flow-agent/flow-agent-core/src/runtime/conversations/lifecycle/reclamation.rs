@@ -44,26 +44,6 @@ use crate::runtime::{
 };
 use std::{collections::BTreeSet, path::Path};
 
-#[cfg(test)]
-std::thread_local! {
-    static RUN_SIBLING_SCAN_OBSERVER: std::cell::RefCell<Option<Box<dyn FnMut()>>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-#[cfg(test)]
-pub(crate) fn set_run_sibling_scan_observer(observer: impl FnMut() + 'static) {
-    RUN_SIBLING_SCAN_OBSERVER.with(|slot| slot.replace(Some(Box::new(observer))));
-}
-
-#[cfg(test)]
-fn observe_run_sibling_scan() {
-    RUN_SIBLING_SCAN_OBSERVER.with(|slot| {
-        if let Some(observer) = slot.borrow_mut().as_mut() {
-            observer();
-        }
-    });
-}
-
 #[derive(Clone, Copy)]
 enum ProductiveRunReclaimBoundary<'a> {
     Unpublished,
@@ -210,8 +190,6 @@ fn reclaim_productive_run(
             .map_err(|source| path_io_error(&runs.path, source))?
         {
             let _entry = entry.map_err(|source| path_io_error(&runs.path, source))?;
-            #[cfg(test)]
-            observe_run_sibling_scan();
             run_count = run_count.saturating_add(1);
             if run_count > 1 {
                 break;
@@ -275,8 +253,6 @@ fn reclaim_productive_run(
     drop(status_transaction);
     drop(runs);
     if reclaim_conversation {
-        #[cfg(test)]
-        super::observe_conversation_root_cleanup(&conversation_dir.path);
         conversation_dir.file(CONVERSATION_HISTORY_LEAF).remove()?;
         status_summary_file(&conversation_dir).remove()?;
         conversation_dir

@@ -115,6 +115,7 @@ enum BridgeEventKind {
   turnCompleted,
   turnAborted,
   turnsChanged,
+  threadChanged,
   rolledBack,
   itemStarted,
   contentDelta,
@@ -225,6 +226,7 @@ enum BridgeItemKind {
   dynamicToolCall,
   error,
   taskList,
+  proposedPlan,
 }
 
 enum BridgeOpening { none, start, handoff }

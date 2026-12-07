@@ -157,6 +157,19 @@ pub fn parse(text: &str) -> Vec<Item> {
 }
 
 pub fn paste(text: &str, ours: bool) -> Vec<Item> {
+    paste_blocks(text, ours)
+        .into_iter()
+        .flat_map(|item| match item {
+            Item::Table(rows) => table(&rows)
+                .lines()
+                .map(|row| Item::Line(Line::plain(row)))
+                .collect(),
+            item => vec![item],
+        })
+        .collect()
+}
+
+pub fn paste_blocks(text: &str, ours: bool) -> Vec<Item> {
     let reader = Reader {
         pasted: true,
         literal: !ours,
@@ -164,16 +177,10 @@ pub fn paste(text: &str, ours: bool) -> Vec<Item> {
     };
     read_all(text, reader)
         .into_iter()
-        .flat_map(|item| match item {
-            Item::Break => Vec::new(),
-            Item::Table(rows) => table(&rows)
-                .lines()
-                .map(|row| Item::Line(Line::plain(row)))
-                .collect(),
-            Item::Image { path, alt } => {
-                vec![Item::Line(Line::plain(&format!("![{alt}]({path})")))]
-            }
-            item => vec![item],
+        .filter(|item| !matches!(item, Item::Break))
+        .map(|item| match item {
+            Item::Image { path, alt } => Item::Line(Line::plain(&format!("![{alt}]({path})"))),
+            item => item,
         })
         .collect()
 }

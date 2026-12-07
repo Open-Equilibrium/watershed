@@ -1,4 +1,4 @@
-use crate::api::markdown::{BridgePastedKind, markdown_of, pasted_markdown};
+use crate::api::markdown::{BridgePastedKind, chat_markdown, markdown_of, pasted_markdown};
 use crate::api::section::{BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeRun};
 use crate::api::workspace::BridgeTextStyle;
 use crate::api::workspace::{BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQueryKind};
@@ -198,4 +198,19 @@ fn an_import_over_the_image_budget_copies_no_image() {
         "Liquid copies at most 1 GiB of images in one import (MAX_IMPORT_IMAGES)."
     );
     assert!(workspace.read_attachment(small).is_err());
+}
+
+#[test]
+fn a_reply_keeps_each_table_whole_as_tab_split_rows() {
+    let table = "| Item | Qty |\n| --- | --- |\n| Apples | 3 |";
+    let chat = chat_markdown(table.into());
+    assert_eq!(chat.len(), 1);
+    assert_eq!(chat[0].kind, BridgePastedKind::Table);
+    assert_eq!(chat[0].text, "Item\tQty\nApples\t3");
+    let pasted = pasted_markdown(table.into(), true);
+    assert!(
+        pasted
+            .iter()
+            .all(|item| item.kind != BridgePastedKind::Table)
+    );
 }

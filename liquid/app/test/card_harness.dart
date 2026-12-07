@@ -13,15 +13,34 @@ import 'package:liquid/src/session/session_state.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
+FakeSession dirtySession() {
+  final git = FakeGit(
+    status: gitStatusOf(
+      branch: 'feature',
+      defaultBranch: false,
+      changes: [
+        fileOf('a.dart', added: 2),
+        fileOf('b.dart', added: 1, removed: 1),
+      ],
+      workingAdded: 3,
+      workingRemoved: 1,
+      pullRequest: pullRequestOf(),
+    ),
+  );
+  return FakeSession()..gitBackend = git;
+}
+
 Future<SessionState> pumpCard(
   WidgetTester tester, {
   required FakeSession session,
   List<BridgeAgent> agents = const [],
   SessionCardSettings settings = const SessionCardSettings(),
+  SessionCardSettingsController? controller,
   double height = 600,
   bool beside = true,
   ValueChanged<DiffScope>? onChanges,
   VoidCallback? onOutsidePress,
+  VoidCallback? onPullRequest,
   String? address,
 }) async {
   final project = FakeAgentHost(session: session)
@@ -44,8 +63,10 @@ Future<SessionState> pumpCard(
           height: height,
           child: SessionCard(
             state: state,
-            settings: SessionCardSettingsController(settings),
+            settings: controller ?? SessionCardSettingsController(settings),
             onChanges: onChanges ?? (_) {},
+            onRunScript: (_) {},
+            onPullRequest: onPullRequest ?? () {},
             beside: beside,
             onOutsidePress: onOutsidePress ?? () {},
           ),

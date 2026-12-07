@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'agent/chat_settings.dart';
 import 'agent/session_card_settings.dart';
 import 'agent/shell.dart';
 import 'agent_hosts/agent_hosts.dart';
@@ -25,6 +26,7 @@ class LiquidApp extends StatefulWidget {
     required this.launch,
     this.shortcuts,
     this.diffSettings,
+    this.chatSettings,
     this.cardSettings,
     this.whiteboardInks,
     this.appearance,
@@ -42,6 +44,8 @@ class LiquidApp extends StatefulWidget {
   final String? workspaceProblem;
   final ShortcutController? shortcuts;
   final DiffSettingsController? diffSettings;
+
+  final ChatSettingsController? chatSettings;
   final SessionCardSettingsController? cardSettings;
   final SavedSettings<Map<String, Object?>>? whiteboardInks;
 
@@ -102,6 +106,7 @@ class _LiquidAppState extends State<LiquidApp> {
                     agentProblem: current.problem,
                     shortcuts: widget.shortcuts,
                     diffSettings: widget.diffSettings,
+                    chatSettings: widget.chatSettings,
                     cardSettings: widget.cardSettings,
                     whiteboardInks: widget.whiteboardInks,
                     appearance: appearance,

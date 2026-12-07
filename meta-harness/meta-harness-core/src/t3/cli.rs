@@ -23,16 +23,37 @@ fn scopes(access: Access) -> &'static [&'static str] {
 }
 
 async fn run(binary: &Path, home: &Path, what: &str, args: &[&str]) -> Result<String, String> {
+    run_with_input(binary, home, what, args, None).await
+}
+
+async fn run_with_input(
+    binary: &Path,
+    home: &Path,
+    what: &str,
+    args: &[&str],
+    input: Option<&str>,
+) -> Result<String, String> {
     let mut command = tokio::process::Command::new(binary);
     command
         .args(args)
         .env("T3CODE_HOME", home)
         .envs(QUIET_ENV)
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let child = crate::spawn(&mut command).map_err(|e| format!("Could not run T3: {e}"))?;
+    let mut child = crate::spawn(&mut command).map_err(|e| format!("Could not run T3: {e}"))?;
+    if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+        use tokio::io::AsyncWriteExt;
+        stdin
+            .write_all(text.as_bytes())
+            .await
+            .map_err(|e| format!("Could not give T3 its input: {e}"))?;
+    }
     let output = tokio::time::timeout(TIMEOUT, child.wait_with_output())
         .await
         .map_err(|_| format!("T3 could not {what}: it took longer than 30 seconds."))?
@@ -47,6 +68,8 @@ async fn run(binary: &Path, home: &Path, what: &str, args: &[&str]) -> Result<St
     }
 }
 
+pub(crate) const LINK_PAIRING_LABEL: &str = "meta-harness";
+
 pub(crate) async fn pairing_code(
     binary: &Path,
     home: &Path,
@@ -60,7 +83,7 @@ pub(crate) async fn pairing_code(
         "--ttl",
         "5m",
         "--label",
-        "meta-harness",
+        LINK_PAIRING_LABEL,
     ];
     for scope in scopes(access) {
         args.extend(["--scope", scope]);
@@ -73,10 +96,42 @@ pub(crate) async fn pairing_code(
 }
 
 #[derive(serde::Deserialize)]
+pub(crate) struct PairingCode {
+    pub(crate) id: String,
+    pub(crate) label: Option<String>,
+}
+
+pub(crate) async fn pairing_codes(binary: &Path, home: &Path) -> Result<Vec<PairingCode>, String> {
+    let text = run(
+        binary,
+        home,
+        "list the pairing codes",
+        &["auth", "pairing", "list", "--json"],
+    )
+    .await?;
+    serde_json::from_str(&text)
+        .map_err(|e| format!("T3 listed its pairing codes unexpectedly: {e}"))
+}
+
+pub(crate) async fn revoke_pairing_code(
+    binary: &Path,
+    home: &Path,
+    id: &str,
+) -> Result<(), String> {
+    run(
+        binary,
+        home,
+        "revoke a pairing code",
+        &["auth", "pairing", "revoke", id],
+    )
+    .await
+    .map(|_| ())
+}
+
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Linked {
     pub(crate) environment_id: String,
-    pub(crate) urls: Vec<String>,
     pub(crate) status: String,
 }
 
@@ -98,30 +153,21 @@ pub(crate) async fn link(
     code: &str,
     access: &str,
 ) -> Result<(), String> {
-    run(
+    run_with_input(
         binary,
         home,
         "link the environment",
-        &[
-            "environment",
-            "link",
-            url,
-            "--pairing-code",
-            code,
-            "--access",
-            access,
-        ],
+        &["environment", "link", "--from", "-", "--access", access],
+        Some(&format!("{url} {code}\n")),
     )
     .await
     .map(|_| ())
 }
 
-const MCP_CLIENT_SUBJECT: &str = "mcp-client";
-
 #[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct Session {
-    pub(crate) session_id: String,
+    #[serde(rename = "sessionId")]
+    pub(crate) id: String,
     pub(crate) subject: String,
     pub(crate) client: SessionClient,
 }
@@ -129,12 +175,6 @@ pub(crate) struct Session {
 #[derive(serde::Deserialize)]
 pub(crate) struct SessionClient {
     pub(crate) label: Option<String>,
-}
-
-impl Session {
-    pub(crate) fn is_link_of(&self, client: &str) -> bool {
-        self.subject == MCP_CLIENT_SUBJECT && self.client.label.as_deref() == Some(client)
-    }
 }
 
 pub(crate) async fn sessions(binary: &Path, home: &Path) -> Result<Vec<Session>, String> {
@@ -148,16 +188,12 @@ pub(crate) async fn sessions(binary: &Path, home: &Path) -> Result<Vec<Session>,
     serde_json::from_str(&text).map_err(|e| format!("T3 listed its sessions unexpectedly: {e}"))
 }
 
-pub(crate) async fn revoke_session(
-    binary: &Path,
-    home: &Path,
-    session_id: &str,
-) -> Result<(), String> {
+pub(crate) async fn end_session(binary: &Path, home: &Path, id: &str) -> Result<(), String> {
     run(
         binary,
         home,
-        "revoke a session",
-        &["auth", "session", "revoke", session_id],
+        "end a session",
+        &["auth", "session", "revoke", id],
     )
     .await
     .map(|_| ())

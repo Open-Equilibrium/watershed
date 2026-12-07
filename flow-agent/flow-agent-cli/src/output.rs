@@ -4,24 +4,6 @@ use std::{
     path::PathBuf,
 };
 
-#[cfg(test)]
-std::thread_local! {
-    static STDOUT_WRITE_OBSERVER: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
-        std::cell::RefCell::new(None);
-}
-
-#[cfg(test)]
-pub(crate) fn set_stdout_write_observer(observer: impl FnOnce() + 'static) {
-    STDOUT_WRITE_OBSERVER.with_borrow_mut(|slot| *slot = Some(Box::new(observer)));
-}
-
-#[cfg(test)]
-fn observe_stdout_write() {
-    if let Some(observer) = STDOUT_WRITE_OBSERVER.with_borrow_mut(Option::take) {
-        observer();
-    }
-}
-
 pub(crate) fn print_error(error: &impl std::fmt::Display) {
     let escaped = error
         .to_string()
@@ -43,8 +25,6 @@ pub(crate) fn print_runtime_error(error: &RuntimeError) {
 }
 
 pub(crate) fn write_stdout(contents: &str) -> Result<(), RuntimeError> {
-    #[cfg(test)]
-    observe_stdout_write();
     let mut stdout = io::stdout().lock();
     write_output(&mut stdout, contents.as_bytes()).map(|_| ())
 }

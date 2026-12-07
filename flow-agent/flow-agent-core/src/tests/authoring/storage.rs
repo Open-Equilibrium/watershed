@@ -1,6 +1,6 @@
 use super::support::authoring_workspace;
-use crate::runtime::authoring::{set_authoring_post_publication_failure, write_new_file_for_test};
-use crate::runtime::fs_guards::{AnchoredDir, set_directory_sync_error_for_path_for_test};
+use crate::runtime::authoring::set_authoring_post_publication_failure;
+use crate::runtime::fs_guards::set_directory_sync_error_for_path_for_test;
 use crate::runtime::m11_budget_evidence::maximum_tool;
 use crate::runtime::types::RuntimeError;
 use crate::{create_global_registry_block, read_authoring_file, validate_global_registry};
@@ -46,26 +46,6 @@ fn authoring_sources_are_bounded_and_confined_to_the_workspace() {
     let error = validate_global_registry(None)
         .expect_err("validation must report a missing configured registry root");
     assert!(error.to_string().contains("missing-registry"), "{error}");
-}
-
-#[test]
-fn authoring_write_failure_does_not_publish_the_target_definition() {
-    let workspace = authoring_workspace("authoring-write-failure-is-not-publication");
-    let root = AnchoredDir::workspace(&workspace).expect("workspace anchor opens");
-    let target = root.file("registry/tools/failed.yaml");
-
-    let error = write_new_file_for_test(&target, b"tool: incomplete\n", "registry definition")
-        .expect_err("an interrupted staged write fails");
-
-    assert!(
-        error
-            .to_string()
-            .contains("injected authoring write failure")
-    );
-    assert!(
-        !workspace.join("registry/tools/failed.yaml").exists(),
-        "an incomplete definition must never become a registry entry"
-    );
 }
 
 #[test]

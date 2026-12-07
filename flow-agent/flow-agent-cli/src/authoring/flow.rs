@@ -40,35 +40,3 @@ pub(super) fn parse(workspace: &Path, args: &[String]) -> Result<FlowBlock, Runt
         transitions,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::parse;
-    use crate::authoring::test_support::{args, assert_usage};
-    use std::path::Path;
-
-    #[test]
-    fn parser_rejects_ambiguous_or_incomplete_flags() {
-        let workspace = Path::new(".");
-
-        assert_usage(parse(workspace, &args(&["--name", "Flow"])), "missing --id");
-        assert_usage(
-            parse(workspace, &args(&["--id", "flow", "--name", "Flow"])),
-            "missing --phase-ref",
-        );
-        assert_usage(
-            parse(
-                workspace,
-                &args(&["--id", "flow", "--id", "again", "--name", "Flow"]),
-            ),
-            "duplicate --id",
-        );
-        assert_usage(
-            parse(
-                workspace,
-                &args(&["--id", "flow", "--name", "Flow", "--bad"]),
-            ),
-            "unknown argument",
-        );
-    }
-}

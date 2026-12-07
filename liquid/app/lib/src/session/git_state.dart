@@ -31,12 +31,35 @@ typedef GitResult = ({String title, String? description});
 
 typedef GitRunning = ({String label, String? output, DateTime since});
 
+class _PullRequestDetail extends ValueNotifier<BridgePullRequestDetail?> {
+  _PullRequestDetail({required this.onWatched, required this.onUnwatched})
+    : super(null);
+
+  final VoidCallback onWatched;
+  final VoidCallback onUnwatched;
+
+  bool get watched => hasListeners;
+
+  @override
+  void addListener(VoidCallback listener) {
+    final first = !hasListeners;
+    super.addListener(listener);
+    if (first) onWatched();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) onUnwatched();
+  }
+}
+
 class GitState {
   GitState(this._git, {required this.onError}) {
-    _watch = _git.watch().listen(
-      (next) => status.value = next,
-      onError: (Object error) => problem.value = 'Git status is unavailable.',
-    );
+    _watch = _git.watch().listen((next) {
+      status.value = next;
+      _follow(next.pullRequest);
+    }, onError: (Object error) => problem.value = 'Git status is unavailable.');
   }
 
   final GitBackend _git;
@@ -48,7 +71,66 @@ class GitState {
   final problem = ValueNotifier<String?>(null);
   final running = ValueNotifier<GitRunning?>(null);
   final result = ValueNotifier<GitResult?>(null);
+  late final pullRequest = _PullRequestDetail(
+    onWatched: () => unawaited(readPullRequest()),
+    onUnwatched: () {
+      _pullTimer?.cancel();
+      _pullAttempt++;
+    },
+  );
   Timer? _resultTimer;
+  Timer? _pullTimer;
+  int _pullAttempt = 0;
+  BridgeBranchPullRequest? _followed;
+
+  void _follow(BridgeBranchPullRequest? pr) {
+    final followed = _followed;
+    if (pr?.number == followed?.number &&
+        pr?.state == followed?.state &&
+        pr?.draft == followed?.draft) {
+      return;
+    }
+    _followed = pr;
+    _pullAttempt++;
+    _pullTimer?.cancel();
+    pullRequest.value = null;
+    if (pr != null && pullRequest.watched) {
+      unawaited(readPullRequest());
+    }
+  }
+
+  Future<void> readPullRequest() async {
+    final number = _followed?.number;
+    if (number == null) return;
+    _pullTimer?.cancel();
+    final attempt = ++_pullAttempt;
+    final detail = await _git
+        .pullRequest(number)
+        .then<BridgePullRequestDetail?>(
+          (value) => value,
+          onError: (Object _) => null,
+        );
+    if (attempt != _pullAttempt) return;
+    if (detail != null) pullRequest.value = detail;
+    _schedulePullRequest();
+  }
+
+  void _schedulePullRequest() {
+    _pullTimer?.cancel();
+    if (_followed?.state != 'open') return;
+    final checks =
+        pullRequest.value?.checks ?? const <BridgePullRequestCheck>[];
+    final waiting =
+        checks.isEmpty ||
+        checks.any(
+          (check) =>
+              check.status == 'pending' || check.status == 'action-required',
+        );
+    _pullTimer = Timer(
+      Duration(seconds: waiting ? 45 : 60),
+      () => unawaited(readPullRequest()),
+    );
+  }
 
   bool get busy => running.value != null;
 
@@ -157,6 +239,7 @@ class GitState {
 
   void dispose() {
     _resultTimer?.cancel();
+    _pullTimer?.cancel();
     unawaited(_watch.cancel());
     _git.close();
   }
@@ -382,6 +465,9 @@ class NoCheckout implements GitBackend {
   static Never _unanswered() => throw _error;
 
   @override
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
+      _unanswered();
+  @override
   Future<BridgeGitStatus> status() async => _unanswered();
   @override
   Stream<BridgeGitStatus> watch() => Stream.error(_error);
@@ -433,14 +519,26 @@ class NoCheckout implements GitBackend {
   @override
   Future<List<BridgeFileChange>> branchChanges({
     required bool hideWhitespace,
+    String? baseRef,
   }) async => _unanswered();
   @override
   Future<String> branchPatch(
     String path, {
     required bool hideWhitespace,
+    String? baseRef,
   }) async => _unanswered();
   @override
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
+      _unanswered();
+  @override
+  Future<List<BridgePullRequestSummary>> pullRequests(
+    BridgePullRequestFilter filter,
+  ) async => _unanswered();
+  @override
+  Future<BridgeIssueListing> issues(BridgeIssueQuery query) async =>
+      _unanswered();
+  @override
+  Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async =>
       _unanswered();
   @override
   Future<void> runPullRequestAction(
@@ -448,6 +546,21 @@ class NoCheckout implements GitBackend {
     String action, {
     String? mergeMethod,
   }) async => _unanswered();
+  @override
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
+      _unanswered();
+  @override
+  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
+      _unanswered();
+  @override
+  Future<void> submitPullRequestReview(
+    int number,
+    BridgeReviewVerdict verdict,
+    String body,
+  ) async => _unanswered();
+  @override
+  Future<void> commentOnPullRequest(int number, String body) async =>
+      _unanswered();
   @override
   Future<BridgeCheckedOut> pullRequestWorktree(String url) async =>
       _unanswered();

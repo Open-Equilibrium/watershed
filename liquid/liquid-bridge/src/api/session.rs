@@ -4,18 +4,29 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
+use meta_harness_core::ReviewComment;
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
-    Automation, LineageChanges, LocalServer, StartThread, ThreadEvent, ThreadSummary, TurnStatus,
-    Watch, Workspace, default_home, visible_name,
+    Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, ProviderStatusKey,
+    StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace,
+    default_home, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::permissions_of;
-use crate::api::details::{BridgeAutomation, BridgeLineage, BridgeLocalServer, BridgeUsageLimits};
+use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
+use crate::api::details::{
+    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
+    BridgeRepository, BridgeUsageLimits,
+};
 use crate::api::events::{BridgeEvent, BridgeFileChange};
+use crate::api::files::{
+    BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
+};
 use crate::api::git::GitCheckout;
+use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
+use crate::api::terminal::{BridgeTerminalEvent, grid};
 use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, BridgeTurn};
 use crate::convert;
 use crate::frb_generated::StreamSink;
@@ -25,6 +36,35 @@ use crate::threads;
 use liquid_core::LIQUID_AI;
 
 const LINEAGE_SETTLE: Duration = Duration::from_millis(250);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeReviewComment {
+    pub section_id: String,
+    pub section_title: String,
+    pub file_path: String,
+    pub start_index: i64,
+    pub end_index: i64,
+    pub range_label: String,
+    pub text: String,
+    pub diff: String,
+    pub fence_language: Option<String>,
+}
+
+impl From<BridgeReviewComment> for ReviewComment {
+    fn from(comment: BridgeReviewComment) -> Self {
+        Self {
+            section_id: comment.section_id,
+            section_title: comment.section_title,
+            file_path: comment.file_path,
+            start_index: comment.start_index.max(0) as u64,
+            end_index: comment.end_index.max(0) as u64,
+            range_label: comment.range_label,
+            text: comment.text,
+            diff: comment.diff,
+            fence_language: comment.fence_language,
+        }
+    }
+}
 
 pub(crate) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread()
@@ -40,6 +80,26 @@ pub struct BridgeProvider {
     pub name: String,
     pub available: bool,
     pub models: Vec<BridgeModel>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeProviderStatusKey {
+    Disabled,
+    Neutral,
+    Ready,
+    Warning,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderStatus {
+    pub instance: String,
+    pub name: String,
+    pub enabled: bool,
+    pub status: BridgeProviderStatusKey,
+    pub headline: String,
+    pub detail: Option<String>,
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +126,30 @@ pub struct BridgeModelChoice {
     pub values: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeModelFavorite {
+    pub provider: String,
+    pub model: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSlashCommand {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderSkill {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeCatalog {
+    pub commands: Vec<BridgeSlashCommand>,
+    pub skills: Vec<BridgeProviderSkill>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgePermissions {
     Supervised,
@@ -89,10 +173,51 @@ pub struct BridgeThreadSummary {
     pub worktree: Option<String>,
     pub running: bool,
     pub archived: bool,
-    pub movable: bool,
-    pub harness_known: bool,
-    pub moving: Option<crate::api::moves::BridgeMoving>,
     pub visited_ms: Option<i64>,
+    pub state: Option<BridgeThreadState>,
+    pub placement: BridgeThreadPlacement,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BridgeThreadPlacement {
+    pub pinned: bool,
+    pub pin_order_key: Option<String>,
+    pub created_ms: Option<i64>,
+    pub inbox_ms: Option<i64>,
+    pub sent_ms: Option<i64>,
+    pub working: bool,
+    pub settled: bool,
+    pub settled_ms: Option<i64>,
+    pub snoozed_until_ms: Option<i64>,
+    pub raised_hand: bool,
+    pub completed_run: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeThreadChange {
+    Pin,
+    Unpin,
+    Settle,
+    Unsettle,
+    Unsnooze,
+    MarkUnread,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadMatch {
+    pub thread_id: String,
+    pub snippet: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeThreadState {
+    PendingApproval,
+    AwaitingInput,
+    Working,
+    Connecting,
+    Waiting,
+    Failed,
+    Completed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,18 +282,119 @@ impl AgentHost {
             .collect())
     }
 
+    pub fn provider_statuses(&self) -> Result<Vec<BridgeProviderStatus>, String> {
+        Ok(run(self.host.provider_statuses())?
+            .into_iter()
+            .map(|status| BridgeProviderStatus {
+                instance: status.instance,
+                name: status.name,
+                enabled: status.enabled,
+                status: match status.status {
+                    ProviderStatusKey::Disabled => BridgeProviderStatusKey::Disabled,
+                    ProviderStatusKey::Neutral => BridgeProviderStatusKey::Neutral,
+                    ProviderStatusKey::Ready => BridgeProviderStatusKey::Ready,
+                    ProviderStatusKey::Warning => BridgeProviderStatusKey::Warning,
+                    ProviderStatusKey::Error => BridgeProviderStatusKey::Error,
+                },
+                headline: status.headline,
+                detail: status.detail,
+                version: status.version,
+            })
+            .collect())
+    }
+
     pub fn environment_name(&self) -> Result<String, String> {
         run(self.host.environment_name()).map(|name| visible_name(&name))
     }
 
-    pub fn writer_model(&self) -> Result<Option<BridgeModelChoice>, String> {
-        Ok(run(self.host.writer_model())?.map(|m| convert::model_choice(&m)))
+    pub fn text_generation_model(&self) -> Result<Option<BridgeModelChoice>, String> {
+        Ok(run(self.host.text_generation_model())?.map(|m| convert::model_choice(&m)))
     }
 
-    pub fn set_writer_model(&self, choice: BridgeModelChoice) -> Result<(), String> {
+    pub fn upload_attachment(
+        &self,
+        kind: BridgeAttachmentKind,
+        name: String,
+        mime_type: String,
+        bytes: Vec<u8>,
+    ) -> Result<BridgeAttachment, String> {
         run(self
             .host
-            .set_writer_model(&convert::to_model_choice(choice)?))
+            .upload_attachment(kind.into(), &name, &mime_type, &bytes))
+        .map(BridgeAttachment::from)
+    }
+
+    pub fn discard_attachment(&self, id: String) -> Result<(), String> {
+        run(self.host.discard_attachment(&id))
+    }
+
+    pub fn source_control_writer_model(&self) -> Result<Option<BridgeModelChoice>, String> {
+        Ok(run(self.host.source_control_writer_model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn set_source_control_writer_model(
+        &self,
+        choice: Option<BridgeModelChoice>,
+    ) -> Result<(), String> {
+        let choice = choice.map(convert::to_model_choice).transpose()?;
+        run(self.host.set_source_control_writer_model(choice.as_ref()))
+    }
+
+    pub fn set_text_generation_model(&self, choice: BridgeModelChoice) -> Result<(), String> {
+        run(self
+            .host
+            .set_text_generation_model(&convert::to_model_choice(choice)?))
+    }
+
+    pub fn favorites(&self) -> Result<Vec<BridgeModelFavorite>, String> {
+        Ok(run(self.host.favorites())?
+            .into_iter()
+            .map(|favorite| BridgeModelFavorite {
+                provider: favorite.provider,
+                model: favorite.model,
+            })
+            .collect())
+    }
+
+    pub fn catalog(&self, cwd: String, instance: String) -> Result<BridgeCatalog, String> {
+        let catalog = run(self.host.catalog(&cwd, &instance))?;
+        Ok(BridgeCatalog {
+            commands: catalog
+                .commands
+                .into_iter()
+                .map(|command| BridgeSlashCommand {
+                    name: command.name,
+                    description: command.description,
+                })
+                .collect(),
+            skills: catalog
+                .skills
+                .into_iter()
+                .map(|skill| BridgeProviderSkill {
+                    name: skill.name,
+                    description: skill.description,
+                })
+                .collect(),
+        })
+    }
+
+    pub fn host_settings(&self) -> Result<BridgeHostSettings, String> {
+        Ok(run(self.host.host_settings())?.into())
+    }
+
+    pub fn update_host_settings(&self, patch: BridgeHostSettingsPatch) -> Result<(), String> {
+        run(self.host.update_host_settings(&patch.into()))
+    }
+
+    pub fn set_favorites(&self, favorites: Vec<BridgeModelFavorite>) -> Result<(), String> {
+        let favorites: Vec<ModelFavorite> = favorites
+            .into_iter()
+            .map(|favorite| ModelFavorite {
+                provider: favorite.provider,
+                model: favorite.model,
+            })
+            .collect();
+        run(self.host.set_favorites(&favorites))
     }
 
     pub fn threads(&self) -> Result<Vec<BridgeHostThread>, String> {
@@ -216,6 +442,7 @@ impl AgentProject {
         base: Option<String>,
         worktree: Option<String>,
         permissions: BridgePermissions,
+        attachments: Vec<BridgeAttachment>,
     ) -> Result<AgentSession, String> {
         let thread = run(self.project.start(StartThread {
             text,
@@ -227,6 +454,7 @@ impl AgentProject {
             },
             permissions: permissions_of(permissions),
             message_id: None,
+            attachments: attachments.into_iter().map(Attachment::from).collect(),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
     }
@@ -238,6 +466,7 @@ impl AgentProject {
         base: Option<String>,
         worktree: Option<String>,
         permissions: BridgePermissions,
+        attachments: Vec<BridgeAttachment>,
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
@@ -246,9 +475,11 @@ impl AgentProject {
             base,
             worktree,
             permissions,
+            attachments,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn start_built_in_in(
         &self,
         folder: &Path,
@@ -257,9 +488,10 @@ impl AgentProject {
         base: Option<String>,
         worktree: Option<String>,
         permissions: BridgePermissions,
+        attachments: Vec<BridgeAttachment>,
     ) -> Result<AgentSession, String> {
         let created_worktree = base.is_some();
-        let session = self.start(text, model, base, worktree, permissions)?;
+        let session = self.start(text, model, base, worktree, permissions, attachments)?;
         if let Err(error) = threads::remember(folder, &session.id(), LIQUID_AI) {
             let _ = self.delete(session.id(), created_worktree);
             return Err(error);
@@ -297,6 +529,30 @@ impl AgentProject {
 
     pub fn archive(&self, id: String, archived: bool) -> Result<(), String> {
         run(self.project.archive(&id, archived))
+    }
+
+    pub fn rename(&self, id: String, title: String) -> Result<(), String> {
+        run(self.project.rename(&id, &title))
+    }
+
+    pub fn change_thread(&self, id: String, change: BridgeThreadChange) -> Result<(), String> {
+        run(self.project.change(&id, &convert::thread_change(change)))
+    }
+
+    pub fn snooze_thread(&self, id: String, until_ms: i64) -> Result<(), String> {
+        let until_ms = until_ms.max(0) as u64;
+        run(self.project.change(&id, &ThreadChange::Snooze { until_ms }))
+    }
+
+    pub fn search_threads(&self, query: String) -> Result<Vec<BridgeThreadMatch>, String> {
+        let found = run(self.project.search(&query))?;
+        Ok(found
+            .into_iter()
+            .map(|found| BridgeThreadMatch {
+                thread_id: found.thread_id,
+                snippet: found.snippet,
+            })
+            .collect())
     }
 
     pub fn git(&self) -> GitCheckout {
@@ -360,6 +616,7 @@ pub struct AgentSession {
     automations: Mutex<Option<Watch<Vec<Automation>>>>,
     servers_generation: stream::Generation,
     automations_generation: stream::Generation,
+    terminal_generations: Mutex<HashMap<String, stream::Generation>>,
     lineage: Mutex<Option<LineageChanges>>,
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
@@ -389,6 +646,7 @@ impl AgentSession {
             automations: Mutex::default(),
             servers_generation: stream::Generation::default(),
             automations_generation: stream::Generation::default(),
+            terminal_generations: Mutex::default(),
             lineage: Mutex::default(),
             events_generation: stream::Generation::default(),
             lineage_generation: stream::Generation::default(),
@@ -505,8 +763,21 @@ impl AgentSession {
         snapshot
     }
 
-    pub fn send(&self, text: String, steer: bool) -> Result<(), String> {
-        run(self.thread.send(&text, steer))
+    pub fn send(
+        &self,
+        text: String,
+        steer: bool,
+        attachments: Vec<BridgeAttachment>,
+        review_comments: Vec<BridgeReviewComment>,
+    ) -> Result<(), String> {
+        let attachments: Vec<Attachment> = attachments.into_iter().map(Attachment::from).collect();
+        let review_comments: Vec<ReviewComment> = review_comments
+            .into_iter()
+            .map(ReviewComment::from)
+            .collect();
+        run(self
+            .thread
+            .send_with(&text, steer, &attachments, &review_comments))
     }
 
     pub fn stop(&self) -> Result<(), String> {
@@ -834,6 +1105,134 @@ impl AgentSession {
 
     pub fn usage_limits(&self) -> Result<Option<BridgeUsageLimits>, String> {
         Ok(run(self.thread.usage_limits())?.map(convert::usage_limits))
+    }
+
+    pub fn editors(&self) -> Result<Vec<String>, String> {
+        run(self.thread.editors())
+    }
+
+    pub fn repositories(&self) -> Result<Vec<BridgeRepository>, String> {
+        Ok(convert::repositories(run(self.thread.repositories())?))
+    }
+
+    pub fn project_scripts(&self) -> Result<Vec<BridgeProjectScript>, String> {
+        Ok(convert::project_scripts(run(self
+            .thread
+            .project_scripts())?))
+    }
+
+    pub fn open_in_editor(&self, editor: String) -> Result<(), String> {
+        run(self.thread.open_in_editor(&editor))
+    }
+
+    pub fn terminal_open(&self, terminal: String, cols: i64, rows: i64) -> Result<(), String> {
+        let (cols, rows) = grid(cols, rows)?;
+        run(self.thread.terminal_open(&terminal, cols, rows))
+    }
+
+    pub fn terminal_write(&self, terminal: String, data: String) -> Result<(), String> {
+        run(self.thread.terminal_write(&terminal, &data))
+    }
+
+    pub fn terminal_resize(&self, terminal: String, cols: i64, rows: i64) -> Result<(), String> {
+        let (cols, rows) = grid(cols, rows)?;
+        run(self.thread.terminal_resize(&terminal, cols, rows))
+    }
+
+    pub fn terminal_clear(&self, terminal: String) -> Result<(), String> {
+        run(self.thread.terminal_clear(&terminal))
+    }
+
+    pub fn terminal_close(&self, terminal: String) -> Result<(), String> {
+        run(self.thread.terminal_close(&terminal))
+    }
+
+    pub fn terminal_events(
+        &self,
+        terminal: String,
+        cols: i64,
+        rows: i64,
+        sink: StreamSink<BridgeTerminalEvent>,
+    ) -> Result<(), String> {
+        let (cols, rows) = grid(cols, rows)?;
+        let mut ended = self
+            .terminal_generations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(terminal.clone())
+            .or_default()
+            .replace();
+        let thread = self.thread.clone();
+        attach_results(sink, move |mut deliver| {
+            RUNTIME.spawn(async move {
+                let mut events = match thread.terminal_events(&terminal, cols, rows).await {
+                    Ok(events) => events,
+                    Err(error) => {
+                        deliver(Err(error));
+                        return;
+                    }
+                };
+                while let Some(Some(event)) = until_ended(&mut ended, events.recv()).await {
+                    if !deliver(Ok(BridgeTerminalEvent::from(event))) {
+                        return;
+                    }
+                }
+            });
+            Ok(())
+        })
+    }
+
+    pub fn terminal_stop(&self, terminal: String) {
+        if let Some(generation) = self
+            .terminal_generations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&terminal)
+        {
+            generation.stop();
+        }
+    }
+
+    pub fn files_list(&self, directory: Option<String>) -> Result<BridgeFileListing, String> {
+        run(self.thread.list_files(directory.as_deref())).map(BridgeFileListing::from)
+    }
+
+    pub fn files_read(&self, path: String) -> Result<BridgeFileContents, String> {
+        run(self.thread.read_file(&path)).map(BridgeFileContents::from)
+    }
+
+    pub fn files_asset(&self, path: String) -> Result<BridgeFileAsset, String> {
+        run(self.thread.read_asset(&path)).map(crate::convert::file_asset)
+    }
+
+    pub fn files_save(&self, path: String) -> Result<String, String> {
+        let file = BridgeFileContents::from(run(self.thread.read_file(&path))?);
+        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        let name = path.rsplit('/').next().unwrap_or(&path);
+        crate::api::files::save_contents(&downloads, name, &file)
+            .map(|saved| saved.to_string_lossy().into_owned())
+    }
+
+    pub fn files_search(
+        &self,
+        query: String,
+        limit: i64,
+        case_sensitive: bool,
+        whole_word: bool,
+        regex: bool,
+    ) -> Result<BridgeContentSearch, String> {
+        let query = meta_harness_core::ContentQuery {
+            query,
+            limit: u64::try_from(limit).unwrap_or(200),
+            case_sensitive,
+            whole_word,
+            regex,
+        };
+        run(self.thread.search_files(query)).map(BridgeContentSearch::from)
+    }
+
+    pub fn host_resources(&self) -> Result<BridgeHostResources, String> {
+        Ok(convert::host_resources(run(self.thread.host_resources())?))
     }
 
     pub fn export_record(&self, host: String, day: String) -> Result<String, String> {

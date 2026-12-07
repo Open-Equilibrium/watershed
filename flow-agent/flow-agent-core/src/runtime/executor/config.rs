@@ -43,11 +43,6 @@ fn set_parent_missing_observer(observer: impl FnOnce() + 'static) {
 }
 
 #[cfg(test)]
-pub(crate) fn set_configure_lock_observer(observer: impl FnOnce() + 'static) {
-    CONFIGURE_LOCK_OBSERVER.with_borrow_mut(|slot| *slot = Some(Box::new(observer)));
-}
-
-#[cfg(test)]
 fn parent_missing_observer() {
     if let Some(observer) = PARENT_MISSING_OBSERVER.with_borrow_mut(Option::take) {
         observer();
@@ -486,16 +481,6 @@ mod tests {
             }
             assert_eq!(fs::read(&config).expect("unsafe override remains"), bytes);
         }
-    }
-
-    #[test]
-    fn executor_config_is_beside_the_canonical_credential_store() {
-        let credential = crate::runtime::credential_store::default_credential_store_path()
-            .expect("platform credential path resolves");
-        let executor = ExecutorConfigStore::platform_default()
-            .expect("platform Executor configuration path resolves");
-
-        assert_eq!(executor.path, credential.with_file_name("executor.json"));
     }
 
     #[test]

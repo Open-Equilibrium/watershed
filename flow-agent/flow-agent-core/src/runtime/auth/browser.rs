@@ -122,19 +122,6 @@ pub(crate) fn build_authorize_url(state: &str, challenge: &str) -> String {
     format!("{OPENAI_AUTHORIZE_URL}?{query}")
 }
 
-#[cfg(test)]
-pub(crate) fn read_loopback_callback(
-    stream: &mut TcpStream,
-    expected_state: &str,
-) -> Result<OAuthCallback, RuntimeError> {
-    read_loopback_callback_until(
-        stream,
-        expected_state,
-        Instant::now() + Duration::from_secs(5),
-        LOOPBACK_CALLBACK_CONNECTION_DEADLINE,
-    )
-}
-
 pub(crate) fn read_loopback_callback_until(
     stream: &mut TcpStream,
     expected_state: &str,
@@ -210,4 +197,17 @@ pub(crate) fn spawn_reaped(command: &mut Command) -> Result<Pid, RuntimeError> {
         let _ = child.wait();
     });
     Ok(pid)
+}
+
+#[cfg(test)]
+pub(crate) fn read_loopback_callback(
+    stream: &mut TcpStream,
+    expected_state: &str,
+) -> Result<OAuthCallback, RuntimeError> {
+    read_loopback_callback_until(
+        stream,
+        expected_state,
+        Instant::now() + Duration::from_secs(5),
+        LOOPBACK_CALLBACK_CONNECTION_DEADLINE,
+    )
 }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../workspace/document_find.dart';
 import '../diff/revert_dialog.dart';
 import '../format.dart';
 import '../rust/api/events.dart';
@@ -14,9 +15,12 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/markdown_view.dart';
 import 'agent_cards.dart';
+import 'chat_settings.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
+import 'plan_card.dart';
 import 'new_agent_page.dart';
 import 'start_page.dart';
 import 'task_list_row.dart';
@@ -28,15 +32,21 @@ class ChatView extends StatefulWidget {
     this.input,
     this.onOpenDiff,
     this.cards,
+    this.finding,
+    this.chatSettings,
   });
 
   final SessionState state;
+
+  final ChatSettingsController? chatSettings;
 
   final ValueChanged<int>? onOpenDiff;
 
   final Widget? input;
 
   final AgentCards? cards;
+
+  final ValueNotifier<bool>? finding;
 
   @override
   State<ChatView> createState() => _ChatViewState();
@@ -47,22 +57,68 @@ class _ChatViewState extends State<ChatView> {
 
   final _scroll = ScrollController();
 
+  final _away = ValueNotifier(false);
+
   final _itemKeys = <int, GlobalKey>{};
+
+  var _query = '';
+  var _hits = const <ItemView>[];
+  var _hit = 0;
+
+  void _search(String query) => setState(() {
+    final needle = query.toLowerCase();
+    _query = query;
+    _hits = needle.isEmpty
+        ? const []
+        : [
+            for (final item in widget.state.items.value)
+              if (item.text.value.toLowerCase().contains(needle)) item,
+          ];
+    _hit = 0;
+    _reveal();
+  });
+
+  void _step(int by) {
+    if (_hits.isEmpty) return;
+    setState(() => _hit = (_hit + by) % _hits.length);
+    _reveal();
+  }
+
+  void _reveal() {
+    if (_hits.isNotEmpty) unawaited(_scrollTo(_hits[_hit].turn));
+  }
+
+  String get _count => _hits.isEmpty
+      ? (_query.isEmpty ? '' : 'No results')
+      : '${_hit + 1} of ${_hits.length}';
 
   @override
   void initState() {
     super.initState();
     widget.state.scrollChatTo.addListener(_scrollRequested);
     widget.state.items.addListener(_pruneItemKeys);
+    _scroll.addListener(_scrolled);
   }
 
   @override
   void dispose() {
     widget.state.scrollChatTo.removeListener(_scrollRequested);
     widget.state.items.removeListener(_pruneItemKeys);
+    _scroll.removeListener(_scrolled);
     _scroll.dispose();
+    _away.dispose();
     super.dispose();
   }
+
+  void _scrolled() => _away.value = _scroll.hasClients && _scroll.offset > 1;
+
+  void _scrollToEnd() => unawaited(
+    _scroll.animateTo(
+      0,
+      duration: WsMetrics.motionPanel,
+      curve: Curves.easeOut,
+    ),
+  );
 
   void _pruneItemKeys() {
     final ids = {for (final item in widget.state.items.value) item.id};
@@ -119,9 +175,13 @@ class _ChatViewState extends State<ChatView> {
           state.agents.mentions,
           state.agents.composing,
           ?widget.cards?.changes,
+          ?widget.chatSettings,
         ]),
         builder: (context, _) {
-          final items = state.items.value;
+          final items = _shown(
+            state.items.value,
+            widget.chatSettings?.value.toolCalls ?? ToolCallVisibility.showAll,
+          );
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
             return state.session != null && state.readingChat.value
@@ -135,6 +195,7 @@ class _ChatViewState extends State<ChatView> {
                 : StartPage(state: state);
           }
           final extras = agentExtras(state, items);
+          final rows = _rows(items, extras);
           final request = state.request.value;
           final approval = request?.approval;
           final above = [
@@ -143,79 +204,328 @@ class _ChatViewState extends State<ChatView> {
             ...?widget.cards?.of(state.session?.id),
           ];
           final offset = above.length;
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ListView.builder(
-              controller: _scroll,
-              shrinkWrap: true,
-              reverse: true,
-              padding: EdgeInsets.only(
-                top: WsMetrics.space5,
-                bottom:
-                    WsMetrics.space5 +
-                    (widget.input == null ? 0 : inputClearance),
-              ),
-              itemCount: items.length + offset,
-              itemBuilder: (context, index) {
-                if (index < offset) {
-                  return Center(
-                    child: SizedBox(
-                      width: readingWidth,
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: WsMetrics.space4,
-                        ),
-                        child: above[index],
-                      ),
-                    ),
-                  );
-                }
-                final item = items[items.length - 1 - (index - offset)];
-                return Center(
-                  key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
-                  child: SizedBox(
-                    width: readingWidth,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: WsMetrics.space4),
-                      child: RepaintBoundary(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (extras.divider.contains(item.id))
-                              const SinceLastVisit(),
-                            if (item.routine != null)
-                              RoutineHeading(state: state, item: item),
-                            switch (item.marker) {
-                              final text? => MoveMarker(text),
-                              null => switch (item.turnEnd) {
-                                final turn? => TurnChanges(
-                                  turn: turn,
-                                  onOpenDiff: widget.onOpenDiff == null
-                                      ? null
-                                      : () => widget.onOpenDiff!(turn.number),
-                                  onRevert: () => unawaited(
-                                    confirmRevert(context, state, turn.number),
-                                  ),
-                                ),
-                                null => ItemTile(item: item, state: state),
-                              },
-                            },
-                            if (extras.lastOfTurn.contains(item.id))
-                              AgentTurnLines(state: state, turn: item.turn),
-                            for (final mention
-                                in extras.mentionsAfter[item.id] ?? const [])
-                              MentionBlock(state: state, mention: mention),
-                          ],
-                        ),
-                      ),
-                    ),
+          return Stack(
+            children: [
+              Align(
+                alignment: Alignment.topCenter,
+                child: ListView.builder(
+                  controller: _scroll,
+                  shrinkWrap: true,
+                  reverse: true,
+                  padding: EdgeInsets.only(
+                    top: WsMetrics.space5,
+                    bottom:
+                        WsMetrics.space5 +
+                        (widget.input == null ? 0 : inputClearance),
                   ),
-                );
-              },
-            ),
+                  itemCount: rows.length + offset,
+                  itemBuilder: (context, index) {
+                    if (index < offset) {
+                      return Center(
+                        child: SizedBox(
+                          width: readingWidth,
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: WsMetrics.space4,
+                            ),
+                            child: above[index],
+                          ),
+                        ),
+                      );
+                    }
+                    final row = rows[rows.length - 1 - (index - offset)];
+                    final item = row.first;
+                    return Center(
+                      key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
+                      child: SizedBox(
+                        width: readingWidth,
+                        child: Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: WsMetrics.space4,
+                          ),
+                          child: RepaintBoundary(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (row.length > 1) ...[
+                                  WorkGroup(items: row),
+                                  if (extras.lastOfTurn.contains(row.last.id))
+                                    AgentTurnLines(
+                                      state: state,
+                                      turn: row.last.turn,
+                                    ),
+                                  for (final mention
+                                      in extras.mentionsAfter[row.last.id] ??
+                                          const [])
+                                    MentionBlock(
+                                      state: state,
+                                      mention: mention,
+                                    ),
+                                ] else ...[
+                                  if (extras.divider.contains(item.id))
+                                    const SinceLastVisit(),
+                                  if (item.routine != null)
+                                    RoutineHeading(state: state, item: item),
+                                  switch (item.marker) {
+                                    final text? => MoveMarker(text),
+                                    null => switch (item.turnEnd) {
+                                      final turn? => TurnChanges(
+                                        turn: turn,
+                                        onOpenDiff: widget.onOpenDiff == null
+                                            ? null
+                                            : () => widget.onOpenDiff!(
+                                                turn.number,
+                                              ),
+                                        onRevert: () => unawaited(
+                                          confirmRevert(
+                                            context,
+                                            state,
+                                            turn.number,
+                                          ),
+                                        ),
+                                      ),
+                                      null => ItemTile(
+                                        item: item,
+                                        state: state,
+                                      ),
+                                    },
+                                  },
+                                  if (extras.lastOfTurn.contains(item.id))
+                                    AgentTurnLines(
+                                      state: state,
+                                      turn: item.turn,
+                                    ),
+                                  for (final mention
+                                      in extras.mentionsAfter[item.id] ??
+                                          const [])
+                                    MentionBlock(
+                                      state: state,
+                                      mention: mention,
+                                    ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: widget.input == null
+                    ? WsMetrics.space4
+                    : inputClearance,
+                child: ValueListenableBuilder(
+                  valueListenable: _away,
+                  builder: (context, away, _) => away
+                      ? Center(
+                          child: SecondaryButton(
+                            label: 'Scroll to end',
+                            icon: LucideIcons.chevronDown,
+                            onPressed: _scrollToEnd,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+              Positioned(
+                top: WsMetrics.space5,
+                bottom: widget.input == null
+                    ? WsMetrics.space5
+                    : inputClearance,
+                right: WsMetrics.space2,
+                width: WsMetrics.space4,
+                child: _Minimap(
+                  prompts: [
+                    for (final item in items)
+                      if (item.kind == BridgeItemKind.userMessage) item,
+                  ],
+                  onJump: (prompt) => unawaited(_scrollTo(prompt.turn)),
+                ),
+              ),
+              Positioned(
+                top: WsMetrics.space4,
+                right: WsMetrics.space5,
+                child: ValueListenableBuilder(
+                  valueListenable: widget.finding ?? _never,
+                  builder: (context, finding, _) => finding
+                      ? DocumentFind(
+                          label: _count,
+                          onQuery: _search,
+                          onStep: _step,
+                          onClose: () => widget.finding!.value = false,
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+            ],
           );
         },
       ),
+    );
+  }
+}
+
+final _never = ValueNotifier(false);
+
+class _Minimap extends StatelessWidget {
+  const _Minimap({required this.prompts, required this.onJump});
+
+  final List<ItemView> prompts;
+
+  final ValueChanged<ItemView> onJump;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Column(
+      children: [
+        for (final prompt in prompts)
+          Expanded(
+            child: Tooltip(
+              message: prompt.text.value,
+              child: InkWell(
+                onTap: () => onJump(prompt),
+                child: Center(
+                  child: Container(
+                    width: WsMetrics.space4,
+                    height: 2,
+                    color: ws.textFaint,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
+  bool plain(ItemView item) =>
+      _isToolCall(item) &&
+      item.marker == null &&
+      item.turnEnd == null &&
+      item.routine == null &&
+      !extras.divider.contains(item.id);
+  bool endsWithExtras(ItemView item) =>
+      extras.lastOfTurn.contains(item.id) ||
+      (extras.mentionsAfter[item.id]?.isNotEmpty ?? false);
+  final rows = <List<ItemView>>[];
+  for (final item in items) {
+    if (rows.isNotEmpty &&
+        plain(item) &&
+        plain(rows.last.last) &&
+        !endsWithExtras(rows.last.last)) {
+      rows.last.add(item);
+    } else {
+      rows.add([item]);
+    }
+  }
+  return rows;
+}
+
+List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
+    switch (visibility) {
+      ToolCallVisibility.showAll => items,
+      ToolCallVisibility.hideSuccessful => [
+        for (final item in items)
+          if (!(_isToolCall(item) && item.outcome.value?.failed == false)) item,
+      ],
+      ToolCallVisibility.hideAll => [
+        for (final item in items)
+          if (!_isToolCall(item)) item,
+      ],
+      ToolCallVisibility.zen => [
+        for (final item in items)
+          if (!_isToolCall(item) && item.kind != BridgeItemKind.reasoning) item,
+      ],
+    };
+
+bool _isToolCall(ItemView item) =>
+    item.opening == BridgeOpening.none &&
+    switch (item.kind) {
+      BridgeItemKind.userMessage ||
+      BridgeItemKind.assistantMessage ||
+      BridgeItemKind.reasoning ||
+      BridgeItemKind.error ||
+      BridgeItemKind.taskList ||
+      BridgeItemKind.proposedPlan => false,
+      _ => true,
+    };
+
+class WorkGroup extends StatefulWidget {
+  const WorkGroup({super.key, required this.items});
+
+  final List<ItemView> items;
+
+  @override
+  State<WorkGroup> createState() => _WorkGroupState();
+}
+
+class _WorkGroupState extends State<WorkGroup> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final count = widget.items.length;
+    final style = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        for (final item in widget.items) item.outcome,
+      ]),
+      builder: (context, _) {
+        final running = widget.items
+            .where((item) => item.outcome.value == null)
+            .length;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              key: const Key('tool group'),
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              onTap: () => setState(() => _open = !_open),
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space4,
+                ),
+                decoration: BoxDecoration(
+                  color: ws.subtle,
+                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _open
+                          ? LucideIcons.chevronDown
+                          : LucideIcons.chevronRight,
+                      size: 14,
+                      color: ws.textMuted,
+                    ),
+                    const SizedBox(width: WsMetrics.space3),
+                    Text('$count tool calls', style: style),
+                    if (running > 0) ...[
+                      const SizedBox(width: WsMetrics.space3),
+                      Text('$running running', style: style),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (_open)
+              for (final item in widget.items)
+                Padding(
+                  padding: const EdgeInsets.only(top: WsMetrics.space2),
+                  child: ToolRow(item: item),
+                ),
+          ],
+        );
+      },
     );
   }
 }
@@ -430,32 +740,41 @@ class ItemTile extends StatelessWidget {
           ),
           BridgeItemKind.assistantMessage => _HoverActions(
             end: false,
-            message: SelectableText(text, style: prose),
+            message: MarkdownView(text: text, chat: true),
             actions: [
               GhostButton(
                 label: 'Copy message',
                 onPressed: () =>
                     unawaited(Clipboard.setData(ClipboardData(text: text))),
               ),
-              if (item.outcome.value != null)
+              if (item.outcome.value != null) ...[
+                GhostButton(
+                  label: 'Reply to this response',
+                  onPressed: () => state.draft.value = _quoted(text),
+                ),
                 GhostButton(
                   label: 'Fork from this response',
                   onPressed: () => unawaited(state.fork(item.turn)),
                 ),
+              ],
             ],
           ),
           BridgeItemKind.reasoning => Text(
-            'Thinking',
+            item.outcome.value == null ? 'Thinking' : 'Thought',
             style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
           ),
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item, state: state),
+          BridgeItemKind.proposedPlan => PlanCard(text: text),
           _ => ToolRow(item: item),
         };
       },
     );
   }
 }
+
+String _quoted(String text) =>
+    '${text.trimRight().split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n')}\n\n';
 
 class _HoverActions extends StatefulWidget {
   const _HoverActions({
@@ -489,8 +808,8 @@ class _HoverActionsState extends State<_HoverActions> {
           opacity: _hovered ? 1 : 0,
           child: IgnorePointer(
             ignoring: !_hovered,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Wrap(
+              alignment: widget.end ? WrapAlignment.end : WrapAlignment.start,
               children: widget.actions,
             ),
           ),

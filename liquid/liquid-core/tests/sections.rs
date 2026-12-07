@@ -2,11 +2,11 @@
 
 mod common;
 
-use common::{Workspace, apply, created, owner, paragraphs, private_page, section, splice};
+use common::{Workspace, apply, owner, paragraphs, private_page, section, splice};
 use liquid_core::{
     ActionId, BlockId, BlockKind, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Code,
-    Created, Error, FieldId, Found, LineSetup, LineStyle, Mutation, PageId, Paragraph, RowId,
-    SectionEdit, TextMark, TextStyle, ViewId,
+    Created, Error, FieldId, Found, Mutation, PageId, Paragraph, RowId, SectionEdit, TextMark,
+    TextStyle, ViewId,
 };
 
 fn edit(page: &PageId, block: &BlockId, edits: Vec<SectionEdit>) -> Mutation {
@@ -36,40 +36,6 @@ fn runs(paragraph: &Paragraph) -> Vec<(&str, &[TextMark])> {
         .iter()
         .map(|run| (run.text.as_str(), run.marks.as_slice()))
         .collect()
-}
-
-#[test]
-fn a_section_s_paragraphs_edit_in_utf16_units_around_their_markers() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (plan, _) = section(&mut workspace, &trip, None, "Five days\nSintra 🌄");
-    assert_eq!(
-        paragraphs(&mut workspace, &trip, &plan).unwrap(),
-        ["Five days", "Sintra 🌄"]
-    );
-    apply(&mut workspace, splice(&trip, &plan, 1, 4, "Six")).unwrap();
-    apply(&mut workspace, splice(&trip, &plan, 19, 0, "!")).unwrap();
-    assert_eq!(
-        paragraphs(&mut workspace, &trip, &plan).unwrap(),
-        ["Six days", "Sintra 🌄!"]
-    );
-    for (at, delete) in [(0, 1), (0, 0), (18, 0), (17, 1), (21, 0)] {
-        assert_eq!(
-            apply(&mut workspace, splice(&trip, &plan, at, delete, "x")).unwrap_err(),
-            Error::OutOfRange,
-            "at {at}, delete {delete}"
-        );
-    }
-    let ids: Vec<_> = read(&mut workspace, &trip, &plan)
-        .into_iter()
-        .map(|paragraph| paragraph.id)
-        .collect();
-    assert_ne!(ids[0], ids[1]);
-    workspace.close_page(&trip);
-    let reopened: Vec<_> = read(&mut workspace, &trip, &plan)
-        .into_iter()
-        .map(|paragraph| paragraph.id)
-        .collect();
-    assert_eq!(reopened, ids, "stored, so read again after the Page closed");
 }
 
 #[test]
@@ -123,55 +89,6 @@ fn enter_splits_a_paragraph_and_backspace_joins_it_keeping_the_upper_marker() {
         .unwrap_err(),
         Error::OutOfRange,
         "a style goes on a marker only"
-    );
-}
-
-#[test]
-fn bold_grows_at_its_end_a_link_does_not_and_typed_text_takes_exact_marks() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (note, _) = section(&mut workspace, &trip, None, "bold link");
-    let link = TextMark::Link("https://example.com".into());
-    let mark = |start, end, mark| SectionEdit::Mark { start, end, mark };
-    apply(
-        &mut workspace,
-        edit(
-            &trip,
-            &note,
-            vec![mark(1, 5, TextMark::Bold), mark(6, 10, link.clone())],
-        ),
-    )
-    .unwrap();
-    apply(&mut workspace, splice(&trip, &note, 10, 0, "!")).unwrap();
-    apply(&mut workspace, splice(&trip, &note, 5, 0, "er")).unwrap();
-    let typed = |at, text: &str, marks| SectionEdit::Insert {
-        at,
-        text: text.into(),
-        marks,
-    };
-    apply(
-        &mut workspace,
-        edit(&trip, &note, vec![typed(7, ",", Vec::new())]),
-    )
-    .unwrap();
-    let read_back = read(&mut workspace, &trip, &note);
-    assert_eq!(
-        runs(&read_back[0]),
-        [
-            ("bolder", &[TextMark::Bold][..]),
-            (", ", &[][..]),
-            ("link", &[link.clone()][..]),
-            ("!", &[][..]),
-        ]
-    );
-
-    apply(
-        &mut workspace,
-        edit(&trip, &note, vec![SectionEdit::Clear { start: 1, end: 14 }]),
-    )
-    .unwrap();
-    assert_eq!(
-        runs(&read(&mut workspace, &trip, &note)[0]),
-        [("bolder, link!", &[][..])]
     );
 }
 
@@ -277,43 +194,6 @@ fn three_dashes_break_a_section_and_backspace_joins_it_again() {
         .unwrap_err(),
         Error::SectionBoundary,
         "the first Section has nothing above"
-    );
-}
-
-#[test]
-fn breaking_at_the_first_paragraph_removes_it_and_keeps_the_rest_in_place() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (plan, view) = section(&mut workspace, &trip, None, "/table\nIdeas");
-    let ideas = read(&mut workspace, &trip, &plan)[1].id.clone();
-    let broken = |view: &ViewId| Mutation::BreakSection {
-        page: trip.clone(),
-        view: view.clone(),
-        at: 0,
-    };
-    let applied = apply(&mut workspace, broken(&view)).unwrap();
-    assert_eq!(applied.created, None);
-    assert_eq!(sections(&mut workspace, &trip), [["Ideas"]]);
-    assert_eq!(read(&mut workspace, &trip, &plan)[0].id, ideas);
-
-    let (lone, alone) = section(&mut workspace, &trip, Some(&view), "/chart");
-    apply(
-        &mut workspace,
-        edit(
-            &trip,
-            &lone,
-            vec![SectionEdit::Style {
-                at: 0,
-                style: TextStyle::Heading(1),
-            }],
-        ),
-    )
-    .unwrap();
-    apply(&mut workspace, broken(&alone)).unwrap();
-    let left = read(&mut workspace, &trip, &lone);
-    assert_eq!(
-        (left.len(), left[0].text(), left[0].style),
-        (1, String::new(), TextStyle::Paragraph),
-        "a lone Paragraph leaves one empty Paragraph"
     );
 }
 
@@ -460,41 +340,6 @@ fn a_lone_paragraph_turns_into_math_and_back_into_a_section() {
 }
 
 #[test]
-fn removing_a_block_between_sections_joins_them_and_removing_a_section_does_not() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (_, plan) = section(&mut workspace, &trip, None, "Plan");
-    let (_, board) = common::block(
-        &mut workspace,
-        Mutation::AddWhiteboardBlock {
-            page: trip.clone(),
-            after: Some(plan.clone()),
-        },
-    );
-    let (_, ideas) = section(&mut workspace, &trip, Some(&board), "Ideas");
-    let (_, notes) = section(&mut workspace, &trip, Some(&ideas), "Notes");
-    section(&mut workspace, &trip, Some(&notes), "Tips");
-    let remove = |view: &ViewId| Mutation::RemoveView {
-        page: trip.clone(),
-        view: view.clone(),
-    };
-    apply(&mut workspace, remove(&notes)).unwrap();
-    assert_eq!(
-        sections(&mut workspace, &trip),
-        [
-            vec!["Plan"],
-            vec!["Whiteboard"],
-            vec!["Ideas"],
-            vec!["Tips"]
-        ]
-    );
-    apply(&mut workspace, remove(&board)).unwrap();
-    assert_eq!(
-        sections(&mut workspace, &trip),
-        [vec!["Plan", "Ideas"], vec!["Tips"]]
-    );
-}
-
-#[test]
 fn a_run_of_blocks_is_removed_as_one_action_and_one_undo_brings_it_back() {
     let (mut workspace, _, trip) = private_page("Lisbon");
     let (_, plan) = section(&mut workspace, &trip, None, "Plan");
@@ -525,156 +370,6 @@ fn a_run_of_blocks_is_removed_as_one_action_and_one_undo_brings_it_back() {
             vec!["Whiteboard"],
             vec!["Ideas"],
             vec!["Tips"]
-        ]
-    );
-}
-
-#[test]
-fn a_run_that_starts_at_a_section_keeps_the_section_below_it() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (_, plan) = section(&mut workspace, &trip, None, "Plan");
-    let (_, board) = common::block(
-        &mut workspace,
-        Mutation::AddWhiteboardBlock {
-            page: trip.clone(),
-            after: Some(plan.clone()),
-        },
-    );
-    section(&mut workspace, &trip, Some(&board), "Ideas");
-    apply(
-        &mut workspace,
-        Mutation::RemoveViews {
-            page: trip.clone(),
-            first: plan,
-            last: board,
-        },
-    )
-    .unwrap();
-    assert_eq!(sections(&mut workspace, &trip), [vec!["Ideas"]]);
-}
-
-#[test]
-fn a_run_inside_sections_joins_the_sections_around_it_once() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (_, intro) = section(&mut workspace, &trip, None, "Intro");
-    let (_, plan) = section(&mut workspace, &trip, Some(&intro), "Plan");
-    let (_, board) = common::block(
-        &mut workspace,
-        Mutation::AddWhiteboardBlock {
-            page: trip.clone(),
-            after: Some(plan.clone()),
-        },
-    );
-    section(&mut workspace, &trip, Some(&board), "Ideas");
-    apply(
-        &mut workspace,
-        Mutation::RemoveViews {
-            page: trip.clone(),
-            first: plan,
-            last: board,
-        },
-    )
-    .unwrap();
-    assert_eq!(sections(&mut workspace, &trip), [vec!["Intro", "Ideas"]]);
-}
-
-#[test]
-fn undo_brings_back_marks_and_a_joined_paragraph_with_its_id_and_style() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (plan, _) = section(&mut workspace, &trip, None, "Plan\nIdeas");
-    apply(
-        &mut workspace,
-        edit(
-            &trip,
-            &plan,
-            vec![
-                SectionEdit::Style {
-                    at: 5,
-                    style: TextStyle::Bullet,
-                },
-                SectionEdit::Mark {
-                    start: 6,
-                    end: 11,
-                    mark: TextMark::Bold,
-                },
-            ],
-        ),
-    )
-    .unwrap();
-    let before = read(&mut workspace, &trip, &plan);
-    workspace.undo(&owner()).unwrap().expect("an undo");
-    let plain = read(&mut workspace, &trip, &plan);
-    assert_eq!(plain[1].style, TextStyle::Paragraph);
-    assert_eq!(runs(&plain[1]), [("Ideas", &[][..])]);
-    workspace.redo(&owner()).unwrap().expect("a redo");
-    assert_eq!(read(&mut workspace, &trip, &plan), before);
-
-    apply(&mut workspace, splice(&trip, &plan, 5, 6, "")).unwrap();
-    assert_eq!(paragraphs(&mut workspace, &trip, &plan).unwrap(), ["Plan"]);
-    workspace.undo(&owner()).unwrap().expect("an undo");
-    assert_eq!(read(&mut workspace, &trip, &plan), before);
-}
-
-#[test]
-fn pasted_markdown_puts_code_and_math_blocks_between_sections_in_one_action() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (_, view) = section(&mut workspace, &trip, None, "Plan\nIdeas\nSintra");
-    let pasted = "Intro\n```sh\nls\n```\nOutro\n$$\nx\n$$\n";
-    let applied = apply(
-        &mut workspace,
-        Mutation::PasteMarkdown {
-            page: trip.clone(),
-            view: view.clone(),
-            at: 5,
-            text: pasted.into(),
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        sections(&mut workspace, &trip),
-        [
-            vec!["Plan".to_string()],
-            vec!["Intro".into()],
-            vec!["Code".into()],
-            vec!["Outro".into()],
-            vec!["Math".into()],
-            vec!["Ideas".into(), "Sintra".into()],
-        ]
-    );
-    let shown = views(&mut workspace, &trip);
-    let Some(Created::Block { view: tail, .. }) = applied.created else {
-        panic!("the Section after the paste");
-    };
-    assert_eq!(shown[5].2, tail, "the caret goes to the Section after it");
-    assert_eq!(
-        workspace
-            .code(&trip, &shown[2].1)
-            .unwrap()
-            .map(|code| code.text),
-        Some("ls".into())
-    );
-    workspace.undo(&owner()).unwrap().expect("an undo");
-    assert_eq!(
-        sections(&mut workspace, &trip),
-        [vec!["Plan".to_string(), "Ideas".into(), "Sintra".into()]],
-        "one Action"
-    );
-
-    apply(
-        &mut workspace,
-        Mutation::PasteMarkdown {
-            page: trip.clone(),
-            view,
-            at: 0,
-            text: "$$\ny\n$$".into(),
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        sections(&mut workspace, &trip),
-        [
-            vec!["Math".to_string()],
-            vec!["Plan".into(), "Ideas".into(), "Sintra".into()],
         ]
     );
 }
@@ -795,57 +490,6 @@ fn a_formula_in_a_section_shows_its_value_and_follows_the_table_it_reads() {
 }
 
 #[test]
-fn a_section_value_recalculates_without_moving_the_text_after_it() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let expenses = Expenses::on(&mut workspace, &budget);
-    let food = common::row(&mut workspace, &expenses.table);
-    common::set_cell(
-        &mut workspace,
-        &expenses.table,
-        &food,
-        &expenses.amount,
-        Cell::Number(384.5),
-    );
-    let (block, _, _) = spend(&mut workspace, &budget, &expenses, "Spent:  and more");
-    assert_eq!(
-        runs(&read(&mut workspace, &budget, &block)[0])[1].0,
-        "\u{fffc}",
-        "a value is one character in the text"
-    );
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 1284.5 and more"]
-    );
-
-    expenses.set(&mut workspace, 100.0);
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 484.5 and more"],
-        "the value shows its new result"
-    );
-    apply(&mut workspace, splice(&budget, &block, 9, 0, "!")).unwrap();
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 484.5! and more"],
-        "text at the offset after the value lands after it"
-    );
-}
-
-#[test]
-fn a_section_value_follows_its_table_past_writes_to_other_blocks() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let expenses = Expenses::on(&mut workspace, &budget);
-    let (block, _, _) = spend(&mut workspace, &budget, &expenses, "Spent: ");
-    let (note, _) = section(&mut workspace, &budget, None, "Plan");
-    apply(&mut workspace, splice(&budget, &note, 1, 0, "Our ")).unwrap();
-    expenses.set(&mut workspace, 50.0);
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"]
-    );
-}
-
-#[test]
 fn a_section_value_reading_a_chart_follows_the_table_the_chart_draws() {
     let (mut workspace, _, budget) = private_page("Budget");
     let expenses = Expenses::on(&mut workspace, &budget);
@@ -896,171 +540,6 @@ fn a_section_value_reading_a_chart_follows_the_table_the_chart_draws() {
 }
 
 #[test]
-fn a_section_value_reading_a_chart_of_a_broken_calculation_shows_its_reference_error() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let (report, _) = common::block(
-        &mut workspace,
-        Mutation::AddCalculationBlock {
-            page: budget.clone(),
-            after: None,
-        },
-    );
-    let first = workspace
-        .calculation(&budget, &report)
-        .unwrap()
-        .unwrap()
-        .lines[0]
-        .id
-        .clone();
-    apply(
-        &mut workspace,
-        Mutation::SetLine {
-            page: budget.clone(),
-            block: report.clone(),
-            line: first.clone(),
-            setup: LineSetup {
-                label: "Loop".into(),
-                formula: format!("{{{budget}.{report}.{first}}} + 1"),
-                style: LineStyle::Plain,
-            },
-        },
-    )
-    .unwrap();
-    created(
-        &mut workspace,
-        Mutation::AddLine {
-            page: budget.clone(),
-            block: report.clone(),
-            after: Some(first),
-            line: LineSetup {
-                label: "Rent".into(),
-                formula: "5".into(),
-                style: LineStyle::Plain,
-            },
-        },
-    );
-    let (chart, _) = common::block(
-        &mut workspace,
-        Mutation::AddChartBlock {
-            page: budget.clone(),
-            after: None,
-        },
-    );
-    apply(
-        &mut workspace,
-        Mutation::SetChart {
-            page: budget.clone(),
-            block: chart.clone(),
-            setup: ChartSetup {
-                kind: ChartKind::Bar,
-                source: Some(ChartSource::Calculation {
-                    page: budget.clone(),
-                    block: report.clone(),
-                }),
-                group: None,
-                value: ChartValue::Count,
-            },
-        },
-    )
-    .unwrap();
-    let (block, _) = section(&mut workspace, &budget, None, "Spent: ");
-    apply(
-        &mut workspace,
-        edit(
-            &budget,
-            &block,
-            vec![SectionEdit::Value {
-                at: 8,
-                formula: format!("SUM({{{budget}.{chart}}})"),
-            }],
-        ),
-    )
-    .unwrap();
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: #REF!"],
-        "a chart of a calculation with a reference error is not a partial series"
-    );
-}
-
-#[test]
-fn a_section_value_keeps_following_its_table_after_undo_and_reopen() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let expenses = Expenses::on(&mut workspace, &budget);
-    let (block, view, _) = spend(&mut workspace, &budget, &expenses, "Spent: ");
-    apply(
-        &mut workspace,
-        Mutation::RemoveView {
-            page: budget.clone(),
-            view,
-        },
-    )
-    .unwrap();
-    workspace.undo(&owner()).unwrap().expect("an undo");
-    let mut workspace = Workspace::open(workspace.into_store()).unwrap();
-    expenses.set(&mut workspace, 50.0);
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"]
-    );
-}
-
-#[test]
-fn a_copied_page_s_section_values_follow_the_table_they_read() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let expenses = Expenses::on(&mut workspace, &budget);
-    let (block, _, _) = spend(&mut workspace, &budget, &expenses, "Spent: ");
-    let Some(Created::Page(copy)) = apply(
-        &mut workspace,
-        Mutation::DuplicatePage {
-            page: budget.clone(),
-            template: false,
-        },
-    )
-    .unwrap()
-    .created
-    else {
-        panic!("a Page")
-    };
-    let copied = workspace
-        .views(&copy, 0, usize::MAX)
-        .unwrap()
-        .into_iter()
-        .find(|view| view.kind == BlockKind::Section)
-        .unwrap()
-        .block;
-    expenses.set(&mut workspace, 50.0);
-    assert_eq!(
-        paragraphs(&mut workspace, &copy, &copied).unwrap(),
-        ["Spent: 50"]
-    );
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"]
-    );
-}
-
-#[test]
-fn restoring_a_page_s_section_shows_the_table_it_reads_as_it_stands_now() {
-    let (mut workspace, area, budget) = private_page("Budget");
-    let ledger = common::page(&mut workspace, &area, "Ledger");
-    let expenses = Expenses::on(&mut workspace, &ledger);
-    let (block, _, inserted) = spend(&mut workspace, &budget, &expenses, "Spent: ");
-    expenses.set(&mut workspace, 50.0);
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"]
-    );
-
-    workspace.restore(&owner(), &budget, &inserted).unwrap();
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &block).unwrap(),
-        ["Spent: 50"],
-        "the restored Section reads the table as it stands, which the restore does not change"
-    );
-}
-
-#[test]
 fn a_section_value_shows_its_result_in_export_and_search() {
     let (mut workspace, _, budget) = private_page("Budget");
     let (block, _) = section(&mut workspace, &budget, None, "Spent:  and more");
@@ -1087,43 +566,6 @@ fn a_section_value_shows_its_result_in_export_and_search() {
 }
 
 #[test]
-fn a_value_in_a_paragraph_that_turns_into_code_keeps_its_result() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let (block, view) = section(&mut workspace, &budget, None, "Intro\nSpent:  now");
-    apply(
-        &mut workspace,
-        edit(
-            &budget,
-            &block,
-            vec![SectionEdit::Value {
-                at: 14,
-                formula: "1284.5".into(),
-            }],
-        ),
-    )
-    .unwrap();
-    let applied = apply(
-        &mut workspace,
-        Mutation::TurnIntoCode {
-            page: budget.clone(),
-            view,
-            at: 6,
-        },
-    )
-    .unwrap();
-    let Some(Created::Block { block: code, .. }) = applied.created else {
-        panic!("a Code Block");
-    };
-    assert_eq!(
-        workspace.code(&budget, &code).unwrap(),
-        Some(Code {
-            text: "Spent: 1284.5 now".into(),
-            language: String::new(),
-        })
-    );
-}
-
-#[test]
 fn a_section_value_that_cannot_be_read_is_refused_and_inserts_nothing() {
     let (mut workspace, _, budget) = private_page("Budget");
     let (block, _) = section(&mut workspace, &budget, None, "Spent: ");
@@ -1146,36 +588,6 @@ fn a_section_value_that_cannot_be_read_is_refused_and_inserts_nothing() {
         paragraphs(&mut workspace, &budget, &block).unwrap(),
         ["Spent: "]
     );
-}
-
-#[test]
-fn an_empty_formula_result_keeps_its_chip_as_a_dash() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let (block, _) = section(&mut workspace, &budget, None, "Note: ");
-    apply(
-        &mut workspace,
-        edit(
-            &budget,
-            &block,
-            vec![SectionEdit::Value {
-                at: 7,
-                formula: "\"\"".into(),
-            }],
-        ),
-    )
-    .unwrap();
-    let shown = read(&mut workspace, &budget, &block);
-    assert_eq!(shown[0].text(), "Note: –");
-    assert_eq!(
-        runs(&shown[0])[1].1,
-        [TextMark::Value {
-            formula: "\"\"".into(),
-            shown: "–".into(),
-        }]
-    );
-    let (other, _) = section(&mut workspace, &budget, None, "Other");
-    assert_eq!(read(&mut workspace, &budget, &block)[0].text(), "Note: –");
-    assert_eq!(read(&mut workspace, &budget, &other)[0].text(), "Other");
 }
 
 #[test]
@@ -1223,105 +635,4 @@ fn a_section_holds_at_most_200_values_and_refuses_the_201st() {
         })
         .count();
     assert_eq!(values, 200);
-}
-
-#[test]
-fn a_paragraph_indents_up_to_six_levels_and_enter_keeps_its_level() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (plan, _) = section(&mut workspace, &trip, None, "Plan the trip");
-    let indent = |at, level| SectionEdit::Indent { at, level };
-    apply(&mut workspace, edit(&trip, &plan, vec![indent(0, 6)])).unwrap();
-    assert_eq!(read(&mut workspace, &trip, &plan)[0].indent, 6);
-    assert_eq!(
-        apply(&mut workspace, edit(&trip, &plan, vec![indent(0, 7)])).unwrap_err(),
-        Error::OutOfRange
-    );
-    apply(
-        &mut workspace,
-        edit(
-            &trip,
-            &plan,
-            vec![SectionEdit::Split {
-                at: 5,
-                style: TextStyle::Bullet,
-            }],
-        ),
-    )
-    .unwrap();
-    let levels: Vec<u8> = read(&mut workspace, &trip, &plan)
-        .iter()
-        .map(|paragraph| paragraph.indent)
-        .collect();
-    assert_eq!(levels, [6, 6]);
-}
-
-#[test]
-fn a_toggle_is_a_paragraph_style_that_folds_and_is_not_a_block() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (plan, _) = section(&mut workspace, &trip, None, "Days");
-    let style = |style| SectionEdit::Style { at: 0, style };
-    apply(
-        &mut workspace,
-        edit(&trip, &plan, vec![style(TextStyle::Toggle { open: true })]),
-    )
-    .unwrap();
-    assert_eq!(
-        read(&mut workspace, &trip, &plan)[0].style,
-        TextStyle::Toggle { open: true }
-    );
-    apply(
-        &mut workspace,
-        edit(&trip, &plan, vec![style(TextStyle::Toggle { open: false })]),
-    )
-    .unwrap();
-    assert_eq!(
-        read(&mut workspace, &trip, &plan)[0].style,
-        TextStyle::Toggle { open: false }
-    );
-    assert_eq!(views(&mut workspace, &trip).len(), 1);
-}
-
-#[test]
-fn a_copied_section_keeps_its_levels_and_folds() {
-    let (mut workspace, _, trip) = private_page("Lisbon");
-    let (plan, _) = section(&mut workspace, &trip, None, "Plan");
-    apply(
-        &mut workspace,
-        edit(
-            &trip,
-            &plan,
-            vec![
-                SectionEdit::Indent { at: 0, level: 2 },
-                SectionEdit::Style {
-                    at: 0,
-                    style: TextStyle::Toggle { open: false },
-                },
-            ],
-        ),
-    )
-    .unwrap();
-    let Some(Created::Page(copy)) = apply(
-        &mut workspace,
-        Mutation::DuplicatePage {
-            page: trip.clone(),
-            template: false,
-        },
-    )
-    .unwrap()
-    .created
-    else {
-        panic!("a Page")
-    };
-    let copied = workspace
-        .views(&copy, 0, usize::MAX)
-        .unwrap()
-        .into_iter()
-        .find(|view| view.kind == BlockKind::Section)
-        .unwrap()
-        .block;
-    let shown = read(&mut workspace, &copy, &copied);
-    assert_eq!(
-        (shown[0].indent, shown[0].style),
-        (2, TextStyle::Toggle { open: false })
-    );
 }

@@ -1,5 +1,8 @@
 use meta_harness_core::remote::Git;
-use meta_harness_core::{GitAction, GitActionRequest, GitProgress, visible_name};
+use meta_harness_core::{
+    GitAction, GitActionRequest, GitProgress, IssueQuery, IssueRef, IssueSummary, PullRequestQuery,
+    ReviewVerdict, visible, visible_name,
+};
 
 use crate::api::events::BridgeFileChange;
 use crate::api::session::{RUNTIME, run};
@@ -15,6 +18,102 @@ pub struct BridgeBranchPullRequest {
     pub state: String,
     pub draft: bool,
     pub base: String,
+}
+
+pub(crate) fn issue_summary(issue: IssueSummary) -> BridgeIssueSummary {
+    BridgeIssueSummary {
+        reference: BridgeIssueRef {
+            tracker: visible_name(&issue.reference.tracker),
+            host: visible_name(&issue.reference.host),
+            scope: visible_name(&issue.reference.scope),
+            key: visible_name(&issue.reference.key),
+        },
+        display_key: visible_name(&issue.display_key),
+        title: visible(&issue.title),
+        url: visible_name(&issue.url),
+        state: visible_name(&issue.state),
+        state_name: visible_name(&issue.state_name),
+        author: issue.author.as_deref().map(visible_name),
+        updated: visible_name(&issue.updated),
+        labels: issue
+            .labels
+            .iter()
+            .map(|label| visible_name(label))
+            .collect(),
+        assignees: issue
+            .assignees
+            .iter()
+            .map(|login| visible_name(login))
+            .collect(),
+        comments: i64::from(issue.comments),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueQuery {
+    pub state: String,
+    pub involvement: String,
+    pub query: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueRef {
+    pub tracker: String,
+    pub host: String,
+    pub scope: String,
+    pub key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueSummary {
+    pub reference: BridgeIssueRef,
+    pub display_key: String,
+    pub title: String,
+    pub url: String,
+    pub state: String,
+    pub state_name: String,
+    pub author: Option<String>,
+    pub updated: String,
+    pub labels: Vec<String>,
+    pub assignees: Vec<String>,
+    pub comments: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueListing {
+    pub issues: Vec<BridgeIssueSummary>,
+    pub problems: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueDetail {
+    pub summary: BridgeIssueSummary,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestFilter {
+    pub state: String,
+    pub involvement: String,
+    pub draft: Option<String>,
+    pub review: Option<String>,
+    pub checks: Option<String>,
+    pub query: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestSummary {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub state: String,
+    pub draft: bool,
+    pub base: String,
+    pub head: String,
+    pub author: Option<String>,
+    pub updated: String,
+    pub checks_state: Option<String>,
+    pub review_decision: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +148,7 @@ pub struct BridgePullRequestCheck {
 pub struct BridgePullRequestDetail {
     pub number: i64,
     pub title: String,
+    pub body: String,
     pub url: String,
     pub state: String,
     pub draft: bool,
@@ -65,6 +165,30 @@ pub struct BridgePullRequestDetail {
     pub merge_method: String,
     pub fix_prompt: String,
     pub resolve_prompt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestFile {
+    pub path: String,
+    pub added: i64,
+    pub removed: i64,
+    pub patch: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTimelineEvent {
+    pub at: String,
+    pub kind: String,
+    pub author: Option<String>,
+    pub text: String,
+    pub state: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeReviewVerdict {
+    Comment,
+    Approve,
+    RequestChanges,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +232,13 @@ pub struct BridgeRefs {
     pub refs: Vec<BridgeRef>,
     pub next: Option<i64>,
     pub total: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePathEntry {
+    pub path: String,
+    pub directory: bool,
+    pub ignored: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,6 +298,24 @@ impl GitCheckout {
 
     pub fn watch_stop(&self) {
         self.status.stop();
+    }
+
+    pub fn search_entries(
+        &self,
+        query: String,
+        limit: i64,
+    ) -> Result<Vec<BridgePathEntry>, String> {
+        let entries = run(self
+            .git
+            .search_entries(&query, u64::try_from(limit).unwrap_or(8)))?;
+        Ok(entries
+            .into_iter()
+            .map(|entry| BridgePathEntry {
+                path: entry.path,
+                directory: entry.directory,
+                ignored: entry.ignored,
+            })
+            .collect())
     }
 
     pub fn refs(&self, query: String, cursor: i64, limit: i64) -> Result<BridgeRefs, String> {
@@ -294,14 +443,66 @@ impl GitCheckout {
         Ok(file_patch(&diff, &path))
     }
 
-    pub fn branch_files(&self, hide_whitespace: bool) -> Result<Vec<BridgeFileChange>, String> {
-        let diff = run(self.git.branch_diff(hide_whitespace))?;
+    pub fn branch_files(
+        &self,
+        hide_whitespace: bool,
+        base_ref: Option<String>,
+    ) -> Result<Vec<BridgeFileChange>, String> {
+        let diff = run(self.git.branch_diff(hide_whitespace, base_ref.as_deref()))?;
         Ok(changed_files(&diff))
     }
 
-    pub fn branch_patch(&self, path: String, hide_whitespace: bool) -> Result<String, String> {
-        let diff = run(self.git.branch_diff(hide_whitespace))?;
+    pub fn branch_patch(
+        &self,
+        path: String,
+        hide_whitespace: bool,
+        base_ref: Option<String>,
+    ) -> Result<String, String> {
+        let diff = run(self.git.branch_diff(hide_whitespace, base_ref.as_deref()))?;
         Ok(file_patch(&diff, &path))
+    }
+
+    pub fn pull_requests(
+        &self,
+        filter: BridgePullRequestFilter,
+    ) -> Result<Vec<BridgePullRequestSummary>, String> {
+        let listed = run(self.git.pull_requests(&PullRequestQuery {
+            state: filter.state,
+            involvement: filter.involvement,
+            draft: filter.draft,
+            review: filter.review,
+            checks: filter.checks,
+            query: filter.query,
+        }))?;
+        Ok(listed
+            .into_iter()
+            .map(convert::pull_request_summary)
+            .collect())
+    }
+
+    pub fn issues(&self, query: BridgeIssueQuery) -> Result<BridgeIssueListing, String> {
+        let listed = run(self.git.issues(&IssueQuery {
+            state: query.state,
+            involvement: query.involvement,
+            query: query.query,
+        }))?;
+        Ok(BridgeIssueListing {
+            issues: listed.issues.into_iter().map(issue_summary).collect(),
+            problems: listed.problems.iter().map(|text| visible(text)).collect(),
+        })
+    }
+
+    pub fn issue(&self, reference: BridgeIssueRef) -> Result<BridgeIssueDetail, String> {
+        let detail = run(self.git.issue(&IssueRef {
+            tracker: reference.tracker,
+            host: reference.host,
+            scope: reference.scope,
+            key: reference.key,
+        }))?;
+        Ok(BridgeIssueDetail {
+            summary: issue_summary(detail.summary),
+            body: visible(&detail.body),
+        })
     }
 
     pub fn pull_request(&self, number: i64) -> Result<BridgePullRequestDetail, String> {
@@ -309,6 +510,42 @@ impl GitCheckout {
             .git
             .pull_request(u64::try_from(number).unwrap_or_default()))?;
         Ok(convert::pull_request_detail(detail))
+    }
+
+    pub fn pull_request_files(&self, number: i64) -> Result<Vec<BridgePullRequestFile>, String> {
+        let files = run(self
+            .git
+            .pull_request_files(u64::try_from(number).unwrap_or_default()))?;
+        Ok(files.into_iter().map(convert::pull_request_file).collect())
+    }
+
+    pub fn pull_request_timeline(&self, number: i64) -> Result<Vec<BridgeTimelineEvent>, String> {
+        let events = run(self
+            .git
+            .pull_request_timeline(u64::try_from(number).unwrap_or_default()))?;
+        Ok(events.into_iter().map(convert::timeline_event).collect())
+    }
+
+    pub fn submit_pull_request_review(
+        &self,
+        number: i64,
+        verdict: BridgeReviewVerdict,
+        body: String,
+    ) -> Result<(), String> {
+        let verdict = match verdict {
+            BridgeReviewVerdict::Comment => ReviewVerdict::Comment,
+            BridgeReviewVerdict::Approve => ReviewVerdict::Approve,
+            BridgeReviewVerdict::RequestChanges => ReviewVerdict::RequestChanges,
+        };
+        run(self
+            .git
+            .submit_review(u64::try_from(number).unwrap_or_default(), verdict, &body))
+    }
+
+    pub fn comment_on_pull_request(&self, number: i64, body: String) -> Result<(), String> {
+        run(self
+            .git
+            .comment_on_pull_request(u64::try_from(number).unwrap_or_default(), &body))
     }
 
     pub fn run_pull_request_action(

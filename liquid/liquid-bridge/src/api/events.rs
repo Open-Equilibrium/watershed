@@ -4,6 +4,7 @@ pub enum BridgeEventKind {
     TurnCompleted,
     TurnAborted,
     TurnsChanged,
+    ThreadChanged,
     RolledBack,
     ItemStarted,
     ContentDelta,
@@ -37,6 +38,7 @@ pub enum BridgeItemKind {
     DynamicToolCall,
     Error,
     TaskList,
+    ProposedPlan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

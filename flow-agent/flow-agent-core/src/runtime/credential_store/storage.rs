@@ -18,19 +18,11 @@ use std::{
 #[cfg(test)]
 use std::{cell::Cell, io, path::PathBuf};
 
-#[cfg(test)]
-pub(crate) const CREDENTIAL_LOCK_DEADLINE: Duration =
-    crate::runtime::fs_guards::PROTECTED_STATE_LOCK_DEADLINE;
 static TEMPORARY_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(test)]
 thread_local! {
     static CREDENTIAL_PROTECTION_ERROR: Cell<Option<io::ErrorKind>> = const { Cell::new(None) };
-}
-
-#[cfg(test)]
-pub(crate) fn set_credential_protection_error_for_test(kind: io::ErrorKind) {
-    CREDENTIAL_PROTECTION_ERROR.set(Some(kind));
 }
 
 pub(crate) struct StoreLock {
@@ -110,22 +102,6 @@ fn credential_staging_leaf(destination: &OsStr, process_id: u32, counter: u64) -
     )
 }
 
-#[cfg(test)]
-pub(crate) fn credential_staging_path_for_test(
-    path: &Path,
-    process_id: u32,
-    counter: u64,
-) -> PathBuf {
-    path.parent()
-        .expect("test credential path has a parent")
-        .join(credential_staging_leaf(
-            path.file_name()
-                .expect("test credential path has a file name"),
-            process_id,
-            counter,
-        ))
-}
-
 pub(super) fn replace_atomically_anchored(
     path: &AnchoredFile,
     bytes: &[u8],
@@ -193,3 +169,7 @@ pub(super) fn nearest_existing_credential_ancestor(path: &Path) -> PathBuf {
         .expect("test credential path has an existing ancestor")
         .to_owned()
 }
+
+#[cfg(test)]
+pub(crate) const CREDENTIAL_LOCK_DEADLINE: Duration =
+    crate::runtime::fs_guards::PROTECTED_STATE_LOCK_DEADLINE;

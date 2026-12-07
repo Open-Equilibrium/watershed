@@ -1,21 +1,49 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'pull_request_checks.dart';
 import 'session_card_rows.dart';
 import 'session_menus.dart';
 
+Future<bool> confirmMerge(
+  BuildContext context,
+  BridgePullRequestDetail detail,
+  String singular,
+) async {
+  final merge = await showDialog<bool>(
+    context: context,
+    builder: (context) => ActionDialog(
+      title: 'Merge $singular?',
+      actions: [
+        PrimaryButton(
+          label: 'Merge',
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
+      children: [
+        Text(
+          'This merges #${detail.number} using ${detail.mergeMethod}.',
+          style: DangerDialog.text(context),
+        ),
+      ],
+    ),
+  );
+  return merge == true;
+}
+
 class PullRequestRows extends StatelessWidget {
-  const PullRequestRows({super.key, required this.state});
+  const PullRequestRows({super.key, required this.state, required this.onOpen});
 
   final SessionState state;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
@@ -31,6 +59,7 @@ class PullRequestRows extends StatelessWidget {
           git: git,
           terms: terminologyFor(status),
           pr: pr,
+          onOpen: onOpen,
         );
       },
     ),
@@ -44,72 +73,32 @@ class _PullRequestRow extends StatefulWidget {
     required this.git,
     required this.terms,
     required this.pr,
+    required this.onOpen,
   });
 
   final SessionState state;
   final GitState git;
   final Terminology terms;
   final BridgeBranchPullRequest pr;
+  final VoidCallback onOpen;
 
   @override
   State<_PullRequestRow> createState() => _PullRequestRowState();
 }
 
 class _PullRequestRowState extends State<_PullRequestRow> {
-  BridgePullRequestDetail? _detail;
-  Timer? _timer;
-
-  int _attempt = 0;
-
   bool _busy = false;
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  @override
-  void didUpdateWidget(_PullRequestRow old) {
-    super.didUpdateWidget(old);
-    final pr = widget.pr;
-    if (old.pr.number != pr.number ||
-        old.pr.state != pr.state ||
-        old.pr.draft != pr.draft) {
-      unawaited(_read());
+  void _open() {
+    final keys = HardwareKeyboard.instance;
+    if (keys.isMetaPressed ||
+        keys.isControlPressed ||
+        keys.isShiftPressed ||
+        keys.isAltPressed) {
+      unawaited(openInBrowser(widget.state, widget.pr.url));
+    } else {
+      widget.onOpen();
     }
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _read() async {
-    _timer?.cancel();
-    final attempt = ++_attempt;
-    try {
-      final detail = await widget.git.backend.pullRequest(widget.pr.number);
-      if (mounted && attempt == _attempt) setState(() => _detail = detail);
-    } on Object catch (_) {}
-    if (mounted && attempt == _attempt) _schedule();
-  }
-
-  void _schedule() {
-    _timer?.cancel();
-    if (widget.pr.state != 'open') return;
-    final checks = _detail?.checks ?? const <BridgePullRequestCheck>[];
-    final waiting =
-        checks.isEmpty ||
-        checks.any(
-          (check) =>
-              check.status == 'pending' || check.status == 'action-required',
-        );
-    _timer = Timer(
-      Duration(seconds: waiting ? 45 : 60),
-      () => unawaited(_read()),
-    );
   }
 
   Future<void> _act(String action, {String? mergeMethod}) async {
@@ -135,7 +124,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
     }
     if (!mounted) return;
     setState(() => _busy = false);
-    await _read();
+    await widget.git.readPullRequest();
   }
 
   Future<void> _checkOut(String prompt) async {
@@ -157,25 +146,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
   }
 
   Future<void> _confirmMerge(BridgePullRequestDetail detail) async {
-    final merge = await showDialog<bool>(
-      context: context,
-      builder: (context) => ActionDialog(
-        title: 'Merge ${widget.terms.singular}?',
-        actions: [
-          PrimaryButton(
-            label: 'Merge',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-        children: [
-          Text(
-            'This merges #${detail.number} using ${detail.mergeMethod}.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
-    );
-    if (merge == true && mounted) {
+    if (await confirmMerge(context, detail, widget.terms.singular) && mounted) {
       await _act('merge', mergeMethod: detail.mergeMethod);
     }
   }
@@ -217,11 +188,16 @@ class _PullRequestRowState extends State<_PullRequestRow> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<BridgePullRequestDetail?>(
+        valueListenable: widget.git.pullRequest,
+        builder: (context, detail, _) => _row(context, detail),
+      );
+
+  Widget _row(BuildContext context, BridgePullRequestDetail? detail) {
     final ws = context.ws;
-    final detail = _detail;
     final pr = widget.pr;
-    final presentation = _presentation(
+    final presentation = pullRequestPresentation(
       detail?.state ?? pr.state,
       detail?.draft ?? pr.draft,
       ws,
@@ -239,7 +215,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
       return Tooltip(
         message: tooltip,
         child: CardRow(
-          onTap: () => unawaited(openInBrowser(widget.state, pr.url)),
+          onTap: _open,
           children: [
             Icon(presentation.icon, size: 16, color: presentation.tone),
             Flexible(
@@ -263,7 +239,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
             hoverColor: ws.hover,
             highlightColor: Colors.transparent,
             splashColor: Colors.transparent,
-            onTap: () => unawaited(openInBrowser(widget.state, pr.url)),
+            onTap: _open,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(10, WsMetrics.space2, 10, 0),
               child: Row(
@@ -386,7 +362,7 @@ class _ChecksBadge extends StatelessWidget {
         : failed > 0
         ? '$failed failed'
         : null;
-    final (icon, tone) = _rollupIcon(detail.checksState, ws);
+    final (icon, tone) = rollupIcon(detail.checksState, ws);
     return MenuButton<void>(
       width: 360 + 2 * WsMetrics.space1,
       entries: (_) => [MenuWidget(_ChecksBody(state: state, detail: detail))],
@@ -456,7 +432,7 @@ class _ChecksBodyState extends State<_ChecksBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            _rollupLabel(detail.checksState),
+            rollupLabel(detail.checksState),
             style: TextStyle(
               fontSize: WsMetrics.fsCompact,
               fontWeight: WsMetrics.fwMedium,
@@ -476,7 +452,7 @@ class _ChecksBodyState extends State<_ChecksBody> {
             ...unfinished,
             if (_showAll || !collapsible) ...done,
           ])
-            _CheckRow(state: widget.state, check: check),
+            PullRequestCheckRow(state: widget.state, check: check),
           if (collapsible)
             InkWell(
               borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
@@ -497,117 +473,6 @@ class _ChecksBodyState extends State<_ChecksBody> {
       ),
     );
   }
-}
-
-class _CheckRow extends StatelessWidget {
-  const _CheckRow({required this.state, required this.check});
-
-  final SessionState state;
-  final BridgePullRequestCheck check;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final (icon, tone) = _checkIcon(check.status, ws);
-    final url = check.url;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        spacing: 8,
-        children: [
-          Icon(icon, size: 14, color: tone),
-          Expanded(
-            child: Tooltip(
-              message: check.description ?? check.name,
-              child: Text(
-                check.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
-              ),
-            ),
-          ),
-          Text(
-            _checkLabel(check),
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
-          ),
-          if (url case final link?)
-            InkWell(
-              onTap: () => unawaited(openInBrowser(state, link)),
-              child: Text(
-                'Details',
-                style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.accent),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-({String label, IconData icon, Color tone}) _presentation(
-  String state,
-  bool draft,
-  WsPalette ws,
-) {
-  if (state == 'open' && draft) {
-    return (
-      label: 'Draft',
-      icon: LucideIcons.gitPullRequestDraft,
-      tone: ws.textMuted,
-    );
-  }
-  return switch (state) {
-    'open' => (
-      label: 'Open',
-      icon: LucideIcons.gitPullRequestArrow,
-      tone: ws.success,
-    ),
-    'closed' => (
-      label: 'Closed',
-      icon: LucideIcons.gitPullRequestClosed,
-      tone: ws.danger,
-    ),
-    _ => (label: 'Merged', icon: LucideIcons.gitMerge, tone: ws.accent),
-  };
-}
-
-(IconData, Color) _rollupIcon(String checksState, WsPalette ws) =>
-    switch (checksState) {
-      'failing' => (LucideIcons.circleX, ws.danger),
-      'pending' => (LucideIcons.circleDot, ws.warning),
-      _ => (LucideIcons.checkCircle, ws.success),
-    };
-
-String _rollupLabel(String checksState) => switch (checksState) {
-  'failing' => 'Some checks were not successful',
-  'pending' => 'Some checks haven’t completed yet',
-  _ => 'All checks have passed',
-};
-
-(IconData, Color) _checkIcon(String status, WsPalette ws) => switch (status) {
-  'pending' => (LucideIcons.loader, ws.warning),
-  'action-required' => (LucideIcons.circleDot, ws.warning),
-  'success' => (LucideIcons.checkCircle, ws.success),
-  'failure' || 'cancelled' => (LucideIcons.circleX, ws.danger),
-  'skipped' => (LucideIcons.circleSlash, ws.textFaint),
-  _ => (LucideIcons.circleDashed, ws.textFaint),
-};
-
-String _checkLabel(BridgePullRequestCheck check) {
-  if (check.status == 'action-required' &&
-      RegExp(r'/actions/runs/\d+(/|$)').hasMatch(check.url ?? '')) {
-    return 'Awaiting approval';
-  }
-  return switch (check.status) {
-    'pending' => 'Running',
-    'action-required' => 'Awaiting action',
-    'success' => 'Passed',
-    'failure' => 'Failed',
-    'cancelled' => 'Cancelled',
-    'skipped' => 'Skipped',
-    _ => 'Neutral',
-  };
 }
 
 String _tooltip(BridgePullRequestDetail detail, String stateLabel) => [

@@ -200,33 +200,3 @@ pub(in crate::runtime::m11_budget_evidence) fn run_log_eight_sync_appends(
         SYNC_APPEND_RECORDS as u64,
     ))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{
-        MAX_CONVERSATION_STATUS_BYTES, MAX_CONVERSATION_STATUS_RECORDS, RunLogProjectionPage,
-        TOOL_RUN_LOG_PAGE_SCHEMA, canonical_json, projection_records,
-    };
-
-    #[test]
-    fn projection_fixture_distributes_exact_page_padding() {
-        let records = projection_records(0);
-        let base = canonical_json(&RunLogProjectionPage {
-            schema: TOOL_RUN_LOG_PAGE_SCHEMA.to_owned(),
-            records: records.clone(),
-            continuation_cursor: Some(MAX_CONVERSATION_STATUS_RECORDS + 1),
-        })
-        .unwrap()
-        .len();
-        let padding = MAX_CONVERSATION_STATUS_BYTES - base;
-        let page = RunLogProjectionPage {
-            schema: TOOL_RUN_LOG_PAGE_SCHEMA.to_owned(),
-            records: projection_records(padding),
-            continuation_cursor: Some(MAX_CONVERSATION_STATUS_RECORDS + 1),
-        };
-        assert_eq!(
-            canonical_json(&page).unwrap().len(),
-            MAX_CONVERSATION_STATUS_BYTES
-        );
-    }
-}

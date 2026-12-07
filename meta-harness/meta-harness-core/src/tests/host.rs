@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::fake_t3::Fake;
 use super::{Dir, put, read};
 use crate::AcpAgent;
-use crate::host::write_settings;
+use crate::host::{Catalog, ProviderSkill, SlashCommand, catalog_of, write_settings};
 
 fn home() -> Dir {
     let home = Dir::new();
@@ -98,14 +98,6 @@ fn the_agents_are_merged_into_the_settings_and_no_temporary_file_is_left() {
     assert_eq!(files, ["settings.json"]);
 }
 
-#[test]
-fn a_remote_name_with_a_slash_is_removed_whole_before_the_branch_is_compared() {
-    use crate::host::projects::tracking_reason;
-    let tracks = Some("refs/remotes/team/origin/topic");
-    assert_eq!(tracking_reason("topic", "team/origin", tracks), None);
-    assert!(tracking_reason("origin/topic", "team/origin", tracks).is_some());
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_never_lists_its_projects_fails_within_the_wait() {
     let fake = Fake::start(|_, _, _| Vec::new()).await;
@@ -121,5 +113,42 @@ async fn a_host_that_never_lists_its_projects_fails_within_the_wait() {
     assert!(
         matches!(listed, Ok(Err(_))),
         "the project list gives up at its wait instead of hanging"
+    );
+}
+
+#[test]
+fn a_provider_offers_the_commands_and_enabled_skills_of_the_folder_it_is_asked_about() {
+    let config = serde_json::json!({"providers": [{
+        "instanceId": "claudeAgent",
+        "slashCommands": [{"name": "machine-wide"}],
+        "skills": [],
+        "workspaceSnapshots": [
+            {"cwd": "/work/other", "slashCommands": [{"name": "elsewhere"}], "skills": []},
+            {
+                "cwd": "/work/app",
+                "slashCommands": [{"name": "review", "description": "Review the diff"}],
+                "skills": [
+                    {"name": "deploy", "description": "Ship it", "path": "/skills/deploy", "enabled": true},
+                    {"name": "retired", "path": "/skills/retired", "enabled": false},
+                ],
+            },
+        ],
+    }]});
+    assert_eq!(
+        catalog_of(&config, "/work/app", "claudeAgent"),
+        Catalog {
+            commands: vec![SlashCommand {
+                name: "review".to_owned(),
+                description: "Review the diff".to_owned(),
+            }],
+            skills: vec![ProviderSkill {
+                name: "deploy".to_owned(),
+                description: "Ship it".to_owned(),
+            }],
+        }
+    );
+    assert_eq!(
+        catalog_of(&config, "/work/app", "otherAgent"),
+        Catalog::default()
     );
 }

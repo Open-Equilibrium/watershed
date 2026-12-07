@@ -5,7 +5,11 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, ok};
 use super::git::checkout_in;
-use crate::git::{Git, LineCount, PullRequestCheck, PullRequestDetail};
+use crate::git::pull_request::{files_of, timeline_of};
+use crate::git::{
+    Git, LineCount, PullRequestCheck, PullRequestDetail, PullRequestQuery, PullRequestSummary,
+    ReviewVerdict,
+};
 
 const CWD: &str = "/repo";
 const URL: &str = "https://github.com/owner/repo/pull/42";
@@ -42,7 +46,7 @@ fn detail(
         "viewerPermissions": {"actions": permitted, "comment": true, "resolve": true,
             "verdicts": ["comment"], "requestReviewers": true},
         "projectId": "project-1", "projectTitle": "repo", "workspaceRoot": CWD,
-        "repository": "owner/repo", "number": 42, "title": "Add it", "body": "", "url": URL,
+        "repository": "owner/repo", "number": 42, "title": "Add it", "body": "Adds it.\n", "url": URL,
         "author": null, "state": state, "isDraft": draft, "mergeability": mergeability,
         "additions": 12, "deletions": 4, "changedFiles": 3,
         "headBranch": "feature", "baseBranch": "main",
@@ -99,6 +103,7 @@ async fn the_card_reads_the_pull_request_its_checks_and_the_action_it_offers() {
         PullRequestDetail {
             number: 42,
             title: "Add it".to_owned(),
+            body: "Adds it.\n".to_owned(),
             url: URL.to_owned(),
             state: "open".to_owned(),
             draft: false,
@@ -244,10 +249,149 @@ async fn a_project_without_a_repository_is_not_asked_about_its_pull_requests() {
     assert!(fake.payloads("pullRequests.detail").is_empty());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and_filters() {
+    let entries = json!({
+        "viewers": {}, "providers": [], "errors": [], "truncated": false, "nextCursors": {},
+        "entries": [{
+            "number": 42, "title": "Add it", "url": URL, "state": "open", "isDraft": false,
+            "headBranch": "feature", "baseBranch": "main",
+            "author": {"login": "octo", "name": null, "avatarUrl": null},
+            "updatedAt": "2026-11-16T10:00:00.000Z", "checksState": "failing",
+            "reviewDecision": "approved",
+        }],
+    });
+    let (fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+            "pullRequests.list" => vec![ok(id, entries.clone())],
+            other => panic!("the page asked T3 for {other}"),
+        },
+        Some("thread-1"),
+    )
+    .await;
+    let query = PullRequestQuery {
+        state: "open".to_owned(),
+        involvement: "all".to_owned(),
+        draft: Some("hide".to_owned()),
+        review: None,
+        checks: Some("failing".to_owned()),
+        query: Some("add".to_owned()),
+    };
+    assert_eq!(
+        git.pull_requests(&query).await.unwrap(),
+        vec![PullRequestSummary {
+            number: 42,
+            title: "Add it".to_owned(),
+            url: URL.to_owned(),
+            state: "open".to_owned(),
+            draft: false,
+            base: "main".to_owned(),
+            head: "feature".to_owned(),
+            author: Some("octo".to_owned()),
+            updated: "2026-11-16T10:00:00.000Z".to_owned(),
+            checks_state: Some("failing".to_owned()),
+            review_decision: Some("approved".to_owned()),
+        }]
+    );
+    assert_eq!(
+        fake.payloads("pullRequests.list"),
+        vec![json!({
+            "projectId": "project-1", "state": "open", "involvement": "all", "limit": 50,
+            "filters": {"draft": "hide", "checks": "failing"}, "query": "add",
+        })]
+    );
+}
+
+#[test]
+fn a_patch_splits_into_its_files_with_their_line_counts_and_patches() {
+    let patch = "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,3 @@\n-old\n+new\n+more\n keep\ndiff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-# Title\n+# Title!\n";
+    let files = files_of(patch);
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].path, "src/a.rs");
+    assert_eq!((files[0].added, files[0].removed), (2, 1));
+    assert!(files[0].patch.starts_with("diff --git a/src/a.rs"));
+    assert!(!files[0].patch.contains("README.md"));
+    assert_eq!(files[1].path, "README.md");
+    assert_eq!((files[1].added, files[1].removed), (1, 1));
+}
+
+#[test]
+fn the_timeline_lists_comments_reviews_and_commits_in_the_order_they_happened() {
+    let activity = json!({
+        "comments": [
+            {"kind": "issue-comment", "author": {"login": "ann"}, "body": "Looks good",
+                "createdAt": "2026-12-01T10:00:00.000Z", "reviewState": null},
+            {"kind": "review", "author": {"login": "bo"}, "body": "",
+                "createdAt": "2026-12-01T09:00:00.000Z", "reviewState": "APPROVED"},
+        ],
+        "commits": [
+            {"oid": "abc", "messageHeadline": "Fix tests",
+                "committedDate": "2026-11-30T08:00:00.000Z", "authors": [{"login": "ann"}]},
+        ],
+    });
+    let events = timeline_of(&activity);
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.kind.as_str())
+            .collect::<Vec<_>>(),
+        ["commit", "review", "comment"]
+    );
+    assert_eq!(events[0].text, "Fix tests");
+    assert_eq!(events[0].author.as_deref(), Some("ann"));
+    assert_eq!(events[1].state.as_deref(), Some("APPROVED"));
+    assert_eq!(events[2].text, "Looks good");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_timeline_a_review_and_a_comment_reach_t3_as_their_calls() {
+    let (fake, git) = checkout_in(
+        |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+            "pullRequests.activity" => vec![ok(
+                id,
+                json!({
+                    "comments": [{"kind": "issue-comment", "author": {"login": "ann"},
+                        "body": "Looks good", "createdAt": "2026-12-01T10:00:00.000Z",
+                        "reviewState": null}],
+                    "commits": [],
+                }),
+            )],
+            "pullRequests.submitReview" | "pullRequests.comment" => vec![ok(id, Value::Null)],
+            other => panic!("the timeline asked T3 for {other}"),
+        },
+        Some("thread-1"),
+    )
+    .await;
+    let events = git.pull_request_timeline(42).await.unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].text, "Looks good");
+    git.submit_review(42, ReviewVerdict::RequestChanges, "Split it")
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.payloads("pullRequests.submitReview"),
+        vec![
+            json!({"projectId": "project-1", "repository": "owner/repo", "number": 42,
+            "verdict": "request-changes", "body": "Split it", "comments": []})
+        ]
+    );
+    git.comment_on_pull_request(42, "Looks good").await.unwrap();
+    assert_eq!(
+        fake.payloads("pullRequests.comment"),
+        vec![
+            json!({"projectId": "project-1", "repository": "owner/repo", "number": 42,
+            "body": "Looks good"})
+        ]
+    );
+}
+
 fn pull_request(checks: Vec<PullRequestCheck>) -> PullRequestDetail {
     PullRequestDetail {
         number: 42,
         title: "Add  it\n now".to_owned(),
+        body: String::new(),
         url: URL.to_owned(),
         state: "open".to_owned(),
         draft: false,

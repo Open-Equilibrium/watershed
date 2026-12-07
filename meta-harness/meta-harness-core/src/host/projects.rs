@@ -1,15 +1,11 @@
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::{Host, Project, StartThread, Workspace, text};
-use crate::host_move::{self, Landing, MovePackage};
+use super::{Host, Project, text};
 use crate::store::now_ms;
 use crate::t3::{Client, fresh_id, iso};
-use crate::thread::{Thread, TurnStatus};
-use crate::util::until;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct HostProject {
@@ -20,7 +16,6 @@ pub struct HostProject {
 
 const REMOTE_WAIT: Duration = Duration::from_secs(2);
 const CLONE_WAIT: Duration = Duration::from_secs(30 * 60);
-const WORKTREE_WAIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(100);
 
 impl Host {
@@ -62,226 +57,9 @@ impl Host {
     }
 }
 
-pub(crate) fn tracking_reason(
-    branch: &str,
-    remote: &str,
-    upstream: Option<&str>,
-) -> Option<String> {
-    let tracked = upstream
-        .and_then(|upstream| upstream.strip_prefix("refs/remotes/"))
-        .and_then(|rest| rest.strip_prefix(remote))
-        .and_then(|rest| rest.strip_prefix('/'));
-    match upstream {
-        None => Some(format!(
-            "{branch} has no upstream branch, so it cannot be fast-forwarded to the moved session's pushed head."
-        )),
-        Some(_) if tracked != Some(branch) => Some(format!(
-            "{branch} tracks another branch, so the session cannot continue on it."
-        )),
-        Some(_) => None,
-    }
-}
-
-fn unpushed_reason(branch: &str) -> String {
-    format!(
-        "{branch} has commits that are not pushed, so the session cannot move onto it. Push them, then try again."
-    )
-}
-
-impl Host {
-    pub async fn preflight(
-        &self,
-        root: &str,
-        branch: &str,
-        sealed: &HashSet<String>,
-    ) -> Result<Landing, String> {
-        self.project(Path::new(root))
-            .await?
-            .landing(branch, sealed)
-            .await
-    }
-}
-
 impl Project {
-    fn git_at(&self, path: &Path) -> crate::Git {
-        crate::Git::new(
-            self.client.clone(),
-            path.to_string_lossy().into_owned(),
-            None,
-        )
-    }
-
-    pub(crate) async fn landing(
-        &self,
-        branch: &str,
-        sealed: &HashSet<String>,
-    ) -> Result<Landing, String> {
-        let Some(local) = self.git().local_branch(branch).await? else {
-            return Ok(Landing::NewWorktree);
-        };
-        let Some(remote) = self.git().one_remote().await? else {
-            return Ok(Landing::Blocked {
-                reason: format!(
-                    "This project has more than one Git remote, so the session cannot move onto {branch} here."
-                ),
-            });
-        };
-        let Some(checkout) = &local.worktree else {
-            return Ok(
-                match tracking_reason(branch, &remote, local.upstream.as_deref()) {
-                    Some(reason) => Landing::Blocked { reason },
-                    None => Landing::Attach,
-                },
-            );
-        };
-        let path = checkout.to_string_lossy().into_owned();
-        let in_use = self.threads().await?.iter().any(|thread| {
-            !sealed.contains(&thread.id)
-                && thread.worktree.as_deref().unwrap_or(Path::new(&self.root)) == checkout.as_path()
-        });
-        let status = self.git_at(checkout).status().await?;
-        let reason = if in_use {
-            format!(
-                "{branch} is checked out at {path} by a session that has not moved, so the session cannot move there."
-            )
-        } else if let Some(reason) = tracking_reason(branch, &remote, local.upstream.as_deref()) {
-            reason
-        } else if !status.changes.is_empty() {
-            format!(
-                "{branch} has uncommitted changes at {path}, so the session cannot move there. Commit or discard them, then try again."
-            )
-        } else if status.ahead > 0 {
-            unpushed_reason(branch)
-        } else {
-            return Ok(Landing::Continue { path });
-        };
-        Ok(Landing::Blocked { reason })
-    }
-
-    pub(crate) async fn move_in(
-        &self,
-        package: &MovePackage,
-        thread_id: &str,
-        sealed: &HashSet<String>,
-        decided: impl FnOnce() -> Result<(), String>,
-    ) -> Result<Thread, String> {
-        match remote_url(&self.client, &self.root).await? {
-            Some(remote) if remote == package.remote_url => {}
-            Some(_) => {
-                return Err(
-                    "This project's Git remote is not the session's remote, so the session cannot move here."
-                        .to_owned(),
-                );
-            }
-            None => {
-                return Err(
-                    "This project has no Git remote that T3 can resolve, so the session cannot move here."
-                        .to_owned(),
-                );
-            }
-        }
-        let branch = package.branch.as_str();
-        let landing = self.landing(branch, sealed).await?;
-        let attached = matches!(landing, Landing::Attach);
-        let workspace = match landing {
-            Landing::NewWorktree => Workspace::FromOrigin {
-                branch: branch.to_owned(),
-            },
-            Landing::Continue { path } => Workspace::Worktree {
-                path: PathBuf::from(path),
-            },
-            Landing::Attach => Workspace::Worktree {
-                path: self.add_worktree(branch).await?,
-            },
-            Landing::Blocked { reason } => return Err(reason),
-        };
-        if let Workspace::Worktree { path } = &workspace {
-            if attached {
-                let status = self.git_at(path).status().await?;
-                if status.ahead > 0 {
-                    return Err(unpushed_reason(branch));
-                }
-            }
-            let pulled = self.git_at(path).pull().await;
-            if let Err(error) = pulled {
-                return Err(format!(
-                    "{branch} could not be fast-forwarded to the moved session's pushed head, so the session did not move: {error}"
-                ));
-            }
-        }
-        decided()?;
-        let start = StartThread {
-            text: package.handoff.clone(),
-            model: package.model.clone(),
-            workspace,
-            permissions: package.permissions,
-            message_id: Some(host_move::handoff_id(&package.transfer)),
-        };
-        let thread = self
-            .launch_as(thread_id.to_owned(), start, package.title.clone())
-            .await?;
-        settled(&thread, &package.transfer, &package.handoff).await?;
-        Ok(thread)
-    }
-
-    async fn add_worktree(&self, branch: &str) -> Result<PathBuf, String> {
-        let made = self
-            .client
-            .call(
-                "vcs.createWorktree",
-                json!({"cwd": self.root, "refName": branch, "path": null}),
-            )
-            .await?;
-        Ok(PathBuf::from(text(&made["worktree"]["path"])))
-    }
-
     pub(crate) async fn is_listed(&self, thread: &str) -> Result<bool, String> {
         Ok(self.threads().await?.iter().any(|known| known.id == thread))
-    }
-
-    pub(crate) async fn discard_id(&self, thread: &str) -> Result<(), String> {
-        self.client
-            .dispatch(json!({"type": "thread.delete", "threadId": thread}))
-            .await
-    }
-}
-
-pub(crate) async fn settled(thread: &Thread, transfer: &str, handoff: &str) -> Result<(), String> {
-    worktree_ready(thread).await?;
-    let handoff_id = host_move::handoff_id(transfer);
-    thread.send_once(&handoff_id, handoff, false).await?;
-    let started = || {
-        matches!(
-            thread.message_status(&handoff_id),
-            Some(status) if status != TurnStatus::Queued
-        )
-    };
-    if !until(WORKTREE_WAIT, POLL, started).await {
-        return Err("The handoff did not start in time, so the session did not move.".to_owned());
-    }
-    if thread.message_status(&handoff_id) == Some(TurnStatus::Aborted) {
-        return Err("The handoff run was aborted, so the session did not move.".to_owned());
-    }
-    Ok(())
-}
-
-async fn worktree_ready(thread: &Thread) -> Result<(), String> {
-    let aborted = || {
-        thread
-            .turns()
-            .iter()
-            .any(|turn| turn.status == TurnStatus::Aborted)
-    };
-    until(WORKTREE_WAIT, POLL, || {
-        thread.worktree().is_some() || aborted()
-    })
-    .await;
-    if thread.worktree().is_some() {
-        Ok(())
-    } else if aborted() {
-        Err("T3 could not check the branch out here, so the session did not move.".to_owned())
-    } else {
-        Err("The branch's worktree was not ready in time, so the session did not move.".to_owned())
     }
 }
 
@@ -300,12 +78,6 @@ pub(crate) async fn projects(
         }
         tokio::time::sleep(POLL).await;
     }
-}
-
-pub(crate) async fn remote_url(client: &Client, root: &str) -> Result<Option<String>, String> {
-    Ok(listed(client, root)
-        .await?
-        .and_then(|project| project.remote_url))
 }
 
 async fn listed(client: &Client, root: &str) -> Result<Option<HostProject>, String> {

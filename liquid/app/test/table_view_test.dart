@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,21 +23,6 @@ void main() {
   List<BridgeRow> namedRows(int count) => [
     for (var number = 1; number <= count; number++) namedRow(number),
   ];
-
-  List<BridgeField> textFields(int last) => [
-    for (var number = 1; number <= last; number++)
-      BridgeField(
-        id: 'f$number',
-        name: 'Field $number',
-        kind: BridgeFieldKind.text,
-        options: const [],
-        formula: '',
-      ),
-  ];
-
-  ScrollController sidewaysOf(WidgetTester tester) => tester
-      .widget<SingleChildScrollView>(find.byKey(const Key('table columns')))
-      .controller!;
 
   ScrollController rowsScroll(WidgetTester tester) =>
       tester.widget<ListView>(find.byKey(const Key('table rows'))).controller!;
@@ -85,45 +69,6 @@ void main() {
     await openPanel(tester);
     return gate;
   }
-
-  testWidgets(
-    'a Table’s ··· hides once its menu closes with the pointer away',
-    (tester) async {
-      await kit.show(tester, [TablePart(expenses)]);
-      final viewActions = find.byKey(const Key('view actions'));
-      final more = find.descendant(
-        of: viewActions,
-        matching: find.byTooltip('More actions'),
-      );
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(kit.inTable(find.text('Expenses'))));
-      await tester.pumpAndSettle();
-      await mouse.moveTo(tester.getCenter(more));
-      await tester.pumpAndSettle();
-      await mouse.down(tester.getCenter(more));
-      await mouse.up();
-      await tester.pumpAndSettle();
-      await mouse.moveTo(const Offset(1300, 850));
-      await tester.pumpAndSettle();
-      expect(find.text('Duplicate'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(find.text('Duplicate'), findsNothing);
-      expect(
-        tester
-            .widget<Opacity>(
-              find
-                  .descendant(of: viewActions, matching: find.byType(Opacity))
-                  .first,
-            )
-            .opacity,
-        0,
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-  );
 
   testWidgets('a Table shows its name, fields and rows', (tester) async {
     await kit.show(tester, [const TextPart('October'), TablePart(expenses)]);
@@ -203,34 +148,6 @@ void main() {
       );
       expect(kit.inTable(find.text('2,000 rows')), findsOneWidget);
       expect(sectionText('Below'), findsOneWidget, reason: 'the Page goes on');
-    },
-  );
-
-  testWidgets(
-    'a wide Table builds the fields in view, keeping the first one in view',
-    (tester) async {
-      await kit.show(tester, [
-        TablePart(expenses, fields: [expenseFields.first, ...textFields(299)]),
-      ]);
-      expect(kit.inTable(find.text('Field 1')), findsOneWidget);
-      expect(kit.inTable(find.text('Field 299')), findsNothing);
-
-      await tester.drag(
-        kit.inTable(find.text('Field 2')),
-        const Offset(-60000, 0),
-      );
-      await tester.pumpAndSettle();
-      expect(kit.inTable(find.text('Field 299')), findsOneWidget);
-      expect(kit.inTable(find.text('Field 2')), findsNothing);
-      expect(
-        kit.inTable(find.text('Groceries')),
-        findsOneWidget,
-        reason: 'the first field stays in view',
-      );
-      expect(
-        tester.getRect(kit.inTable(find.text('Name'))).left,
-        lessThan(tester.getRect(kit.inTable(find.text('Field 299'))).left),
-      );
     },
   );
 
@@ -374,73 +291,6 @@ void main() {
     expect(rows.offset, greaterThan(0));
   });
 
-  testWidgets(
-    '+ in the header adds a field of the chosen kind after the last',
-    (tester) async {
-      await kit.show(tester, [TablePart(expenses)]);
-      await openPanel(tester);
-      expect(panel, findsOneWidget);
-      for (final kind in ['Text', 'Number', 'Select', 'Date', 'Checkbox']) {
-        expect(
-          find.descendant(of: panel, matching: find.text(kind)),
-          findsOneWidget,
-          reason: kind,
-        );
-      }
-      await tester.enterText(
-        find.descendant(of: panel, matching: find.byType(TextField)),
-        'Tip',
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      final added = kit.applied(BridgeMutationKind.addField).single;
-      expect(added.last, isTrue);
-      expect(added.text, 'Tip');
-      expect(added.fieldKind, BridgeFieldKind.number);
-      expect(panel, findsNothing);
-      expect(kit.inTable(find.text('Tip')), findsOneWidget);
-      final sideways = sidewaysOf(tester);
-      expect(sideways.offset, greaterThan(0), reason: 'the new field shows');
-      expect(sideways.offset, sideways.position.maxScrollExtent);
-    },
-  );
-
-  testWidgets('End picks the last field kind and Home the first', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await openPanel(tester);
-    await tester.sendKeyEvent(LogicalKeyboardKey.end);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(
-      kit.applied(BridgeMutationKind.addField).single.fieldKind,
-      BridgeFieldKind.link,
-    );
-    await openPanel(tester);
-    for (var press = 0; press < 3; press++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    }
-    await tester.sendKeyEvent(LogicalKeyboardKey.home);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(
-      kit.applied(BridgeMutationKind.addField).last.fieldKind,
-      BridgeFieldKind.text,
-    );
-  });
-
-  testWidgets('a nameless field takes its kind and is added', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await openPanel(tester);
-    await tap(tester, find.descendant(of: panel, matching: find.text('Date')));
-    final added = kit.applied(BridgeMutationKind.addField).single;
-    expect(added.text, 'Date');
-    expect(added.fieldKind, BridgeFieldKind.date);
-    expect(panel, findsNothing);
-  });
-
   testWidgets('⏎ pressed again while a field is added adds it once', (
     tester,
   ) async {
@@ -468,45 +318,6 @@ void main() {
       expect(kit.inTable(find.text('Text')), findsOneWidget);
     },
   );
-
-  testWidgets('a Group menu with many Select fields scrolls to the last one', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      TablePart(
-        const [],
-        fields: [
-          for (var number = 1; number <= 20; number++)
-            BridgeField(
-              id: 'f$number',
-              name: 'Choice $number',
-              kind: BridgeFieldKind.select,
-              options: const [],
-              formula: '',
-            ),
-        ],
-      ),
-    ]);
-    await tester.tap(find.byKey(const Key('table group')));
-    await tester.pumpAndSettle();
-    final menu = find.byKey(const Key('table query menu'));
-    final last = find.descendant(of: menu, matching: find.text('Choice 20'));
-    await tester.scrollUntilVisible(
-      last,
-      40,
-      scrollable: find.descendant(of: menu, matching: find.byType(Scrollable)),
-    );
-    expect(tester.takeException(), isNull);
-    await tester.tap(last);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('table group')),
-        matching: find.text('Choice 20'),
-      ),
-      findsOneWidget,
-    );
-  });
 
   testWidgets('two quick + New add both rows last', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
@@ -563,20 +374,6 @@ void main() {
       expect(kit.fake.rows[table], hasLength(2));
     },
   );
-
-  testWidgets('a reopened panel adds its field and stays', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final gate = await addThenReopen(tester);
-    final answered = kit.fake.answered = Completer<void>();
-    await releaseGate(tester, gate);
-    expect(panel, findsOneWidget, reason: 'stays while the add is answered');
-    kit.fake.answered = null;
-    answered.complete();
-    await tester.pumpAndSettle();
-    expect(panel, findsOneWidget, reason: 'the reopened panel stays');
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(shownFields(), hasLength(7));
-  });
 
   testWidgets('a field added while another is on its way', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);

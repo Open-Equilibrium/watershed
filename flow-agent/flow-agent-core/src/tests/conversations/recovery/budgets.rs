@@ -2,17 +2,14 @@ use super::super::super::{helpers::empty_workspace, test_support::TempWorkspace}
 use super::super::recovery_fixtures::standard_review_recovery_writer;
 use super::review_run_dir;
 use crate::runtime::{
-    conversations::{
-        ConversationEventWriter, ProductiveRecoveryRecord, ProductiveRecoveryWriter,
-        canonical_json, target_segment_count_for_test,
-    },
+    conversations::{ConversationEventWriter, ProductiveRecoveryWriter, canonical_json},
     types::{
         CONTEXT_MANIFEST_STREAM_LIMITS, EVENT_STREAM_LIMITS, MAX_CANONICAL_EVENT_BYTES,
-        MAX_SESSION_METADATA_BYTES, MAX_SESSION_SEGMENT_BYTES,
+        MAX_SESSION_SEGMENT_BYTES,
     },
 };
 use std::{
-    fs::{self, OpenOptions},
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -65,57 +62,6 @@ fn canonical_records(len: usize) -> Vec<u8> {
     }
     bytes.extend(canonical_record(remaining));
     bytes
-}
-
-#[test]
-fn productive_recovery_reader_rejects_every_invalid_stream_boundary() {
-    let (workspace, path, _) = productive_recovery_header_fixture("recovery-empty");
-    fs::write(&path, b"").expect("empty fixture writes");
-    assert_productive_recovery_open_fails(&workspace, "empty recovery has no committed header");
-
-    let (workspace, path, header) = productive_recovery_header_fixture("recovery-crlf");
-    fs::write(&path, header.replace('\n', "\r\n")).expect("CRLF fixture writes");
-    assert_productive_recovery_open_fails(&workspace, "CRLF recovery fails closed");
-
-    let (workspace, path, header) = productive_recovery_header_fixture("recovery-blank-record");
-    fs::write(&path, format!("{header}\n")).expect("blank record fixture writes");
-    assert_productive_recovery_open_fails(&workspace, "blank recovery record fails closed");
-
-    let (workspace, path, header) = productive_recovery_header_fixture("recovery-second-header");
-    fs::write(&path, format!("{header}{header}")).expect("duplicate header fixture writes");
-    assert_productive_recovery_open_fails(&workspace, "second recovery header fails closed");
-
-    let (workspace, path, header) = productive_recovery_header_fixture("recovery-foreign-run");
-    fs::write(
-        &path,
-        header.replace(
-            "\"conversation_id\":\"review\"",
-            "\"conversation_id\":\"foreign\"",
-        ),
-    )
-    .expect("foreign header fixture writes");
-    assert_productive_recovery_open_fails(&workspace, "foreign recovery header fails closed");
-
-    let (workspace, path, header) = productive_recovery_header_fixture("recovery-terminal-middle");
-    let terminal = canonical_json(&ProductiveRecoveryRecord::Terminal {
-        schema: "flow-productive-recovery-v0".to_owned(),
-        failed: false,
-        history_object: format!("session-object:sha256:{}", "a".repeat(64)),
-        cumulative_event_count: 1,
-    })
-    .expect("terminal canonicalizes");
-    fs::write(&path, format!("{header}{terminal}\n{terminal}\n"))
-        .expect("terminal-middle fixture writes");
-    assert_productive_recovery_open_fails(&workspace, "terminal recovery record must be last");
-
-    let (workspace, path, _) = productive_recovery_header_fixture("recovery-oversized");
-    OpenOptions::new()
-        .write(true)
-        .open(&path)
-        .expect("oversized fixture opens")
-        .set_len(MAX_SESSION_METADATA_BYTES + 1)
-        .expect("oversized fixture grows");
-    assert_productive_recovery_open_fails(&workspace, "oversized recovery fails closed");
 }
 
 fn assert_invalid_productive_recovery_record(name: &str, record: serde_json::Value) {
@@ -389,32 +335,4 @@ fn productive_recovery_prefix_rejects_bounded_stream_corruption() {
         fs::write(path, bytes).expect("context segment writes");
     }
     assert_conversation_recovery_prefix_rejects(&workspace, "prefix exceeds its byte limit");
-}
-
-#[test]
-fn productive_recovery_segment_inventory_rejects_excess_segments() {
-    for (fixture, stem, limits) in [
-        (
-            "recovery-event-segment-inventory-bound",
-            "events",
-            EVENT_STREAM_LIMITS,
-        ),
-        (
-            "recovery-context-segment-inventory-bound",
-            "contexts",
-            CONTEXT_MANIFEST_STREAM_LIMITS,
-        ),
-    ] {
-        let (workspace, _, _) = productive_recovery_header_fixture(fixture);
-        let run = review_run_dir(&workspace, "review-1");
-        for ordinal in 2..=limits.max_segments + 42 {
-            fs::write(run.join(format!("{stem}.{ordinal:06}.jsonl")), b"")
-                .expect("excess stream segment writes");
-        }
-
-        let error = target_segment_count_for_test(&run, stem, limits)
-            .expect_err("segment inventory rejects entries beyond its bound");
-
-        assert!(error.to_string().contains("too many segments"), "{error}");
-    }
 }

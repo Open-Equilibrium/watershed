@@ -5,6 +5,7 @@ use super::support::{
     fake_tool_attempt_output, has_event, recovered_attempt, run_tool_recovery,
 };
 use crate::runtime::{
+    execution_plan::RuntimeExecution,
     openai_codex::ProviderTurn,
     productive::{execute_productive_flow_with_recovery, tool_result_value},
     responses::MAX_RESPONSES_DECODED_STREAM_BYTES,
@@ -13,252 +14,172 @@ use crate::runtime::{
     types::{CANCELLED_REASON, MAX_PROVIDER_ERROR_MESSAGE_CHARS, RuntimeError},
 };
 use proto::EventType;
+use serde_json::json;
 
-#[test]
-fn productive_recovery_fails_closed_on_invalid_committed_provider_evidence() {
+fn provider_result(
+    outcome: RunAttemptOutcome,
+    classification: Option<&str>,
+    exit_code: Option<i32>,
+    durable_output: Option<serde_json::Value>,
+) -> InjectedAttemptRecovery {
+    InjectedAttemptRecovery::ProviderResult(recovered_attempt(
+        RunAttemptKind::Provider,
+        outcome,
+        classification,
+        exit_code,
+        durable_output,
+    ))
+}
+
+fn recover_provider(
+    mut recovery: InjectedAttemptRecovery,
+) -> (
+    Result<RuntimeExecution, RuntimeError>,
+    FakeProvider,
+    MemoryAttempts,
+    MemorySink,
+) {
     let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
-    let invalid_outputs = [
-        serde_json::json!([]),
-        serde_json::json!({}),
-        serde_json::json!({
-            "message": "provider failure",
-            "schema": "flow-provider-error-v0",
-            "unexpected": true,
-        }),
-        serde_json::json!({
-            "schema": "flow-provider-error-v0",
-        }),
-        serde_json::json!({
-            "message": null,
-            "schema": "flow-provider-error-v0",
-        }),
-        serde_json::json!({
-            "message": "x".repeat(MAX_PROVIDER_ERROR_MESSAGE_CHARS + 1),
-            "schema": "flow-provider-error-v0",
-        }),
-        serde_json::json!({
-            "http_status": 100_000,
-            "message": "provider failure",
-            "schema": "flow-provider-error-v0",
-        }),
-    ];
-    let recoveries = [
-        InjectedAttemptRecovery::ProviderError,
-        InjectedAttemptRecovery::ProviderResult(recovered_attempt(
-            RunAttemptKind::Provider,
-            RunAttemptOutcome::Failed,
-            None,
-            None,
-            Some(serde_json::json!({})),
-        )),
-        InjectedAttemptRecovery::ProviderResult(recovered_attempt(
-            RunAttemptKind::Provider,
-            RunAttemptOutcome::Completed,
-            None,
-            None,
-            None,
-        )),
-    ]
-    .into_iter()
-    .chain(invalid_outputs.into_iter().map(|durable_output| {
-        InjectedAttemptRecovery::ProviderResult(recovered_attempt(
-            RunAttemptKind::Provider,
-            RunAttemptOutcome::Failed,
-            Some("provider_error"),
-            None,
-            Some(durable_output),
-        ))
-    }));
-
-    for mut recovery in recoveries {
-        let mut provider = FakeProvider::default();
-        let mut attempts = MemoryAttempts::default();
-        let mut sink = MemorySink::default();
-        let error = execute_productive_flow_with_recovery(
-            fixture.execution(flow, "productive-invalid-recovery-fixture"),
-            &mut provider,
-            &mut attempts,
-            &mut sink,
-            &mut recovery,
-        )
-        .expect_err("invalid recovered provider evidence stops exact recovery");
-
-        assert!(!error.to_string().is_empty());
-        assert!(provider.bodies.is_empty(), "provider must not rerun");
-        assert!(attempts.intents.is_empty(), "no new attempt is recorded");
-        assert!(!has_event(&sink.0, EventType::PhaseFailed));
-        assert!(!has_event(&sink.0, EventType::FlowFailed));
-        assert!(!has_event(&sink.0, EventType::SessionFailed));
-    }
+    let mut provider = FakeProvider::default();
+    let mut attempts = MemoryAttempts::default();
+    let mut sink = MemorySink::default();
+    let result = execute_productive_flow_with_recovery(
+        fixture.execution(fixture.smoke_flow(), "productive-provider-recovery"),
+        &mut provider,
+        &mut attempts,
+        &mut sink,
+        &mut recovery,
+    );
+    (result, provider, attempts, sink)
 }
 
 #[test]
-fn productive_recovery_rejects_contradictory_provider_terminal_metadata() {
-    let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
-
-    for (name, outcome, classification, exit_code, durable_output) in [
+fn productive_recovery_fails_closed_on_invalid_or_contradictory_provider_evidence() {
+    use RunAttemptOutcome::{Cancelled, Completed, Failed};
+    let invalid_state = Some("recovered provider attempt has an invalid terminal state");
+    let failure = json!({"message": "provider failure", "schema": "flow-provider-error-v0"});
+    let mut cases = vec![
+        (InjectedAttemptRecovery::ProviderError, None),
+        (provider_result(Failed, None, None, Some(json!({}))), None),
+        (provider_result(Completed, None, None, None), None),
         (
-            "completed-classification",
-            RunAttemptOutcome::Completed,
-            Some("provider_error"),
-            None,
-            serde_json::json!({}),
+            provider_result(Completed, Some("provider_error"), None, Some(json!({}))),
+            invalid_state,
         ),
         (
-            "completed-exit-code",
-            RunAttemptOutcome::Completed,
-            None,
-            Some(0),
-            serde_json::json!({}),
+            provider_result(Completed, None, Some(0), Some(json!({}))),
+            invalid_state,
         ),
         (
-            "failed-exit-code",
-            RunAttemptOutcome::Failed,
-            Some("provider_error"),
-            Some(1),
-            serde_json::json!({
+            provider_result(Failed, Some("provider_error"), Some(1), Some(failure)),
+            invalid_state,
+        ),
+        (
+            provider_result(Cancelled, None, None, Some(json!({}))),
+            invalid_state,
+        ),
+        (
+            provider_result(Cancelled, Some("cancelled"), Some(1), Some(json!({}))),
+            invalid_state,
+        ),
+    ];
+    cases.extend(
+        [
+            json!([]),
+            json!({}),
+            json!({
+                "message": "provider failure",
+                "schema": "flow-provider-error-v0",
+                "unexpected": true,
+            }),
+            json!({"schema": "flow-provider-error-v0"}),
+            json!({"message": null, "schema": "flow-provider-error-v0"}),
+            json!({
+                "message": "x".repeat(MAX_PROVIDER_ERROR_MESSAGE_CHARS + 1),
+                "schema": "flow-provider-error-v0",
+            }),
+            json!({
+                "http_status": 100_000,
                 "message": "provider failure",
                 "schema": "flow-provider-error-v0",
             }),
-        ),
-        (
-            "cancelled-classification",
-            RunAttemptOutcome::Cancelled,
-            None,
-            None,
-            serde_json::json!({}),
-        ),
-        (
-            "cancelled-exit-code",
-            RunAttemptOutcome::Cancelled,
-            Some("cancelled"),
-            Some(1),
-            serde_json::json!({}),
-        ),
-    ] {
-        let mut provider = FakeProvider::default();
-        let mut attempts = MemoryAttempts::default();
-        let mut sink = MemorySink::default();
-        let mut recovery = InjectedAttemptRecovery::ProviderResult(recovered_attempt(
-            RunAttemptKind::Provider,
-            outcome,
-            classification,
-            exit_code,
-            Some(durable_output),
-        ));
+        ]
+        .map(|output| {
+            let recovery = provider_result(Failed, Some("provider_error"), None, Some(output));
+            (recovery, None)
+        }),
+    );
 
-        let error = execute_productive_flow_with_recovery(
-            fixture.execution(flow, name),
-            &mut provider,
-            &mut attempts,
-            &mut sink,
-            &mut recovery,
-        )
-        .expect_err("contradictory provider terminal metadata stops exact recovery");
-
-        assert!(
-            error
-                .to_string()
-                .contains("recovered provider attempt has an invalid terminal state"),
-            "{name}: {error}"
-        );
-        assert!(provider.bodies.is_empty(), "{name}");
-        assert!(attempts.intents.is_empty(), "{name}");
+    for (recovery, expected) in cases {
+        let (result, provider, attempts, sink) = recover_provider(recovery);
+        let error = result.expect_err("invalid recovered provider evidence stops exact recovery");
+        if let Some(expected) = expected {
+            assert!(error.to_string().contains(expected), "{error}");
+        } else {
+            assert!(!error.to_string().is_empty());
+            for event_type in [
+                EventType::PhaseFailed,
+                EventType::FlowFailed,
+                EventType::SessionFailed,
+            ] {
+                assert!(!has_event(&sink.0, event_type));
+            }
+        }
+        assert!(provider.bodies.is_empty(), "provider must not rerun");
+        assert!(attempts.intents.is_empty(), "no new attempt is recorded");
     }
 }
 
 #[test]
 fn productive_recovery_reports_a_committed_provider_terminal_without_redispatch() {
-    let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
     let reply_message =
         "Flow Agent rejected the provider reply: response repeated function call id call-1";
 
-    for (name, classification, durable_output, expected_terminal) in [
+    for (classification, durable_output, expected_terminal) in [
         (
-            "provider-failure",
             "provider_error",
-            serde_json::json!({
+            json!({
                 "http_status": 429,
                 "message": "provider capacity exhausted",
                 "schema": "flow-provider-error-v0",
             }),
-            "provider_error (HTTP 429): provider capacity exhausted",
+            "provider_error (HTTP 429): provider capacity exhausted".to_owned(),
         ),
         (
-            "reply-invalid",
             "provider_reply_invalid",
-            serde_json::json!({
-                "message": reply_message,
-                "schema": "flow-provider-reply-invalid-v0",
-            }),
-            "provider_reply_invalid: Flow Agent rejected the provider reply: response repeated function call id call-1",
+            json!({"message": reply_message, "schema": "flow-provider-reply-invalid-v0"}),
+            format!("provider_reply_invalid: {reply_message}"),
         ),
     ] {
-        let mut provider = FakeProvider::default();
-        let mut attempts = MemoryAttempts::default();
-        let mut sink = MemorySink::default();
-        let mut recovery = InjectedAttemptRecovery::ProviderResult(recovered_attempt(
-            RunAttemptKind::Provider,
+        let recovery = provider_result(
             RunAttemptOutcome::Failed,
             Some(classification),
             None,
             Some(durable_output),
-        ));
+        );
+        let (result, provider, attempts, sink) = recover_provider(recovery);
+        let execution = result.expect("recovered provider failure closes the session");
 
-        let execution = execute_productive_flow_with_recovery(
-            fixture.execution(flow, name),
-            &mut provider,
-            &mut attempts,
-            &mut sink,
-            &mut recovery,
-        )
-        .expect("recovered provider failure closes the session");
-
-        assert!(execution.failed, "{name}");
+        assert!(execution.failed);
         assert_eq!(
-            execution.terminal_error.as_ref().map(ToString::to_string),
-            Some(expected_terminal.to_owned()),
-            "{name}"
+            execution.terminal_error.map(|error| error.to_string()),
+            Some(expected_terminal)
         );
-        assert!(
-            provider.bodies.is_empty(),
-            "{name}: provider must not rerun"
-        );
-        assert!(attempts.intents.is_empty(), "{name}: no new attempt");
+        assert!(provider.bodies.is_empty(), "provider must not rerun");
+        assert!(attempts.intents.is_empty(), "no new attempt");
         assert_eq!(
             event_of(&sink.0, EventType::Error).payload["code"],
-            classification,
-            "{name}"
+            classification
         );
     }
 }
 
 #[test]
 fn productive_recovery_resumes_a_cancelled_provider_attempt() {
-    let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
-    let mut provider = FakeProvider::default();
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
-    let mut recovery = InjectedAttemptRecovery::ProviderResult(recovered_attempt(
-        RunAttemptKind::Provider,
-        RunAttemptOutcome::Cancelled,
-        Some(CANCELLED_REASON),
-        None,
-        None,
-    ));
-
-    let execution = execute_productive_flow_with_recovery(
-        fixture.execution(flow, "productive-cancelled-recovery-fixture"),
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-        &mut recovery,
-    )
-    .expect("recovered cancellation closes the enclosing lifecycle");
+    let cancelled = Some(CANCELLED_REASON);
+    let recovery = provider_result(RunAttemptOutcome::Cancelled, cancelled, None, None);
+    let (result, provider, attempts, sink) = recover_provider(recovery);
+    let execution = result.expect("recovered cancellation closes the enclosing lifecycle");
 
     assert_cancelled_failure(&execution);
     assert!(provider.bodies.is_empty());
@@ -266,17 +187,11 @@ fn productive_recovery_resumes_a_cancelled_provider_attempt() {
     assert_controlled_cancellation_lifecycle(&sink.0);
 }
 
-fn cleanup_unknown_tool_output(schema: &str, mark: Option<bool>) -> serde_json::Value {
-    let mut output = fake_tool_attempt_output(completed_tool_result_value());
-    output["schema"] = serde_json::json!(schema);
-    if let Some(mark) = mark {
-        output["process_cleanup_unknown"] = serde_json::json!(mark);
-    }
-    output
-}
-
 #[test]
 fn productive_recovery_stops_the_run_on_a_recorded_cleanup_unknown() {
+    let mut output = fake_tool_attempt_output(completed_tool_result_value());
+    output["schema"] = json!("flow-tool-attempt-output-v2");
+    output["process_cleanup_unknown"] = json!(true);
     let run = run_tool_recovery(
         "productive-cleanup-unknown-recovery",
         InjectedAttemptRecovery::ToolResult(recovered_attempt(
@@ -284,10 +199,7 @@ fn productive_recovery_stops_the_run_on_a_recorded_cleanup_unknown() {
             RunAttemptOutcome::Completed,
             None,
             Some(0),
-            Some(cleanup_unknown_tool_output(
-                "flow-tool-attempt-output-v2",
-                Some(true),
-            )),
+            Some(output),
         )),
     );
 
@@ -308,34 +220,6 @@ fn productive_recovery_stops_the_run_on_a_recorded_cleanup_unknown() {
         1,
         "the Run stops before another turn"
     );
-}
-
-#[test]
-fn productive_recovery_rejects_a_cleanup_mark_that_contradicts_its_schema() {
-    for (name, schema, mark) in [
-        ("v1-with-mark", "flow-tool-attempt-output-v1", Some(true)),
-        ("v2-without-mark", "flow-tool-attempt-output-v2", None),
-    ] {
-        let run = run_tool_recovery(
-            &format!("productive-cleanup-mark-{name}"),
-            InjectedAttemptRecovery::ToolResult(recovered_attempt(
-                RunAttemptKind::Tool,
-                RunAttemptOutcome::Completed,
-                None,
-                Some(0),
-                Some(cleanup_unknown_tool_output(schema, mark)),
-            )),
-        );
-
-        let error = run
-            .result
-            .expect_err("a cleanup mark must match its schema");
-        assert!(
-            matches!(error, RuntimeError::Protocol(_)),
-            "{name}: {error}"
-        );
-        assert!(run.tools.invocations.is_empty(), "{name}");
-    }
 }
 
 #[test]

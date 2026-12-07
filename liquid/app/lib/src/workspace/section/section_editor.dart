@@ -718,6 +718,14 @@ class SectionEditorState extends State<SectionEditor>
           BridgePastedKind.paragraph => [
             (item.paragraph.style, item.paragraph.indent, item.paragraph.runs),
           ],
+          BridgePastedKind.table => [
+            for (final row in item.text.split('\n'))
+              (
+                BridgeTextStyle.paragraph,
+                0,
+                [BridgeRun(text: row.replaceAll('\t', ' | '), marks: [])],
+              ),
+          ],
           BridgePastedKind.code => [
             for (final line in [
               '```${item.language}',

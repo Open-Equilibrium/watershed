@@ -1,9 +1,84 @@
+use serde::{Deserialize, Serialize};
+
 use crate::event::{ItemDetail, ItemKind};
 use crate::thread::ChatItem;
 
-pub(crate) const HANDOFF_BYTES: usize = 16_000;
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(
+    tag = "state",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Handoff {
+    Pending {
+        handoff_id: String,
+        environment_id: String,
+        label: String,
+        project_id: Option<String>,
+        accepted_at: Option<String>,
+    },
+    Departing {
+        handoff_id: String,
+        environment_id: String,
+        label: String,
+        project_id: Option<String>,
+    },
+    Departed {
+        handoff_id: String,
+        environment_id: String,
+        label: String,
+        thread_id: String,
+    },
+    Failed {
+        handoff_id: String,
+        environment_id: String,
+        label: String,
+        last_error: String,
+    },
+}
 
-pub(crate) const TRANSCRIPT_BYTES: usize = 8 * 1024 * 1024;
+impl Handoff {
+    pub(crate) fn handoff_id(&self) -> &str {
+        match self {
+            Self::Pending { handoff_id, .. }
+            | Self::Departing { handoff_id, .. }
+            | Self::Departed { handoff_id, .. }
+            | Self::Failed { handoff_id, .. } => handoff_id,
+        }
+    }
+
+    pub(crate) fn environment_id(&self) -> &str {
+        match self {
+            Self::Pending { environment_id, .. }
+            | Self::Departing { environment_id, .. }
+            | Self::Departed { environment_id, .. }
+            | Self::Failed { environment_id, .. } => environment_id,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffOption {
+    pub environment_id: String,
+    pub label: String,
+    pub project_id: Option<String>,
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub project_selection_required: bool,
+    #[serde(default)]
+    pub project_choices: Vec<ProjectChoice>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectChoice {
+    pub id: String,
+    pub title: String,
+    pub workspace_root: String,
+}
+
+pub(crate) const HANDOFF_BYTES: usize = 16_000;
 
 pub(crate) fn render(branch: &str, transcript: &[ChatItem]) -> String {
     let messages: Vec<Message> = transcript.iter().filter_map(message).collect();
@@ -34,24 +109,6 @@ pub(crate) fn render(branch: &str, transcript: &[ChatItem]) -> String {
             .map(|(message, _)| message.text),
     );
     parts.join("\n\n")
-}
-
-pub(crate) fn cap_transcript(
-    mut transcript: Vec<ChatItem>,
-    max_bytes: usize,
-) -> (Vec<ChatItem>, bool) {
-    let mut total = 0;
-    let mut first_kept = transcript.len();
-    for (index, item) in transcript.iter().enumerate().rev() {
-        let size = serde_json::to_vec(item).map_or(0, |bytes| bytes.len() + 1);
-        if total + size > max_bytes {
-            break;
-        }
-        total += size;
-        first_kept = index;
-    }
-    let capped = first_kept > 0;
-    (transcript.split_off(first_kept), capped)
 }
 
 #[derive(PartialEq)]
@@ -87,6 +144,7 @@ fn message(item: &ChatItem) -> Option<Message> {
             format!("File change: {target}"),
         ),
         ItemKind::Error => (Role::Assistant, "error", item.text.clone()),
+        ItemKind::ProposedPlan => (Role::Assistant, "proposed_plan", item.text.clone()),
         ItemKind::Reasoning | ItemKind::DynamicToolCall | ItemKind::TaskList => return None,
     };
     let speaker = match role {

@@ -183,7 +183,20 @@ pub(crate) fn client(
     Ok(found)
 }
 
+pub(crate) fn paired(db: &Connection, name: &str) -> Result<bool, String> {
+    let count: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM client WHERE name = ?1",
+            [name],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    Ok(count > 0)
+}
+
 pub(crate) fn revoke(db: &Connection, name: &str) -> Result<bool, String> {
+    db.execute("DELETE FROM host_label WHERE client = ?1", [name])
+        .map_err(failed)?;
     let removed = db
         .execute("DELETE FROM client WHERE name = ?1", [name])
         .map_err(failed)?;

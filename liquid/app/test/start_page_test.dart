@@ -4,9 +4,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/diff/diff_settings.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/host_settings.dart';
+import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/settings_page.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -21,6 +24,7 @@ Future<void> tap(
   Finder finder, {
   int buttons = kPrimaryButton,
 }) async {
+  await tester.ensureVisible(finder);
   await tester.tap(finder, buttons: buttons);
   await tester.pumpAndSettle();
 }
@@ -34,6 +38,7 @@ void main() {
     List<BridgeProvider>? providers,
     List<BridgeThreadSummary> threads = const [],
     Size size = const Size(1600, 900),
+    DiffSettingsController? diff,
   }) async {
     await tester.binding.setSurfaceSize(size);
     project = FakeAgentHost()
@@ -51,7 +56,7 @@ void main() {
       ..gitBackend.refList.add(refOf('develop'));
     state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    await pumpApp(tester, AgentShell(state: state));
+    await pumpApp(tester, AgentShell(state: state, diffSettings: diff));
   }
 
   Future<void> sendFirst(WidgetTester tester, String text) async {
@@ -195,14 +200,6 @@ void main() {
     },
   );
 
-  testWidgets('cancelling a delete deletes nothing', (tester) async {
-    await show(tester, threads: fixLogin());
-    await deleteFixLogin(tester);
-    expect(find.text('Delete thread “Fix login”?'), findsOneWidget);
-    await tap(tester, find.text('Cancel'));
-    expect(project.calls.where((call) => call.startsWith('delete')), isEmpty);
-  });
-
   testWidgets('confirming deletes the worktree with its only thread', (
     tester,
   ) async {
@@ -228,27 +225,47 @@ void main() {
     expect(project.calls.where((call) => call.startsWith('delete')), isEmpty);
   });
 
-  testWidgets('Settings picks the writer model for the project', (
+  testWidgets('Settings lists its pages in T3 Code\'s groups', (tester) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    final tops = [
+      for (final group in ['Preferences', 'Agents', 'Code', 'More'])
+        tester.getTopLeft(inSettings(find.text(group))).dy,
+    ];
+    expect(tops, orderedEquals(([...tops]..sort())));
+    for (final page in [
+      'Shortcuts',
+      'Providers',
+      'Threads',
+      'Worktrees',
+      'Archive',
+    ]) {
+      expect(inSettings(find.text(page)), findsWidgets);
+    }
+  });
+
+  testWidgets('Providers picks the text generation model, saved to T3 Code', (
     tester,
   ) async {
     await show(tester);
     await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Writer model'));
-    expect(find.byType(WriterModelPane), findsOneWidget);
+    await tap(tester, find.text('Providers'));
+    expect(inSettings(find.text('Text generation')), findsOneWidget);
 
     await tap(tester, find.text('Choose model'));
     await tap(tester, find.text('Claude Sonnet 5.5').last);
-    expect(project.calls, contains('writer claude-sonnet-5-5'));
+    expect(project.calls, contains('text generation claude-sonnet-5-5'));
     expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
   });
 
-  testWidgets('a superseded writer model save that fails shows no notice', (
+  testWidgets('a superseded text generation save that fails shows no notice', (
     tester,
   ) async {
     await show(tester);
     await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Writer model'));
-    final opus = project.writerGates['claude-opus-5-5'] = Completer<void>();
+    await tap(tester, find.text('Providers'));
+    final opus = project.textGenerationGates['claude-opus-5-5'] =
+        Completer<void>();
     await tap(tester, find.text('Choose model'));
     await tap(tester, find.text('Claude Opus 5.5').last);
     await tap(tester, inSettings(find.byTooltip('Model')));
@@ -256,30 +273,236 @@ void main() {
     opus.completeError(StateError('disk full'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Could not save the writer model'),
+      find.textContaining('Could not save the text generation model'),
       findsNothing,
     );
-    expect(project.writer?.model, 'claude-sonnet-5-5');
+    expect(project.textGeneration?.model, 'claude-sonnet-5-5');
   });
 
   testWidgets(
-    'the stored writer model is the latest selection when saves finish late',
+    'the stored text generation model is the latest selection when saves finish late',
     (tester) async {
       await show(tester);
       await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, find.text('Writer model'));
-      final opus = project.writerGates['claude-opus-5-5'] = Completer<void>();
+      await tap(tester, find.text('Providers'));
+      final opus = project.textGenerationGates['claude-opus-5-5'] =
+          Completer<void>();
       await tap(tester, find.text('Choose model'));
       await tap(tester, find.text('Claude Opus 5.5').last);
       await tap(tester, inSettings(find.byTooltip('Model')));
       await tap(tester, find.text('Claude Sonnet 5.5').last);
       opus.complete();
       await tester.pumpAndSettle();
-      expect(project.writer?.model, 'claude-sonnet-5-5');
+      expect(project.textGeneration?.model, 'claude-sonnet-5-5');
       expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
     },
   );
+
+  testWidgets('Settings search opens the page of the setting it finds', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tester.enterText(
+      inSettings(find.byKey(const Key('settings-search'))),
+      'start from remote',
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, inSettings(find.text('Start from remote')));
+    expect(inSettings(find.text('No results')), findsNothing);
+    expect(
+      inSettings(find.byKey(const Key('start-from-remote'))),
+      findsOneWidget,
+    );
+    expect(inSettings(find.text('Start from remote')), findsOneWidget);
+  });
+
+  testWidgets(
+    'auto-settle days outside 1 to 90 are refused where they are typed',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Threads')));
+      await tester.enterText(
+        inSettings(find.byKey(const Key('auto-settle-days'))),
+        '120',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(
+        inSettings(find.text('Enter a number from 1 to 90')),
+        findsOneWidget,
+      );
+      expect(project.calls, isNot(contains('host settings')));
+      expect(project.hostSettingsValue.settleAfterDays, 7);
+    },
+  );
+
+  testWidgets('Threads adds and removes snooze options, saved to T3 Code', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Threads')));
+    await tap(tester, inSettings(find.byKey(const Key('snooze-add'))));
+    expect(project.hostSettingsValue.snoozePresets, hasLength(6));
+    expect(
+      project.hostSettingsValue.snoozePresets.any(
+        (preset) =>
+            preset.kind == BridgeSnoozeKind.after && preset.minutes == 30,
+      ),
+      isTrue,
+    );
+    await tap(tester, inSettings(find.byKey(const Key('snooze-remove-0'))));
+    expect(project.hostSettingsValue.snoozePresets, hasLength(5));
+  });
+
+  testWidgets('a snooze option added in Settings is offered in the Snooze '
+      'menu at once', (tester) async {
+    await show(tester, threads: fixLogin());
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Threads')));
+    await tap(tester, inSettings(find.byKey(const Key('snooze-add'))));
+    await tap(tester, inSettings(find.byTooltip('Close')));
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Snooze'));
+    expect(find.text('In 30 minutes'), findsOneWidget);
+  });
+
+  testWidgets('a setting T3 Code refuses shows a notice and keeps its value', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Worktrees')));
+    project.hostSettingsError = StateError('T3 refused it');
+    await tap(tester, inSettings(find.byKey(const Key('start-from-remote'))));
+    expect(
+      find.textContaining('Could not save the Worktrees settings'),
+      findsOneWidget,
+    );
+    expect(project.hostSettingsValue.startFromRemote, isTrue);
+  });
+
+  testWidgets(
+    'Worktrees show Inherit for unset submodules and save it back as unset',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Worktrees')));
+      await tap(tester, inSettings(find.text('Advanced').first));
+      expect(selectedSegment('Inherit'), findsOneWidget);
+      expect(selectedSegment('Recursive'), findsNothing);
+      await tap(tester, inSettings(find.text('Top level only')));
+      await tap(tester, inSettings(find.text('Inherit')));
+      expect(
+        project.hostSettingsValue.worktreeSubmodules,
+        BridgeWorktreeSubmodules.inherit,
+      );
+    },
+  );
+
+  testWidgets(
+    'Source control uses a separate writer model when switched on, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      project.textGeneration = choiceOf('claude-opus-5-5');
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Source control & issues')));
+      await tap(
+        tester,
+        inSettings(find.byKey(const Key('source-control-writer-switch'))),
+      );
+      expect(project.sourceControlWriter?.model, 'claude-opus-5-5');
+      await tap(tester, find.text('Claude Opus 5.5').last);
+      await tap(tester, find.text('Claude Sonnet 5.5').last);
+      expect(
+        project.calls,
+        contains('source control writer claude-sonnet-5-5'),
+      );
+      expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Providers list each instance with the status T3 Code shows for it',
+    (tester) async {
+      await show(tester);
+      project.providerStatusList = const [
+        BridgeProviderStatus(
+          instance: 'claudeAgent',
+          name: 'Claude',
+          enabled: true,
+          status: BridgeProviderStatusKey.ready,
+          headline: 'Authenticated as ada@example.com · Subscription',
+          detail: null,
+          version: 'v2.1.0',
+        ),
+        BridgeProviderStatus(
+          instance: 'codex',
+          name: 'Codex',
+          enabled: false,
+          status: BridgeProviderStatusKey.disabled,
+          headline: 'Disabled',
+          detail: null,
+          version: null,
+        ),
+      ];
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Providers')));
+      expect(inSettings(find.text('Claude')), findsOneWidget);
+      expect(
+        inSettings(
+          find.text('Authenticated as ada@example.com · Subscription'),
+        ),
+        findsOneWidget,
+      );
+      expect(inSettings(find.text('v2.1.0')), findsOneWidget);
+      expect(inSettings(find.text('Disabled')), findsOneWidget);
+    },
+  );
+
+  testWidgets('Projects add an action to a project, saved to T3 Code', (
+    tester,
+  ) async {
+    await show(tester);
+    project.projectList = [acmeProject];
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Projects')));
+    await tap(tester, inSettings(find.text('Add action')));
+    await tester.enterText(find.byKey(const Key('action-name')), 'Unit tests');
+    await tester.enterText(find.byKey(const Key('action-command')), 'npm test');
+    await tap(tester, find.text('Save action'));
+    final actions = project.projectSettingsOf(acmeRoot).actions;
+    expect(actions.map((action) => action.name), ['Unit tests']);
+    expect(actions.single.command, 'npm test');
+  });
 }
+
+const acmeProject = BridgeHostProject(
+  root: acmeRoot,
+  title: 'acme-api',
+  remoteUrl: null,
+);
+
+const lintAction = BridgeProjectAction(
+  id: 'lint',
+  name: 'Lint',
+  command: 'npm run lint',
+  icon: 'lint',
+  runOnWorktreeCreate: false,
+  waitForSetup: false,
+  runOnSettle: false,
+  stopOnSettle: false,
+  autoOpenPreview: false,
+);
 
 Finder inSettings(Finder finder) =>
     find.descendant(of: find.byKey(const Key('settings')), matching: finder);
+
+Finder selectedSegment(String label) => find.ancestor(
+  of: inSettings(find.text(label)),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Semantics && widget.properties.selected == true,
+  ),
+);

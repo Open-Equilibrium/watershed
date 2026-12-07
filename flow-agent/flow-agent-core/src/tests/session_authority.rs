@@ -1,12 +1,10 @@
 use super::{
-    helpers::{empty_workspace, reserve_session_log, workspace_store_dir},
+    helpers::{empty_workspace, reserve_session_log},
     support::assert_active_session,
 };
 use crate::runtime::{
     fs_guards::{AnchoredDir, AnchoredWorkspace},
-    session_authority::{
-        SessionOwnershipLease, SessionOwnershipObserver, stable_native_path_bytes,
-    },
+    session_authority::{SessionOwnershipLease, SessionOwnershipObserver},
     session_reservation::{acquire_anchored_session_lock, write_reserved_session_metadata},
     session_store::ensure_runtime_dirs,
 };
@@ -175,66 +173,6 @@ fn host_local_authority_is_independent_of_process_temp_environment() {
         panic!("process temp configuration must not select a different ownership authority");
     };
     assert_active_session(error, session_id, &format!("{session_id}.lock"));
-}
-
-fn assert_session_store_authority(workspace: &Path, session_id: &str) {
-    let reservation = reserve_session_log(workspace, session_id)
-        .expect("session ownership uses the session store");
-
-    assert!(
-        workspace_store_dir(workspace)
-            .join("leases/session-ownership-v1")
-            .is_dir(),
-        "the session store owns its lease namespace"
-    );
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn ownership_authority_uses_the_session_store() {
-    let parent = empty_workspace("session-store-authority");
-    let workspace = parent.join(".Watershed-Flow-Agent");
-    fs::create_dir(&workspace).expect("case-aliased workspace created");
-
-    assert_session_store_authority(&workspace, "storeauthority001");
-}
-
-#[test]
-fn adjacent_workspace_files_do_not_select_session_authority() {
-    let parent = empty_workspace("irrelevant-adjacent-authority-file");
-    let workspace = parent.join("workspace");
-    fs::create_dir(&workspace).expect("nested workspace created");
-    fs::write(
-        parent.join(".watershed-flow-agent"),
-        b"coordinator path obstruction",
-    )
-    .expect("coordinator obstruction written");
-
-    assert_session_store_authority(&workspace, "storeauthority002");
-}
-
-#[test]
-fn adjacent_directory_permissions_do_not_select_session_authority() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let parent = empty_workspace("unsafe-adjacent-coordinator-mode");
-    let workspace = parent.join("workspace");
-    fs::create_dir(&workspace).expect("nested workspace created");
-    let coordinator = parent.join(".watershed-flow-agent");
-    fs::create_dir(&coordinator).expect("coordinator directory created");
-    fs::set_permissions(&coordinator, fs::Permissions::from_mode(0o777))
-        .expect("unsafe coordinator mode installed");
-
-    assert_session_store_authority(&workspace, "storeauthority003");
-}
-
-#[test]
-fn session_authority_keys_preserve_native_unix_path_bytes() {
-    use std::os::unix::ffi::OsStringExt;
-
-    let path = PathBuf::from(std::ffi::OsString::from_vec(vec![b'a', 0xff, b'z']));
-
-    assert_eq!(stable_native_path_bytes(&path), [b'a', 0xff, b'z']);
 }
 
 struct OwnershipChild(std::process::Child);

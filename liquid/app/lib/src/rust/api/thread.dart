@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'events.dart';
+import 'handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -59,12 +60,14 @@ class BridgeSnapshot {
   final List<BridgeTurn> turns;
   final List<BridgeTranscriptItem> transcript;
   final List<BridgeRequest> requests;
+  final BridgeHandoff? handoff;
 
   const BridgeSnapshot({
     required this.sequence,
     required this.turns,
     required this.transcript,
     required this.requests,
+    this.handoff,
   });
 
   @override
@@ -72,7 +75,8 @@ class BridgeSnapshot {
       sequence.hashCode ^
       turns.hashCode ^
       transcript.hashCode ^
-      requests.hashCode;
+      requests.hashCode ^
+      handoff.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -82,7 +86,8 @@ class BridgeSnapshot {
           sequence == other.sequence &&
           turns == other.turns &&
           transcript == other.transcript &&
-          requests == other.requests;
+          requests == other.requests &&
+          handoff == other.handoff;
 }
 
 class BridgeStatistics {

@@ -14,6 +14,7 @@ pub enum ItemKind {
     DynamicToolCall,
     Error,
     TaskList,
+    ProposedPlan,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -112,6 +113,7 @@ pub enum AgentEvent {
     },
     RolledBack,
     TurnsChanged,
+    ThreadChanged,
     ItemStarted {
         turn: TurnId,
         item: ItemId,

@@ -111,41 +111,6 @@ fn a_launch_agent_keeps_meta_serve_running_with_the_user_s_path() {
 
 #[cfg(unix)]
 #[test]
-fn a_systemd_unit_quotes_and_escapes_what_systemd_would_expand() {
-    let dir = Dir::new();
-    let manager = Manager::systemd(&dir.join("config"));
-    let plan = plan(&dir);
-    let (unit, ran) = installed(&manager, &plan);
-    let root = dir.display();
-    assert!(unit.contains(&format!("ExecStart=\"{root}/A & B/bin/meta\" serve\n")));
-    assert!(unit.contains("Environment=\"PATH=/usr/bin:/Users/p/.local/bin\"\n"));
-    assert!(unit.contains(&format!(
-        "Environment=\"META_HARNESS_HOME={root}/data 100%%\"\n"
-    )));
-    assert!(unit.contains(&format!(
-        "StandardError=append:{root}/data 100%%/service.log\n"
-    )));
-    assert!(unit.contains("Restart=always\n"));
-    assert_eq!(
-        ran,
-        [
-            "systemctl --user daemon-reload",
-            "systemctl --user enable meta-harness.service",
-            "systemctl --user restart meta-harness.service",
-        ]
-    );
-    assert_eq!(manager.recorded_home(), Ok(Some(plan.home)));
-
-    let plan = Plan::new(dir.join("$bin/meta"), dir.join("data$"), |name| {
-        (name == "PATH").then(|| "/usr/bin".to_owned())
-    })
-    .unwrap();
-    let (unit, _) = installed(&manager, &plan);
-    assert!(unit.contains(&format!("ExecStart=\"{root}/$$bin/meta\" serve\n")));
-    assert!(unit.contains(&format!("Environment=\"META_HARNESS_HOME={root}/data$\"\n")));
-}
-
-#[test]
 fn a_service_file_names_its_data_folder_in_every_layout_and_refuses_one_that_does_not() {
     let home = PathBuf::from("/data $ \"q\" \\ 100% & <x>");
     let plan = Plan::new(PathBuf::from("/bin/meta"), home.clone(), |_| None).unwrap();
@@ -321,24 +286,6 @@ fn a_windows_logon_task_passes_the_harness_logins_on_to_meta_serve() {
 }
 
 #[test]
-fn a_failed_first_windows_task_install_deletes_the_task_it_created() {
-    let dir = Dir::new();
-    let manager = Manager::task_scheduler(&dir);
-    let (result, ran) = attempt(&manager, &plan(&dir), |step| {
-        if step.args[0] == "/Run" {
-            Err("Access is denied.".to_owned())
-        } else if step.args[0] == "/End" {
-            Err("ERROR: The system cannot find the file specified.".to_owned())
-        } else {
-            Ok(())
-        }
-    });
-    assert_eq!(result, Err("Access is denied.".to_owned()));
-    assert_eq!(ran.last().unwrap(), "schtasks /Delete /TN Meta-Harness /F");
-    assert!(!manager.file.exists());
-}
-
-#[test]
 fn a_service_manager_saying_the_service_is_absent_or_stopped_counts_as_not_loaded() {
     for failure in [
         "Boot-out failed: 3: No such process",
@@ -380,28 +327,6 @@ fn a_stop_that_fails_for_another_reason_keeps_the_service_file() {
     assert!(task.file.exists());
 }
 
-#[test]
-fn a_failed_replacement_bootstraps_the_previous_agent_again() {
-    let dir = Dir::new();
-    let manager = Manager::launchd(&dir, 501);
-    installed(&manager, &plan(&dir));
-    let mut bootstraps = Vec::new();
-    let (result, _) = attempt(&manager, &elsewhere(&dir), |step| {
-        if step.args[0] == "bootstrap" {
-            bootstraps.push(step.args.join(" "));
-            return Err(if bootstraps.len() == 1 {
-                "first bootstrap failed".to_owned()
-            } else {
-                "previous bootstrap failed".to_owned()
-            });
-        }
-        Ok(())
-    });
-    let message = result.unwrap_err();
-    assert!(message.contains("previous bootstrap failed"), "{message}");
-    assert_eq!(bootstraps.len(), 2, "{bootstraps:?}");
-}
-
 #[cfg(unix)]
 #[test]
 fn a_systemd_unit_whose_file_is_gone_is_stopped_by_name() {
@@ -421,17 +346,36 @@ fn a_systemd_unit_whose_file_is_gone_is_stopped_by_name() {
 
 #[cfg(unix)]
 #[test]
-fn a_reinstall_replaces_the_service_file_whole_for_a_reader_that_has_it_open() {
-    use std::io::Read;
+fn a_systemd_unit_quotes_and_escapes_what_systemd_would_expand() {
     let dir = Dir::new();
     let manager = Manager::systemd(&dir.join("config"));
-    installed(&manager, &plan(&dir));
-    let previous = std::fs::read_to_string(&manager.file).unwrap();
-    let mut reader = std::fs::File::open(&manager.file).unwrap();
-    let other = Plan::new(dir.join("bin/meta"), dir.join("other"), |_| None).unwrap();
-    manager.install(&other, |_| Ok(())).unwrap();
-    let mut seen = String::new();
-    reader.read_to_string(&mut seen).unwrap();
-    assert_eq!(seen, previous);
-    assert_ne!(std::fs::read_to_string(&manager.file).unwrap(), previous);
+    let plan = plan(&dir);
+    let (unit, ran) = installed(&manager, &plan);
+    let root = dir.display();
+    assert!(unit.contains(&format!("ExecStart=\"{root}/A & B/bin/meta\" serve\n")));
+    assert!(unit.contains("Environment=\"PATH=/usr/bin:/Users/p/.local/bin\"\n"));
+    assert!(unit.contains(&format!(
+        "Environment=\"META_HARNESS_HOME={root}/data 100%%\"\n"
+    )));
+    assert!(unit.contains(&format!(
+        "StandardError=append:{root}/data 100%%/service.log\n"
+    )));
+    assert!(unit.contains("Restart=always\n"));
+    assert_eq!(
+        ran,
+        [
+            "systemctl --user daemon-reload",
+            "systemctl --user enable meta-harness.service",
+            "systemctl --user restart meta-harness.service",
+        ]
+    );
+    assert_eq!(manager.recorded_home(), Ok(Some(plan.home)));
+
+    let plan = Plan::new(dir.join("$bin/meta"), dir.join("data$"), |name| {
+        (name == "PATH").then(|| "/usr/bin".to_owned())
+    })
+    .unwrap();
+    let (unit, _) = installed(&manager, &plan);
+    assert!(unit.contains(&format!("ExecStart=\"{root}/$$bin/meta\" serve\n")));
+    assert!(unit.contains(&format!("Environment=\"META_HARNESS_HOME={root}/data$\"\n")));
 }

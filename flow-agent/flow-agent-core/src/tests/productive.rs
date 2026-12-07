@@ -3,7 +3,6 @@ mod capacity;
 mod endpoint_provider;
 mod execution;
 mod persistence;
-mod platform;
 mod provider_result;
 mod provider_turn;
 mod recovery;

@@ -5,9 +5,15 @@ use tokio::sync::mpsc;
 
 use crate::t3::{Client, Failure, fresh_id};
 
-mod pull_request;
+pub(crate) mod issue;
+pub(crate) mod pull_request;
 
-pub use pull_request::{PullRequestCheck, PullRequestDetail};
+pub use issue::{IssueDetail, IssueListing, IssueQuery, IssueRef, IssueSummary};
+
+pub use pull_request::{
+    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary,
+    ReviewVerdict, TimelineEvent,
+};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LineCount {
@@ -115,6 +121,14 @@ pub struct Refs {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct FileEntry {
+    pub path: String,
+    pub directory: bool,
+    #[serde(default)]
+    pub ignored: bool,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedPullRequest {
     pub number: u64,
     pub title: String,
@@ -188,52 +202,6 @@ impl Git {
         self.list_refs(query, cursor, limit, false).await
     }
 
-    pub(crate) async fn local_branch(&self, name: &str) -> Result<Option<Ref>, String> {
-        let mut cursor = 0;
-        loop {
-            let page = self.list_refs(name, cursor, 100, cursor == 0).await?;
-            if let Some(found) = page
-                .refs
-                .into_iter()
-                .find(|known| known.name == name && known.remote.is_none())
-            {
-                return Ok(Some(found));
-            }
-            match page.next {
-                Some(next) => cursor = next,
-                None => return Ok(None),
-            }
-        }
-    }
-
-    pub(crate) async fn one_remote(&self) -> Result<Option<String>, String> {
-        let mut cursor = 0;
-        let mut names = std::collections::BTreeSet::new();
-        loop {
-            let result = self
-                .client
-                .call(
-                    "vcs.listRefs",
-                    json!({"cwd": self.cwd, "refKind": "remote", "includeMatchingRemoteRefs": true, "cursor": cursor, "limit": 100}),
-                )
-                .await?;
-            names.extend(
-                result["refs"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|r| r["remoteName"].as_str().map(str::to_owned)),
-            );
-            if names.len() > 1 {
-                return Ok(None);
-            }
-            match result["nextCursor"].as_u64() {
-                Some(next) => cursor = next,
-                None => return Ok(names.pop_first()),
-            }
-        }
-    }
-
     async fn list_refs(
         &self,
         query: &str,
@@ -269,6 +237,26 @@ impl Git {
             next: result["nextCursor"].as_u64(),
             total: result["totalCount"].as_u64().unwrap_or_default(),
         })
+    }
+
+    pub async fn search_entries(&self, query: &str, limit: u64) -> Result<Vec<FileEntry>, String> {
+        let result = self
+            .client
+            .call(
+                "projects.searchEntries",
+                json!({"cwd": self.cwd, "query": query, "limit": limit}),
+            )
+            .await?;
+        Ok(result["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|entry| FileEntry {
+                path: text(&entry["path"]),
+                directory: entry["kind"] == "directory",
+                ignored: entry["ignored"].as_bool().unwrap_or_default(),
+            })
+            .collect())
     }
 
     pub async fn switch(&self, name: &str) -> Result<(), String> {
@@ -382,30 +370,35 @@ impl Git {
         Ok(receiver)
     }
 
-    pub async fn branch_diff(&self, ignore_whitespace: bool) -> Result<String, String> {
-        self.review_diff("branch-range", ignore_whitespace).await
+    pub async fn branch_diff(
+        &self,
+        ignore_whitespace: bool,
+        base_ref: Option<&str>,
+    ) -> Result<String, String> {
+        self.review_diff("branch-range", ignore_whitespace, base_ref)
+            .await
     }
 
     pub async fn uncommitted_diff(&self, ignore_whitespace: bool) -> Result<String, String> {
-        self.review_diff("working-tree", ignore_whitespace).await
+        self.review_diff("working-tree", ignore_whitespace, None)
+            .await
     }
 
     async fn review_diff(
         &self,
         source_kind: &str,
         ignore_whitespace: bool,
+        base_ref: Option<&str>,
     ) -> Result<String, String> {
-        let result = self
-            .client
-            .call(
-                "review.getDiffPreview",
-                json!({
-                    "cwd": self.cwd,
-                    "sourceKind": source_kind,
-                    "ignoreWhitespace": ignore_whitespace,
-                }),
-            )
-            .await?;
+        let mut payload = json!({
+            "cwd": self.cwd,
+            "sourceKind": source_kind,
+            "ignoreWhitespace": ignore_whitespace,
+        });
+        if let Some(base) = base_ref {
+            payload["baseRef"] = json!(base);
+        }
+        let result = self.client.call("review.getDiffPreview", payload).await?;
         Ok(result["sources"]
             .as_array()
             .into_iter()

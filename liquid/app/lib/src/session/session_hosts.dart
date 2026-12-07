@@ -43,7 +43,16 @@ extension SessionHosts on SessionState {
       hostProblems.value[address] ??
       'Liquid is not connected to the agent host.';
 
+  Future<void> readSnoozePresets() async {
+    final host = startHost;
+    if (host == null) return;
+    try {
+      snoozePresets.value = (await host.hostSettings()).snoozePresets;
+    } on Object catch (_) {}
+  }
+
   Future<void> loadStart() async {
+    unawaited(readSnoozePresets());
     final listing = ++_listings;
     final lists = await Future.wait([
       for (final address in _agents.connected) _listSessions(address),
@@ -58,14 +67,15 @@ extension SessionHosts on SessionState {
         });
       recent.value = [for (final (_, listed) in sorted) listed];
       unawaited(agents.load());
-      unawaited(recoverMoves());
     }
     try {
       final view = _viewProject;
       if (view != null) {
         final listed = await view.providers();
+        final starred = await view.favorites();
         if (identical(view, _viewProject)) {
           providers.value = listed;
+          favorites.value = starred;
           model.value ??= _firstModel(listed);
         }
       }

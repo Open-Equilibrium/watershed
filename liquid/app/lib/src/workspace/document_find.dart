@@ -49,6 +49,7 @@ class DocumentFind extends StatelessWidget {
                   autofocus: true,
                   onChanged: onQuery,
                   onSubmitted: (_) => onStep(1),
+                  onEditingComplete: () {},
                   style: TextStyle(fontSize: WsMetrics.fsCompact),
                   decoration: const InputDecoration.collapsed(
                     hintText: 'Find in the document',

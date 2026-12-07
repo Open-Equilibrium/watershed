@@ -141,48 +141,6 @@ fn run_flow_internal_with_root_input_and_activation<G>(
     )
 }
 
-#[cfg(test)]
-pub(crate) fn run_flow_internal_with_cleanup_observer(
-    workspace: impl AsRef<Path>,
-    flow_ref: &str,
-    capture_jsonl: bool,
-    before_cleanup: impl FnOnce(&AnchoredFile),
-) -> Result<RunOutput, RuntimeError> {
-    run_flow_internal_with_cleanup_observer_impl(
-        workspace,
-        flow_ref,
-        None,
-        None,
-        None,
-        capture_jsonl,
-        |_| Ok(()),
-        (|result| result, |result| result),
-        before_cleanup,
-    )
-}
-
-#[cfg(test)]
-pub(crate) fn run_flow_internal_with_stage_observers(
-    workspace: impl AsRef<Path>,
-    flow_ref: &str,
-    capture_jsonl: bool,
-    after_operation: impl FnOnce(Result<RunOutput, RuntimeError>) -> Result<RunOutput, RuntimeError>,
-    after_finalization: impl FnOnce(Result<(), RuntimeError>) -> Result<(), RuntimeError>,
-    before_cleanup: impl FnOnce(&AnchoredFile),
-) -> Result<RunOutput, RuntimeError> {
-    run_flow_internal_with_cleanup_observer_impl(
-        workspace,
-        flow_ref,
-        None,
-        None,
-        None,
-        capture_jsonl,
-        |_| Ok(()),
-        (after_operation, after_finalization),
-        before_cleanup,
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 fn run_flow_internal_with_cleanup_observer_impl<G>(
     workspace: impl AsRef<Path>,

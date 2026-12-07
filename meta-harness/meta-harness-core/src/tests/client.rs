@@ -256,3 +256,18 @@ async fn close_ends_a_subscription_and_drops_a_reconnect_waiting_on_a_token() {
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_http_path_reads_only_t3s_own_api_routes() {
+    let fake = Fake::start(|_, _, _| Vec::new()).await;
+    let client = fake.client().await;
+    for address in [
+        "https://example.com/api/assets/token/pixel.png",
+        "//example.com/api/assets/token/pixel.png",
+        "/api/../login",
+        "/login",
+    ] {
+        let error = client.get(address).await.unwrap_err();
+        assert!(error.contains("own"), "{address}: {error}");
+    }
+}

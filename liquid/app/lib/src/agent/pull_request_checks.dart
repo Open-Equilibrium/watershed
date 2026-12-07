@@ -1,0 +1,125 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../rust/api/git.dart';
+import '../session/session_state.dart';
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import 'session_menus.dart';
+
+class PullRequestCheckRow extends StatelessWidget {
+  const PullRequestCheckRow({
+    super.key,
+    required this.state,
+    required this.check,
+  });
+
+  final SessionState state;
+  final BridgePullRequestCheck check;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final (icon, tone) = checkIcon(check.status, ws);
+    final url = check.url;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        spacing: 8,
+        children: [
+          Icon(icon, size: 14, color: tone),
+          Expanded(
+            child: Tooltip(
+              message: check.description ?? check.name,
+              child: Text(
+                check.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+              ),
+            ),
+          ),
+          Text(
+            checkLabel(check),
+            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+          ),
+          if (url case final link?)
+            InkWell(
+              onTap: () => unawaited(openInBrowser(state, link)),
+              child: Text(
+                'Details',
+                style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.accent),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+({String label, IconData icon, Color tone}) pullRequestPresentation(
+  String state,
+  bool draft,
+  WsPalette ws,
+) {
+  if (state == 'open' && draft) {
+    return (
+      label: 'Draft',
+      icon: LucideIcons.gitPullRequestDraft,
+      tone: ws.textMuted,
+    );
+  }
+  return switch (state) {
+    'open' => (
+      label: 'Open',
+      icon: LucideIcons.gitPullRequestArrow,
+      tone: ws.success,
+    ),
+    'closed' => (
+      label: 'Closed',
+      icon: LucideIcons.gitPullRequestClosed,
+      tone: ws.danger,
+    ),
+    _ => (label: 'Merged', icon: LucideIcons.gitMerge, tone: ws.accent),
+  };
+}
+
+(IconData, Color) rollupIcon(String checksState, WsPalette ws) =>
+    switch (checksState) {
+      'failing' => (LucideIcons.circleX, ws.danger),
+      'pending' => (LucideIcons.circleDot, ws.warning),
+      _ => (LucideIcons.checkCircle, ws.success),
+    };
+
+String rollupLabel(String checksState) => switch (checksState) {
+  'failing' => 'Some checks were not successful',
+  'pending' => 'Some checks haven’t completed yet',
+  _ => 'All checks have passed',
+};
+
+(IconData, Color) checkIcon(String status, WsPalette ws) => switch (status) {
+  'pending' => (LucideIcons.loader, ws.warning),
+  'action-required' => (LucideIcons.circleDot, ws.warning),
+  'success' => (LucideIcons.checkCircle, ws.success),
+  'failure' || 'cancelled' => (LucideIcons.circleX, ws.danger),
+  'skipped' => (LucideIcons.circleSlash, ws.textFaint),
+  _ => (LucideIcons.circleDashed, ws.textFaint),
+};
+
+String checkLabel(BridgePullRequestCheck check) {
+  if (check.status == 'action-required' &&
+      RegExp(r'/actions/runs/\d+(/|$)').hasMatch(check.url ?? '')) {
+    return 'Awaiting approval';
+  }
+  return switch (check.status) {
+    'pending' => 'Running',
+    'action-required' => 'Awaiting action',
+    'success' => 'Passed',
+    'failure' => 'Failed',
+    'cancelled' => 'Cancelled',
+    'skipped' => 'Skipped',
+    _ => 'Neutral',
+  };
+}

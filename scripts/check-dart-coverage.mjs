@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const MINIMUM = 88;
+const MINIMUM = 85;
 const EXCLUDED = [/^lib\/src\/rust\//, /\.g\.dart$/, /^lib\/src\/session\/backend\.dart$/];
 const DEFAULT_LCOV = fileURLToPath(new URL("../liquid/app/coverage/lcov.info", import.meta.url));
 

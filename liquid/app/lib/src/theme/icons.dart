@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 abstract final class LucideIcons {
   static const _family = 'Lucide';
   static const check = IconData(0xe06c, fontFamily: _family);
+  static const star = IconData(0xe176, fontFamily: _family);
+  static const terminal = IconData(0xe181, fontFamily: _family);
   static const x = IconData(0xe1b2, fontFamily: _family);
   static const clock = IconData(0xe087, fontFamily: _family);
   static const loader = IconData(0xe109, fontFamily: _family);
@@ -121,6 +123,7 @@ abstract final class LucideIcons {
   static const mousePointerClick = IconData(0xe120, fontFamily: _family);
   static const bell = IconData(0xe059, fontFamily: _family);
   static const arrowLeft = IconData(0xe048, fontFamily: _family);
+  static const arrowRight = IconData(0xe049, fontFamily: _family);
   static const lock = IconData(0xe10b, fontFamily: _family);
   static const lockOpen = IconData(0xe10c, fontFamily: _family);
   static const refreshCw = IconData(0xe145, fontFamily: _family);

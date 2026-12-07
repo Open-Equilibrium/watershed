@@ -1,13 +1,17 @@
 mod cli;
 mod client;
+mod http;
 mod live;
 mod projection;
 pub(crate) mod server;
 
 pub use live::Watch;
 
-pub(crate) use cli::{link, links, pairing_code, revoke_session, sessions, unlink};
-pub(crate) use client::{Client, Failure};
+pub(crate) use cli::{
+    LINK_PAIRING_LABEL, end_session, link, links, pairing_code, pairing_codes, revoke_pairing_code,
+    sessions, unlink,
+};
+pub(crate) use client::{Client, Failure, Subscription};
 pub(crate) use projection::{Change, Projection, prompt_of};
 pub(crate) use server::Server;
 pub use server::t3_version;

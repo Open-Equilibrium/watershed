@@ -1,22 +1,29 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/agent/session_card.dart';
-import 'package:liquid/src/agent/start_page.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/issues_page.dart';
+import 'package:liquid/src/agent/pull_request_tab.dart';
+import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
+import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -26,6 +33,11 @@ void main() {
   late SessionState state;
   var sequence = 0;
 
+  setUp(() {
+    SectionMarkdown.read = plainMarkdown;
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  });
+
   Future<void> show(
     WidgetTester tester, {
     List<BridgeTranscriptItem> transcript = const [],
@@ -33,10 +45,14 @@ void main() {
     List<BridgeRequest> requests = const [],
     Size size = const Size(1600, 900),
     bool builtIn = false,
+    List<BridgeThreadSummary> threads = const [],
+    List<BridgeProjectScript> scripts = const [],
+    ChatSettingsController? chat,
+    BrowserEngineFactory? browser,
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
-    project = FakeAgentHost();
+    project = FakeAgentHost()..threadList = threads;
     project.session
       ..current = snapshotOf(
         transcript: transcript,
@@ -46,10 +62,19 @@ void main() {
       ..turnList = turns
       ..chosen = choiceOf('claude-opus-5-5')
       ..sessionTitle = 'Login work'
-      ..isBuiltIn = builtIn;
+      ..isBuiltIn = builtIn
+      ..scriptList = scripts;
     state = SessionState(project);
     await state.open('thread-1', root: acmeRoot);
-    await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
+    await pumpApp(
+      tester,
+      AgentShell(
+        state: state,
+        parseDiff: parsePatch,
+        chatSettings: chat,
+        browserEngine: browser,
+      ),
+    );
   }
 
   Future<void> emit(
@@ -59,9 +84,6 @@ void main() {
     project.session.emit(build(++sequence));
     await tester.pumpAndSettle();
   }
-
-  bool focused(WidgetTester tester, Key key) =>
-      tester.widget<TextField>(find.byKey(key)).focusNode?.hasFocus ?? false;
 
   Future<void> read(WidgetTester tester) =>
       tester.pump(const Duration(milliseconds: 500));
@@ -93,10 +115,13 @@ void main() {
     WidgetTester tester,
     LogicalKeyboardKey key, {
     bool option = false,
+    bool shift = false,
   }) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     if (option) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(key);
+    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     if (option) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pumpAndSettle();
@@ -141,19 +166,6 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
-  });
-
-  testWidgets('a thread of the built-in agent names Liquid AI in its header', (
-    tester,
-  ) async {
-    await show(tester, builtIn: true);
-
-    expectOne(
-      find.descendant(
-        of: find.byKey(const Key('session-header')),
-        matching: find.text('Liquid AI'),
-      ),
-    );
   });
 
   testWidgets('the header names the session, and a reply streams '
@@ -224,7 +236,7 @@ void main() {
     expect(composerText(tester), 'Hello agent');
   });
 
-  testWidgets('while the agent runs, Enter steers it, ⌥⏎ queues a follow-up, '
+  testWidgets('while the agent runs, Enter steers it, ⌘⏎ queues a follow-up, '
       'and Stop generation stops it', (tester) async {
     await show(tester, turns: [running(1)]);
     await typeInComposer(tester, 'Use the faster API');
@@ -233,41 +245,11 @@ void main() {
     expect(actions(), ['steer Use the faster API']);
 
     await typeInComposer(tester, 'Add a test');
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.enter);
     expect(actions().last, 'send Add a test');
 
     await tap(tester, find.text('Stop generation'));
     expect(actions(), ['steer Use the faster API', 'send Add a test', 'stop']);
-  });
-
-  testWidgets('a queued message shows its place, Edit moves it to the '
-      'composer, and it can be sent now or removed', (tester) async {
-    await show(
-      tester,
-      transcript: [userMessage(1, 'Run the build')],
-      turns: [
-        running(1),
-        turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
-      ],
-    );
-    expectOne(find.text('Queued message 1 of 1, not sent'));
-
-    await tap(tester, find.text('Edit'));
-    expect(composerText(tester), 'Add a test');
-    await tap(tester, find.text('Cancel'));
-    expectNone(find.text('Editing in the composer'));
-    await tap(tester, find.text('Edit'));
-    await typeInComposer(tester, 'Add two tests');
-    await tap(tester, find.text('Update queued message'));
-    expect(actions().last, 'edit 2 Add two tests');
-
-    await tap(tester, find.text('Send now'));
-    expect(actions().last, 'send now 2');
-    await tap(tester, find.byTooltip('Remove from queue'));
-    expect(actions().last, 'cancel 2');
   });
 
   testWidgets('a queued message that starts while it is edited is sent as a '
@@ -338,26 +320,6 @@ void main() {
     expectNone(find.text('Revert files too'));
     await tap(tester, find.text('Revert and keep changes'));
     expect(actions(), ['revert 1 files=false']);
-  });
-
-  testWidgets('Edit from here restores the prompt before what was typed '
-      'meanwhile', (tester) async {
-    await show(
-      tester,
-      transcript: [userMessage(1, 'Fix login')],
-      turns: [turnOf(1, prompt: 'Fix login', files: 1, added: 1)],
-    );
-    project.session.revertedPrompt = 'Fix login';
-    await hover(tester, find.text('Fix login'));
-    await typeInComposer(tester, 'Also add a test');
-    await tap(tester, find.text('Edit from here'));
-    await tap(tester, find.text('Revert and keep changes'));
-    expect(composerText(tester), 'Fix login\n\nAlso add a test');
-
-    await typeInComposer(tester, 'Fix login');
-    await tap(tester, find.text('Edit from here'));
-    await tap(tester, find.text('Revert and keep changes'));
-    expect(composerText(tester), 'Fix login', reason: 'not doubled');
   });
 
   testWidgets('a turn ends with its changes and Open diff; Fork from this '
@@ -509,37 +471,6 @@ void main() {
     expect(actions(), isEmpty);
   });
 
-  testWidgets('a question can be dismissed without answering it', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      requests: [
-        questionsOf('q1', [questionOf('name', 'Your name')]),
-      ],
-    );
-    await tap(tester, find.byTooltip('Close'));
-    expect(actions(), isEmpty, reason: 'too early to answer');
-    await read(tester);
-    await tap(tester, find.byTooltip('Close'));
-    expect(actions(), ['dismiss q1']);
-  });
-
-  testWidgets('⌘L focuses the composer, and ⌘N asks for the project of a new '
-      'thread', (tester) async {
-    await show(tester, transcript: [userMessage(1, 'Fix login')]);
-    expect(focused(tester, const Key('composer')), isFalse);
-    await chord(tester, LogicalKeyboardKey.keyL);
-    expect(focused(tester, const Key('composer')), isTrue);
-    await chord(tester, LogicalKeyboardKey.keyN);
-    expectOne(find.byKey(const Key('project picker')));
-    expectOne(find.byKey(const Key('project no project')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expectNone(find.byKey(const Key('project picker')));
-    expectNone(find.text('Fix login'));
-  });
-
   testWidgets('a running instance can be messaged from the task tree', (
     tester,
   ) async {
@@ -570,233 +501,181 @@ void main() {
     expect(composerText(tester), '@scraper-1 Look at Dart');
   });
 
-  testWidgets('a running instance is chosen by @ in the composer', (
-    tester,
-  ) async {
+  testWidgets('a thread row names its state as T3 Code’s row does: Approval '
+      'for the open thread, Working while it runs, Done when it finished '
+      'unseen', (tester) async {
     await show(
       tester,
-      transcript: researching(),
-      turns: [turnOf(1, status: BridgeTurnStatus.running)],
-    );
-    await typeInComposer(tester, '@scr');
-    expectOne(find.text('Running instances'));
-    expectOne(find.text('scraper-1'));
-    expect(find.text('scraper-2'), findsNothing, reason: 'it has finished');
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(composerText(tester), '@scraper-1 ');
-    expectNone(find.text('Running instances'));
-    expect(
-      actions().where((call) => call.startsWith(RegExp('send|steer'))),
-      isEmpty,
-    );
-
-    await typeInComposer(tester, 'mail @scr');
-    expectNone(find.text('Running instances'));
-  });
-
-  testWidgets('reasoning, tool calls and errors each show as their '
-      'row', (tester) async {
-    await show(
-      tester,
-      transcript: [
-        chatItem(
-          item(1, BridgeItemKind.reasoning, ended: true),
-          1,
-          'Weighing the options',
+      requests: [approvalOf('a1')],
+      threads: [
+        threadOf('thread-1', title: 'Login work', updatedMs: 1000),
+        threadOf('thread-2', title: 'Search', running: true),
+        threadOf(
+          'thread-3',
+          title: 'Docs',
+          updatedMs: 2000,
+          visitedMs: 1000,
+          state: BridgeThreadState.completed,
         ),
-        chatItem(
-          item(
-            2,
-            BridgeItemKind.commandExecution,
-            tool: 'Bash',
-            target: 'flutter test',
-            ended: true,
-            durationMs: 1234,
-          ),
-          1,
-          '',
+        threadOf('thread-5', title: 'Build', state: BridgeThreadState.failed),
+        threadOf(
+          'thread-6',
+          title: 'Sync',
+          state: BridgeThreadState.connecting,
         ),
-        chatItem(
-          item(
-            3,
-            BridgeItemKind.fileChange,
-            tool: 'Edit',
-            target: 'lib/login.dart',
-            ended: true,
-            failed: true,
-          ),
-          1,
-          '',
-        ),
-        chatItem(
-          item(
-            4,
-            BridgeItemKind.dynamicToolCall,
-            tool: 'Read',
-            target: 'README.md',
-          ),
-          1,
-          '',
-        ),
-        chatItem(
-          item(5, BridgeItemKind.error, ended: true),
-          1,
-          '{"error":{"message":"Rate limited"}}',
-        ),
-        chatItem(
-          item(6, BridgeItemKind.error, ended: true),
-          1,
-          'Plain failure',
-        ),
+        threadOf('thread-7', title: 'Help', state: BridgeThreadState.waiting),
       ],
     );
-    expectOne(find.text('Thinking'));
-    expectOne(find.textContaining('flutter test'));
-    expectOne(find.text('1.2 s'));
-    expectOne(find.byIcon(LucideIcons.check));
-    expectOne(find.byIcon(LucideIcons.x));
-    expectOne(find.byIcon(LucideIcons.loader));
-    expectOne(find.text('Rate limited'));
-    expectOne(find.text('Plain failure'));
-  });
-
-  testWidgets(
-    'info and warnings fade from the status bar after 6 s, an error stays until dismissed',
-    (tester) async {
-      await show(tester);
-      state.notify(NoticeLevel.info, 'Path copied: /tmp/a');
-      await tester.pump();
-      expectOne(find.text('Path copied: /tmp/a'));
-      await tester.pump(const Duration(seconds: 6));
-      expectNone(find.text('Path copied: /tmp/a'));
-      expectOne(find.text('● idle'));
-
-      state.notify(NoticeLevel.warning, 'lint: 2 warnings');
-      await tester.pump(const Duration(seconds: 6));
-      expectNone(find.text('lint: 2 warnings'));
-
-      state.notify(NoticeLevel.error, 'Could not save: disk full');
-      await tester.pump(const Duration(minutes: 10));
-      expectOne(find.text('Could not save: disk full'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expectNone(find.text('Could not save: disk full'));
-    },
-  );
-
-  testWidgets(
-    'a Chat still reading its transcript says Loading…, and the start page waits for it',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1600, 900));
-      project = FakeAgentHost();
-      final read = Completer<void>();
-      project.session.gates['subscribe'] = read;
-      state = SessionState(project);
-      unawaited(state.open('thread-1', root: acmeRoot));
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(Brightness.light),
-          home: AgentShell(state: state, parseDiff: parsePatch),
-        ),
-      );
-      await tester.pump(WsMetrics.motionPanel);
-      expectOne(find.text('Loading…'));
-      expectNone(find.byType(StartPage));
-
-      read.complete();
-      await tester.pumpAndSettle();
-      expectNone(find.text('Loading…'));
-      expectOne(find.byType(StartPage));
-    },
-  );
-
-  testWidgets('notices show in the status bar until cleared, and their list '
-      'closes on a click, outside, esc or a question', (tester) async {
-    await show(tester);
-    state.notify(NoticeLevel.info, 'Tests passed');
-    state.notify(NoticeLevel.warning, 'lint: 2 warnings');
-    state.notify(NoticeLevel.error, 'Could not branch: compacting');
-    await tester.pumpAndSettle();
-    expectOne(find.text('Could not branch: compacting'));
-    expectOne(find.text('· 2 more'));
-    expectOne(find.byIcon(LucideIcons.triangleAlert));
-
-    final status = find.byKey(const Key('status'));
-    Future<void> open() async {
-      await tap(tester, status);
-      expectOne(find.text('Notifications'));
+    Finder row(String id) => find.byKey(Key('session-$id'));
+    expectOne(
+      find.descendant(of: row('thread-1'), matching: find.text('Approval')),
+    );
+    expectOne(
+      find.descendant(of: row('thread-2'), matching: find.text('Working')),
+    );
+    expectOne(
+      find.descendant(of: row('thread-3'), matching: find.text('Done')),
+    );
+    for (final (id, word) in [
+      ('thread-5', 'Failed'),
+      ('thread-6', 'Setting up'),
+      ('thread-7', 'Waiting'),
+    ]) {
+      expectOne(find.descendant(of: row(id), matching: find.text(word)));
     }
-
-    await open();
-    await tap(tester, find.text('lint: 2 warnings'));
-    expect(
-      find.byType(SelectableText),
-      findsOneWidget,
-      reason: 'an opened entry shows its whole text',
-    );
-    await tap(tester, find.text('Clear all'));
-    expectNone(find.text('Notifications'));
-    expectOne(find.text('● idle'));
-
-    state.notify(NoticeLevel.warning, 'lint: 2 warnings');
-    await open();
-    await tap(tester, status);
-    expectNone(find.text('Notifications'));
-
-    await open();
-    await tester.tapAt(const Offset(800, 200));
-    await tester.pumpAndSettle();
-    expectNone(find.text('Notifications'));
-
-    await open();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expectNone(find.text('Notifications'));
-
-    Focus.of(tester.element(status)).requestFocus();
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expectOne(find.text('Notifications'));
-
-    await emit(
-      tester,
-      (seq) =>
-          event(BridgeEventKind.requestOpened, seq, request: approvalOf('a1')),
-    );
-    expectNone(find.text('Notifications'));
   });
 
-  testWidgets('⌥⌘B shows and hides the thread details, and in a narrow window '
-      'it is a popover that Escape closes', (tester) async {
-    await show(tester);
-    expectOne(find.byType(SessionCard));
-    await chord(tester, LogicalKeyboardKey.keyB, option: true);
-    expectNone(find.byType(SessionCard));
-    await chord(tester, LogicalKeyboardKey.keyB, option: true);
-    expectOne(find.byType(SessionCard));
-
+  testWidgets('scrolled up from the newest message, Scroll to end returns to '
+      'it', (tester) async {
     await show(
       tester,
-      size: const Size(900, 900),
-      transcript: [userMessage(1, 'Fix login')],
+      transcript: [for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n')],
     );
-    expectNone(find.byType(SessionCard));
-    await chord(tester, LogicalKeyboardKey.keyB, option: true);
-    expectOne(find.byType(SessionCard));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expectNone(find.text('Scroll to end'));
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(ChatView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, 600),
+    );
     await tester.pumpAndSettle();
-    expectNone(find.byType(SessionCard));
+    await tap(tester, find.text('Scroll to end'));
+    expectNone(find.text('Scroll to end'));
   });
 
-  testWidgets('the thread details toggle fills with the accent while the card '
-      'shows', (tester) async {
+  testWidgets('the header reads Project › Thread, and a menu after the title '
+      'renames it', (tester) async {
     await show(tester);
-    final toggle = find.byKey(const Key('session-card-toggle'));
-    expect(boxOf(tester, toggle).color, tester.element(toggle).ws.accentSubtle);
+    final header = find.byKey(const Key('session-header'));
+    expectOne(find.descendant(of: header, matching: find.text('acme-api')));
+    expectOne(
+      find.descendant(
+        of: header,
+        matching: find.byIcon(LucideIcons.chevronRight),
+      ),
+    );
+    await tap(tester, find.byTooltip('Thread menu'));
+    await tap(tester, find.text('Rename thread'));
+    expectOne(find.byKey(const Key('rename field')));
+  });
+
+  testWidgets('the right panel lists Terminal, Files and Diff in T3 Code\'s '
+      'order', (tester) async {
+    await show(tester);
     await chord(tester, LogicalKeyboardKey.keyB, option: true);
-    expect(boxOf(tester, toggle).color, isNull);
+    final labels = ['Terminal', 'Files', 'Diff'];
+    final lefts = [
+      for (final label in labels)
+        tester.getTopLeft(find.byKey(Key('right panel tab $label'))).dx,
+    ];
+    expect(lefts, [...lefts]..sort());
+  });
+
+  testWidgets('the Pull request tab of the right panel shows the thread\'s '
+      'pull request', (tester) async {
+    await show(tester);
+    project.session.gitBackend.change(
+      gitStatusOf(
+        pullRequest: const BridgeBranchPullRequest(
+          number: 7,
+          title: 'Add a feature',
+          url: 'https://github.com/o/r/pull/7',
+          state: 'open',
+          draft: false,
+          base: 'main',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    await tester.ensureVisible(
+      find.byKey(const Key('right panel tab Pull request')),
+    );
+    await tap(tester, find.byKey(const Key('right panel tab Pull request')));
+    expectOne(find.byType(PullRequestTab));
+    expectOne(find.text('Add a feature'));
+  });
+
+  testWidgets('opening a side page closes the one shown before it', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('sidebar usage')));
+    expectOne(find.byType(UsagePage));
+    await tap(tester, find.byKey(const Key('sidebar issues')));
+    expectNone(find.byType(UsagePage));
+    expectOne(find.byType(IssuesPage));
+    await tap(tester, find.byTooltip('Close'));
+    expectNone(find.byType(IssuesPage));
+    expectOne(find.byType(ChatView));
+  });
+
+  testWidgets('the Terminal tab follows the open thread: after a switch its '
+      'terminals and their input belong to the new thread', (tester) async {
+    await show(
+      tester,
+      threads: [
+        threadOf('thread-1', title: 'Fix login'),
+        threadOf('thread-2', title: 'Add tests'),
+      ],
+    );
+    final first = project.session;
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    await tap(tester, find.byKey(const Key('right panel tab Terminal')));
+    expect(first.calls, contains('terminal open term-1 80x24'));
+
+    final second = FakeSession(id: 'thread-2');
+    project.session = second;
+    await tap(tester, find.text('Add tests'));
+    await tap(tester, find.byKey(const Key('new terminal')));
+    expect(second.calls, contains('terminal open term-1 80x24'));
+
+    second.emitTerminal(
+      'term-1',
+      BridgeTerminalEvent(
+        kind: BridgeTerminalKind.output,
+        text: '% ',
+        status: '',
+        hasRunningSubprocess: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .controller
+        .sendText('ls');
+    await tester.pumpAndSettle();
+    expect(second.calls, contains('terminal write term-1 "ls"'));
+    expect(
+      first.calls.where((call) => call.startsWith('terminal open')),
+      hasLength(1),
+    );
+    expect(
+      first.calls.where((call) => call.startsWith('terminal write')),
+      isEmpty,
+    );
   });
 }

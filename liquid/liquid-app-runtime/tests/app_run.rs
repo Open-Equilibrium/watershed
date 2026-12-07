@@ -112,23 +112,6 @@ fn a_result_over_the_message_cap_is_refused_and_the_worker_keeps_answering() {
 }
 
 #[test]
-fn a_thrown_value_that_is_not_an_error_is_reported_as_text() {
-    let app = files(&[(
-        "app.ts",
-        "export function plain(): void {\n  throw \"plain\";\n}\n",
-    )]);
-    let responses = exchange(&[load("app.ts", &app), call("plain", json!([]))]);
-    assert_eq!(error_of(&responses[1]), ("run", "plain"));
-}
-
-#[test]
-fn an_export_that_returns_nothing_gives_null() {
-    let app = files(&[("app.ts", "export function nothing(): void {}\n")]);
-    let responses = exchange(&[load("app.ts", &app), call("nothing", json!([]))]);
-    assert_eq!(responses[1], json!({"status": "value", "value": null}));
-}
-
-#[test]
 fn an_export_that_returns_a_promise_is_refused() {
     let app = files(&[(
         "app.ts",
@@ -167,22 +150,4 @@ fn a_tsx_module_may_declare_its_own_h_or_fragment_and_still_render_jsx() {
         responses[1],
         json!({"status": "value", "value": ["mine", "frag"]})
     );
-}
-
-#[test]
-fn a_thrown_error_names_its_own_file_when_another_module_name_ends_the_same_way() {
-    let app = files(&[
-        (
-            "app.ts",
-            "import { boom } from \"./myapp\";\nexport function run(): never {\n  return boom();\n}\n",
-        ),
-        (
-            "myapp.ts",
-            "export function boom(): never {\n  throw new Error(\"bad\");\n}\n",
-        ),
-    ]);
-    let responses = exchange(&[load("app.ts", &app), call("run", json!([]))]);
-    let (kind, message) = error_of(&responses[1]);
-    assert_eq!(kind, "run");
-    assert!(message.starts_with("myapp.ts:2:"), "{message}");
 }

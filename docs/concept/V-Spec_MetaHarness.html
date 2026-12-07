@@ -99,12 +99,12 @@ Liquid
       <p>Accepted; implemented on macOS (ADR-0282, ADR-0294, ADR-0295). Liquid's thread details card and dialogs copy T3 Code's desktop app, and Git runs as T3 ships it; trust boundary: <a href="../../SECURITY.md#mvp-vcs-boundary">SECURITY.md</a>.</p>
       <ul>
         <li><strong>Checkpoints and revert:</strong> T3 stores each turn's files under <code>refs/t3/</code> in the project's repository. “Edit from here” rewinds the session to before a prompt and returns it to the input area; “Revert files too” restores the files only for a session in its own worktree, otherwise T3 rewinds the conversation only.</li>
-        <li><strong>Git actions:</strong> T3's quick action and menu (Commit, Push, Create PR, Publish repository), its commit dialog, the confirmation on the default branch and its ref picker with Checkout pull request. The writer model (<a href="../../GLOSSARY.md">GLOSSARY.md</a>) writes commit messages left blank, pull request text and session titles (ADR-0294).</li>
+        <li><strong>Git actions:</strong> T3's quick action and menu (Commit, Push, Create PR, Publish repository), its commit dialog, the confirmation on the default branch and its ref picker with Checkout pull request. The source control writer model (<a href="../../GLOSSARY.md">GLOSSARY.md</a>) writes commit messages left blank and pull request text (ADR-0294).</li>
         <li><strong>Worktrees:</strong> a new session starts in a new worktree from the default branch, T3's default, which T3 creates under its data folder and names; deleting a worktree's only session asks whether to delete the worktree too.</li>
       </ul>
       <h3 id="statistics">Thread details and statistics</h3>
       <p>An answer's menu offers Fork from this response, and chart colors run data-1 to data-3 after swapping the last two for color-blind contrast (ADR-0287).</p>
-      <p>Accepted (ADR-0279, ADR-0287, ADR-0293). The thread details card copies T3 Code 0.1.9's thread details card and its “Choose what to show” menu: the host and worktree; branch and pull request with its checks and actions (Ready, Merge, Fix, Resolve); the next Git step; Changes against the branch's base or uncommitted; the servers the agent runs, opened in the default browser since Liquid has no browser panel; the session's automations; Lineage and Side chats; then Liquid's statistics, usage limits and the context window, the last two hidden by default as in T3. Project scripts wait until Liquid has a terminal, and “Open in editor” is left out. Its Statistics row or ⌘U opens the statistics panel, laid out like T3 Code's Usage page per turn, with a tool breakdown and a turn breakdown. Liquid shows only what T3 reports and never estimates:</p>
+      <p>Accepted (ADR-0279, ADR-0287, ADR-0293). The thread details card copies T3 Code 0.1.9's thread details card and its “Choose what to show” menu: the host and worktree; branch and pull request with its checks and actions (Ready, Merge, Fix, Resolve); the next Git step; Changes against the branch's base or uncommitted; the servers the agent runs, opened in the default browser since Liquid has no browser panel; the session's automations; Lineage and Side chats; then Liquid's statistics, usage limits and the context window, the last two hidden by default as in T3. Project scripts wait until Liquid has a terminal, and “Open in editor” is left out. Its Statistics row opens the statistics panel, laid out like T3 Code's Usage page per turn, with a tool breakdown and a turn breakdown. Liquid shows only what T3 reports and never estimates:</p>
       <ul>
         <li><strong>Turns:</strong> a turn is a T3 run, numbered by its ordinal, which also numbers its end checkpoint and diff; a reverted run leaves the count.</li>
         <li><strong>Tokens:</strong> each provider turn's input, cache reads and writes, output and reasoning, by model. T3 reports no cost per turn, so the Cost row says none is reported.</li>
@@ -276,7 +276,7 @@ meta help</code></pre>
         <li>policy-gated config-improvement proposals.</li>
       </ul>
       <h3 id="orchestration">Agents orchestrating agents</h3>
-      <p>Accepted target (ADR-0288): agents use T3 Code's own orchestration tools, and a tool that takes an <code>environmentId</code> acts on another host through T3's peer links. Meta-Harness carries each link over the host connection (ADR-0285), pairs the T3 servers itself and sets each link's access level by policy; it builds no tools of its own for this unless a spike shows pairing needs a person or T3 refuses the tunnel's address.</p>
+      <p>Accepted target (ADR-0288): agents use T3 Code's own orchestration tools, and a tool that takes an <code>environmentId</code> acts on another host through T3's peer links. Each host's T3 stays on loopback and publishes itself over Tailscale HTTPS with <code>--tailscale-serve</code> (ADR-0350); Meta-Harness links two T3 servers with T3's own peer link, sets its access level by policy, and builds no tools of its own for this.</p>
       <p><span class="pd-key pd-ws">Watershed</span><span class="pd-key pd-t3">T3 Code, unchanged</span><span class="pd-key pd-h">Harness or outside agent</span><span class="pd-key pd-sy">Host connection</span></p>
       <div class="pd-row">
         <div>
@@ -284,8 +284,8 @@ meta help</code></pre>
           <ol class="pd-steps">
             <li>Both hosts are signed in to the Liquid account (ADR-0285); the receiving host's switch accepts agents from other hosts.</li>
             <li>Meta-Harness on the receiving host has its T3 issue a pairing code, as that T3's owner, at the access level it sets for that host (ADR-0300).</li>
-            <li>The code travels end-to-end encrypted to Meta-Harness on the linking host.</li>
-            <li>That Meta-Harness runs <code>t3 environment link</code> with the code, its tunnel's address and the access level its policy sets.</li>
+            <li>The receiving Meta-Harness gives the linking Meta-Harness its T3's tailnet address and the code over its host pairing, which carries persistent agents later (ADR-0350).</li>
+            <li>That Meta-Harness runs <code>t3 environment link --from -</code> with the address and the code on stdin, never on the command line (ADR-0325), and the access level its policy sets.</li>
             <li>The linking T3 signs in to the other T3's <code>/mcp</code> as an OAuth client and keeps the token in its secret store; the receiving T3 lists it under Settings → Connections, where it can be revoked.</li>
           </ol>
           <p class="muted">Linked work cannot use the receiving host's own links, so every pair of hosts gets its own link, six for three hosts; Meta-Harness adds and removes them.</p>
@@ -295,9 +295,9 @@ meta help</code></pre>
           <div class="pd-b pd-h"><code>delegate_task(environmentId: "Windows PC", …)</code><small>the tool it also uses on its own host</small></div>
           <div class="pd-a">to its own T3</div>
           <div class="pd-b pd-t3">T3 on the Mac refuses read-only or ended callers and attaches the caller's mode</div>
-          <div class="pd-a">through Meta-Harness's tunnel</div>
-          <div class="pd-b pd-sy">Meta-Harness Mac → direct or relay → Meta-Harness Windows<small>forwards bytes, checks nothing</small></div>
-          <div class="pd-a">loopback</div>
+          <div class="pd-a">over T3's peer link (ADR-0350)</div>
+          <div class="pd-b pd-sy">T3 Mac → Tailscale HTTPS → T3 Windows<small>T3's own peer link; Tailscale Serve forwards to loopback</small></div>
+          <div class="pd-a">T3 on the Windows PC answers</div>
           <div class="pd-b pd-t3">T3 on the Windows PC grants the lower of the link's level and the caller's mode and stamps <code>linkOrigin</code></div>
           <div class="pd-a">starts</div>
           <div class="pd-b pd-h">Claude Code thread<small>configured by Meta-Harness there, like every local thread</small></div>
@@ -306,14 +306,14 @@ meta help</code></pre>
         </div>
       </div>
       <ul>
-        <li><strong>Interim (ADR-0299):</strong> until the Liquid account exists, the same link runs over Tailscale. The receiving host issues a pairing code; the linking host's Meta-Harness pairs with that host's remote access, starts a loopback tunnel on a port that stays the same across restarts unless it is taken, when the link is made again on a free one, and has T3 make its peer link through it (ADR-0288). A link older than 25 days is made again, while peer links last 30 days. The tunnel passes only the requests a link makes, naming a registration after its host: <code>GET /.well-known/t3/environment</code>; <code>POST</code> to <code>/oauth/mcp/register</code>, <code>/oauth/mcp/decision</code> and <code>/oauth/mcp/token</code>; and <code>GET</code>, <code>POST</code> and <code>DELETE</code> on <code>/mcp</code>, which linked agents use. It answers every other request with 403; its refusals are in <a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a> (ADR-0300, ADR-0301). Commands: <a href="../../meta-harness/README.md#remote-access-and-host-links">README</a>.</li>
+        <li><strong>Interim (ADR-0350):</strong> until the Liquid account exists, each host's T3 publishes itself over Tailscale HTTPS with <code>--tailscale-serve</code>, and stays on loopback (ADR-0288). The receiving Meta-Harness gives the linking one its T3's tailnet address and a pairing code over its host pairing, which also carries persistent agents; the linking Meta-Harness runs <code>t3 environment link --from -</code>. A link idle for 30 days expires and Meta-Harness does not make it again by itself; a host without Tailscale still runs its own T3 and offers no tailnet address.</li>
         <li><strong>Authority:</strong> the caller's mode limits the remote work, so a subagent never exceeds its parent (ADR-0223); a plan-mode agent cannot start full-access work.</li>
         <li><strong>Below full access</strong> linked work changes only threads of its own origin and no projects, settings or schedules, and setup scripts are skipped; it can still read every thread on that host. At full access it runs as the receiving host's user, unfenced, still stamped with its origin.</li>
         <li><strong>The person</strong> sees each child under its parent in Liquid and can stop it.</li>
         <li><strong>Constraints of the pinned T3 that the link relies on:</strong>
           <ul>
-            <li><strong>Address:</strong> <code>t3 environment link</code> accepts plain http only on loopback or Tailscale names and https elsewhere; it refuses loopback only when a person picks a known machine in T3's UI. The tunnel must keep the HTTP <code>Host</code> header unchanged, because the receiving T3 binds the link's OAuth token to it, and each peer keeps a stable local port, because T3 refuses the same peer at a second address while a link lives.</li>
-            <li><strong>Pairing:</strong> <code>t3 auth pairing create --json</code> mints a single-use code valid for 5 minutes; linking needs no approval on either side. The link's session lasts 30 days, then Meta-Harness pairs again.</li>
+            <li><strong>Address:</strong> <code>t3 environment link</code> accepts plain http only on loopback or Tailscale names and https elsewhere; the tailnet HTTPS address of Tailscale Serve is what the other host hands out (ADR-0350).</li>
+            <li><strong>Pairing:</strong> <code>t3 auth pairing create --json</code> mints a single-use code valid for 5 minutes; linking needs no approval on either side. The link's session lasts 30 days of inactivity.</li>
             <li><strong>Switch:</strong> <code>linkedEnvironmentsEnabled</code> is a plain key in T3's <code>settings.json</code>, off by default and needed on both hosts; T3 watches the file, and only an administrator's T3 policy file can lock it.</li>
           </ul>
         </li>
@@ -329,7 +329,7 @@ meta help</code></pre>
         <tr><th>Level</th><th>Who</th><th>How</th></tr>
         <tr><td>A · Switch the client</td><td>Meta-Harness</td><td>Liquid on any device attaches to Meta-Harness on the host, through the host connection when remote (ADR-0285).</td></tr>
         <tr><td>B · Survive a crash</td><td>T3 Code</td><td>T3 resumes the harness session and sends a continue prompt; the login service restarts Meta-Harness, which restarts T3 (ADR-0278, ADR-0286).</td></tr>
-        <tr><td>C · Move a session</td><td>Meta-Harness</td><td>Another host continues at a turn boundary by a handoff that feels like a compaction (ADR-0284, ADR-0289); today only while both hosts answer (ADR-0308, <a href="#host-move">host move</a>).</td></tr>
+        <tr><td>C · Move a session</td><td>Meta-Harness</td><td>Another host continues at a turn boundary by a handoff that feels like a compaction (ADR-0284, ADR-0289); today T3 Code's thread handoff moves a thread only while both hosts answer, and a persistent agent's memory follows once T3 reports it departed (ADR-0350, <a href="#host-move">host move</a>).</td></tr>
         <tr><td>D · Several hosts</td><td>T3 Code over Meta-Harness's connection</td><td>Agents start and steer threads on other hosts with T3's tools (ADR-0288, <a href="#orchestration">orchestration</a>).</td></tr>
       </table>
       </div>
@@ -353,8 +353,8 @@ meta help</code></pre>
           <p class="muted">The tasks' content reaches the bot's provider.</p>
         </div>
       </div>
-      <h3 id="host-move">Moving a session to another host</h3>
-      <p>Until the account exists, a live move (ADR-0308) carries a session while both hosts answer; a host too old for moves is not offered. The source ends its running turn and pushes the session's branch through the project's Git remote. The target starts the session on that branch, in a clean checkout it already has or a new worktree, from a handoff of at most 16,000 bytes, keeps the earlier transcript as the move record and delivers the queued messages the move carried; only then does it report the move landed, and the source seals the session. Each move has a transfer id and every step can be repeated. The target's record decides an interrupted move: landed seals the source; once the target has refused the transfer for good, the source is released; while the target does not answer, the session waits. The Liquid that started the move finishes it; any other Liquid can from five minutes after the move began or was handed over. A person can cancel: the target refuses the transfer and the source is released; a target still starting the session refuses the cancel, and one that already landed it finishes the move. If the target does not answer, the source is released anyway, and a session the target already started runs on both hosts. A move never removes a checkout. The calls are in <code>meta-harness-core/src/api.rs</code>.</p>
+      <h3 id="host-move">Moving a thread to another host</h3>
+      <p>Until the account exists, a move is T3 Code's thread handoff (ADR-0350), proxied by Meta-Harness. The thread moves to a linked host only while both T3 servers answer, and T3 owns its states (pending, departing, departed, failed), its refusals and its recovery. The target gets a new worktree of the repository, which must already be added there (T3's "Add it there first"; nothing is cloned); a message sent while a move waits cancels it; once T3 reports the thread departed, the source copy is read-only. Meta-Harness adds one step: the persistent agent's memory files and routines are copied to the target over the host link, and the agent leaves the source only after that copy succeeded. Liquid's "Continue on another agent host" dialog lists the linked hosts with T3's reasons, brings the configuration the person chose (ADR-0308) and then starts the handoff.</p>
       <p>Accepted target (ADR-0284, ADR-0289). Usually the old host is gone, for example crashed, so the move asks the person for as little as possible and feels like a compaction: only the transcript becomes a summary, and every other part of the session is restored.</p>
       <div class="pd-row">
         <div>
@@ -394,7 +394,7 @@ meta help</code></pre>
         <li><strong>Full context:</strong> when a turn ends and T3 reports the context window at least 80% full, Meta-Harness opens the next thread. The new thread starts with the same opening plus the host-move handoff text (ADR-0231), the routines move to it, and the old thread stays, listed as an earlier thread. A next thread is stored before it starts, so a restart finishes the switch.</li>
         <li><strong>Removal:</strong> <code>meta agent remove</code> or Liquid deletes the profile's routines and keeps its memory folder and threads.</li>
         <li><strong>Target, sharing:</strong> with the Liquid account, the creator always edits an agent and grants other members the Role Can use (write to it, mention it) or Can edit (also instructions, routines, model, permission mode). An approval goes to the person whose message caused it; a routine's to the creator or an editor.</li>
-        <li><strong>Host move:</strong> moving an agent's current thread to another host (ADR-0308) moves the agent: the package carries its name, model, permission mode, routines and memory folder, at most 100 MiB. The new host makes the profile again with that thread, writes the memory folder and makes the routines again, a webhook routine with a new URL, and tells the agent its new memory folder; a name taken there gets a number, such as <code>news-bot-2</code>. Sealing the old thread removes the profile and its routines from the old host, which keeps its copy of the memory folder and the earlier threads.</li>
+        <li><strong>Host move:</strong> moving an agent's current thread to another host (ADR-0350) moves the agent: the package carries its name, model, permission mode, routines and memory folder, at most 100 MiB. The new host makes the profile again with that thread, writes the memory folder and makes the routines again, a webhook routine with a new URL, and tells the agent its new memory folder; a name taken there gets a number, such as <code>news-bot-2</code>. Once T3 reports the thread departed, the old host carries the package to the new host and removes the profile and its routines only after that carry succeeds; it keeps its copy of the memory folder and the earlier threads.</li>
       </ul>
       <p><strong>Another harness</strong> (ADR-0231): a session moves to another harness, such as from Claude Code to Codex, only as a handoff, as in T3 Code. The target starts a new session that receives the conversation so far as text, at most 16,000 tokens by default, marked as context, not a new request; attachments and the provider's tool and reasoning state do not move. A target that already saw part of the conversation receives only what followed; the files come from T3's Git checkpoint ref.</p>
     </div></section>

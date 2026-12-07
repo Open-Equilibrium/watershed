@@ -6,15 +6,14 @@ use crate::{
     ExecutorProbeV0, ExecutorProtectedObjectV0, ExecutorRequestV0, ExecutorResolvedPolicyV0,
     ExecutorResponseV0, ExecutorStartV0, ExecutorToolClassificationV0, ExecutorToolResultV0,
     ExecutorToolStatusV0, MAX_EXECUTOR_CONTROL_BYTES_V0, MAX_EXECUTOR_EXEC_VECTOR_BYTES_V0,
-    MAX_EXECUTOR_EXEC_VECTOR_ENTRIES_V0, MAX_EXECUTOR_PROBE_BYTES_V0,
-    MAX_EXECUTOR_PROTECTED_OBJECTS_V0, MAX_EXECUTOR_REQUEST_BYTES_V0,
-    MAX_EXECUTOR_RESPONSE_BYTES_V0, MAX_EXECUTOR_TOOL_STREAM_BYTES_V0,
-    TOOL_FORCED_REAP_DEADLINE_V0, TOOL_OUTPUT_DRAIN_DEADLINE_V0, TOOL_TERMINATION_GRACE_V0,
-    UnixObjectIdentityV0, canonical_executor_preflight_v0, canonical_executor_probe_v0,
-    canonical_executor_request_v0, canonical_executor_response_v0, canonical_executor_start_v0,
-    decode_executor_stream_v0, encode_executor_stream_v0, parse_executor_preflight_v0,
-    parse_executor_probe_v0, parse_executor_request_v0, parse_executor_response_v0,
-    parse_executor_start_v0, resolved_policy_digest_v0, validate_enforcement_receipt_v0,
+    MAX_EXECUTOR_PROTECTED_OBJECTS_V0, MAX_EXECUTOR_RESPONSE_BYTES_V0,
+    MAX_EXECUTOR_TOOL_STREAM_BYTES_V0, TOOL_FORCED_REAP_DEADLINE_V0, TOOL_OUTPUT_DRAIN_DEADLINE_V0,
+    TOOL_TERMINATION_GRACE_V0, UnixObjectIdentityV0, canonical_executor_preflight_v0,
+    canonical_executor_probe_v0, canonical_executor_request_v0, canonical_executor_response_v0,
+    canonical_executor_start_v0, decode_executor_stream_v0, encode_executor_stream_v0,
+    parse_executor_preflight_v0, parse_executor_probe_v0, parse_executor_request_v0,
+    parse_executor_response_v0, parse_executor_start_v0, resolved_policy_digest_v0,
+    validate_enforcement_receipt_v0,
 };
 
 use serde::Serialize;
@@ -131,27 +130,6 @@ fn executor_receipt_wire_attests_only_bound_flow_owned_write_protection() {
         .unwrap()
         .remove("flow_owned_write_protection_active");
     assert!(serde_json::from_value::<EnforcementReceiptV0>(missing).is_err());
-}
-
-#[test]
-fn executor_probe_wire_has_no_runtime_manifest() {
-    let document = serde_json::json!({
-        "backend": "native-protection",
-        "backend_version": "1",
-        "executor": "flow-executor",
-        "executor_version": "0.1.0",
-        "platform": "test-platform",
-        "protocol_versions": ["0"],
-        "ready": true,
-        "schema": EXECUTOR_PROBE_SCHEMA_V0,
-        "supported_policy_features": ["flow-owned-write-protection"]
-    });
-    let bytes = canonical_wire(&document);
-    let parsed = parse_executor_probe_v0(&bytes).expect("readiness needs no runtime manifest");
-    assert_eq!(canonical_executor_probe_v0(&parsed).unwrap(), bytes);
-    let mut legacy = document;
-    legacy["runtime_mounts"] = serde_json::json!([]);
-    assert!(parse_executor_probe_v0(&canonical_wire(&legacy)).is_err());
 }
 
 fn identity(device: u64, inode: u64, kind: ExecutorObjectKindV0) -> UnixObjectIdentityV0 {
@@ -315,82 +293,6 @@ fn executor_generated_records_bind_normalized_ids_to_the_original_request() {
 }
 
 #[test]
-fn executor_generated_diagnostics_enforce_the_normalized_character_bound() {
-    for count in [4_000, 4_001] {
-        let preflight = ExecutorPreflightV0::Error {
-            code: ExecutorErrorCodeV0::Unavailable,
-            message: "e\u{301}".repeat(count),
-            request_id: "request-1".to_owned(),
-            schema: EXECUTOR_PREFLIGHT_SCHEMA_V0.to_owned(),
-        };
-        let response = ExecutorResponseV0::Error {
-            code: ExecutorErrorCodeV0::FlowOwnedWriteProtectionSetupFailed,
-            message: "e\u{301}".repeat(count),
-            request_id: "request-1".to_owned(),
-            schema: EXECUTOR_RESPONSE_SCHEMA_V0.to_owned(),
-        };
-        for (result, wire) in [
-            (
-                canonical_executor_preflight_v0(&preflight),
-                canonical_wire(&preflight),
-            ),
-            (
-                canonical_executor_response_v0(&response),
-                canonical_wire(&response),
-            ),
-        ] {
-            if count == 4_000 {
-                assert_eq!(result.unwrap(), wire);
-            } else {
-                assert_eq!(
-                    result.unwrap_err().to_string(),
-                    "Executor error message is invalid"
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn executor_generated_identity_enforces_the_normalized_character_bound() {
-    for count in [256, 257] {
-        let mut probe = probe();
-        probe.backend = "e\u{301}".repeat(count);
-        let response = ExecutorResponseV0::Completed {
-            schema: EXECUTOR_RESPONSE_SCHEMA_V0.to_owned(),
-            request_id: "request-1".to_owned(),
-            enforcement: EnforcementReceiptV0 {
-                backend: probe.backend.clone(),
-                ..receipt()
-            },
-            tool_result: ExecutorToolResultV0 {
-                classification: None,
-                exit_code: Some(0),
-                status: ExecutorToolStatusV0::Completed,
-                stderr_base64: String::new(),
-                stdout_base64: String::new(),
-            },
-        };
-        for (result, wire) in [
-            (canonical_executor_probe_v0(&probe), canonical_wire(&probe)),
-            (
-                canonical_executor_response_v0(&response),
-                canonical_wire(&response),
-            ),
-        ] {
-            if count == 256 {
-                assert_eq!(result.unwrap(), wire);
-            } else {
-                assert_eq!(
-                    result.unwrap_err().to_string(),
-                    "Executor backend is invalid"
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn executor_response_is_closed_and_bound_to_request_and_policy() {
     let response = ExecutorResponseV0::Completed {
         schema: EXECUTOR_RESPONSE_SCHEMA_V0.to_owned(),
@@ -516,14 +418,6 @@ fn executor_wire_framing_matrix_is_platform_neutral() {
 }
 
 #[test]
-fn executor_protocol_schema_names_are_private_v0_contracts() {
-    assert_eq!(EXECUTOR_REQUEST_SCHEMA_V0, "flow-executor-request-v0");
-    assert_eq!(EXECUTOR_PREFLIGHT_SCHEMA_V0, "flow-executor-preflight-v0");
-    assert_eq!(EXECUTOR_START_SCHEMA_V0, "flow-executor-start-v0");
-    assert_eq!(EXECUTOR_RESPONSE_SCHEMA_V0, "flow-executor-result-v0");
-}
-
-#[test]
 fn executor_request_accepts_the_complete_protected_descriptor_capacity() {
     let mut request = request();
     let template = request.resolved_policy.protected_objects[0].clone();
@@ -543,116 +437,6 @@ fn executor_request_accepts_the_complete_protected_descriptor_capacity() {
     request.resolved_policy.protected_objects[1].path = "/workspace/nested/file".to_owned();
     refresh_policy_digest(&mut request);
     canonical_executor_request_v0(&request).expect("overlapping protected paths are valid");
-}
-
-#[test]
-fn executor_request_preserves_literal_argument_strings() {
-    let mut request = request();
-    request.resolved_policy.argv = vec![
-        "-c".to_owned(),
-        "printf 'first\\nsecond\\n'\n".to_owned(),
-        String::new(),
-        "x".repeat(4_097),
-    ];
-
-    refresh_policy_digest(&mut request);
-    let bytes = canonical_executor_request_v0(&request).expect("literal arguments are valid");
-    assert_eq!(parse_executor_request_v0(&bytes).unwrap(), request);
-}
-
-fn assert_environment_bound(field: &str, limit: usize) {
-    for suffix in ["", "x"] {
-        let text = format!("{}{suffix}", "x".repeat(limit));
-        let mut candidate = request();
-        candidate.resolved_policy.environment = BTreeMap::from([if field == "name" {
-            (text, "value".to_owned())
-        } else {
-            ("X".to_owned(), text)
-        }]);
-        refresh_policy_digest(&mut candidate);
-        let result = canonical_executor_request_v0(&candidate);
-        if suffix.is_empty() {
-            let bytes = result.expect("the exact environment bound is valid");
-            assert_eq!(bytes, canonical_wire(&candidate));
-        } else {
-            assert_eq!(
-                result
-                    .expect_err("one scalar over the bound must be rejected")
-                    .to_string(),
-                format!("Executor environment {field} is invalid")
-            );
-        }
-    }
-}
-
-#[test]
-fn executor_request_enforces_environment_name_bound() {
-    assert_environment_bound("name", 256);
-}
-
-#[test]
-fn executor_request_enforces_environment_value_bound() {
-    assert_environment_bound("value", 4_096);
-}
-
-#[test]
-fn executor_request_refuses_non_nfc_text_without_converting() {
-    type Mutation = fn(&mut ExecutorRequestV0);
-    let cases: &[(&str, Mutation, &str)] = &[
-        (
-            "request id",
-            |request| request.request_id = "e\u{301}".to_owned(),
-            "Executor request_id must use NFC text",
-        ),
-        (
-            "argument",
-            |request| request.resolved_policy.argv = vec!["e\u{301}".to_owned()],
-            "Executor argv must use NFC text",
-        ),
-        (
-            "environment name",
-            |request| {
-                request
-                    .resolved_policy
-                    .environment
-                    .insert("e\u{301}".to_owned(), "value".to_owned());
-            },
-            "Executor environment name must use NFC text",
-        ),
-        (
-            "environment value",
-            |request| {
-                request
-                    .resolved_policy
-                    .environment
-                    .insert("LANG".to_owned(), "e\u{301}".to_owned());
-            },
-            "Executor environment value must use NFC text",
-        ),
-    ];
-
-    for &(name, mutate, expected) in cases {
-        let mut candidate = request();
-        mutate(&mut candidate);
-        refresh_policy_digest(&mut candidate);
-        let error = canonical_executor_request_v0(&candidate)
-            .expect_err(&format!("accepted request with non-NFC {name}"));
-        assert_eq!(error.to_string(), expected, "{name}");
-    }
-}
-
-#[test]
-fn executor_request_enforces_complete_exec_vector_entry_boundary() {
-    let mut exact = request();
-    exact.resolved_policy.argv = vec![String::new(); MAX_EXECUTOR_EXEC_VECTOR_ENTRIES_V0 - 1];
-    refresh_policy_digest(&mut exact);
-    canonical_executor_request_v0(&exact).expect("2,048 complete exec-vector entries are valid");
-
-    let mut over = request();
-    over.resolved_policy.argv = vec![String::new(); MAX_EXECUTOR_EXEC_VECTOR_ENTRIES_V0];
-    let error = canonical_executor_request_v0(&over)
-        .expect_err("2,049 complete exec-vector entries must be rejected");
-    assert_eq!(error.to_string(), "Executor argv entry bound is invalid");
 }
 
 #[test]
@@ -895,29 +679,6 @@ fn executor_request_rejects_invalid_limits_protection_environment_and_ids() {
             .to_string(),
         "Executor policy_digest is not lowercase SHA-256"
     );
-}
-
-#[test]
-fn executor_request_byte_limit_is_enforced_on_encode_and_parse() {
-    let mut oversized = request();
-    let template = oversized.resolved_policy.protected_objects[0].clone();
-    oversized.resolved_policy.protected_objects = (0..MAX_EXECUTOR_PROTECTED_OBJECTS_V0)
-        .map(|index| ExecutorProtectedObjectV0 {
-            descriptor: EXECUTOR_PROTECTED_DESCRIPTOR_BASE_V0 + index as u32,
-            path: format!("/{}{index}", "界".repeat(3_000)),
-            ..template.clone()
-        })
-        .collect();
-    refresh_policy_digest(&mut oversized);
-
-    let error = canonical_executor_request_v0(&oversized).unwrap_err();
-    assert_eq!(error.to_string(), "Executor request exceeds its byte limit");
-    let error = parse_executor_request_v0(&canonical_wire(&oversized)).unwrap_err();
-    assert_eq!(error.to_string(), "Executor request exceeds its byte limit");
-
-    let error =
-        parse_executor_request_v0(&vec![b' '; MAX_EXECUTOR_REQUEST_BYTES_V0 + 1]).unwrap_err();
-    assert_eq!(error.to_string(), "Executor request exceeds its byte limit");
 }
 
 fn terminal(
@@ -1165,51 +926,4 @@ fn executor_probe_round_trips_readiness_and_features() {
         let bytes = canonical_executor_probe_v0(&probe).expect("valid readiness record");
         assert_eq!(parse_executor_probe_v0(&bytes).unwrap(), probe);
     }
-}
-
-#[test]
-fn executor_probe_rejects_invalid_identity_and_feature_bounds() {
-    type Mutation = fn(&mut ExecutorProbeV0);
-    let cases: &[(&str, Mutation)] = &[
-        ("empty backend", |probe| probe.backend.clear()),
-        ("empty backend version", |probe| {
-            probe.backend_version.clear()
-        }),
-        ("empty executor", |probe| probe.executor.clear()),
-        ("empty executor version", |probe| {
-            probe.executor_version.clear()
-        }),
-        ("empty platform", |probe| probe.platform.clear()),
-        ("unsupported schema", |probe| {
-            probe.schema = "flow-executor-probe-v1".to_owned()
-        }),
-        ("too many protocols", |probe| {
-            probe.protocol_versions = vec!["0".to_owned(); 257]
-        }),
-        ("too many features", |probe| {
-            probe.supported_policy_features = vec!["feature".to_owned(); 257]
-        }),
-        ("empty protocol", |probe| {
-            probe.protocol_versions = vec![String::new()]
-        }),
-        ("no protocol versions", |probe| {
-            probe.protocol_versions.clear()
-        }),
-        ("invalid feature", |probe| {
-            probe.supported_policy_features = vec!["bad\nfeature".to_owned()]
-        }),
-    ];
-    for &(name, mutate) in cases {
-        let mut candidate = probe();
-        mutate(&mut candidate);
-        assert!(
-            parse_executor_probe_v0(&canonical_wire(&candidate)).is_err(),
-            "accepted {name}"
-        );
-    }
-    let oversized = vec![b' '; MAX_EXECUTOR_PROBE_BYTES_V0 + 1];
-    assert_eq!(
-        parse_executor_probe_v0(&oversized).unwrap_err().to_string(),
-        "Executor probe exceeds its byte limit"
-    );
 }

@@ -1,5 +1,5 @@
 use crate::event::{ItemDetail, ItemId, ItemKind, ItemStatus, TurnId};
-use crate::handoff::{HANDOFF_BYTES, cap_transcript, render};
+use crate::handoff::{HANDOFF_BYTES, render};
 use crate::thread::ChatItem;
 
 fn item(kind: ItemKind, text: String, n: u64) -> ChatItem {
@@ -39,6 +39,34 @@ fn a_handoff_holds_its_budget_and_keeps_the_first_and_latest_messages() {
 }
 
 #[test]
+fn a_handoff_names_the_command_file_error_and_plan_it_keeps_and_drops_the_rest() {
+    let tool = |kind, target: &str, text: &str, n| ChatItem {
+        detail: ItemDetail::Tool {
+            name: "edit".to_owned(),
+            target: target.to_owned(),
+        },
+        ..item(kind, text.to_owned(), n)
+    };
+    let transcript = vec![
+        tool(ItemKind::CommandExecution, "cargo test", "ok", 1),
+        tool(ItemKind::FileChange, "src/lib.rs", "", 2),
+        item(ItemKind::Error, "boom".to_owned(), 3),
+        item(ItemKind::ProposedPlan, "Plan A".to_owned(), 4),
+        item(ItemKind::DynamicToolCall, "hidden tool".to_owned(), 5),
+        item(ItemKind::TaskList, "hidden tasks".to_owned(), 6),
+    ];
+    let text = render("main", &transcript);
+    assert!(text.contains("[Historical assistant; command_execution]\nCommand: cargo test\nok"));
+    assert!(text.contains("[Historical assistant; file_change]\nFile change: src/lib.rs"));
+    assert!(text.contains("[Historical assistant; error]\nboom"));
+    assert!(text.contains("[Historical assistant; proposed_plan]\nPlan A"));
+    assert!(
+        !text.contains("hidden"),
+        "tool calls and task lists are left out"
+    );
+}
+
+#[test]
 fn a_short_transcript_is_rendered_whole_in_order() {
     let transcript = vec![
         item(ItemKind::UserMessage, "Fix the port test".to_owned(), 1),
@@ -55,19 +83,4 @@ fn a_short_transcript_is_rendered_whole_in_order() {
     assert!(!text.contains("not shown"), "reasoning is left out");
     assert!(text.contains("Selected 3 intact items; omitted 0 items."));
     assert!(text.contains("[Historical assistant; command_execution]\nCommand: \ncargo test"));
-}
-
-#[test]
-fn a_transcript_over_the_cap_drops_its_oldest_items() {
-    let transcript: Vec<ChatItem> = (0..10)
-        .map(|n| item(ItemKind::AssistantMessage, "y".repeat(100), n))
-        .collect();
-    let one = serde_json::to_vec(&transcript[0]).unwrap().len() + 1;
-    let (kept, capped) = cap_transcript(transcript.clone(), one * 3);
-    assert!(capped);
-    assert_eq!(kept, transcript[7..].to_vec());
-
-    let (kept, capped) = cap_transcript(transcript.clone(), one * 10);
-    assert!(!capped);
-    assert_eq!(kept, transcript);
 }

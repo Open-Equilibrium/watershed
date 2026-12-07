@@ -75,3 +75,10 @@ fn a_name_is_trimmed_and_limited_as_t3_limits_it() {
     assert!(emoji.encode_utf16().count() <= 100, "{emoji}");
     assert!(!emoji.ends_with(char::is_whitespace));
 }
+
+#[test]
+fn a_session_label_is_trimmed_and_cut_as_t3_stores_it() {
+    assert_eq!(hosts::link_session_label("Laptop  "), "T3 Code · Laptop");
+    let long = "N".repeat(200);
+    assert_eq!(hosts::link_session_label(&long).encode_utf16().count(), 100);
+}

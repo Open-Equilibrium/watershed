@@ -2,19 +2,27 @@ import 'package:flutter/foundation.dart';
 
 import '../settings_file.dart';
 
-enum DiffLayout { unified, split }
+enum DiffLayout { stacked, split }
 
 @immutable
 class DiffSettings {
   const DiffSettings({
-    this.layout = DiffLayout.unified,
+    this.layout = DiffLayout.stacked,
     this.hideWhitespace = false,
+    this.wordWrap = true,
+    this.fileTree = true,
+    this.hideTestFiles = false,
+    this.filesCollapsed = false,
     this.width,
   });
 
   factory DiffSettings.fromJson(Map<String, Object?> json) => DiffSettings(
-    layout: DiffLayout.values.asNameMap()[json['layout']] ?? DiffLayout.unified,
+    layout: DiffLayout.values.asNameMap()[json['layout']] ?? DiffLayout.stacked,
     hideWhitespace: json['hideWhitespace'] == true,
+    wordWrap: json['wordWrap'] != false,
+    fileTree: json['fileTree'] != false,
+    hideTestFiles: json['hideTestFiles'] == true,
+    filesCollapsed: json['filesCollapsed'] == true,
     width: switch (json['width']) {
       final num width when width.isFinite => width.toDouble(),
       _ => null,
@@ -25,21 +33,41 @@ class DiffSettings {
 
   final bool hideWhitespace;
 
+  final bool wordWrap;
+
+  final bool fileTree;
+
+  final bool hideTestFiles;
+
+  final bool filesCollapsed;
+
   final double? width;
 
   DiffSettings copyWith({
     DiffLayout? layout,
     bool? hideWhitespace,
+    bool? wordWrap,
+    bool? fileTree,
+    bool? hideTestFiles,
+    bool? filesCollapsed,
     double? width,
   }) => DiffSettings(
     layout: layout ?? this.layout,
     hideWhitespace: hideWhitespace ?? this.hideWhitespace,
+    wordWrap: wordWrap ?? this.wordWrap,
+    fileTree: fileTree ?? this.fileTree,
+    hideTestFiles: hideTestFiles ?? this.hideTestFiles,
+    filesCollapsed: filesCollapsed ?? this.filesCollapsed,
     width: width ?? this.width,
   );
 
   Map<String, Object?> toJson() => {
     'layout': layout.name,
     'hideWhitespace': hideWhitespace,
+    'wordWrap': wordWrap,
+    'fileTree': fileTree,
+    'hideTestFiles': hideTestFiles,
+    'filesCollapsed': filesCollapsed,
     'width': ?width,
   };
 }

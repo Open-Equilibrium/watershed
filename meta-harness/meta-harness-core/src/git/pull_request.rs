@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::{Git, LineCount, count, text};
 
 const FINDING_LIMIT: usize = 20;
+const DIFF_PAGE_LIMIT: usize = 20;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestCheck {
@@ -18,6 +19,7 @@ pub struct PullRequestCheck {
 pub struct PullRequestDetail {
     pub number: u64,
     pub title: String,
+    pub body: String,
     pub url: String,
     pub state: String,
     pub draft: bool,
@@ -33,7 +35,172 @@ pub struct PullRequestDetail {
     pub merge_method: String,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PullRequestFile {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+    pub patch: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct TimelineEvent {
+    pub at: String,
+    pub kind: String,
+    pub author: Option<String>,
+    pub text: String,
+    pub state: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReviewVerdict {
+    Comment,
+    Approve,
+    RequestChanges,
+}
+
+pub(crate) fn files_of(patch: &str) -> Vec<PullRequestFile> {
+    let mut files = Vec::new();
+    let mut current: Option<(PullRequestFile, bool)> = None;
+    for line in patch.split_inclusive('\n') {
+        if let Some(header) = line.strip_prefix("diff --git ") {
+            files.extend(current.take().map(|(file, _)| file));
+            let path = header
+                .rsplit_once(" b/")
+                .map_or_else(String::new, |(_, path)| path.trim_end().to_owned());
+            current = Some((
+                PullRequestFile {
+                    path,
+                    added: 0,
+                    removed: 0,
+                    patch: String::new(),
+                },
+                false,
+            ));
+        }
+        let Some((file, in_hunk)) = current.as_mut() else {
+            continue;
+        };
+        file.patch.push_str(line);
+        if line.starts_with("@@") {
+            *in_hunk = true;
+        } else if *in_hunk && line.starts_with('+') {
+            file.added += 1;
+        } else if *in_hunk && line.starts_with('-') {
+            file.removed += 1;
+        }
+    }
+    files.extend(current.map(|(file, _)| file));
+    files
+}
+
+pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
+    let commits = activity["commits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|commit| TimelineEvent {
+            at: text(&commit["committedDate"]),
+            kind: "commit".to_owned(),
+            author: commit["authors"][0]["login"].as_str().map(str::to_owned),
+            text: text(&commit["messageHeadline"]),
+            state: None,
+        });
+    let comments = activity["comments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|comment| TimelineEvent {
+            at: text(&comment["createdAt"]),
+            kind: if comment["kind"] == "review" {
+                "review"
+            } else {
+                "comment"
+            }
+            .to_owned(),
+            author: comment["author"]["login"].as_str().map(str::to_owned),
+            text: text(&comment["body"]),
+            state: comment["reviewState"].as_str().map(str::to_owned),
+        });
+    let mut events: Vec<TimelineEvent> = commits.chain(comments).collect();
+    events.sort_by(|a, b| a.at.cmp(&b.at));
+    events
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullRequestQuery {
+    pub state: String,
+    pub involvement: String,
+    pub draft: Option<String>,
+    pub review: Option<String>,
+    pub checks: Option<String>,
+    pub query: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PullRequestSummary {
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    pub state: String,
+    pub draft: bool,
+    pub base: String,
+    pub head: String,
+    pub author: Option<String>,
+    pub updated: String,
+    pub checks_state: Option<String>,
+    pub review_decision: Option<String>,
+}
+
 impl Git {
+    pub async fn pull_requests(
+        &self,
+        query: &PullRequestQuery,
+    ) -> Result<Vec<PullRequestSummary>, String> {
+        let (project_id, _) = self.pull_request_project().await?;
+        let mut filters = serde_json::Map::new();
+        for (name, value) in [
+            ("draft", &query.draft),
+            ("review", &query.review),
+            ("checks", &query.checks),
+        ] {
+            if let Some(value) = value {
+                filters.insert(name.to_owned(), json!(value));
+            }
+        }
+        let mut payload = json!({
+            "projectId": project_id,
+            "state": query.state,
+            "involvement": query.involvement,
+            "limit": 50,
+            "filters": filters,
+        });
+        if let Some(search) = query
+            .query
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+        {
+            payload["query"] = json!(search);
+        }
+        let result = self.client.call("pullRequests.list", payload).await?;
+        if let (true, Some(error)) = (
+            result["entries"].as_array().is_none_or(Vec::is_empty),
+            result["errors"]
+                .as_array()
+                .and_then(|errors| errors.first()),
+        ) {
+            return Err(text(&error["message"]));
+        }
+        Ok(result["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(summary)
+            .collect())
+    }
+
     pub async fn pull_request(&self, number: u64) -> Result<PullRequestDetail, String> {
         let reference = self.pull_request_reference(number).await?;
         let mut detail_payload = reference.clone();
@@ -44,6 +211,66 @@ impl Git {
             .await?;
         let checks = self.client.call("pullRequests.checks", reference).await?;
         Ok(detail(&pull, &checks))
+    }
+
+    pub async fn pull_request_files(&self, number: u64) -> Result<Vec<PullRequestFile>, String> {
+        let mut body = self.pull_request_reference(number).await?;
+        let mut patch = String::new();
+        let mut omitted = Vec::new();
+        for _ in 0..DIFF_PAGE_LIMIT {
+            let page = self.client.post("/api/pull-requests/diff", &body).await?;
+            patch.push_str(&text(&page["patch"]));
+            omitted.extend(
+                page["omittedFileStats"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|stat| PullRequestFile {
+                        path: text(&stat["path"]),
+                        added: count(&stat["additions"]),
+                        removed: count(&stat["deletions"]),
+                        patch: String::new(),
+                    }),
+            );
+            match page["nextCursor"].as_str() {
+                Some(cursor) => body["cursor"] = json!(cursor),
+                None => break,
+            }
+        }
+        let mut files = files_of(&patch);
+        files.extend(omitted);
+        Ok(files)
+    }
+
+    pub async fn pull_request_timeline(&self, number: u64) -> Result<Vec<TimelineEvent>, String> {
+        let reference = self.pull_request_reference(number).await?;
+        let activity = self.client.call("pullRequests.activity", reference).await?;
+        Ok(timeline_of(&activity))
+    }
+
+    pub async fn submit_review(
+        &self,
+        number: u64,
+        verdict: ReviewVerdict,
+        body: &str,
+    ) -> Result<(), String> {
+        let mut payload = self.pull_request_reference(number).await?;
+        payload["verdict"] = json!(verdict);
+        payload["body"] = json!(body);
+        payload["comments"] = json!([]);
+        self.client
+            .call("pullRequests.submitReview", payload)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn comment_on_pull_request(&self, number: u64, body: &str) -> Result<(), String> {
+        let mut payload = self.pull_request_reference(number).await?;
+        payload["body"] = json!(body);
+        self.client
+            .call("pullRequests.comment", payload)
+            .await
+            .map(|_| ())
     }
 
     pub async fn run_pull_request_action(
@@ -81,6 +308,11 @@ impl Git {
     }
 
     async fn pull_request_reference(&self, number: u64) -> Result<Value, String> {
+        let (project_id, repository) = self.pull_request_project().await?;
+        Ok(json!({"projectId": project_id, "repository": repository, "number": number}))
+    }
+
+    pub(crate) async fn pull_request_project(&self) -> Result<(Value, String), String> {
         let first = self
             .client
             .first("orchestration.subscribeShell")
@@ -118,7 +350,7 @@ impl Git {
                     .map(|(owner, name)| format!("{owner}/{name}"))
             })
             .ok_or("T3 knows no repository for this checkout's project")?;
-        Ok(json!({"projectId": project_id, "repository": repository, "number": number}))
+        Ok((project_id, repository))
     }
 }
 
@@ -234,6 +466,7 @@ fn detail(pull: &Value, checks: &Value) -> PullRequestDetail {
     PullRequestDetail {
         number: pull["number"].as_u64().unwrap_or_default(),
         title: text(&pull["title"]),
+        body: text(&pull["body"]),
         url: text(&pull["url"]),
         state,
         draft: pull["isDraft"] == true,
@@ -250,6 +483,22 @@ fn detail(pull: &Value, checks: &Value) -> PullRequestDetail {
         checks: listed,
         action: action.map(str::to_owned),
         merge_method: merge_method.to_owned(),
+    }
+}
+
+fn summary(entry: &Value) -> PullRequestSummary {
+    PullRequestSummary {
+        number: entry["number"].as_u64().unwrap_or_default(),
+        title: text(&entry["title"]),
+        url: text(&entry["url"]),
+        state: text(&entry["state"]),
+        draft: entry["isDraft"] == true,
+        base: text(&entry["baseBranch"]),
+        head: text(&entry["headBranch"]),
+        author: entry["author"]["login"].as_str().map(str::to_owned),
+        updated: text(&entry["updatedAt"]),
+        checks_state: entry["checksState"].as_str().map(str::to_owned),
+        review_decision: entry["reviewDecision"].as_str().map(str::to_owned),
     }
 }
 

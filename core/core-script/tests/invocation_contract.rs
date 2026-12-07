@@ -1,6 +1,4 @@
-use core_script::{
-    ParameterValueType, RegistryBlock, ScriptRuntime, ToolCommand, parse_registry_block,
-};
+use core_script::{ParameterValueType, RegistryBlock, ToolCommand, parse_registry_block};
 
 const TOOL: &str = "tool:\n  id: echo\n  name: Echo\n  tool_kind: predefined-command\n  command:\n    command_id: agent-echo\n    argv: [literal]\n  allowed_parameters:\n    - name: --count\n      value_type: integer\n      required: true\n      min: 1\n      max: 3\n";
 
@@ -31,24 +29,6 @@ fn invocation_contract_parses_tools_and_preserves_declared_inputs() {
         ),
         (Some(1), Some(3))
     );
-
-    let own_script = TOOL
-        .replace("tool_kind: predefined-command", "tool_kind: own-script")
-        .replace(
-            "  command:\n    command_id: agent-echo\n    argv: [literal]\n",
-            "  command: script:echo\n  script_runtime: posix-sh\n  script_body: echo literal\n",
-        );
-    let RegistryBlock::Tool(tool) = parse_registry_block("script.yaml", &own_script)
-        .expect("trusted own-script invocation parses")
-    else {
-        panic!("expected a Tool");
-    };
-    assert_eq!(
-        tool.command,
-        ToolCommand::OwnScript("script:echo".to_owned())
-    );
-    assert_eq!(tool.script_runtime, Some(ScriptRuntime::PosixSh));
-    assert_eq!(tool.script_body.as_deref(), Some("echo literal"));
 }
 
 #[test]

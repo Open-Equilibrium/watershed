@@ -6,10 +6,13 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, Context, GitActionRequest, GitProgress, GitStatus, Lineage, LineageChanges,
-    LocalServer, ModelChoice, MoveCheck, MoveFinish, MovePackage, MoveRecord, Permissions,
-    PullRequestDetail, Refs, RequestId, ResolvedPullRequest, Snapshot, StartThread, Statistics,
-    ThreadEvent, ThreadSummary, Turn, UsageLimits, Watch,
+    Attachment, Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents,
+    FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    IssueDetail, IssueListing, IssueQuery, IssueRef, Lineage, LineageChanges, Listing, LocalServer,
+    ModelChoice, Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
+    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewVerdict, Snapshot,
+    StartThread, Statistics, TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary,
+    TimelineEvent, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -57,11 +60,6 @@ impl Project {
         Ok(self.thread(id))
     }
 
-    pub async fn move_in(&self, package: MovePackage) -> Result<Thread, String> {
-        let id: String = self.call(ProjectCall::MoveIn(package)).await?;
-        Ok(self.thread(id))
-    }
-
     pub async fn open(&self, id: &str) -> Result<Thread, String> {
         self.call::<()>(ProjectCall::Open(id.to_owned())).await?;
         Ok(self.thread(id.to_owned()))
@@ -99,6 +97,29 @@ impl Project {
         self.call(ProjectCall::Archive {
             thread: thread.to_owned(),
             archived,
+        })
+        .await
+    }
+
+    pub async fn rename(&self, thread: &str, title: &str) -> Result<(), String> {
+        self.call(ProjectCall::Rename {
+            thread: thread.to_owned(),
+            title: title.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn change(&self, thread: &str, change: &ThreadChange) -> Result<(), String> {
+        self.call(ProjectCall::Change {
+            thread: thread.to_owned(),
+            change: change.clone(),
+        })
+        .await
+    }
+
+    pub async fn search(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
+        self.call(ProjectCall::Search {
+            query: query.to_owned(),
         })
         .await
     }
@@ -190,52 +211,56 @@ reads! {
     record: Record -> Value;
     stop: Stop -> ();
     usage_limits: UsageLimits -> Option<UsageLimits>;
+    editors: Editors -> Vec<String>;
+    host_resources: HostResources -> HostResources;
+    repositories: Repositories -> Vec<Repository>;
+    project_scripts: ProjectScripts -> Vec<ProjectScript>;
     lineage: Lineage -> Lineage;
     merge_back: MergeBack -> ();
     disconnect: Disconnect -> ();
 }
 
 impl Thread {
-    pub async fn move_check(&self) -> Result<MoveCheck, String> {
-        self.call(ThreadCall::MoveCheck).await
+    pub async fn handoff_options(&self) -> Result<Vec<HandoffOption>, String> {
+        self.call(ThreadCall::HandoffOptions).await
     }
 
-    pub async fn move_out(
+    pub async fn handoff_start(
         &self,
-        transfer: &str,
-        target_address: &str,
-        target_name: &str,
-        target_environment: &str,
-        commit: bool,
-        message: Option<String>,
-    ) -> Result<MovePackage, String> {
-        self.call(ThreadCall::MoveOut {
-            transfer: transfer.to_owned(),
-            target_address: target_address.to_owned(),
-            target_name: target_name.to_owned(),
-            target_environment: target_environment.to_owned(),
-            commit,
-            message,
+        environment_id: &str,
+        project_id: Option<&str>,
+    ) -> Result<Handoff, String> {
+        self.call(ThreadCall::HandoffStart {
+            environment_id: environment_id.to_owned(),
+            project_id: project_id.map(str::to_owned),
         })
         .await
     }
 
-    pub async fn move_finish(&self, transfer: &str, finish: MoveFinish) -> Result<(), String> {
-        self.call(ThreadCall::MoveFinish {
-            transfer: transfer.to_owned(),
-            finish,
-        })
-        .await
+    pub async fn handoff_cancel(&self) -> Result<(), String> {
+        self.call(ThreadCall::HandoffCancel).await
     }
 
-    pub async fn move_record(&self) -> Result<Option<MoveRecord>, String> {
-        self.call(ThreadCall::MoveRecord).await
+    pub async fn handoff_adopt(&self) -> Result<(), String> {
+        self.call(ThreadCall::HandoffAdopt).await
     }
 
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
+        self.send_with(text, steer, &[], &[]).await
+    }
+
+    pub async fn send_with(
+        &self,
+        text: &str,
+        steer: bool,
+        attachments: &[Attachment],
+        review_comments: &[crate::ReviewComment],
+    ) -> Result<(), String> {
         self.call(ThreadCall::Send {
             text: text.to_owned(),
             steer,
+            attachments: attachments.to_vec(),
+            review_comments: review_comments.to_vec(),
         })
         .await
     }
@@ -322,6 +347,84 @@ impl Thread {
         .await
     }
 
+    pub async fn terminal_open(&self, terminal: &str, cols: u16, rows: u16) -> Result<(), String> {
+        self.call(ThreadCall::TerminalOpen {
+            terminal: terminal.to_owned(),
+            cols,
+            rows,
+        })
+        .await
+    }
+
+    pub async fn terminal_events(
+        &self,
+        terminal: &str,
+        cols: u16,
+        rows: u16,
+    ) -> Result<Stream<TerminalEvent>, String> {
+        let (root, id) = self.names();
+        let ((), stream) = self
+            .host
+            .stream(api::Stream::Terminal {
+                root,
+                id,
+                terminal: terminal.to_owned(),
+                cols,
+                rows,
+            })
+            .await?;
+        Ok(stream)
+    }
+
+    pub async fn terminal_write(&self, terminal: &str, data: &str) -> Result<(), String> {
+        self.call(ThreadCall::TerminalWrite {
+            terminal: terminal.to_owned(),
+            data: data.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn terminal_resize(
+        &self,
+        terminal: &str,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(), String> {
+        self.call(ThreadCall::TerminalResize {
+            terminal: terminal.to_owned(),
+            cols,
+            rows,
+        })
+        .await
+    }
+
+    pub async fn terminal_clear(&self, terminal: &str) -> Result<(), String> {
+        self.call(ThreadCall::TerminalClear(terminal.to_owned()))
+            .await
+    }
+
+    pub async fn terminal_close(&self, terminal: &str) -> Result<(), String> {
+        self.call(ThreadCall::TerminalClose(terminal.to_owned()))
+            .await
+    }
+
+    pub async fn list_files(&self, directory: Option<&str>) -> Result<Listing, String> {
+        self.call(ThreadCall::ListFiles(directory.map(str::to_owned)))
+            .await
+    }
+
+    pub async fn read_file(&self, path: &str) -> Result<FileContents, String> {
+        self.call(ThreadCall::ReadFile(path.to_owned())).await
+    }
+
+    pub async fn read_asset(&self, path: &str) -> Result<FileAsset, String> {
+        self.call(ThreadCall::ReadAsset(path.to_owned())).await
+    }
+
+    pub async fn search_files(&self, query: ContentQuery) -> Result<ContentSearch, String> {
+        self.call(ThreadCall::SearchFiles(query)).await
+    }
+
     pub async fn stop_server(&self, pid: u32, port: u16) -> Result<(), String> {
         self.call(ThreadCall::StopServer { pid, port }).await
     }
@@ -345,6 +448,10 @@ impl Thread {
     pub async fn stop_subagent(&self, subagent: &str) -> Result<(), String> {
         self.call(ThreadCall::StopSubagent(subagent.to_owned()))
             .await
+    }
+
+    pub async fn open_in_editor(&self, editor: &str) -> Result<(), String> {
+        self.call(ThreadCall::OpenInEditor(editor.to_owned())).await
     }
 }
 
@@ -385,6 +492,14 @@ impl Git {
         .await
     }
 
+    pub async fn search_entries(&self, query: &str, limit: u64) -> Result<Vec<FileEntry>, String> {
+        self.call(GitCall::SearchEntries {
+            query: query.to_owned(),
+            limit,
+        })
+        .await
+    }
+
     pub async fn switch(&self, name: &str) -> Result<(), String> {
         self.call(GitCall::Switch(name.to_owned())).await
     }
@@ -412,8 +527,16 @@ impl Git {
         Ok(stream)
     }
 
-    pub async fn branch_diff(&self, ignore_whitespace: bool) -> Result<String, String> {
-        self.call(GitCall::BranchDiff(ignore_whitespace)).await
+    pub async fn branch_diff(
+        &self,
+        ignore_whitespace: bool,
+        base_ref: Option<&str>,
+    ) -> Result<String, String> {
+        self.call(GitCall::BranchDiff(
+            ignore_whitespace,
+            base_ref.map(str::to_owned),
+        ))
+        .await
     }
 
     pub async fn uncommitted_diff(&self, ignore_whitespace: bool) -> Result<String, String> {
@@ -454,6 +577,13 @@ impl Git {
         .await
     }
 
+    pub async fn pull_requests(
+        &self,
+        query: &PullRequestQuery,
+    ) -> Result<Vec<PullRequestSummary>, String> {
+        self.call(GitCall::PullRequests(query.clone())).await
+    }
+
     pub async fn pull_request(&self, number: u64) -> Result<PullRequestDetail, String> {
         self.call(GitCall::PullRequest(number)).await
     }
@@ -478,5 +608,43 @@ impl Git {
     ) -> Result<(String, Option<PathBuf>), String> {
         self.call(GitCall::PullRequestWorktree(reference.to_owned()))
             .await
+    }
+
+    pub async fn pull_request_files(&self, number: u64) -> Result<Vec<PullRequestFile>, String> {
+        self.call(GitCall::PullRequestFiles(number)).await
+    }
+
+    pub async fn pull_request_timeline(&self, number: u64) -> Result<Vec<TimelineEvent>, String> {
+        self.call(GitCall::PullRequestTimeline(number)).await
+    }
+
+    pub async fn submit_review(
+        &self,
+        number: u64,
+        verdict: ReviewVerdict,
+        body: &str,
+    ) -> Result<(), String> {
+        self.call(GitCall::SubmitReview {
+            number,
+            verdict,
+            body: body.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn comment_on_pull_request(&self, number: u64, body: &str) -> Result<(), String> {
+        self.call(GitCall::CommentOnPullRequest {
+            number,
+            body: body.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn issues(&self, query: &IssueQuery) -> Result<IssueListing, String> {
+        self.call(GitCall::Issues(query.clone())).await
+    }
+
+    pub async fn issue(&self, reference: &IssueRef) -> Result<IssueDetail, String> {
+        self.call(GitCall::Issue(reference.clone())).await
     }
 }

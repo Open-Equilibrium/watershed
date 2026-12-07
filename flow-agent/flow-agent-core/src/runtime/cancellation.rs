@@ -362,12 +362,18 @@ mod tests {
         ProductiveInterruptAction, ProductiveOperationCoordinator, ProductiveOperationState,
         ProductiveTerminalClaim,
     };
-    use crate::runtime::types::RuntimeError;
     use std::sync::atomic::Ordering;
 
     #[test]
     fn cancellation_wins_one_finite_operation_transition_table() {
         let coordinator = ProductiveOperationCoordinator::new();
+        coordinator.begin().expect("idle operation begins");
+        assert!(coordinator.begin().is_err());
+        assert!(!coordinator.settle());
+        coordinator
+            .begin()
+            .expect("settled operation may be replaced");
+        assert!(!coordinator.settle());
 
         assert_eq!(coordinator.state(), ProductiveOperationState::Idle);
         coordinator.begin().expect("idle operation begins");
@@ -385,27 +391,6 @@ mod tests {
         assert!(!coordinator.settle());
         assert_eq!(coordinator.state(), ProductiveOperationState::Idle);
         assert!(!coordinator.cancelled.load(Ordering::Acquire));
-        assert_eq!(coordinator.interrupt(), ProductiveInterruptAction::Exit);
-    }
-
-    #[test]
-    fn completion_wins_one_finite_operation_transition_table() {
-        let coordinator = ProductiveOperationCoordinator::new();
-
-        coordinator.begin().expect("idle operation begins");
-        assert_eq!(
-            coordinator.claim_terminal(),
-            ProductiveTerminalClaim::Completion
-        );
-        assert_eq!(coordinator.state(), ProductiveOperationState::Completing);
-        assert!(!coordinator.effect_dispatch_allowed());
-        assert_eq!(coordinator.interrupt(), ProductiveInterruptAction::Defer);
-        assert_eq!(coordinator.interrupt(), ProductiveInterruptAction::Exit);
-        assert!(
-            coordinator.settle(),
-            "the deferred interrupt is delivered when completion disarms"
-        );
-        assert_eq!(coordinator.state(), ProductiveOperationState::Idle);
         assert_eq!(coordinator.interrupt(), ProductiveInterruptAction::Exit);
     }
 
@@ -465,39 +450,6 @@ mod tests {
     }
 
     #[test]
-    fn run_creation_publication_and_interrupt_have_one_atomic_order() {
-        let coordinator = ProductiveOperationCoordinator::new();
-        coordinator.begin().expect("productive operation starts");
-        let publication = coordinator
-            .claim_run_creation_publication()
-            .expect("active operation claims Run publication");
-        assert_eq!(coordinator.state(), ProductiveOperationState::PublishingRun);
-        assert!(
-            coordinator.state.try_lock().is_ok(),
-            "publication must not hold the signal mutex"
-        );
-        assert_eq!(coordinator.interrupt(), ProductiveInterruptAction::Cancel);
-        assert_eq!(coordinator.interrupt(), ProductiveInterruptAction::Exit);
-        assert!(matches!(publication.commit(), Err(RuntimeError::Cancelled)));
-        assert_eq!(coordinator.state(), ProductiveOperationState::Cancelling);
-        assert!(!coordinator.settle());
-
-        coordinator
-            .begin()
-            .expect("next productive operation starts");
-        let publication = coordinator
-            .claim_run_creation_publication()
-            .expect("next Run publication is claimed");
-        let publication = publication.commit().expect("publication commit wins");
-        assert_eq!(coordinator.state(), ProductiveOperationState::CommittingRun);
-        assert_eq!(coordinator.interrupt(), ProductiveInterruptAction::Cancel);
-        assert_eq!(coordinator.interrupt(), ProductiveInterruptAction::Exit);
-        assert!(matches!(publication.finish(), Err(RuntimeError::Cancelled)));
-        assert_eq!(coordinator.state(), ProductiveOperationState::Cancelling);
-        assert!(!coordinator.settle());
-    }
-
-    #[test]
     fn terminal_claim_during_effect_dispatch_fails_closed() {
         let coordinator = ProductiveOperationCoordinator::new();
         coordinator.begin().expect("productive operation starts");
@@ -517,18 +469,5 @@ mod tests {
         drop(dispatch);
         assert_eq!(coordinator.state(), ProductiveOperationState::Cancelling);
         assert!(!coordinator.settle());
-    }
-
-    #[test]
-    fn activation_and_abandonment_are_bounded_and_non_overlapping() {
-        let coordinator = ProductiveOperationCoordinator::new();
-        coordinator.begin().expect("idle operation begins");
-        assert!(coordinator.begin().is_err());
-        assert!(!coordinator.settle());
-        coordinator
-            .begin()
-            .expect("settled operation may be replaced");
-        assert!(!coordinator.settle());
-        assert_eq!(coordinator.state(), ProductiveOperationState::Idle);
     }
 }

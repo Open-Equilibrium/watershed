@@ -60,17 +60,6 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub(crate) fn set_init_post_marker_removal_observer(observer: impl FnOnce() + 'static) {
-    INIT_POST_MARKER_REMOVAL_OBSERVER.with(|slot| {
-        assert!(
-            slot.borrow().is_none(),
-            "init post-marker-removal observer is already installed"
-        );
-        *slot.borrow_mut() = Some(Box::new(observer));
-    });
-}
-
-#[cfg(test)]
 fn observe_init_post_marker_removal() {
     INIT_POST_MARKER_REMOVAL_OBSERVER.with(|slot| {
         if let Some(observer) = slot.borrow_mut().take() {

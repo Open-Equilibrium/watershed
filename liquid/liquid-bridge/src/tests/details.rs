@@ -42,6 +42,7 @@ fn servers_and_automations_write_out_hidden_characters_and_keep_their_schedule()
             run_at: None,
         },
         enabled: false,
+        runtime_mode: "approval-required".to_owned(),
         next_run_ms: Some(1_000),
         last_run: RunStatus::Failed,
         blocked_by_policy: Some("Off\u{202e} by policy".to_owned()),

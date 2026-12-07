@@ -4,18 +4,19 @@ import 'package:flutter/foundation.dart';
 
 import '../agent_hosts/agent_hosts.dart';
 import '../diff/turn_scope.dart';
-import '../format.dart';
+import '../rust/api/attachments.dart';
+import '../rust/api/host_settings.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
-import '../rust/api/moves.dart';
+import '../rust/api/handoff.dart';
+import 'host_link.dart';
 import '../rust/api/session.dart';
 import '../rust/api/skills.dart';
 import '../rust/api/thread.dart';
 import 'agent_host_set.dart';
+import 'model_favorites.dart';
 import 'agents_state.dart';
-import 'move_rule.dart';
-import 'move_settle.dart';
 import 'projects.dart';
 import 'task_tree.dart';
 import 'thread_folders.dart';
@@ -31,7 +32,7 @@ part 'session_actions.dart';
 part 'session_events.dart';
 part 'session_hosts.dart';
 part 'session_lifecycle.dart';
-part 'session_moves.dart';
+part 'session_handoff.dart';
 part 'session_panels.dart';
 
 enum RunStatus { idle, running, waitingForYou }
@@ -87,7 +88,6 @@ class SessionState {
        projects = projects ?? ProjectList() {
     if (thisMac != null) _agents.put(null, thisMac, null);
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
-    recent.addListener(_syncMoving);
   }
 
   final _agents = AgentHostSet();
@@ -107,10 +107,6 @@ class SessionState {
 
   HostOpener? openHost;
 
-  final runningMoves = <String>{};
-
-  final startedMoves = <String>{};
-
   DateTime Function() clock = DateTime.now;
 
   final moveWaits = ValueNotifier<({String transfer, String? waitingFor})?>(
@@ -118,14 +114,11 @@ class SessionState {
   );
 
   Timer? _recoveryTimer;
-  bool _recovering = false;
-  bool _recoverAgain = false;
 
-  final moving = ValueNotifier<BridgeMoving?>(null);
+  final handoff = ValueNotifier<BridgeHandoff?>(null);
 
   String Function(String? address)? hostLabel;
 
-  BridgeMoveRecord? _moveRecord;
   List<ItemView> _prefix = const [];
   String? _startAddress;
 
@@ -177,6 +170,7 @@ class SessionState {
 
   final request = ValueNotifier<BridgeRequest?>(null);
   final sessionTitle = ValueNotifier<String?>(null);
+  final renaming = ValueNotifier<bool>(false);
   final nextBuiltIn = ValueNotifier(false);
   final sessionBuiltIn = ValueNotifier(false);
 
@@ -197,6 +191,8 @@ class SessionState {
   final statisticsOpen = ValueNotifier(false);
 
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
+  final repositories = ValueNotifier<List<BridgeRepository>>(const []);
+  final projectScripts = ValueNotifier<List<BridgeProjectScript>>(const []);
   final automations = ValueNotifier<List<BridgeAutomation>>(const []);
   final lineage = ValueNotifier<BridgeLineage?>(null);
   final limits = ValueNotifier<BridgeUsageLimits?>(null);
@@ -206,6 +202,8 @@ class SessionState {
 
   final recent = ValueNotifier<List<HostThread>>(const []);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
+  final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
+  final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
 
   final model = ValueNotifier<BridgeModelChoice?>(null);
   final permissions = ValueNotifier(BridgePermissions.supervised);

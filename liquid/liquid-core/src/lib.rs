@@ -98,7 +98,7 @@ pub use id::{
 };
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, copy as markdown_of, images as markdown_images,
-    parse as parse_markdown, paste as pasted_markdown,
+    parse as parse_markdown, paste as pasted_markdown, paste_blocks as pasted_blocks,
 };
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,

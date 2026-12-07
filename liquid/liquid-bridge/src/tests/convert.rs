@@ -2,10 +2,11 @@ use std::path::PathBuf;
 
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, ChatItem, Context,
-    GitStatus, Harness, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, Model, ModelChoice,
-    ModelOption, ModelUsage, PendingRequest, Provider, PullRequestCheck, PullRequestDetail,
-    Question, Request, RequestId, Snapshot, Statistics, StepStatus, TaskStep, ThreadEvent,
-    ThreadSummary, ToolCalls, Turn, TurnFile, TurnId, TurnStatistics, TurnStatus, Usage,
+    FileAsset, GitStatus, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, Model, ModelChoice,
+    ModelOption, ModelUsage, PendingRequest, Placement, Provider, PullRequestCheck,
+    PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request, RequestId, Snapshot,
+    Statistics, StepStatus, TaskStep, ThreadEvent, ThreadSummary, TimelineEvent, ToolCalls, Turn,
+    TurnFile, TurnId, TurnStatistics, TurnStatus, Usage,
 };
 
 use crate::api::events::{
@@ -13,8 +14,14 @@ use crate::api::events::{
     BridgeFileChange, BridgeItem, BridgeItemKind, BridgeQuestion, BridgeRequest, BridgeStepStatus,
     BridgeTaskStep, BridgeUsage,
 };
-use crate::api::git::{BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck};
-use crate::api::session::{BridgeModelChoice, BridgeModelOption, BridgeThreadSummary};
+use crate::api::files::BridgeFileAsset;
+use crate::api::git::{
+    BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestFile,
+    BridgePullRequestSummary, BridgeTimelineEvent,
+};
+use crate::api::session::{
+    BridgeModelChoice, BridgeModelOption, BridgeThreadPlacement, BridgeThreadSummary,
+};
 use crate::api::thread::{
     BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics, BridgeTurnStatus,
 };
@@ -318,6 +325,7 @@ fn turn_item_and_model_events_cross_with_their_turn_item_text_and_tokens() {
             checkpoint: None,
         },
         AgentEvent::TurnsChanged,
+        AgentEvent::ThreadChanged,
         AgentEvent::RolledBack,
     ]
     .into_iter()
@@ -334,7 +342,8 @@ fn turn_item_and_model_events_cross_with_their_turn_item_text_and_tokens() {
             (BridgeEventKind::TurnCompleted, Some(2), 5),
             (BridgeEventKind::TurnAborted, Some(2), 6),
             (BridgeEventKind::TurnsChanged, None, 7),
-            (BridgeEventKind::RolledBack, None, 8),
+            (BridgeEventKind::ThreadChanged, None, 8),
+            (BridgeEventKind::RolledBack, None, 9),
         ]
     );
 
@@ -581,6 +590,7 @@ fn a_snapshot_carries_its_turns_each_with_its_status_and_its_transcript() {
             duration_ms: None,
         }],
         requests: Vec::new(),
+        handoff: None,
     });
     assert_eq!(snapshot.sequence, 9);
     assert_eq!(
@@ -757,11 +767,46 @@ fn thread_of(id: &str, title: &str) -> ThreadSummary {
         worktree: None,
         running: false,
         archived: false,
-        harness: None,
-        harness_known: true,
-        moving: None,
         visited_ms: None,
+        state: None,
+        placement: Placement::default(),
     }
+}
+
+#[test]
+fn a_thread_summary_crosses_with_the_facts_the_thread_list_places_it_by() {
+    let summary = convert::thread_summary(ThreadSummary {
+        placement: Placement {
+            pinned: true,
+            pin_order_key: Some("h".to_owned()),
+            created_ms: Some(1),
+            inbox_ms: Some(2),
+            sent_ms: Some(3),
+            working: true,
+            settled: true,
+            settled_ms: Some(4),
+            snoozed_until_ms: Some(5),
+            raised_hand: true,
+            completed_run: true,
+        },
+        ..thread_of("t1", "Plan")
+    });
+    assert_eq!(
+        summary.placement,
+        BridgeThreadPlacement {
+            pinned: true,
+            pin_order_key: Some("h".to_owned()),
+            created_ms: Some(1),
+            inbox_ms: Some(2),
+            sent_ms: Some(3),
+            working: true,
+            settled: true,
+            settled_ms: Some(4),
+            snoozed_until_ms: Some(5),
+            raised_hand: true,
+            completed_run: true,
+        }
+    );
 }
 
 #[test]
@@ -771,7 +816,6 @@ fn a_thread_summary_crosses_with_its_title_and_worktree() {
         branch: Some("main".to_owned()),
         worktree: Some(PathBuf::from("/wt")),
         running: true,
-        harness: Some(Harness::ClaudeCode),
         ..thread_of("t1", "Fix\u{200b} bug")
     });
     assert_eq!(
@@ -784,22 +828,11 @@ fn a_thread_summary_crosses_with_its_title_and_worktree() {
             worktree: Some("/wt".to_owned()),
             running: true,
             archived: false,
-            movable: true,
-            harness_known: true,
-            moving: None,
             visited_ms: None,
+            state: None,
+            placement: BridgeThreadPlacement::default(),
         }
     );
-    let other = convert::thread_summary(thread_of("t2", "Other"));
-    assert!(!other.movable, "a thread of another harness cannot move");
-    assert!(other.harness_known, "its service reported the harness");
-
-    let older = convert::thread_summary(ThreadSummary {
-        harness_known: false,
-        ..thread_of("t3", "Older")
-    });
-    assert!(!older.movable);
-    assert!(!older.harness_known, "an older service reported no harness");
 }
 
 #[test]
@@ -875,10 +908,96 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
 }
 
 #[test]
+fn a_file_asset_crosses_with_its_type_and_its_bytes_unchanged() {
+    let asset = convert::file_asset(FileAsset {
+        mime_type: "image/png".to_owned(),
+        bytes: vec![137, 80, 78, 71],
+    });
+    assert_eq!(
+        asset,
+        BridgeFileAsset {
+            mime_type: "image/png".to_owned(),
+            bytes: vec![137, 80, 78, 71],
+        }
+    );
+}
+
+#[test]
+fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_out() {
+    let file = convert::pull_request_file(PullRequestFile {
+        path: "src/\u{202e}a.rs".to_owned(),
+        added: 2,
+        removed: 1,
+        patch: "+new\u{202e}\n".to_owned(),
+    });
+    assert_eq!(
+        file,
+        BridgePullRequestFile {
+            path: "src/<U+202E>a.rs".to_owned(),
+            added: 2,
+            removed: 1,
+            patch: "+new<U+202E>\n".to_owned(),
+        }
+    );
+    let event = convert::timeline_event(TimelineEvent {
+        at: "2026-12-01T10:00:00.000Z".to_owned(),
+        kind: "review".to_owned(),
+        author: Some("octo\u{200b}".to_owned()),
+        text: "Looks\u{202e} good".to_owned(),
+        state: Some("APPROVED".to_owned()),
+    });
+    assert_eq!(
+        event,
+        BridgeTimelineEvent {
+            at: "2026-12-01T10:00:00.000Z".to_owned(),
+            kind: "review".to_owned(),
+            author: Some("octo<U+200B>".to_owned()),
+            text: "Looks<U+202E> good".to_owned(),
+            state: Some("APPROVED".to_owned()),
+        }
+    );
+}
+
+#[test]
+fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_characters_written_out()
+ {
+    let summary = convert::pull_request_summary(PullRequestSummary {
+        number: 42,
+        title: "Add\u{200b}it".to_owned(),
+        url: "https://example.invalid/42".to_owned(),
+        state: "open".to_owned(),
+        draft: true,
+        base: "main".to_owned(),
+        head: "feature\u{202e}".to_owned(),
+        author: Some("octo\u{200b}".to_owned()),
+        updated: "2026-11-16T10:00:00.000Z".to_owned(),
+        checks_state: Some("failing".to_owned()),
+        review_decision: None,
+    });
+    assert_eq!(
+        summary,
+        BridgePullRequestSummary {
+            number: 42,
+            title: "Add<U+200B>it".to_owned(),
+            url: "https://example.invalid/42".to_owned(),
+            state: "open".to_owned(),
+            draft: true,
+            base: "main".to_owned(),
+            head: "feature<U+202E>".to_owned(),
+            author: Some("octo<U+200B>".to_owned()),
+            updated: "2026-11-16T10:00:00.000Z".to_owned(),
+            checks_state: Some("failing".to_owned()),
+            review_decision: None,
+        }
+    );
+}
+
+#[test]
 fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_characters_written_out() {
     let detail = convert::pull_request_detail(PullRequestDetail {
         number: 42,
         title: "Add\u{200b}it".to_owned(),
+        body: "Adds\u{202e}it.\n".to_owned(),
         url: "https://example.invalid/42".to_owned(),
         state: "open".to_owned(),
         draft: false,
@@ -906,6 +1025,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         (42, 3, 12, 4)
     );
     assert_eq!(detail.title, "Add<U+200B>it");
+    assert_eq!(detail.body, "Adds<U+202E>it.\n");
     assert_eq!(
         detail.checks,
         [BridgePullRequestCheck {

@@ -1,15 +1,67 @@
 part of 'session_state.dart';
 
+const _mentionsTakeNoAttachments =
+    'Attachments do not go to another agent yet. Remove them to send.';
+const _mentionsTakeNoReviews =
+    'Diff comments do not go to another agent yet. Remove them to send.';
+
 extension SessionActions on SessionState {
-  Future<bool> send(String text, {bool steer = false}) async {
+  String? get composerAddress =>
+      _session == null ? startAddress : sessionAddress;
+
+  Future<BridgeAttachment> uploadAttachment(
+    String? address,
+    BridgeAttachmentKind kind,
+    String name,
+    String mimeType,
+    Uint8List bytes,
+  ) => _connected(address).uploadAttachment(kind, name, mimeType, bytes);
+
+  Future<void> discardAttachment(String? address, String id) =>
+      _connected(address).discardAttachment(id);
+
+  Future<bool> send(
+    String text, {
+    bool steer = false,
+    List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
+  }) async {
     final session = _session;
     try {
       if (session != null) {
-        if (agents.isMention(text)) return await agents.mention(text);
-        await session.send(text, steer: steer);
+        if (agents.isMention(text) &&
+            attachments.isEmpty &&
+            reviewComments.isEmpty) {
+          return await agents.mention(text);
+        }
+        if (agents.isMention(text)) {
+          notify(
+            NoticeLevel.error,
+            attachments.isEmpty
+                ? _mentionsTakeNoReviews
+                : _mentionsTakeNoAttachments,
+          );
+          return false;
+        }
+        await session.send(
+          text,
+          steer: steer,
+          attachments: attachments,
+          reviewComments: reviewComments,
+        );
         return true;
       }
-      if (agents.composing.value) return await agents.start(text);
+      if (agents.composing.value) {
+        if (attachments.isNotEmpty) {
+          notify(NoticeLevel.error, _mentionsTakeNoAttachments);
+          return false;
+        }
+        if (reviewComments.isNotEmpty) {
+          notify(NoticeLevel.error, _mentionsTakeNoReviews);
+          return false;
+        }
+        return await agents.start(text);
+      }
       final chosen = model.value;
       if (chosen == null) {
         notify(NoticeLevel.error, 'No model is available.');
@@ -31,6 +83,7 @@ extension SessionActions on SessionState {
           worktree: inWorktree,
           permissions: mode,
           builtIn: nextBuiltIn.value,
+          attachments: attachments,
         );
       } on Object {
         if (!project) await discardFolder(target.root);
@@ -171,6 +224,22 @@ extension SessionActions on SessionState {
     }
   }
 
+  Future<void> toggleFavorite(BridgeModelFavorite model) async {
+    final next = toggleModelFavorite(favorites.value, model);
+    favorites.value = next;
+    final host = _viewProject;
+    if (host == null) return;
+    await _act(() => host.setFavorites(next), 'save the favorite models');
+  }
+
+  Future<BridgeCatalog?> providerCatalog() async {
+    final root = sessionRoot;
+    final instance = model.value?.instance;
+    final host = _viewProject;
+    if (root == null || instance == null || host == null) return null;
+    return host.catalog(root, instance);
+  }
+
   Future<void> setPermissions(BridgePermissions next) async {
     if (_session case final session?) {
       final generation = _generation;
@@ -207,6 +276,84 @@ extension SessionActions on SessionState {
       return false;
     }
   }
+
+  Future<void> changeThread({
+    required String? address,
+    required String root,
+    required String id,
+    required BridgeThreadChange change,
+  }) => _act(() async {
+    await _connected(address).changeThread(root, id, change);
+    await loadStart();
+  }, 'change the thread');
+
+  Future<void> snoozeThread({
+    required String? address,
+    required String root,
+    required String id,
+    required DateTime until,
+  }) => _act(() async {
+    await _connected(address)
+        .snoozeThread(root, id, untilMs: until.millisecondsSinceEpoch);
+    await loadStart();
+  }, 'snooze the thread');
+
+  Future<void> toggleOpenPin() => _changeOpen(
+    (placement) =>
+        placement.pinned ? BridgeThreadChange.unpin : BridgeThreadChange.pin,
+  );
+
+  Future<void> toggleOpenSettle() => _changeOpen(
+    (placement) => placement.settled
+        ? BridgeThreadChange.unsettle
+        : BridgeThreadChange.settle,
+  );
+
+  Future<void> _changeOpen(
+    BridgeThreadChange Function(BridgeThreadPlacement placement) choose,
+  ) async {
+    final id = _session?.id;
+    final root = _sessionRoot;
+    final listed = recent.value
+        .where((l) => l.thread.id == id && l.address == _sessionAddress)
+        .firstOrNull;
+    if (id == null || root == null || listed == null) return;
+    await changeThread(
+      address: _sessionAddress,
+      root: root,
+      id: id,
+      change: choose(listed.thread.placement),
+    );
+  }
+
+  Future<Map<String, String>> searchMessages(String query) async {
+    final found = <String, String>{};
+    for (final address in _agents.connected) {
+      final listed = recent.value
+          .where((l) => l.address == address)
+          .firstOrNull;
+      if (listed == null) continue;
+      try {
+        for (final match in await _connected(
+          address,
+        ).searchThreads(listed.root, query)) {
+          found.putIfAbsent(match.threadId, () => match.snippet);
+        }
+      } on Object catch (error) {
+        notify(NoticeLevel.error, 'Could not search the threads: $error');
+      }
+    }
+    return found;
+  }
+
+  Future<void> renameSession(String title) => _act(() async {
+    final id = _session?.id;
+    final root = _sessionRoot;
+    if (id == null || root == null) return;
+    await _connected(_sessionAddress).rename(root, id, title: title);
+    sessionTitle.value = title;
+    await loadStart();
+  }, 'rename the thread');
 
   Future<void> archive(
     String id, {

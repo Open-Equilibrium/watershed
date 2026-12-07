@@ -1,6 +1,8 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -146,14 +148,6 @@ pub struct CarriedFile {
     pub bytes: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct AgentMoveFacts {
-    pub name: String,
-    pub memory_bytes: u64,
-    pub routines: u32,
-    pub earlier: u32,
-}
-
 pub(crate) fn free_name(db: &Connection, home: &Path, name: &str) -> Result<String, String> {
     if get(db, home, name)?.is_none() {
         return Ok(name.to_owned());
@@ -207,13 +201,6 @@ pub(crate) fn memory_files(folder: &Path) -> Result<Vec<(String, PathBuf, u64)>,
     Ok(found)
 }
 
-pub(crate) fn memory_bytes(agent: &Agent) -> Result<u64, String> {
-    Ok(memory_files(&agent.memory)?
-        .iter()
-        .map(|(_, _, size)| size)
-        .sum())
-}
-
 pub(crate) fn too_large(bytes: u64) -> Option<String> {
     (bytes > MAX_MEMORY_BYTES).then(|| {
         format!(
@@ -246,7 +233,7 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
         carried += bytes.len() as u64;
         files.push(CarriedFile {
             path,
-            bytes: crate::util::base64url_encode(&bytes),
+            bytes: URL_SAFE_NO_PAD.encode(&bytes),
         });
     }
     Ok(AgentCarry {
@@ -287,7 +274,9 @@ fn stage(staging: &Path, files: &[CarriedFile]) -> Result<(), String> {
                 file.path
             ));
         }
-        let bytes = crate::util::base64url_decode(&file.bytes)
+        let bytes = URL_SAFE_NO_PAD
+            .decode(&file.bytes)
+            .ok()
             .ok_or_else(|| format!("The carried memory file {} is not readable.", file.path))?;
         let target = staging.join(relative);
         if let Some(parent) = target.parent() {
@@ -556,6 +545,23 @@ pub(crate) fn set_seen(db: &Connection, id: &str, seen: &Snapshot) -> Result<(),
         "UPDATE agent_profile SET seen_instructions = ?2, seen_routines = ?3 WHERE id = ?1",
         params![id, seen.instructions, json(&seen.routines)],
     )
+}
+
+pub(crate) fn adopted_routine(task: &Value, cap: Permissions) -> Value {
+    let asked = task["runtimeMode"]
+        .as_str()
+        .and_then(Permissions::from_mode)
+        .unwrap_or(Permissions::Supervised);
+    serde_json::json!({
+        "title": task["title"].clone(),
+        "prompt": task["prompt"].clone(),
+        "enabled": task["enabled"].clone(),
+        "schedule": task["schedule"].clone(),
+        "modelSelection": task["modelSelection"].clone(),
+        "runtimeMode": asked.min(cap).mode(),
+        "interactionMode": task["interactionMode"].clone(),
+        "workspaceStrategy": {"type": "root"},
+    })
 }
 
 pub(crate) fn routine_copy(task: &Value) -> Value {

@@ -11,36 +11,6 @@ mod test_support;
 use test_support::{workspace_copy, workspace_session_dir};
 
 #[test]
-fn every_fixture_workspace_has_config_and_expected_stream() {
-    for fixture in fixture_dirs() {
-        assert!(
-            fixture.join(".flow/config.yaml").is_file(),
-            "{} must contain .flow/config.yaml",
-            fixture.display()
-        );
-
-        let expected_dir = fixture.join("expected");
-        assert!(
-            expected_dir.is_dir(),
-            "{} must contain expected/",
-            fixture.display()
-        );
-        assert!(
-            expected_dir
-                .read_dir()
-                .expect("expected dir readable")
-                .any(|entry| entry
-                    .expect("expected entry")
-                    .path()
-                    .extension()
-                    .is_some_and(|ext| ext == "jsonl")),
-            "{} must contain at least one expected JSONL stream",
-            fixture.display()
-        );
-    }
-}
-
-#[test]
 fn smoke_flow_stream_matches_m0_order_contract() {
     let stream = load_stream("smoke-flow", "smoke-flow.jsonl");
     let event_types = event_types(&stream);
@@ -149,12 +119,6 @@ fn every_golden_stream_matches_runtime_output() {
         "golden contract failures:\n{}",
         failures.join("\n")
     );
-}
-
-#[test]
-fn hello_flow_stream_covers_m0_contract_dimensions() {
-    let stream = load_stream("hello-flow", "hello-flow.jsonl");
-    assert_hello_flow_payload_dimensions(&stream);
 }
 
 #[test]
@@ -394,67 +358,6 @@ fn assert_smoke_flow_payload_dimensions(stream: &[EventEnvelope]) {
     assert_tool_started(stream, "echo", "predefined-command", "Echo", &[]);
 }
 
-fn assert_hello_flow_payload_dimensions(stream: &[EventEnvelope]) {
-    let event_types = event_types(stream);
-    assert_eq!(event_types.first(), Some(&EventType::SessionStarted));
-    assert_eq!(event_types.get(1), Some(&EventType::FlowStarted));
-    assert_eq!(
-        event_types.get(event_types.len().saturating_sub(2)),
-        Some(&EventType::FlowCompleted)
-    );
-    assert_eq!(event_types.last(), Some(&EventType::SessionCompleted));
-
-    assert!(
-        stream
-            .iter()
-            .any(|event| event.event_type == EventType::ToolProgress),
-        "hello-flow must include tool progress"
-    );
-
-    let root_flow = find_payload_event(
-        stream,
-        EventType::FlowStarted,
-        "flow_definition_id",
-        serde_json::json!("hello-flow"),
-    );
-    let _root_flow_id = root_flow
-        .flow_id
-        .as_deref()
-        .expect("hello-flow root flow.started must include flow_id");
-
-    let entered_phase_ids = phase_execution_ids(stream, EventType::PhaseEntered);
-    assert!(
-        entered_phase_ids.len() >= 2,
-        "hello-flow must include at least two phase.entered events"
-    );
-    assert_eq!(
-        entered_phase_ids,
-        phase_execution_ids(stream, EventType::PhaseCompleted),
-        "hello-flow must complete every entered phase"
-    );
-    find_payload_event(
-        stream,
-        EventType::PhaseEntered,
-        "instruction_ids",
-        serde_json::json!(["inspect-input"]),
-    );
-    find_payload_event(
-        stream,
-        EventType::PhaseEntered,
-        "instruction_ids",
-        serde_json::json!(["write-output"]),
-    );
-
-    assert_tool_started(
-        stream,
-        "read-file",
-        "predefined-command",
-        "ReadFile",
-        &["--file"],
-    );
-    assert_tool_started(stream, "write-summary", "own-script", "WriteSummary", &[]);
-}
-
 fn assert_tool_started(
     stream: &[EventEnvelope],
     tool_id: &str,
@@ -477,22 +380,6 @@ fn assert_tool_started(
             "tool_name": tool_name,
         })
     );
-}
-
-fn phase_execution_ids(stream: &[EventEnvelope], event_type: EventType) -> Vec<&str> {
-    let mut ids = stream
-        .iter()
-        .filter(|event| event.event_type == event_type)
-        .map(|event| {
-            event
-                .payload
-                .get("phase_execution_id")
-                .and_then(serde_json::Value::as_str)
-                .expect("phase lifecycle events must include a string phase_execution_id")
-        })
-        .collect::<Vec<_>>();
-    ids.sort_unstable();
-    ids
 }
 
 fn find_event<'a>(

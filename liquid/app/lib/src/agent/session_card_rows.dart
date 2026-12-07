@@ -127,7 +127,11 @@ List<MenuEntry> threadDetailsEntries(
         ? null
         : () {
             choose(true);
-            unawaited(settings.change(const SessionCardSettings()));
+            unawaited(
+              settings.change(
+                SessionCardSettings(editor: settings.value.editor),
+              ),
+            );
           },
   ),
 ];

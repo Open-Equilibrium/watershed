@@ -20,8 +20,7 @@ pub use registry::{create_global_registry_block, list_global_flows, validate_glo
 pub use storage::read_authoring_file;
 
 #[cfg(test)]
-pub(crate) use init::{set_init_post_marker_removal_observer, set_init_serialization_observer};
+pub(crate) use init::set_init_serialization_observer;
 #[cfg(test)]
-pub(crate) use registry::set_create_post_validation_observer;
 #[cfg(test)]
-pub(crate) use storage::{set_authoring_post_publication_failure, write_new_file_for_test};
+pub(crate) use storage::set_authoring_post_publication_failure;

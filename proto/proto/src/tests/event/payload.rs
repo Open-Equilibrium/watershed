@@ -670,33 +670,6 @@ fn phase_completed_rejects_values_outside_the_closed_flow_value_grammar() {
 }
 
 #[test]
-fn phase_completed_accepts_the_complete_bounded_flow_value_grammar() {
-    let complete = json!({
-        "type": "map",
-        "value": {
-            "boolean": {"type": "boolean", "value": true},
-            "integer": {"type": "integer", "value": "-9223372036854775808"},
-            "list": {"type": "list", "value": [{"type": "string", "value": "é"}]},
-            "map": {"type": "map", "value": {"nested": {"type": "integer", "value": "0"}}},
-            "session": {"type": "session-object", "value": format!("session-object:sha256:{}", "a".repeat(64))},
-            "string": {"type": "string", "value": "done"}
-        }
-    });
-    for result in [
-        complete,
-        nested_flow_value(FLOW_VALUE_MAX_DEPTH_V0),
-        json!({
-            "type": "list",
-            "value": vec![json!({"type": "boolean", "value": true}); FLOW_VALUE_MAX_MEMBERS_V0]
-        }),
-    ] {
-        phase_completed_event(result)
-            .validate_v0()
-            .expect("bounded flow-value-v0 result is valid");
-    }
-}
-
-#[test]
 fn flow_completed_validates_a_present_result() {
     let payload = |result: Option<Value>| {
         let mut payload = json!({"flow_definition_id": "flow-1", "flow_name": "Flow"});

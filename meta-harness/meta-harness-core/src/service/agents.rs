@@ -9,10 +9,11 @@ use tokio::task::JoinHandle;
 use super::{Shared, to};
 use crate::agents::{self, Agent, AgentChangeKind, Snapshot};
 use crate::api::AgentsCall;
+use crate::hosts::Access;
 use crate::thread::TurnStatus;
-use crate::{AgentEvent, StartThread, Thread, Workspace, handoff};
+use crate::{AgentEvent, Permissions, StartThread, Thread, Workspace, handoff};
 
-const RETRY: Duration = Duration::from_secs(10);
+pub(super) const RETRY: Duration = Duration::from_secs(10);
 const MAX_LABEL_CHARS: usize = 200;
 
 type Found = (AgentChangeKind, Option<String>, Option<String>);
@@ -271,26 +272,6 @@ async fn mentions(shared: &Shared, source: &str) -> Result<Value, String> {
     to(mentions)
 }
 
-pub(super) async fn move_facts(
-    shared: &Shared,
-    thread: &Thread,
-) -> Result<Option<crate::agents::AgentMoveFacts>, String> {
-    let Some(agent) = agents::of_thread(&shared.store.db(), &shared.home, thread.id())? else {
-        return Ok(None);
-    };
-    Ok(Some(crate::agents::AgentMoveFacts {
-        memory_bytes: agents::memory_bytes(&agent)?,
-        routines: u32::try_from(thread.routine_tasks().await?.len()).unwrap_or(u32::MAX),
-        earlier: u32::try_from(
-            agents::threads(&shared.store.db(), &agent.id)?
-                .len()
-                .saturating_sub(1),
-        )
-        .unwrap_or(u32::MAX),
-        name: agent.name,
-    }))
-}
-
 pub(super) async fn carry(
     shared: &Shared,
     thread: &Thread,
@@ -312,67 +293,104 @@ pub(super) async fn adopt(
     shared: &Arc<Shared>,
     root: &str,
     thread: &Thread,
-    mut carry: crate::agents::AgentCarry,
+    carry: crate::agents::AgentCarry,
+    caller: Access,
 ) -> Result<(), String> {
     let _serial = shared.agents.serial.lock().await;
-    let known = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
-    let name = if carry.named && known.is_none() {
-        let free = agents::free_name(&shared.store.db(), &shared.home, &carry.name)?;
-        Some(free)
+    if agents::of_thread(&shared.store.db(), &shared.home, thread.id())?.is_some() {
+        return Err("This thread already has an agent.".to_owned());
+    }
+    let permissions = carry.permissions.min(caller.permissions());
+    let name = if carry.named {
+        Some(agents::free_name(
+            &shared.store.db(),
+            &shared.home,
+            &carry.name,
+        )?)
     } else {
         None
     };
-    let agent = match known {
-        Some(agent) => agent,
-        None => agents::create(
-            &shared.store.db(),
-            &shared.home,
-            &agents::NewAgent {
-                name,
-                root: root.to_owned(),
-                model: carry.model.clone(),
-                permissions: carry.permissions,
-                instructions: String::new(),
-                request: None,
-            },
-            thread.id(),
-        )?,
-    };
+    let agent = agents::create(
+        &shared.store.db(),
+        &shared.home,
+        &agents::NewAgent {
+            name,
+            root: root.to_owned(),
+            model: carry.model.clone(),
+            permissions,
+            instructions: String::new(),
+            request: None,
+        },
+        thread.id(),
+    )?;
+    let mut routines = Vec::new();
+    match place(shared, thread, &agent, carry, permissions, &mut routines).await {
+        Ok(()) => {
+            shared.agents.start(shared, &agent.id);
+            Ok(())
+        }
+        Err(error) => {
+            if let Err(cleanup) = discard(shared, thread, &agent, &routines).await {
+                eprintln!(
+                    "meta: the refused carry of {} was not cleaned up: {cleanup}",
+                    agent.name
+                );
+            }
+            Err(error)
+        }
+    }
+}
+
+async fn place(
+    shared: &Shared,
+    thread: &Thread,
+    agent: &Agent,
+    mut carry: crate::agents::AgentCarry,
+    permissions: Permissions,
+    routines: &mut Vec<Value>,
+) -> Result<(), String> {
     let (memory, files) = (agent.memory.clone(), std::mem::take(&mut carry.files));
     blocking(move || agents::unpack(&memory, &files)).await?;
-    let mut routines = Vec::new();
     for routine in &carry.routines {
-        routines.push(thread.save_routine(routine, false).await?);
+        let copy = agents::adopted_routine(routine, permissions);
+        routines.push(thread.save_routine(&copy, false).await?);
     }
     agents::set_seen(
         &shared.store.db(),
         &agent.id,
         &Snapshot {
-            instructions: agents::instructions(&agent)?,
-            routines,
+            instructions: agents::instructions(agent)?,
+            routines: routines.clone(),
             fresh: false,
         },
     )?;
-    let opening = agents::opening(&agent, &agents::instructions(&agent)?, None);
+    let opening = agents::opening(agent, &agents::instructions(agent)?, None);
     thread
         .send_once(
             &agents::message_id(&agent.id, agent.generation),
             &opening,
             false,
         )
-        .await?;
-    shared.agents.start(shared, &agent.id);
-    Ok(())
+        .await
 }
 
-pub(super) async fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
-    let _serial = shared.agents.serial.lock().await;
-    let agent = agents::of_thread(&shared.store.db(), &shared.home, thread)?;
-    if let Some(agent) = agent {
-        agents::remove(&shared.store.db(), &agent.id)?;
-        shared.agents.stop(&agent.id);
+async fn discard(
+    shared: &Shared,
+    thread: &Thread,
+    agent: &Agent,
+    routines: &[Value],
+) -> Result<(), String> {
+    agents::remove(&shared.store.db(), &agent.id)?;
+    for routine in routines {
+        thread
+            .remove_routine(routine["id"].as_str().unwrap_or_default())
+            .await?;
     }
-    Ok(())
+    match agent.memory.parent() {
+        Some(folder) => std::fs::remove_dir_all(folder)
+            .map_err(|e| format!("Could not remove {}: {e}", folder.display())),
+        None => Ok(()),
+    }
 }
 
 pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), String> {
@@ -595,6 +613,7 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
                     workspace: Workspace::Checkout,
                     permissions: agent.permissions,
                     message_id: Some(agents::message_id(&agent.id, agent.generation)),
+                    attachments: Vec::new(),
                 },
                 agent.name.clone(),
             )
@@ -750,17 +769,8 @@ async fn watch(shared: Arc<Shared>, id: String) {
 
 async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
     loop {
-        let agent = agents::get(&shared.store.db(), &shared.home, id)?;
-        let Some(agent) = agent else {
+        if agents::get(&shared.store.db(), &shared.home, id)?.is_none() {
             return Ok(());
-        };
-        let sealed = crate::host_move::state(&shared.store.db(), &agent.thread)?
-            == Some(crate::host_move::State::Sealed);
-        if sealed {
-            return match existing(shared, &agent.root, &agent.thread).await? {
-                Some(thread) => moved_away(shared, &thread).await,
-                None => agents::remove(&shared.store.db(), &agent.id),
-            };
         }
         let thread = {
             let _serial = shared.agents.serial.lock().await;

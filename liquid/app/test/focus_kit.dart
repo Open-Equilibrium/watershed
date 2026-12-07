@@ -37,17 +37,3 @@ Future<void> pumpApp(WidgetTester tester, Widget home, {Size? size}) async {
   );
   await tester.pumpAndSettle();
 }
-
-BoxDecoration boxOf(WidgetTester tester, Finder button) =>
-    tester
-            .widget<Container>(
-              find.descendant(
-                of: button,
-                matching: find.byWidgetPredicate(
-                  (widget) =>
-                      widget is Container && widget.decoration is BoxDecoration,
-                ),
-              ),
-            )
-            .decoration!
-        as BoxDecoration;

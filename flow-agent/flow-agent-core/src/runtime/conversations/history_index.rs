@@ -51,11 +51,10 @@ use records::{encode_record, find_record, validate_sorted_index};
 use scratch::{HistoryScratch, INDEX_WORK_RESERVE, create_scratch_file, index_run_leaf};
 #[cfg(test)]
 pub(crate) use scratch::{
-    HistoryScratchFault, HistoryScratchMemberStage, HistoryScratchStage,
-    abandon_history_index_scratch_for_test, abandon_history_index_scratches_for_test,
-    complete_history_index_scratch_for_test, history_validation_dir_path_for_test,
-    set_history_index_available_space_for_test, set_history_scratch_fault_for_test,
-    with_history_scratch_member_observer_for_test, with_history_scratch_stage_observer_for_test,
+    HistoryScratchStage, abandon_history_index_scratch_for_test,
+    abandon_history_index_scratches_for_test, complete_history_index_scratch_for_test,
+    history_validation_dir_path_for_test, set_history_index_available_space_for_test,
+    with_history_scratch_stage_observer_for_test,
 };
 
 const INDEX_MEMORY_LIMIT: u64 = 64 * 1024 * 1024;

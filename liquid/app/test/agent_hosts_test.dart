@@ -13,7 +13,6 @@ import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/machine_icon.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
@@ -354,10 +353,16 @@ void main() {
         matching: find.byTooltip('Studio mini'),
       ),
     );
-    expectNone(
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('session-studio')),
+        matching: find.text('Studio mini'),
+      ),
+    );
+    expectOne(
       find.descendant(
         of: find.byKey(const Key('session-local')),
-        matching: find.byType(MachineIcon),
+        matching: find.text('This Mac'),
       ),
     );
 

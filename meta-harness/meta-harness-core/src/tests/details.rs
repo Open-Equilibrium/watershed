@@ -73,11 +73,11 @@ fn tasks() -> Value {
         {"id": "task-1", "title": "Nightly\u{202e}check", "prompt": "check", "enabled": true,
          "schedule": {"type": "fixed_time", "timeOfDay": "09:30", "weekdays": [1, 3]},
          "projectId": "project-1", "threadId": "thread-1", "threadMode": "continue",
-         "nextRunAt": "2099-01-01T09:30:00.000Z", "lastRunAt": null, "lastRunStatus": "never",
+         "runtimeMode": "full-access", "nextRunAt": "2099-01-01T09:30:00.000Z", "lastRunAt": null, "lastRunStatus": "never",
          "lastRunError": null, "runCount": 0, "blockedByPolicy": null},
         {"id": "task-2", "title": "Poll", "prompt": "poll", "enabled": false,
          "schedule": {"type": "interval", "everyMs": 300000}, "projectId": "project-1",
-         "threadId": "thread-1", "threadMode": "continue", "nextRunAt": null,
+         "threadId": "thread-1", "threadMode": "continue", "runtimeMode": "approval-required", "nextRunAt": null,
          "lastRunAt": "2026-11-15T10:00:00.000Z", "lastRunStatus": "failed", "lastRunError": "boom",
          "runCount": 2, "blockedByPolicy": "Webhooks are disabled by policy."},
         {"id": "task-3", "title": "Elsewhere", "prompt": "x", "enabled": true,
@@ -109,6 +109,7 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_ru
                     run_at: None,
                 },
                 enabled: true,
+                runtime_mode: "full-access".to_owned(),
                 next_run_ms: Some(4_070_943_000_000),
                 last_run: RunStatus::Never,
                 blocked_by_policy: None,
@@ -124,6 +125,7 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_ru
                     run_at: None,
                 },
                 enabled: false,
+                runtime_mode: "approval-required".to_owned(),
                 next_run_ms: None,
                 last_run: RunStatus::Failed,
                 blocked_by_policy: Some("Webhooks are disabled by policy.".to_owned()),
@@ -214,25 +216,42 @@ async fn the_usage_limits_of_the_thread_provider_show_remaining_room_pace_and_no
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_moved_session_pauses_its_enabled_scheduled_tasks_and_no_others() {
-    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
-        TASKS => vec![chunk(
-            id,
-            vec![json!({"tasks": [
-                {"id": "task-1", "title": "Nightly", "threadId": "thread-1", "enabled": true,
-                 "schedule": {"type": "interval", "everyMs": 3_600_000}},
-                {"id": "task-2", "title": "Paused", "threadId": "thread-1", "enabled": false,
-                 "schedule": {"type": "interval", "everyMs": 3_600_000}},
-                {"id": "task-3", "title": "Other", "threadId": "thread-2", "enabled": true,
-                 "schedule": {"type": "interval", "everyMs": 3_600_000}},
-            ]})],
-        )],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    thread.pause_automations().await.unwrap();
+async fn the_editors_the_server_offers_open_the_thread_folder_and_the_host_load_is_read() {
+    let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let seen = opened.clone();
+    let (_fake, thread) =
+        follow_answering(
+            projection(json!({})),
+            1,
+            move |tag, payload, id| match tag {
+                "server.getConfig" => {
+                    vec![ok(id, json!({"availableEditors": ["cursor", "vscode"]}))]
+                }
+                "shell.openInEditor" => {
+                    seen.lock().unwrap().push(payload.clone());
+                    vec![ok(id, json!(null))]
+                }
+                "server.getHostResources" => vec![ok(
+                    id,
+                    json!({"sampledAt": 1, "cpuUtilization": 0.25, "cpuCount": 8,
+                       "availableMemoryBytes": 4, "totalMemoryBytes": 16,
+                       "diskFreeBytes": 100, "diskTotalBytes": 400}),
+                )],
+                _ => vec![ok(id, json!({}))],
+            },
+        )
+        .await;
     assert_eq!(
-        fake.payloads("scheduledTasks.setEnabled"),
-        vec![json!({"id": "task-1", "enabled": false})]
+        thread.editors().await.unwrap(),
+        vec!["cursor".to_owned(), "vscode".to_owned()]
     );
+    thread.open_in_editor("vscode").await.unwrap();
+    assert_eq!(
+        opened.lock().unwrap().as_slice(),
+        [json!({"cwd": thread.folder(), "editor": "vscode"})]
+    );
+    let load = thread.host_resources().await.unwrap();
+    assert_eq!(load.cpu_utilization, Some(0.25));
+    assert_eq!((load.cpu_count, load.total_memory_bytes), (8, 16));
+    assert_eq!(load.disk_free_bytes, Some(100));
 }

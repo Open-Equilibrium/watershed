@@ -8,6 +8,27 @@ pub struct BridgeLocalServer {
     pub terminal: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRepository {
+    pub name: String,
+    pub repository_path: String,
+    pub cwd: String,
+    pub branch: Option<String>,
+    pub is_repository: bool,
+    pub changed_files: i64,
+    pub insertions: i64,
+    pub deletions: i64,
+    pub pull_request: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProjectScript {
+    pub id: String,
+    pub name: String,
+    pub icon: String,
+    pub command: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeRunStatus {
     Never,
@@ -107,4 +128,14 @@ pub struct BridgeUsageWindow {
 pub struct BridgeUsageLimits {
     pub notice: Option<String>,
     pub windows: Vec<BridgeUsageWindow>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BridgeHostResources {
+    pub cpu_utilization: Option<f64>,
+    pub cpu_count: i64,
+    pub available_memory_bytes: i64,
+    pub total_memory_bytes: i64,
+    pub disk_free_bytes: Option<i64>,
+    pub disk_total_bytes: Option<i64>,
 }

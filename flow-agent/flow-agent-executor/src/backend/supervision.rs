@@ -64,19 +64,6 @@ pub(super) fn reportable_status(observed: ExitStatus, cleanup_started: bool) -> 
     (!cleanup_started).then_some(observed)
 }
 
-#[cfg(test)]
-pub(super) fn terminate_and_reap(child: &mut Child) -> ExitStatus {
-    let _ = child.kill();
-    let deadline = Instant::now() + proto::TOOL_FORCED_REAP_DEADLINE_V0;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return status,
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
-            Ok(None) | Err(_) => fail_closed_unreaped_child(),
-        }
-    }
-}
-
 fn fail_closed_unreaped_child() -> ! {
     std::process::exit(1)
 }

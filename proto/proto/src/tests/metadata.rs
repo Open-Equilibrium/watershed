@@ -48,19 +48,6 @@ fn event_type_names_match_protocol_v0_and_round_trip() {
 }
 
 #[test]
-fn unknown_event_type_reports_rejected_name() {
-    let err = EventType::try_from("future.event").expect_err("unknown event type must fail");
-
-    assert_eq!(err.to_string(), "unknown event type: future.event");
-    assert!(
-        serde_json::from_str::<EventType>("\"future.event\"")
-            .expect_err("unknown event type must fail deserialization")
-            .to_string()
-            .contains("future.event")
-    );
-}
-
-#[test]
 fn session_id_is_lowercase_path_safe_token() {
     for value in ["session_001-a", "com0", "com10"] {
         assert!(is_valid_session_id(value), "{value}");

@@ -6,26 +6,36 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinHandle;
 
+use crate::Attachment;
 use crate::event::{
     AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Request, RequestId,
     TurnId,
 };
+use crate::handoff::{Handoff, HandoffOption};
 use crate::t3::{Client, Projection, fresh_id};
 
 pub(crate) mod details;
 pub(crate) mod lineage;
-pub(crate) mod move_out;
 mod record;
+pub(crate) mod repositories;
 mod stream;
+mod terminal;
 
 pub(crate) use details::routine;
 pub use details::{
-    Automation, LocalServer, Pace, RunStatus, Schedule, ScheduleKind, UsageLimits, UsageWindow,
+    Automation, HostResources, LocalServer, Pace, RunStatus, Schedule, ScheduleKind, UsageLimits,
+    UsageWindow,
 };
 pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
-use record::{active, predecessor, ready_checkpoint, run_id, turn_status, turns};
+use record::{active, predecessor, ready_checkpoint, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
+pub use repositories::{ProjectScript, Repository};
 use stream::{apply, restore, snapshot};
+pub use terminal::TerminalEvent;
+
+fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
+    serde_json::from_value(value).map_err(|e| format!("T3 sent a thread handoff unexpectedly: {e}"))
+}
 
 const BACKLOG: usize = 4096;
 
@@ -81,6 +91,7 @@ pub struct Snapshot {
     pub turns: Vec<Turn>,
     pub transcript: Vec<ChatItem>,
     pub requests: Vec<PendingRequest>,
+    pub handoff: Option<Handoff>,
 }
 
 struct State {
@@ -176,16 +187,19 @@ impl Thread {
         &self.id
     }
 
-    pub(crate) fn root(&self) -> &str {
-        &self.root
+    pub(crate) fn folder(&self) -> String {
+        self.worktree().map_or_else(
+            || self.root.clone(),
+            |path| path.to_string_lossy().into_owned(),
+        )
     }
 
     pub fn git(&self) -> crate::Git {
-        let cwd = self.worktree().map_or_else(
-            || self.root.clone(),
-            |path| path.to_string_lossy().into_owned(),
-        );
-        crate::Git::new(self.client.clone(), cwd, Some(self.id.clone()))
+        crate::Git::new(self.client.clone(), self.folder(), Some(self.id.clone()))
+    }
+
+    pub fn files(&self) -> crate::files::Files {
+        crate::files::Files::new(self.client.clone(), self.folder())
     }
 
     pub async fn set_branch(
@@ -220,6 +234,12 @@ impl Thread {
             .map(PathBuf::from)
     }
 
+    pub(crate) fn link_origin_label(&self) -> Option<String> {
+        self.state().projection.thread["linkOrigin"]["label"]
+            .as_str()
+            .map(str::to_owned)
+    }
+
     pub fn subscribe(&self) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
         let (sender, receiver) = mpsc::channel(BACKLOG);
         let mut state = self.state();
@@ -244,40 +264,61 @@ impl Thread {
         turns(&self.state().projection)
     }
 
+    pub async fn handoff_options(&self) -> Result<Vec<HandoffOption>, String> {
+        let reply = self
+            .client
+            .call("threadHandoff.options", json!({"threadId": self.id}))
+            .await?;
+        decode(reply["options"].clone())
+    }
+
+    pub async fn handoff_start(
+        &self,
+        environment_id: &str,
+        project_id: Option<&str>,
+    ) -> Result<Handoff, String> {
+        let mut payload = json!({"threadId": self.id, "environmentId": environment_id});
+        if let Some(project) = project_id {
+            payload["projectId"] = json!(project);
+        }
+        decode(self.client.call("threadHandoff.start", payload).await?)
+    }
+
+    pub async fn handoff_cancel(&self) -> Result<(), String> {
+        self.client
+            .call("threadHandoff.cancel", json!({"threadId": self.id}))
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn handoff_adopt(&self) -> Result<(), String> {
+        self.client
+            .call("threadHandoff.adopt", json!({"threadId": self.id}))
+            .await
+            .map(|_| ())
+    }
+
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.post(&fresh_id("msg"), text, steer, false, None).await
+        self.send_with(text, steer, &[], &[]).await
+    }
+
+    pub async fn send_with(
+        &self,
+        text: &str,
+        steer: bool,
+        attachments: &[Attachment],
+        review_comments: &[crate::ReviewComment],
+    ) -> Result<(), String> {
+        let (text, context) = crate::review::message(text, review_comments);
+        self.post(&fresh_id("msg"), &text, steer, false, attachments, context)
+            .await
     }
 
     pub(crate) async fn send_once(&self, id: &str, text: &str, steer: bool) -> Result<(), String> {
         if self.state().projection.prompts().contains_key(id) {
             return Ok(());
         }
-        self.post(id, text, steer, false, None).await
-    }
-
-    pub(crate) fn message_status(&self, id: &str) -> Option<TurnStatus> {
-        self.state()
-            .projection
-            .runs
-            .iter()
-            .find(|run| run["userMessageId"] == id)
-            .map(turn_status)
-    }
-
-    pub(crate) fn queued_turn(&self, id: &str) -> Option<u64> {
-        self.state()
-            .projection
-            .runs
-            .iter()
-            .find(|run| run["userMessageId"] == id && run["status"] == "queued")
-            .and_then(|run| run["ordinal"].as_u64())
-    }
-
-    pub(crate) async fn requeue_once(&self, id: &str, text: &str) -> Result<(), String> {
-        if self.state().projection.prompts().contains_key(id) {
-            return Ok(());
-        }
-        self.post(id, text, false, true, None).await
+        self.post(id, text, steer, false, &[], None).await
     }
 
     async fn post(
@@ -286,6 +327,7 @@ impl Thread {
         text: &str,
         steer: bool,
         queue_only: bool,
+        attachments: &[Attachment],
         context: Option<Value>,
     ) -> Result<(), String> {
         let running = self.state().projection.runs.iter().any(active);
@@ -298,7 +340,7 @@ impl Thread {
             "type": "message.dispatch",
             "messageId": id,
             "text": text,
-            "attachments": [],
+            "attachments": attachments,
             "createdBy": "user",
             "creationSource": "web",
             "dispatchMode": mode,
@@ -318,7 +360,7 @@ impl Thread {
         text: &str,
         context: Value,
     ) -> Result<(), String> {
-        self.post(id, text, false, false, Some(context)).await
+        self.post(id, text, false, false, &[], Some(context)).await
     }
 
     pub async fn visit(&self) -> Result<(), String> {

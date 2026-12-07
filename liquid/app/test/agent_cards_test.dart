@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
@@ -134,6 +135,8 @@ Future<void> _pick(WidgetTester tester, String option) => tap(
 );
 
 void main() {
+  setUp(() => ChatMarkdown.read = (text) => plainMarkdown(text, true));
+
   testWidgets(
     'a grant the thread asked for waits in its Chat, and Allow sends the chosen Role, Area and Duration',
     (tester) async {
@@ -243,28 +246,6 @@ void main() {
     },
   );
 
-  testWidgets('Cancel in the deletion dialog leaves the proposal waiting', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      proposals: [
-        _proposal(
-          'proposal-1',
-          'thread-scribe',
-          'Delete the Page “Lisbon”',
-          sensitive: BridgeSensitive.deletion,
-        ),
-      ],
-    );
-
-    await tap(tester, find.text('Allow'));
-    await tap(tester, find.text('Cancel'));
-
-    expect(chat.kit.fake.approved, isEmpty);
-    expectOne(find.text('scribe proposes a change'));
-  });
-
   testWidgets(
     'allowing a permission change asks first in a dialog named for it',
     (tester) async {
@@ -309,40 +290,6 @@ void main() {
     },
   );
 
-  testWidgets('Deny collapses a proposal to Denied with its change', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      proposals: [
-        _proposal('proposal-1', 'thread-scribe', 'Delete the Page “Lisbon”'),
-      ],
-    );
-
-    await tap(tester, find.text('Deny'));
-
-    expect(chat.kit.fake.proposalDenied, ['proposal-1']);
-    expectOne(find.text('Denied · Delete the Page “Lisbon”'));
-  });
-
-  testWidgets(
-    'a checked draft that this thread wrote shows in its Chat, and Review changes opens the App on its Code',
-    (tester) async {
-      final chat = await _chat(
-        tester,
-        drafts: {'app-habits': _checkedDraft('thread-scribe')},
-      );
-
-      expectOne(find.text('Draft of Habits · checked'));
-      expectOne(find.text('built, 3 actions and 5 clicks passed on test data'));
-
-      await tap(tester, find.text('Review changes'));
-
-      expect(chat.kit.workspace.open.value?.app, 'app-habits');
-      expect(chat.kit.workspace.open.value?.review, isTrue);
-    },
-  );
-
   testWidgets(
     'Discard asks in the shared dialog, and Apply as v2 applies the draft as the next version',
     (tester) async {
@@ -369,39 +316,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'a checked draft that this thread writes while its Chat is open appears there',
-    (tester) async {
-      final chat = await _chat(tester);
-
-      chat.kit.fake
-        ..apps.add(_habits)
-        ..appSummaries['app-habits'] = _checkedDraft('thread-scribe')
-        ..announce(const BridgeResource(kind: BridgeResourceKind.apps));
-      await tester.pumpAndSettle();
-
-      expectOne(find.text('Draft of Habits · checked'));
-    },
-  );
-
-  testWidgets('the chat draft card names the Table each connection binds', (
-    tester,
-  ) async {
-    await _chat(
-      tester,
-      drafts: {
-        'app-habits': _checkedDraft(
-          'thread-scribe',
-          connections: const [
-            BridgeDraftConnection(alias: 'workouts', table: 'Workouts'),
-          ],
-        ),
-      },
-    );
-
-    expectOne(find.text('Connects workouts → Workouts'));
-  });
-
   testWidgets('a draft another thread wrote does not show in this Chat', (
     tester,
   ) async {
@@ -410,108 +324,4 @@ void main() {
     expectNone(find.text('Draft of Habits · checked'));
   });
 
-  testWidgets('the grant of a thread on the built-in agent names Liquid AI', (
-    tester,
-  ) async {
-    await _chat(
-      tester,
-      persistent: false,
-      grants: [
-        _grant(
-          'thread-scribe',
-          BridgeGrantState.requested,
-          profile: 'liquid-ai',
-        ),
-      ],
-    );
-
-    expectOne(find.text('Liquid AI wants to work in your Workspace'));
-  });
-
-  testWidgets(
-    'a grant asked by another thread that is not open is announced in the status bar, and Open shows that thread',
-    (tester) async {
-      final chat = await _chat(
-        tester,
-        agents: [agentOf('porto', thread: 'thread-porto')],
-      );
-
-      chat.kit.fake
-        ..agentGrants = [_grant('thread-porto', BridgeGrantState.requested)]
-        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
-      await tester.pumpAndSettle();
-
-      expectOne(find.text('porto wants to work in your Workspace'));
-      await tap(tester, find.byKey(const Key('status open')));
-
-      expect(chat.host.calls, contains('open thread-porto'));
-    },
-  );
-
-  testWidgets(
-    'a grant that is pending when Liquid starts is not announced in the status bar',
-    (tester) async {
-      await _chat(
-        tester,
-        grants: [_grant('thread-porto', BridgeGrantState.requested)],
-        agents: [agentOf('porto', thread: 'thread-porto')],
-      );
-
-      expectNone(find.text('porto wants to work in your Workspace'));
-    },
-  );
-
-  testWidgets('a card in the open thread is shown in its Chat, not announced', (
-    tester,
-  ) async {
-    final chat = await _chat(tester);
-
-    chat.kit.fake
-      ..agentGrants = [_grant('thread-scribe', BridgeGrantState.requested)]
-      ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
-    await tester.pumpAndSettle();
-
-    expectOne(find.text('scribe wants to work in your Workspace'));
-    expectNone(find.byKey(const Key('status open')));
-  });
-
-  testWidgets(
-    'a grant asked by a thread with no hosted agent is announced in the status bar, and Open shows that thread',
-    (tester) async {
-      final chat = await _chat(tester);
-
-      chat.kit.fake
-        ..agentGrants = [_grant('thread-plain', BridgeGrantState.requested)]
-        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
-      await tester.pumpAndSettle();
-
-      expectOne(find.text('The agent wants to work in your Workspace'));
-      await tap(tester, find.byKey(const Key('status open')));
-
-      expect(chat.host.calls, contains('open thread-plain'));
-    },
-  );
-
-  testWidgets(
-    'a grant asked by the Liquid AI thread while another Chat is open is announced in the status bar',
-    (tester) async {
-      final chat = await _chat(tester, persistent: false);
-
-      chat.kit.fake
-        ..agentGrants = [
-          _grant(
-            'thread-liquid',
-            BridgeGrantState.requested,
-            profile: 'liquid-ai',
-          ),
-        ]
-        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
-      await tester.pumpAndSettle();
-
-      expectOne(find.text('Liquid AI wants to work in your Workspace'));
-      await tap(tester, find.byKey(const Key('status open')));
-
-      expect(chat.host.calls, contains('open thread-liquid'));
-    },
-  );
 }

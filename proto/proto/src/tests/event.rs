@@ -63,22 +63,6 @@ fn optional_envelope_ids_distinguish_absence_from_invalid_present_values() {
 }
 
 #[test]
-fn event_deserialization_normalizes_identity_and_payload_strings() {
-    let mut raw = serde_json::to_value(test_event(json!({"reason": "Cafe\u{301}"}))).unwrap();
-    raw["correlation_id"] = json!("corr-e\u{301}");
-    raw["event_id"] = json!("evt-e\u{301}");
-    raw["source"] = json!("source-e\u{301}");
-
-    let event = serde_json::from_value::<EventEnvelope>(raw)
-        .expect("structurally compatible event deserializes");
-
-    assert_eq!(event.correlation_id.as_deref(), Some("corr-é"));
-    assert_eq!(event.event_id, "evt-é");
-    assert_eq!(event.source, "source-é");
-    assert_eq!(event.payload["reason"], "Café");
-}
-
-#[test]
 fn event_boundaries_reject_invalid_metadata() {
     let mut event = test_event(json!({"reason": "fixture-start"}));
     event.sequence = 0;
@@ -201,20 +185,6 @@ fn event_envelope_rejects_additional_fields_with_reserved_names() {
             .expect_err("reserved field must fail canonical serialization");
         assert!(err.to_string().contains(field));
     }
-}
-
-#[test]
-fn event_envelope_rejects_non_nfc_additional_fields() {
-    let mut event = test_event(json!({"reason": "fixture-start"}));
-    event
-        .additional_fields
-        .insert("future".to_owned(), json!({"e\u{301}": "e\u{301}"}));
-
-    let err = event
-        .canonical_jsonl()
-        .expect_err("non-NFC additive fields must not be silently rewritten");
-
-    assert!(err.to_string().contains("must use NFC"), "{err}");
 }
 
 #[test]

@@ -12,6 +12,9 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 
+import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
+
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -55,6 +58,11 @@ Future<void> typeInComposer(WidgetTester tester, String text) async {
 }
 
 void main() {
+  setUp(() {
+    SectionMarkdown.read = plainMarkdown;
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  });
+
   late FakeAgentHost project;
 
   Future<void> show(
@@ -96,9 +104,12 @@ void main() {
           'news-bot',
           thread: 'thread-2',
           threads: ['thread-2', 'thread-0'],
-          nextRunMs: DateTime.now()
-              .add(const Duration(minutes: 5))
-              .millisecondsSinceEpoch,
+          nextRunMs: DateTime(
+            DateTime.now().year,
+            DateTime.now().month,
+            DateTime.now().day,
+            12,
+          ).millisecondsSinceEpoch,
         ),
       ],
       threads: [

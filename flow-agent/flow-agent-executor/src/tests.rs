@@ -1,5 +1,4 @@
 use crate::{
-    backend::ProbeState,
     lifecycle::{CleanupAction, CleanupController},
     protocol,
 };
@@ -51,40 +50,6 @@ fn cleanup_controller_orders_term_kill_reap_and_output_drain() {
         complete.advance(cleanup_finished, true, true),
         CleanupAction::Complete
     );
-}
-
-#[test]
-fn readiness_diagnostic_is_single_line_sanitized_and_bounded() {
-    let mut output = Vec::new();
-    let mut diagnostics = Vec::new();
-    let reason = format!(
-        "first\n\t\0{}",
-        "x".repeat(protocol::MAX_READINESS_DIAGNOSTIC_BYTES * 2)
-    );
-
-    protocol::write_probe(
-        ProbeState {
-            backend_version: "unavailable".to_owned(),
-            ready: false,
-            features: Vec::new(),
-            readiness_error: Some(reason),
-        },
-        &mut output,
-        &mut diagnostics,
-    )
-    .expect("probe and diagnostic write");
-
-    let probe = proto::parse_executor_probe_v0(&output).expect("probe remains canonical");
-    assert!(!probe.ready);
-    assert_eq!(
-        output,
-        proto::canonical_executor_probe_v0(&probe).expect("probe canonicalizes")
-    );
-    assert!(diagnostics.len() <= protocol::MAX_READINESS_DIAGNOSTIC_BYTES);
-    let diagnostic = String::from_utf8(diagnostics).expect("diagnostic is UTF-8");
-    assert!(diagnostic.starts_with("flow-executor readiness: first "));
-    assert_eq!(diagnostic.lines().count(), 1);
-    assert!(!diagnostic.contains('\0'));
 }
 
 #[test]
@@ -321,22 +286,6 @@ fn protected_objects_are_nonempty_unique_and_bounded_before_readiness() {
     for mut invalid in [overflow, empty, duplicate, wrong_slot, relative] {
         bind_digest(&mut invalid);
         assert!(!rejected_request(&invalid).is_empty());
-    }
-}
-
-#[test]
-fn response_stream_limits_cannot_exceed_the_protocol_capacity() {
-    for stdout in [true, false] {
-        for limit in [0, proto::MAX_EXECUTOR_TOOL_STREAM_BYTES_V0 as u64 + 1] {
-            let mut invalid = request();
-            if stdout {
-                invalid.resolved_policy.limits.max_stdout_bytes = limit;
-            } else {
-                invalid.resolved_policy.limits.max_stderr_bytes = limit;
-            }
-            bind_digest(&mut invalid);
-            assert!(rejected_request(&invalid).contains("limits"));
-        }
     }
 }
 

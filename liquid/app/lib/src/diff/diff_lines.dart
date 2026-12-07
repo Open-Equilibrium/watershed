@@ -6,6 +6,7 @@ import '../highlight.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'diff_model.dart';
+import 'review_comments.dart';
 
 ({Color? background, Widget number, Widget sign}) _lineParts(
   BuildContext context,
@@ -48,7 +49,12 @@ import 'diff_model.dart';
   );
 }
 
-Widget _code(BuildContext context, DiffLine line, {String language = ''}) {
+Widget _code(
+  BuildContext context,
+  DiffLine line, {
+  String language = '',
+  bool wrap = false,
+}) {
   final faint = context.ws.textFaint;
   if (line.kind == DiffKind.hunk) {
     return Text(
@@ -84,14 +90,21 @@ Widget _code(BuildContext context, DiffLine line, {String language = ''}) {
               ),
             ],
           ),
-    maxLines: 1,
+    maxLines: wrap ? null : 1,
     overflow: TextOverflow.clip,
-    softWrap: false,
+    softWrap: wrap,
   );
 }
 
 class UnifiedLineRow extends StatelessWidget {
-  const UnifiedLineRow({super.key, required this.line, this.language = ''});
+  const UnifiedLineRow({
+    super.key,
+    required this.line,
+    this.language = '',
+    this.wrap = false,
+    this.selected = false,
+    this.onComment,
+  });
 
   static const height = 22.0;
 
@@ -106,30 +119,61 @@ class UnifiedLineRow extends StatelessWidget {
 
   final DiffLine line;
   final String language;
+  final bool wrap;
+
+  final bool selected;
+
+  final VoidCallback? onComment;
 
   @override
   Widget build(BuildContext context) {
     final old = _lineParts(context, line, line.oldNumber);
     final now = _lineParts(context, line, line.newNumber);
+    final numbers = Row(children: [old.number, now.number]);
     return Container(
-      color: old.background,
+      color: selected ? context.ws.accentSubtle : old.background,
       child: Row(
         children: [
-          old.number,
-          now.number,
+          _commentTarget(line, numbers, onComment),
           old.sign,
-          Expanded(child: _code(context, line, language: language)),
+          Expanded(
+            child: _code(context, line, language: language, wrap: wrap),
+          ),
         ],
       ),
     );
   }
 }
 
+Widget _commentTarget(DiffLine line, Widget numbers, VoidCallback? onComment) {
+  if (onComment == null) return numbers;
+  return Semantics(
+    button: true,
+    label: 'Comment on line ${lineNumberOf(line)}',
+    child: InkWell(
+      onTap: onComment,
+      child: ExcludeSemantics(child: numbers),
+    ),
+  );
+}
+
 class SplitLineRow extends StatelessWidget {
-  const SplitLineRow({super.key, required this.row, this.language = ''});
+  const SplitLineRow({
+    super.key,
+    required this.row,
+    this.language = '',
+    this.wrap = false,
+    this.selected,
+    this.onComment,
+  });
 
   final SplitRow row;
   final String language;
+  final bool wrap;
+
+  final bool Function(DiffLine line)? selected;
+
+  final ValueChanged<DiffLine>? onComment;
 
   @override
   Widget build(BuildContext context) {
@@ -149,21 +193,30 @@ class SplitLineRow extends StatelessWidget {
         line,
         before ? line.oldNumber : line.newNumber,
       );
+      final comment = onComment;
       return Expanded(
         child: Container(
-          color: parts.background,
+          color: selected?.call(line) == true
+              ? ws.accentSubtle
+              : parts.background,
           child: Row(
             children: [
-              parts.number,
+              _commentTarget(
+                line,
+                parts.number,
+                comment == null ? null : () => comment(line),
+              ),
               parts.sign,
-              Expanded(child: _code(context, line, language: language)),
+              Expanded(
+                child: _code(context, line, language: language, wrap: wrap),
+              ),
             ],
           ),
         ),
       );
     }
 
-    return Row(
+    final sides = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         side(row.left, before: true),
@@ -171,5 +224,6 @@ class SplitLineRow extends StatelessWidget {
         side(row.right, before: false),
       ],
     );
+    return wrap ? IntrinsicHeight(child: sides) : sides;
   }
 }

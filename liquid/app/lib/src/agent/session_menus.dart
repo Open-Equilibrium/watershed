@@ -14,7 +14,15 @@ class RowAction {
     this.danger = false,
     this.enabled = true,
     this.disabledReason,
-  });
+    this.detail,
+  }) : children = null;
+
+  const RowAction.submenu(this.label, List<RowAction> this.children)
+    : onSelected = _noAction,
+      danger = false,
+      enabled = true,
+      disabledReason = null,
+      detail = null;
 
   final String label;
   final VoidCallback onSelected;
@@ -23,7 +31,13 @@ class RowAction {
   final bool enabled;
 
   final String? disabledReason;
+
+  final String? detail;
+
+  final List<RowAction>? children;
 }
+
+void _noAction() {}
 
 class RowMenu extends StatefulWidget {
   const RowMenu({super.key, required this.actions, required this.builder});
@@ -44,14 +58,22 @@ class _RowMenuState extends State<RowMenu> {
     for (final action in widget.actions)
       if (action == null)
         const MenuDivider()
-      else
-        MenuRow(
+      else if (action.children case final children?)
+        MenuRow.submenu(
           label: action.label,
-          danger: action.danger,
-          disabledReason: action.disabledReason,
-          onTap: action.enabled ? () => choose(action) : null,
-        ),
+          submenu: [for (final child in children) _row(child, choose)],
+        )
+      else
+        _row(action, choose),
   ];
+
+  MenuRow _row(RowAction action, ValueChanged<RowAction> choose) => MenuRow(
+    label: action.label,
+    danger: action.danger,
+    detail: action.detail,
+    disabledReason: action.disabledReason,
+    onTap: action.enabled ? () => choose(action) : null,
+  );
 
   Future<void> _open(Offset at) async {
     final chosen = await showContextMenu<RowAction>(context, at, _entries);

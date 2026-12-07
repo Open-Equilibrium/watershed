@@ -27,7 +27,6 @@ mod run_log;
 mod run_objects;
 mod session_event_stream;
 mod status;
-mod storage;
 
 pub(super) use recovery_fixtures::write_terminal_recovery_snapshot;
 

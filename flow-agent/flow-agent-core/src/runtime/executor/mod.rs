@@ -11,11 +11,7 @@ pub(crate) use client::{
     PreparedExecutorWaiting,
 };
 #[cfg(test)]
-pub(crate) use config::{
-    EXECUTOR_CONFIG_MAX_BYTES, ExecutorConfigStore, set_configure_lock_observer,
-};
-#[cfg(test)]
-pub(crate) use selection::default_executor_path;
+pub(crate) use config::ExecutorConfigStore;
 pub use selection::{
     ExecutorSelection, ExecutorSelectionSource, configure_default_executor,
     configure_executor_path, executor_check,

@@ -1,0 +1,453 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../highlight.dart';
+import '../rust/api/events.dart';
+import '../rust/api/session.dart';
+import '../text.dart';
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import 'diff_lines.dart';
+import 'diff_model.dart';
+import 'review_comment_views.dart';
+import 'review_comments.dart';
+import 'diff_settings.dart';
+
+typedef FilePatch = ({List<DiffLine> lines, String? note});
+
+class DiffComments {
+  const DiffComments({
+    required this.comments,
+    required this.draft,
+    required this.sectionId,
+    required this.sectionTitle,
+    required this.onSelect,
+    required this.onCancel,
+    required this.onSubmit,
+    required this.onDelete,
+  });
+
+  final List<BridgeReviewComment> comments;
+  final ReviewDraft? draft;
+
+  final String sectionId;
+  final String sectionTitle;
+
+  final void Function(String path, int index, {required bool extend}) onSelect;
+  final VoidCallback onCancel;
+  final ValueChanged<BridgeReviewComment> onSubmit;
+  final ValueChanged<BridgeReviewComment> onDelete;
+}
+
+class StackedDiff extends StatefulWidget {
+  const StackedDiff({
+    super.key,
+    required this.files,
+    required this.generation,
+    required this.load,
+    required this.settings,
+    required this.collapsed,
+    required this.onToggle,
+    required this.keys,
+    required this.controller,
+    this.comments,
+  });
+
+  final List<BridgeFileChange> files;
+  final int generation;
+  final Future<FilePatch> Function(BridgeFileChange change) load;
+  final DiffSettings settings;
+  final Set<String> collapsed;
+  final ValueChanged<String> onToggle;
+
+  final Map<String, GlobalKey> keys;
+  final ScrollController controller;
+  final DiffComments? comments;
+
+  @override
+  State<StackedDiff> createState() => _StackedDiffState();
+}
+
+class _Patch {
+  _Patch(this.generation, this.result);
+
+  final int generation;
+  final FilePatch result;
+  late final split = splitRows(result.lines);
+  late final indexes = {
+    for (final (index, line) in result.lines.indexed) line: index,
+  };
+  late final widest = widestLines(result.lines);
+}
+
+class _StackedDiffState extends State<StackedDiff> {
+  final _requested = <String, int>{};
+  final _loaded = <String, _Patch>{};
+
+  _Patch? _current(BridgeFileChange change) {
+    final patch = _loaded[change.path];
+    return patch?.generation == widget.generation ? patch : null;
+  }
+
+  void _requestLoad(BridgeFileChange change) {
+    final generation = widget.generation;
+    if (_requested[change.path] == generation) return;
+    _requested[change.path] = generation;
+    unawaited(
+      widget.load(change).then((result) {
+        if (!mounted || _requested[change.path] != generation) return;
+        setState(() {
+          _loaded[change.path] = _Patch(generation, result);
+        });
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wrap = widget.settings.wordWrap;
+      final rows = ListView.builder(
+        controller: widget.controller,
+        itemCount: _rowCount(),
+        itemBuilder: _rowAt,
+      );
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: wrap ? const NeverScrollableScrollPhysics() : null,
+        child: SizedBox(
+          width: wrap
+              ? constraints.maxWidth
+              : math.max(constraints.maxWidth, _codeWidth(context)),
+          child: rows,
+        ),
+      );
+    },
+  );
+
+  int _rowCount() {
+    var count = 0;
+    for (final change in widget.files) {
+      count += 1 + _bodyCount(change);
+    }
+    return count;
+  }
+
+  int _bodyCount(BridgeFileChange change) {
+    if (widget.collapsed.contains(change.path)) return 0;
+    final patch = _current(change);
+    if (patch == null || patch.result.note != null) return 1;
+    return widget.settings.layout == DiffLayout.split
+        ? patch.split.length
+        : patch.result.lines.length;
+  }
+
+  Widget _rowAt(BuildContext context, int index) {
+    var at = index;
+    for (final change in widget.files) {
+      if (at == 0) {
+        return _Header(
+          key: widget.keys.putIfAbsent(change.path, GlobalKey.new),
+          change: change,
+          collapsed: widget.collapsed.contains(change.path),
+          onTap: () => widget.onToggle(change.path),
+        );
+      }
+      final body = _bodyCount(change);
+      if (at <= body) return _body(context, change, at - 1);
+      at -= body + 1;
+    }
+    return const SizedBox.shrink();
+  }
+
+  Widget _body(BuildContext context, BridgeFileChange change, int at) {
+    final patch = _current(change);
+    if (patch == null) {
+      _requestLoad(change);
+      return const SizedBox.shrink();
+    }
+    final note = patch.result.note;
+    if (note != null) {
+      return Padding(
+        padding: const EdgeInsets.all(WsMetrics.space3),
+        child: Text(note, style: Theme.of(context).textTheme.bodySmall),
+      );
+    }
+    return _Row(
+      change: change,
+      patch: patch,
+      at: at,
+      settings: widget.settings,
+      comments: widget.comments,
+    );
+  }
+
+  double _codeWidth(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style.merge(monoStyle(context));
+    final scaler = MediaQuery.textScalerOf(context);
+    final digit = measureText('0', style, scaler).width;
+    final split = widget.settings.layout == DiffLayout.split;
+    var widest = 0.0;
+    for (final change in widget.files) {
+      final patch = _current(change);
+      if (patch == null) continue;
+      final texts = patch.widest.texts.fold(
+        0.0,
+        (wide, text) => math.max(wide, measureText(text, style, scaler).width),
+      );
+      final code =
+          math.max(texts, patch.widest.columns * digit) + WsMetrics.space6;
+      widest = math.max(
+        widest,
+        split ? 2 * (UnifiedLineRow.side + code) : UnifiedLineRow.gutter + code,
+      );
+    }
+    return widest;
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.change,
+    required this.patch,
+    required this.at,
+    required this.settings,
+    this.comments,
+  });
+
+  final BridgeFileChange change;
+  final _Patch patch;
+  final int at;
+  final DiffSettings settings;
+  final DiffComments? comments;
+
+  @override
+  Widget build(BuildContext context) {
+    final language = languageOf(change.shown);
+    final wrap = settings.wordWrap;
+    final rowHeight = UnifiedLineRow.heightIn(MediaQuery.textScalerOf(context));
+    Widget sized(Widget row) =>
+        wrap ? row : SizedBox(height: rowHeight, child: row);
+    final shared = comments;
+    if (settings.layout == DiffLayout.split) {
+      final row = patch.split[at];
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          sized(
+            SplitLineRow(
+              row: row,
+              language: language,
+              wrap: wrap,
+              selected: (line) => _selected(patch.indexes[line]!),
+              onComment: shared == null
+                  ? null
+                  : (line) => _select(patch.indexes[line]!),
+            ),
+          ),
+          for (final line in {row.left, row.right})
+            if (line != null) ..._commentsEndingAt(patch.indexes[line]!),
+        ],
+      );
+    }
+    final line = patch.result.lines[at];
+    return Semantics(
+      explicitChildNodes: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          sized(
+            UnifiedLineRow(
+              line: line,
+              language: language,
+              wrap: wrap,
+              selected: _selected(at),
+              onComment: shared != null && line.kind != DiffKind.hunk
+                  ? () => _select(at)
+                  : null,
+            ),
+          ),
+          ..._commentsEndingAt(at),
+        ],
+      ),
+    );
+  }
+
+  bool _selected(int index) {
+    final draft = comments?.draft;
+    if (draft == null || draft.path != change.path) return false;
+    final range = draftRange(draft);
+    return index >= range.start && index <= range.end;
+  }
+
+  void _select(int index) {
+    final shift = HardwareKeyboard.instance.logicalKeysPressed.any(
+      (key) =>
+          key == LogicalKeyboardKey.shiftLeft ||
+          key == LogicalKeyboardKey.shiftRight,
+    );
+    comments!.onSelect(change.path, index, extend: shift);
+  }
+
+  Iterable<Widget> _commentsEndingAt(int index) sync* {
+    final shared = comments;
+    if (shared == null) return;
+    final lines = patch.result.lines;
+    for (final comment in shared.comments) {
+      if (comment.filePath != change.path || comment.endIndex != index) {
+        continue;
+      }
+      yield Padding(
+        padding: const EdgeInsets.all(WsMetrics.space3),
+        child: ReviewCommentBlock(
+          comment: comment,
+          onDelete: () => shared.onDelete(comment),
+        ),
+      );
+    }
+    final draft = shared.draft;
+    if (draft == null || draft.path != change.path) return;
+    final range = draftRange(draft);
+    if (range.end != index) return;
+    yield Padding(
+      padding: const EdgeInsets.all(WsMetrics.space3),
+      child: ReviewCommentBox(
+        rangeLabel: reviewCommentOf(
+          sectionId: shared.sectionId,
+          sectionTitle: shared.sectionTitle,
+          filePath: change.path,
+          lines: lines,
+          start: range.start,
+          end: range.end,
+          text: '',
+        ).rangeLabel,
+        onCancel: shared.onCancel,
+        onComment: (text) => shared.onSubmit(
+          reviewCommentOf(
+            sectionId: shared.sectionId,
+            sectionTitle: shared.sectionTitle,
+            filePath: change.path,
+            lines: lines,
+            start: range.start,
+            end: range.end,
+            text: text,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    super.key,
+    required this.change,
+    required this.collapsed,
+    required this.onTap,
+  });
+
+  final BridgeFileChange change;
+  final bool collapsed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Semantics(
+      button: true,
+      expanded: !collapsed,
+      label: collapsed ? 'Expand ${change.shown}' : 'Collapse ${change.shown}',
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+          decoration: BoxDecoration(
+            color: ws.subtle,
+            border: Border(top: BorderSide(color: ws.border)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                collapsed ? LucideIcons.chevronRight : LucideIcons.chevronDown,
+                size: 14,
+                color: ws.textFaint,
+              ),
+              const SizedBox(width: WsMetrics.space2),
+              Expanded(
+                child: Text(
+                  change.shown,
+                  overflow: TextOverflow.ellipsis,
+                  style: monoStyle(context),
+                ),
+              ),
+              Text(
+                '+${change.added} −${change.removed}',
+                style: TextStyle(
+                  color: ws.textFaint,
+                  fontSize: WsMetrics.fsSmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class DiffToggle extends StatelessWidget {
+  const DiffToggle({
+    super.key,
+    required this.label,
+    required this.on,
+    required this.onTap,
+    this.action = false,
+  });
+
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+
+  final bool action;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Semantics(
+      button: action,
+      toggled: action ? null : on,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          child: Ink(
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+            decoration: BoxDecoration(
+              color: on ? ws.accentSubtle : null,
+              border: on ? null : Border.all(color: ws.borderStrong),
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: WsMetrics.fsCompact,
+                  color: on ? ws.accent : ws.textMuted,
+                  fontWeight: on ? WsMetrics.fwMedium : WsMetrics.fwRegular,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

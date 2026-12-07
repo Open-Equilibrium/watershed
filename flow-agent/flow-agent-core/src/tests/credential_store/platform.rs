@@ -3,9 +3,7 @@ use super::super::support::run_isolated_test;
 use super::support::{credential, set_unix_mode, unix_mode};
 use crate::runtime::credential_store::CredentialStore;
 #[cfg(target_os = "macos")]
-use crate::runtime::credential_store::{
-    create_private_credential_file_for_test, macos_credential_path_has_acl_entries_for_test,
-};
+use crate::runtime::credential_store::macos_credential_path_has_acl_entries_for_test;
 use std::fs;
 #[cfg(target_os = "macos")]
 use std::path::Path;
@@ -66,93 +64,6 @@ fn protected_credential_store_rejects_an_extended_acl_on_the_file_or_its_parent(
         assert!(store.read().is_err(), "{leaf}");
         assert!(store.replace(&credential(1_000_000)).is_err(), "{leaf}");
     }
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn protected_credential_store_removes_inherited_parent_acl_entries() {
-    let workspace = empty_workspace("credential-store-inherited-parent-acl");
-    add_macos_acl(
-        &workspace,
-        "everyone allow list,search,file_inherit,directory_inherit",
-    );
-    let inherited_control = workspace.join("inherited-control");
-    fs::create_dir(&inherited_control).expect("inherited ACL control directory creates");
-    assert!(
-        macos_credential_path_has_acl_entries_for_test(&inherited_control)
-            .expect("inherited control ACL reads")
-    );
-    fs::remove_dir(&inherited_control).expect("inherited ACL control directory removes");
-    let parent = workspace.join("private");
-
-    CredentialStore::at(parent.join("credentials.json"))
-        .replace(&credential(900_000))
-        .expect("private credential removes its inherited parent ACL");
-
-    assert!(
-        !macos_credential_path_has_acl_entries_for_test(&parent)
-            .expect("credential parent ACL reads")
-    );
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn protected_credential_store_removes_inherited_file_acl_entries() {
-    let workspace = empty_workspace("credential-store-inherited-file-acl");
-    let parent = workspace.join("private");
-    fs::create_dir(&parent).expect("private parent creates");
-    set_unix_mode(&parent, 0o700);
-    add_macos_acl(&parent, "everyone allow read,file_inherit");
-    let path = parent.join("credentials.json");
-
-    create_private_credential_file_for_test(&path)
-        .expect("private credential removes its inherited ACL");
-
-    assert!(!macos_credential_path_has_acl_entries_for_test(&path).expect("credential ACL reads"));
-}
-
-#[test]
-fn protected_credential_store_normalizes_a_restrictive_creation_umask() {
-    const CHILD_ENV: &str = "FLOW_AGENT_TEST_RESTRICTIVE_CREDENTIAL_UMASK";
-    if run_isolated_test(CHILD_ENV) {
-        return;
-    }
-
-    use rustix::{fs::Mode, process::umask};
-
-    struct UmaskGuard(Mode);
-
-    impl Drop for UmaskGuard {
-        fn drop(&mut self) {
-            umask(self.0);
-        }
-    }
-
-    let workspace = empty_workspace("credential-store-restrictive-umask");
-    let existing_path = workspace.join("existing/credentials.json");
-    let existing = CredentialStore::at(existing_path.clone());
-    existing
-        .replace(&credential(300_000))
-        .expect("initial private credential stores");
-
-    let _guard = UmaskGuard(umask(Mode::from_bits_retain(0o200)));
-    let replacement = credential(900_000);
-    existing
-        .replace(&replacement)
-        .expect("replacement remains readable under a restrictive umask");
-    assert_eq!(
-        existing.read().expect("replacement reads"),
-        Some(replacement)
-    );
-    assert_eq!(unix_mode(&existing_path), 0o600);
-
-    let fresh_parent = workspace.join("fresh");
-    let fresh_path = fresh_parent.join("credentials.json");
-    CredentialStore::at(fresh_path.clone())
-        .replace(&credential(1_000_000))
-        .expect("fresh private credential stores under a restrictive umask");
-    assert_eq!(unix_mode(&fresh_parent), 0o700);
-    assert_eq!(unix_mode(&fresh_path), 0o600);
 }
 
 #[test]

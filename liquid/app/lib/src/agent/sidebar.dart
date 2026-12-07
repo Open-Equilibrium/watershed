@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
@@ -21,23 +22,95 @@ import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
 import 'session_menus.dart';
+import '../settings/snooze_options.dart';
+import 'thread_list.dart';
 
-class SessionTitle extends StatelessWidget {
+class SessionTitle extends StatefulWidget {
   const SessionTitle({super.key, required this.state, this.style});
 
   final SessionState state;
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: state.sessionTitle,
-    builder: (context, title, _) => Text(
-      title ?? 'New thread',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    ),
-  );
+  State<SessionTitle> createState() => _SessionTitleState();
+}
+
+class _SessionTitleState extends State<SessionTitle> {
+  final _field = TextEditingController();
+  var _renaming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.renaming.addListener(_renameRequested);
+  }
+
+  @override
+  void dispose() {
+    widget.state.renaming.removeListener(_renameRequested);
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _renameRequested() {
+    if (!widget.state.renaming.value) return;
+    widget.state.renaming.value = false;
+    _begin();
+  }
+
+  void _begin() {
+    final title = widget.state.sessionTitle.value ?? '';
+    writeText(
+      _field,
+      TextEditingValue(
+        text: title,
+        selection: TextSelection.collapsed(offset: title.length),
+      ),
+    );
+    setState(() => _renaming = true);
+  }
+
+  void _save() {
+    final title = _field.text.trim();
+    setState(() => _renaming = false);
+    if (title.isNotEmpty && title != widget.state.sessionTitle.value) {
+      unawaited(widget.state.renameSession(title));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_renaming) {
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              setState(() => _renaming = false),
+        },
+        child: TextField(
+          key: const Key('rename field'),
+          controller: _field,
+          autofocus: true,
+          style: widget.style,
+          decoration: const InputDecoration.collapsed(hintText: 'Thread name'),
+          onSubmitted: (_) => _save(),
+        ),
+      );
+    }
+    return GestureDetector(
+      key: const Key('session title'),
+      behavior: HitTestBehavior.opaque,
+      onDoubleTap: widget.state.session == null ? null : _begin,
+      child: ValueListenableBuilder(
+        valueListenable: widget.state.sessionTitle,
+        builder: (context, title, _) => Text(
+          title ?? 'New thread',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: widget.style,
+        ),
+      ),
+    );
+  }
 }
 
 final _noPage = ValueNotifier<OpenPage?>(null);
@@ -51,6 +124,10 @@ class Sidebar extends StatelessWidget {
     this.workspaces,
     this.agentProblem,
     this.onSettings,
+    this.onPullRequests,
+    this.onIssues,
+    this.onUsage,
+    this.onWorkflows,
     this.onAutomations,
     this.onHistory,
     this.onSearch,
@@ -69,6 +146,11 @@ class Sidebar extends StatelessWidget {
 
   final String? agentProblem;
   final VoidCallback? onSettings;
+
+  final VoidCallback? onPullRequests;
+  final VoidCallback? onIssues;
+  final VoidCallback? onUsage;
+  final VoidCallback? onWorkflows;
 
   final VoidCallback? onAutomations;
 
@@ -238,7 +320,7 @@ class Sidebar extends StatelessWidget {
                           },
                         ),
                         if (state case final state?)
-                          _ThreadGroups(
+                          _ThreadList(
                             state: state,
                             workspace: workspace,
                             onShow: onShowSession,
@@ -251,6 +333,34 @@ class Sidebar extends StatelessWidget {
               ),
             ),
           ),
+          if (onPullRequests case final onPullRequests?)
+            _FootRow(
+              key: const Key('sidebar pull requests'),
+              icon: LucideIcons.gitPullRequest,
+              label: 'Pull requests',
+              onTap: onPullRequests,
+            ),
+          if (onIssues case final onIssues?)
+            _FootRow(
+              key: const Key('sidebar issues'),
+              icon: LucideIcons.circleDot,
+              label: 'Issues',
+              onTap: onIssues,
+            ),
+          if (onUsage case final onUsage?)
+            _FootRow(
+              key: const Key('sidebar usage'),
+              icon: LucideIcons.barChart3,
+              label: 'Usage',
+              onTap: onUsage,
+            ),
+          if (onWorkflows case final onWorkflows?)
+            _FootRow(
+              key: const Key('sidebar workflows'),
+              icon: LucideIcons.gitBranch,
+              label: 'Workflows',
+              onTap: onWorkflows,
+            ),
           if ((workspace, onAutomations) case (
             final workspace?,
             final onAutomations?,
@@ -375,8 +485,23 @@ class _NewThreadButton extends StatelessWidget {
   );
 }
 
-class _ThreadGroups extends StatelessWidget {
-  const _ThreadGroups({
+List<HostThread> _visibleThreads(SessionState state) {
+  final agentThreads = state.agents.threads;
+  return [
+    for (final listed in state.recent.value)
+      if (!listed.thread.archived && !agentThreads.contains(listed.thread.id))
+        listed,
+  ];
+}
+
+List<HostThread> sidebarThreads(SessionState state) =>
+    partitionThreads(_visibleThreads(state), state.clock()).ordered;
+
+const _settledInitialCount = 10;
+const _settledPageCount = 25;
+
+class _ThreadList extends StatefulWidget {
+  const _ThreadList({
     required this.state,
     required this.workspace,
     required this.onShow,
@@ -389,275 +514,563 @@ class _ThreadGroups extends StatelessWidget {
   final void Function(HostThread listed)? onMove;
 
   @override
+  State<_ThreadList> createState() => _ThreadListState();
+}
+
+class _ThreadListState extends State<_ThreadList> {
+  final _search = TextEditingController();
+  final _collapsed = {
+    ThreadSection.working,
+    ThreadSection.snoozed,
+    ThreadSection.settled,
+  };
+  var _settledShown = _settledInitialCount;
+  Timer? _minute;
+  Timer? _typing;
+  Map<String, String> _messages = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _minute = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _minute?.cancel();
+    _typing?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _typed(String text) {
+    _typing?.cancel();
+    final query = text.trim();
+    setState(() => _messages = const {});
+    if (query.length < 2) return;
+    _typing = Timer(const Duration(milliseconds: 250), () async {
+      final found = await widget.state.searchMessages(query);
+      if (mounted && _search.text.trim() == query) {
+        setState(() => _messages = found);
+      }
+    });
+  }
+
+  void _clearSearch() {
+    writeText(_search, TextEditingValue.empty);
+    _typed('');
+  }
+
+  void _toggle(ThreadSection section) => setState(() {
+    if (!_collapsed.remove(section)) _collapsed.add(section);
+  });
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
-      state.projects.roots,
-      state.recent,
-      state.sessionTitle,
-      state.status,
-      state.model,
-      state.agents.list,
-      workspace?.open ?? _noPage,
+      widget.state.recent,
+      widget.state.sessionTitle,
+      widget.state.status,
+      widget.state.request,
+      widget.state.agents.list,
+      widget.state.snoozePresets,
+      widget.workspace?.open ?? _noPage,
     ]),
     builder: (context, _) {
-      final open = workspace?.open.value == null;
-      final current = state.session?.id;
-      final agentThreads = state.agents.threads;
-      final listed = [
-        for (final listed in state.recent.value)
-          if (!agentThreads.contains(listed.thread.id)) listed,
-      ];
-      if (state.projects.roots.value.isEmpty && listed.isEmpty) {
-        return _NoThreads(state: state);
-      }
-      final roots = <({String? address, String root})>{
-        for (final root in state.projects.roots.value)
-          (address: null, root: root),
-        for (final thread in listed)
-          if (!state.isNoProject(thread))
-            (address: thread.address, root: thread.root),
-      };
-      Widget session(HostThread listed) => _SessionRow(
-        state: state,
-        listed: listed,
-        selected:
-            open &&
-            listed.thread.id == current &&
-            listed.address == state.sessionAddress,
-        status:
-            listed.thread.id == current &&
-                listed.address == state.sessionAddress
-            ? state.status.value
-            : listed.thread.running
-            ? RunStatus.running
-            : RunStatus.idle,
-        onShow: onShow,
-        onMove: onMove,
-      );
+      final visible = _visibleThreads(widget.state);
+      final query = _search.text.trim();
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final project in roots) ...[
-            _ProjectRow(
-              state: state,
-              address: project.address,
-              root: project.root,
-              onShow: onShow,
-            ),
-            for (final thread in listed)
-              if (thread.address == project.address &&
-                  thread.root == project.root &&
-                  !state.isNoProject(thread))
-                session(thread),
-          ],
-          if (listed.any(state.isNoProject)) ...[
-            _ProjectRow(
-              state: state,
-              address: null,
-              root: null,
-              onShow: onShow,
-            ),
-            for (final thread in listed)
-              if (state.isNoProject(thread)) session(thread),
-          ],
+          _ThreadSearch(
+            controller: _search,
+            onChanged: _typed,
+            onClear: _clearSearch,
+          ),
+          if (query.isNotEmpty)
+            ..._results(visible, query)
+          else if (visible.isEmpty)
+            const _NoThreads()
+          else
+            ..._sections(visible),
         ],
       );
     },
   );
-}
 
-class _NoThreads extends StatelessWidget {
-  const _NoThreads({required this.state});
-
-  final SessionState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+  List<Widget> _results(List<HostThread> visible, String query) {
+    final needle = query.toLowerCase();
+    bool titled(HostThread listed) =>
+        listed.thread.title.toLowerCase().contains(needle) ||
+        (listed.thread.branch ?? '').toLowerCase().contains(needle) ||
+        projectName(listed.root).toLowerCase().contains(needle);
+    final titles = visible.where(titled).toList();
+    final messages = [
+      for (final listed in visible)
+        if (!titled(listed) && _messages[listed.thread.id] != null)
+          (listed, _messages[listed.thread.id]!),
+    ];
+    if (titles.isEmpty && messages.isEmpty) {
+      return [
         Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
           child: Text(
-            'Add a project folder to start threads in it.',
-            style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
+            'No results',
+            style: TextStyle(color: context.ws.textFaint),
           ),
         ),
-        InkWell(
-          key: const Key('add-project'),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          onTap: () => unawaited(_addProject(state)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: WsMetrics.space3,
-              vertical: WsMetrics.space2,
-            ),
-            child: Row(
-              children: [
-                Icon(LucideIcons.plus, size: 14, color: ws.textMuted),
-                const SizedBox(width: WsMetrics.space3),
-                Text('Add project…', style: TextStyle(color: ws.textMuted)),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
+      ];
+    }
+    return [
+      for (final listed in titles) _card(listed),
+      for (final (listed, snippet) in messages) _card(listed, snippet: snippet),
+    ];
   }
+
+  List<Widget> _sections(List<HostThread> visible) {
+    final state = widget.state;
+    final now = state.clock();
+    final list = partitionThreads(visible, now);
+    final open = widget.workspace?.open.value == null;
+    bool isOpen(HostThread listed) =>
+        state.session != null &&
+        listed.thread.id == state.session!.id &&
+        listed.address == state.sessionAddress;
+    List<HostThread> shelf(ThreadSection section, List<HostThread> rows) =>
+        _collapsed.contains(section) ? rows.where(isOpen).toList() : rows;
+
+    final settled = list.settled.length <= _settledShown
+        ? list.settled
+        : [
+            ...list.settled.take(_settledShown),
+            ...list.settled.skip(_settledShown).where(isOpen),
+          ];
+    final hiddenSettled = list.settled.length - settled.length;
+    Widget card(HostThread listed) => _card(listed, now: now, open: open);
+
+    return [
+      for (final listed in list.pinned) card(listed),
+      for (final listed in list.active) card(listed),
+      if (list.working.isNotEmpty) ...[
+        _ShelfHeader(
+          key: const Key('shelf-working'),
+          label: 'Working',
+          count: list.working.length,
+          expanded: !_collapsed.contains(ThreadSection.working),
+          onTap: () => _toggle(ThreadSection.working),
+        ),
+        for (final listed in shelf(ThreadSection.working, list.working))
+          card(listed),
+      ],
+      if (list.snoozed.isNotEmpty) ...[
+        _ShelfHeader(
+          key: const Key('shelf-snoozed'),
+          label: 'Snoozed',
+          count: list.snoozed.length,
+          expanded: !_collapsed.contains(ThreadSection.snoozed),
+          onTap: () => _toggle(ThreadSection.snoozed),
+        ),
+        for (final listed in shelf(ThreadSection.snoozed, list.snoozed))
+          card(listed),
+      ],
+      _ShelfHeader(
+        key: const Key('shelf-settled'),
+        label: 'Settled',
+        count: list.settled.length,
+        expanded: !_collapsed.contains(ThreadSection.settled),
+        onTap: () => _toggle(ThreadSection.settled),
+      ),
+      if (_collapsed.contains(ThreadSection.settled))
+        for (final listed in shelf(ThreadSection.settled, list.settled))
+          card(listed)
+      else ...[
+        for (final listed in settled) card(listed),
+        if (hiddenSettled > 0)
+          _ShowMore(
+            label:
+                'Show ${hiddenSettled < _settledPageCount ? hiddenSettled : _settledPageCount} more',
+            onTap: () => setState(() => _settledShown += _settledPageCount),
+          ),
+      ],
+    ];
+  }
+
+  Widget _card(
+    HostThread listed, {
+    DateTime? now,
+    bool open = true,
+    String? snippet,
+  }) => _ThreadCard(
+    state: widget.state,
+    listed: listed,
+    now: now ?? widget.state.clock(),
+    selected:
+        open &&
+        widget.state.session?.id == listed.thread.id &&
+        widget.state.sessionAddress == listed.address,
+    snippet: snippet,
+    onShow: widget.onShow,
+    onMove: widget.onMove,
+  );
 }
 
-Future<void> _addProject(SessionState state) async {
-  final root = await SourcePlatform.pickFolder();
-  if (root != null) await state.addProject(root);
-}
-
-class _ProjectRow extends StatelessWidget {
-  const _ProjectRow({
-    required this.state,
-    required this.address,
-    required this.root,
-    required this.onShow,
+class _ThreadSearch extends StatelessWidget {
+  const _ThreadSearch({
+    required this.controller,
+    required this.onChanged,
+    required this.onClear,
   });
 
-  final SessionState state;
-  final String? address;
-  final String? root;
-  final VoidCallback? onShow;
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final root = this.root;
-    final address = this.address;
-    return RowMenu(
-      key: Key(['sidebar project', ?address, root ?? 'no project'].join(' ')),
-      actions: [
-        if (root != null)
-          RowAction(
-            'Copy path',
-            () => unawaited(Clipboard.setData(ClipboardData(text: root))),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+      child: CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClear},
+        child: TextField(
+          key: const Key('thread search'),
+          controller: controller,
+          onChanged: onChanged,
+          style: TextStyle(fontSize: WsMetrics.fsCompact),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Search threads',
+            hintStyle: TextStyle(color: ws.textFaint),
+            prefixIcon: Icon(LucideIcons.search, size: 14, color: ws.textFaint),
+            prefixIconConstraints: const BoxConstraints(minWidth: 30),
+            border: InputBorder.none,
           ),
-        RowAction('New thread', () {
-          state.chooseStartRoot(root, address: address);
-          unawaited(state.newSession());
-          onShow?.call();
-        }),
-        RowAction('New thread with Liquid AI', () {
-          state.chooseStartRoot(root, address: address);
-          unawaited(state.newSession(builtIn: true));
-          onShow?.call();
-        }),
-        if (address == null &&
-            root != null &&
-            state.projects.canRemove(root)) ...[
-          null,
-          RowAction(
-            'Remove project',
-            () => unawaited(state.removeProject(root)),
-          ),
-        ],
-      ],
-      builder: (context, menu, _) => Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: WsMetrics.space3,
-          vertical: WsMetrics.space2,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                root == null ? 'No project' : projectName(root),
-                style: TextStyle(
-                  color: ws.textMuted,
-                  fontWeight: WsMetrics.fwMedium,
-                ),
-              ),
-            ),
-            if (address case final host?) ...[
-              MachineIcon(
-                state.machineOf(host) ?? 'server',
-                name: state.hostNameOf(host),
-              ),
-              const SizedBox(width: WsMetrics.space2),
-            ],
-            menu,
-          ],
         ),
       ),
     );
   }
 }
 
-class _SessionRow extends StatelessWidget {
-  const _SessionRow({
+class _NoThreads extends StatelessWidget {
+  const _NoThreads();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: WsMetrics.space3,
+      vertical: WsMetrics.space2,
+    ),
+    child: Text(
+      'No threads yet',
+      style: TextStyle(
+        color: context.ws.textFaint,
+        fontSize: WsMetrics.fsSmall,
+      ),
+    ),
+  );
+}
+
+class _ShelfHeader extends StatelessWidget {
+  const _ShelfHeader({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.expanded,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Shortcuts(
+      shortcuts: activateKeys,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        child: Container(
+          height: WsMetrics.rowSide,
+          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          child: Row(
+            children: [
+              Icon(
+                expanded ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                size: 12,
+                color: ws.textMuted,
+              ),
+              const SizedBox(width: WsMetrics.space2),
+              Text(
+                label,
+                style: TextStyle(
+                  color: ws.textMuted,
+                  fontSize: WsMetrics.fsSmall,
+                  fontWeight: WsMetrics.fwMedium,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '$count',
+                style: TextStyle(
+                  color: ws.textFaint,
+                  fontSize: WsMetrics.fsSmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShowMore extends StatelessWidget {
+  const _ShowMore({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Shortcuts(
+    shortcuts: activateKeys,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      child: Container(
+        height: WsMetrics.rowSide,
+        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: context.ws.textMuted,
+              fontSize: WsMetrics.fsSmall,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+enum _StateWord {
+  none,
+  working,
+  approval,
+  input,
+  settingUp,
+  waiting,
+  failed,
+  done,
+}
+
+_StateWord _stateWord(SessionState state, HostThread listed) {
+  final open =
+      listed.thread.id == state.session?.id &&
+      listed.address == state.sessionAddress;
+  if (open) {
+    final request = state.request.value;
+    if (request?.approval != null) return _StateWord.approval;
+    if (request != null) return _StateWord.input;
+    if (state.status.value == RunStatus.running) return _StateWord.working;
+  }
+  return switch (listed.thread.state) {
+    BridgeThreadState.pendingApproval => _StateWord.approval,
+    BridgeThreadState.awaitingInput => _StateWord.input,
+    BridgeThreadState.working => _StateWord.working,
+    BridgeThreadState.connecting => _StateWord.settingUp,
+    BridgeThreadState.waiting => _StateWord.waiting,
+    BridgeThreadState.failed => _StateWord.failed,
+    BridgeThreadState.completed => _StateWord.done,
+    null when listed.thread.running => _StateWord.working,
+    null => _StateWord.none,
+  };
+}
+
+class _ThreadCard extends StatelessWidget {
+  const _ThreadCard({
     required this.state,
     required this.listed,
+    required this.now,
     required this.selected,
-    required this.status,
     required this.onShow,
     this.onMove,
+    this.snippet,
   });
 
   final SessionState state;
   final HostThread listed;
+  final DateTime now;
   final bool selected;
-  final RunStatus status;
   final VoidCallback? onShow;
   final void Function(HostThread listed)? onMove;
 
+  final String? snippet;
+
   BridgeThreadSummary get thread => listed.thread;
+
+  BridgeThreadPlacement get placement => thread.placement;
+
+  bool get _snoozed {
+    final until = placement.snoozedUntilMs;
+    return until != null &&
+        until > now.millisecondsSinceEpoch &&
+        !placement.raisedHand;
+  }
+
+  void _change(BridgeThreadChange change) => unawaited(
+    state.changeThread(
+      address: listed.address,
+      root: listed.root,
+      id: thread.id,
+      change: change,
+    ),
+  );
+
+  void _rename() {
+    final open =
+        state.session?.id == thread.id &&
+        state.sessionAddress == listed.address;
+    if (open) {
+      state.renaming.value = true;
+      return;
+    }
+    unawaited(
+      state
+          .open(thread.id, address: listed.address, root: listed.root)
+          .then((_) => state.renaming.value = true),
+    );
+    onShow?.call();
+  }
+
+  void _copy(String text) =>
+      unawaited(Clipboard.setData(ClipboardData(text: text)));
+
+  List<RowAction?> _actions(BuildContext context) {
+    final presets = snoozeMenu(
+      state.snoozePresets.value ?? defaultSnoozePresets,
+      now,
+    );
+    final waiting = thread.state == BridgeThreadState.pendingApproval;
+    return [
+      RowAction(
+        placement.pinned ? 'Unpin thread' : 'Pin thread',
+        () => _change(
+          placement.pinned ? BridgeThreadChange.unpin : BridgeThreadChange.pin,
+        ),
+      ),
+      RowAction(
+        placement.settled ? 'Un-settle thread' : 'Settle thread',
+        () => _change(
+          placement.settled
+              ? BridgeThreadChange.unsettle
+              : BridgeThreadChange.settle,
+        ),
+      ),
+      if (_snoozed)
+        RowAction('Wake thread', () => _change(BridgeThreadChange.unsnooze))
+      else if (waiting)
+        const RowAction(
+          'Snooze',
+          _noAction,
+          enabled: false,
+          disabledReason: 'This thread is waiting on you. Respond to the pending request before snoozing it.',
+        )
+      else
+        RowAction.submenu('Snooze', [
+          for (final preset in presets)
+            RowAction(
+              preset.label,
+              () => unawaited(
+                state.snoozeThread(
+                  address: listed.address,
+                  root: listed.root,
+                  id: thread.id,
+                  until: preset.wake,
+                ),
+              ),
+              detail: preset.when.isEmpty ? null : preset.when,
+            ),
+        ]),
+      null,
+      RowAction('Rename thread', _rename),
+      if (placement.completedRun && !thread.running)
+        RowAction('Mark unread', () => _change(BridgeThreadChange.markUnread)),
+      RowAction('Continue on another agent host…', () => onMove?.call(listed)),
+      null,
+      RowAction.submenu('Copy', [
+        RowAction('Path', () => _copy(thread.worktree ?? listed.root)),
+        if (thread.branch case final branch?)
+          RowAction('Branch', () => _copy(branch)),
+        RowAction('Thread ID', () => _copy(thread.id)),
+      ]),
+      if (selected) ...[
+        null,
+        RowAction('Export record', () => exportSessionRecord(state)),
+      ],
+      null,
+      RowAction(
+        thread.archived ? 'Unarchive' : 'Archive thread',
+        () => unawaited(
+          state.archive(
+            thread.id,
+            address: listed.address,
+            root: listed.root,
+            archived: !thread.archived,
+          ),
+        ),
+        enabled: !thread.running,
+      ),
+      RowAction(
+        'Delete…',
+        () => unawaited(confirmDeleteSession(context, state, listed)),
+        danger: true,
+      ),
+    ];
+  }
 
   (String, Color) _label(BuildContext context) {
     final ws = context.ws;
-    if (thread.archived) return ('archived', ws.textFaint);
-    if (thread.moving != null) return ('Moving', ws.textFaint);
-    if (status != RunStatus.idle) return statusLabel(context, status);
+    final word = _stateWord(state, listed);
+    return switch (word) {
+      _StateWord.working => ('Working', ws.accent),
+      _StateWord.approval => ('Approval', ws.warning),
+      _StateWord.input => ('Input', ws.warning),
+      _StateWord.settingUp => ('Setting up', ws.textMuted),
+      _StateWord.waiting => ('Waiting', ws.textMuted),
+      _StateWord.failed => ('Failed', ws.danger),
+      _StateWord.done => ('Done', ws.success),
+      _StateWord.none when _snoozed => (
+        snoozeWakeLabel(placement.snoozedUntilMs!, now),
+        ws.textFaint,
+      ),
+      _StateWord.none => (_time(), ws.textFaint),
+    };
+  }
+
+  String _time() {
     final updated = thread.updatedMs;
-    return (
-      updated == null ? '' : formatAgo(updated, DateTime.now()),
-      ws.textFaint,
-    );
+    return updated == null ? '' : formatAgo(updated, now);
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final (text, color) = _label(context);
+    final project = state.isNoProject(listed)
+        ? 'No project'
+        : projectName(listed.root);
     return RowMenu(
-      actions: [
-        if (selected)
-          RowAction('Export record', () => exportSessionRecord(state)),
-        RowAction(
-          'Move to host…',
-          () => onMove?.call(listed),
-          enabled: listed.thread.movable,
-          disabledReason: listed.thread.harnessKnown
-              ? 'Only Claude Code and Codex threads can move.'
-              : 'This host needs a newer Meta-Harness',
-        ),
-        RowAction(
-          thread.archived ? 'Unarchive' : 'Archive thread',
-          () => unawaited(
-            state.archive(
-              thread.id,
-              address: listed.address,
-              root: listed.root,
-              archived: !thread.archived,
-            ),
-          ),
-          enabled: !thread.running,
-        ),
-        null,
-        RowAction(
-          'Delete…',
-          () => unawaited(confirmDeleteSession(context, state, listed)),
-          danger: true,
-        ),
-      ],
+      actions: _actions(context),
       builder: (context, menu, shown) => Semantics(
         selected: selected,
         child: Shortcuts(
@@ -685,7 +1098,7 @@ class _SessionRow extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  WsMetrics.space6,
+                  WsMetrics.space3,
                   WsMetrics.space2,
                   WsMetrics.space3,
                   WsMetrics.space2,
@@ -695,61 +1108,67 @@ class _SessionRow extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: color,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: WsMetrics.space3),
                         Expanded(
                           child: Text(
-                            thread.title,
+                            project,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: ws.textFaint,
+                              fontSize: WsMetrics.fsSmall,
+                            ),
                           ),
                         ),
-                        if (listed.machine case final kind?) ...[
+                        Flexible(
+                          child: Stack(
+                            alignment: Alignment.centerRight,
+                            children: [
+                              Opacity(
+                                opacity: shown ? 0 : 1,
+                                child: Text(
+                                  text,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: color,
+                                    fontSize: WsMetrics.fsSmall,
+                                  ),
+                                ),
+                              ),
+                              menu,
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      thread.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Row(
+                      children: [
+                        if (snippet == null) ...[
                           MachineIcon(
-                            kind,
+                            listed.machine ?? 'server',
                             name: state.hostNameOf(listed.address),
                           ),
                           const SizedBox(width: WsMetrics.space2),
                         ],
-                        Stack(
-                          alignment: Alignment.centerRight,
-                          children: [
-                            Opacity(
-                              opacity: shown ? 0 : 1,
-                              child: Text(
-                                text,
-                                style: TextStyle(
-                                  color: color,
-                                  fontSize: WsMetrics.fsSmall,
-                                ),
-                              ),
+                        Expanded(
+                          child: Text(
+                            snippet ?? state.hostNameOf(listed.address),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: ws.textFaint,
+                              fontSize: WsMetrics.fsSmall,
+                              height: WsMetrics.lhSmall / WsMetrics.fsSmall,
                             ),
-                            menu,
-                          ],
+                          ),
                         ),
                       ],
                     ),
-                    if (thread.branch case final branch?)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          branch,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: ws.textFaint,
-                            fontSize: WsMetrics.fsSmall,
-                            height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -760,6 +1179,8 @@ class _SessionRow extends StatelessWidget {
     );
   }
 }
+
+void _noAction() {}
 
 (String, Color) statusLabel(BuildContext context, RunStatus status) {
   final ws = context.ws;

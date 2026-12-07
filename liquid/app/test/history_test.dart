@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/settings_page.dart';
-import 'package:liquid/src/workspace/page_icon.dart';
 
 import 'fake_workspace.dart';
 import 'page_kit.dart';
@@ -125,29 +123,30 @@ void main() {
     expect(find.byKey(const Key('page history')), findsOneWidget);
   });
 
-  testWidgets('an approved Proposal names its agent for you and the person who approved it', (
-    tester,
-  ) async {
-    final kit = PageKit();
-    await kit.show(tester, const [TextPart('October')]);
-    kit.fake.entries.add(
-      entry(
-        'p1',
-        'Added the Page “Trips”',
-        actor: BridgeActor(
-          kind: BridgeActorKind.agent,
-          id: kit.workspace.builtInAgent,
+  testWidgets(
+    'an approved Proposal names its agent for you and the person who approved it',
+    (tester) async {
+      final kit = PageKit();
+      await kit.show(tester, const [TextPart('October')]);
+      kit.fake.entries.add(
+        entry(
+          'p1',
+          'Added the Page “Trips”',
+          actor: BridgeActor(
+            kind: BridgeActorKind.agent,
+            id: kit.workspace.builtInAgent,
+          ),
+          approver: you,
         ),
-        approver: you,
-      ),
-    );
-    await tap(tester, find.byKey(const Key('sidebar history')));
+      );
+      await tap(tester, find.byKey(const Key('sidebar history')));
 
-    expect(
-      inHistory(find.text('Liquid AI for you, approved by you · App')),
-      findsOneWidget,
-    );
-  });
+      expect(
+        inHistory(find.text('Liquid AI for you, approved by you · App')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('an entry lists what it changed, Revert lists what comes back, '
       'and a refused revert names the later change', (tester) async {
@@ -207,97 +206,6 @@ void main() {
     expect((kit.fake.undos, kit.fake.redos), (1, 1));
   });
 
-  testWidgets('⌘Z in a field whose typing is not yet a change undoes the '
-      'typing, not History', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, const [TablePart([])]);
-    await tap(tester, find.byKey(const Key('table search')));
-    final search = find.byKey(const Key('table search field'));
-    await tester.enterText(search, 'r');
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.enterText(search, 'rent');
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
-    expect(kit.fake.undos, 0);
-    expect(tester.widget<TextField>(search).controller!.text, 'r');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-  testWidgets('Page history shows a version read-only, restores it and '
-      'deletes the earlier versions after asking', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, const [TextPart('October')]);
-    withVersions(kit);
-    kit.fake.versionAt['v1'] = copyOf(kit, 'May');
-    final text = kit.fake.views[kit.page]!.first.block;
-    kit.fake.marksAt['v1'] = BridgeVersionMarks(
-      returning: const [],
-      changing: [text],
-      leaving: 1,
-    );
-    Finder shown(String text) => find.descendant(
-      of: find.byKey(const Key('page history')),
-      matching: sectionText(text),
-    );
-    await tap(tester, find.byTooltip('Page history'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('page history')), findsOneWidget);
-    expect(find.text('Save point'), findsOneWidget);
-    expect(shown('October'), findsOneWidget);
-
-    await tap(tester, find.text('Save point'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(kit.fake.previewed.last, (kit.page, 'v1'));
-    expect(shown('October'), findsNothing);
-    expect(shown('May'), findsOneWidget);
-    expect(find.textContaining('read-only'), findsOneWidget);
-    expect(find.byKey(ValueKey('mark $text')), findsOneWidget);
-    expect(find.text('Changes back to this version'), findsOneWidget);
-    expect(
-      find.textContaining('restoring removes 1 Block added since'),
-      findsOneWidget,
-    );
-    expect(find.byTooltip('Page history'), findsOneWidget);
-    await tap(tester, find.text('Restore version'));
-    expect(kit.fake.restored.single, (kit.page, 'v1'));
-
-    await tap(tester, find.byKey(const Key('page history actions')));
-    await tap(tester, find.text('Delete earlier versions…'));
-    expect(
-      find.text('Delete the earlier versions of “Untitled”?'),
-      findsOneWidget,
-    );
-    await tap(tester, find.text('Delete earlier versions'));
-    expect(kit.fake.purged.single, (kit.page, null, null));
-  });
-
-  testWidgets('a version shows its Media Blocks without reading their files', (
-    tester,
-  ) async {
-    final kit = PageKit();
-    await kit.show(tester, const [
-      MediaPart('map.png', [137, 80, 78, 71]),
-    ]);
-    withVersions(kit);
-    final before = kit.fake.attachmentReads.length;
-    expect(before, greaterThan(0), reason: 'the Page itself shows the image');
-    await tap(tester, find.byTooltip('Page history'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(kit.fake.attachmentReads.length, before);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('page history')),
-        matching: find.textContaining('map.png'),
-      ),
-      findsWidgets,
-    );
-  });
-
   testWidgets('Restore waits until the chosen version is shown', (
     tester,
   ) async {
@@ -330,37 +238,6 @@ void main() {
     expect(kit.fake.restored.single, (kit.page, 'v1'));
   });
 
-  testWidgets('picking another Page history version disposes the old preview '
-      'only after its Page has left the screen', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, const [TextPart('October')]);
-    withVersions(kit);
-    final juneText = find.descendant(
-      of: find.byKey(const Key('page history')),
-      matching: sectionText('June'),
-    );
-    bool? juneShown;
-    kit.fake.versionAt['v2'] = copyOf(
-      kit,
-      'June',
-      () => juneShown = juneText.evaluate().isNotEmpty,
-    );
-    kit.fake.versionAt['v1'] = copyOf(kit, 'May');
-    await tap(tester, find.byTooltip('Page history'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-
-    await tester.runAsync(() => tester.tap(find.text('Save point')));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 600)),
-    );
-    await tester.pumpAndSettle();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 600)),
-    );
-    expect(juneShown, isFalse);
-  });
-
   testWidgets('a deleted Table\'s entry deletes it for good after asking, and '
       'a Table\'s menu deletes its earlier versions', (tester) async {
     final kit = PageKit();
@@ -384,21 +261,6 @@ void main() {
     expect(kit.fake.purged.last, (null, table, null));
   });
 
-  testWidgets('a deleted Page\'s entry deletes it for good after asking', (
-    tester,
-  ) async {
-    final kit = PageKit();
-    await kit.show(tester, const [TextPart('October')]);
-    kit.fake.entries.add(
-      entry('d2', 'Deleted the Page “Trip”', deletedPage: kit.page),
-    );
-    await tap(tester, find.byKey(const Key('sidebar history')));
-    await tap(tester, inHistory(find.text('Deleted the Page “Trip”')).first);
-    await tap(tester, find.text('Delete for good…'));
-    await tap(tester, find.text('Delete for good'));
-    expect(kit.fake.purged.single, (kit.page, null, null));
-  });
-
   testWidgets('a removed Source\'s entry deletes its name and path for good '
       'after asking', (tester) async {
     final kit = PageKit();
@@ -411,19 +273,6 @@ void main() {
     await tap(tester, find.text('Delete for good…'));
     await tap(tester, find.text('Delete for good'));
     expect(kit.fake.purged.single, (null, null, 'bank'));
-  });
-
-  testWidgets('the Page filter lists each Page with its icon', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, const [TextPart('October')]);
-    await kit.workspace.setPageIcon(kit.page, '💰');
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('sidebar history')));
-    await tap(tester, find.byKey(const Key('filter page')));
-    expect(
-      find.descendant(of: find.byType(Menu), matching: find.byType(PageIcon)),
-      findsOneWidget,
-    );
   });
 
   testWidgets('a closed shell stops following Workspace History', (

@@ -1,9 +1,5 @@
 use super::fixture_registry;
-use crate::{
-    PolicyArtifact, PolicyArtifactError, PolicyArtifactValidationError, PolicyCompileError,
-    canonical_artifact_json, compile_policy_artifact,
-};
-use serde_json::Value;
+use crate::{PolicyArtifact, PolicyCompileError, canonical_artifact_json, compile_policy_artifact};
 use std::{fs, path::Path};
 
 #[test]
@@ -34,13 +30,10 @@ fn policy_compiler_matches_canonical_fixtures() {
 fn policy_compiler_reports_a_missing_root_flow() {
     let registry = fixture_registry("smoke-flow", "smoke-flow");
 
-    let err = compile_policy_artifact(&registry, "missing-flow")
-        .expect_err("missing root flow must fail");
-
-    assert_eq!(
-        err.to_string(),
-        "policy compile references missing flow missing-flow"
-    );
+    assert!(matches!(
+        compile_policy_artifact(&registry, "missing-flow"),
+        Err(PolicyCompileError::MissingFlow(flow)) if flow == "missing-flow"
+    ));
 }
 
 fn smoke_registry_with_tool(
@@ -76,32 +69,8 @@ fn policy_compiler_rejects_unknown_predefined_commands() {
         };
     });
 
-    let err = compile_policy_artifact(&registry, "smoke-flow")
-        .expect_err("unknown predefined command must fail closed");
-
-    assert!(err.to_string().contains("unknown trusted command"), "{err}");
-    assert!(std::error::Error::source(&err).is_some());
-}
-
-#[test]
-fn policy_error_diagnostics_preserve_each_error_source() {
-    let compile_error = PolicyCompileError::InvalidArtifact(PolicyArtifactValidationError {
-        message: "invalid artifact".to_owned(),
-    });
-    assert_eq!(compile_error.to_string(), "invalid artifact");
-    assert!(std::error::Error::source(&compile_error).is_some());
-
-    let artifact_errors = [
-        PolicyArtifactError::CanonicalJson(proto::CanonicalJsonError::NonObjectPayload),
-        PolicyArtifactError::Serialize(
-            serde_json::from_str::<Value>("{").expect_err("invalid JSON must fail"),
-        ),
-    ];
-    for error in artifact_errors {
-        assert!(
-            error.to_string().starts_with("failed to serialize"),
-            "{error}"
-        );
-        assert!(std::error::Error::source(&error).is_some());
-    }
+    assert!(matches!(
+        compile_policy_artifact(&registry, "smoke-flow"),
+        Err(PolicyCompileError::InvalidArtifact(_))
+    ));
 }

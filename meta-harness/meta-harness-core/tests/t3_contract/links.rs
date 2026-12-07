@@ -6,54 +6,14 @@ fn linked_environments_setting(home: &Path) -> bool {
         .unwrap_or(false)
 }
 
-#[allow(clippy::result_large_err)]
-async fn silent_peer() -> String {
-    use futures_util::SinkExt;
-    use tokio_tungstenite::tungstenite::{
-        Message,
-        handshake::server::{Request, Response},
-    };
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        let mut held = Vec::new();
-        while let Ok((socket, _)) = listener.accept().await {
-            let mut pairing = false;
-            let Ok(mut socket) = tokio_tungstenite::accept_hdr_async(
-                socket,
-                |request: &Request, response: Response| {
-                    pairing = request
-                        .headers()
-                        .contains_key(meta_harness_core::api::PAIRING_HEADER);
-                    Ok(response)
-                },
-            )
-            .await
-            else {
-                continue;
-            };
-            if pairing {
-                let answer = r#"{"name":"silent","token":"silent-token","access":"auto"}"#;
-                let _ = socket.send(Message::Text(answer.into())).await;
-                let _ = socket.close(None).await;
-            } else {
-                held.push(socket);
-            }
-        }
-    });
-    url
-}
-
 #[tokio::test(flavor = "multi_thread")]
-async fn a_host_links_another_hosts_t3_through_a_tunnel_behind_the_switch_and_removing_it_unlinks_it()
+async fn a_host_links_another_hosts_t3_through_t3s_peer_link_behind_the_switch_and_removing_it_unlinks_it()
  {
-    let (dir, _repo, _home) = fixture();
+    let dir = tempdir::Dir::new();
     let (home_a, home_b) = (dir.path().join("a"), dir.path().join("b"));
     let (_a, a) = start_service(&home_a).await;
     let (_b, b) = start_service(&home_b).await;
-    let (port_a, port_b) = (free_port(), free_port());
-    a.remote_on(port_a).await.unwrap();
-    b.remote_on(port_b).await.unwrap();
+    let port_b = remote_on_free(&b).await;
     let address = format!("ws://127.0.0.1:{port_b}");
     let waiting = invite(&b, ClientKind::Host, Access::Auto).await;
     assert_refused(
@@ -70,188 +30,211 @@ async fn a_host_links_another_hosts_t3_through_a_tunnel_behind_the_switch_and_re
         .await
         .unwrap();
     assert_eq!(name, b.environment_name().await.unwrap().to_lowercase());
-    let listed = a.hosts().await.unwrap();
+    let listed = settle(&a, "the linked host is reachable", |host| async move {
+        host.hosts()
+            .await
+            .ok()
+            .filter(|listed| listed.hosts.first().is_some_and(|linked| linked.reachable))
+    })
+    .await;
     assert_eq!(listed.hosts.len(), 1);
     assert!(listed.hosts[0].reachable);
     assert_eq!(listed.hosts[0].access, Access::Auto);
+    assert_eq!(
+        listed.hosts[0].environment,
+        b.environment_id().await.unwrap()
+    );
     let linked = t3_environments(&home_a);
-    let environment = std::fs::read_to_string(home_b.join("t3/userdata/environment-id")).unwrap();
     assert_eq!(linked.len(), 1);
-    assert_eq!(linked[0]["environmentId"], environment.trim());
-    assert_eq!(linked[0]["status"], "reachable");
-
-    let clients = b.hosts().await.unwrap().clients.len();
-    let code = invite(&b, ClientKind::Host, Access::Auto).await;
-    assert_refused(a.host_add(&address, &code, Some(Access::Auto)).await, &name);
     assert_eq!(
-        b.hosts().await.unwrap().clients.len(),
-        clients,
-        "no stray pairing"
+        linked[0]["environmentId"].as_str(),
+        Some(b.environment_id().await.unwrap().as_str())
     );
-    assert_eq!(a.hosts().await.unwrap().hosts.len(), 1);
 
-    let (tunnel, _) = peer_row(&home_a, &name);
-    let mut open = tokio::net::TcpStream::connect(("127.0.0.1", tunnel))
-        .await
-        .unwrap();
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    refuse(&home_a, "refuse_peer_delete", "BEFORE DELETE ON peer");
-    assert!(a.host_remove(&name).await.is_err());
-    assert_eq!(a.hosts().await.unwrap().hosts.len(), 1);
-    assert!(std::net::TcpStream::connect(("127.0.0.1", tunnel)).is_ok());
-    assert_eq!(
-        peer_row(&home_a, &name).1,
-        None,
-        "a failed removal links again"
-    );
-    exec_sql(&home_a, "DROP TRIGGER refuse_peer_delete");
-
-    let client = a.host_remove(&name).await.unwrap();
-    assert!(host_client_names(&b).await.contains(&client), "{client}");
-    assert!(t3_environments(&home_a).is_empty(), "T3 forgets the link");
+    a.host_remove(&name).await.unwrap();
     assert!(a.hosts().await.unwrap().hosts.is_empty());
-    assert!(std::net::TcpStream::connect(("127.0.0.1", tunnel)).is_err());
-    let ended = tokio::time::timeout(Duration::from_secs(10), async {
-        let mut byte = [0u8; 1];
-        open.read(&mut byte).await
-    })
-    .await
-    .expect("the connection ends with its tunnel");
-    assert_eq!(ended.unwrap(), 0, "the tunnel's connection is closed");
-    a.host_agents(false).await.unwrap();
-    assert!(!linked_environments_setting(&home_a));
+    assert!(t3_environments(&home_a).is_empty());
+}
+
+fn link_sessions(home: &Path, label: &str) -> Vec<serde_json::Value> {
+    t3_json(home, &["auth", "session", "list", "--json"])
+        .into_iter()
+        .filter(|session| session["subject"] == "mcp-client" && session["client"]["label"] == label)
+        .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_link_takes_or_refuses_an_access_level_by_its_invite_and_names_the_pairing_it_made() {
-    let (dir, _repo, _home) = fixture();
-    let ((_a, a), (_b, b), url_b) = two_hosts(dir.path()).await;
-    let code = b
-        .invite(ClientKind::Host, Access::ApprovalRequired)
-        .await
-        .unwrap();
-    let error = a
-        .host_add(&url_b, &code, Some(Access::Auto))
-        .await
-        .unwrap_err();
-    let me = a.environment_name().await.unwrap().to_lowercase();
-    let pairing = host_client_names(&b).await.remove(0);
-    let (host, tag) = pairing.rsplit_once('-').expect("the host name, then a tag");
-    assert!(!host.is_empty() && me.trim().starts_with(host), "{pairing}");
-    assert!(
-        tag.len() == 4 && tag.chars().all(|c| c.is_ascii_hexdigit()),
-        "{pairing}"
-    );
-    assert!(
-        error.contains(&format!("meta host revoke {pairing}")),
-        "{error}"
-    );
-
-    let code = invite(&b, ClientKind::Host, Access::ReadOnly).await;
-    assert_refused(
-        a.host_add(&url_b, &code, Some(Access::Auto)).await,
-        "invited this host at read-only; ask for that or less.",
-    );
-    assert!(
-        a.hosts().await.unwrap().hosts.is_empty(),
-        "nothing is linked"
-    );
-
-    let code = b
-        .invite(ClientKind::Host, Access::ApprovalRequired)
-        .await
-        .unwrap();
-    a.host_add(&url_b, &code, Some(Access::ReadOnly))
-        .await
-        .unwrap();
-    let listed = a.hosts().await.unwrap();
-    assert_eq!(listed.hosts[0].access, Access::ReadOnly);
-    assert!(listed.hosts[0].reachable);
-    let clients = b.hosts().await.unwrap().clients;
-    let linked_pairing = clients
-        .iter()
-        .find(|client| client.name == listed.hosts[0].client)
-        .expect("the pairing the link made");
+async fn revoking_a_linked_host_ends_the_t3_session_its_link_made() {
+    let dir = tempdir::Dir::new();
+    let (link, _name) = linked(dir.path()).await;
+    let session = format!("T3 Code · {}", link.a.1.environment_name().await.unwrap());
+    let client = link.a.1.hosts().await.unwrap().hosts[0].client.clone();
+    let home_b = dir.path().join("b");
     assert_eq!(
-        linked_pairing.access,
-        Access::ApprovalRequired,
-        "the level the host was invited at"
+        link_sessions(&home_b, &session).len(),
+        1,
+        "the link made a session here"
+    );
+
+    link.b.1.revoke_client(&client).await.unwrap();
+
+    assert!(
+        link_sessions(&home_b, &session).is_empty(),
+        "the linked T3 is refused after revoke"
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_host_link_is_made_again_on_restart_when_its_port_is_taken_or_it_is_older_than_25_days() {
-    let (dir, _repo, _home) = fixture();
-    let home_a = dir.path().join("a");
-    let ((a_service, a), (_b, b), url_b) = two_hosts(dir.path()).await;
-    let code = invite(&b, ClientKind::Host, Access::Auto).await;
-    let (name, _) = a
-        .host_add(&url_b, &code, Some(Access::ReadOnly))
-        .await
-        .unwrap();
-    let old = peer_row(&home_a, &name).0;
-    drop(a);
-    a_service.stop().await;
+async fn receiving(dir: &Path) -> (Service, remote::Host, String) {
+    let (service, b) = start_service(&dir.join("b")).await;
+    let port = remote_on_free(&b).await;
+    b.host_agents(true).await.unwrap();
+    (service, b, format!("ws://127.0.0.1:{port}"))
+}
 
-    let aged = peer_row(&home_a, &name).1.unwrap() - 26 * 24 * 3_600_000;
-    db(&home_a)
-        .execute("UPDATE peer SET linked_ms = ?1", [aged])
-        .unwrap();
-    let holder = std::net::TcpListener::bind(("127.0.0.1", old)).unwrap();
-    let (_a_service, a) = start_service(&home_a).await;
-    let state = (&a, &home_a);
-    settle(
-        &state,
-        "linked again through the new port",
-        move |state| async move {
-            let (a, home) = *state;
-            let linked = a.hosts().await.unwrap().hosts[0].linked_ms.unwrap_or(0);
-            let reachable = t3_environments(home)
-                .iter()
-                .any(|link| link["status"] == "reachable");
-            (linked > aged as u64 && reachable).then_some(())
-        },
+async fn paired_host(b: &remote::Host, address: &str, client: &str) -> remote::Host {
+    let code = invite(b, ClientKind::Host, Access::Auto).await;
+    let paired = remote::pair(address, &code, client).await.unwrap();
+    remote::Host::connect_to(address, &paired.token, client)
+        .await
+        .unwrap()
+}
+
+fn redeem(home: &Path, label: &str, url: &str, code: &str) -> std::process::Output {
+    std::fs::create_dir_all(home.join("userdata")).unwrap();
+    std::fs::write(
+        home.join("userdata/settings.json"),
+        r#"{"linkedEnvironmentsEnabled":true}"#,
     )
-    .await;
-    assert_ne!(peer_row(&home_a, &name).0, old, "the tunnel moved");
-    assert!(a.hosts().await.unwrap().hosts[0].reachable);
-    drop(holder);
+    .unwrap();
+    Command::new(t3())
+        .args([
+            "environment",
+            "link",
+            url,
+            "--pairing-code",
+            code,
+            "--access",
+            "auto",
+        ])
+        .env("T3CODE_HOME", home)
+        .env("T3CODE_ENVIRONMENT_LABEL", label)
+        .env("T3CODE_TELEMETRY_ENABLED", "false")
+        .output()
+        .unwrap()
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_link_made_is_reported_made_even_when_its_time_cannot_be_stored() {
-    let (dir, _repo, _home) = fixture();
-    let home_a = dir.path().join("a");
-    let ((_a, a), (_b, b), url_b) = two_hosts(dir.path()).await;
-    refuse(&home_a, "refuse_link_time", "BEFORE UPDATE ON peer");
-    let code = invite(&b, ClientKind::Host, Access::FullAccess).await;
-    let (name, access) = a
-        .host_add(&url_b, &code, None)
-        .await
-        .expect("the link is made, so the add reports it");
-    assert_eq!(
-        access,
-        Access::FullAccess,
-        "a link without a level takes the invited one"
+fn redeem_as(home: &Path, label: &str, url: &str, code: &str) {
+    let output = redeem(home, label, url, code);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
-    let listed = a.hosts().await.unwrap().hosts;
-    assert!(listed[0].reachable, "{name}");
-    assert_eq!(listed[0].access, Access::FullAccess);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_peer_that_never_answers_a_link_is_given_up_on_and_holds_no_other_change() {
-    let (dir, _repo, _home) = fixture();
-    let ((_a, a), (_b, b), url_b) = two_hosts(dir.path()).await;
-    let silent = silent_peer().await;
-    let code = invite(&b, ClientKind::Host, Access::Auto).await;
-    let given_up = tokio::time::timeout(Duration::from_secs(60), a.host_add(&silent, &code, None))
-        .await
-        .expect("the link gives up on a peer that never answers");
-    assert!(given_up.is_err());
-    let code = invite(&b, ClientKind::Host, Access::Auto).await;
-    let linked = tokio::time::timeout(Duration::from_secs(60), a.host_add(&url_b, &code, None))
-        .await
-        .expect("a link is not held behind the silent one");
-    assert!(linked.is_ok(), "{linked:?}");
+async fn a_host_cannot_pair_under_a_second_t3_label() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let host = paired_host(&b, &address, "linked-host").await;
+    host.t3_pairing("Laptop").await.unwrap();
+    host.t3_pairing("Laptop ").await.unwrap();
+    assert_refused(host.t3_pairing("Desk").await, "\"Laptop\"");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_a_host_ends_its_session_under_the_label_t3_stores_for_a_long_name() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let host = paired_host(&b, &address, "linked-host").await;
+    let name = "N".repeat(120);
+    let pairing = host.t3_pairing(&name).await.unwrap();
+    redeem_as(
+        &dir.path().join("decoy"),
+        &name,
+        &pairing.url,
+        &pairing.code,
+    );
+    let stored: String = format!("T3 Code · {name}").chars().take(100).collect();
+    let home_b = dir.path().join("b");
+    assert_eq!(link_sessions(&home_b, &stored).len(), 1);
+
+    b.revoke_client("linked-host").await.unwrap();
+
+    assert!(link_sessions(&home_b, &stored).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let alpha = paired_host(&b, &address, "alpha-host").await;
+    let other = paired_host(&b, &address, "other-host").await;
+    other.t3_pairing("Beta").await.unwrap();
+    let pairing = alpha.t3_pairing("Alpha").await.unwrap();
+    redeem_as(
+        &dir.path().join("decoy"),
+        "Decoy",
+        &pairing.url,
+        &pairing.code,
+    );
+    let home_b = dir.path().join("b");
+    assert_eq!(link_sessions(&home_b, "T3 Code · Decoy").len(), 1);
+
+    b.revoke_client("other-host").await.unwrap();
+
+    assert!(link_sessions(&home_b, "T3 Code · Decoy").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_a_host_keeps_the_session_of_another_paired_host() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let alpha = paired_host(&b, &address, "alpha-host").await;
+    let beta = paired_host(&b, &address, "beta-host").await;
+    let alpha_pairing = alpha.t3_pairing("Alpha").await.unwrap();
+    let beta_pairing = beta.t3_pairing("Beta").await.unwrap();
+    redeem_as(
+        &dir.path().join("decoy-alpha"),
+        "Alpha",
+        &alpha_pairing.url,
+        &alpha_pairing.code,
+    );
+    redeem_as(
+        &dir.path().join("decoy-beta"),
+        "Beta",
+        &beta_pairing.url,
+        &beta_pairing.code,
+    );
+    let home_b = dir.path().join("b");
+    assert_eq!(link_sessions(&home_b, "T3 Code · Alpha").len(), 1);
+    assert_eq!(link_sessions(&home_b, "T3 Code · Beta").len(), 1);
+
+    b.revoke_client("beta-host").await.unwrap();
+
+    assert!(link_sessions(&home_b, "T3 Code · Beta").is_empty());
+    assert_eq!(link_sessions(&home_b, "T3 Code · Alpha").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pairing_code_the_host_holds_cannot_be_redeemed_after_its_revoke() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let host = paired_host(&b, &address, "linked-host").await;
+    let redeemed = host.t3_pairing("Laptop").await.unwrap();
+    let held = host.t3_pairing("Laptop").await.unwrap();
+    redeem_as(
+        &dir.path().join("redeemed"),
+        "Laptop",
+        &redeemed.url,
+        &redeemed.code,
+    );
+
+    b.revoke_client("linked-host").await.unwrap();
+
+    let output = redeem(&dir.path().join("held"), "Laptop", &held.url, &held.code);
+    assert!(
+        !output.status.success(),
+        "a pairing code the host held before its revoke still redeemed"
+    );
 }

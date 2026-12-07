@@ -157,3 +157,14 @@ fn a_server_of_another_release_fails_at_once_naming_both() {
         ))
     );
 }
+
+#[test]
+fn t3_stays_on_loopback_and_publishes_itself_through_tailscale_serve() {
+    let args = crate::t3::server::serve_args();
+    assert!(args.contains(&"--tailscale-serve"), "{args:?}");
+    let host = args
+        .iter()
+        .position(|arg| *arg == "--host")
+        .map(|at| args[at + 1]);
+    assert_eq!(host, Some("127.0.0.1"), "{args:?}");
+}

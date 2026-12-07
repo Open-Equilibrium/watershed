@@ -9,7 +9,6 @@ use super::model::{
     RegistryBlock, ResolvedRegistry, ScriptRuntime, SubflowStart, ToolBlock, ToolCommand, ToolKind,
     ValueContract, ValuePredicate,
 };
-use serde_json::Value;
 use std::{
     ops::Deref,
     path::{Path, PathBuf},
@@ -140,9 +139,7 @@ fn true_predicate() -> ValuePredicate {
 }
 
 fn assert_missing_reference(blocks: Vec<RegistryBlock>, expected: &str) {
-    let error = ResolvedRegistry::from_blocks(blocks).expect_err("missing reference rejected");
-    assert!(error.to_string().contains("references missing"));
-    match error {
+    match ResolvedRegistry::from_blocks(blocks).expect_err("missing reference rejected") {
         RegistryError::MissingReference { reference_kind, .. } => {
             assert_eq!(reference_kind, expected)
         }
@@ -150,15 +147,16 @@ fn assert_missing_reference(blocks: Vec<RegistryBlock>, expected: &str) {
     }
 }
 
-fn flow_chain_blocks(depth: usize) -> Vec<RegistryBlock> {
+fn flow_chain_blocks(depth: usize, copies: usize) -> Vec<RegistryBlock> {
     (0..depth)
         .flat_map(|index| {
-            let child = (index + 1 < depth).then(|| format!("flow-{:03}", index + 1));
+            let children = if index + 1 < depth {
+                vec![format!("flow-{:03}", index + 1); copies]
+            } else {
+                Vec::new()
+            };
             [
-                RegistryBlock::Phase(starting_phase(
-                    &format!("chain-phase-{index:03}"),
-                    child.into_iter().collect(),
-                )),
+                RegistryBlock::Phase(starting_phase(&format!("chain-phase-{index:03}"), children)),
                 RegistryBlock::Flow(FlowBlock {
                     identity: BlockIdentity {
                         id: format!("flow-{index:03}"),
@@ -202,44 +200,9 @@ fn phase_chain_block(index: usize, depth: usize) -> PhaseBlock {
     }
 }
 
-fn duplicated_subflow_tail_blocks(depth: usize) -> Vec<RegistryBlock> {
-    (0..depth)
-        .flat_map(|index| {
-            let child = (index + 1 < depth).then(|| format!("dup-flow-{:03}", index + 1));
-            [
-                RegistryBlock::Phase(starting_phase(
-                    &format!("dup-phase-{index:03}"),
-                    child
-                        .into_iter()
-                        .flat_map(|child| [child.clone(), child])
-                        .collect(),
-                )),
-                RegistryBlock::Flow(FlowBlock {
-                    identity: BlockIdentity {
-                        id: format!("dup-flow-{index:03}"),
-                        name: format!("DupFlow {index:03}"),
-                    },
-                    phase_refs: vec![format!("dup-phase-{index:03}")],
-                    transitions: Vec::new(),
-                }),
-            ]
-        })
-        .collect()
-}
-
 fn registry_schema() -> serde_json::Value {
     serde_json::from_str(include_str!("../schemas/registry-block.schema.json"))
         .expect("schema is valid JSON")
-}
-
-fn schema_rule_forbids_required_field(rule: &Value, field: &str) -> bool {
-    rule["not"]["anyOf"].as_array().is_some_and(|entries| {
-        entries.iter().any(|entry| {
-            entry["required"]
-                .as_array()
-                .is_some_and(|items| items.contains(&serde_json::json!(field)))
-        })
-    })
 }
 
 struct TempRegistryDir(PathBuf);

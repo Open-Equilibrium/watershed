@@ -255,7 +255,6 @@ fn process_cleanup_unknown_keeps_the_answer_records_the_mark_and_stops_the_run()
     let (execution, provider, attempts, sink, tools) = execute_scripted_productive_case_with_tools(
         "tool-cleanup-unknown-fixture",
         [single_tool_provider_turn("response-tool", "call-tool")],
-        |_| {},
         |tools| tools.cleanup_unknown = true,
     )
     .expect("a recorded cleanup-unknown Tool closes the Run without a Protocol error");
