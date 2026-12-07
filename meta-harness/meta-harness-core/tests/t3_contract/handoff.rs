@@ -11,8 +11,8 @@ fn departed(snapshot: &Snapshot) -> Option<String> {
 async fn linked_repos() -> (tempdir::Dir, PathBuf, PathBuf, Hosts, String) {
     let dir = tempdir::Dir::new();
     let (origin, url) = shared_remote(dir.path());
-    let repo_a = clone_project(dir.path(), &origin, &url, "a");
-    let repo_b = clone_project(dir.path(), &origin, &url, "b");
+    let repo_a = clone_project(dir.path(), &origin, &url, "repo-a");
+    let repo_b = clone_project(dir.path(), &origin, &url, "repo-b");
     let (link, name) = linked(dir.path()).await;
     (dir, repo_a, repo_b, link, name)
 }
@@ -65,7 +65,7 @@ async fn a_thread_moves_to_a_linked_host_through_t3_and_its_source_only_reads() 
 async fn a_move_to_a_host_without_the_repository_asks_for_the_project_and_clones_nothing() {
     let dir = tempdir::Dir::new();
     let (origin, url) = shared_remote(dir.path());
-    let repo_a = clone_project(dir.path(), &origin, &url, "a");
+    let repo_a = clone_project(dir.path(), &origin, &url, "repo-a");
     let (link, _name) = linked(dir.path()).await;
     let project_a = link.a.1.project(&repo_a).await.unwrap();
     let thread = project_a
