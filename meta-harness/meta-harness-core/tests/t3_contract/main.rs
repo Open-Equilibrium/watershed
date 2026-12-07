@@ -31,5 +31,6 @@ mod support;
 mod terminal;
 mod threads;
 mod usage;
+mod workflows;
 
 use support::*;

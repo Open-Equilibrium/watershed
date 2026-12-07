@@ -640,6 +640,8 @@ impl Session {
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
             HostCall::Usage { days } => to(host.usage(days).await?),
+            HostCall::Workflows => to(host.workflow_runs().await?),
+            HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
             HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),
         }
     }

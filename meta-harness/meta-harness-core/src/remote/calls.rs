@@ -8,7 +8,7 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, HostProject, HostSettings, HostSettingsPatch, HostThread,
     ModelChoice, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderStatus,
-    UsageReport,
+    UsageReport, WorkflowRunDetail, WorkflowRunSummary,
 };
 
 use super::Host;
@@ -153,6 +153,15 @@ impl Host {
 
     pub async fn usage(&self, days: u32) -> Result<UsageReport, String> {
         self.call(Call::Host(HostCall::Usage { days })).await
+    }
+
+    pub async fn workflow_runs(&self) -> Result<Vec<WorkflowRunSummary>, String> {
+        self.call(Call::Host(HostCall::Workflows)).await
+    }
+
+    pub async fn workflow_run(&self, run_id: &str) -> Result<WorkflowRunDetail, String> {
+        self.call(Call::Host(HostCall::WorkflowRun(run_id.to_owned())))
+            .await
     }
 
     pub async fn config(&self) -> Result<Current, String> {

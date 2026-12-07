@@ -8,6 +8,7 @@ pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_status;
 pub(crate) mod usage;
+pub(crate) mod workflows;
 
 use crate::git::text;
 use crate::host_settings::{HostSettings, HostSettingsPatch};

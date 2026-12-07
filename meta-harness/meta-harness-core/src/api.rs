@@ -139,6 +139,8 @@ pub(crate) enum HostCall {
     Usage {
         days: u32,
     },
+    Workflows,
+    WorkflowRun(String),
     Catalog {
         cwd: String,
         instance: String,

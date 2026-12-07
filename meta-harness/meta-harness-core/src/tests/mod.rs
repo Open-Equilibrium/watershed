@@ -24,6 +24,7 @@ mod thread;
 mod timeouts;
 mod usage;
 mod visible;
+mod workflows;
 
 use std::future::Future;
 use std::ops::Deref;
