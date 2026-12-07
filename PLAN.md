@@ -20,6 +20,7 @@ Approved after the dependency audit of 2026-11-23.
 - A supported OpenSSL for SQLCipher before Liquid builds for Linux, Windows or Android (ADR-0319).
 - Before Android: keyring-core with a store per platform. Before Windows or Android: native_toolchain_rust 1.1.1 or later in the lock.
 - Before each product's first release: third-party notices in every bundle for SQLCipher, OpenSSL and the linked Rust crates.
+- Before Liquid builds for Windows ARM64 or Android: a clang toolchain in CI for aws-lc-sys (ADR-0354). Take AWS-LC 5.13 or later once an aws-lc-sys release vendors it.
 
 ## T3 Code 0.1.14 refactor
 
