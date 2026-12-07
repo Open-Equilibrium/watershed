@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -945,7 +946,6 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<void> openInEditor(String editor) async =>
       calls.add('open in editor $editor');
 
-  @override
   int resourceReads = 0;
   Completer<void>? resourceGate;
   Object? resourceError;

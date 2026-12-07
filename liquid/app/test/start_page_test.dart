@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';

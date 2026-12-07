@@ -4,13 +4,13 @@ use meta_harness_core::{
     SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle,
 };
 
-use crate::api::project_settings::{
-    BridgeProjectAction, BridgeProjectFileStatus, BridgeProjectSettings, BridgeProjectSettingsPatch,
-};
-use crate::api::session::{
+use crate::api::host_settings::{
     BridgeBranchNamingMode, BridgeHostSettings, BridgeHostSettingsPatch, BridgeKeepWhen,
     BridgeRetention, BridgeSnoozeDay, BridgeSnoozeKind, BridgeSnoozePreset,
     BridgeWorktreeSubmodules, BridgeWritingMode,
+};
+use crate::api::project_settings::{
+    BridgeProjectAction, BridgeProjectFileStatus, BridgeProjectSettings, BridgeProjectSettingsPatch,
 };
 
 fn script(id: &str) -> ProjectScriptConfig {

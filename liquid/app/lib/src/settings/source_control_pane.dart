@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../agent/start_page.dart';
 import '../controls.dart';
 import '../rust/api/session.dart';
+import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
 import '../session/model_favorites.dart';
 import '../theme/tokens.g.dart';

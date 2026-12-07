@@ -8,11 +8,12 @@ use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
 use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeItemKind};
 use crate::api::git::{BridgeGitAction, BridgeGitProgressKind, BridgeReviewVerdict};
+use crate::api::host_settings::BridgeHostSettingsPatch;
 use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
 use crate::api::session::RUNTIME;
 use crate::api::session::{
-    AgentHost, AgentProject, AgentSession, BridgeHostSettingsPatch, BridgeModelChoice,
-    BridgeModelFavorite, BridgePermissions, BridgeThreadChange, BridgeThreadSummary,
+    AgentHost, AgentProject, AgentSession, BridgeModelChoice, BridgeModelFavorite,
+    BridgePermissions, BridgeThreadChange, BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 

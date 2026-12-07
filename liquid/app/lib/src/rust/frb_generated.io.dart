@@ -16,6 +16,7 @@ import 'api/files.dart';
 import 'api/git.dart';
 import 'api/handoff.dart';
 import 'api/history.dart';
+import 'api/host_settings.dart';
 import 'api/hosts.dart';
 import 'api/markdown.dart';
 import 'api/media.dart';

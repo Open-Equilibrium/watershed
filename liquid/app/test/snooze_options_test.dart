@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
 
 void main() {

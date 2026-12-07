@@ -11,6 +11,7 @@ pub mod files;
 pub mod git;
 pub mod handoff;
 pub mod history;
+pub mod host_settings;
 pub mod hosts;
 pub mod markdown;
 pub mod media;

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../rust/api/agents.dart';
+import '../rust/api/host_settings.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';

@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/session.dart';
+import '../rust/api/host_settings.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';

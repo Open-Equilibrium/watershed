@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/attachments.dart';
+import '../rust/api/host_settings.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';

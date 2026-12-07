@@ -11,6 +11,7 @@ import 'events.dart';
 import 'files.dart';
 import 'git.dart';
 import 'handoff.dart';
+import 'host_settings.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -21,7 +22,7 @@ import 'usage.dart';
 import 'workflows.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -391,8 +392,6 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<String?> worktree();
 }
 
-enum BridgeBranchNamingMode { static_, semantic, custom }
-
 class BridgeCatalog {
   final List<BridgeSlashCommand> commands;
   final List<BridgeProviderSkill> skills;
@@ -409,235 +408,6 @@ class BridgeCatalog {
           runtimeType == other.runtimeType &&
           commands == other.commands &&
           skills == other.skills;
-}
-
-class BridgeHostSettings {
-  final bool settleOnMerge;
-  final int? settleAfterDays;
-  final bool keepPullRequests;
-  final bool startFromRemote;
-  final BridgeWritingMode writingMode;
-  final String customInstructions;
-  final bool followTemplates;
-  final List<BridgeSnoozePreset> snoozePresets;
-  final bool autoResumeLimitedThreads;
-  final bool snoozeLimitedThreads;
-  final String addProjectBaseDirectory;
-  final bool ghqCloneLayout;
-  final String threadTitleInstructions;
-  final String worktreesDirectory;
-  final BridgeWorktreeSubmodules worktreeSubmodules;
-  final BridgeBranchNamingMode branchNamingMode;
-  final String branchNamePrefix;
-  final String branchNameInstructions;
-  final BridgeKeepWhen worktreeKeepWhen;
-  final BridgeRetention worktreeAfter;
-  final BridgeRetention worktreeSettledAfter;
-  final bool worktreeOnDelete;
-  final bool worktreeOnMerge;
-  final bool worktreeUnchanged;
-
-  const BridgeHostSettings({
-    required this.settleOnMerge,
-    this.settleAfterDays,
-    required this.keepPullRequests,
-    required this.startFromRemote,
-    required this.writingMode,
-    required this.customInstructions,
-    required this.followTemplates,
-    required this.snoozePresets,
-    required this.autoResumeLimitedThreads,
-    required this.snoozeLimitedThreads,
-    required this.addProjectBaseDirectory,
-    required this.ghqCloneLayout,
-    required this.threadTitleInstructions,
-    required this.worktreesDirectory,
-    required this.worktreeSubmodules,
-    required this.branchNamingMode,
-    required this.branchNamePrefix,
-    required this.branchNameInstructions,
-    required this.worktreeKeepWhen,
-    required this.worktreeAfter,
-    required this.worktreeSettledAfter,
-    required this.worktreeOnDelete,
-    required this.worktreeOnMerge,
-    required this.worktreeUnchanged,
-  });
-
-  @override
-  int get hashCode =>
-      settleOnMerge.hashCode ^
-      settleAfterDays.hashCode ^
-      keepPullRequests.hashCode ^
-      startFromRemote.hashCode ^
-      writingMode.hashCode ^
-      customInstructions.hashCode ^
-      followTemplates.hashCode ^
-      snoozePresets.hashCode ^
-      autoResumeLimitedThreads.hashCode ^
-      snoozeLimitedThreads.hashCode ^
-      addProjectBaseDirectory.hashCode ^
-      ghqCloneLayout.hashCode ^
-      threadTitleInstructions.hashCode ^
-      worktreesDirectory.hashCode ^
-      worktreeSubmodules.hashCode ^
-      branchNamingMode.hashCode ^
-      branchNamePrefix.hashCode ^
-      branchNameInstructions.hashCode ^
-      worktreeKeepWhen.hashCode ^
-      worktreeAfter.hashCode ^
-      worktreeSettledAfter.hashCode ^
-      worktreeOnDelete.hashCode ^
-      worktreeOnMerge.hashCode ^
-      worktreeUnchanged.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeHostSettings &&
-          runtimeType == other.runtimeType &&
-          settleOnMerge == other.settleOnMerge &&
-          settleAfterDays == other.settleAfterDays &&
-          keepPullRequests == other.keepPullRequests &&
-          startFromRemote == other.startFromRemote &&
-          writingMode == other.writingMode &&
-          customInstructions == other.customInstructions &&
-          followTemplates == other.followTemplates &&
-          snoozePresets == other.snoozePresets &&
-          autoResumeLimitedThreads == other.autoResumeLimitedThreads &&
-          snoozeLimitedThreads == other.snoozeLimitedThreads &&
-          addProjectBaseDirectory == other.addProjectBaseDirectory &&
-          ghqCloneLayout == other.ghqCloneLayout &&
-          threadTitleInstructions == other.threadTitleInstructions &&
-          worktreesDirectory == other.worktreesDirectory &&
-          worktreeSubmodules == other.worktreeSubmodules &&
-          branchNamingMode == other.branchNamingMode &&
-          branchNamePrefix == other.branchNamePrefix &&
-          branchNameInstructions == other.branchNameInstructions &&
-          worktreeKeepWhen == other.worktreeKeepWhen &&
-          worktreeAfter == other.worktreeAfter &&
-          worktreeSettledAfter == other.worktreeSettledAfter &&
-          worktreeOnDelete == other.worktreeOnDelete &&
-          worktreeOnMerge == other.worktreeOnMerge &&
-          worktreeUnchanged == other.worktreeUnchanged;
-}
-
-class BridgeHostSettingsPatch {
-  final bool? settleOnMerge;
-  final int? settleAfterDays;
-  final bool settleAfterOff;
-  final bool? keepPullRequests;
-  final bool? startFromRemote;
-  final BridgeWritingMode? writingMode;
-  final String? customInstructions;
-  final bool? followTemplates;
-  final List<BridgeSnoozePreset>? snoozePresets;
-  final bool? autoResumeLimitedThreads;
-  final bool? snoozeLimitedThreads;
-  final String? addProjectBaseDirectory;
-  final bool? ghqCloneLayout;
-  final String? threadTitleInstructions;
-  final String? worktreesDirectory;
-  final BridgeWorktreeSubmodules? worktreeSubmodules;
-  final BridgeBranchNamingMode? branchNamingMode;
-  final String? branchNamePrefix;
-  final String? branchNameInstructions;
-  final BridgeKeepWhen? worktreeKeepWhen;
-  final BridgeRetention? worktreeAfter;
-  final BridgeRetention? worktreeSettledAfter;
-  final bool? worktreeOnDelete;
-  final bool? worktreeOnMerge;
-  final bool? worktreeUnchanged;
-
-  const BridgeHostSettingsPatch({
-    this.settleOnMerge,
-    this.settleAfterDays,
-    required this.settleAfterOff,
-    this.keepPullRequests,
-    this.startFromRemote,
-    this.writingMode,
-    this.customInstructions,
-    this.followTemplates,
-    this.snoozePresets,
-    this.autoResumeLimitedThreads,
-    this.snoozeLimitedThreads,
-    this.addProjectBaseDirectory,
-    this.ghqCloneLayout,
-    this.threadTitleInstructions,
-    this.worktreesDirectory,
-    this.worktreeSubmodules,
-    this.branchNamingMode,
-    this.branchNamePrefix,
-    this.branchNameInstructions,
-    this.worktreeKeepWhen,
-    this.worktreeAfter,
-    this.worktreeSettledAfter,
-    this.worktreeOnDelete,
-    this.worktreeOnMerge,
-    this.worktreeUnchanged,
-  });
-
-  static Future<BridgeHostSettingsPatch> default_() =>
-      RustLib.instance.api.crateApiSessionBridgeHostSettingsPatchDefault();
-
-  @override
-  int get hashCode =>
-      settleOnMerge.hashCode ^
-      settleAfterDays.hashCode ^
-      settleAfterOff.hashCode ^
-      keepPullRequests.hashCode ^
-      startFromRemote.hashCode ^
-      writingMode.hashCode ^
-      customInstructions.hashCode ^
-      followTemplates.hashCode ^
-      snoozePresets.hashCode ^
-      autoResumeLimitedThreads.hashCode ^
-      snoozeLimitedThreads.hashCode ^
-      addProjectBaseDirectory.hashCode ^
-      ghqCloneLayout.hashCode ^
-      threadTitleInstructions.hashCode ^
-      worktreesDirectory.hashCode ^
-      worktreeSubmodules.hashCode ^
-      branchNamingMode.hashCode ^
-      branchNamePrefix.hashCode ^
-      branchNameInstructions.hashCode ^
-      worktreeKeepWhen.hashCode ^
-      worktreeAfter.hashCode ^
-      worktreeSettledAfter.hashCode ^
-      worktreeOnDelete.hashCode ^
-      worktreeOnMerge.hashCode ^
-      worktreeUnchanged.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeHostSettingsPatch &&
-          runtimeType == other.runtimeType &&
-          settleOnMerge == other.settleOnMerge &&
-          settleAfterDays == other.settleAfterDays &&
-          settleAfterOff == other.settleAfterOff &&
-          keepPullRequests == other.keepPullRequests &&
-          startFromRemote == other.startFromRemote &&
-          writingMode == other.writingMode &&
-          customInstructions == other.customInstructions &&
-          followTemplates == other.followTemplates &&
-          snoozePresets == other.snoozePresets &&
-          autoResumeLimitedThreads == other.autoResumeLimitedThreads &&
-          snoozeLimitedThreads == other.snoozeLimitedThreads &&
-          addProjectBaseDirectory == other.addProjectBaseDirectory &&
-          ghqCloneLayout == other.ghqCloneLayout &&
-          threadTitleInstructions == other.threadTitleInstructions &&
-          worktreesDirectory == other.worktreesDirectory &&
-          worktreeSubmodules == other.worktreeSubmodules &&
-          branchNamingMode == other.branchNamingMode &&
-          branchNamePrefix == other.branchNamePrefix &&
-          branchNameInstructions == other.branchNameInstructions &&
-          worktreeKeepWhen == other.worktreeKeepWhen &&
-          worktreeAfter == other.worktreeAfter &&
-          worktreeSettledAfter == other.worktreeSettledAfter &&
-          worktreeOnDelete == other.worktreeOnDelete &&
-          worktreeOnMerge == other.worktreeOnMerge &&
-          worktreeUnchanged == other.worktreeUnchanged;
 }
 
 class BridgeHostThread {
@@ -657,8 +427,6 @@ class BridgeHostThread {
           root == other.root &&
           thread == other.thread;
 }
-
-enum BridgeKeepWhen { anyLocalFiles, uncommittedChanges, trackedChanges }
 
 class BridgeModel {
   final String id;
@@ -882,24 +650,6 @@ class BridgeQuestionAnswer {
           typed == other.typed;
 }
 
-class BridgeRetention {
-  final bool enabled;
-  final int days;
-
-  const BridgeRetention({required this.enabled, required this.days});
-
-  @override
-  int get hashCode => enabled.hashCode ^ days.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeRetention &&
-          runtimeType == other.runtimeType &&
-          enabled == other.enabled &&
-          days == other.days;
-}
-
 class BridgeReviewComment {
   final String sectionId;
   final String sectionTitle;
@@ -967,48 +717,6 @@ class BridgeSlashCommand {
           runtimeType == other.runtimeType &&
           name == other.name &&
           description == other.description;
-}
-
-enum BridgeSnoozeDay {
-  today,
-  tomorrow,
-  monday,
-  tuesday,
-  wednesday,
-  thursday,
-  friday,
-  saturday,
-  sunday,
-}
-
-enum BridgeSnoozeKind { after, at }
-
-class BridgeSnoozePreset {
-  final BridgeSnoozeKind kind;
-  final int minutes;
-  final BridgeSnoozeDay day;
-  final String time;
-
-  const BridgeSnoozePreset({
-    required this.kind,
-    required this.minutes,
-    required this.day,
-    required this.time,
-  });
-
-  @override
-  int get hashCode =>
-      kind.hashCode ^ minutes.hashCode ^ day.hashCode ^ time.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSnoozePreset &&
-          runtimeType == other.runtimeType &&
-          kind == other.kind &&
-          minutes == other.minutes &&
-          day == other.day &&
-          time == other.time;
 }
 
 class BridgeSubscription {
@@ -1175,7 +883,3 @@ class BridgeThreadSummary {
           state == other.state &&
           placement == other.placement;
 }
-
-enum BridgeWorktreeSubmodules { inherit, recursive, topLevel, skip }
-
-enum BridgeWritingMode { repoConventions, conventionalCommits, custom }

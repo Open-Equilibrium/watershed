@@ -16,6 +16,7 @@ import 'api/files.dart';
 import 'api/git.dart';
 import 'api/handoff.dart';
 import 'api/history.dart';
+import 'api/host_settings.dart';
 import 'api/hosts.dart';
 import 'api/markdown.dart';
 import 'api/media.dart';
@@ -94,7 +95,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1597417642;
+  int get rustContentHash => -1574442250;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1190,7 +1191,7 @@ abstract class RustLibApi extends BaseApi {
   Future<BridgeDrawingEdit> crateApiDrawingBridgeDrawingEditDefault();
 
   Future<BridgeHostSettingsPatch>
-  crateApiSessionBridgeHostSettingsPatchDefault();
+  crateApiHostSettingsBridgeHostSettingsPatchDefault();
 
   Future<BridgeProjectSettingsPatch>
   crateApiProjectSettingsBridgeProjectSettingsPatchDefault();
@@ -9357,7 +9358,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<BridgeHostSettingsPatch>
-  crateApiSessionBridgeHostSettingsPatchDefault() {
+  crateApiHostSettingsBridgeHostSettingsPatchDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9373,14 +9374,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bridge_host_settings_patch,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiSessionBridgeHostSettingsPatchDefaultConstMeta,
+        constMeta: kCrateApiHostSettingsBridgeHostSettingsPatchDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSessionBridgeHostSettingsPatchDefaultConstMeta =>
+  TaskConstMeta
+  get kCrateApiHostSettingsBridgeHostSettingsPatchDefaultConstMeta =>
       const TaskConstMeta(
         debugName: "bridge_host_settings_patch_default",
         argNames: [],

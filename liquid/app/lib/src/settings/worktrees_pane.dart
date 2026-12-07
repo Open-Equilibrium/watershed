@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/session.dart';
+import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
 import 'host_settings_pane.dart';
 

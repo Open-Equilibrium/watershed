@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../rust/api/session.dart';
+import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
