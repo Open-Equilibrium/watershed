@@ -132,21 +132,11 @@ class UnifiedLineRow extends StatelessWidget {
     final old = _lineParts(context, line, line.oldNumber);
     final now = _lineParts(context, line, line.newNumber);
     final numbers = Row(children: [old.number, now.number]);
-    final target = onComment;
     return Container(
       color: selected ? context.ws.accentSubtle : old.background,
       child: Row(
         children: [
-          target == null
-              ? numbers
-              : Semantics(
-                  button: true,
-                  label: 'Comment on line ${lineNumberOf(line)}',
-                  child: InkWell(
-                    onTap: target,
-                    child: ExcludeSemantics(child: numbers),
-                  ),
-                ),
+          _commentTarget(line, numbers, onComment),
           old.sign,
           Expanded(
             child: _code(context, line, language: language, wrap: wrap),
@@ -157,17 +147,38 @@ class UnifiedLineRow extends StatelessWidget {
   }
 }
 
+/// A line's number as a comment's start when [onComment] is set: pressing it starts one there.
+Widget _commentTarget(DiffLine line, Widget numbers, VoidCallback? onComment) {
+  if (onComment == null) return numbers;
+  return Semantics(
+    button: true,
+    label: 'Comment on line ${lineNumberOf(line)}',
+    child: InkWell(
+      onTap: onComment,
+      child: ExcludeSemantics(child: numbers),
+    ),
+  );
+}
+
 class SplitLineRow extends StatelessWidget {
   const SplitLineRow({
     super.key,
     required this.row,
     this.language = '',
     this.wrap = false,
+    this.selected,
+    this.onComment,
   });
 
   final SplitRow row;
   final String language;
   final bool wrap;
+
+  /// Whether a side's line is within a comment's selected lines.
+  final bool Function(DiffLine line)? selected;
+
+  /// Starts a comment on a side's line when its number is pressed; null where none can start.
+  final ValueChanged<DiffLine>? onComment;
 
   @override
   Widget build(BuildContext context) {
@@ -187,12 +198,19 @@ class SplitLineRow extends StatelessWidget {
         line,
         before ? line.oldNumber : line.newNumber,
       );
+      final comment = onComment;
       return Expanded(
         child: Container(
-          color: parts.background,
+          color: selected?.call(line) == true
+              ? ws.accentSubtle
+              : parts.background,
           child: Row(
             children: [
-              parts.number,
+              _commentTarget(
+                line,
+                parts.number,
+                comment == null ? null : () => comment(line),
+              ),
               parts.sign,
               Expanded(
                 child: _code(context, line, language: language, wrap: wrap),

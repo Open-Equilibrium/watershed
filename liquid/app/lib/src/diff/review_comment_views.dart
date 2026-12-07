@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/session.dart';
@@ -38,7 +40,10 @@ class ReviewCommentBlock extends StatelessWidget {
                 Text(comment.text),
                 Text(
                   comment.rangeLabel,
-                  style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
+                  style: TextStyle(
+                    color: ws.textMuted,
+                    fontSize: WsMetrics.fsSmall,
+                  ),
                 ),
               ],
             ),
@@ -80,50 +85,68 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
     super.dispose();
   }
 
+  void _send() {
+    final text = _text.text.trim();
+    if (text.isNotEmpty) widget.onComment(text);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Container(
-      padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.surface,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            label: 'Comment on lines ${widget.rangeLabel}',
-            textField: true,
-            child: TextField(
-              key: const Key('diff-comment-field'),
-              controller: _text,
-              autofocus: true,
-              minLines: 2,
-              maxLines: 6,
-              decoration: const InputDecoration(
-                hintText: 'Add a comment…',
-                isDense: true,
-                border: InputBorder.none,
+    final modifier = defaultTargetPlatform == TargetPlatform.macOS
+        ? '⌘'
+        : 'Ctrl';
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): _send,
+        const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
+      },
+      child: Container(
+        padding: const EdgeInsets.all(WsMetrics.space3),
+        decoration: BoxDecoration(
+          color: ws.surface,
+          border: Border.all(color: ws.border),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              label: 'Comment on lines ${widget.rangeLabel}',
+              textField: true,
+              child: TextField(
+                key: const Key('diff-comment-field'),
+                controller: _text,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  hintText: 'Add a comment…',
+                  isDense: true,
+                  border: InputBorder.none,
+                ),
               ),
             ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              GhostButton(label: 'Cancel', onPressed: widget.onCancel),
-              const SizedBox(width: WsMetrics.space2),
-              PrimaryButton(
-                label: 'Comment',
-                onPressed: () {
-                  final text = _text.text.trim();
-                  if (text.isNotEmpty) widget.onComment(text);
-                },
-              ),
-            ],
-          ),
-        ],
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: WsMetrics.space2,
+              runSpacing: WsMetrics.space2,
+              children: [
+                Text(
+                  '$modifier + Enter to send',
+                  style: TextStyle(
+                    color: ws.textFaint,
+                    fontSize: WsMetrics.fsSmall,
+                  ),
+                ),
+                GhostButton(label: 'Cancel', onPressed: widget.onCancel),
+                PrimaryButton(label: 'Comment', onPressed: _send),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

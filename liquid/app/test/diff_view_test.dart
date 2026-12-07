@@ -417,8 +417,16 @@ void main() {
     );
     await tester.tap(find.text('Comment'));
     await tester.pumpAndSettle();
-    expect(find.text('Rename this.'), findsOneWidget, reason: 'kept on its lines');
-    expect(find.text('a.txt +2 to +3'), findsOneWidget, reason: 'the composer chip');
+    expect(
+      find.text('Rename this.'),
+      findsOneWidget,
+      reason: 'kept on its lines',
+    );
+    expect(
+      find.text('a.txt +2 to +3'),
+      findsOneWidget,
+      reason: 'the composer chip',
+    );
 
     await tester.enterText(find.byKey(const Key('composer')), 'Please fix it');
     await tester.pumpAndSettle();
@@ -429,9 +437,79 @@ void main() {
     expect(sent.text, 'Rename this.');
     expect(sent.rangeLabel, '+2 to +3');
     expect(sent.filePath, 'a.txt');
-    expect(find.text('a.txt +2 to +3'), findsNothing, reason: 'sent with the message');
+    expect(
+      find.text('a.txt +2 to +3'),
+      findsNothing,
+      reason: 'sent with the message',
+    );
     semantics.dispose();
   });
+
+  testWidgets('⌘⏎ sends the comment in its box, as T3 Code does', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('a.txt')],
+      patches: {'a.txt': '@@ -1 +1,2 @@\n a\n+b\n'},
+    );
+    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('diff-comment-field')),
+      'Rename this.',
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Rename this.'),
+      findsOneWidget,
+      reason: 'kept on its line',
+    );
+    expect(find.byKey(const Key('diff-comment-field')), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets(
+    'in Split a comment starts on a side\'s line number and stays under it',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final settings = DiffSettingsController();
+      await show(
+        tester,
+        turns: twoTurns,
+        changes: [fileOf('a.txt', added: 1)],
+        patches: {'a.txt': '@@ -1 +1,2 @@\n a\n+b\n'},
+        diffSettings: settings,
+      );
+      await press(tester, LogicalKeyboardKey.keyU);
+      expect(settings.value.layout, DiffLayout.split);
+
+      await tester.tap(find.bySemanticsLabel('Comment on line 2'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('diff-comment-field')),
+        'Rename this.',
+      );
+      await tester.tap(find.text('Comment'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Rename this.'),
+        findsOneWidget,
+        reason: 'kept on its line',
+      );
+      expect(
+        find.text('a.txt +2'),
+        findsOneWidget,
+        reason: 'the composer chip',
+      );
+      semantics.dispose();
+    },
+  );
 
   testWidgets('reverts the shown turn, but not all turns', (tester) async {
     await show(tester, turns: twoTurns, changes: [fileOf('a.txt')]);

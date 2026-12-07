@@ -237,10 +237,8 @@ class _Lines extends StatelessWidget {
   final List<DiffLine> lines;
   final DiffSettings settings;
 
-  /// Comments run on unified lines only; a split view shows none and starts none.
+  /// Comments start on a line's number in either layout, and each shows under its last line.
   final DiffComments? comments;
-
-  bool get _unified => comments != null && settings.layout != DiffLayout.split;
 
   @override
   Widget build(BuildContext context) {
@@ -249,11 +247,26 @@ class _Lines extends StatelessWidget {
     final wrap = settings.wordWrap;
     final scaler = MediaQuery.textScalerOf(context);
     final rowHeight = UnifiedLineRow.heightIn(scaler);
-    Widget sized(Widget row) => wrap ? row : SizedBox(height: rowHeight, child: row);
+    Widget sized(Widget row) =>
+        wrap ? row : SizedBox(height: rowHeight, child: row);
+    final indexes = {for (final (index, line) in lines.indexed) line: index};
     final rows = <Widget>[
       if (split)
-        for (final row in splitRows(lines))
-          sized(SplitLineRow(row: row, language: language, wrap: wrap))
+        for (final row in splitRows(lines)) ...[
+          sized(
+            SplitLineRow(
+              row: row,
+              language: language,
+              wrap: wrap,
+              selected: (line) => _selected(indexes[line]!),
+              onComment: comments == null
+                  ? null
+                  : (line) => _select(indexes[line]!),
+            ),
+          ),
+          for (final line in {row.left, row.right})
+            if (line != null) ..._commentsEndingAt(indexes[line]),
+        ]
       else
         for (final (index, line) in lines.indexed) ...[
           sized(
@@ -262,12 +275,12 @@ class _Lines extends StatelessWidget {
               language: language,
               wrap: wrap,
               selected: _selected(index),
-              onComment: _unified && line.kind != DiffKind.hunk
+              onComment: comments != null && line.kind != DiffKind.hunk
                   ? () => _select(index)
                   : null,
             ),
           ),
-          if (_unified) ..._commentsEndingAt(index),
+          ..._commentsEndingAt(index),
         ],
     ];
     if (wrap) {
@@ -327,10 +340,13 @@ class _Lines extends StatelessWidget {
   }
 
   /// The saved comments and the draft that end on [index], each under its last line.
-  Iterable<Widget> _commentsEndingAt(int index) sync* {
-    final shared = comments!;
+  Iterable<Widget> _commentsEndingAt(int? index) sync* {
+    final shared = comments;
+    if (shared == null || index == null) return;
     for (final comment in shared.comments) {
-      if (comment.filePath != change.path || comment.endIndex != index) continue;
+      if (comment.filePath != change.path || comment.endIndex != index) {
+        continue;
+      }
       yield Padding(
         padding: const EdgeInsets.all(WsMetrics.space3),
         child: ReviewCommentBlock(
