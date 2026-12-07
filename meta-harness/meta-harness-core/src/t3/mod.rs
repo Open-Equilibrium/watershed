@@ -1,5 +1,6 @@
 mod cli;
 mod client;
+mod http;
 mod live;
 mod projection;
 pub(crate) mod server;

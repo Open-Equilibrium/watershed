@@ -13,6 +13,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
+use super::http::{Fetched, Http, Issue};
 use crate::util::{TIMEOUT, lock};
 
 const ORCHESTRATION_PROTOCOL: u32 = 2;
@@ -28,8 +29,6 @@ const FIRST_WAIT: Duration = Duration::from_secs(10);
 const LOST_CALL: &str = "T3 closed the connection before it answered; the call was not sent again";
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
-
-type Issue = Arc<dyn Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Failure {
@@ -69,6 +68,7 @@ type Link = Arc<Mutex<State>>;
 pub(crate) struct Client {
     link: Link,
     next: Arc<AtomicU64>,
+    http: Arc<Http>,
 }
 
 struct Waiting {
@@ -120,6 +120,7 @@ impl Client {
         issue: impl Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync + 'static,
     ) -> Result<Self, String> {
         let issue: Issue = Arc::new(issue);
+        let http = Http::new(origin, issue.clone())?;
         let socket = open(origin, &issue).await?;
         let link: Link = Arc::default();
         let served = install(&link, socket);
@@ -128,7 +129,12 @@ impl Client {
         Ok(Self {
             link,
             next: Arc::new(AtomicU64::new(1)),
+            http: Arc::new(http),
         })
+    }
+
+    pub async fn get(&self, path: &str) -> Result<Fetched, String> {
+        self.http.get(path).await
     }
 
     fn request(&self, id: &str, frame: &Value, waiter: Waiter) -> Result<(), String> {

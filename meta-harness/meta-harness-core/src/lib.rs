@@ -37,7 +37,9 @@ pub use event::{
     AgentEvent, ApprovalOption, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Question,
     Request, RequestId, StepStatus, TaskStep, TurnId, Usage,
 };
-pub use files::{ContentMatch, ContentQuery, ContentSearch, FileContents, Listing, Span};
+pub use files::{
+    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,
+};
 pub use git::{
     BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
     GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,

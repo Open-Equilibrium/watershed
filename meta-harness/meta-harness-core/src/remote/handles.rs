@@ -6,9 +6,9 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Attachment, Automation, ContentQuery, ContentSearch, Context, FileContents, FileEntry,
-    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources, Lineage,
-    LineageChanges, Listing, LocalServer, ModelChoice, Permissions, ProjectScript,
+    Attachment, Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents,
+    FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Permissions, ProjectScript,
     PullRequestDetail, PullRequestQuery, PullRequestSummary, Refs, Repository, RequestId,
     ResolvedPullRequest, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
     ThreadEvent, ThreadMatch, ThreadSummary, Turn, UsageLimits, Watch,
@@ -414,6 +414,10 @@ impl Thread {
 
     pub async fn read_file(&self, path: &str) -> Result<FileContents, String> {
         self.call(ThreadCall::ReadFile(path.to_owned())).await
+    }
+
+    pub async fn read_asset(&self, path: &str) -> Result<FileAsset, String> {
+        self.call(ThreadCall::ReadAsset(path.to_owned())).await
     }
 
     pub async fn search_files(&self, query: ContentQuery) -> Result<ContentSearch, String> {

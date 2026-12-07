@@ -19,6 +19,28 @@ pub struct FileContents {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct FileAsset {
+    pub mime_type: String,
+    #[serde(with = "base64_bytes")]
+    pub bytes: Vec<u8>,
+}
+
+mod base64_bytes {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&STANDARD.encode(bytes))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        STANDARD.decode(text).map_err(serde::de::Error::custom)
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ContentQuery {
     pub query: String,
     pub limit: u64,
@@ -77,6 +99,24 @@ impl Files {
                 })
                 .collect(),
             truncated: result["truncated"].as_bool().unwrap_or_default(),
+        })
+    }
+
+    pub async fn asset(&self, path: &str) -> Result<FileAsset, String> {
+        let created = self
+            .client
+            .call(
+                "assets.createUrl",
+                json!({"resource": {"_tag": "draft-workspace-file", "cwd": self.cwd, "path": path}}),
+            )
+            .await?;
+        let url = created["relativeUrl"]
+            .as_str()
+            .ok_or("T3 gave no address for the file")?;
+        let fetched = self.client.get(url).await?;
+        Ok(FileAsset {
+            mime_type: fetched.mime_type,
+            bytes: fetched.bytes,
         })
     }
 

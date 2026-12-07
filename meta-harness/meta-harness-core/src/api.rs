@@ -286,6 +286,7 @@ pub(crate) enum ThreadCall {
     TerminalClose(String),
     ListFiles(Option<String>),
     ReadFile(String),
+    ReadAsset(String),
     SearchFiles(ContentQuery),
     SetAutomationEnabled {
         id: String,

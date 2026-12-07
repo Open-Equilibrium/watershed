@@ -859,6 +859,7 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         ThreadCall::TerminalClose(terminal) => to(thread.terminal_close(&terminal).await?),
         ThreadCall::ListFiles(directory) => to(thread.files().list(directory.as_deref()).await?),
         ThreadCall::ReadFile(path) => to(thread.files().read(&path).await?),
+        ThreadCall::ReadAsset(path) => to(thread.files().asset(&path).await?),
         ThreadCall::SearchFiles(query) => to(thread.files().search(&query).await?),
         ThreadCall::SetAutomationEnabled { id, enabled } => {
             to(thread.set_automation_enabled(&id, enabled).await?)
