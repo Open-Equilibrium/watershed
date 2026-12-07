@@ -9,9 +9,10 @@ use crate::{
     Attachment, Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents,
     FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
     Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Permissions, ProjectScript,
-    PullRequestDetail, PullRequestQuery, PullRequestSummary, Refs, Repository, RequestId,
-    ResolvedPullRequest, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
-    ThreadEvent, ThreadMatch, ThreadSummary, Turn, UsageLimits, Watch,
+    PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary, Refs, Repository,
+    RequestId, ResolvedPullRequest, ReviewVerdict, Snapshot, StartThread, Statistics,
+    TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn,
+    UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -607,5 +608,35 @@ impl Git {
     ) -> Result<(String, Option<PathBuf>), String> {
         self.call(GitCall::PullRequestWorktree(reference.to_owned()))
             .await
+    }
+
+    pub async fn pull_request_files(&self, number: u64) -> Result<Vec<PullRequestFile>, String> {
+        self.call(GitCall::PullRequestFiles(number)).await
+    }
+
+    pub async fn pull_request_timeline(&self, number: u64) -> Result<Vec<TimelineEvent>, String> {
+        self.call(GitCall::PullRequestTimeline(number)).await
+    }
+
+    pub async fn submit_review(
+        &self,
+        number: u64,
+        verdict: ReviewVerdict,
+        body: &str,
+    ) -> Result<(), String> {
+        self.call(GitCall::SubmitReview {
+            number,
+            verdict,
+            body: body.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn comment_on_pull_request(&self, number: u64, body: &str) -> Result<(), String> {
+        self.call(GitCall::CommentOnPullRequest {
+            number,
+            body: body.to_owned(),
+        })
+        .await
     }
 }

@@ -149,3 +149,23 @@ async fn the_pull_requests_page_reaches_t3_which_fails_at_github_offline() {
     assert!(error.contains("could not be read"), "{error}");
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_request_diff_and_review_reach_t3_which_fail_at_github_offline() {
+    let (_dir, repo, home) = fixture();
+    git(
+        &repo,
+        &["remote", "add", "origin", "git@github.com:owner/repo.git"],
+    );
+    let (service, host) = start_service(&home).await;
+    let checkout = host.project(&repo).await.unwrap().git();
+    checkout.status().await.unwrap();
+    let error = checkout.pull_request_files(42).await.unwrap_err();
+    assert!(error.contains("getDiff"), "{error}");
+    let error = checkout
+        .submit_review(42, ReviewVerdict::Approve, "Looks good")
+        .await
+        .unwrap_err();
+    assert!(error.contains("\"operation\":\"submitReview\""), "{error}");
+    service.stop().await;
+}

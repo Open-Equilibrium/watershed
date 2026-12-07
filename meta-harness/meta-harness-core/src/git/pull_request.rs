@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::{Git, LineCount, count, text};
 
 const FINDING_LIMIT: usize = 20;
+const DIFF_PAGE_LIMIT: usize = 20;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestCheck {
@@ -32,6 +33,99 @@ pub struct PullRequestDetail {
     pub checks_summary: String,
     pub action: Option<String>,
     pub merge_method: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PullRequestFile {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+    pub patch: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct TimelineEvent {
+    pub at: String,
+    pub kind: String,
+    pub author: Option<String>,
+    pub text: String,
+    pub state: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReviewVerdict {
+    Comment,
+    Approve,
+    RequestChanges,
+}
+
+pub(crate) fn files_of(patch: &str) -> Vec<PullRequestFile> {
+    let mut files = Vec::new();
+    let mut current: Option<(PullRequestFile, bool)> = None;
+    for line in patch.split_inclusive('\n') {
+        if let Some(header) = line.strip_prefix("diff --git ") {
+            files.extend(current.take().map(|(file, _)| file));
+            let path = header
+                .rsplit_once(" b/")
+                .map_or_else(String::new, |(_, path)| path.trim_end().to_owned());
+            current = Some((
+                PullRequestFile {
+                    path,
+                    added: 0,
+                    removed: 0,
+                    patch: String::new(),
+                },
+                false,
+            ));
+        }
+        let Some((file, in_hunk)) = current.as_mut() else {
+            continue;
+        };
+        file.patch.push_str(line);
+        if line.starts_with("@@") {
+            *in_hunk = true;
+        } else if *in_hunk && line.starts_with('+') {
+            file.added += 1;
+        } else if *in_hunk && line.starts_with('-') {
+            file.removed += 1;
+        }
+    }
+    files.extend(current.map(|(file, _)| file));
+    files
+}
+
+pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
+    let commits = activity["commits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|commit| TimelineEvent {
+            at: text(&commit["committedDate"]),
+            kind: "commit".to_owned(),
+            author: commit["authors"][0]["login"].as_str().map(str::to_owned),
+            text: text(&commit["messageHeadline"]),
+            state: None,
+        });
+    let comments = activity["comments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|comment| TimelineEvent {
+            at: text(&comment["createdAt"]),
+            kind: if comment["kind"] == "review" {
+                "review"
+            } else {
+                "comment"
+            }
+            .to_owned(),
+            author: comment["author"]["login"].as_str().map(str::to_owned),
+            text: text(&comment["body"]),
+            state: comment["reviewState"].as_str().map(str::to_owned),
+        });
+    let mut events: Vec<TimelineEvent> = commits.chain(comments).collect();
+    events.sort_by(|a, b| a.at.cmp(&b.at));
+    events
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -117,6 +211,66 @@ impl Git {
             .await?;
         let checks = self.client.call("pullRequests.checks", reference).await?;
         Ok(detail(&pull, &checks))
+    }
+
+    pub async fn pull_request_files(&self, number: u64) -> Result<Vec<PullRequestFile>, String> {
+        let mut body = self.pull_request_reference(number).await?;
+        let mut patch = String::new();
+        let mut omitted = Vec::new();
+        for _ in 0..DIFF_PAGE_LIMIT {
+            let page = self.client.post("/api/pull-requests/diff", &body).await?;
+            patch.push_str(&text(&page["patch"]));
+            omitted.extend(
+                page["omittedFileStats"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|stat| PullRequestFile {
+                        path: text(&stat["path"]),
+                        added: count(&stat["additions"]),
+                        removed: count(&stat["deletions"]),
+                        patch: String::new(),
+                    }),
+            );
+            match page["nextCursor"].as_str() {
+                Some(cursor) => body["cursor"] = json!(cursor),
+                None => break,
+            }
+        }
+        let mut files = files_of(&patch);
+        files.extend(omitted);
+        Ok(files)
+    }
+
+    pub async fn pull_request_timeline(&self, number: u64) -> Result<Vec<TimelineEvent>, String> {
+        let reference = self.pull_request_reference(number).await?;
+        let activity = self.client.call("pullRequests.activity", reference).await?;
+        Ok(timeline_of(&activity))
+    }
+
+    pub async fn submit_review(
+        &self,
+        number: u64,
+        verdict: ReviewVerdict,
+        body: &str,
+    ) -> Result<(), String> {
+        let mut payload = self.pull_request_reference(number).await?;
+        payload["verdict"] = json!(verdict);
+        payload["body"] = json!(body);
+        payload["comments"] = json!([]);
+        self.client
+            .call("pullRequests.submitReview", payload)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn comment_on_pull_request(&self, number: u64, body: &str) -> Result<(), String> {
+        let mut payload = self.pull_request_reference(number).await?;
+        payload["body"] = json!(body);
+        self.client
+            .call("pullRequests.comment", payload)
+            .await
+            .map(|_| ())
     }
 
     pub async fn run_pull_request_action(

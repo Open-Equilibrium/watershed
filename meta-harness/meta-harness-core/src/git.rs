@@ -5,9 +5,12 @@ use tokio::sync::mpsc;
 
 use crate::t3::{Client, Failure, fresh_id};
 
-mod pull_request;
+pub(crate) mod pull_request;
 
-pub use pull_request::{PullRequestCheck, PullRequestDetail, PullRequestQuery, PullRequestSummary};
+pub use pull_request::{
+    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary,
+    ReviewVerdict, TimelineEvent,
+};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LineCount {

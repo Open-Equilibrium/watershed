@@ -5,6 +5,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, ok};
 use super::git::checkout_in;
+use crate::git::pull_request::{files_of, timeline_of};
 use crate::git::{
     Git, LineCount, PullRequestCheck, PullRequestDetail, PullRequestQuery, PullRequestSummary,
 };
@@ -299,6 +300,47 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
             "filters": {"draft": "hide", "checks": "failing"}, "query": "add",
         })]
     );
+}
+
+#[test]
+fn a_patch_splits_into_its_files_with_their_line_counts_and_patches() {
+    let patch = "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,3 @@\n-old\n+new\n+more\n keep\ndiff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-# Title\n+# Title!\n";
+    let files = files_of(patch);
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].path, "src/a.rs");
+    assert_eq!((files[0].added, files[0].removed), (2, 1));
+    assert!(files[0].patch.starts_with("diff --git a/src/a.rs"));
+    assert!(!files[0].patch.contains("README.md"));
+    assert_eq!(files[1].path, "README.md");
+    assert_eq!((files[1].added, files[1].removed), (1, 1));
+}
+
+#[test]
+fn the_timeline_lists_comments_reviews_and_commits_in_the_order_they_happened() {
+    let activity = json!({
+        "comments": [
+            {"kind": "issue-comment", "author": {"login": "ann"}, "body": "Looks good",
+                "createdAt": "2026-12-01T10:00:00.000Z", "reviewState": null},
+            {"kind": "review", "author": {"login": "bo"}, "body": "",
+                "createdAt": "2026-12-01T09:00:00.000Z", "reviewState": "APPROVED"},
+        ],
+        "commits": [
+            {"oid": "abc", "messageHeadline": "Fix tests",
+                "committedDate": "2026-11-30T08:00:00.000Z", "authors": [{"login": "ann"}]},
+        ],
+    });
+    let events = timeline_of(&activity);
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.kind.as_str())
+            .collect::<Vec<_>>(),
+        ["commit", "review", "comment"]
+    );
+    assert_eq!(events[0].text, "Fix tests");
+    assert_eq!(events[0].author.as_deref(), Some("ann"));
+    assert_eq!(events[1].state.as_deref(), Some("APPROVED"));
+    assert_eq!(events[2].text, "Looks good");
 }
 
 fn pull_request(checks: Vec<PullRequestCheck>) -> PullRequestDetail {

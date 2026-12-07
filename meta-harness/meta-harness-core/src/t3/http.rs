@@ -3,7 +3,8 @@ use std::sync::Arc;
 use futures_util::future::BoxFuture;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
-use reqwest::{StatusCode, Url};
+use reqwest::{Method, Response, StatusCode, Url};
+use serde_json::Value;
 use tokio::sync::Mutex;
 
 use crate::util::TIMEOUT;
@@ -11,6 +12,7 @@ use crate::util::TIMEOUT;
 pub(crate) type Issue = Arc<dyn Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync>;
 
 const MAX_BYTES: usize = 50 * 1024 * 1024;
+const MAX_REFUSAL_BYTES: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Fetched {
@@ -44,40 +46,50 @@ impl Http {
     }
 
     pub async fn get(&self, path: &str) -> Result<Fetched, String> {
-        let url = self.route(path)?;
-        let token = self.bearer().await?;
-        let mut response = self
-            .client
-            .get(url)
-            .bearer_auth(token)
-            .send()
-            .await
-            .map_err(|e| format!("T3 did not answer: {}", e.without_url()))?;
-        let status = response.status();
-        if status == StatusCode::UNAUTHORIZED {
-            *self.token.lock().await = None;
-        }
-        if !status.is_success() {
-            return Err(format!("T3 answered {status}"));
-        }
+        let response = self.request(Method::GET, path, None).await?;
         let mime_type = response
             .headers()
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .unwrap_or("application/octet-stream")
             .to_owned();
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| format!("T3 stopped answering: {}", e.without_url()))?
-        {
-            if bytes.len() + chunk.len() > MAX_BYTES {
-                return Err("T3 answered with more than 50 MB".to_owned());
-            }
-            bytes.extend_from_slice(&chunk);
-        }
+        let bytes = read_capped(response, MAX_BYTES).await?;
         Ok(Fetched { mime_type, bytes })
+    }
+
+    pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        let response = self.request(Method::POST, path, Some(body)).await?;
+        let bytes = read_capped(response, MAX_BYTES).await?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("T3 answered with no JSON: {e}"))
+    }
+
+    async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Response, String> {
+        let url = self.route(path)?;
+        let token = self.bearer().await?;
+        let mut request = self.client.request(method, url).bearer_auth(token);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|e| format!("T3 did not answer: {}", e.without_url()))?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        if status == StatusCode::UNAUTHORIZED {
+            *self.token.lock().await = None;
+        }
+        Err(format!(
+            "T3 answered {status}: {}",
+            read_refusal(response).await
+        ))
     }
 
     fn route(&self, path: &str) -> Result<Url, String> {
@@ -101,4 +113,31 @@ impl Http {
         *token = Some(fresh.clone());
         Ok(fresh)
     }
+}
+
+async fn read_refusal(mut response: Response) -> String {
+    let mut bytes = Vec::new();
+    while let Ok(Some(chunk)) = response.chunk().await {
+        let room = MAX_REFUSAL_BYTES - bytes.len();
+        bytes.extend_from_slice(&chunk[..room.min(chunk.len())]);
+        if bytes.len() == MAX_REFUSAL_BYTES {
+            break;
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+async fn read_capped(mut response: Response, limit: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("T3 stopped answering: {}", e.without_url()))?
+    {
+        if bytes.len() + chunk.len() > limit {
+            return Err(format!("T3 answered with more than {limit} bytes"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }

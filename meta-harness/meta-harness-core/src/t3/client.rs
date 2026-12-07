@@ -137,6 +137,10 @@ impl Client {
         self.http.get(path).await
     }
 
+    pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        self.http.post(path, body).await
+    }
+
     fn request(&self, id: &str, frame: &Value, waiter: Waiter) -> Result<(), String> {
         let mut state = lock(&self.link);
         if state.closed {

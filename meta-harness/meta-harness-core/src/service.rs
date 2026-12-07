@@ -917,6 +917,16 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
         } => to(git
             .run_pull_request_action(number, &action, merge_method.as_deref())
             .await?),
+        GitCall::PullRequestFiles(number) => to(git.pull_request_files(number).await?),
+        GitCall::PullRequestTimeline(number) => to(git.pull_request_timeline(number).await?),
+        GitCall::SubmitReview {
+            number,
+            verdict,
+            body,
+        } => to(git.submit_review(number, verdict, &body).await?),
+        GitCall::CommentOnPullRequest { number, body } => {
+            to(git.comment_on_pull_request(number, &body).await?)
+        }
         GitCall::PullRequestWorktree(reference) => {
             to(git.pull_request_worktree(&reference).await?)
         }
