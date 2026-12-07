@@ -36,7 +36,7 @@ core-script = { path = "core/core-script", version = "0.0.0" }
 flow-agent-core = { path = "flow-agent/flow-agent-core", version = "0.0.0" }
 flutter_rust_bridge = "=2.13.0"
 getrandom = { version = "=0.4.3", default-features = false, features = ["std"] }
-jiff = "=0.2.28"
+jiff = "=1.1.0"
 keyring = "=4.2.0"
 liquid-app-runtime = { path = "liquid/liquid-app-runtime", version = "0.0.0" }
 liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }
