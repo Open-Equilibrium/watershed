@@ -143,6 +143,14 @@
         <ul><li><strong>A:</strong> Yes, through T3's preview tunnel relayed by Meta-Harness, only for the thread's own host and only the port the link names. Pro: matches T3 1:1. Con: a new path from this Mac into another host's loopback, guarded only by the existing host link.</li><li><strong>B:</strong> No; the tab says the address is on another agent host and offers to open it there. Pro: no new path into another host. Con: differs from T3, and remote dev servers cannot be previewed in Liquid.</li></ul>
         <p><strong>Recommendation:</strong> A, limited to the thread's own agent host and the named port, because hosts of one account already trust each other (ADR-0285).</p>
       </details>
+      <details id="d-122" class="decision">
+        <summary><h3>D-122 - Revoking A Linked Host That Hides Its T3 Session</h3></summary>
+        <p><strong>Status:</strong> Open; the residual is stated in SECURITY.md until decided.</p>
+        <p><strong>Problem:</strong> T3 Code 0.1.14 names a linked host's session after a label that host chooses itself. <code>meta host revoke</code> ends the sessions under the revoked host's recorded label and every session whose label belongs to no paired host. A hostile linked host can still label its own session with another, still-paired host's label; that session survives until the other host is revoked too.</p>
+        <p><strong>Question:</strong> Is that residual acceptable?</p>
+        <ul><li><strong>A:</strong> Accept it: hosts of one account trust each other (ADR-0285), and revoking all hosts ends every session. Pro: nothing new. Con: one compromised host can outlive its own revoke while others stay linked.</li><li><strong>B:</strong> Revoke ends every linked T3 session and Meta-Harness links the remaining hosts again. Pro: a revoke always cuts the revoked host off. Con: every revoke briefly interrupts all other linked hosts.</li><li><strong>C:</strong> Ask T3 Code upstream to tie a session to the pairing code that created it, and revoke by that. Pro: exact. Con: depends on a T3 release.</li></ul>
+        <p><strong>Recommendation:</strong> A now, with C proposed upstream; B if a compromised linked host is in the threat model before T3 offers C.</p>
+      </details>
 
       
 
