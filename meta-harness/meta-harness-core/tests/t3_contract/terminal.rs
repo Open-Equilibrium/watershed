@@ -53,6 +53,8 @@ async fn a_thread_terminal_runs_a_command_streams_its_output_and_closes() {
     .await;
     assert!(printed.expect("the shell printed the command's output within a minute"));
 
+    thread.terminal_resize("term-1", 100, 30).await.unwrap();
+    thread.terminal_clear("term-1").await.unwrap();
     thread.terminal_close("term-1").await.unwrap();
     let closed = tokio::time::timeout(Duration::from_secs(60), async {
         while let Some(event) = output.recv().await {

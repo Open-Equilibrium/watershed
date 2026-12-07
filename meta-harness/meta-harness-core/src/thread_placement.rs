@@ -336,6 +336,8 @@ mod pin_order_tests {
             (Some("n"), None),
             (Some("0h"), Some("0n")),
             (Some("0h"), None),
+            (Some("ab"), Some("ac")),
+            (Some("n"), Some("z")),
         ] {
             let key = key_between(before, after).expect("a key between the neighbours");
             if let Some(low) = before {

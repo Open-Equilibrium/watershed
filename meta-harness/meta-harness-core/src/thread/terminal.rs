@@ -183,3 +183,63 @@ impl Thread {
             .map(|_| ())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::TerminalEvent;
+
+    #[test]
+    fn t3s_terminal_messages_map_to_the_events_the_host_reports() {
+        let parse = |value| TerminalEvent::from_t3(&value);
+        assert_eq!(
+            parse(json!({"type": "output", "data": "hi"})),
+            Some(TerminalEvent::Output {
+                data: "hi".to_owned()
+            })
+        );
+        assert_eq!(
+            parse(json!({"type": "exited", "exitCode": 3})),
+            Some(TerminalEvent::Exited { exit_code: Some(3) })
+        );
+        assert_eq!(
+            parse(json!({"type": "closed"})),
+            Some(TerminalEvent::Closed)
+        );
+        assert_eq!(
+            parse(json!({"type": "cleared"})),
+            Some(TerminalEvent::Cleared)
+        );
+        assert_eq!(
+            parse(json!({"type": "error", "message": "no shell"})),
+            Some(TerminalEvent::Error {
+                message: "no shell".to_owned()
+            })
+        );
+        assert_eq!(
+            parse(
+                json!({"type": "activity", "cols": 100, "rows": 30, "hasRunningSubprocess": true})
+            ),
+            Some(TerminalEvent::Activity {
+                cols: Some(100),
+                rows: Some(30),
+                has_running_subprocess: true,
+            })
+        );
+        assert_eq!(
+            parse(
+                json!({"type": "snapshot", "snapshot": {"status": "running", "history": "$ ", "historySequenceState": 2, "cols": 80, "rows": 24}})
+            ),
+            Some(TerminalEvent::Snapshot {
+                status: "running".to_owned(),
+                history: "$ ".to_owned(),
+                history_sequence_state: Some(2),
+                cols: Some(80),
+                rows: Some(24),
+            })
+        );
+        assert_eq!(parse(json!({"type": "output"})), None);
+        assert_eq!(parse(json!({"type": "unknown"})), None);
+    }
+}

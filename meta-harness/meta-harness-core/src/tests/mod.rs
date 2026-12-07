@@ -9,6 +9,7 @@ mod git;
 mod handoff;
 mod homes;
 mod host;
+mod host_settings;
 mod hosts;
 mod lineage;
 mod listener;
