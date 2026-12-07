@@ -123,6 +123,7 @@ pub(crate) enum HostCall {
     SetWriterModel(ModelChoice),
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
+    Catalog { cwd: String, instance: String },
     Projects,
     Threads,
     CloneProject { remote_url: String, path: String },

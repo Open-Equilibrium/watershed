@@ -64,6 +64,14 @@ impl Host {
         self.call(Call::Host(HostCall::Favorites)).await
     }
 
+    pub async fn catalog(&self, cwd: &str, instance: &str) -> Result<crate::Catalog, String> {
+        self.call(Call::Host(HostCall::Catalog {
+            cwd: cwd.to_owned(),
+            instance: instance.to_owned(),
+        }))
+        .await
+    }
+
     pub async fn set_favorites(&self, favorites: &[ModelFavorite]) -> Result<(), String> {
         self.call(Call::Host(HostCall::SetFavorites(favorites.to_vec())))
             .await

@@ -611,6 +611,7 @@ impl Session {
             HostCall::SetWriterModel(choice) => to(host.set_writer_model(&choice).await?),
             HostCall::Favorites => to(host.favorites().await?),
             HostCall::SetFavorites(favorites) => to(host.set_favorites(&favorites).await?),
+            HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),
         }
     }
 

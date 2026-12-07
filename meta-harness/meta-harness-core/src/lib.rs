@@ -39,8 +39,9 @@ pub use git::{PullRequestCheck, PullRequestDetail};
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
 pub use host::projects::HostProject;
 pub use host::{
-    AcpAgent, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite, ModelOption,
-    Permissions, Project, Provider, StartThread, ThreadSummary, Workspace,
+    AcpAgent, Catalog, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite,
+    ModelOption, Permissions, Project, Provider, ProviderSkill, SlashCommand, StartThread,
+    ThreadSummary, Workspace,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use platform::write_atomic;

@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::fake_t3::Fake;
 use super::{Dir, put, read};
 use crate::AcpAgent;
-use crate::host::write_settings;
+use crate::host::{Catalog, ProviderSkill, SlashCommand, catalog_of, write_settings};
 
 fn home() -> Dir {
     let home = Dir::new();
@@ -113,5 +113,42 @@ async fn a_host_that_never_lists_its_projects_fails_within_the_wait() {
     assert!(
         matches!(listed, Ok(Err(_))),
         "the project list gives up at its wait instead of hanging"
+    );
+}
+
+#[test]
+fn a_provider_offers_the_commands_and_enabled_skills_of_the_folder_it_is_asked_about() {
+    let config = serde_json::json!({"providers": [{
+        "instanceId": "claudeAgent",
+        "slashCommands": [{"name": "machine-wide"}],
+        "skills": [],
+        "workspaceSnapshots": [
+            {"cwd": "/work/other", "slashCommands": [{"name": "elsewhere"}], "skills": []},
+            {
+                "cwd": "/work/app",
+                "slashCommands": [{"name": "review", "description": "Review the diff"}],
+                "skills": [
+                    {"name": "deploy", "description": "Ship it", "path": "/skills/deploy", "enabled": true},
+                    {"name": "retired", "path": "/skills/retired", "enabled": false},
+                ],
+            },
+        ],
+    }]});
+    assert_eq!(
+        catalog_of(&config, "/work/app", "claudeAgent"),
+        Catalog {
+            commands: vec![SlashCommand {
+                name: "review".to_owned(),
+                description: "Review the diff".to_owned(),
+            }],
+            skills: vec![ProviderSkill {
+                name: "deploy".to_owned(),
+                description: "Ship it".to_owned(),
+            }],
+        }
+    );
+    assert_eq!(
+        catalog_of(&config, "/work/app", "otherAgent"),
+        Catalog::default()
     );
 }

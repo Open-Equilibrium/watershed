@@ -114,6 +114,14 @@ impl Host {
         listed_threads(&self.client).await
     }
 
+    /// The slash commands and enabled skills `instance` offers in `cwd`, after T3 Code scans it.
+    pub async fn catalog(&self, cwd: &str, instance: &str) -> Result<Catalog, String> {
+        self.client
+            .call("server.refreshProviders", json!({"cwd": cwd}))
+            .await?;
+        Ok(catalog_of(&self.config().await?, cwd, instance))
+    }
+
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {
         let config = self.config().await?;
         Ok(config["providers"]
@@ -272,6 +280,67 @@ pub struct ModelOption {
     pub label: String,
     pub choices: Vec<(String, String)>,
     pub default: Option<String>,
+}
+
+/// A slash command a provider offers in one folder, as the composer's `/` lists it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+pub struct SlashCommand {
+    pub name: String,
+    pub description: String,
+}
+
+/// A skill a provider offers in one folder, as the composer's `$` lists it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProviderSkill {
+    pub name: String,
+    pub description: String,
+}
+
+/// The slash commands and enabled skills of one provider in one folder.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Catalog {
+    pub commands: Vec<SlashCommand>,
+    pub skills: Vec<ProviderSkill>,
+}
+
+/// The catalog of `instance` for the folder `cwd`, from the workspace snapshot T3 Code keeps for it.
+pub fn catalog_of(config: &Value, cwd: &str, instance: &str) -> Catalog {
+    let Some(snapshot) = config["providers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|p| p["instanceId"] == instance)
+        .and_then(|p| {
+            p["workspaceSnapshots"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|s| s["cwd"] == cwd)
+        })
+    else {
+        return Catalog::default();
+    };
+    Catalog {
+        commands: snapshot["slashCommands"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| SlashCommand {
+                name: text(&c["name"]),
+                description: text(&c["description"]),
+            })
+            .collect(),
+        skills: snapshot["skills"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|s| s["enabled"] == true)
+            .map(|s| ProviderSkill {
+                name: text(&s["name"]),
+                description: text(&s["description"]),
+            })
+            .collect(),
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
