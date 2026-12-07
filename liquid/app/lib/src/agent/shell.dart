@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,8 +9,6 @@ import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
 import '../browser/browser_engine.dart';
 import '../browser/browser_webkit.dart';
-import '../controls.dart';
-import '../menu.dart';
 import 'right_panel.dart';
 import '../text.dart';
 import '../diff/diff_model.dart';
@@ -21,7 +18,6 @@ import 'chat_settings.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/details.dart';
-import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
@@ -30,11 +26,10 @@ import 'file_picker.dart';
 import 'files_panel.dart';
 import 'project_search.dart';
 import 'pull_request_tab.dart';
-import 'pull_requests_page.dart';
 import 'session_menus.dart';
-import 'usage_page.dart';
-import 'issues_page.dart';
-import 'workflows_page.dart';
+import 'session_header.dart';
+import 'shell_menus.dart';
+import 'side_pages.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
@@ -48,7 +43,6 @@ import '../shortcuts/first_start.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/shortcut_reveal.dart';
 import '../shortcuts/shortcut_store.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/source_page.dart';
@@ -70,15 +64,12 @@ import 'chat_view.dart';
 import 'handoff_dialog.dart';
 import 'project_picker.dart';
 import 'session_card_area.dart';
-import 'session_card_layout.dart';
 import 'session_card_settings.dart';
 import 'archive_pane.dart';
 import 'sidebar.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'agent_cards.dart';
-
-enum AgentPage { pullRequests, issues, usage, workflows }
 
 class AgentShell extends StatefulWidget {
   const AgentShell({
@@ -586,66 +577,6 @@ class _AgentShellState extends State<AgentShell> {
     return false;
   }
 
-  Widget _menus(ShortcutSettings keys, Widget child) {
-    if (defaultTargetPlatform != TargetPlatform.macOS) return child;
-    PlatformMenuItem item(Command command) => PlatformMenuItem(
-      label: command.label,
-      shortcut: keys.menu(command)?.menuShortcut,
-      onSelected: _actions[command],
-    );
-    PlatformMenuItem provided(PlatformProvidedMenuItemType type) =>
-        PlatformProvidedMenuItem(type: type);
-    return PlatformMenuBar(
-      menus: [
-        PlatformMenu(
-          label: 'Liquid',
-          menus: [
-            PlatformMenuItemGroup(
-              members: [provided(PlatformProvidedMenuItemType.about)],
-            ),
-            PlatformMenuItemGroup(members: [item(Command.settings)]),
-            PlatformMenuItemGroup(
-              members: [
-                provided(PlatformProvidedMenuItemType.hide),
-                provided(PlatformProvidedMenuItemType.hideOtherApplications),
-                provided(PlatformProvidedMenuItemType.showAllApplications),
-              ],
-            ),
-            provided(PlatformProvidedMenuItemType.quit),
-          ],
-        ),
-        PlatformMenu(label: 'Page', menus: [item(Command.newPage)]),
-        PlatformMenu(
-          label: 'Thread',
-          menus: [item(Command.newSession), item(Command.newBuiltInThread)],
-        ),
-        PlatformMenu(
-          label: 'View',
-          menus: [
-            PlatformMenuItemGroup(
-              members: [
-                item(Command.diff),
-                item(Command.terminal),
-                item(Command.usage),
-                item(Command.sessionDetails),
-              ],
-            ),
-            PlatformMenuItemGroup(members: [item(Command.focusInput)]),
-            provided(PlatformProvidedMenuItemType.toggleFullScreen),
-          ],
-        ),
-        PlatformMenu(
-          label: 'Window',
-          menus: [
-            provided(PlatformProvidedMenuItemType.minimizeWindow),
-            provided(PlatformProvidedMenuItemType.zoomWindow),
-          ],
-        ),
-      ],
-      child: child,
-    );
-  }
-
   @override
   Widget build(BuildContext context) => Keymap(
     notifier: _shortcuts,
@@ -662,9 +593,10 @@ class _AgentShellState extends State<AgentShell> {
       _composerReplaced = false;
       _composer = adoptController(_composer);
     }
-    return _menus(
-      keys,
-      ShortcutReveal(
+    return AppMenuBar(
+      keys: keys,
+      actions: _actions,
+      child: ShortcutReveal(
         liquid: keys.liquidKey,
         child: CallbackShortcuts(
           bindings: {
@@ -1000,7 +932,7 @@ class _AgentShellState extends State<AgentShell> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(
+        SessionHeader(
           state: state,
           card: _card,
           toggleFocus: _cardToggleFocus,
@@ -1128,24 +1060,11 @@ class _AgentShellState extends State<AgentShell> {
                     children: [
                       if (_page.value case final page?)
                         Positioned.fill(
-                          child: switch (page) {
-                            AgentPage.pullRequests => PullRequestsPage(
-                              state: state,
-                              onClose: _closePage,
-                            ),
-                            AgentPage.issues => IssuesPage(
-                              state: state,
-                              onClose: _closePage,
-                            ),
-                            AgentPage.workflows => WorkflowsPage(
-                              state: state,
-                              onClose: _closePage,
-                            ),
-                            AgentPage.usage => UsagePage(
-                              state: state,
-                              onClose: _closePage,
-                            ),
-                          },
+                          child: SidePage(
+                            page: page,
+                            state: state,
+                            onClose: _closePage,
+                          ),
                         ),
                       if (_filePicker.value)
                         Positioned.fill(
@@ -1172,181 +1091,6 @@ class _AgentShellState extends State<AgentShell> {
             ],
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.state,
-    required this.card,
-    required this.toggleFocus,
-    required this.onDetails,
-  });
-
-  final SessionState state;
-  final CardVisibility card;
-  final FocusNode toggleFocus;
-  final VoidCallback onDetails;
-
-  String get _project {
-    final root = state.session == null
-        ? state.startRoot.value
-        : state.sessionRoot;
-    return root == null || state.isNoProjectRoot(root)
-        ? 'No project'
-        : projectName(root);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    Widget chip(String text) => Container(
-      margin: const EdgeInsets.only(left: WsMetrics.space3),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-        border: Border.all(color: ws.borderStrong),
-      ),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-      ),
-    );
-    return Container(
-      key: const Key('session-header'),
-      height: WsMetrics.rowHeader,
-      padding: const EdgeInsets.only(
-        left: WsMetrics.space7,
-        right: WsMetrics.space5,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      state.startRoot,
-                      state.sessionTitle,
-                    ]),
-                    builder: (context, _) => Text(
-                      _project,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
-                    ),
-                  ),
-                ),
-                Icon(
-                  LucideIcons.chevronRight,
-                  size: WsMetrics.iconSm,
-                  color: ws.textFaint,
-                ),
-                Flexible(
-                  child: SessionTitle(
-                    state: state,
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-                  ),
-                ),
-                MenuButton<VoidCallback>(
-                  icon: LucideIcons.chevronDown,
-                  tooltip: 'Thread menu',
-                  entries: (choose) => [
-                    MenuRow(
-                      label: 'Rename thread',
-                      onTap: () => choose(() => state.renaming.value = true),
-                    ),
-                    MenuRow(
-                      label: 'Copy thread ID',
-                      onTap: () => choose(
-                        () => unawaited(
-                          Clipboard.setData(
-                            ClipboardData(text: state.session?.id ?? ''),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  onSelected: (action) => action(),
-                ),
-                Flexible(
-                  child: ListenableBuilder(
-                    listenable: state.sessionBuiltIn,
-                    builder: (context, _) => state.sessionBuiltIn.value
-                        ? chip('Liquid AI')
-                        : const SizedBox.shrink(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          _DetailsButton(card: card, focus: toggleFocus, onPressed: onDetails),
-        ],
-      ),
-    );
-  }
-}
-
-class _DetailsButton extends StatelessWidget {
-  const _DetailsButton({
-    required this.card,
-    required this.focus,
-    required this.onPressed,
-  });
-
-  final CardVisibility card;
-  final FocusNode focus;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: card,
-    builder: (context, _) => TapRegion(
-      groupId: cardTapGroup,
-      child: CommandHint(
-        command: Command.sessionDetails,
-        child: LiquidIconButton(
-          key: const Key('session-card-toggle'),
-          icon: LucideIcons.slidersHorizontal,
-          tooltip: 'Toggle thread details',
-          on: card.shown,
-          focusNode: focus,
-          onPressed: onPressed,
-        ),
-      ),
-    ),
-  );
-}
-
-class CommandHint extends StatelessWidget {
-  const CommandHint({super.key, required this.command, required this.child});
-
-  final Command command;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final keys = Keymap.of(context);
-    final label = keys.label(command);
-    if (!ShortcutReveal.shown(context) ||
-        label.isEmpty ||
-        label == keys.menu(command)?.label) {
-      return child;
-    }
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        child,
-        Positioned(top: -11, right: -14, child: KeyBadge(label)),
       ],
     );
   }
