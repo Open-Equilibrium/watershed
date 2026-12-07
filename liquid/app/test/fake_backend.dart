@@ -39,6 +39,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeProvider> providerList = [providerOf()];
   BridgeModelChoice? writer;
   List<BridgeModelFavorite> favoriteList = [];
+  BridgeCatalog providerCatalog = const BridgeCatalog(commands: [], skills: []);
   final writerGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
   Object? openError;
@@ -189,6 +190,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<List<BridgeModelFavorite>> favorites() async => favoriteList;
+
+  @override
+  Future<BridgeCatalog> catalog(String cwd, String instance) async =>
+      providerCatalog;
 
   @override
   Future<void> setFavorites(List<BridgeModelFavorite> favorites) async {

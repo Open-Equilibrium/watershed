@@ -72,6 +72,24 @@ pub struct BridgeModelFavorite {
     pub model: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSlashCommand {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderSkill {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeCatalog {
+    pub commands: Vec<BridgeSlashCommand>,
+    pub skills: Vec<BridgeProviderSkill>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgePermissions {
     Supervised,
@@ -195,6 +213,28 @@ impl AgentHost {
                 model: favorite.model,
             })
             .collect())
+    }
+
+    pub fn catalog(&self, cwd: String, instance: String) -> Result<BridgeCatalog, String> {
+        let catalog = run(self.host.catalog(&cwd, &instance))?;
+        Ok(BridgeCatalog {
+            commands: catalog
+                .commands
+                .into_iter()
+                .map(|command| BridgeSlashCommand {
+                    name: command.name,
+                    description: command.description,
+                })
+                .collect(),
+            skills: catalog
+                .skills
+                .into_iter()
+                .map(|skill| BridgeProviderSkill {
+                    name: skill.name,
+                    description: skill.description,
+                })
+                .collect(),
+        })
     }
 
     pub fn set_favorites(&self, favorites: Vec<BridgeModelFavorite>) -> Result<(), String> {

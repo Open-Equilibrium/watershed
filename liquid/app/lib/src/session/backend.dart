@@ -39,6 +39,7 @@ abstract interface class HostBackend {
   Future<BridgeModelChoice?> writerModel();
   Future<void> setWriterModel(BridgeModelChoice model);
   Future<List<BridgeModelFavorite>> favorites();
+  Future<BridgeCatalog> catalog(String cwd, String instance);
   Future<void> setFavorites(List<BridgeModelFavorite> favorites);
 
   Future<String> environmentName();
@@ -419,6 +420,9 @@ class RustHostBackend implements HostBackend {
       _host.setWriterModel(choice: model);
   @override
   Future<List<BridgeModelFavorite>> favorites() => _host.favorites();
+  @override
+  Future<BridgeCatalog> catalog(String cwd, String instance) =>
+      _host.catalog(cwd: cwd, instance: instance);
   @override
   Future<void> setFavorites(List<BridgeModelFavorite> favorites) =>
       _host.setFavorites(favorites: favorites);

@@ -7,19 +7,25 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agents_section.dart';
 
-final _mentionQuery = RegExp(r'^@(\S*)$');
+final _mentionQuery = RegExp(r'^([@$/])(\S*)$');
 
-enum MentionKind { agent, instance, file }
+enum MentionKind { agent, instance, file, skill, command }
 
 typedef MentionChoice = ({String name, String detail, MentionKind kind});
 
-/// The text after a composer's leading `@`, or null when the composer is not at one.
-String? mentionQuery(TextEditingValue value) {
-  final query = _mentionQuery.firstMatch(value.text)?.group(1);
-  if (query == null || value.selection.baseOffset != value.text.length) {
+/// The trigger (`@`, `$` or `/`) and the text after it, when the composer starts with one.
+({String trigger, String query})? mentionOf(TextEditingValue value) {
+  final match = _mentionQuery.firstMatch(value.text);
+  if (match == null || value.selection.baseOffset != value.text.length) {
     return null;
   }
-  return query;
+  return (trigger: match[1]!, query: match[2]!);
+}
+
+/// The text after a composer's leading `@`, or null when it does not start with one.
+String? mentionQuery(TextEditingValue value) {
+  final mention = mentionOf(value);
+  return mention?.trigger == '@' ? mention!.query : null;
 }
 
 List<MentionChoice> mentionChoices(
@@ -80,6 +86,8 @@ class MentionMenu extends StatelessWidget {
               MentionKind.agent => 'Agents',
               MentionKind.instance => 'Running instances',
               MentionKind.file => 'Files',
+              MentionKind.skill => 'Skills',
+              MentionKind.command => 'Commands',
             }),
       },
       width: 340,
@@ -95,6 +103,16 @@ class MentionMenu extends StatelessWidget {
           ),
           MentionKind.file => Icon(
             LucideIcons.file,
+            size: WsMetrics.iconMd,
+            color: ws.textMuted,
+          ),
+          MentionKind.skill => Icon(
+            LucideIcons.sparkles,
+            size: WsMetrics.iconMd,
+            color: ws.textMuted,
+          ),
+          MentionKind.command => Icon(
+            LucideIcons.terminal,
             size: WsMetrics.iconMd,
             color: ws.textMuted,
           ),

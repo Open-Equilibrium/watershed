@@ -8,7 +8,6 @@ import '../controls.dart';
 import '../text.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
-import '../rust/api/git.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -210,8 +209,8 @@ class _ComposerState extends State<Composer> {
   BridgeTurn? _editing;
   final _menu = OverlayPortalController();
   var _choices = const <MentionChoice>[];
-  var _files = const <MentionChoice>[];
-  String? _filesFor;
+  var _found = const <MentionChoice>[];
+  String? _foundFor;
   var _chosen = 0;
   String? _dismissedFor;
 
@@ -266,12 +265,13 @@ class _ComposerState extends State<Composer> {
   void _offer() {
     final value = widget.controller.value;
     final state = widget.state;
-    final query = mentionQuery(value);
-    if (query != _filesFor) {
-      _filesFor = query;
-      _files = const [];
-      if (query != null && state.session != null) {
-        unawaited(_findFiles(query));
+    final mention = mentionOf(value);
+    final key = mention == null ? null : '${mention.trigger}${mention.query}';
+    if (key != _foundFor) {
+      _foundFor = key;
+      _found = const [];
+      if (mention != null && state.session != null) {
+        unawaited(_find(mention.trigger, mention.query));
       }
     }
     final own = state.agents.ofThread(state.session?.id, state.sessionAddress);
@@ -293,7 +293,7 @@ class _ComposerState extends State<Composer> {
                     ),
               ],
             ),
-            ..._files,
+            ..._found,
           ];
     if (choices.isEmpty && _choices.isEmpty) return;
     setState(() {
@@ -303,28 +303,68 @@ class _ComposerState extends State<Composer> {
     choices.isEmpty ? _menu.hide() : _menu.show();
   }
 
-  /// The files and folders of the checkout that match the text after `@`, as the composer lists them.
-  Future<void> _findFiles(String query) async {
-    final List<BridgePathEntry> found;
+  /// What a trigger lists for the text after it: the checkout's files for `@`, and the
+  /// provider's skills for `$` or commands for `/`, as T3 Code's composer does.
+  Future<void> _find(String trigger, String query) async {
+    final List<MentionChoice> found;
     try {
-      found = await widget.state.git.value.backend.searchEntries(query, 8);
+      found = trigger == '@'
+          ? [
+              for (final entry
+                  in await widget.state.git.value.backend.searchEntries(
+                    query,
+                    8,
+                  ))
+                (
+                  name: entry.path,
+                  detail: entry.directory ? 'Folder' : 'File',
+                  kind: MentionKind.file,
+                ),
+            ]
+          : await _catalogChoices(trigger, query);
     } on Object {
       return;
     }
-    if (!mounted || query != _filesFor) return;
-    _files = [
-      for (final entry in found)
-        (
-          name: entry.path,
-          detail: entry.directory ? 'Folder' : 'File',
-          kind: MentionKind.file,
-        ),
-    ];
+    if (!mounted || '$trigger$query' != _foundFor) return;
+    _found = found;
     _offer();
   }
 
+  Future<List<MentionChoice>> _catalogChoices(
+    String trigger,
+    String query,
+  ) async {
+    final catalog = await widget.state.providerCatalog();
+    if (catalog == null) return const [];
+    final wanted = query.toLowerCase();
+    return trigger == r'$'
+        ? [
+            for (final skill in catalog.skills)
+              if (skill.name.toLowerCase().contains(wanted))
+                (
+                  name: skill.name,
+                  detail: skill.description,
+                  kind: MentionKind.skill,
+                ),
+          ]
+        : [
+            for (final command in catalog.commands)
+              if (command.name.toLowerCase().contains(wanted))
+                (
+                  name: command.name,
+                  detail: command.description,
+                  kind: MentionKind.command,
+                ),
+          ];
+  }
+
   void _take(MentionChoice choice) {
-    final text = '@${choice.name} ';
+    final text =
+        '${switch (choice.kind) {
+          MentionKind.skill => r'$',
+          MentionKind.command => '/',
+          _ => '@',
+        }}${choice.name} ';
     writeText(
       widget.controller,
       TextEditingValue(

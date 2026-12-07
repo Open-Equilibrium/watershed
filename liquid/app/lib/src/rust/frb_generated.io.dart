@@ -482,6 +482,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeBranchPullRequest dco_decode_bridge_branch_pull_request(dynamic raw);
 
   @protected
+  BridgeCatalog dco_decode_bridge_catalog(dynamic raw);
+
+  @protected
   BridgeCell dco_decode_bridge_cell(dynamic raw);
 
   @protected
@@ -785,6 +788,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeProvider dco_decode_bridge_provider(dynamic raw);
 
   @protected
+  BridgeProviderSkill dco_decode_bridge_provider_skill(dynamic raw);
+
+  @protected
   BridgePullRequestCheck dco_decode_bridge_pull_request_check(dynamic raw);
 
   @protected
@@ -878,6 +884,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSkillsOffer dco_decode_bridge_skills_offer(dynamic raw);
+
+  @protected
+  BridgeSlashCommand dco_decode_bridge_slash_command(dynamic raw);
 
   @protected
   BridgeSnapshot dco_decode_bridge_snapshot(dynamic raw);
@@ -1181,6 +1190,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeProvider> dco_decode_list_bridge_provider(dynamic raw);
 
   @protected
+  List<BridgeProviderSkill> dco_decode_list_bridge_provider_skill(dynamic raw);
+
+  @protected
   List<BridgePullRequestCheck> dco_decode_list_bridge_pull_request_check(
     dynamic raw,
   );
@@ -1228,6 +1240,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeSkill> dco_decode_list_bridge_skill(dynamic raw);
+
+  @protected
+  List<BridgeSlashCommand> dco_decode_list_bridge_slash_command(dynamic raw);
 
   @protected
   List<BridgeSort> dco_decode_list_bridge_sort(dynamic raw);
@@ -1985,6 +2000,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeCatalog sse_decode_bridge_catalog(SseDeserializer deserializer);
+
+  @protected
   BridgeCell sse_decode_bridge_cell(SseDeserializer deserializer);
 
   @protected
@@ -2338,6 +2356,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeProvider sse_decode_bridge_provider(SseDeserializer deserializer);
 
   @protected
+  BridgeProviderSkill sse_decode_bridge_provider_skill(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgePullRequestCheck sse_decode_bridge_pull_request_check(
     SseDeserializer deserializer,
   );
@@ -2445,6 +2468,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSkillsOffer sse_decode_bridge_skills_offer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSlashCommand sse_decode_bridge_slash_command(
     SseDeserializer deserializer,
   );
 
@@ -2854,6 +2882,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeProviderSkill> sse_decode_list_bridge_provider_skill(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgePullRequestCheck> sse_decode_list_bridge_pull_request_check(
     SseDeserializer deserializer,
   );
@@ -2913,6 +2946,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeSkill> sse_decode_list_bridge_skill(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeSlashCommand> sse_decode_list_bridge_slash_command(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeSort> sse_decode_list_bridge_sort(SseDeserializer deserializer);
@@ -3897,6 +3935,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_catalog(BridgeCatalog self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_cell(BridgeCell self, SseSerializer serializer);
 
   @protected
@@ -4389,6 +4430,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_provider_skill(
+    BridgeProviderSkill self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_pull_request_check(
     BridgePullRequestCheck self,
     SseSerializer serializer,
@@ -4532,6 +4579,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_skills_offer(
     BridgeSkillsOffer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_slash_command(
+    BridgeSlashCommand self,
     SseSerializer serializer,
   );
 
@@ -5079,6 +5132,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_provider_skill(
+    List<BridgeProviderSkill> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_pull_request_check(
     List<BridgePullRequestCheck> self,
     SseSerializer serializer,
@@ -5165,6 +5224,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_skill(
     List<BridgeSkill> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_slash_command(
+    List<BridgeSlashCommand> self,
     SseSerializer serializer,
   );
 

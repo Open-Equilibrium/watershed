@@ -15,7 +15,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -78,6 +78,11 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<void> bringConfiguration({
     required AgentHost from,
     required BridgeConfigChanges shown,
+  });
+
+  Future<BridgeCatalog> catalog({
+    required String cwd,
+    required String instance,
   });
 
   Future<BridgeHostProject> cloneHostProject({
@@ -279,6 +284,24 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<String?> worktree();
 }
 
+class BridgeCatalog {
+  final List<BridgeSlashCommand> commands;
+  final List<BridgeProviderSkill> skills;
+
+  const BridgeCatalog({required this.commands, required this.skills});
+
+  @override
+  int get hashCode => commands.hashCode ^ skills.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeCatalog &&
+          runtimeType == other.runtimeType &&
+          commands == other.commands &&
+          skills == other.skills;
+}
+
 class BridgeHostThread {
   final String root;
   final BridgeThreadSummary thread;
@@ -432,6 +455,24 @@ class BridgeProvider {
           models == other.models;
 }
 
+class BridgeProviderSkill {
+  final String name;
+  final String description;
+
+  const BridgeProviderSkill({required this.name, required this.description});
+
+  @override
+  int get hashCode => name.hashCode ^ description.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeProviderSkill &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          description == other.description;
+}
+
 class BridgeQuestionAnswer {
   final String question;
   final List<String> values;
@@ -454,6 +495,24 @@ class BridgeQuestionAnswer {
           question == other.question &&
           values == other.values &&
           typed == other.typed;
+}
+
+class BridgeSlashCommand {
+  final String name;
+  final String description;
+
+  const BridgeSlashCommand({required this.name, required this.description});
+
+  @override
+  int get hashCode => name.hashCode ^ description.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSlashCommand &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          description == other.description;
 }
 
 class BridgeSubscription {

@@ -180,6 +180,15 @@ extension SessionActions on SessionState {
     await _act(() => host.setFavorites(next), 'save the favorite models');
   }
 
+  /// The slash commands and skills the model's provider offers in the session's folder.
+  Future<BridgeCatalog?> providerCatalog() async {
+    final root = sessionRoot;
+    final instance = model.value?.instance;
+    final host = _viewProject;
+    if (root == null || instance == null || host == null) return null;
+    return host.catalog(root, instance);
+  }
+
   Future<void> setPermissions(BridgePermissions next) async {
     if (_session case final session?) {
       final generation = _generation;

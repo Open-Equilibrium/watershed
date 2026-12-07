@@ -678,6 +678,42 @@ void main() {
     },
   );
 
+  testWidgets(
+    '\$ lists the skills that match the text after it, and Tab inserts the first',
+    (tester) async {
+      await show(tester);
+      project.providerCatalog = const BridgeCatalog(
+        commands: [],
+        skills: [BridgeProviderSkill(name: 'deploy', description: 'Ship it')],
+      );
+      await typeInComposer(tester, '\$dep');
+      expect(find.text('deploy'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), '\$deploy ');
+    },
+  );
+
+  testWidgets(
+    '/ lists the commands that match the text after it, and Tab inserts the first',
+    (tester) async {
+      await show(tester);
+      project.providerCatalog = const BridgeCatalog(
+        commands: [
+          BridgeSlashCommand(name: 'review', description: 'Review the diff'),
+        ],
+        skills: [],
+      );
+      await typeInComposer(tester, '/rev');
+      expect(find.text('review'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), '/review ');
+    },
+  );
+
   testWidgets('reasoning, tool calls and errors each show as their '
       'row', (tester) async {
     await show(
