@@ -1,6 +1,7 @@
 use meta_harness_core::remote::Git;
 use meta_harness_core::{
-    GitAction, GitActionRequest, GitProgress, PullRequestQuery, ReviewVerdict, visible_name,
+    GitAction, GitActionRequest, GitProgress, IssueQuery, IssueRef, IssueSummary, PullRequestQuery,
+    ReviewVerdict, visible, visible_name,
 };
 
 use crate::api::events::BridgeFileChange;
@@ -17,6 +18,77 @@ pub struct BridgeBranchPullRequest {
     pub state: String,
     pub draft: bool,
     pub base: String,
+}
+
+pub(crate) fn issue_summary(issue: IssueSummary) -> BridgeIssueSummary {
+    BridgeIssueSummary {
+        reference: BridgeIssueRef {
+            tracker: visible_name(&issue.reference.tracker),
+            host: visible_name(&issue.reference.host),
+            scope: visible_name(&issue.reference.scope),
+            key: visible_name(&issue.reference.key),
+        },
+        display_key: visible_name(&issue.display_key),
+        title: visible(&issue.title),
+        url: visible_name(&issue.url),
+        state: visible_name(&issue.state),
+        state_name: visible_name(&issue.state_name),
+        author: issue.author.as_deref().map(visible_name),
+        updated: visible_name(&issue.updated),
+        labels: issue
+            .labels
+            .iter()
+            .map(|label| visible_name(label))
+            .collect(),
+        assignees: issue
+            .assignees
+            .iter()
+            .map(|login| visible_name(login))
+            .collect(),
+        comments: i64::from(issue.comments),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueQuery {
+    pub state: String,
+    pub involvement: String,
+    pub query: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueRef {
+    pub tracker: String,
+    pub host: String,
+    pub scope: String,
+    pub key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueSummary {
+    pub reference: BridgeIssueRef,
+    pub display_key: String,
+    pub title: String,
+    pub url: String,
+    pub state: String,
+    pub state_name: String,
+    pub author: Option<String>,
+    pub updated: String,
+    pub labels: Vec<String>,
+    pub assignees: Vec<String>,
+    pub comments: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueListing {
+    pub issues: Vec<BridgeIssueSummary>,
+    pub problems: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueDetail {
+    pub summary: BridgeIssueSummary,
+    pub body: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -406,6 +478,31 @@ impl GitCheckout {
             .into_iter()
             .map(convert::pull_request_summary)
             .collect())
+    }
+
+    pub fn issues(&self, query: BridgeIssueQuery) -> Result<BridgeIssueListing, String> {
+        let listed = run(self.git.issues(&IssueQuery {
+            state: query.state,
+            involvement: query.involvement,
+            query: query.query,
+        }))?;
+        Ok(BridgeIssueListing {
+            issues: listed.issues.into_iter().map(issue_summary).collect(),
+            problems: listed.problems.iter().map(|text| visible(text)).collect(),
+        })
+    }
+
+    pub fn issue(&self, reference: BridgeIssueRef) -> Result<BridgeIssueDetail, String> {
+        let detail = run(self.git.issue(&IssueRef {
+            tracker: reference.tracker,
+            host: reference.host,
+            scope: reference.scope,
+            key: reference.key,
+        }))?;
+        Ok(BridgeIssueDetail {
+            summary: issue_summary(detail.summary),
+            body: visible(&detail.body),
+        })
     }
 
     pub fn pull_request(&self, number: i64) -> Result<BridgePullRequestDetail, String> {

@@ -535,6 +535,12 @@ class NoCheckout implements GitBackend {
     BridgePullRequestFilter filter,
   ) async => _unanswered();
   @override
+  Future<BridgeIssueListing> issues(BridgeIssueQuery query) async =>
+      _unanswered();
+  @override
+  Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async =>
+      _unanswered();
+  @override
   Future<void> runPullRequestAction(
     int number,
     String action, {

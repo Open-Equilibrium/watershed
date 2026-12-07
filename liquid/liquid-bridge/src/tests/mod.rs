@@ -17,6 +17,7 @@ mod grants;
 mod handoff;
 mod history;
 mod hosts;
+mod issues;
 mod markdown;
 mod media;
 mod proposals;

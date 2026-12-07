@@ -1260,6 +1260,33 @@ class FakeGit with CallHooks implements GitBackend {
     return listed;
   }
 
+  BridgeIssueListing issueListing = const BridgeIssueListing(
+    issues: [],
+    problems: [],
+  );
+  BridgeIssueDetail? issueDetail;
+
+  @override
+  Future<BridgeIssueListing> issues(BridgeIssueQuery query) async {
+    calls.add(
+      [
+        'issues',
+        query.state,
+        query.involvement,
+        query.query,
+      ].whereType<String>().join(' '),
+    );
+    await hook('issues');
+    return issueListing;
+  }
+
+  @override
+  Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async {
+    calls.add('issue ${reference.key}');
+    await hook('issue');
+    return issueDetail!;
+  }
+
   @override
   Future<void> runPullRequestAction(
     int number,
