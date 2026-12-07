@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -42,7 +43,7 @@ class DiffComments {
   final ValueChanged<BridgeReviewComment> onDelete;
 }
 
-class StackedDiff extends StatelessWidget {
+class StackedDiff extends StatefulWidget {
   const StackedDiff({
     super.key,
     required this.files,
@@ -68,99 +69,282 @@ class StackedDiff extends StatelessWidget {
   final DiffComments? comments;
 
   @override
-  Widget build(BuildContext context) => ListView.builder(
-    controller: controller,
-    itemCount: files.length,
-    itemBuilder: (context, index) {
-      final change = files[index];
-      return _FileSection(
-        key: keys.putIfAbsent(change.path, GlobalKey.new),
-        change: change,
-        generation: generation,
-        load: load,
-        settings: settings,
-        collapsed: collapsed.contains(change.path),
-        onToggle: () => onToggle(change.path),
-        comments: comments,
+  State<StackedDiff> createState() => _StackedDiffState();
+}
+
+class _Patch {
+  _Patch(this.generation, this.result);
+
+  final int generation;
+  final FilePatch result;
+  late final split = splitRows(result.lines);
+  late final indexes = {
+    for (final (index, line) in result.lines.indexed) line: index,
+  };
+  late final widest = widestLines(result.lines);
+}
+
+class _StackedDiffState extends State<StackedDiff> {
+  final _requested = <String, int>{};
+  final _loaded = <String, _Patch>{};
+
+  _Patch? _current(BridgeFileChange change) {
+    final patch = _loaded[change.path];
+    return patch?.generation == widget.generation ? patch : null;
+  }
+
+  void _requestLoad(BridgeFileChange change) {
+    final generation = widget.generation;
+    if (_requested[change.path] == generation) return;
+    _requested[change.path] = generation;
+    unawaited(
+      widget.load(change).then((result) {
+        if (!mounted || _requested[change.path] != generation) return;
+        setState(() {
+          _loaded[change.path] = _Patch(generation, result);
+        });
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wrap = widget.settings.wordWrap;
+      final rows = ListView.builder(
+        controller: widget.controller,
+        itemCount: _rowCount(),
+        itemBuilder: _rowAt,
+      );
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: wrap ? const NeverScrollableScrollPhysics() : null,
+        child: SizedBox(
+          width: wrap
+              ? constraints.maxWidth
+              : math.max(constraints.maxWidth, _codeWidth(context)),
+          child: rows,
+        ),
       );
     },
   );
+
+  int _rowCount() {
+    var count = 0;
+    for (final change in widget.files) {
+      count += 1 + _bodyCount(change);
+    }
+    return count;
+  }
+
+  int _bodyCount(BridgeFileChange change) {
+    if (widget.collapsed.contains(change.path)) return 0;
+    final patch = _current(change);
+    if (patch == null || patch.result.note != null) return 1;
+    return widget.settings.layout == DiffLayout.split
+        ? patch.split.length
+        : patch.result.lines.length;
+  }
+
+  Widget _rowAt(BuildContext context, int index) {
+    var at = index;
+    for (final change in widget.files) {
+      if (at == 0) {
+        return _Header(
+          key: widget.keys.putIfAbsent(change.path, GlobalKey.new),
+          change: change,
+          collapsed: widget.collapsed.contains(change.path),
+          onTap: () => widget.onToggle(change.path),
+        );
+      }
+      final body = _bodyCount(change);
+      if (at <= body) return _body(context, change, at - 1);
+      at -= body + 1;
+    }
+    return const SizedBox.shrink();
+  }
+
+  Widget _body(BuildContext context, BridgeFileChange change, int at) {
+    final patch = _current(change);
+    if (patch == null) {
+      _requestLoad(change);
+      return const SizedBox.shrink();
+    }
+    final note = patch.result.note;
+    if (note != null) {
+      return Padding(
+        padding: const EdgeInsets.all(WsMetrics.space3),
+        child: Text(note, style: Theme.of(context).textTheme.bodySmall),
+      );
+    }
+    return _Row(
+      change: change,
+      patch: patch,
+      at: at,
+      settings: widget.settings,
+      comments: widget.comments,
+    );
+  }
+
+  double _codeWidth(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style.merge(monoStyle(context));
+    final scaler = MediaQuery.textScalerOf(context);
+    final digit = measureText('0', style, scaler).width;
+    final split = widget.settings.layout == DiffLayout.split;
+    var widest = 0.0;
+    for (final change in widget.files) {
+      final patch = _current(change);
+      if (patch == null) continue;
+      final texts = patch.widest.texts.fold(
+        0.0,
+        (wide, text) => math.max(wide, measureText(text, style, scaler).width),
+      );
+      final code =
+          math.max(texts, patch.widest.columns * digit) + WsMetrics.space6;
+      widest = math.max(
+        widest,
+        split ? 2 * (UnifiedLineRow.side + code) : UnifiedLineRow.gutter + code,
+      );
+    }
+    return widest;
+  }
 }
 
-class _FileSection extends StatefulWidget {
-  const _FileSection({
-    super.key,
+class _Row extends StatelessWidget {
+  const _Row({
     required this.change,
-    required this.generation,
-    required this.load,
+    required this.patch,
+    required this.at,
     required this.settings,
-    required this.collapsed,
-    required this.onToggle,
     this.comments,
   });
 
   final BridgeFileChange change;
-  final int generation;
-  final Future<FilePatch> Function(BridgeFileChange change) load;
+  final _Patch patch;
+  final int at;
   final DiffSettings settings;
-  final bool collapsed;
-  final VoidCallback onToggle;
   final DiffComments? comments;
 
   @override
-  State<_FileSection> createState() => _FileSectionState();
-}
-
-class _FileSectionState extends State<_FileSection> {
-  Future<FilePatch>? _patch;
-  int _loaded = -1;
-
-  @override
   Widget build(BuildContext context) {
-    if (!widget.collapsed && (_patch == null || _loaded != widget.generation)) {
-      _loaded = widget.generation;
-      _patch = widget.load(widget.change);
-    }
-    final patch = _patch;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Header(
-          change: widget.change,
-          collapsed: widget.collapsed,
-          onTap: widget.onToggle,
-        ),
-        if (!widget.collapsed && patch != null)
-          FutureBuilder<FilePatch>(
-            future: patch,
-            builder: (context, snapshot) {
-              final result = snapshot.data;
-              if (result == null) return const SizedBox(height: 0);
-              final note = result.note;
-              if (note != null) {
-                return Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space3),
-                  child: Text(
-                    note,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                );
-              }
-              return _Lines(
-                change: widget.change,
-                lines: result.lines,
-                settings: widget.settings,
-                comments: widget.comments,
-              );
-            },
+    final language = languageOf(change.shown);
+    final wrap = settings.wordWrap;
+    final rowHeight = UnifiedLineRow.heightIn(MediaQuery.textScalerOf(context));
+    Widget sized(Widget row) =>
+        wrap ? row : SizedBox(height: rowHeight, child: row);
+    final shared = comments;
+    if (settings.layout == DiffLayout.split) {
+      final row = patch.split[at];
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          sized(
+            SplitLineRow(
+              row: row,
+              language: language,
+              wrap: wrap,
+              selected: (line) => _selected(patch.indexes[line]!),
+              onComment: shared == null
+                  ? null
+                  : (line) => _select(patch.indexes[line]!),
+            ),
           ),
-      ],
+          for (final line in {row.left, row.right})
+            if (line != null) ..._commentsEndingAt(patch.indexes[line]!),
+        ],
+      );
+    }
+    final line = patch.result.lines[at];
+    return Semantics(
+      explicitChildNodes: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          sized(
+            UnifiedLineRow(
+              line: line,
+              language: language,
+              wrap: wrap,
+              selected: _selected(at),
+              onComment: shared != null && line.kind != DiffKind.hunk
+                  ? () => _select(at)
+                  : null,
+            ),
+          ),
+          ..._commentsEndingAt(at),
+        ],
+      ),
+    );
+  }
+
+  bool _selected(int index) {
+    final draft = comments?.draft;
+    if (draft == null || draft.path != change.path) return false;
+    final range = draftRange(draft);
+    return index >= range.start && index <= range.end;
+  }
+
+  void _select(int index) {
+    final shift = HardwareKeyboard.instance.logicalKeysPressed.any(
+      (key) =>
+          key == LogicalKeyboardKey.shiftLeft ||
+          key == LogicalKeyboardKey.shiftRight,
+    );
+    comments!.onSelect(change.path, index, extend: shift);
+  }
+
+  Iterable<Widget> _commentsEndingAt(int index) sync* {
+    final shared = comments;
+    if (shared == null) return;
+    final lines = patch.result.lines;
+    for (final comment in shared.comments) {
+      if (comment.filePath != change.path || comment.endIndex != index) {
+        continue;
+      }
+      yield Padding(
+        padding: const EdgeInsets.all(WsMetrics.space3),
+        child: ReviewCommentBlock(
+          comment: comment,
+          onDelete: () => shared.onDelete(comment),
+        ),
+      );
+    }
+    final draft = shared.draft;
+    if (draft == null || draft.path != change.path) return;
+    final range = draftRange(draft);
+    if (range.end != index) return;
+    yield Padding(
+      padding: const EdgeInsets.all(WsMetrics.space3),
+      child: ReviewCommentBox(
+        rangeLabel: reviewCommentOf(
+          sectionId: shared.sectionId,
+          sectionTitle: shared.sectionTitle,
+          filePath: change.path,
+          lines: lines,
+          start: range.start,
+          end: range.end,
+          text: '',
+        ).rangeLabel,
+        onCancel: shared.onCancel,
+        onComment: (text) => shared.onSubmit(
+          reviewCommentOf(
+            sectionId: shared.sectionId,
+            sectionTitle: shared.sectionTitle,
+            filePath: change.path,
+            lines: lines,
+            start: range.start,
+            end: range.end,
+            text: text,
+          ),
+        ),
+      ),
     );
   }
 }
 
 class _Header extends StatelessWidget {
   const _Header({
+    super.key,
     required this.change,
     required this.collapsed,
     required this.onTap,
@@ -209,167 +393,6 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Lines extends StatelessWidget {
-  const _Lines({
-    required this.change,
-    required this.lines,
-    required this.settings,
-    this.comments,
-  });
-
-  final BridgeFileChange change;
-  final List<DiffLine> lines;
-  final DiffSettings settings;
-
-  final DiffComments? comments;
-
-  @override
-  Widget build(BuildContext context) {
-    final language = languageOf(change.shown);
-    final split = settings.layout == DiffLayout.split;
-    final wrap = settings.wordWrap;
-    final scaler = MediaQuery.textScalerOf(context);
-    final rowHeight = UnifiedLineRow.heightIn(scaler);
-    Widget sized(Widget row) =>
-        wrap ? row : SizedBox(height: rowHeight, child: row);
-    final indexes = {for (final (index, line) in lines.indexed) line: index};
-    final rows = <Widget>[
-      if (split)
-        for (final row in splitRows(lines)) ...[
-          sized(
-            SplitLineRow(
-              row: row,
-              language: language,
-              wrap: wrap,
-              selected: (line) => _selected(indexes[line]!),
-              onComment: comments == null
-                  ? null
-                  : (line) => _select(indexes[line]!),
-            ),
-          ),
-          for (final line in {row.left, row.right})
-            if (line != null) ..._commentsEndingAt(indexes[line]),
-        ]
-      else
-        for (final (index, line) in lines.indexed) ...[
-          sized(
-            UnifiedLineRow(
-              line: line,
-              language: language,
-              wrap: wrap,
-              selected: _selected(index),
-              onComment: comments != null && line.kind != DiffKind.hunk
-                  ? () => _select(index)
-                  : null,
-            ),
-          ),
-          ..._commentsEndingAt(index),
-        ],
-    ];
-    if (wrap) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: rows,
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final style = DefaultTextStyle.of(context).style
-            .merge(monoStyle(context));
-        final widest = widestLines(lines);
-        final code =
-            math.max(
-              widest.texts.fold(
-                0.0,
-                (wide, text) =>
-                    math.max(wide, measureText(text, style, scaler).width),
-              ),
-              widest.columns * measureText('0', style, scaler).width,
-            ) +
-            WsMetrics.space6;
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: math.max(
-              constraints.maxWidth,
-              split
-                  ? 2 * (UnifiedLineRow.side + code)
-                  : UnifiedLineRow.gutter + code,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: rows,
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  bool _selected(int index) {
-    final draft = comments?.draft;
-    if (draft == null || draft.path != change.path) return false;
-    final range = draftRange(draft);
-    return index >= range.start && index <= range.end;
-  }
-
-  void _select(int index) {
-    final shift = HardwareKeyboard.instance.logicalKeysPressed.any(
-      (key) =>
-          key == LogicalKeyboardKey.shiftLeft ||
-          key == LogicalKeyboardKey.shiftRight,
-    );
-    comments!.onSelect(change.path, index, extend: shift);
-  }
-
-  Iterable<Widget> _commentsEndingAt(int? index) sync* {
-    final shared = comments;
-    if (shared == null || index == null) return;
-    for (final comment in shared.comments) {
-      if (comment.filePath != change.path || comment.endIndex != index) {
-        continue;
-      }
-      yield Padding(
-        padding: const EdgeInsets.all(WsMetrics.space3),
-        child: ReviewCommentBlock(
-          comment: comment,
-          onDelete: () => shared.onDelete(comment),
-        ),
-      );
-    }
-    final draft = shared.draft;
-    if (draft == null || draft.path != change.path) return;
-    final range = draftRange(draft);
-    if (range.end != index) return;
-    yield Padding(
-      padding: const EdgeInsets.all(WsMetrics.space3),
-      child: ReviewCommentBox(
-        rangeLabel: reviewCommentOf(
-          sectionId: shared.sectionId,
-          sectionTitle: shared.sectionTitle,
-          filePath: change.path,
-          lines: lines,
-          start: range.start,
-          end: range.end,
-          text: '',
-        ).rangeLabel,
-        onCancel: shared.onCancel,
-        onComment: (text) => shared.onSubmit(
-          reviewCommentOf(
-            sectionId: shared.sectionId,
-            sectionTitle: shared.sectionTitle,
-            filePath: change.path,
-            lines: lines,
-            start: range.start,
-            end: range.end,
-            text: text,
           ),
         ),
       ),

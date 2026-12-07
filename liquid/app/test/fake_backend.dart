@@ -646,6 +646,7 @@ class FakeSession with CallHooks implements SessionBackend {
   List<BridgeTurn> turnList = [];
   List<BridgeFileChange> changes = [];
   Map<String, String> patches = {};
+  final patchReads = <String>[];
   BridgeStatistics stats = statisticsOf();
   BridgeContext? contextWindow;
   BridgeModelChoice? chosen;
@@ -760,7 +761,10 @@ class FakeSession with CallHooks implements SessionBackend {
     int to,
     String path, {
     required bool hideWhitespace,
-  }) async => patches[path] ?? '';
+  }) async {
+    patchReads.add(path);
+    return patches[path] ?? '';
+  }
 
   @override
   Future<String> revert(int turn, {required bool restoreFiles}) async {

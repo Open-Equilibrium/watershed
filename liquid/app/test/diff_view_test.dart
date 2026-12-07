@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/diff/diff_lines.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
+import 'package:liquid/src/diff/stacked_diff.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -119,6 +121,63 @@ void main() {
 
     expect(containing('new file'), findsOneWidget);
     expect(containing('old file'), findsNothing);
+  });
+
+  String bigPatch(int lines) => [
+    '@@ -0,0 +1,$lines @@',
+    for (var n = 1; n <= lines; n++) '+line $n',
+    '',
+  ].join('\n');
+
+  testWidgets('a 20,000-line file builds only the rows on screen', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('big.txt')],
+      patches: {'big.txt': bigPatch(20000)},
+    );
+    expect(find.byType(UnifiedLineRow), findsWidgets);
+    expect(find.byType(UnifiedLineRow).evaluate().length, lessThan(100));
+    expect(containing('line 20000'), findsNothing);
+  });
+
+  testWidgets('scrolling a file out and back does not fetch its patch again', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('big.txt'), fileOf('small.txt')],
+      patches: {'big.txt': bigPatch(2000), 'small.txt': '@@ -1 +1 @@\n+tail\n'},
+    );
+    final scroll = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.descendant(
+              of: find.byType(StackedDiff),
+              matching: find.byType(ListView),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    for (
+      var jump = 0;
+      jump < 20 && containing('tail').evaluate().isEmpty;
+      jump++
+    ) {
+      scroll.position.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+    }
+    expect(containing('tail'), findsOneWidget);
+    scroll.position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(containing('line 1'), findsWidgets);
+    expect(project.session.patchReads.where((path) => path == 'big.txt'), [
+      'big.txt',
+    ]);
   });
 
   testWidgets('the turn menu lists scopes, and a turn opens', (tester) async {
