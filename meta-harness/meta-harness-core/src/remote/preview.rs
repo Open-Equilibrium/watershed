@@ -87,7 +87,7 @@ async fn claim(listen: u16) -> Result<(TcpListener, Option<TcpListener>), String
             .port(),
         port => port,
     };
-    for address in ["::", "::1"] {
+    for address in ["0.0.0.0", "::", "::1"] {
         if let Err(e) = TcpListener::bind((address, listen)).await
             && e.kind() == ErrorKind::AddrInUse
         {

@@ -291,7 +291,7 @@ async fn a_preview_is_refused_while_a_listener_holds_the_port_on_a_loopback_addr
         .await
         .unwrap();
 
-    for held in ["[::]:0", "[::1]:0"] {
+    for held in ["0.0.0.0:0", "[::]:0", "[::1]:0"] {
         let taken = tokio::net::TcpListener::bind(held).await.unwrap();
         let listen = taken.local_addr().unwrap().port();
         let refused = thread
