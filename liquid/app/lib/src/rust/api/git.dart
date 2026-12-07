@@ -272,11 +272,16 @@ class BridgeGitStatus {
 class BridgePathEntry {
   final String path;
   final bool directory;
+  final bool ignored;
 
-  const BridgePathEntry({required this.path, required this.directory});
+  const BridgePathEntry({
+    required this.path,
+    required this.directory,
+    required this.ignored,
+  });
 
   @override
-  int get hashCode => path.hashCode ^ directory.hashCode;
+  int get hashCode => path.hashCode ^ directory.hashCode ^ ignored.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -284,7 +289,8 @@ class BridgePathEntry {
       other is BridgePathEntry &&
           runtimeType == other.runtimeType &&
           path == other.path &&
-          directory == other.directory;
+          directory == other.directory &&
+          ignored == other.ignored;
 }
 
 class BridgePullRequestCheck {

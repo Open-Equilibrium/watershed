@@ -10,14 +10,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `grid`, `of`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `from`
 
-/// One event of a thread terminal's output, as Liquid's terminal view draws it (ADR-0350).
 class BridgeTerminalEvent {
   final BridgeTerminalKind kind;
-
-  /// The retained history of a snapshot, the data of output or the message of an error.
   final String text;
-
-  /// The shell's status in a snapshot.
   final String status;
   final PlatformInt64? historySequenceState;
   final PlatformInt64? cols;

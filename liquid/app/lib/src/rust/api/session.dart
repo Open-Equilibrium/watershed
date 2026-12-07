@@ -8,6 +8,7 @@ import 'agents.dart';
 import 'attachments.dart';
 import 'details.dart';
 import 'events.dart';
+import 'files.dart';
 import 'git.dart';
 import 'handoff.dart';
 
@@ -77,7 +78,6 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeAgent>> agents();
 
-  /// Brings the changes the person was shown; the Liquid-only step of the move dialog (ADR-0308).
   Future<void> bringConfiguration({
     required AgentHost from,
     required BridgeConfigChanges shown,
@@ -144,7 +144,6 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgeProjectSettingsPatch patch,
   });
 
-  /// Uploads a message's file to T3 on this host; the bytes are not kept on the Liquid side.
   Future<BridgeAttachment> uploadAttachment({
     required BridgeAttachmentKind kind,
     required String name,
@@ -233,6 +232,20 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<String> exportRecord({required String host, required String day});
 
+  Future<BridgeFileListing> filesList({String? directory});
+
+  Future<BridgeFileContents> filesRead({required String path});
+
+  Future<String> filesSave({required String path});
+
+  Future<BridgeContentSearch> filesSearch({
+    required String query,
+    required PlatformInt64 limit,
+    required bool caseSensitive,
+    required bool wholeWord,
+    required bool regex,
+  });
+
   Future<String> fork({required PlatformInt64 turn});
 
   Future<GitCheckout> git();
@@ -243,7 +256,6 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<List<BridgeHandoffOption>> handoffOptions();
 
-  /// Starts the move. T3 owns it from here; the dialog follows the thread's handoff state.
   Future<BridgeHandoff> handoffStart({
     required String environmentId,
     String? projectId,
@@ -323,7 +335,6 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> terminalClose({required String terminal});
 
-  /// Streams a terminal's output until the sink closes or `terminal_stop` ends it.
   Stream<BridgeTerminalEvent> terminalEvents({
     required String terminal,
     required PlatformInt64 cols,
@@ -370,7 +381,6 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<String?> worktree();
 }
 
-/// T3's `branchNamingMode`.
 enum BridgeBranchNamingMode { static_, semantic, custom }
 
 class BridgeCatalog {
@@ -391,8 +401,6 @@ class BridgeCatalog {
           skills == other.skills;
 }
 
-/// T3's settings that Liquid shows under Threads, Worktrees and Source control. The days are None
-/// when auto-settling of inactive threads is off.
 class BridgeHostSettings {
   final bool settleOnMerge;
   final int? settleAfterDays;
@@ -504,8 +512,6 @@ class BridgeHostSettings {
           worktreeUnchanged == other.worktreeUnchanged;
 }
 
-/// The settings to change; an unset field keeps T3's value. `settle_after_off` turns inactive
-/// settling off, else `settle_after_days` sets its days.
 class BridgeHostSettingsPatch {
   final bool? settleOnMerge;
   final int? settleAfterDays;
@@ -642,7 +648,6 @@ class BridgeHostThread {
           thread == other.thread;
 }
 
-/// T3's `worktreeKeepWhen`.
 enum BridgeKeepWhen { anyLocalFiles, uncommittedChanges, trackedChanges }
 
 class BridgeModel {
@@ -798,7 +803,6 @@ class BridgeProviderSkill {
           description == other.description;
 }
 
-/// A provider instance with the status T3 Code shows for it.
 class BridgeProviderStatus {
   final String instance;
   final String name;
@@ -842,7 +846,6 @@ class BridgeProviderStatus {
           version == other.version;
 }
 
-/// T3's provider status colour, as the Providers page shows it with the status text.
 enum BridgeProviderStatusKey { disabled, neutral, ready, warning, error }
 
 class BridgeQuestionAnswer {
@@ -869,7 +872,6 @@ class BridgeQuestionAnswer {
           typed == other.typed;
 }
 
-/// A cleanup age: off, or after `days` days.
 class BridgeRetention {
   final bool enabled;
   final int days;
@@ -888,7 +890,6 @@ class BridgeRetention {
           days == other.days;
 }
 
-/// A diff comment sent with a message as T3 Code's review-comment context (ADR-0350).
 class BridgeReviewComment {
   final String sectionId;
   final String sectionTitle;
@@ -958,7 +959,6 @@ class BridgeSlashCommand {
           description == other.description;
 }
 
-/// The day of an `at` snooze option.
 enum BridgeSnoozeDay {
   today,
   tomorrow,
@@ -971,11 +971,8 @@ enum BridgeSnoozeDay {
   sunday,
 }
 
-/// Whether a snooze option wakes after a duration or at a time of day.
 enum BridgeSnoozeKind { after, at }
 
-/// T3's snooze option. `kind` picks the fields that apply: `minutes` for After, `day` and `time`
-/// for At; the others are ignored.
 class BridgeSnoozePreset {
   final BridgeSnoozeKind kind;
   final int minutes;
@@ -1022,10 +1019,8 @@ class BridgeSubscription {
           snapshot == other.snapshot;
 }
 
-/// A change the thread list makes to one thread: T3 Code's pin, settle and mark-unread commands and their undo.
 enum BridgeThreadChange { pin, unpin, settle, unsettle, unsnooze, markUnread }
 
-/// A thread whose messages match a search, with the snippet to show for it.
 class BridgeThreadMatch {
   final String threadId;
   final String snippet;
@@ -1044,7 +1039,6 @@ class BridgeThreadMatch {
           snippet == other.snippet;
 }
 
-/// The facts T3 Code's thread list places a thread by; the sidebar's sections and their order follow it.
 class BridgeThreadPlacement {
   final bool pinned;
   final String? pinOrderKey;
@@ -1172,8 +1166,6 @@ class BridgeThreadSummary {
           placement == other.placement;
 }
 
-/// T3's `worktreeSubmodules`; `Inherit` takes the project's t3.json, then recursive.
 enum BridgeWorktreeSubmodules { inherit, recursive, topLevel, skip }
 
-/// T3's source control writing mode.
 enum BridgeWritingMode { repoConventions, conventionalCommits, custom }

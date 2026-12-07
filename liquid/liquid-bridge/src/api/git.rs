@@ -114,6 +114,7 @@ pub struct BridgeRefs {
 pub struct BridgePathEntry {
     pub path: String,
     pub directory: bool,
+    pub ignored: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,6 +189,7 @@ impl GitCheckout {
             .map(|entry| BridgePathEntry {
                 path: entry.path,
                 directory: entry.directory,
+                ignored: entry.ignored,
             })
             .collect())
     }

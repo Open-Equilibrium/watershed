@@ -698,8 +698,12 @@ void main() {
     (tester) async {
       await show(tester);
       project.session.gitBackend.pathList = [
-        BridgePathEntry(path: 'src/main.rs', directory: false),
-        BridgePathEntry(path: 'docs/guide.md', directory: false),
+        BridgePathEntry(path: 'src/main.rs', directory: false, ignored: false),
+        BridgePathEntry(
+          path: 'docs/guide.md',
+          directory: false,
+          ignored: false,
+        ),
       ];
       await typeInComposer(tester, '@main');
       expect(find.text('src/main.rs'), findsOneWidget);
@@ -1314,6 +1318,35 @@ void main() {
       project.session.calls,
       contains('terminal write term-1 ${jsonEncode(' pnpm dev\r')}'),
     );
+  });
+
+  testWidgets(
+    '⌘P opens the file picker, and Enter opens the chosen file in the '
+    'Files tab',
+    (tester) async {
+      await show(tester);
+      project.session.files['README.md'] = '# Notes\n';
+      project.session.gitBackend.pathList = [
+        BridgePathEntry(path: 'README.md', directory: false, ignored: false),
+      ];
+      await chord(tester, LogicalKeyboardKey.keyP);
+      expectOne(find.byKey(const Key('file picker')));
+      await tester.enterText(find.byKey(const Key('file picker')), 'README');
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expectNone(find.byKey(const Key('file picker')));
+      expectOne(find.byKey(const Key('right panel tab Files')));
+      expectOne(find.byType(MarkdownView));
+    },
+  );
+
+  testWidgets('⌘⇧F opens the project search over the thread files', (
+    tester,
+  ) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyF, shift: true);
+    expectOne(find.byKey(const Key('project search')));
   });
 
   testWidgets('a new thread names the agent host it runs on, and Run on lists '

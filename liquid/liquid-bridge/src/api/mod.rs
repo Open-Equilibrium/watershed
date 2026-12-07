@@ -7,6 +7,7 @@ pub mod database;
 pub mod details;
 pub mod drawing;
 pub mod events;
+pub mod files;
 pub mod git;
 pub mod handoff;
 pub mod history;

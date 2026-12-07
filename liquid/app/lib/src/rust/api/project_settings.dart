@@ -9,15 +9,12 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
-/// One of a project's actions, as T3 saves it; an empty `id` is a new action.
 class BridgeProjectAction {
   final String id;
   final String name;
   final String command;
   final String icon;
   final bool runOnWorktreeCreate;
-
-  /// The agent waits for the action to finish before it starts.
   final bool waitForSetup;
   final bool runOnSettle;
   final bool stopOnSettle;
@@ -67,7 +64,6 @@ class BridgeProjectAction {
           autoOpenPreview == other.autoOpenPreview;
 }
 
-/// The actions a checkout's `t3.json` declares.
 class BridgeProjectFile {
   final BridgeProjectFileStatus status;
   final List<BridgeProjectAction> actions;
@@ -112,7 +108,6 @@ class BridgeProjectSettings {
           file == other.file;
 }
 
-/// The settings to change; an unset field keeps T3's value.
 class BridgeProjectSettingsPatch {
   final List<BridgeProjectAction>? actions;
   final bool? autoPull;

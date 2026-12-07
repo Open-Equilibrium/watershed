@@ -43,7 +43,6 @@ enum BridgeConfigKind { instruction, skill, mcpServer }
 
 enum BridgeDirection { add, replace, remove }
 
-/// A thread's move. The fields that belong to a state are set for that state only.
 class BridgeHandoff {
   final BridgeHandoffState state;
   final String handoffId;
@@ -91,7 +90,6 @@ class BridgeHandoff {
           lastError == other.lastError;
 }
 
-/// A machine a thread can move to. `reason` says why it cannot, or what to choose there.
 class BridgeHandoffOption {
   final String environmentId;
   final String label;
@@ -131,7 +129,6 @@ class BridgeHandoffOption {
           projectChoices == other.projectChoices;
 }
 
-/// The state of a thread's move, as T3 reports it (ThreadHandoffBanner states).
 enum BridgeHandoffState { pending, departing, departed, failed }
 
 class BridgeHostProject {

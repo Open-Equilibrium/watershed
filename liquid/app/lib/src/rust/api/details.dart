@@ -249,8 +249,6 @@ class BridgeProjectScript {
   final String id;
   final String name;
   final String icon;
-
-  /// The shell command T3 runs for the script, in the thread's terminal.
   final String command;
 
   const BridgeProjectScript({

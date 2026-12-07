@@ -12,6 +12,7 @@ import 'api/database.dart';
 import 'api/details.dart';
 import 'api/drawing.dart';
 import 'api/events.dart';
+import 'api/files.dart';
 import 'api/git.dart';
 import 'api/handoff.dart';
 import 'api/history.dart';
@@ -577,6 +578,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeConfigKind dco_decode_bridge_config_kind(dynamic raw);
 
   @protected
+  BridgeContentMatch dco_decode_bridge_content_match(dynamic raw);
+
+  @protected
+  BridgeContentSearch dco_decode_bridge_content_search(dynamic raw);
+
+  @protected
   BridgeContext dco_decode_bridge_context(dynamic raw);
 
   @protected
@@ -643,7 +650,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFileChange dco_decode_bridge_file_change(dynamic raw);
 
   @protected
+  BridgeFileContents dco_decode_bridge_file_contents(dynamic raw);
+
+  @protected
   BridgeFileEntry dco_decode_bridge_file_entry(dynamic raw);
+
+  @protected
+  BridgeFileListing dco_decode_bridge_file_listing(dynamic raw);
 
   @protected
   BridgeFileView dco_decode_bridge_file_view(dynamic raw);
@@ -1052,6 +1065,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTerminalKind dco_decode_bridge_terminal_kind(dynamic raw);
 
   @protected
+  BridgeTextSpan dco_decode_bridge_text_span(dynamic raw);
+
+  @protected
   BridgeTextStyle dco_decode_bridge_text_style(dynamic raw);
 
   @protected
@@ -1199,6 +1215,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeConfigChange> dco_decode_list_bridge_config_change(dynamic raw);
+
+  @protected
+  List<BridgeContentMatch> dco_decode_list_bridge_content_match(dynamic raw);
 
   @protected
   List<BridgeDependent> dco_decode_list_bridge_dependent(dynamic raw);
@@ -1417,6 +1436,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTaskStep> dco_decode_list_bridge_task_step(dynamic raw);
+
+  @protected
+  List<BridgeTextSpan> dco_decode_list_bridge_text_span(dynamic raw);
 
   @protected
   List<BridgeThreadMatch> dco_decode_list_bridge_thread_match(dynamic raw);
@@ -2300,6 +2322,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeConfigKind sse_decode_bridge_config_kind(SseDeserializer deserializer);
 
   @protected
+  BridgeContentMatch sse_decode_bridge_content_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeContentSearch sse_decode_bridge_content_search(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeContext sse_decode_bridge_context(SseDeserializer deserializer);
 
   @protected
@@ -2378,7 +2410,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFileChange sse_decode_bridge_file_change(SseDeserializer deserializer);
 
   @protected
+  BridgeFileContents sse_decode_bridge_file_contents(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeFileEntry sse_decode_bridge_file_entry(SseDeserializer deserializer);
+
+  @protected
+  BridgeFileListing sse_decode_bridge_file_listing(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeFileView sse_decode_bridge_file_view(SseDeserializer deserializer);
@@ -2871,6 +2913,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeTextSpan sse_decode_bridge_text_span(SseDeserializer deserializer);
+
+  @protected
   BridgeTextStyle sse_decode_bridge_text_style(SseDeserializer deserializer);
 
   @protected
@@ -3074,6 +3119,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeConfigChange> sse_decode_list_bridge_config_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeContentMatch> sse_decode_list_bridge_content_match(
     SseDeserializer deserializer,
   );
 
@@ -3382,6 +3432,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTaskStep> sse_decode_list_bridge_task_step(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeTextSpan> sse_decode_list_bridge_text_span(
     SseDeserializer deserializer,
   );
 
@@ -4533,6 +4588,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_content_match(
+    BridgeContentMatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_content_search(
+    BridgeContentSearch self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_context(BridgeContext self, SseSerializer serializer);
 
   @protected
@@ -4644,8 +4711,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_file_contents(
+    BridgeFileContents self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_file_entry(
     BridgeFileEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_file_listing(
+    BridgeFileListing self,
     SseSerializer serializer,
   );
 
@@ -5319,6 +5398,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_text_span(
+    BridgeTextSpan self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_text_style(
     BridgeTextStyle self,
     SseSerializer serializer,
@@ -5573,6 +5658,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_config_change(
     List<BridgeConfigChange> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_content_match(
+    List<BridgeContentMatch> self,
     SseSerializer serializer,
   );
 
@@ -5993,6 +6084,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_task_step(
     List<BridgeTaskStep> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_text_span(
+    List<BridgeTextSpan> self,
     SseSerializer serializer,
   );
 

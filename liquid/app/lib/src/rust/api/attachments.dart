@@ -44,6 +44,4 @@ class BridgeAttachment {
           sizeBytes == other.sizeBytes;
 }
 
-/// A file a message sends with its turn, uploaded to T3's attachment store first (T3 Code's
-/// composer attachment). The bytes stay with T3 once uploaded; Liquid keeps only this id.
 enum BridgeAttachmentKind { image, file }

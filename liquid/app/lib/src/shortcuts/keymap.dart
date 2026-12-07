@@ -353,6 +353,17 @@ enum Command {
     Keys(LogicalKeyboardKey.keyF, meta: true),
     liquid: true,
   ),
+  filePicker(
+    'File picker',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyP, meta: true),
+    liquid: true,
+  ),
+  projectSearch(
+    'Project search',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyF, meta: true, shift: true),
+  ),
   dismissNotice(
     'Dismiss a notification',
     Area.app,

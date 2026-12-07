@@ -22,6 +22,7 @@ use crate::api::details::{
     BridgeRepository, BridgeUsageLimits,
 };
 use crate::api::events::{BridgeEvent, BridgeFileChange};
+use crate::api::files::{BridgeContentSearch, BridgeFileContents, BridgeFileListing};
 use crate::api::git::GitCheckout;
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
@@ -1558,6 +1559,40 @@ impl AgentSession {
         {
             generation.stop();
         }
+    }
+
+    pub fn files_list(&self, directory: Option<String>) -> Result<BridgeFileListing, String> {
+        run(self.thread.list_files(directory.as_deref())).map(BridgeFileListing::from)
+    }
+
+    pub fn files_read(&self, path: String) -> Result<BridgeFileContents, String> {
+        run(self.thread.read_file(&path)).map(BridgeFileContents::from)
+    }
+
+    pub fn files_save(&self, path: String) -> Result<String, String> {
+        let file = run(self.thread.read_file(&path))?;
+        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        let name = path.rsplit('/').next().unwrap_or(&path);
+        crate::api::files::save_in(&downloads, name, &file.text)
+            .map(|saved| saved.to_string_lossy().into_owned())
+    }
+
+    pub fn files_search(
+        &self,
+        query: String,
+        limit: i64,
+        case_sensitive: bool,
+        whole_word: bool,
+        regex: bool,
+    ) -> Result<BridgeContentSearch, String> {
+        let query = meta_harness_core::ContentQuery {
+            query,
+            limit: u64::try_from(limit).unwrap_or(200),
+            case_sensitive,
+            whole_word,
+            regex,
+        };
+        run(self.thread.search_files(query)).map(BridgeContentSearch::from)
     }
 
     pub fn host_resources(&self) -> Result<BridgeHostResources, String> {

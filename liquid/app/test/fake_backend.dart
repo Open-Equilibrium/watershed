@@ -6,6 +6,7 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
@@ -958,6 +959,98 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   Future<void> terminalClose(String terminal) async =>
       calls.add('terminal close $terminal');
+
+  final files = <String, String>{};
+
+  @override
+  Future<BridgeFileListing> listFiles(String? directory) async {
+    calls.add('list files ${directory ?? ''}');
+    final prefix = directory == null ? '' : '$directory/';
+    final children = <String, bool>{};
+    for (final path in files.keys) {
+      if (!path.startsWith(prefix)) continue;
+      final rest = path.substring(prefix.length);
+      final slash = rest.indexOf('/');
+      if (slash < 0) {
+        children['$prefix$rest'] = false;
+      } else {
+        children['$prefix${rest.substring(0, slash)}'] = true;
+      }
+    }
+    return BridgeFileListing(
+      entries: [
+        for (final child in children.entries)
+          BridgePathEntry(
+            path: child.key,
+            directory: child.value,
+            ignored: false,
+          ),
+      ],
+      truncated: false,
+    );
+  }
+
+  @override
+  Future<BridgeFileContents> readFile(String path) async {
+    calls.add('read file $path');
+    final text = files[path];
+    if (text == null) throw Exception('$path is not in the checkout');
+    return BridgeFileContents(
+      path: path,
+      text: text,
+      truncated: false,
+      readOnly: false,
+    );
+  }
+
+  @override
+  Future<BridgeContentSearch> searchContents(
+    String query, {
+    required bool caseSensitive,
+    required bool wholeWord,
+    required bool regex,
+  }) async {
+    calls.add('search contents $query');
+    final body = regex ? query : RegExp.escape(query);
+    final RegExp pattern;
+    try {
+      pattern = RegExp(
+        wholeWord ? '\\b$body\\b' : body,
+        caseSensitive: caseSensitive,
+      );
+    } on FormatException {
+      return const BridgeContentSearch(
+        matches: [],
+        truncated: false,
+        regexError: 'Invalid regular expression',
+      );
+    }
+    final matches = <BridgeContentMatch>[
+      for (final path in files.keys.toList()..sort())
+        for (final (index, line) in files[path]!.split('\n').indexed)
+          if (pattern.hasMatch(line))
+            BridgeContentMatch(
+              path: path,
+              line: index + 1,
+              text: line,
+              spans: [
+                for (final found in pattern.allMatches(line))
+                  BridgeTextSpan(start: found.start, end: found.end),
+              ],
+            ),
+    ];
+    return BridgeContentSearch(
+      matches: matches.take(200).toList(),
+      truncated: matches.length > 200,
+      regexError: null,
+    );
+  }
+
+  @override
+  Future<String> saveFile(String path) async {
+    calls.add('save file $path');
+    return '/Downloads/${path.split('/').last}';
+  }
 }
 
 class FakeGit with CallHooks implements GitBackend {

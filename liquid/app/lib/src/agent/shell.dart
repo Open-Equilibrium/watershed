@@ -23,6 +23,9 @@ import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
+import 'file_picker.dart';
+import 'files_panel.dart';
+import 'project_search.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
@@ -176,6 +179,8 @@ class _AgentShellState extends State<AgentShell> {
     for (final other in [
       _powerBar,
       _automations,
+      _filePicker,
+      _projectSearch,
       ?widget.workspace?.pageHistory,
       ?widget.workspace?.history,
     ]) {
@@ -237,6 +242,8 @@ class _AgentShellState extends State<AgentShell> {
       widget.workspace?.history.value != null,
       _automations.value,
       widget.workspace?.pageHistory.value != null,
+      _filePicker.value,
+      _projectSearch.value,
     ];
     if (shown.contains(true)) _settings.value = null;
   }
@@ -318,6 +325,9 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.pageHistory.removeListener(_overlaid);
     _powerBar.dispose();
     _automations.dispose();
+    _filePicker.dispose();
+    _projectSearch.dispose();
+    _files.dispose();
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
     widget.state?.draft.removeListener(_applyDraft);
@@ -384,6 +394,19 @@ class _AgentShellState extends State<AgentShell> {
     if (terminals != null && terminals.terminals.isEmpty) {
       unawaited(terminals.add());
     }
+  }
+
+  final _files = FilesController();
+  final _filePicker = ValueNotifier(false);
+  final _projectSearch = ValueNotifier(false);
+
+  void _openFile(String path, {int? line}) {
+    _filePicker.value = false;
+    _projectSearch.value = false;
+    _showSession();
+    _files.open(path, line: line);
+    _rightTab.value = RightTab.files;
+    _focus.requestFocus();
   }
 
   void _runScript(BridgeProjectScript script) {
@@ -466,6 +489,8 @@ class _AgentShellState extends State<AgentShell> {
     if (widget.state case final state?) ...{
       Command.diff: () => _toggleRight(RightTab.diff),
       Command.terminal: () => _toggleRight(RightTab.terminal),
+      Command.filePicker: () => _filePicker.value = !_filePicker.value,
+      Command.projectSearch: () => _projectSearch.value = !_projectSearch.value,
       Command.sessionDetails: _toggleCard,
       Command.pinThread: () => unawaited(state.toggleOpenPin()),
       Command.settleThread: () => unawaited(state.toggleOpenSettle()),
@@ -964,6 +989,19 @@ class _AgentShellState extends State<AgentShell> {
                                   ),
                                   null => const SizedBox.shrink(),
                                 },
+                                RightTab.files => switch (state.session) {
+                                  final session? => FilesPanel(
+                                    session: session,
+                                    files: _files,
+                                    onSaved: (where) => state.notify(
+                                      NoticeLevel.info,
+                                      'Saved to $where',
+                                    ),
+                                    onError: (text) =>
+                                        state.notify(NoticeLevel.error, text),
+                                  ),
+                                  null => const SizedBox.shrink(),
+                                },
                               },
                             ),
                       child: ChatView(
@@ -1001,6 +1039,33 @@ class _AgentShellState extends State<AgentShell> {
                           ),
                         )
                       : const SizedBox.shrink(),
+                ),
+              ),
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([_filePicker, _projectSearch]),
+                  builder: (context, _) => Stack(
+                    children: [
+                      if (_filePicker.value)
+                        Positioned.fill(
+                          child: FilePicker(
+                            git: state.git.value.backend,
+                            onOpen: _openFile,
+                            onClose: () => _filePicker.value = false,
+                          ),
+                        ),
+                      if (_projectSearch.value)
+                        if (state.session case final session?)
+                          Positioned.fill(
+                            child: ProjectSearch(
+                              session: session,
+                              onOpen: (path, line) =>
+                                  _openFile(path, line: line),
+                              onClose: () => _projectSearch.value = false,
+                            ),
+                          ),
+                    ],
+                  ),
                 ),
               ),
             ],

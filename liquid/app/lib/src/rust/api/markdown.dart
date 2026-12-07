@@ -20,8 +20,6 @@ String markdownOf({required List<BridgeParagraph> paragraphs}) =>
 List<BridgePasted> pastedMarkdown({required String text, required bool ours}) =>
     RustLib.instance.api.crateApiMarkdownPastedMarkdown(text: text, ours: ours);
 
-/// A reply's Markdown: as `pasted_markdown`, but each table stays whole, its rows
-/// on lines and its cells split by tabs.
 List<BridgePasted> chatMarkdown({required String text}) =>
     RustLib.instance.api.crateApiMarkdownChatMarkdown(text: text);
 

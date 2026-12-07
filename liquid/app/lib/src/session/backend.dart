@@ -5,6 +5,7 @@ import '../rust/api/agents.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
+import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/project_settings.dart';
@@ -222,6 +223,16 @@ abstract interface class SessionBackend {
   });
 
   Future<void> terminalClose(String terminal);
+
+  Future<BridgeFileListing> listFiles(String? directory);
+  Future<BridgeFileContents> readFile(String path);
+  Future<BridgeContentSearch> searchContents(
+    String query, {
+    required bool caseSensitive,
+    required bool wholeWord,
+    required bool regex,
+  });
+  Future<String> saveFile(String path);
 
   void close();
 }
@@ -741,6 +752,28 @@ class RustSessionBackend implements SessionBackend {
   @override
   Future<void> terminalClose(String terminal) =>
       _session.terminalClose(terminal: terminal);
+
+  @override
+  Future<BridgeFileListing> listFiles(String? directory) =>
+      _session.filesList(directory: directory);
+  @override
+  Future<BridgeFileContents> readFile(String path) =>
+      _session.filesRead(path: path);
+  @override
+  Future<BridgeContentSearch> searchContents(
+    String query, {
+    required bool caseSensitive,
+    required bool wholeWord,
+    required bool regex,
+  }) => _session.filesSearch(
+    query: query,
+    limit: 200,
+    caseSensitive: caseSensitive,
+    wholeWord: wholeWord,
+    regex: regex,
+  );
+  @override
+  Future<String> saveFile(String path) => _session.filesSave(path: path);
 
   @override
   void close() => _session.dispose();
