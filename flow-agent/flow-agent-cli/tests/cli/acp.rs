@@ -13,10 +13,7 @@ use std::{
     net::{TcpListener, TcpStream},
     path::Path,
     process::{Child, ChildStdin, Stdio},
-    sync::{
-        Arc, Mutex,
-        mpsc::{self, Receiver, Sender},
-    },
+    sync::mpsc::{self, Receiver},
     thread,
     time::Duration,
 };
@@ -93,20 +90,6 @@ impl Acp {
         self.next(|message| message["id"] == id, seen)
     }
 
-    fn prompt(&mut self, session_id: &str, text: &str) -> u64 {
-        self.send(
-            "session/prompt",
-            json!({"sessionId": session_id, "prompt": [{"type": "text", "text": text}]}),
-        )
-    }
-
-    fn set_flow(&mut self, session_id: &str, flow: &str) -> u64 {
-        self.send(
-            "session/set_config_option",
-            json!({"sessionId": session_id, "configId": "flow", "value": flow}),
-        )
-    }
-
     fn open(&mut self, cwd: &Path) -> (String, Value) {
         let id = self.send(
             "initialize",
@@ -135,7 +118,7 @@ impl Drop for Acp {
 }
 
 #[test]
-fn a_chat_survives_an_oversized_line_and_keeps_its_flow_choice_until_it_starts() {
+fn a_chat_offers_the_installed_flows_and_keeps_its_choice_until_it_starts() {
     if run_current_test_isolated_session_home() {
         return;
     }
@@ -147,9 +130,6 @@ fn a_chat_survives_an_oversized_line_and_keeps_its_flow_choice_until_it_starts()
     .expect("a second Flow is installed");
     let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
     let mut acp = Acp::start(&workspace, &config_root);
-    let oversized = "x".repeat(8 * 1024 * 1024 + 1);
-    writeln!(acp.stdin, "{oversized}").expect("the oversized line is written");
-    assert_eq!(acp.next(|_| true, &mut Vec::new())["error"]["code"], -32700);
 
     let (session_id, options) = acp.open(&workspace);
 
@@ -165,9 +145,15 @@ fn a_chat_survives_an_oversized_line_and_keeps_its_flow_choice_until_it_starts()
     assert_eq!(choices, ["hello-flow", "hello-summary"]);
     assert_eq!(options[0]["currentValue"], "hello-flow");
 
-    let unknown = acp.set_flow(&session_id, "missing");
+    let unknown = acp.send(
+        "session/set_config_option",
+        json!({"sessionId": session_id, "configId": "flow", "value": "missing"}),
+    );
     assert_eq!(acp.reply(unknown, &mut Vec::new())["error"]["code"], -32602);
-    let chosen = acp.set_flow(&session_id, "hello-summary");
+    let chosen = acp.send(
+        "session/set_config_option",
+        json!({"sessionId": session_id, "configId": "flow", "value": "hello-summary"}),
+    );
     assert_eq!(
         acp.reply(chosen, &mut Vec::new())["result"]["configOptions"][0]["currentValue"],
         "hello-summary"
@@ -176,6 +162,69 @@ fn a_chat_survives_an_oversized_line_and_keeps_its_flow_choice_until_it_starts()
     assert_eq!(
         acp.reply(unsupported, &mut Vec::new())["error"]["code"],
         -32601
+    );
+}
+
+#[test]
+fn an_oversized_line_is_refused_and_the_chat_goes_on() {
+    if run_current_test_isolated_session_home() {
+        return;
+    }
+    let workspace = workspace_copy("hello-flow");
+    let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
+    let mut acp = Acp::start(&workspace, &config_root);
+
+    let oversized = "x".repeat(8 * 1024 * 1024 + 1);
+    writeln!(acp.stdin, "{oversized}").expect("the oversized line is written");
+
+    let refused = acp.next(|_| true, &mut Vec::new());
+    assert_eq!(refused["error"]["code"], -32700);
+    let (session_id, _) = acp.open(&workspace);
+    assert!(session_id.starts_with("chat-"));
+}
+
+#[test]
+fn a_first_message_beyond_the_run_input_limit_is_refused() {
+    if run_current_test_isolated_session_home() {
+        return;
+    }
+    let workspace = workspace_copy("hello-flow");
+    let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
+    let mut acp = Acp::start(&workspace, &config_root);
+    let (session_id, _) = acp.open(&workspace);
+
+    let text = "x".repeat(flow_agent_core::MAX_FLOW_RUN_INPUT_BYTES + 1);
+    let prompt = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": text}]}),
+    );
+
+    let answer = acp.reply(prompt, &mut Vec::new());
+    assert_eq!(answer["error"]["code"], -32602, "{answer}");
+}
+
+#[test]
+fn a_chat_needs_a_productive_provider() {
+    if run_current_test_isolated_session_home() {
+        return;
+    }
+    let workspace = workspace_copy("hello-flow");
+    let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
+    let mut acp = Acp::start(&workspace, &config_root);
+    let (session_id, _) = acp.open(&workspace);
+
+    let prompt = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "hello"}]}),
+    );
+
+    let answer = acp.reply(prompt, &mut Vec::new());
+    assert!(
+        answer["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("productive"),
+        "{answer}"
     );
 }
 
@@ -197,6 +246,10 @@ const NOTE_FLOW: [(&str, &str); 4] = [
         "instruction:\n  id: write-note\n  name: WriteNote\n  prompt: \"Write a short note about the input.\"\n",
     ),
 ];
+
+fn install_note_flow(base_url: &str, config_root: &Path) {
+    install_flows(base_url, config_root, &NOTE_FLOW);
+}
 
 fn install_flows(base_url: &str, config_root: &Path, definitions: &[(&str, &str)]) {
     let home = session_home_path();
@@ -238,15 +291,6 @@ fn install_flows(base_url: &str, config_root: &Path, definitions: &[(&str, &str)
     assert!(login.wait().expect("login ends").success());
 }
 
-fn fake_endpoint() -> (TcpListener, String) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("fake endpoint binds");
-    let base_url = format!(
-        "http://{}/v1",
-        listener.local_addr().expect("endpoint address")
-    );
-    (listener, base_url)
-}
-
 fn read_request_body(stream: &mut TcpStream) -> String {
     let mut buffer = Vec::new();
     let mut chunk = [0_u8; 4096];
@@ -270,11 +314,17 @@ fn read_request_body(stream: &mut TcpStream) -> String {
     }
 }
 
-fn write_events(stream: &mut TcpStream, events: &[Value]) {
-    let body = events
-        .iter()
-        .map(|event| format!("data:{event}\n\n"))
-        .collect::<String>();
+fn reply_with_text(stream: &mut TcpStream, response_id: &str, value: &str) {
+    let output = json!({"type": "string", "value": value}).to_string();
+    let body = [
+        json!({"type": "response.created", "response": {"id": response_id}}),
+        json!({"type": "response.output_text.delta", "delta": output}),
+        json!({"type": "response.output_item.done", "item": {"type": "message", "id": format!("{response_id}-message"), "role": "assistant", "content": []}}),
+        json!({"type": "response.completed", "response": {"id": response_id}}),
+    ]
+    .iter()
+    .map(|event| format!("data:{event}\n\n"))
+    .collect::<String>();
     write!(
         stream,
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -283,28 +333,18 @@ fn write_events(stream: &mut TcpStream, events: &[Value]) {
     .expect("endpoint reply writes");
 }
 
-fn reply_with_text(stream: &mut TcpStream, response_id: &str, value: &str) {
-    let output = json!({"type": "string", "value": value}).to_string();
-    write_events(
-        stream,
-        &[
-            json!({"type": "response.created", "response": {"id": response_id}}),
-            json!({"type": "response.output_text.delta", "delta": output}),
-            json!({"type": "response.output_item.done", "item": {"type": "message", "id": format!("{response_id}-message"), "role": "assistant", "content": []}}),
-            json!({"type": "response.completed", "response": {"id": response_id}}),
-        ],
+#[test]
+fn a_message_sent_while_a_flow_works_steers_its_active_phase() {
+    if run_current_test_isolated_session_home() {
+        return;
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").expect("fake endpoint binds");
+    let base_url = format!(
+        "http://{}/v1",
+        listener.local_addr().expect("endpoint address")
     );
-}
-
-fn two_turn_endpoint(
-    listener: TcpListener,
-) -> (
-    thread::JoinHandle<(String, String)>,
-    Receiver<()>,
-    Sender<()>,
-) {
-    let (first_arrived, first_in_flight) = mpsc::channel::<()>();
     let (release_first, first_released) = mpsc::channel::<()>();
+    let (first_arrived, first_in_flight) = mpsc::channel::<()>();
     let endpoint = thread::spawn(move || {
         let (mut first, _) = listener.accept().expect("the first turn arrives");
         let first_body = read_request_body(&mut first);
@@ -315,24 +355,14 @@ fn two_turn_endpoint(
             .recv_timeout(Duration::from_secs(30))
             .expect("the test releases the first turn");
         reply_with_text(&mut first, "resp-draft", "Colorful draft");
-        let (mut second, _) = listener.accept().expect("the next turn arrives");
+        let (mut second, _) = listener.accept().expect("the steered turn arrives");
         let second_body = read_request_body(&mut second);
         reply_with_text(&mut second, "resp-final", "Colourful note");
         (first_body, second_body)
     });
-    (endpoint, first_in_flight, release_first)
-}
-
-#[test]
-fn a_message_sent_while_a_flow_works_steers_its_active_phase() {
-    if run_current_test_isolated_session_home() {
-        return;
-    }
-    let (listener, base_url) = fake_endpoint();
-    let (endpoint, first_in_flight, release_first) = two_turn_endpoint(listener);
     let workspace = workspace_copy("hello-flow");
     let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
-    install_flows(&base_url, &config_root, &NOTE_FLOW);
+    install_note_flow(&base_url, &config_root);
     let mut acp = Acp::start(&workspace, &config_root);
     let (session_id, _) = acp.open(&workspace);
     let mut seen = Vec::new();
@@ -344,7 +374,10 @@ fn a_message_sent_while_a_flow_works_steers_its_active_phase() {
     first_in_flight
         .recv_timeout(cli_child_watchdog())
         .expect("the first turn reaches the endpoint");
-    let switched = acp.set_flow(&session_id, "note");
+    let switched = acp.send(
+        "session/set_config_option",
+        json!({"sessionId": session_id, "configId": "flow", "value": "note"}),
+    );
     assert_eq!(acp.reply(switched, &mut seen)["error"]["code"], -32602);
     acp.notify("session/cancel", json!({"sessionId": session_id}));
     assert_eq!(
@@ -353,7 +386,10 @@ fn a_message_sent_while_a_flow_works_steers_its_active_phase() {
     );
     release_first.send(()).expect("the endpoint waits");
     wait_for_committed_draft(&workspace, &session_id);
-    let steer = acp.prompt(&session_id, "Use British spelling");
+    let steer = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "Use British spelling"}]}),
+    );
     let finished = acp.reply(steer, &mut seen);
 
     assert_eq!(finished["result"]["stopReason"], "end_turn", "{seen:#?}");
@@ -401,7 +437,15 @@ fn wait_for_committed_draft(workspace: &Path, session_id: &str) {
         }
         thread::sleep(Duration::from_millis(25));
     }
-    panic!("the first turn's reply is not committed");
+    panic!(
+        "the first turn's reply is committed: {:?}",
+        flow_agent_core::replay_conversation_run(
+            workspace,
+            session_id,
+            session_id,
+            flow_agent_core::EmitMode::Jsonl
+        )
+    );
 }
 
 #[test]
@@ -409,16 +453,42 @@ fn an_interrupted_run_resumes_with_the_next_message_unless_its_flow_changed() {
     if run_current_test_isolated_session_home() {
         return;
     }
-    let (listener, base_url) = fake_endpoint();
-    let (endpoint, first_in_flight, release_first) = two_turn_endpoint(listener);
+    let listener = TcpListener::bind("127.0.0.1:0").expect("fake endpoint binds");
+    let base_url = format!(
+        "http://{}/v1",
+        listener.local_addr().expect("endpoint address")
+    );
+    let (first_arrived, first_in_flight) = mpsc::channel::<()>();
+    let (release_first, first_released) = mpsc::channel::<()>();
+    let endpoint = thread::spawn(move || {
+        let (mut first, _) = listener.accept().expect("the first turn arrives");
+        read_request_body(&mut first);
+        first_arrived
+            .send(())
+            .expect("the test waits for the first turn");
+        first_released
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the test releases the first turn");
+        reply_with_text(&mut first, "resp-draft", "Colorful draft");
+        let (mut resumed, _) = listener.accept().expect("the resumed turn arrives");
+        let body = read_request_body(&mut resumed);
+        reply_with_text(&mut resumed, "resp-final", "Colourful note");
+        body
+    });
     let workspace = workspace_copy("hello-flow");
     let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
-    install_flows(&base_url, &config_root, &NOTE_FLOW);
+    install_note_flow(&base_url, &config_root);
     let mut acp = Acp::start(&workspace, &config_root);
     let (session_id, _) = acp.open(&workspace);
-    let chosen = acp.set_flow(&session_id, "note");
+    let chosen = acp.send(
+        "session/set_config_option",
+        json!({"sessionId": session_id, "configId": "flow", "value": "note"}),
+    );
     assert!(acp.reply(chosen, &mut Vec::new())["result"].is_object());
-    let first = acp.prompt(&session_id, "A note about colour");
+    let first = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "A note about colour"}]}),
+    );
     first_in_flight
         .recv_timeout(cli_child_watchdog())
         .expect("the first turn reaches the endpoint");
@@ -450,18 +520,28 @@ fn an_interrupted_run_resumes_with_the_next_message_unless_its_flow_changed() {
         acp.reply(load, &mut Vec::new())["result"]["configOptions"][0]["currentValue"],
         "note"
     );
-    let refused = acp.prompt(&session_id, "Use British spelling");
+    let refused = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "Use British spelling"}]}),
+    );
     let answer = acp.reply(refused, &mut Vec::new());
     assert!(answer["error"].is_object(), "{answer}");
 
     fs::write(&instruction, original).expect("the Flow is restored");
-    let steer = acp.prompt(&session_id, "Use British spelling");
+    let steer = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "Use British spelling"}]}),
+    );
     let mut seen = Vec::new();
     let finished = acp.reply(steer, &mut seen);
 
     assert_eq!(finished["result"]["stopReason"], "end_turn", "{seen:#?}");
-    let (_, resumed_body) = endpoint.join().expect("endpoint completes");
-    assert!(resumed_body.contains("Use British spelling"));
+    assert!(
+        endpoint
+            .join()
+            .expect("endpoint completes")
+            .contains("Use British spelling")
+    );
     assert_eq!(
         flow_agent_core::conversation_state(&workspace, &session_id).expect("the chat is stored"),
         flow_agent_core::ConversationState::Settled
@@ -473,7 +553,11 @@ fn a_run_the_provider_fails_answers_its_prompt_with_an_error() {
     if run_current_test_isolated_session_home() {
         return;
     }
-    let (listener, base_url) = fake_endpoint();
+    let listener = TcpListener::bind("127.0.0.1:0").expect("fake endpoint binds");
+    let base_url = format!(
+        "http://{}/v1",
+        listener.local_addr().expect("endpoint address")
+    );
     let endpoint = thread::spawn(move || {
         let (mut request, _) = listener.accept().expect("the turn arrives");
         read_request_body(&mut request);
@@ -487,11 +571,14 @@ fn a_run_the_provider_fails_answers_its_prompt_with_an_error() {
     });
     let workspace = workspace_copy("hello-flow");
     let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
-    install_flows(&base_url, &config_root, &NOTE_FLOW);
+    install_note_flow(&base_url, &config_root);
     let mut acp = Acp::start(&workspace, &config_root);
     let (session_id, _) = acp.open(&workspace);
 
-    let prompt = acp.prompt(&session_id, "A note");
+    let prompt = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "A note"}]}),
+    );
     let mut seen = Vec::new();
     let answer = acp.reply(prompt, &mut seen);
 
@@ -533,21 +620,33 @@ fn reply_with_calls(stream: &mut TcpStream, inputs: &[&str]) {
         }}));
     }
     events.push(json!({"type": "response.completed", "response": {"id": "resp-calls"}}));
-    write_events(stream, &events);
+    let body = events
+        .iter()
+        .map(|event| format!("data:{event}\n\n"))
+        .collect::<String>();
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .expect("endpoint reply writes");
 }
 
 fn research_endpoint(
     listener: TcpListener,
     hold_children: Option<Receiver<()>>,
-) -> Arc<Mutex<Vec<String>>> {
-    let bodies = Arc::new(Mutex::new(Vec::new()));
-    let seen = Arc::clone(&bodies);
-    let hold = Arc::new(Mutex::new(hold_children));
-    thread::spawn(move || {
+) -> (
+    thread::JoinHandle<()>,
+    std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+) {
+    let bodies = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = std::sync::Arc::clone(&bodies);
+    let hold = std::sync::Arc::new(std::sync::Mutex::new(hold_children));
+    let handle = thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { return };
-            let seen = Arc::clone(&seen);
-            let hold = Arc::clone(&hold);
+            let seen = std::sync::Arc::clone(&seen);
+            let hold = std::sync::Arc::clone(&hold);
             thread::spawn(move || {
                 let body = read_request_body(&mut stream);
                 seen.lock().expect("bodies lock").push(body.clone());
@@ -578,7 +677,7 @@ fn research_endpoint(
             });
         }
     });
-    bodies
+    (handle, bodies)
 }
 
 #[test]
@@ -586,8 +685,12 @@ fn a_phase_runs_two_scraper_instances_at_once_and_reads_their_results() {
     if run_current_test_isolated_session_home() {
         return;
     }
-    let (listener, base_url) = fake_endpoint();
-    let bodies = research_endpoint(listener, None);
+    let listener = TcpListener::bind("127.0.0.1:0").expect("fake endpoint binds");
+    let base_url = format!(
+        "http://{}/v1",
+        listener.local_addr().expect("endpoint address")
+    );
+    let (_endpoint, bodies) = research_endpoint(listener, None);
     let workspace = workspace_copy("hello-flow");
     let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
     install_flows(&base_url, &config_root, &RESEARCH_FLOW);
@@ -595,7 +698,10 @@ fn a_phase_runs_two_scraper_instances_at_once_and_reads_their_results() {
     let (session_id, _) = acp.open(&workspace);
     let mut seen = Vec::new();
 
-    let prompt = acp.prompt(&session_id, "Compare Rust and Dart");
+    let prompt = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "Compare Rust and Dart"}]}),
+    );
     let finished = acp.reply(prompt, &mut seen);
 
     assert_eq!(finished["result"]["stopReason"], "end_turn", "{seen:#?}");
@@ -627,7 +733,10 @@ fn a_phase_runs_two_scraper_instances_at_once_and_reads_their_results() {
         json!({"sessionId": session_id, "cwd": workspace.to_path_buf(), "mcpServers": []}),
     );
     acp.reply(load, &mut Vec::new());
-    let again = acp.prompt(&session_id, "Once more");
+    let again = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "Once more"}]}),
+    );
     assert_eq!(
         acp.reply(again, &mut Vec::new())["result"]["stopReason"],
         "end_turn"
@@ -647,16 +756,23 @@ fn a_mention_steers_one_running_instance_and_an_unknown_name_is_refused() {
     if run_current_test_isolated_session_home() {
         return;
     }
-    let (listener, base_url) = fake_endpoint();
+    let listener = TcpListener::bind("127.0.0.1:0").expect("fake endpoint binds");
+    let base_url = format!(
+        "http://{}/v1",
+        listener.local_addr().expect("endpoint address")
+    );
     let (release, held) = mpsc::channel::<()>();
-    let bodies = research_endpoint(listener, Some(held));
+    let (_endpoint, bodies) = research_endpoint(listener, Some(held));
     let workspace = workspace_copy("hello-flow");
     let config_root = empty_workspace_under(Path::new(env!("CARGO_TARGET_TMPDIR")));
     install_flows(&base_url, &config_root, &RESEARCH_FLOW);
     let mut acp = Acp::start(&workspace, &config_root);
     let (session_id, _) = acp.open(&workspace);
     let mut seen = Vec::new();
-    let first = acp.prompt(&session_id, "@team Compare Rust and Dart");
+    let first = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "@team Compare Rust and Dart"}]}),
+    );
     acp.next(
         |message| {
             message["params"]["update"]["entries"]
@@ -684,7 +800,10 @@ fn a_mention_steers_one_running_instance_and_an_unknown_name_is_refused() {
         "cancelled"
     );
 
-    let unknown = acp.prompt(&session_id, "@scraper-9 Hello");
+    let unknown = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "@scraper-9 Hello"}]}),
+    );
     let refused = acp.reply(unknown, &mut seen);
     assert!(
         refused["error"]["message"]
@@ -693,9 +812,15 @@ fn a_mention_steers_one_running_instance_and_an_unknown_name_is_refused() {
             .contains("scraper-2"),
         "{refused}"
     );
-    let empty = acp.prompt(&session_id, "@scraper-2  ");
+    let empty = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "@scraper-2  "}]}),
+    );
     assert!(acp.reply(empty, &mut seen)["error"]["message"].is_string());
-    let steer = acp.prompt(&session_id, "@scraper-2 Focus on Flutter");
+    let steer = acp.send(
+        "session/prompt",
+        json!({"sessionId": session_id, "prompt": [{"type": "text", "text": "@scraper-2 Focus on Flutter"}]}),
+    );
     for _ in 0..3 {
         release.send(()).expect("a held turn is released");
     }

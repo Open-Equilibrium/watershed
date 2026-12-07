@@ -1,103 +1,9 @@
 use super::{
     flow_command,
     process::closed_pipe_stdout,
-    test_support::{
-        TempWorkspace, expected_stream, workspace_copy, workspace_log_dir, workspace_session_dir,
-    },
+    test_support::{expected_stream, workspace_copy, workspace_log_dir, workspace_session_dir},
 };
-use std::{
-    fs,
-    io::Write,
-    path::Path,
-    process::{Output, Stdio},
-};
-
-fn run_with_stdin(workspace: &Path, input: &[u8]) -> Output {
-    let mut child = flow_command()
-        .current_dir(workspace)
-        .args(["run", "smoke-flow", "--inputs", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("stdin-input run starts");
-    child
-        .stdin
-        .take()
-        .expect("stdin is piped")
-        .write_all(input)
-        .expect("stdin input is written");
-    child.wait_with_output().expect("stdin-input run finishes")
-}
-
-fn assert_golden_streams(fixture: &str, flow: &str, code: i32) -> TempWorkspace {
-    let workspace = workspace_copy(fixture);
-    let expected = expected_stream(fixture, &format!("{flow}.jsonl"));
-    for args in [
-        vec!["run", flow],
-        vec!["replay", flow, flow],
-        vec!["tail", flow, flow],
-    ] {
-        let output = flow_command()
-            .current_dir(&workspace)
-            .args(&args)
-            .args(["--emit", "jsonl"])
-            .output()
-            .expect("flow binary should run");
-
-        assert_eq!(output.status.code(), Some(code), "{args:?}");
-        assert!(output.stderr.is_empty(), "{args:?}");
-        assert_eq!(
-            String::from_utf8(output.stdout).expect("stdout should be UTF-8"),
-            expected,
-            "{args:?}"
-        );
-    }
-    workspace
-}
-
-#[test]
-fn a_failed_run_has_no_side_effects_and_replays_and_tails_the_same_stream() {
-    let workspace = assert_golden_streams("negative", "negative-write", 65);
-
-    assert!(!workspace.join("out/forbidden.txt").exists());
-}
-
-#[test]
-fn a_run_persists_its_golden_stream_outside_the_productive_inventory() {
-    let workspace = assert_golden_streams("smoke-flow", "smoke-flow", 0);
-
-    assert_eq!(
-        fs::read_to_string(workspace_session_dir(&workspace).join("smoke-flow.jsonl"))
-            .expect("session log is written"),
-        expected_stream("smoke-flow", "smoke-flow.jsonl")
-    );
-    assert!(
-        workspace_log_dir(&workspace)
-            .join("smoke-flow.log")
-            .is_file(),
-        "structured run log should be written"
-    );
-    let sessions = flow_command()
-        .current_dir(&workspace)
-        .args(["sessions", "status"])
-        .output()
-        .expect("flow binary should run");
-    assert!(sessions.status.success());
-    let sessions_stdout = String::from_utf8(sessions.stdout).expect("stdout should be UTF-8");
-    assert!(sessions_stdout.is_empty(), "{sessions_stdout}");
-    let json_status = flow_command()
-        .current_dir(&workspace)
-        .args(["sessions", "status", "--emit", "jsonl"])
-        .output()
-        .expect("JSON status should run");
-    assert!(json_status.status.success());
-    assert!(json_status.stderr.is_empty());
-    let page: serde_json::Value =
-        serde_json::from_slice(&json_status.stdout).expect("JSON status should be valid");
-    assert_eq!(page["schema"], "flow-conversation-status-page-v0");
-    assert_eq!(page["conversations"], serde_json::json!([]));
-}
+use std::{fs, io::Write, process::Stdio};
 
 #[test]
 fn run_accepts_one_typed_root_input_file_or_stdin() {
@@ -125,10 +31,24 @@ fn run_accepts_one_typed_root_input_file_or_stdin() {
         String::from_utf8_lossy(&from_file.stderr)
     );
 
-    let from_stdin = run_with_stdin(
-        &workspace_copy("smoke-flow"),
-        br#"{"schema":"flow-run-input-v0","value":{"type":"string","value":"from-stdin"}}"#,
-    );
+    let stdin_workspace = workspace_copy("smoke-flow");
+    let mut child = flow_command()
+        .current_dir(&stdin_workspace)
+        .args(["run", "smoke-flow", "--inputs", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("stdin-input run starts");
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(
+            br#"{"schema":"flow-run-input-v0","value":{"type":"string","value":"from-stdin"}}"#,
+        )
+        .expect("stdin input written");
+    let from_stdin = child.wait_with_output().expect("stdin-input run finishes");
     assert!(
         from_stdin.status.success(),
         "{}",
@@ -146,11 +66,27 @@ fn run_accepts_one_typed_root_input_file_or_stdin() {
 
 #[test]
 fn run_rejects_stdin_input_above_the_byte_limit() {
+    let workspace = workspace_copy("smoke-flow");
     let mut input =
         br#"{"schema":"flow-run-input-v0","value":{"type":"string","value":"stdin"}}"#.to_vec();
     input.resize(flow_agent_core::MAX_FLOW_RUN_INPUT_BYTES + 1, b' ');
-
-    let output = run_with_stdin(&workspace_copy("smoke-flow"), &input);
+    let mut child = flow_command()
+        .current_dir(&workspace)
+        .args(["run", "smoke-flow", "--inputs", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("oversized stdin run starts");
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(&input)
+        .expect("oversized stdin input is written");
+    let output = child
+        .wait_with_output()
+        .expect("oversized stdin run finishes");
 
     assert!(!output.status.success());
     assert!(
@@ -182,6 +118,36 @@ fn productive_run_reports_provider_failure_directly() {
     assert!(!output.status.success());
     assert!(stderr.starts_with("error: "), "{stderr}");
     assert!(!workspace_session_dir(&workspace).exists());
+}
+
+#[test]
+fn run_flow_emits_golden_jsonl_and_persists_session_log() {
+    let workspace = workspace_copy("smoke-flow");
+    let output = flow_command()
+        .current_dir(&workspace)
+        .args(["run", "smoke-flow", "--emit", "jsonl"])
+        .output()
+        .expect("flow binary should run");
+
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+
+    let expected = expected_stream("smoke-flow", "smoke-flow.jsonl");
+    assert_eq!(
+        String::from_utf8(output.stdout).expect("stdout should be UTF-8"),
+        expected
+    );
+    assert_eq!(
+        fs::read_to_string(workspace_session_dir(&workspace).join("smoke-flow.jsonl"))
+            .expect("session log is written"),
+        expected
+    );
+    assert!(
+        workspace_log_dir(&workspace)
+            .join("smoke-flow.log")
+            .is_file(),
+        "structured run log should be written"
+    );
 }
 
 #[test]

@@ -64,44 +64,57 @@ fn assert_append_only_fixture_resume(prefix: &str, resumed: &str) {
 }
 
 #[test]
-fn resume_rejects_unsupported_continuations_without_rewriting_the_session() {
-    for (args, code, diagnostic) in [
-        (
-            &["resume", "smoke-flow"][..],
-            64,
-            "conversation continuation requires provider openai-codex",
-        ),
-        (
-            &["resume", "smoke-flow", "smoke-flow", "--emit", "jsonl"][..],
-            65,
-            "terminal session",
-        ),
-    ] {
-        let workspace = workspace_copy("smoke-flow");
-        assert!(run_smoke_flow(&workspace).status.success());
-        let session = workspace_session_dir(&workspace).join("smoke-flow.jsonl");
-        let before = fs::read(&session).expect("fixture session should exist");
+fn single_id_resume_routes_to_productive_conversation_continuation() {
+    let workspace = workspace_copy("smoke-flow");
+    assert!(run_smoke_flow(&workspace).status.success());
+    let before = fs::read(workspace_session_dir(&workspace).join("smoke-flow.jsonl"))
+        .expect("fixture session should exist");
 
-        let output = flow_command()
-            .current_dir(&workspace)
-            .args(args)
-            .output()
-            .expect("resume should run");
+    let output = flow_command()
+        .current_dir(&workspace)
+        .args(["resume", "smoke-flow"])
+        .output()
+        .expect("single-ID resume should run");
 
-        assert_eq!(output.status.code(), Some(code), "{args:?}");
-        assert!(output.stdout.is_empty(), "{args:?}");
-        assert!(
-            String::from_utf8(output.stderr)
-                .expect("stderr should be UTF-8")
-                .contains(diagnostic),
-            "{args:?}"
-        );
-        assert_eq!(
-            fs::read(&session).expect("rejected resume preserves the session"),
-            before,
-            "{args:?}"
-        );
-    }
+    assert_eq!(output.status.code(), Some(64));
+    assert!(output.stdout.is_empty());
+    assert!(
+        String::from_utf8(output.stderr)
+            .expect("stderr should be UTF-8")
+            .contains("conversation continuation requires provider openai-codex")
+    );
+    assert_eq!(
+        fs::read(workspace_session_dir(&workspace).join("smoke-flow.jsonl"))
+            .expect("rejected continuation should preserve the fixture session"),
+        before
+    );
+}
+
+#[test]
+fn two_id_resume_rejects_a_terminal_fixture_session_without_rewriting_it() {
+    let fixture = workspace_copy("smoke-flow");
+    assert!(run_smoke_flow(&fixture).status.success());
+    let before = fs::read_to_string(workspace_session_dir(&fixture).join("smoke-flow.jsonl"))
+        .expect("session log exists");
+
+    let output = flow_command()
+        .current_dir(&fixture)
+        .args(["resume", "smoke-flow", "smoke-flow", "--emit", "jsonl"])
+        .output()
+        .expect("flow binary should run");
+
+    assert_eq!(output.status.code(), Some(65));
+    assert!(
+        String::from_utf8(output.stderr)
+            .expect("stderr should be UTF-8")
+            .contains("terminal session")
+    );
+    assert!(output.stdout.is_empty());
+    assert_eq!(
+        fs::read_to_string(workspace_session_dir(&fixture).join("smoke-flow.jsonl"))
+            .expect("session log exists"),
+        before
+    );
 }
 
 #[test]

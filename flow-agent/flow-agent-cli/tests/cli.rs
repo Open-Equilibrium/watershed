@@ -13,8 +13,12 @@ mod authoring;
 mod chat;
 #[path = "cli/executor.rs"]
 mod executor;
+#[path = "cli/failures.rs"]
+mod failures;
 #[path = "cli/interrupts.rs"]
 mod interrupts;
+#[path = "cli/persisted.rs"]
+mod persisted;
 #[path = "cli/process.rs"]
 mod process;
 #[path = "cli/reconcile.rs"]
