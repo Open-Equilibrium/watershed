@@ -174,6 +174,8 @@ abstract interface class SessionBackend {
 
   Future<List<BridgeLocalServer>> servers();
   Stream<List<BridgeLocalServer>> serverChanges();
+  Future<List<BridgeRepository>> repositories();
+  Future<List<BridgeProjectScript>> projectScripts();
   Future<void> stopServer(int pid, int port);
 
   Future<List<BridgeAutomation>> automations();
@@ -628,6 +630,11 @@ class RustSessionBackend implements SessionBackend {
   @override
   Future<String> exportRecord({required String host, required String day}) =>
       _session.exportRecord(host: host, day: day);
+  @override
+  Future<List<BridgeRepository>> repositories() => _session.repositories();
+  @override
+  Future<List<BridgeProjectScript>> projectScripts() =>
+      _session.projectScripts();
   @override
   Future<List<BridgeLocalServer>> servers() => _session.serversSubscribe();
   @override

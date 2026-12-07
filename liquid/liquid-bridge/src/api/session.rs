@@ -16,7 +16,8 @@ use tokio::runtime::{Runtime, RuntimeFlavor};
 use crate::api::agents::permissions_of;
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{
-    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeUsageLimits,
+    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
+    BridgeRepository, BridgeUsageLimits,
 };
 use crate::api::events::{BridgeEvent, BridgeFileChange};
 use crate::api::git::GitCheckout;
@@ -1158,6 +1159,16 @@ impl AgentSession {
 
     pub fn editors(&self) -> Result<Vec<String>, String> {
         run(self.thread.editors())
+    }
+
+    pub fn repositories(&self) -> Result<Vec<BridgeRepository>, String> {
+        Ok(convert::repositories(run(self.thread.repositories())?))
+    }
+
+    pub fn project_scripts(&self) -> Result<Vec<BridgeProjectScript>, String> {
+        Ok(convert::project_scripts(run(self
+            .thread
+            .project_scripts())?))
     }
 
     pub fn open_in_editor(&self, editor: String) -> Result<(), String> {

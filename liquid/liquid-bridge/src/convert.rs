@@ -1,16 +1,17 @@
 use meta_harness_core::{
     AgentEvent, Automation, ChatItem, Context, GitStatus, Group, HostResources, ItemDetail,
     ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, Pace, PendingRequest,
-    Placement, Provider, PullRequestCheck, PullRequestDetail, Question, Relation, Request,
-    RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange, ThreadEvent,
-    ThreadState, ThreadSummary, Turn, TurnStatus, Usage, UsageLimits, visible, visible_lines,
-    visible_name,
+    Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail, Question, Relation,
+    Repository, Request, RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange,
+    ThreadEvent, ThreadState, ThreadSummary, Turn, TurnStatus, Usage, UsageLimits, visible,
+    visible_lines, visible_name,
 };
 
 use crate::api::details::{
     BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLineageGroup,
-    BridgeLineageRelation, BridgeLineageRow, BridgeLocalServer, BridgePace, BridgeRunStatus,
-    BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits, BridgeUsageWindow,
+    BridgeLineageRelation, BridgeLineageRow, BridgeLocalServer, BridgePace, BridgeProjectScript,
+    BridgeRepository, BridgeRunStatus, BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits,
+    BridgeUsageWindow,
 };
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeEvent, BridgeEventKind,
@@ -602,6 +603,34 @@ pub(crate) fn local_servers(servers: Vec<LocalServer>) -> Vec<BridgeLocalServer>
             process: server.process.map(|name| visible_name(&name)),
             pid: server.pid.map(int),
             terminal: server.terminal,
+        })
+        .collect()
+}
+
+pub(crate) fn repositories(repositories: Vec<Repository>) -> Vec<BridgeRepository> {
+    repositories
+        .into_iter()
+        .map(|repository| BridgeRepository {
+            name: repository.name,
+            repository_path: repository.repository_path,
+            cwd: repository.cwd,
+            branch: repository.branch,
+            is_repository: repository.is_repository,
+            changed_files: int(repository.changed_files),
+            insertions: int(repository.insertions),
+            deletions: int(repository.deletions),
+            pull_request: repository.pull_request.map(int),
+        })
+        .collect()
+}
+
+pub(crate) fn project_scripts(scripts: Vec<ProjectScript>) -> Vec<BridgeProjectScript> {
+    scripts
+        .into_iter()
+        .map(|script| BridgeProjectScript {
+            id: script.id,
+            name: script.name,
+            icon: script.icon,
         })
         .collect()
 }

@@ -156,6 +156,8 @@ extension SessionLifecycle on SessionState {
     _sessionRoot = null;
     _sessionLost = false;
     servers.value = const [];
+    repositories.value = const [];
+    projectScripts.value = const [];
     automations.value = const [];
     lineage.value = null;
     limits.value = null;
@@ -196,6 +198,13 @@ extension SessionLifecycle on SessionState {
         next.serverChanges,
         (value) => servers.value = value,
       ),
+      _readRepositories(generation, next),
+      _read(
+        generation,
+        'the project scripts',
+        next.projectScripts,
+        (value) => projectScripts.value = value,
+      ),
       _watch(
         generation,
         'the scheduled tasks',
@@ -230,6 +239,15 @@ extension SessionLifecycle on SessionState {
       ),
     ]);
   }
+
+  /// The repositories the thread changed, read again when a run ends, as their Git state moves.
+  Future<void> _readRepositories(int generation, SessionBackend session) =>
+      _read(
+        generation,
+        'the repositories',
+        session.repositories,
+        (value) => repositories.value = value,
+      );
 
   Future<void> _watch<T>(
     int generation,

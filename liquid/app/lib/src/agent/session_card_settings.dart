@@ -5,6 +5,7 @@ import '../settings_file.dart';
 enum CardItem {
   workspace('workspace', 'Environment and worktree'),
   openIn('openIn', 'Open in editor'),
+  scripts('scripts', 'Project scripts'),
   branch('branch', 'Branch and pull request'),
   gitActions('gitActions', 'Git actions'),
   changes('changes', 'Changes'),
@@ -31,8 +32,10 @@ enum CardItem {
 const defaultCardOrder = [
   'workspace',
   'openIn',
+  'scripts',
   'branch',
   'gitActions',
+  'repositories',
   'changes',
   'servers',
   'agent',

@@ -8,6 +8,26 @@ pub struct BridgeLocalServer {
     pub terminal: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRepository {
+    pub name: String,
+    pub repository_path: String,
+    pub cwd: String,
+    pub branch: Option<String>,
+    pub is_repository: bool,
+    pub changed_files: i64,
+    pub insertions: i64,
+    pub deletions: i64,
+    pub pull_request: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProjectScript {
+    pub id: String,
+    pub name: String,
+    pub icon: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeRunStatus {
     Never,

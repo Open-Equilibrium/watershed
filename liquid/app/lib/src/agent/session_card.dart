@@ -21,6 +21,8 @@ import 'changes_row.dart';
 import 'card_automations.dart';
 import 'card_environment.dart';
 import 'card_lineage.dart';
+import 'card_repositories.dart';
+import 'card_scripts.dart';
 import 'card_servers.dart';
 import 'card_usage.dart';
 import 'git_actions.dart';
@@ -105,6 +107,8 @@ class _SessionCardState extends State<SessionCard> {
                       widget.state.status,
                       widget.state.contextWindow,
                       widget.state.servers,
+                      widget.state.repositories,
+                      widget.state.projectScripts,
                       widget.state.automations,
                       widget.state.agents.open,
                       widget.state.lineage,
@@ -146,6 +150,12 @@ class _SessionCardState extends State<SessionCard> {
     final servers = shown.shows(CardItem.servers)
         ? state.servers.value
         : const <BridgeLocalServer>[];
+    final repositories = shown.shows(CardItem.gitActions)
+        ? state.repositories.value
+        : const <BridgeRepository>[];
+    final scripts = shown.shows(CardItem.scripts)
+        ? state.projectScripts.value
+        : const <BridgeProjectScript>[];
     final showAutomations = shown.shows(CardItem.automations);
     final automations = showAutomations
         ? state.automations.value
@@ -175,6 +185,8 @@ class _SessionCardState extends State<SessionCard> {
       hasPull,
       hasGit,
       hasChanges,
+      repositories.length,
+      scripts.length,
       servers.length,
       showAutomations,
       automations.length,
@@ -205,6 +217,8 @@ class _SessionCardState extends State<SessionCard> {
         hasPull ||
         hasGit ||
         hasChanges ||
+        repositories.isNotEmpty ||
+        scripts.isNotEmpty ||
         servers.isNotEmpty ||
         automations.isNotEmpty ||
         agent != null ||
@@ -227,6 +241,9 @@ class _SessionCardState extends State<SessionCard> {
           divided: divided,
           children: [OpenInEditorRow(state: state, settings: widget.settings)],
         ),
+      if (full && scripts.isNotEmpty)
+        'scripts': (divided) =>
+            ProjectScriptsSection(scripts: scripts, divided: divided),
       if (hasBranch)
         'branch': (divided) => CardSection(
           divided: divided,
@@ -240,6 +257,9 @@ class _SessionCardState extends State<SessionCard> {
           divided: divided,
           children: [GitActionsControl(state: state)],
         ),
+      if (full && repositories.isNotEmpty)
+        'repositories': (divided) =>
+            RepositoriesSection(repositories: repositories, divided: divided),
       if (hasChanges)
         'changes': (divided) => CardSection(
           divided: divided,

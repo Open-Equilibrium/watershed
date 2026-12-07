@@ -577,6 +577,8 @@ class FakeSession with CallHooks implements SessionBackend {
   final confirmed = <int>[];
   final _firstRead = <String>{};
   List<BridgeLocalServer> serverList = [];
+  List<BridgeRepository> repositoryList = [];
+  List<BridgeProjectScript> scriptList = [];
   final serverUpdates = StreamController<List<BridgeLocalServer>>.broadcast();
   List<BridgeAutomation> automationList = [];
   final automationUpdates =
@@ -785,6 +787,12 @@ class FakeSession with CallHooks implements SessionBackend {
       : Stream.error(
           StateError('Subscribe to the $section before streaming them.'),
         );
+
+  @override
+  Future<List<BridgeRepository>> repositories() async => repositoryList;
+
+  @override
+  Future<List<BridgeProjectScript>> projectScripts() async => scriptList;
 
   @override
   Future<List<BridgeLocalServer>> servers() async {

@@ -812,6 +812,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeProjectChoice dco_decode_bridge_project_choice(dynamic raw);
 
   @protected
+  BridgeProjectScript dco_decode_bridge_project_script(dynamic raw);
+
+  @protected
   BridgeProposal dco_decode_bridge_proposal(dynamic raw);
 
   @protected
@@ -852,6 +855,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRefs dco_decode_bridge_refs(dynamic raw);
+
+  @protected
+  BridgeRepository dco_decode_bridge_repository(dynamic raw);
 
   @protected
   BridgeRequest dco_decode_bridge_request(dynamic raw);
@@ -1232,6 +1238,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeProjectChoice> dco_decode_list_bridge_project_choice(dynamic raw);
 
   @protected
+  List<BridgeProjectScript> dco_decode_list_bridge_project_script(dynamic raw);
+
+  @protected
   List<BridgeProposal> dco_decode_list_bridge_proposal(dynamic raw);
 
   @protected
@@ -1258,6 +1267,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRef> dco_decode_list_bridge_ref(dynamic raw);
+
+  @protected
+  List<BridgeRepository> dco_decode_list_bridge_repository(dynamic raw);
 
   @protected
   List<BridgeRequest> dco_decode_list_bridge_request(dynamic raw);
@@ -2457,6 +2469,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeProjectScript sse_decode_bridge_project_script(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeProposal sse_decode_bridge_proposal(SseDeserializer deserializer);
 
   @protected
@@ -2505,6 +2522,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRefs sse_decode_bridge_refs(SseDeserializer deserializer);
+
+  @protected
+  BridgeRepository sse_decode_bridge_repository(SseDeserializer deserializer);
 
   @protected
   BridgeRequest sse_decode_bridge_request(SseDeserializer deserializer);
@@ -3009,6 +3029,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeProjectScript> sse_decode_list_bridge_project_script(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeProposal> sse_decode_list_bridge_proposal(
     SseDeserializer deserializer,
   );
@@ -3043,6 +3068,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRef> sse_decode_list_bridge_ref(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeRepository> sse_decode_list_bridge_repository(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeRequest> sse_decode_list_bridge_request(
@@ -4627,6 +4657,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_project_script(
+    BridgeProjectScript self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_proposal(
     BridgeProposal self,
     SseSerializer serializer,
@@ -4691,6 +4727,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_refs(BridgeRefs self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_repository(
+    BridgeRepository self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_request(BridgeRequest self, SseSerializer serializer);
@@ -5365,6 +5407,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_project_script(
+    List<BridgeProjectScript> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_proposal(
     List<BridgeProposal> self,
     SseSerializer serializer,
@@ -5409,6 +5457,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_ref(
     List<BridgeRef> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_repository(
+    List<BridgeRepository> self,
     SseSerializer serializer,
   );
 

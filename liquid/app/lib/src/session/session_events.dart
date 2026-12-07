@@ -196,6 +196,7 @@ extension SessionEvents on SessionState {
         _status();
       }
       if (ended) {
+        unawaited(_readRepositories(generation, session));
         final title = await session.title();
         if (generation != _generation) return;
         sessionTitle.value = title;

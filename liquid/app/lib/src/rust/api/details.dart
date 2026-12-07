@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAutomation {
   final String id;
@@ -244,6 +244,81 @@ class BridgeLocalServer {
 }
 
 enum BridgePace { ahead, on_, under }
+
+class BridgeProjectScript {
+  final String id;
+  final String name;
+  final String icon;
+
+  const BridgeProjectScript({
+    required this.id,
+    required this.name,
+    required this.icon,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ icon.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeProjectScript &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          icon == other.icon;
+}
+
+class BridgeRepository {
+  final String name;
+  final String repositoryPath;
+  final String cwd;
+  final String? branch;
+  final bool isRepository;
+  final PlatformInt64 changedFiles;
+  final PlatformInt64 insertions;
+  final PlatformInt64 deletions;
+  final PlatformInt64? pullRequest;
+
+  const BridgeRepository({
+    required this.name,
+    required this.repositoryPath,
+    required this.cwd,
+    this.branch,
+    required this.isRepository,
+    required this.changedFiles,
+    required this.insertions,
+    required this.deletions,
+    this.pullRequest,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      repositoryPath.hashCode ^
+      cwd.hashCode ^
+      branch.hashCode ^
+      isRepository.hashCode ^
+      changedFiles.hashCode ^
+      insertions.hashCode ^
+      deletions.hashCode ^
+      pullRequest.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRepository &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          repositoryPath == other.repositoryPath &&
+          cwd == other.cwd &&
+          branch == other.branch &&
+          isRepository == other.isRepository &&
+          changedFiles == other.changedFiles &&
+          insertions == other.insertions &&
+          deletions == other.deletions &&
+          pullRequest == other.pullRequest;
+}
 
 enum BridgeRunStatus { never, running, succeeded, failed }
 

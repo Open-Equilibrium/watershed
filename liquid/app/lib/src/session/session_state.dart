@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../agent_hosts/agent_hosts.dart';
@@ -189,6 +190,8 @@ class SessionState {
   final statisticsOpen = ValueNotifier(false);
 
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
+  final repositories = ValueNotifier<List<BridgeRepository>>(const []);
+  final projectScripts = ValueNotifier<List<BridgeProjectScript>>(const []);
   final automations = ValueNotifier<List<BridgeAutomation>>(const []);
   final lineage = ValueNotifier<BridgeLineage?>(null);
   final limits = ValueNotifier<BridgeUsageLimits?>(null);
