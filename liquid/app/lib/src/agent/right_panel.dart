@@ -4,9 +4,9 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 enum RightTab {
-  diff('Diff'),
   terminal('Terminal'),
-  files('Files');
+  files('Files'),
+  diff('Diff');
 
   const RightTab(this.label);
 

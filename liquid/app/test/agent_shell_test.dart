@@ -1256,6 +1256,18 @@ void main() {
     expectOne(find.byKey(const Key('rename field')));
   });
 
+  testWidgets('the right panel lists Terminal, Files and Diff in T3 Code\'s '
+      'order', (tester) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    final labels = ['Terminal', 'Files', 'Diff'];
+    final lefts = [
+      for (final label in labels)
+        tester.getTopLeft(find.byKey(Key('right panel tab $label'))).dx,
+    ];
+    expect(lefts, [...lefts]..sort());
+  });
+
   testWidgets(
     '⌘⌥B opens the right panel on its Diff tab, and again closes it',
     (tester) async {
