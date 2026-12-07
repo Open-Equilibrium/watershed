@@ -85,3 +85,31 @@ fn a_handoff_state_keeps_only_the_fields_of_its_own_state() {
     assert_eq!(failed.thread_id, None);
     assert_eq!(failed.last_error.as_deref(), Some("Add it there first"));
 }
+
+#[test]
+fn a_pending_or_departing_move_keeps_its_project_and_has_no_thread_yet() {
+    use crate::api::handoff::{BridgeHandoffState, handoff_of};
+    use meta_harness_core::Handoff;
+
+    let pending = handoff_of(Handoff::Pending {
+        handoff_id: "h3".into(),
+        environment_id: "env".into(),
+        label: "studio".into(),
+        project_id: Some("project-1".into()),
+        accepted_at: Some("2026-12-07T10:00:00Z".into()),
+    });
+    assert_eq!(pending.state, BridgeHandoffState::Pending);
+    assert_eq!(pending.project_id.as_deref(), Some("project-1"));
+    assert_eq!(pending.accepted_at.as_deref(), Some("2026-12-07T10:00:00Z"));
+    assert_eq!(pending.thread_id, None);
+
+    let departing = handoff_of(Handoff::Departing {
+        handoff_id: "h4".into(),
+        environment_id: "env".into(),
+        label: "studio".into(),
+        project_id: None,
+    });
+    assert_eq!(departing.state, BridgeHandoffState::Departing);
+    assert_eq!(departing.project_id, None);
+    assert_eq!(departing.last_error, None);
+}

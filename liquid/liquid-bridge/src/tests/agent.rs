@@ -4,13 +4,14 @@ use std::time::{Duration, Instant};
 
 use meta_harness_core::{AcpAgent, CONNECTION_FILE, Service, ServiceConfig};
 
+use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
 use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeItemKind};
 use crate::api::git::{BridgeGitAction, BridgeGitProgressKind};
 use crate::api::session::RUNTIME;
 use crate::api::session::{
-    AgentHost, AgentProject, AgentSession, BridgeModelChoice, BridgePermissions,
-    BridgeThreadSummary,
+    AgentHost, AgentProject, AgentSession, BridgeHostSettingsPatch, BridgeModelChoice,
+    BridgeModelFavorite, BridgePermissions, BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 
@@ -1082,5 +1083,123 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
             .is_err(),
         "a move to a machine that is not linked is refused"
     );
+    stop(service);
+}
+
+#[test]
+fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let choice = scripted();
+
+    assert!(
+        !host
+            .provider_statuses()
+            .expect("provider statuses")
+            .is_empty()
+    );
+    host.catalog(
+        fixture.repo().to_string_lossy().into_owned(),
+        "scripted".to_owned(),
+    )
+    .expect("the provider's catalog");
+
+    host.update_host_settings(BridgeHostSettingsPatch {
+        worktree_on_merge: Some(true),
+        snooze_limited_threads: Some(true),
+        ..Default::default()
+    })
+    .expect("settings saved");
+    let settings = host.host_settings().expect("settings");
+    assert!(settings.worktree_on_merge && settings.snooze_limited_threads);
+
+    let favorite = BridgeModelFavorite {
+        provider: "scripted".to_owned(),
+        model: "scripted".to_owned(),
+    };
+    host.set_favorites(vec![favorite.clone()])
+        .expect("favorites saved");
+    assert_eq!(host.favorites().expect("favorites"), vec![favorite]);
+
+    host.set_text_generation_model(choice.clone())
+        .expect("text generation model saved");
+    assert_eq!(
+        host.text_generation_model().expect("model"),
+        Some(choice.clone())
+    );
+    host.set_source_control_writer_model(Some(choice.clone()))
+        .expect("writer model saved");
+    assert_eq!(
+        host.source_control_writer_model().expect("writer model"),
+        Some(choice)
+    );
+    host.set_source_control_writer_model(None)
+        .expect("writer model cleared");
+    assert_eq!(
+        host.source_control_writer_model().expect("writer model"),
+        None
+    );
+    stop(service);
+}
+
+#[test]
+fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let thread = begin(&project, "append first");
+    follow_turns(&thread, 1);
+
+    let listing = thread.files_list(None).expect("the checkout lists");
+    assert!(
+        listing
+            .entries
+            .iter()
+            .any(|entry| entry.path == "README.md" && !entry.directory)
+    );
+    let file = thread
+        .files_read("README.md".to_owned())
+        .expect("the file reads");
+    assert_eq!(file.text, "bridge\n");
+    let found = thread
+        .files_search("bridge".to_owned(), 10, false, false, false)
+        .expect("the search runs");
+    assert_eq!(found.matches.len(), 1);
+    assert_eq!(found.matches[0].path, "README.md");
+
+    let attachment = host
+        .upload_attachment(
+            BridgeAttachmentKind::File,
+            "notes.txt".to_owned(),
+            "text/plain".to_owned(),
+            b"hello".to_vec(),
+        )
+        .expect("the attachment uploads");
+    assert_eq!(attachment.name, "notes.txt");
+    host.discard_attachment(attachment.id)
+        .expect("the attachment is discarded");
+
+    let matches = project
+        .search_threads("append".to_owned())
+        .expect("the search");
+    assert!(matches.iter().any(|found| found.thread_id == thread.id()));
+    thread.repositories().expect("repositories");
+    thread.project_scripts().expect("project scripts");
+
+    thread
+        .terminal_open("main".to_owned(), 80, 24)
+        .expect("the terminal opens");
+    thread
+        .terminal_write("main".to_owned(), "true\n".to_owned())
+        .expect("input is written");
+    thread
+        .terminal_resize("main".to_owned(), 100, 30)
+        .expect("the terminal resizes");
+    thread
+        .terminal_clear("main".to_owned())
+        .expect("the terminal clears");
+    thread
+        .terminal_close("main".to_owned())
+        .expect("the terminal closes");
     stop(service);
 }
