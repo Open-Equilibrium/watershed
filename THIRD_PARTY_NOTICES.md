@@ -57,6 +57,13 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - Copyright notice: `Copyright (c) 2026 Elias Andualem`.
 - Upstream/source: `elias8/libghostty`, packages `libghostty` 0.0.13 and `flterm` 0.0.6.
 
+## webview_flutter
+
+- Purpose: the macOS WebKit view of Liquid's Browser tab (ADR-0350): `webview_flutter` 4.14.1 with `webview_flutter_wkwebview` 3.27.2, and their transitive `webview_flutter_platform_interface` 2.15.1 and `webview_flutter_android` 4.14.1; pub packages, not vendored.
+- License: BSD-3-Clause; the `LICENSE` file of each package.
+- Copyright notice: `Copyright 2013 The Flutter Authors`.
+- Upstream/source: `flutter/packages`, the `webview_flutter` directory.
+
 ## T3 Code
 
 - Purpose: the pinned agent server that the Meta-Harness bundle carries and its service runs (ADR-0281, ADR-0296); its release archive is shipped unchanged.
