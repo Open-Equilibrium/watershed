@@ -1,4 +1,4 @@
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use tokio::net::{TcpListener, TcpStream};
 
@@ -10,6 +10,10 @@ fn v4(port: u16) -> SocketAddr {
     SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port)
 }
 
+fn v6(port: u16) -> SocketAddr {
+    SocketAddr::new(Ipv6Addr::LOCALHOST.into(), port)
+}
+
 #[test]
 fn lsof_names_the_owner_of_each_connection_to_the_listener() {
     let output =
@@ -17,6 +21,42 @@ fn lsof_names_the_owner_of_each_connection_to_the_listener() {
     assert_eq!(lsof_owner(output, v4(50000), v4(3000)), Some(501));
     assert_eq!(lsof_owner(output, v4(50001), v4(3000)), Some(0));
     assert_eq!(lsof_owner(output, v4(50002), v4(3000)), None);
+}
+
+#[test]
+fn lsof_names_the_owner_of_an_ipv6_connection_to_the_listener() {
+    let output = "p4242\nu501\nn[::1]:50000->[::1]:3000\n";
+    assert_eq!(lsof_owner(output, v6(50000), v6(3000)), Some(501));
+    assert_eq!(lsof_owner(output, v6(50001), v6(3000)), None);
+}
+
+#[test]
+fn the_proc_table_names_the_uid_of_an_ipv6_loopback_connection() {
+    let header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
+    let tcp6 = format!(
+        "{header}   0: 00000000000000000000000001000000:C351 00000000000000000000000001000000:0BB8 01 00000000:00000000 00:00000000 00000000   502        0 112 1\n"
+    );
+    assert_eq!(proc_owner(&[tcp6.as_str()], v6(50001), v6(3000)), Some(502));
+    assert_eq!(proc_owner(&[tcp6.as_str()], v6(50002), v6(3000)), None);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relay_listener_admits_ipv6_loopback_connections_from_its_own_account() {
+    let listener = TcpListener::bind("[::1]:0").await.unwrap();
+    let listening = listener.local_addr().unwrap();
+    let _client = TcpStream::connect(listening).await.unwrap();
+    let (accepted, peer) = listener.accept().await.unwrap();
+    let own = current_account();
+    assert!(
+        may_connect(peer, listening, own).await,
+        "the account that runs the listener may connect over ::1"
+    );
+    assert!(
+        !may_connect(peer, listening, own + 1).await,
+        "another account is refused over ::1"
+    );
+    drop(accepted);
 }
 
 #[test]

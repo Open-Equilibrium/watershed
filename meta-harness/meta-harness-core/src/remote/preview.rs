@@ -1,4 +1,5 @@
 use std::io::ErrorKind;
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
@@ -41,23 +42,14 @@ impl Drop for Preview {
 
 impl Thread {
     pub async fn preview(&self, port: u16, listen: u16) -> Result<Preview, String> {
-        let listener = TcpListener::bind(("127.0.0.1", listen))
-            .await
-            .map_err(|e| format!("This computer's port {listen} is not free: {e}"))?;
-        if let Err(e) = TcpListener::bind(("::1", listen)).await
-            && e.kind() == ErrorKind::AddrInUse
-        {
-            return Err(format!(
-                "This computer's port {listen} is not free on ::1: {e}"
-            ));
-        }
-        let bound = listener
+        let (ipv4, ipv6) = claim(listen).await?;
+        let bound = ipv4
             .local_addr()
             .map_err(|e| format!("The preview listener has no address: {e}"))?
             .port();
         self.preview_open(port).await?;
         let thread = self.clone();
-        let accepting = tokio::spawn(accept(thread.clone(), port, listener, current_account()));
+        let accepting = tokio::spawn(accept(thread.clone(), port, ipv4, ipv6, current_account()));
         Ok(Preview {
             port: bound,
             thread,
@@ -66,20 +58,64 @@ impl Thread {
     }
 }
 
-async fn accept(thread: Thread, port: u16, listener: TcpListener, account: u32) {
+async fn claim(listen: u16) -> Result<(TcpListener, Option<TcpListener>), String> {
+    let listen = match listen {
+        0 => TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .and_then(|l| l.local_addr())
+            .map_err(|e| format!("This computer has no free port: {e}"))?
+            .port(),
+        port => port,
+    };
+    for address in ["::", "::1"] {
+        if let Err(e) = TcpListener::bind((address, listen)).await
+            && e.kind() == ErrorKind::AddrInUse
+        {
+            return Err(format!(
+                "This computer's port {listen} is not free on {address}: {e}"
+            ));
+        }
+    }
+    let ipv4 = TcpListener::bind(("127.0.0.1", listen))
+        .await
+        .map_err(|e| format!("This computer's port {listen} is not free: {e}"))?;
+    match TcpListener::bind(("::1", listen)).await {
+        Ok(ipv6) => Ok((ipv4, Some(ipv6))),
+        Err(e) if e.kind() == ErrorKind::AddrInUse => Err(format!(
+            "This computer's port {listen} is not free on ::1: {e}"
+        )),
+        Err(_) => Ok((ipv4, None)),
+    }
+}
+
+async fn accept(
+    thread: Thread,
+    port: u16,
+    ipv4: TcpListener,
+    ipv6: Option<TcpListener>,
+    account: u32,
+) {
     let mut relays = JoinSet::new();
     loop {
-        tokio::select! {
-            accepted = listener.accept() => {
-                let Ok((socket, _)) = accepted else { return };
-                if relays.len() >= MAX_RELAYS {
-                    continue;
-                }
-                let connection = format!("c{}", CONNECTIONS.fetch_add(1, Ordering::Relaxed));
-                relays.spawn(relay(thread.clone(), port, connection, socket, account));
-            }
-            Some(_) = relays.join_next(), if !relays.is_empty() => {}
+        let accepted = tokio::select! {
+            accepted = ipv4.accept() => Some(accepted),
+            accepted = accept_on(ipv6.as_ref()) => Some(accepted),
+            Some(_) = relays.join_next(), if !relays.is_empty() => None,
+        };
+        let Some(accepted) = accepted else { continue };
+        let Ok((socket, _)) = accepted else { return };
+        if relays.len() >= MAX_RELAYS {
+            continue;
         }
+        let connection = format!("c{}", CONNECTIONS.fetch_add(1, Ordering::Relaxed));
+        relays.spawn(relay(thread.clone(), port, connection, socket, account));
+    }
+}
+
+async fn accept_on(listener: Option<&TcpListener>) -> std::io::Result<(TcpStream, SocketAddr)> {
+    match listener {
+        Some(listener) => listener.accept().await,
+        None => std::future::pending().await,
     }
 }
 

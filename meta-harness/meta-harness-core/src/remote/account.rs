@@ -43,12 +43,7 @@ pub(crate) async fn may_connect(client: SocketAddr, listener: SocketAddr, accoun
 #[cfg(target_os = "macos")]
 async fn lsof(client: SocketAddr) -> String {
     let lookup = tokio::process::Command::new("/usr/sbin/lsof")
-        .args([
-            "-nP",
-            &format!("-iTCP@{}:{}", client.ip(), client.port()),
-            "-F",
-            "un",
-        ])
+        .args(["-nP", &format!("-iTCP@{client}"), "-F", "un"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true)
@@ -106,6 +101,14 @@ fn proc_ends(address: SocketAddr) -> Vec<String> {
                 format!("0000000000000000FFFF0000{v4}:{port}"),
             ]
         }
-        IpAddr::V6(_) => Vec::new(),
+        IpAddr::V6(ip) => {
+            let octets = ip.octets();
+            let (words, _) = octets.as_chunks::<4>();
+            let words: String = words
+                .iter()
+                .map(|word| format!("{:08X}", u32::from_le_bytes(*word)))
+                .collect();
+            vec![format!("{words}:{port}")]
+        }
     }
 }

@@ -18,9 +18,11 @@ fn serve_hello(listener: tokio::net::TcpListener) {
 }
 
 async fn get(port: u16) -> String {
-    let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
-        .await
-        .unwrap();
+    get_at(("127.0.0.1", port)).await
+}
+
+async fn get_at(address: (&str, u16)) -> String {
+    let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
     socket
         .write_all(b"GET / HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
         .await
@@ -218,5 +220,87 @@ async fn a_preview_is_refused_while_the_tunnel_is_turned_off_on_the_host() {
         refused,
         "The preview tunnel is turned off on this T3 Code server."
     );
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_preview_holds_its_loopback_ports_while_it_runs_and_relays_ipv6() {
+    let (_dir, repo, home) = fixture();
+    let (service, local) = start_service(&home).await;
+    let port = remote_on_free(&local).await;
+    let url = format!("ws://127.0.0.1:{port}");
+    let code = local
+        .invite(ClientKind::Device, Access::Auto)
+        .await
+        .unwrap();
+    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
+    let device = remote::Host::connect_to(&url, &token, "laptop")
+        .await
+        .unwrap();
+    let thread = device
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start(
+            "Preview over IPv6",
+            worktree(),
+            Permissions::FullAccess,
+        ))
+        .await
+        .unwrap();
+
+    let named = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let named_port = named.local_addr().unwrap().port();
+    serve_hello(named);
+
+    let preview = thread.preview(named_port, 0).await.unwrap();
+    let relay_port = preview.local_port();
+    let answer = get_at(("::1", relay_port)).await;
+    assert!(answer.ends_with("hello host"), "{answer}");
+    let taken = tokio::net::TcpListener::bind(("::1", relay_port))
+        .await
+        .expect_err("the relay holds ::1 while it runs");
+    assert_eq!(taken.kind(), std::io::ErrorKind::AddrInUse);
+    drop(preview);
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_preview_is_refused_while_a_listener_holds_the_port_on_a_loopback_address() {
+    let (_dir, repo, home) = fixture();
+    let (service, local) = start_service(&home).await;
+    let port = remote_on_free(&local).await;
+    let url = format!("ws://127.0.0.1:{port}");
+    let code = local
+        .invite(ClientKind::Device, Access::Auto)
+        .await
+        .unwrap();
+    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
+    let device = remote::Host::connect_to(&url, &token, "laptop")
+        .await
+        .unwrap();
+    let thread = device
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start(
+            "Preview past a busy port",
+            worktree(),
+            Permissions::FullAccess,
+        ))
+        .await
+        .unwrap();
+
+    for held in ["[::]:0", "[::1]:0"] {
+        let taken = tokio::net::TcpListener::bind(held).await.unwrap();
+        let listen = taken.local_addr().unwrap().port();
+        let refused = thread
+            .preview(listen, listen)
+            .await
+            .err()
+            .expect("a listener holds the port");
+        assert!(refused.contains("not free"), "{refused}");
+        drop(taken);
+    }
     service.stop().await;
 }
