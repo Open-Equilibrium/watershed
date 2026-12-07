@@ -226,6 +226,7 @@ abstract interface class SessionBackend {
 
   Future<BridgeFileListing> listFiles(String? directory);
   Future<BridgeFileContents> readFile(String path);
+  Future<BridgeFileAsset> readAsset(String path);
   Future<BridgeContentSearch> searchContents(
     String query, {
     required bool caseSensitive,
@@ -770,6 +771,9 @@ class RustSessionBackend implements SessionBackend {
   @override
   Future<BridgeFileContents> readFile(String path) =>
       _session.filesRead(path: path);
+  @override
+  Future<BridgeFileAsset> readAsset(String path) =>
+      _session.filesAsset(path: path);
   @override
   Future<BridgeContentSearch> searchContents(
     String query, {

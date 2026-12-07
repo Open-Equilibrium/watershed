@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'file_preview.dart';
 
 class FilesController extends ChangeNotifier {
   String? path;
@@ -27,6 +28,15 @@ bool _isMarkdown(String path) {
   final lower = path.toLowerCase();
   return lower.endsWith('.md') || lower.endsWith('.markdown');
 }
+
+const _imageExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'];
+
+bool _isImage(String path) {
+  final lower = path.toLowerCase();
+  return _imageExtensions.any(lower.endsWith);
+}
+
+bool _isPdf(String path) => path.toLowerCase().endsWith('.pdf');
 
 String _baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
 
@@ -63,6 +73,8 @@ class _FilesPanelState extends State<FilesPanel> {
   final _open = <String>{};
   final _code = ScrollController();
   Future<BridgeFileContents>? _reading;
+  Future<BridgeFileAsset>? _asset;
+  bool _pdf = false;
   int? _pendingLine;
   bool _unavailable = false;
 
@@ -109,9 +121,13 @@ class _FilesPanelState extends State<FilesPanel> {
     final path = widget.files.path;
     if (path == null || !mounted) return;
     _pendingLine = widget.files.line;
-    final reading = widget.session.readFile(path);
+    final binary = _isImage(path) || _isPdf(path);
+    final reading = binary ? null : widget.session.readFile(path);
+    final asset = binary ? widget.session.readAsset(path) : null;
     setState(() {
       _reading = reading;
+      _asset = asset;
+      _pdf = _isPdf(path);
     });
   }
 
@@ -228,6 +244,8 @@ class _FilesPanelState extends State<FilesPanel> {
 
   Widget _preview(BuildContext context) {
     final reading = _reading;
+    final asset = _asset;
+    if (asset != null) return _assetPreview(asset);
     if (reading == null) {
       return Center(
         child: Text(
@@ -239,14 +257,7 @@ class _FilesPanelState extends State<FilesPanel> {
     return FutureBuilder<BridgeFileContents>(
       future: reading,
       builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Center(
-            child: Text(
-              'Unable to load file preview.',
-              style: TextStyle(color: context.ws.textMuted),
-            ),
-          );
-        }
+        if (snapshot.hasError) return unavailableFilePreview(context);
         final file = snapshot.data;
         if (file == null) return const Center(child: LoadingRow());
         return Column(
@@ -291,6 +302,27 @@ class _FilesPanelState extends State<FilesPanel> {
       },
     );
   }
+
+  Widget _assetPreview(Future<BridgeFileAsset> asset) =>
+      FutureBuilder<BridgeFileAsset>(
+        future: asset,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return unavailableFilePreview(context);
+          final file = snapshot.data;
+          if (file == null) return const Center(child: LoadingRow());
+          if (_pdf) return PdfPreview(bytes: file.bytes);
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(WsMetrics.space3),
+            child: Image.memory(
+              file.bytes,
+              key: const Key('file image'),
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stack) =>
+                  unavailableFilePreview(context),
+            ),
+          );
+        },
+      );
 
   Widget _codeView(BuildContext context, BridgeFileContents file) {
     final ws = context.ws;

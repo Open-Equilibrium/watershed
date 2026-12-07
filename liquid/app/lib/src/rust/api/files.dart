@@ -9,7 +9,7 @@ import 'git.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `save_in`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 class BridgeContentMatch {
   final String path;
@@ -62,6 +62,24 @@ class BridgeContentSearch {
           matches == other.matches &&
           truncated == other.truncated &&
           regexError == other.regexError;
+}
+
+class BridgeFileAsset {
+  final String mimeType;
+  final Uint8List bytes;
+
+  const BridgeFileAsset({required this.mimeType, required this.bytes});
+
+  @override
+  int get hashCode => mimeType.hashCode ^ bytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeFileAsset &&
+          runtimeType == other.runtimeType &&
+          mimeType == other.mimeType &&
+          bytes == other.bytes;
 }
 
 class BridgeFileContents {

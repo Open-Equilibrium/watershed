@@ -141,6 +141,8 @@ The tool names and targets, the approval prompts with their reasons, options and
 
 Composer attachments (the files a message sends, GLOSSARY) go from Liquid over the service's socket as one base64 message and reach T3's loopback upload route through Meta-Harness, under T3's limits: 10 MB images in GIF, JPEG, PNG or WebP, 50 MB other files, 100 per message. T3 keeps the bytes in its attachment store and removes uploads never sent once they are stale. Liquid holds the bytes in memory only until the upload succeeds or the file is removed, writes no copy, and Discard deletes an upload already in T3's store. Meta-Harness and Liquid log no attachment contents.
 
+The Files tab previews an image or PDF from the bytes T3 serves for that checkout file at its asset route, which Meta-Harness reads over the same loopback HTTP path. Those bytes cross the service's socket and Liquid holds them in memory only, writing no copy.
+
 “Export record” writes T3's record of the session, with its prompts and tool output, into a new folder in Downloads, along with each turn's changed file paths and line counts; it copies no file contents. The copies are plain files with the person's permissions, unencrypted, and Watershed never sends them anywhere; the record claims no completeness (ADR-0257).
 
 The agent can change any file the user can, including settings that run commands, such as shell profiles, launch agents and Git settings. The Diff panel shows what T3's checkpoints captured and claims no completeness (ADR-0222). Hiding whitespace changes also hides changes whose whitespace alters meaning, such as Python indentation.

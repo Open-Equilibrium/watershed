@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, ChatItem, Context,
-    GitStatus, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, Model, ModelChoice,
+    FileAsset, GitStatus, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, Model, ModelChoice,
     ModelOption, ModelUsage, PendingRequest, Placement, Provider, PullRequestCheck,
     PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request, RequestId, Snapshot,
     Statistics, StepStatus, TaskStep, ThreadEvent, ThreadSummary, TimelineEvent, ToolCalls, Turn,
@@ -14,6 +14,7 @@ use crate::api::events::{
     BridgeFileChange, BridgeItem, BridgeItemKind, BridgeQuestion, BridgeRequest, BridgeStepStatus,
     BridgeTaskStep, BridgeUsage,
 };
+use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
     BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestFile,
     BridgePullRequestSummary, BridgeTimelineEvent,
@@ -902,6 +903,21 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
                 draft: true,
                 base: "main".to_owned(),
             }),
+        }
+    );
+}
+
+#[test]
+fn a_file_asset_crosses_with_its_type_and_its_bytes_unchanged() {
+    let asset = convert::file_asset(FileAsset {
+        mime_type: "image/png".to_owned(),
+        bytes: vec![137, 80, 78, 71],
+    });
+    assert_eq!(
+        asset,
+        BridgeFileAsset {
+            mime_type: "image/png".to_owned(),
+            bytes: vec![137, 80, 78, 71],
         }
     );
 }

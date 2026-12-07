@@ -232,6 +232,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<String> exportRecord({required String host, required String day});
 
+  Future<BridgeFileAsset> filesAsset({required String path});
+
   Future<BridgeFileListing> filesList({String? directory});
 
   Future<BridgeFileContents> filesRead({required String path});

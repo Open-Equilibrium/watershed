@@ -48,6 +48,12 @@ pub struct BridgeFileContents {
     pub read_only: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeFileAsset {
+    pub mime_type: String,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BridgeTextSpan {
     pub start: i64,

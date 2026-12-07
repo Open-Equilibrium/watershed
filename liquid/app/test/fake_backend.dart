@@ -961,6 +961,7 @@ class FakeSession with CallHooks implements SessionBackend {
       calls.add('terminal close $terminal');
 
   final files = <String, String>{};
+  final assets = <String, BridgeFileAsset>{};
 
   @override
   Future<BridgeFileListing> listFiles(String? directory) async {
@@ -1001,6 +1002,14 @@ class FakeSession with CallHooks implements SessionBackend {
       truncated: false,
       readOnly: false,
     );
+  }
+
+  @override
+  Future<BridgeFileAsset> readAsset(String path) async {
+    calls.add('read asset $path');
+    final asset = assets[path];
+    if (asset == null) throw Exception('$path is not in the checkout');
+    return asset;
   }
 
   @override

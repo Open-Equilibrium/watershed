@@ -652,6 +652,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFieldTotal dco_decode_bridge_field_total(dynamic raw);
 
   @protected
+  BridgeFileAsset dco_decode_bridge_file_asset(dynamic raw);
+
+  @protected
   BridgeFileChange dco_decode_bridge_file_change(dynamic raw);
 
   @protected
@@ -2443,6 +2446,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFieldTotal sse_decode_bridge_field_total(SseDeserializer deserializer);
+
+  @protected
+  BridgeFileAsset sse_decode_bridge_file_asset(SseDeserializer deserializer);
 
   @protected
   BridgeFileChange sse_decode_bridge_file_change(SseDeserializer deserializer);
@@ -4785,6 +4791,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_field_total(
     BridgeFieldTotal self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_file_asset(
+    BridgeFileAsset self,
     SseSerializer serializer,
   );
 

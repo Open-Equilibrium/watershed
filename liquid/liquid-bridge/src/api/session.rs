@@ -22,7 +22,9 @@ use crate::api::details::{
     BridgeRepository, BridgeUsageLimits,
 };
 use crate::api::events::{BridgeEvent, BridgeFileChange};
-use crate::api::files::{BridgeContentSearch, BridgeFileContents, BridgeFileListing};
+use crate::api::files::{
+    BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
+};
 use crate::api::git::GitCheckout;
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
@@ -1567,6 +1569,10 @@ impl AgentSession {
 
     pub fn files_read(&self, path: String) -> Result<BridgeFileContents, String> {
         run(self.thread.read_file(&path)).map(BridgeFileContents::from)
+    }
+
+    pub fn files_asset(&self, path: String) -> Result<BridgeFileAsset, String> {
+        run(self.thread.read_asset(&path)).map(crate::convert::file_asset)
     }
 
     pub fn files_save(&self, path: String) -> Result<String, String> {

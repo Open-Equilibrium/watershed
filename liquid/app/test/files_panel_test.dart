@@ -1,8 +1,15 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/files_panel.dart';
+import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/workspace/pdf_pages.dart';
 
 import 'fake_backend.dart';
 
@@ -89,4 +96,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MarkdownView), findsOneWidget);
   });
+
+  testWidgets('an image file is shown as its picture', (tester) async {
+    final session = FakeSession()
+      ..assets['logo.png'] = BridgeFileAsset(
+        mimeType: 'image/png',
+        bytes: base64Decode(_pixelPng),
+      );
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('logo.png');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file image')), findsOneWidget);
+    expect(session.calls, contains('read asset logo.png'));
+  });
+
+  testWidgets('a PDF file is drawn page by page', (tester) async {
+    final page = (await tester.runAsync(() {
+      final drawn = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        Uint8List.fromList(List.filled(4 * 4, 255)),
+        2,
+        2,
+        ui.PixelFormat.rgba8888,
+        drawn.complete,
+      );
+      return drawn.future;
+    }))!;
+    PdfPages.opener = (_) async => PdfPages(
+      [const Size(595, 842), const Size(595, 842)],
+      (index, width) async => page,
+      () async {},
+    );
+    final session = FakeSession()
+      ..assets['Rental.pdf'] = BridgeFileAsset(
+        mimeType: 'application/pdf',
+        bytes: Uint8List.fromList('%PDF-1.4'.codeUnits),
+      );
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('Rental.pdf');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file pdf page')), findsNWidgets(2));
+  });
+
+  testWidgets('a PDF that cannot be opened says so', (tester) async {
+    PdfPages.opener = (_) async => throw const PdfUnreadable();
+    final session = FakeSession()
+      ..assets['Broken.pdf'] = BridgeFileAsset(
+        mimeType: 'application/pdf',
+        bytes: Uint8List.fromList('%PDF-1.4'.codeUnits),
+      );
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('Broken.pdf');
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to load file preview.'), findsOneWidget);
+  });
 }
+
+const _pixelPng =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';

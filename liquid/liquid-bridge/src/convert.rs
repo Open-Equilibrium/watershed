@@ -1,10 +1,11 @@
 use meta_harness_core::{
-    AgentEvent, Automation, ChatItem, Context, GitStatus, Group, HostResources, ItemDetail,
-    ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, Pace, PendingRequest,
-    Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail, PullRequestFile,
-    PullRequestSummary, Question, Relation, Repository, Request, RunStatus, ScheduleKind, Snapshot,
-    Statistics, StepStatus, ThreadChange, ThreadEvent, ThreadState, ThreadSummary, TimelineEvent,
-    Turn, TurnStatus, Usage, UsageLimits, visible, visible_lines, visible_name,
+    AgentEvent, Automation, ChatItem, Context, FileAsset, GitStatus, Group, HostResources,
+    ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, Pace,
+    PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
+    PullRequestFile, PullRequestSummary, Question, Relation, Repository, Request, RunStatus,
+    ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange, ThreadEvent, ThreadState,
+    ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage, UsageLimits, visible, visible_lines,
+    visible_name,
 };
 
 use crate::api::details::{
@@ -18,6 +19,7 @@ use crate::api::events::{
     BridgeFileChange, BridgeItem, BridgeItemKind, BridgeOpening, BridgeQuestion, BridgeRequest,
     BridgeStepStatus, BridgeTaskStep, BridgeUsage,
 };
+use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
     BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestDetail,
     BridgePullRequestFile, BridgePullRequestSummary, BridgeTimelineEvent,
@@ -536,6 +538,13 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
         merge_method: detail.merge_method,
         fix_prompt,
         resolve_prompt,
+    }
+}
+
+pub(crate) fn file_asset(asset: FileAsset) -> BridgeFileAsset {
+    BridgeFileAsset {
+        mime_type: asset.mime_type,
+        bytes: asset.bytes,
     }
 }
 
