@@ -102,8 +102,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeConfigChange> configChanges = [];
   BridgeHostProject? addedProject;
   Object? addProjectError;
-  bool startingThread = false;
-  bool undelivered = false;
   ConfigurationChanges? broughtChanges;
   String hostName = 'Mac mini';
   bool closed = false;
@@ -634,11 +632,6 @@ BridgeAgent agentOf(
   threads: threads ?? [thread ?? 'thread-$name'],
   nextRunMs: nextRunMs,
 );
-
-class UnreachableProject extends FakeAgentHost {
-  @override
-  Future<List<BridgeHostThread>> threads() => Future.error('the host is down');
-}
 
 class FakeSession with CallHooks implements SessionBackend {
   FakeSession({this.id = 'thread-1'});
