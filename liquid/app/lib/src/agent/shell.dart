@@ -377,7 +377,6 @@ class _AgentShellState extends State<AgentShell> {
     );
   }
 
-  /// Shows [tab] in the right panel; the Terminal tab starts the thread's first terminal.
   void _selectRight(RightTab tab) {
     _showSession();
     _rightTab.value = tab;
@@ -387,8 +386,6 @@ class _AgentShellState extends State<AgentShell> {
     }
   }
 
-  /// Runs a project script in a new terminal of the thread, or in the active one when four are open,
-  /// as T3 Code runs a script in a terminal of its own.
   void _runScript(BridgeProjectScript script) {
     final terminals = _threadTerminals();
     if (terminals == null) return;
@@ -398,7 +395,6 @@ class _AgentShellState extends State<AgentShell> {
     terminals.active?.type(' ${script.command}\r');
   }
 
-  /// Opens [tab], or closes the right panel when it already shows [tab].
   void _toggleRight(RightTab tab) {
     if (_rightTab.value != tab) return _selectRight(tab);
     _showSession();

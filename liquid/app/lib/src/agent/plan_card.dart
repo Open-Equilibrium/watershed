@@ -7,7 +7,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 
-/// The plan an agent proposes in plan mode, as T3 Code's proposed-plan card.
 class PlanCard extends StatelessWidget {
   const PlanCard({super.key, required this.text});
 

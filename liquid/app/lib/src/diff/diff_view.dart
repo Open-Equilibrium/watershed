@@ -49,7 +49,6 @@ class _DiffViewState extends State<DiffView> {
   List<BridgeFileChange> _changes = const [];
   BridgeFileChange? _selected;
 
-  /// Bumped when the patches must load again: a new read of the changes, a new scope or whitespace.
   int _generation = 0;
 
   static const _textless =
@@ -60,7 +59,6 @@ class _DiffViewState extends State<DiffView> {
   final _folded = <String>{};
   final _collapsed = <String>{};
 
-  /// Whether the first changes have been shown; the default file state applies only then.
   var _opened = false;
   final _keys = <String, GlobalKey>{};
 
@@ -68,7 +66,6 @@ class _DiffViewState extends State<DiffView> {
 
   final _turnMenu = GlobalKey<MenuButtonState<DiffScope>>();
 
-  /// The comment being written; one at a time, as T3 Code's diff has one draft.
   ReviewDraft? _draft;
 
   DiffComments _comments(List<BridgeReviewComment> saved) {
@@ -168,7 +165,6 @@ class _DiffViewState extends State<DiffView> {
   bool _testHidden(String path) =>
       widget.settings.value.hideTestFiles && isTestFile(path);
 
-  /// The changes the stack shows: not in a folded folder, and not a hidden test file.
   List<BridgeFileChange> get _visible => [
     for (final change in _changes)
       if (!_folderFolded(change.path) && !_testHidden(change.path)) change,

@@ -11,8 +11,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
-/// T3 Code's Providers page with its Text generation section: the model T3 Code uses for thread
-/// titles and other generated text, saved as T3's text generation setting.
 class ProvidersPane extends StatefulWidget {
   const ProvidersPane({super.key, required this.host});
 
@@ -23,7 +21,6 @@ class ProvidersPane extends StatefulWidget {
 }
 
 class _ProvidersPaneState extends State<ProvidersPane> {
-  /// T3 Code's default text generation model: Codex's `gpt-6-luna`.
   static const _defaultChoice = BridgeModelChoice(
     instance: 'codex',
     model: 'gpt-6-luna',
@@ -173,8 +170,6 @@ class _ProvidersPaneState extends State<ProvidersPane> {
   }
 }
 
-/// One provider instance: its name and version, then the status T3 Code shows for it, with a dot
-/// and the words, so the state never relies on colour alone.
 class _ProviderStatusRow extends StatelessWidget {
   const _ProviderStatusRow({required this.status});
 
@@ -241,5 +236,4 @@ const textGenerationText = SettingText(
   'For thread titles and other generated text.',
 );
 
-/// The settings of this page that the Settings search finds.
 const providersTexts = [textGenerationText];

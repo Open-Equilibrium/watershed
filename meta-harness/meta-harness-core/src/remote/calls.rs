@@ -56,7 +56,6 @@ impl Host {
         .await
     }
 
-    /// Uploads a message's file to T3's attachment store; the bytes leave here only in this call.
     pub async fn upload_attachment(
         &self,
         kind: AttachmentKind,

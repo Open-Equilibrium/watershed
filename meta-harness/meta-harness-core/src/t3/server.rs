@@ -11,8 +11,6 @@ pub fn t3_version() -> &'static str {
         .map_or("", str::trim)
 }
 
-/// T3 stays on loopback. `--tailscale-serve` publishes it over HTTPS on the tailnet through
-/// Tailscale Serve; without Tailscale, T3 logs a warning and serves on loopback alone.
 pub(crate) fn serve_args() -> [&'static str; 5] {
     [
         "serve",

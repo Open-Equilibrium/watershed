@@ -3,10 +3,8 @@ import 'dart:math' as math;
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 
-/// The sections of the thread list, as T3 Code's sidebar names them.
 enum ThreadSection { pinned, working, active, snoozed, settled }
 
-/// The threads of each section, each in T3 Code's order.
 class ThreadList {
   const ThreadList({
     required this.pinned,
@@ -22,7 +20,6 @@ class ThreadList {
   final List<HostThread> snoozed;
   final List<HostThread> settled;
 
-  /// The rows in T3 Code's list order, which ⌘1–⌘9 count.
   List<HostThread> get ordered => [
     ...pinned,
     ...active,
@@ -32,8 +29,6 @@ class ThreadList {
   ];
 }
 
-/// Places each thread in the first section that holds it: snoozed, settled, pinned, working, then
-/// active. A snooze holds only until its time, unless a request for the person wakes the thread.
 ThreadList partitionThreads(Iterable<HostThread> threads, DateTime now) {
   final nowMs = now.millisecondsSinceEpoch;
   final pinned = <HostThread>[];
@@ -65,7 +60,6 @@ ThreadList partitionThreads(Iterable<HostThread> threads, DateTime now) {
   );
 }
 
-/// Keyed pins in key order, then the unkeyed newest first.
 List<HostThread> _pinnedOrder(List<HostThread> rows) {
   final keyed =
       rows.where((r) => r.thread.placement.pinOrderKey != null).toList()
@@ -104,7 +98,6 @@ List<HostThread> _sorted(
   });
 }
 
-/// A choice in the snooze menu: the label, when it wakes and that moment.
 class SnoozePreset {
   const SnoozePreset({
     required this.label,
@@ -117,11 +110,8 @@ class SnoozePreset {
   final DateTime until;
 }
 
-/// The wake time that never comes: the thread stays snoozed until it is woken by hand.
 final indefiniteSnoozeUntil = DateTime.utc(9999, 12, 31, 23, 59, 59);
 
-/// T3 Code's snooze menu: its default presets that have not passed yet, soonest first and one
-/// per wake minute, then Indefinitely.
 List<SnoozePreset> snoozePresets(DateTime now) {
   final candidates = <SnoozePreset?>[
     _afterPreset(now, 60),
@@ -194,7 +184,6 @@ SnoozePreset? _atPreset(
   );
 }
 
-/// The days until the next Monday, as T3 Code counts them: a Monday is seven days away from Monday.
 int _daysToMonday(DateTime now) {
   final days = (DateTime.monday - now.weekday % 7 + 7) % 7;
   return days == 0 ? 7 : days;
@@ -228,7 +217,6 @@ String _clock(DateTime moment) {
 String _weekdayShort(DateTime moment) =>
     const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][moment.weekday - 1];
 
-/// How long until a snoozed thread wakes, as T3 Code's row shows it: minutes, hours or days.
 String snoozeWakeLabel(int untilMs, DateTime now) {
   if (untilMs >= indefiniteSnoozeUntil.millisecondsSinceEpoch) return '∞';
   final nowMs = now.millisecondsSinceEpoch;

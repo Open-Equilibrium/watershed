@@ -17,7 +17,6 @@ import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_paragraph.dart';
 
-/// Reads a reply's Markdown with the bridge, which keeps tables whole.
 abstract final class ChatMarkdown {
   static List<BridgePasted> Function(String text) read = (text) =>
       chatMarkdown(text: text);

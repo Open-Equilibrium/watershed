@@ -12,7 +12,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-/// Opens "Continue on another machine" for [listed], as T3 Code's thread menu does.
 Future<void> handoffSession(
   BuildContext context,
   SessionState state,
@@ -260,7 +259,6 @@ class _Projects extends StatelessWidget {
   }
 }
 
-/// Liquid's own step: the configuration difference with the chosen machine (ADR-0308).
 class _ConfigCheck extends StatefulWidget {
   const _ConfigCheck({required this.model, required this.target});
 

@@ -6,7 +6,6 @@ const _mentionsTakeNoReviews =
     'Diff comments do not go to another agent yet. Remove them to send.';
 
 extension SessionActions on SessionState {
-  /// The agent host a composer's next message goes to: the open thread's, else the new thread's.
   String? get composerAddress =>
       _session == null ? startAddress : sessionAddress;
 
@@ -225,7 +224,6 @@ extension SessionActions on SessionState {
     }
   }
 
-  /// Stars or unstars a model in T3 Code's settings, which every T3 Code client shares.
   Future<void> toggleFavorite(BridgeModelFavorite model) async {
     final next = toggleModelFavorite(favorites.value, model);
     favorites.value = next;
@@ -234,7 +232,6 @@ extension SessionActions on SessionState {
     await _act(() => host.setFavorites(next), 'save the favorite models');
   }
 
-  /// The slash commands and skills the model's provider offers in the session's folder.
   Future<BridgeCatalog?> providerCatalog() async {
     final root = sessionRoot;
     final instance = model.value?.instance;
@@ -280,7 +277,6 @@ extension SessionActions on SessionState {
     }
   }
 
-  /// Pins, settles, wakes or marks one thread of the list unread, then reads the list again.
   Future<void> changeThread({
     required String? address,
     required String root,
@@ -302,13 +298,11 @@ extension SessionActions on SessionState {
     await loadStart();
   }, 'snooze the thread');
 
-  /// Pins the open thread, or unpins it, as ⌘⇧P does.
   Future<void> toggleOpenPin() => _changeOpen(
     (placement) =>
         placement.pinned ? BridgeThreadChange.unpin : BridgeThreadChange.pin,
   );
 
-  /// Settles the open thread, or un-settles it, as ⌘⇧S does.
   Future<void> toggleOpenSettle() => _changeOpen(
     (placement) => placement.settled
         ? BridgeThreadChange.unsettle
@@ -332,7 +326,6 @@ extension SessionActions on SessionState {
     );
   }
 
-  /// The threads whose messages match, with the snippet to show, from every host that answers.
   Future<Map<String, String>> searchMessages(String query) async {
     final found = <String, String>{};
     for (final address in _agents.connected) {

@@ -8,7 +8,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'composer_attachments.dart';
 
-/// The files the next message will send, above the composer's input (T3 Code's attachment strip).
 class AttachmentStrip extends StatelessWidget {
   const AttachmentStrip({super.key, required this.attachments});
 

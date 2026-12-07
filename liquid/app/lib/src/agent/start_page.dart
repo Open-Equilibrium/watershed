@@ -88,7 +88,6 @@ class StartChips extends StatelessWidget {
   );
 }
 
-/// Where a new thread runs: the agent host it starts on, chosen here for it alone.
 class RunOnMenu extends StatelessWidget {
   const RunOnMenu({super.key, required this.state});
 

@@ -447,7 +447,6 @@ class _NewThreadButton extends StatelessWidget {
   );
 }
 
-/// The threads the list shows: every host's, unarchived and not an agent's own.
 List<HostThread> _visibleThreads(SessionState state) {
   final agentThreads = state.agents.threads;
   return [
@@ -457,14 +456,12 @@ List<HostThread> _visibleThreads(SessionState state) {
   ];
 }
 
-/// The thread rows in the order ⌘1–⌘9 count them.
 List<HostThread> sidebarThreads(SessionState state) =>
     partitionThreads(_visibleThreads(state), state.clock()).ordered;
 
 const _settledInitialCount = 10;
 const _settledPageCount = 25;
 
-/// T3 Code's thread list: a search field, then the sections, with the open thread always shown.
 class _ThreadList extends StatefulWidget {
   const _ThreadList({
     required this.state,
@@ -837,8 +834,6 @@ enum _StateWord {
   done,
 }
 
-/// The state word of a thread, as T3 Code's thread row words it. The open thread's requests and run
-/// are live; other threads show what the host reports.
 _StateWord _stateWord(SessionState state, HostThread listed) {
   final open =
       listed.thread.id == state.session?.id &&
@@ -880,7 +875,6 @@ class _ThreadCard extends StatelessWidget {
   final VoidCallback? onShow;
   final void Function(HostThread listed)? onMove;
 
-  /// A message match: the line of the message that matched, in place of the host.
   final String? snippet;
 
   BridgeThreadSummary get thread => listed.thread;

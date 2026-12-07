@@ -10,8 +10,6 @@ import '../session/model_favorites.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
-/// T3 Code's Source control & issues page, its Commits & pull requests section: how commit and pull
-/// request text is written, and the model that writes it (T3's source control writer model).
 class SourceControlPane extends StatelessWidget {
   const SourceControlPane({super.key, required this.host});
 
@@ -99,7 +97,6 @@ String _writingDescription(BridgeWritingMode mode) => switch (mode) {
   BridgeWritingMode.custom => 'Your instructions shape commit messages and pull request titles and descriptions.',
 };
 
-/// The custom instructions, saved when the field loses focus, as T3 Code saves them.
 class _InstructionsField extends StatefulWidget {
   const _InstructionsField({required this.value, required this.onCommit});
 
@@ -148,8 +145,6 @@ class _InstructionsFieldState extends State<_InstructionsField> {
   );
 }
 
-/// The source control writer model, saved to T3 Code. Switched off, the text generation model writes
-/// commit and pull request text; switched on, this model does.
 class _WriterModelRow extends StatefulWidget {
   const _WriterModelRow({required this.host});
 
@@ -274,7 +269,6 @@ const sourceControlWriterModelText = SettingText(
   'Model for commit messages, pull request text, and branch or bookmark names. When disabled, use the text generation model.',
 );
 
-/// The settings of this page that the Settings search finds.
 const sourceControlTexts = [
   followPullRequestTemplatesText,
   sourceControlWriterModelText,

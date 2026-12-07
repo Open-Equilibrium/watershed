@@ -2,7 +2,6 @@ import 'package:flterm/flterm.dart' show ColorPalette, TerminalTheme;
 
 import '../theme/tokens.g.dart';
 
-/// The terminal's colors and font from Liquid's tokens, so it follows light, dark and system.
 TerminalTheme liquidTerminalTheme(WsPalette ws) => TerminalTheme(
   palette: ColorPalette(
     ansiColors: [

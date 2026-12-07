@@ -1,7 +1,6 @@
 use super::*;
 use meta_harness_core::{Attachment, AttachmentKind};
 
-/// The first bytes of a PNG; T3 stores an upload as given and never decodes it on the way in.
 const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\nattachment";
 
 fn stored_under(home: &Path, file: &str) -> bool {

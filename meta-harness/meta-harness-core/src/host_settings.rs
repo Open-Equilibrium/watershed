@@ -1,11 +1,6 @@
-//! The T3 server settings that Liquid shows under Threads, Worktrees, Projects, Source control and
-//! Providers. Each is T3's own setting, read and written through T3's settings RPC; no other key is
-//! read or written.
-
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-/// T3's `sidebarAutoSettleAfterDays`: settle after this many days without activity, or never.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SettleAfter {
@@ -13,7 +8,6 @@ pub enum SettleAfter {
     Days(u32),
 }
 
-/// T3's `sourceControlWritingStyle.mode`: how commit and pull request text is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WritingMode {
@@ -22,7 +16,6 @@ pub enum WritingMode {
     Custom,
 }
 
-/// T3's `sourceControlWritingStyle`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WritingStyle {
     pub mode: WritingMode,
@@ -30,7 +23,6 @@ pub struct WritingStyle {
     pub follow_templates: bool,
 }
 
-/// The writing style fields to change; a field left `None` keeps T3's value.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WritingStylePatch {
     pub mode: Option<WritingMode>,
@@ -38,8 +30,6 @@ pub struct WritingStylePatch {
     pub follow_templates: Option<bool>,
 }
 
-/// T3's `worktreeSubmodules`: how new worktrees populate git submodules. `Inherit` is T3's null,
-/// which takes the project's t3.json, then recursive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorktreeSubmodules {
@@ -49,7 +39,6 @@ pub enum WorktreeSubmodules {
     Skip,
 }
 
-/// T3's `branchNamingMode`: how new worktree branches are named.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BranchNamingMode {
@@ -58,7 +47,6 @@ pub enum BranchNamingMode {
     Custom,
 }
 
-/// T3's `worktreeKeepWhen`: which local files keep a worktree from cleanup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum KeepWhen {
@@ -67,7 +55,6 @@ pub enum KeepWhen {
     TrackedChanges,
 }
 
-/// A cleanup age in T3's `storageCleanup`: off, or after this many days.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Retention {
@@ -75,7 +62,6 @@ pub enum Retention {
     Days(u32),
 }
 
-/// T3's `snoozePresets` entry: a snooze option that wakes after a duration, or at a time of day.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SnoozePreset {
@@ -83,7 +69,6 @@ pub enum SnoozePreset {
     At { day: SnoozeDay, time: String },
 }
 
-/// The day of an `at` snooze option; a weekday is its next occurrence after today.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SnoozeDay {
@@ -98,7 +83,6 @@ pub enum SnoozeDay {
     Sunday,
 }
 
-/// T3's default snooze options, which T3 uses until the person changes them.
 pub fn default_snooze_presets() -> Vec<SnoozePreset> {
     vec![
         SnoozePreset::After { minutes: 60 },
@@ -144,7 +128,6 @@ pub struct HostSettings {
     pub worktree_unchanged: bool,
 }
 
-/// The settings to change; a field left `None` keeps T3's value.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostSettingsPatch {
     pub settle_on_merge: Option<bool>,
@@ -172,7 +155,6 @@ pub struct HostSettingsPatch {
 }
 
 impl HostSettings {
-    /// Reads T3's settings object; a key T3 does not send takes T3's default.
     pub fn from_t3(settings: &Value) -> Self {
         let cleanup = &effective_cleanup(settings);
         Self {
@@ -243,8 +225,6 @@ impl HostSettings {
     }
 }
 
-/// The worktree rules T3 applies, as its `resolveWorktreeCleanup` gives them: a policy in
-/// `worktreeCleanup` replaces the rules in `storageCleanup`, and mode off keeps only the guard.
 fn effective_cleanup(settings: &Value) -> Value {
     let storage = &settings["storageCleanup"];
     let policy = &settings["worktreeCleanup"];
@@ -262,7 +242,6 @@ fn effective_cleanup(settings: &Value) -> Value {
     }
 }
 
-/// T3's cleanup age: null is off.
 fn retention(days: &Value) -> Retention {
     days.as_u64()
         .and_then(|days| u32::try_from(days).ok())
@@ -293,7 +272,6 @@ impl WritingStyle {
 }
 
 impl HostSettingsPatch {
-    /// T3's keys for the fields that are set.
     pub fn to_t3(&self) -> Value {
         let mut patch = Map::new();
         if let Some(on) = self.settle_on_merge {

@@ -6,21 +6,18 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/attachments.dart';
 import '../workspace/media_block.dart';
 
-/// T3's limits for one message (T3 Code's attachment contract); Meta-Harness refuses the same.
 const _maxFiles = 100;
 const _maxImageBytes = 10 * 1024 * 1024;
 const _maxFileBytes = 50 * 1024 * 1024;
 const _maxImageTotalBytes = 80 * 1024 * 1024;
 const _imageTypes = {'image/gif', 'image/jpeg', 'image/png', 'image/webp'};
 
-/// What T3 sends in place of an empty message when files alone are attached.
 const attachmentOnlyPrompt =
     '[User attached one or more files without additional text. '
     'Respond using the conversation context and the attached files.]';
 
 enum ComposerAttachmentState { uploading, ready, failed }
 
-/// A file the next message will send, as the composer shows it.
 class ComposerAttachment {
   const ComposerAttachment({
     required this.key,
@@ -40,7 +37,6 @@ class ComposerAttachment {
   final int size;
   final BridgeAttachmentKind kind;
 
-  /// The agent host the bytes went to; a message sends only to that host.
   final String? address;
   final ComposerAttachmentState state;
   final BridgeAttachment? uploaded;
@@ -74,8 +70,6 @@ typedef AttachmentUpload = Future<BridgeAttachment> Function(
 );
 typedef AttachmentDiscard = Future<void> Function(String? address, String id);
 
-/// The files a composer holds for its next message, uploaded as they are added (T3 Code's composer
-/// attachments). Bytes are kept only until their upload succeeds or the file is removed.
 class ComposerAttachments extends ChangeNotifier {
   ComposerAttachments({required this.upload, required this.discard});
 
@@ -105,14 +99,11 @@ class ComposerAttachments extends ChangeNotifier {
   bool get failed =>
       _items.any((item) => item.state == ComposerAttachmentState.failed);
 
-  /// A message may go only when every file is uploaded; a failed one must be retried or removed.
   bool get canSend => !uploading && !failed;
 
-  /// Whether a file was uploaded to an agent host other than [address], which T3 cannot send from.
   bool elsewhere(String? address) =>
       _items.any((item) => item.address != address);
 
-  /// Adds the files and starts their uploads; returns why each refused file was not added.
   Future<List<String>> add(List<MediaSource> sources, String? address) async {
     final refused = <String>[];
     for (final source in sources) {
@@ -157,16 +148,13 @@ class ComposerAttachments extends ChangeNotifier {
     _bytes.remove(key);
     notifyListeners();
     if (item.uploaded case final uploaded?) {
-      // T3 sweeps stale uploads itself, so a failed discard only leaves the file there a while.
-      try {
-        await discard(item.address, uploaded.id);
-      } on Object {
-        // Best effort, as the comment above says.
-      }
+      await discard(
+        item.address,
+        uploaded.id,
+      ).then((_) {}, onError: (Object _) {});
     }
   }
 
-  /// Drops every file without discarding it; a sent message has taken them.
   void clear() {
     _items.clear();
     _bytes.clear();
@@ -186,7 +174,6 @@ class ComposerAttachments extends ChangeNotifier {
         bytes,
       );
       if (_find(key) == null) {
-        // Removed while it uploaded: T3 must not keep the bytes.
         unawaited(discard(item.address, uploaded.id).catchError((_) {}));
         return;
       }
@@ -243,7 +230,6 @@ class ComposerAttachments extends ChangeNotifier {
     String? reason,
   }) {
     final item = _find(key);
-    // An upload can finish after its composer is gone.
     if (item == null || _closed) return;
     _items[_items.indexOf(item)] = item._moved(
       state: state,

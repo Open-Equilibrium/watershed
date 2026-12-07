@@ -8,13 +8,10 @@ use super::Host;
 use crate::attachments::{Attachment, AttachmentKind, check_upload};
 use crate::git::text;
 
-/// T3's own upload window (T3 Code's client waits five minutes too).
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const UPLOAD_ROUTE: &str = "/api/attachments/upload/";
 
 impl Host {
-    /// Uploads one file to T3's attachment store and returns the id a message sends with (T3 Code's
-    /// composer upload). The bytes go only to T3's loopback address.
     pub async fn upload_attachment(
         &self,
         kind: AttachmentKind,
@@ -47,7 +44,6 @@ impl Host {
         })
     }
 
-    /// Deletes an upload the person removed before sending, so its bytes leave T3's store.
     pub async fn discard_attachment(&self, id: &str) -> Result<(), String> {
         self.client
             .call("attachments.delete", json!({"attachmentId": id}))
@@ -56,7 +52,6 @@ impl Host {
     }
 }
 
-/// Posts the bytes to T3's signed route on its loopback address and expects T3's 204.
 async fn post_upload(origin: &str, relative: &str, bytes: &[u8]) -> Result<(), String> {
     let address = origin
         .strip_prefix("http://")

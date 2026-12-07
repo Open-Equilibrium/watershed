@@ -865,7 +865,6 @@ const lintAction = BridgeProjectAction(
 Finder inSettings(Finder finder) =>
     find.descendant(of: find.byKey(const Key('settings')), matching: finder);
 
-/// The text of a shared segment, when it is the chosen one.
 Finder selectedSegment(String label) => find.ancestor(
   of: inSettings(find.text(label)),
   matching: find.byWidgetPredicate(

@@ -8,7 +8,6 @@ use super::Thread;
 use crate::host::shell_snapshot;
 use crate::t3::Projection;
 
-/// A repository the thread changed, with its Git state as T3's Repositories section shows it.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Repository {
     pub name: String,
@@ -22,17 +21,14 @@ pub struct Repository {
     pub pull_request: Option<u64>,
 }
 
-/// One of the project's scripts, as T3's project scripts list shows it.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ProjectScript {
     pub id: String,
     pub name: String,
     pub icon: String,
-    /// The shell command T3 runs for the script.
     pub command: String,
 }
 
-/// A repository scope of the thread's projection, before its Git state is read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Scope {
     pub name: String,
@@ -40,8 +36,6 @@ pub(crate) struct Scope {
     pub cwd: String,
 }
 
-/// The repositories the thread changed, most recently changed first, without its own folder.
-/// T3 orders them by name and path, then by the last change of each when there are several.
 pub(crate) fn changed(projection: &Projection, folder: &str) -> Vec<Scope> {
     let mut listed: Vec<(&str, Scope)> = projection
         .scopes
@@ -79,7 +73,6 @@ pub(crate) fn changed(projection: &Projection, folder: &str) -> Vec<Scope> {
         .collect()
 }
 
-/// Per scope, the ordinal of its latest checkpoint from a run.
 fn last_changes(projection: &Projection) -> HashMap<&str, i64> {
     let mut last = HashMap::new();
     for checkpoint in projection
@@ -98,8 +91,6 @@ fn last_changes(projection: &Projection) -> HashMap<&str, i64> {
     last
 }
 
-/// T3's `resolveProjectScripts`: the project's own override, then the defaults, else the
-/// project's scripts when it has any.
 pub(crate) fn resolved(settings: &Value, project: &str, own: &Value) -> Value {
     let defaults = settings["defaultProjectScripts"].clone();
     if let Some(list @ Value::Array(_)) = settings["projectSettingsOverrides"]
@@ -129,7 +120,6 @@ fn script(value: &Value) -> Option<ProjectScript> {
 }
 
 impl Thread {
-    /// The repositories this thread changed, each with the Git state T3 shows for it.
     pub async fn repositories(&self) -> Result<Vec<Repository>, String> {
         let folder = self.folder();
         let scopes = changed(&self.state().projection, &folder);
@@ -153,7 +143,6 @@ impl Thread {
         Ok(rows)
     }
 
-    /// The scripts of this thread's project, as T3 resolves them. T3 runs them in its terminal.
     pub async fn project_scripts(&self) -> Result<Vec<ProjectScript>, String> {
         let shell = shell_snapshot(&self.client).await?;
         let project = shell["snapshot"]["threads"]

@@ -232,7 +232,6 @@ class _SessionCardState extends State<SessionCard> {
         hasMachineLoad ||
         window != null;
 
-    // Each block builds its section given whether a block comes before it.
     final builders = <String, Widget Function(bool divided)>{
       if (full && host != null && hasWorkspace)
         'workspace': (divided) => CardSection(

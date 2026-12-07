@@ -5,7 +5,6 @@ use meta_harness_core::{
 
 use super::session::{AgentHost, AgentSession, run};
 
-/// The state of a thread's move, as T3 reports it (ThreadHandoffBanner states).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeHandoffState {
     Pending,
@@ -14,7 +13,6 @@ pub enum BridgeHandoffState {
     Failed,
 }
 
-/// A thread's move. The fields that belong to a state are set for that state only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeHandoff {
     pub state: BridgeHandoffState,
@@ -34,7 +32,6 @@ pub struct BridgeProjectChoice {
     pub workspace_root: String,
 }
 
-/// A machine a thread can move to. `reason` says why it cannot, or what to choose there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeHandoffOption {
     pub environment_id: String,
@@ -92,7 +89,6 @@ impl AgentSession {
             .collect())
     }
 
-    /// Starts the move. T3 owns it from here; the dialog follows the thread's handoff state.
     pub fn handoff_start(
         &self,
         environment_id: String,
@@ -140,7 +136,6 @@ impl AgentHost {
         })
     }
 
-    /// Brings the changes the person was shown; the Liquid-only step of the move dialog (ADR-0308).
     pub fn bring_configuration(
         &self,
         from: &AgentHost,

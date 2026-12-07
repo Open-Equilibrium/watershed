@@ -22,7 +22,6 @@ import 'package:liquid/src/settings/snooze_options.dart';
 const fakeEnvironment = 'env-fake';
 const acmeRoot = '/work/acme-api';
 
-/// The attachment ids a fake call records; empty when none is sent, so older expectations hold.
 String _attached(List<BridgeAttachment> attachments) => attachments.isEmpty
     ? ''
     : ' attachments=${attachments.map((a) => a.id).join(',')}';
@@ -272,7 +271,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
     return matchList;
   }
 
-  /// Rebuilds one listed thread the way the host would answer after the change.
   void _rebuild(
     String id, {
     bool? archived,
@@ -696,7 +694,6 @@ class FakeSession with CallHooks implements SessionBackend {
     );
   }
 
-  /// The diff comments the sent messages carried, in order.
   final reviewComments = <BridgeReviewComment>[];
 
   @override
@@ -920,7 +917,6 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   Future<BridgeHostResources> hostResources() async => hostLoad;
 
-  /// Each terminal's output stream, which a test feeds like T3 Code's shell does.
   final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
 
   StreamController<BridgeTerminalEvent> _terminal(String terminal) =>
@@ -1472,7 +1468,6 @@ BridgePullRequestDetail pullRequestDetailOf({int number = 7}) =>
       resolvePrompt: 'Resolve the conflicts',
     );
 
-/// Stands in for the bridge's Markdown reader: paragraphs, bullets and fenced code.
 List<BridgePasted> plainMarkdown(String text, bool ours) {
   final pasted = <BridgePasted>[];
   final code = <String>[];

@@ -121,10 +121,8 @@ class UnifiedLineRow extends StatelessWidget {
   final String language;
   final bool wrap;
 
-  /// Within a comment's selected lines.
   final bool selected;
 
-  /// Starts a comment on this line when its number is pressed; null where none can start.
   final VoidCallback? onComment;
 
   @override
@@ -147,7 +145,6 @@ class UnifiedLineRow extends StatelessWidget {
   }
 }
 
-/// A line's number as a comment's start when [onComment] is set: pressing it starts one there.
 Widget _commentTarget(DiffLine line, Widget numbers, VoidCallback? onComment) {
   if (onComment == null) return numbers;
   return Semantics(
@@ -174,10 +171,8 @@ class SplitLineRow extends StatelessWidget {
   final String language;
   final bool wrap;
 
-  /// Whether a side's line is within a comment's selected lines.
   final bool Function(DiffLine line)? selected;
 
-  /// Starts a comment on a side's line when its number is pressed; null where none can start.
   final ValueChanged<DiffLine>? onComment;
 
   @override
@@ -229,7 +224,6 @@ class SplitLineRow extends StatelessWidget {
         side(row.right, before: false),
       ],
     );
-    // A wrapped line has no fixed height, so the sides take the taller of the two.
     return wrap ? IntrinsicHeight(child: sides) : sides;
   }
 }

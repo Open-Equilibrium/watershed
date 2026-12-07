@@ -5,8 +5,6 @@ import '../rust/api/session.dart';
 import '../session/backend.dart';
 import 'host_settings_pane.dart';
 
-/// T3 Code's Worktrees page: where and how new worktrees are created, how their branches are named
-/// and when worktrees are cleaned up (T3's own settings, ADR-0350).
 class WorktreesPane extends StatelessWidget {
   const WorktreesPane({super.key, required this.host});
 
@@ -320,8 +318,6 @@ class WorktreesPane extends StatelessWidget {
   );
 }
 
-/// A cleanup age: a switch that turns the rule on with 8 days, and the days it removes worktrees
-/// after. Days outside [minimum] to 3650 are refused where they are typed.
 class RetentionField extends StatelessWidget {
   const RetentionField({
     super.key,
@@ -419,7 +415,6 @@ const deleteUnchangedWorktreesText = SettingText(
   'Remove worktrees with no commits beyond the default branch.',
 );
 
-/// The settings of this page that the Settings search finds.
 const worktreesTexts = [
   worktreeLocationText,
   startFromRemoteText,

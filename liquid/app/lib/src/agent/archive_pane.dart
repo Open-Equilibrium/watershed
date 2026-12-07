@@ -11,7 +11,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_menus.dart';
 
-/// Settings › Archive: the threads archived on every agent host, out of the thread list until restored.
 class ArchivedThreadsPane extends StatelessWidget {
   const ArchivedThreadsPane({super.key, required this.state});
 

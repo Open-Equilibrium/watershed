@@ -32,7 +32,6 @@ class RowAction {
 
   final String? disabledReason;
 
-  /// A second line of muted text after the label, such as a snooze's wake time.
   final String? detail;
 
   final List<RowAction>? children;

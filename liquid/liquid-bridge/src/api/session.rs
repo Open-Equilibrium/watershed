@@ -35,7 +35,6 @@ use liquid_core::LIQUID_AI;
 
 const LINEAGE_SETTLE: Duration = Duration::from_millis(250);
 
-/// A diff comment sent with a message as T3 Code's review-comment context (ADR-0350).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeReviewComment {
     pub section_id: String,
@@ -81,7 +80,6 @@ pub struct BridgeProvider {
     pub models: Vec<BridgeModel>,
 }
 
-/// T3's provider status colour, as the Providers page shows it with the status text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeProviderStatusKey {
     Disabled,
@@ -91,7 +89,6 @@ pub enum BridgeProviderStatusKey {
     Error,
 }
 
-/// A provider instance with the status T3 Code shows for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProviderStatus {
     pub instance: String,
@@ -133,8 +130,6 @@ pub struct BridgeModelFavorite {
     pub model: String,
 }
 
-/// T3's settings that Liquid shows under Threads, Worktrees and Source control. The days are None
-/// when auto-settling of inactive threads is off.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeHostSettings {
     pub settle_on_merge: bool,
@@ -163,7 +158,6 @@ pub struct BridgeHostSettings {
     pub worktree_unchanged: bool,
 }
 
-/// T3's `worktreeSubmodules`; `Inherit` takes the project's t3.json, then recursive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeWorktreeSubmodules {
     Inherit,
@@ -172,7 +166,6 @@ pub enum BridgeWorktreeSubmodules {
     Skip,
 }
 
-/// T3's `branchNamingMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeBranchNamingMode {
     Static,
@@ -180,7 +173,6 @@ pub enum BridgeBranchNamingMode {
     Custom,
 }
 
-/// T3's `worktreeKeepWhen`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeKeepWhen {
     AnyLocalFiles,
@@ -188,7 +180,6 @@ pub enum BridgeKeepWhen {
     TrackedChanges,
 }
 
-/// A cleanup age: off, or after `days` days.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BridgeRetention {
     pub enabled: bool,
@@ -282,8 +273,6 @@ impl From<BridgeRetention> for Retention {
     }
 }
 
-/// T3's snooze option. `kind` picks the fields that apply: `minutes` for After, `day` and `time`
-/// for At; the others are ignored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSnoozePreset {
     pub kind: BridgeSnoozeKind,
@@ -292,14 +281,12 @@ pub struct BridgeSnoozePreset {
     pub time: String,
 }
 
-/// Whether a snooze option wakes after a duration or at a time of day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeSnoozeKind {
     After,
     At,
 }
 
-/// The day of an `at` snooze option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeSnoozeDay {
     Today,
@@ -378,7 +365,6 @@ impl From<BridgeSnoozePreset> for SnoozePreset {
     }
 }
 
-/// T3's source control writing mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeWritingMode {
     RepoConventions,
@@ -386,8 +372,6 @@ pub enum BridgeWritingMode {
     Custom,
 }
 
-/// The settings to change; an unset field keeps T3's value. `settle_after_off` turns inactive
-/// settling off, else `settle_after_days` sets its days.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BridgeHostSettingsPatch {
     pub settle_on_merge: Option<bool>,
@@ -561,7 +545,6 @@ pub struct BridgeThreadSummary {
     pub placement: BridgeThreadPlacement,
 }
 
-/// The facts T3 Code's thread list places a thread by; the sidebar's sections and their order follow it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BridgeThreadPlacement {
     pub pinned: bool,
@@ -577,7 +560,6 @@ pub struct BridgeThreadPlacement {
     pub completed_run: bool,
 }
 
-/// A change the thread list makes to one thread: T3 Code's pin, settle and mark-unread commands and their undo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeThreadChange {
     Pin,
@@ -588,7 +570,6 @@ pub enum BridgeThreadChange {
     MarkUnread,
 }
 
-/// A thread whose messages match a search, with the snippet to show for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadMatch {
     pub thread_id: String,
@@ -697,7 +678,6 @@ impl AgentHost {
         Ok(run(self.host.text_generation_model())?.map(|m| convert::model_choice(&m)))
     }
 
-    /// Uploads a message's file to T3 on this host; the bytes are not kept on the Liquid side.
     pub fn upload_attachment(
         &self,
         kind: BridgeAttachmentKind,
@@ -1534,7 +1514,6 @@ impl AgentSession {
         run(self.thread.terminal_close(&terminal))
     }
 
-    /// Streams a terminal's output until the sink closes or `terminal_stop` ends it.
     pub fn terminal_events(
         &self,
         terminal: String,

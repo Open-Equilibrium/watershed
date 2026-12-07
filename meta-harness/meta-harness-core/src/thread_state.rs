@@ -2,7 +2,6 @@ use serde_json::Value;
 
 use crate::t3::millis;
 
-/// The state T3 Code's thread row shows for a thread, in its precedence order; Liquid words it as the row does.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadState {
@@ -15,7 +14,6 @@ pub enum ThreadState {
     Completed,
 }
 
-/// Derives the state from a shell thread of T3 Code's orchestration snapshot.
 pub(crate) fn of(thread: &Value) -> Option<ThreadState> {
     let request = &thread["pendingRuntimeRequest"];
     if request.is_object() {

@@ -13,7 +13,6 @@ enum MentionKind { agent, instance, file, skill, command }
 
 typedef MentionChoice = ({String name, String detail, MentionKind kind});
 
-/// The trigger (`@`, `$` or `/`) and the text after it, when the composer starts with one.
 ({String trigger, String query})? mentionOf(TextEditingValue value) {
   final match = _mentionQuery.firstMatch(value.text);
   if (match == null || value.selection.baseOffset != value.text.length) {
@@ -22,7 +21,6 @@ typedef MentionChoice = ({String name, String detail, MentionKind kind});
   return (trigger: match[1]!, query: match[2]!);
 }
 
-/// The text after a composer's leading `@`, or null when it does not start with one.
 String? mentionQuery(TextEditingValue value) {
   final mention = mentionOf(value);
   return mention?.trigger == '@' ? mention!.query : null;

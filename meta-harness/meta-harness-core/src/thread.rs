@@ -187,7 +187,6 @@ impl Thread {
         &self.id
     }
 
-    /// The folder the thread works in: its worktree, else its project root.
     pub(crate) fn folder(&self) -> String {
         self.worktree().map_or_else(
             || self.root.clone(),
@@ -255,7 +254,6 @@ impl Thread {
         turns(&self.state().projection)
     }
 
-    /// The linked environments this thread can move to, as T3 lists them.
     pub async fn handoff_options(&self) -> Result<Vec<HandoffOption>, String> {
         let reply = self
             .client
@@ -264,7 +262,6 @@ impl Thread {
         decode(reply["options"].clone())
     }
 
-    /// Starts moving the thread to `environment_id`; T3 owns the move from here on.
     pub async fn handoff_start(
         &self,
         environment_id: &str,
@@ -295,7 +292,6 @@ impl Thread {
         self.send_with(text, steer, &[], &[]).await
     }
 
-    /// Sends a message with uploaded attachments and diff review comments (ADR-0350).
     pub async fn send_with(
         &self,
         text: &str,

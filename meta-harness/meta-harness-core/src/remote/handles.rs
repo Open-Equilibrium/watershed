@@ -223,8 +223,6 @@ impl Thread {
         self.call(ThreadCall::HandoffOptions).await
     }
 
-    /// Starts moving the thread to the linked environment `environment_id`. T3 owns the move;
-    /// a persistent agent's memory and routines follow once T3 reports it departed.
     pub async fn handoff_start(
         &self,
         environment_id: &str,

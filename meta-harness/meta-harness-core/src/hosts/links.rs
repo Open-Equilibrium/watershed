@@ -9,8 +9,6 @@ use crate::store::{Store, failed};
 use crate::util::{TIMEOUT, hex};
 use crate::{remote, t3};
 
-/// A host this one links to. `token` is its Meta-Harness token for host calls such as moving a
-/// persistent agent; `environment` is the T3 environment id that T3's peer link answers as.
 #[derive(Clone)]
 pub(crate) struct LinkedHost {
     pub(crate) name: String,
@@ -88,7 +86,6 @@ fn linked_by(db: &Connection, column: &str, value: &str) -> Result<Option<Linked
     .transpose()
 }
 
-/// The linked host whose T3 environment is `environment`, as T3 names it in a thread handoff.
 pub(crate) fn linked_environment(
     db: &Connection,
     environment: &str,
@@ -135,8 +132,6 @@ impl Links {
         }
     }
 
-    /// Pairs with the host at `address` (its Meta-Harness code), then links its T3 through T3's
-    /// own peer link. The T3 code travels on stdin inside `t3::link`.
     pub(crate) async fn add(
         &self,
         store: &Store,
@@ -224,8 +219,6 @@ impl Links {
         })
     }
 
-    /// This host's answer to a host that links to it: its T3 address, a fresh T3 pairing code
-    /// and its T3 environment id.
     pub(crate) async fn pairing_code(
         &self,
         access: Access,

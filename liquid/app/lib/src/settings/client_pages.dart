@@ -6,8 +6,6 @@ import '../diff/diff_settings.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
-/// T3 Code's Chat page: the follow-up behavior and which tool calls the Chat shows. These are T3
-/// client settings, kept in Liquid's `chat.json` as T3's desktop and web clients keep their own.
 class ChatPane extends StatelessWidget {
   const ChatPane({super.key, required this.settings});
 
@@ -73,9 +71,6 @@ class ChatPane extends StatelessWidget {
   );
 }
 
-/// T3 Code's Diffs page: the diff layout, whitespace and file state the Diff panel starts with.
-/// They are T3 client settings, kept in Liquid's `diff.json`; the Diff panel's own toggles change
-/// the same values.
 class DiffsPane extends StatelessWidget {
   const DiffsPane({super.key, required this.settings});
 
@@ -146,7 +141,6 @@ class DiffsPane extends StatelessWidget {
   );
 }
 
-/// A settings page: its title, then its rows, in the padding every settings page shares.
 class ClientPage extends StatelessWidget {
   const ClientPage({super.key, required this.title, required this.children});
 
@@ -197,10 +191,8 @@ const defaultDiffFileStateText = SettingText(
   'Start with files expanded or collapsed when opening diffs.',
 );
 
-/// The settings of this page that the Settings search finds.
 const chatTexts = [followUpBehaviorText, toolCallsInChatText];
 
-/// The settings of this page that the Settings search finds.
 const diffsTexts = [
   diffLayoutText,
   hideWhitespaceChangesText,

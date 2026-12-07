@@ -1,6 +1,3 @@
-//! A project's own T3 settings that Liquid's Projects page shows: its actions (T3's project
-//! scripts), automatic pull, and the `t3.json` its checkout declares (ADR-0350).
-
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
@@ -9,13 +6,9 @@ use serde_json::{Map, Value, json};
 use super::Host;
 use crate::thread::repositories::resolved;
 
-/// T3's `MAX_SCRIPT_ID_LENGTH`.
 const MAX_SCRIPT_ID_LENGTH: usize = 24;
-/// T3's `ProjectScriptIcon` values.
 const ICONS: [&str; 6] = ["play", "test", "lint", "configure", "build", "debug"];
 
-/// One of a project's actions, as T3 saves it. An empty `id` is a new action; T3 names its id
-/// from its name when it is saved.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct ProjectScriptConfig {
     pub id: String,
@@ -23,7 +16,6 @@ pub struct ProjectScriptConfig {
     pub command: String,
     pub icon: String,
     pub run_on_worktree_create: bool,
-    /// The agent waits for the action to finish (T3's `async: false`).
     pub wait_for_setup: bool,
     pub run_on_settle: bool,
     pub stop_on_settle: bool,
@@ -31,7 +23,6 @@ pub struct ProjectScriptConfig {
     pub auto_open_preview: bool,
 }
 
-/// Whether a checkout's `t3.json` is there and readable.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ProjectFileStatus {
@@ -40,14 +31,12 @@ pub enum ProjectFileStatus {
     Valid,
 }
 
-/// The actions a checkout's `t3.json` declares, which T3 imports on request.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ProjectFile {
     pub status: ProjectFileStatus,
     pub scripts: Vec<ProjectScriptConfig>,
 }
 
-/// A project's settings as T3 resolves them for it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ProjectSettings {
     pub scripts: Vec<ProjectScriptConfig>,
@@ -55,7 +44,6 @@ pub struct ProjectSettings {
     pub file: ProjectFile,
 }
 
-/// The project settings to change; a field left `None` keeps T3's value.
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProjectSettingsPatch {
     pub scripts: Option<Vec<ProjectScriptConfig>>,
@@ -63,7 +51,6 @@ pub struct ProjectSettingsPatch {
 }
 
 impl ProjectScriptConfig {
-    /// T3's `ProjectScript` JSON; a missing `id` reads as a new action.
     fn from_t3(value: &Value) -> Option<Self> {
         let run_on_worktree_create = value["runOnWorktreeCreate"].as_bool().unwrap_or(false);
         Some(Self {
@@ -86,7 +73,6 @@ impl ProjectScriptConfig {
         })
     }
 
-    /// T3's `buildProjectScript`: the keys T3 writes, and only those a setting is on for.
     fn to_t3(&self) -> Value {
         let mut script = Map::new();
         script.insert("id".to_owned(), json!(self.id));
@@ -114,7 +100,6 @@ impl ProjectScriptConfig {
     }
 }
 
-/// T3's `t3.json` as the import reads it: a file whose actions are all valid, or it is invalid.
 fn parse_file(contents: Option<&str>) -> ProjectFile {
     let Some(contents) = contents else {
         return ProjectFile {
@@ -145,7 +130,6 @@ fn parse_file(contents: Option<&str>) -> ProjectFile {
     }
 }
 
-/// T3's `normalizeScriptId`, then the first of `name-2`, `name-3`… that no action uses.
 fn next_script_id(name: &str, taken: &HashSet<String>) -> String {
     let mut base = String::new();
     for character in name.trim().to_ascii_lowercase().chars() {
@@ -186,7 +170,6 @@ fn next_script_id(name: &str, taken: &HashSet<String>) -> String {
 }
 
 impl Host {
-    /// The T3 project at `root` with its id and the scripts it lists itself.
     async fn project_at(&self, root: &str) -> Result<(String, Value, Value), String> {
         let shell = self
             .client
@@ -208,7 +191,6 @@ impl Host {
         Ok((id, project["scripts"].clone(), Value::Array(projects)))
     }
 
-    /// The settings of the project at `root`, as T3 resolves them for it.
     pub async fn project_settings(&self, root: &str) -> Result<ProjectSettings, String> {
         let (id, own, _) = self.project_at(root).await?;
         let config = self.config().await?;
@@ -222,7 +204,6 @@ impl Host {
         let auto_pull = settings["projectSettingsOverrides"][&id]["defaultAutoPull"]
             .as_bool()
             .unwrap_or_else(|| settings["defaultAutoPull"].as_bool().unwrap_or(false));
-        // T3 reads the file as the checkout's own, and a truncated read counts as missing.
         let file = self
             .client
             .call(
@@ -239,7 +220,6 @@ impl Host {
         })
     }
 
-    /// Saves the project's own settings in T3, leaving its other settings as they are.
     pub async fn update_project_settings(
         &self,
         root: &str,

@@ -9,7 +9,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'review_comments.dart';
 
-/// A saved diff comment under its last line: its text, its range and Delete.
 class ReviewCommentBlock extends StatelessWidget {
   const ReviewCommentBlock({
     super.key,
@@ -59,7 +58,6 @@ class ReviewCommentBlock extends StatelessWidget {
   }
 }
 
-/// The comment being written under the selected lines: a field, Cancel and Comment.
 class ReviewCommentBox extends StatefulWidget {
   const ReviewCommentBox({
     super.key,
@@ -152,7 +150,6 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
   }
 }
 
-/// The composer's chips for the diff comments it sends with its next message.
 class ReviewCommentChips extends StatelessWidget {
   const ReviewCommentChips({
     super.key,

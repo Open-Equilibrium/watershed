@@ -1,10 +1,6 @@
-//! A diff line comment the person writes in Liquid, sent as T3 Code's review-comment context
-//! (ADR-0350): the record T3 stores with the message and the reference the message text carries.
-
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// One commented range of a diff, in the fields of T3's `review-comment` composer record.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewComment {
@@ -21,7 +17,6 @@ pub struct ReviewComment {
 
 const LABEL_MAX_CHARS: usize = 200;
 
-/// The message text with one T3 reference per comment ahead of it, and the context T3 stores.
 pub(crate) fn message(text: &str, comments: &[ReviewComment]) -> (String, Option<Value>) {
     if comments.is_empty() {
         return (text.to_owned(), None);
@@ -58,7 +53,6 @@ pub(crate) fn message(text: &str, comments: &[ReviewComment]) -> (String, Option
     )
 }
 
-/// T3's label: the file's name and the range, as the composer chip shows it.
 fn label(comment: &ReviewComment) -> String {
     let name = comment
         .file_path

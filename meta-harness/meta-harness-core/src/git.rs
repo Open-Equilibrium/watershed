@@ -114,7 +114,6 @@ pub struct Refs {
     pub total: u64,
 }
 
-/// A file or folder of the checkout that matches a search, as the composer's `@` lists it.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
     pub path: String,
@@ -362,7 +361,6 @@ impl Git {
         Ok(receiver)
     }
 
-    /// The branch's changes against `base_ref`, or against T3's own base when none is given.
     pub async fn branch_diff(
         &self,
         ignore_whitespace: bool,

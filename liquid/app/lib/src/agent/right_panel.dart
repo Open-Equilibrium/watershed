@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-/// A tab of the right panel, in T3 Code's order: Diff first.
 enum RightTab {
   diff('Diff'),
   terminal('Terminal');
@@ -13,7 +12,6 @@ enum RightTab {
   final String label;
 }
 
-/// The right panel beside the Chat, with its tabs above the open one, as T3 Code's.
 class RightPanel extends StatelessWidget {
   const RightPanel({
     super.key,

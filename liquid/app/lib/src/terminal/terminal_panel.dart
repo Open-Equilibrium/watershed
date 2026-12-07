@@ -10,7 +10,6 @@ import 'terminal_theme.dart';
 import 'thread_terminal.dart';
 import 'thread_terminals.dart';
 
-/// The Terminal tab of the right panel: a tab per terminal, then the active terminal's view.
 class TerminalPanel extends StatelessWidget {
   const TerminalPanel({super.key, required this.terminals});
 
@@ -135,7 +134,6 @@ class _Tab extends StatelessWidget {
   }
 }
 
-/// The shared icon button: 28 points square with a 16 px icon (design guidelines).
 class _IconAction extends StatelessWidget {
   const _IconAction({
     super.key,

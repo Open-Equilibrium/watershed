@@ -4,8 +4,6 @@ import '../agent_hosts/agent_hosts.dart';
 import '../rust/api/handoff.dart';
 import 'backend.dart';
 
-/// The state of the "Continue on another machine" dialog: T3's options, its project choice and
-/// Liquid's own configuration step, which brings the configuration along before the move starts.
 class HandoffModel extends ChangeNotifier {
   HandoffModel({
     required this.source,
@@ -20,7 +18,6 @@ class HandoffModel extends ChangeNotifier {
   final String threadId;
   final String sourceName;
 
-  /// The agent host of a linked machine, reached through its link.
   final Future<HostBackend> Function(String environment) targetHost;
 
   List<BridgeHandoffOption> _options = const [];
@@ -51,7 +48,6 @@ class HandoffModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// T3 disables a machine with a reason unless it is only missing a project choice.
   static bool disabled(BridgeHandoffOption option) =>
       option.reason != null && !option.projectSelectionRequired;
 
@@ -91,8 +87,6 @@ class HandoffModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Loads the configuration difference from the chosen machine. A machine that cannot be read
-  /// keeps its place, but its configuration cannot be brought along.
   Future<void> _configure(BridgeHandoffOption option) async {
     final turn = ++_selection;
     try {
@@ -106,8 +100,6 @@ class HandoffModel extends ChangeNotifier {
     }
   }
 
-  /// Brings the configuration the person chose to bring, then starts the move. T3 owns the move
-  /// from here; the thread's handoff state shows how it goes.
   Future<void> start() async {
     final option = _selected;
     if (option == null || !canMove) return;

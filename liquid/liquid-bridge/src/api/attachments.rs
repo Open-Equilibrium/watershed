@@ -1,7 +1,5 @@
 use meta_harness_core::{Attachment, AttachmentKind};
 
-/// A file a message sends with its turn, uploaded to T3's attachment store first (T3 Code's
-/// composer attachment). The bytes stay with T3 once uploaded; Liquid keeps only this id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeAttachmentKind {
     Image,

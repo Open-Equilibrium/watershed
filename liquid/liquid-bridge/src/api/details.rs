@@ -26,7 +26,6 @@ pub struct BridgeProjectScript {
     pub id: String,
     pub name: String,
     pub icon: String,
-    /// The shell command T3 runs for the script, in the thread's terminal.
     pub command: String,
 }
 

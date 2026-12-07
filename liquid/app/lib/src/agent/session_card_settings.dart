@@ -27,8 +27,6 @@ enum CardItem {
   final bool shownByDefault;
 }
 
-/// Every block of the thread details card in its default order. The agent's section is one block
-/// too, though it is not a choice in the menu.
 const defaultCardOrder = [
   'workspace',
   'openIn',
@@ -48,7 +46,6 @@ const defaultCardOrder = [
   'machineLoad',
 ];
 
-/// The saved order first; a block it never mentions keeps its default neighbour before it.
 List<String> resolveCardOrder(List<String> saved) {
   final order = [
     for (final id in {...saved})
@@ -95,10 +92,8 @@ class SessionCardSettings {
   final Set<CardItem> hidden;
   final Set<CardItem> shown;
 
-  /// The blocks in the order the person set; empty means the default order.
   final List<String> order;
 
-  /// The editor the person chose under Open in editor, by T3's editor id.
   final String? editor;
 
   bool get isDefault => hidden.isEmpty && shown.isEmpty && order.isEmpty;

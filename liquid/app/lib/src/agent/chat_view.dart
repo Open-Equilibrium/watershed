@@ -371,8 +371,6 @@ class _ChatViewState extends State<ChatView> {
 
 final _never = ValueNotifier(false);
 
-/// One tick per prompt, from the chat's first to its last, as T3 Code's timeline
-/// minimap; a tick scrolls the chat to its prompt.
 class _Minimap extends StatelessWidget {
   const _Minimap({required this.prompts, required this.onJump});
 
@@ -406,8 +404,6 @@ class _Minimap extends StatelessWidget {
   }
 }
 
-/// Consecutive tool calls share one row, as T3 Code groups them. The turn's
-/// lines and mentions follow the group's last call, so only that call may have them.
 List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
   bool plain(ItemView item) =>
       _isToolCall(item) &&
@@ -432,8 +428,6 @@ List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
   return rows;
 }
 
-/// The items the Chat shows under T3 Code's tool call visibility. Approvals, questions and errors
-/// are not tool calls, so they always show. Zen also hides reasoning, leaving the replies.
 List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
     switch (visibility) {
       ToolCallVisibility.showAll => items,
@@ -779,7 +773,6 @@ class ItemTile extends StatelessWidget {
   }
 }
 
-/// The reply as the composer's quote, a blank line after it for the answer.
 String _quoted(String text) =>
     '${text.trimRight().split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n')}\n\n';
 

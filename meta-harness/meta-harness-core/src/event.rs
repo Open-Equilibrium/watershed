@@ -113,7 +113,6 @@ pub enum AgentEvent {
     },
     RolledBack,
     TurnsChanged,
-    /// The thread record changed (its title, handoff or settings); the snapshot has the new one.
     ThreadChanged,
     ItemStarted {
         turn: TurnId,

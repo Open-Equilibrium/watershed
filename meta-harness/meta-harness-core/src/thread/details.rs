@@ -14,7 +14,6 @@ pub struct LocalServer {
     pub terminal: bool,
 }
 
-/// The machine a thread runs on, as T3 samples it.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct HostResources {
     pub cpu_utilization: Option<f64>,
@@ -359,7 +358,6 @@ impl Thread {
         Ok(())
     }
 
-    /// The editors T3 found installed on the host, by T3's editor id.
     pub async fn editors(&self) -> Result<Vec<String>, String> {
         let config = self.client.call("server.getConfig", json!({})).await?;
         Ok(config["availableEditors"]
@@ -370,7 +368,6 @@ impl Thread {
             .collect())
     }
 
-    /// Opens the thread's folder in an editor on the host, as T3's shell does.
     pub async fn open_in_editor(&self, editor: &str) -> Result<(), String> {
         self.client
             .call(

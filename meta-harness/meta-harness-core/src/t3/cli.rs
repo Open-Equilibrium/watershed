@@ -111,8 +111,6 @@ pub(crate) async fn links(binary: &Path, home: &Path) -> Result<Vec<Linked>, Str
     serde_json::from_str(&text).map_err(|e| format!("T3 listed its links unexpectedly: {e}"))
 }
 
-/// Links the environment at `url`. The code travels on stdin, never on the command line,
-/// where every local user could read it (ADR-0325).
 pub(crate) async fn link(
     binary: &Path,
     home: &Path,

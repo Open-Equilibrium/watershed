@@ -119,7 +119,6 @@ impl Host {
         listed_threads(&self.client).await
     }
 
-    /// The slash commands and enabled skills `instance` offers in `cwd`, after T3 Code scans it.
     pub async fn catalog(&self, cwd: &str, instance: &str) -> Result<Catalog, String> {
         self.client
             .call("server.refreshProviders", json!({"cwd": cwd}))
@@ -188,8 +187,6 @@ impl Host {
         list.ok_or_else(|| "T3 sent no routines".to_owned())
     }
 
-    /// The address another host's T3 reaches this one at: the tailnet HTTPS address that T3
-    /// Serve publishes once it answers, else this T3's loopback origin.
     pub(crate) async fn peer_url(&self) -> Result<String, String> {
         let config = self.config().await?;
         let tailnet = config["directEndpoints"]
@@ -258,7 +255,6 @@ impl Host {
         self.update_settings(json!({"favorites": favorites})).await
     }
 
-    /// The T3 settings Liquid shows under Threads and Worktrees.
     pub async fn host_settings(&self) -> Result<HostSettings, String> {
         let config = self.config().await?;
         Ok(HostSettings::from_t3(&config["settings"]))
@@ -313,28 +309,24 @@ pub struct ModelOption {
     pub default: Option<String>,
 }
 
-/// A slash command a provider offers in one folder, as the composer's `/` lists it.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct SlashCommand {
     pub name: String,
     pub description: String,
 }
 
-/// A skill a provider offers in one folder, as the composer's `$` lists it.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct ProviderSkill {
     pub name: String,
     pub description: String,
 }
 
-/// The slash commands and enabled skills of one provider in one folder.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct Catalog {
     pub commands: Vec<SlashCommand>,
     pub skills: Vec<ProviderSkill>,
 }
 
-/// The catalog of `instance` for the folder `cwd`, from the workspace snapshot T3 Code keeps for it.
 pub fn catalog_of(config: &Value, cwd: &str, instance: &str) -> Catalog {
     let Some(snapshot) = config["providers"]
         .as_array()
@@ -381,7 +373,6 @@ pub struct ModelChoice {
     pub options: Vec<(String, String)>,
 }
 
-/// A model the person starred in T3 Code's model picker: its provider instance and model.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ModelFavorite {
     pub provider: String,
@@ -486,7 +477,6 @@ pub struct ThreadSummary {
     pub placement: Placement,
 }
 
-/// A change the thread list makes to one thread, as T3 Code's client makes it.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadChange {
@@ -499,7 +489,6 @@ pub enum ThreadChange {
     MarkUnread,
 }
 
-/// A thread whose messages match a search, with the snippet T3 Code shows for it.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadMatch {
     pub thread_id: String,
@@ -703,7 +692,6 @@ impl Project {
         self.client.dispatch(command).await
     }
 
-    /// Message and title matches across the threads of T3 Code, as its search lists them.
     pub async fn search(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
         let found = self
             .client

@@ -22,7 +22,6 @@ class TurnHeader extends StatelessWidget {
     this.baseRef,
   });
 
-  /// The base picker of the Changes scope, shown beside its menu.
   final Widget? baseRef;
 
   final GlobalKey<MenuButtonState<DiffScope>> menuKey;

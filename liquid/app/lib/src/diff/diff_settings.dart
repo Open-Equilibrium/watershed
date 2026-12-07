@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 
 import '../settings_file.dart';
 
-/// T3 Code's diff layouts: every file stacked, or the old and new sides beside each other.
 enum DiffLayout { stacked, split }
 
 @immutable
@@ -40,7 +39,6 @@ class DiffSettings {
 
   final bool hideTestFiles;
 
-  /// T3 Code's default diff file state: every file starts collapsed when the diff opens.
   final bool filesCollapsed;
 
   final double? width;

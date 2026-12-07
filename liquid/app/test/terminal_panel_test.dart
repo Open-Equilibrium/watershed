@@ -6,7 +6,6 @@ import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 
-// A terminal's cursor blinks forever, so these tests pump single frames instead of settling.
 Future<void> _pump(WidgetTester tester, ThreadTerminals terminals) async {
   await tester.pumpWidget(
     MaterialApp(

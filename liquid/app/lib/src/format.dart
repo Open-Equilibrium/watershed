@@ -22,8 +22,6 @@ String formatTokens(int count) {
       : '${millions.round()} M';
 }
 
-/// Bytes in binary units, with two decimals below 10, one below 100 and none above, as T3 Code
-/// shows them; the unit is picked after rounding, so 1023.6 KB reads as 1.00 MB.
 String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
   const units = ['KB', 'MB', 'GB', 'TB'];

@@ -6,9 +6,6 @@ use crate::hosts;
 use crate::remote;
 use crate::thread::Thread;
 
-/// Watches a thread that T3 is moving to `environment` and, once T3 reports it departed, copies
-/// the thread's persistent agent (memory files and routines) to the host there over the host
-/// link. The agent leaves this host only after that copy succeeded.
 pub(super) fn once_departed(shared: Arc<Shared>, thread: Thread, environment: String) {
     let task = tokio::spawn({
         let shared = shared.clone();

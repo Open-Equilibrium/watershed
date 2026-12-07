@@ -2,31 +2,22 @@ use serde_json::Value;
 
 use crate::t3::millis;
 
-/// The facts T3 Code's thread list places a thread by, from its shell: what holds it in a section and the keys it sorts by.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Placement {
     pub pinned: bool,
     pub pin_order_key: Option<String>,
     pub created_ms: Option<u64>,
-    /// The Active order while the Working section is on: when it was created, settled, or last ran.
     pub inbox_ms: Option<u64>,
-    /// The Working order: when it was created or the person last sent it a message.
     pub sent_ms: Option<u64>,
     pub working: bool,
     pub settled: bool,
-    /// The Settled order: when it was settled, else its latest activity.
     pub settled_ms: Option<u64>,
     pub snoozed_until_ms: Option<u64>,
-    /// A request for the person wakes a snoozed thread before its time.
     pub raised_hand: bool,
-    /// The latest run finished on its own, so the thread can be marked unread.
     pub completed_run: bool,
 }
 
-/// Derives the placement of a shell thread of T3 Code's orchestration snapshot, as T3 Code's client
-/// derives it. The shell has no background-work roster, so a thread a background task holds at idle is
-/// not counted as working here.
 pub(crate) fn of(thread: &Value) -> Placement {
     let created = millis(&thread["createdAt"]);
     let run_requested = millis(&thread["latestRunRequestedAt"]);
@@ -108,17 +99,13 @@ pub(crate) fn of(thread: &Value) -> Placement {
 }
 
 const PIN_DIGITS: &[u8] = b"abcdefghijklmnopqrstuvwxyz";
-/// The tier of keys that sort before every plain key, as T3 Code's `LEADING_ORDER_TIER`.
 const TIER: &str = "0";
 
-/// The order key of a thread pinned to the top of the pinned run: before the smallest key in use,
-/// as T3 Code's client writes it. None when that smallest key is corrupt, and the pin then has none.
 pub(crate) fn top_of_pinned_run(keys: impl IntoIterator<Item = String>) -> Option<String> {
     let first = keys.into_iter().min();
     key_between(None, first.as_deref())
 }
 
-/// A key strictly between two neighbours, as T3 Code's `pinOrderKeyBetween`; None bounds are open.
 fn key_between(before: Option<&str>, after: Option<&str>) -> Option<String> {
     let (a, b) = (before.unwrap_or(""), after.unwrap_or(""));
     if (!a.is_empty() && !valid_key(a)) || (!b.is_empty() && !valid_key(b)) {
@@ -154,7 +141,6 @@ fn digit(byte: u8) -> i64 {
     PIN_DIGITS.iter().position(|&d| d == byte).unwrap_or(0) as i64
 }
 
-/// The midpoint of two digit strings read as fractions in (0, 1); an empty `b` is the open end.
 fn midpoint(a: &[u8], b: &[u8]) -> Vec<u8> {
     if !b.is_empty() {
         let mut shared = 0;

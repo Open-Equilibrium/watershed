@@ -1,11 +1,8 @@
-//! The provider instances of a host with the status T3 Code's Providers page shows for each.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Host;
 
-/// T3's `ProviderStatusKey`: the colour of a provider's status dot.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderStatusKey {
@@ -16,7 +13,6 @@ pub enum ProviderStatusKey {
     Error,
 }
 
-/// One provider instance, with the headline and detail T3 Code shows for it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ProviderStatus {
     pub instance: String,
@@ -29,7 +25,6 @@ pub struct ProviderStatus {
 }
 
 impl Host {
-    /// Every provider instance T3 Code lists, with its status.
     pub async fn provider_statuses(&self) -> Result<Vec<ProviderStatus>, String> {
         let config = self.config().await?;
         Ok(config["providers"]
@@ -41,7 +36,6 @@ impl Host {
     }
 }
 
-/// T3's `isAntigravitySignInUnchecked`: Antigravity's check verifies installation, not sign-in.
 fn sign_in_unchecked(provider: &Value) -> bool {
     provider["driver"] == "antigravity"
         && provider["installed"] == true
@@ -53,7 +47,6 @@ fn sign_in_unchecked(provider: &Value) -> bool {
         )
 }
 
-/// T3's `providerAuthLabel`.
 fn auth_label(auth: &Value) -> Option<String> {
     if auth["type"] == "customEndpoint" {
         return Some("Custom API endpoint".to_owned());
@@ -64,7 +57,6 @@ fn auth_label(auth: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// T3's `getProviderStatusKey`.
 fn status_key(provider: &Value, enabled: bool) -> ProviderStatusKey {
     if !enabled {
         return ProviderStatusKey::Disabled;
@@ -80,8 +72,6 @@ fn status_key(provider: &Value, enabled: bool) -> ProviderStatusKey {
     }
 }
 
-/// T3's `getProviderSummary`: the headline and the detail under it, which is the server's message
-/// or T3's own words for the state.
 fn summary(provider: &Value, enabled: bool) -> (String, Option<String>) {
     let message = provider["message"].as_str().filter(|text| !text.is_empty());
     let fallback = |default: &str| Some(message.unwrap_or(default).to_owned());
@@ -135,7 +125,6 @@ fn summary(provider: &Value, enabled: bool) -> (String, Option<String>) {
     ("Available".to_owned(), message.map(str::to_owned))
 }
 
-/// T3's `getProviderVersionLabel`, for the versions T3 reports as numbers.
 fn version_label(version: &Value) -> Option<String> {
     let version = version.as_str().filter(|text| !text.is_empty())?;
     Some(if version.starts_with(|c: char| c.is_ascii_digit()) {

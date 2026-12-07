@@ -1,6 +1,5 @@
 import '../rust/api/session.dart';
 
-/// The favorite models after [model] is starred, or unstarred when it already is.
 List<BridgeModelFavorite> toggleModelFavorite(
   List<BridgeModelFavorite> before,
   BridgeModelFavorite model,

@@ -81,8 +81,6 @@ pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
     pasted_items(pasted(&text, ours))
 }
 
-/// A reply's Markdown: as `pasted_markdown`, but each table stays whole, its rows
-/// on lines and its cells split by tabs.
 #[flutter_rust_bridge::frb(sync)]
 pub fn chat_markdown(text: String) -> Vec<BridgePasted> {
     pasted_items(pasted_blocks(&text, true))

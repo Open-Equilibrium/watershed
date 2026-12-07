@@ -10,8 +10,6 @@ import '../theme/tokens.g.dart';
 
 typedef _Row = ({String? heading, BridgeProvider provider, BridgeModel model});
 
-/// T3 Code's model picker: a search field over the models, then a Favorites group of the starred
-/// ones and each provider's models. A star toggles a favorite, and ⌥⏎ does so for the highlighted row.
 class ModelPicker extends StatefulWidget {
   const ModelPicker({
     super.key,
@@ -39,7 +37,6 @@ class _ModelPickerState extends State<ModelPicker> {
   final _query = TextEditingController();
   var _chosen = 0;
 
-  /// Set by → on the highlighted row: ⏎ stars that model until ← returns to the row.
   var _starring = false;
   late final _field = FocusNode(onKeyEvent: _fieldKey);
 
@@ -146,7 +143,6 @@ class _ModelPickerState extends State<ModelPicker> {
     return _picker(rows).key(event);
   }
 
-  /// → at the end of the search moves onto the highlighted row's star, and ← returns to the row.
   KeyEventResult _fieldKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final selection = _query.selection;

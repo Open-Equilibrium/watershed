@@ -3,9 +3,6 @@ use serde::{Deserialize, Serialize};
 use crate::event::{ItemDetail, ItemKind};
 use crate::thread::ChatItem;
 
-/// A thread moving to a linked environment, as T3 reports it on the thread's `handoff` field.
-/// `pending` waits for the thread's turn to end, `departing` takes no new runs, `departed`
-/// continues there as `thread_id` and only reads here.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(
     tag = "state",

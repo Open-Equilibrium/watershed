@@ -7,8 +7,6 @@ import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 import 'snooze_options.dart';
 
-/// T3 Code's Auto-settle: a thread settles when its pull request merges, or after a number of days
-/// without activity (T3's sidebarAutoSettle settings).
 class ThreadsPane extends StatelessWidget {
   const ThreadsPane({super.key, required this.host});
 
@@ -246,7 +244,6 @@ class ThreadsPane extends StatelessWidget {
   );
 }
 
-/// The inactivity days, 1 to 90 as T3 Code allows; a value outside that range is refused in place.
 class _DaysField extends StatefulWidget {
   const _DaysField({super.key, required this.days, required this.onCommit});
 
@@ -343,7 +340,6 @@ const threadTitleInstructionsText = SettingText(
   'Appended to the prompt for new and regenerated thread titles.',
 );
 
-/// The settings of this page that the Settings search finds.
 const threadsTexts = [
   addProjectStartsInText,
   cloneIntoHostFoldersText,

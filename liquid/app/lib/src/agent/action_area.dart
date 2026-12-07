@@ -236,7 +236,6 @@ class _ComposerState extends State<Composer> {
     discard: (address, id) => widget.state.discardAttachment(address, id),
   );
 
-  /// Whether Enter steers a running agent, as the Chat's follow-up behavior says.
   bool get steerFirst =>
       (widget.chatSettings?.value.followUp ?? FollowUp.steer) == FollowUp.steer;
 
@@ -253,7 +252,6 @@ class _ComposerState extends State<Composer> {
     HardwareKeyboard.instance.addHandler(_watchPaste);
   }
 
-  /// A paste that carries files or an image also attaches them; the text paste goes on as usual.
   bool _watchPaste(KeyEvent event) {
     if (event is KeyDownEvent &&
         isPaste(event) &&
@@ -285,7 +283,6 @@ class _ComposerState extends State<Composer> {
 
   Future<void> _pickFiles() async => _addFiles(await MediaPlatform.pickFiles());
 
-  /// Files must be ready, and on the host the message goes to; otherwise the send says why.
   bool _attachmentsCanSend() {
     if (_attachments.elsewhere(widget.state.composerAddress)) {
       widget.state.notify(
@@ -403,8 +400,6 @@ class _ComposerState extends State<Composer> {
     choices.isEmpty ? _menu.hide() : _menu.show();
   }
 
-  /// What a trigger lists for the text after it: the checkout's files for `@`, and the
-  /// provider's skills for `$` or commands for `/`, as T3 Code's composer does.
   Future<void> _find(String trigger, String query) async {
     final List<MentionChoice> found;
     try {
@@ -524,7 +519,6 @@ class _ComposerState extends State<Composer> {
     }
   }
 
-  /// The comments that stay in the composer once [removing] is gone or [sent] has gone.
   void _keepReviews(
     SessionState state,
     List<BridgeReviewComment> comments, {
@@ -928,7 +922,6 @@ class _Queue extends StatelessWidget {
   }
 }
 
-/// The model and permissions of a running thread, as the composer's footer shows them.
 class _ThreadChips extends StatelessWidget {
   const _ThreadChips({required this.state});
 

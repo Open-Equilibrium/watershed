@@ -24,8 +24,6 @@ pub struct Pairing {
     pub access: Access,
 }
 
-/// What a host hands another host so that T3 can link to it: its T3 address, a T3 pairing code
-/// and its T3 environment id.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct T3Pairing {
     pub url: String,
@@ -149,7 +147,6 @@ pub(crate) enum HostCall {
     AddProject {
         root: String,
     },
-    /// The bytes travel base64-encoded in the JSON message.
     UploadAttachment {
         kind: crate::AttachmentKind,
         name: String,
@@ -335,7 +332,6 @@ pub(crate) enum GitCall {
     CreateBranch(String),
     Init,
     Pull,
-    /// Whitespace-only changes hidden or shown, against a base ref or T3's default base.
     BranchDiff(bool, Option<String>),
     UncommittedDiff(bool),
     ResolvePullRequest(String),

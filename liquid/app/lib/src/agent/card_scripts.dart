@@ -5,8 +5,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'session_card_rows.dart';
 
-/// T3's Project scripts, by name, each with Run; Run starts the script in a terminal of the thread,
-/// as T3 Code does.
 class ProjectScriptsSection extends StatelessWidget {
   const ProjectScriptsSection({
     super.key,

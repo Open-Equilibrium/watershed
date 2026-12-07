@@ -5,7 +5,6 @@ import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
 
-// Tuesday 8 December 2026, 10:00.
 final _now = DateTime(2026, 12, 8, 10);
 final _later = _now.add(const Duration(days: 2)).millisecondsSinceEpoch;
 final _earlier = _now.subtract(const Duration(hours: 1)).millisecondsSinceEpoch;

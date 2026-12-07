@@ -18,7 +18,6 @@ async fn a_thread_terminal_runs_a_command_streams_its_output_and_closes() {
     thread.terminal_open("term-1", 80, 24).await.unwrap();
     let mut output = thread.terminal_events("term-1", 80, 24).await.unwrap();
 
-    // The shell takes input only once it has printed its prompt; an earlier write ends it.
     let prompted = tokio::time::timeout(Duration::from_secs(60), async {
         while let Some(event) = output.recv().await {
             match event {
@@ -37,7 +36,6 @@ async fn a_thread_terminal_runs_a_command_streams_its_output_and_closes() {
         .await
         .unwrap();
 
-    // The typed command reads `$((6*7))`; only the shell's output reads `42`.
     let printed = tokio::time::timeout(Duration::from_secs(60), async {
         let mut text = String::new();
         while let Some(event) = output.recv().await {

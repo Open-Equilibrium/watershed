@@ -7,8 +7,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-/// What the Changes scope compares the branch with, as T3 Code's diff panel shows it: the branch,
-/// "vs", then a menu of Automatic (T3's own base) and the repository's branches.
 class BaseRefPicker extends StatefulWidget {
   const BaseRefPicker({
     super.key,
@@ -21,10 +19,8 @@ class BaseRefPicker extends StatefulWidget {
 
   final String head;
 
-  /// The base in use: the chosen one, else the automatic base T3 resolved.
   final String base;
 
-  /// The base the person picked; null means Automatic.
   final String? chosen;
   final Future<List<String>> Function() loadRefs;
   final ValueChanged<String?> onChoose;

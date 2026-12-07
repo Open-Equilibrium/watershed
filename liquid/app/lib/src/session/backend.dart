@@ -34,7 +34,6 @@ abstract interface class HostBackend {
   });
   Future<SessionBackend> open(String root, String id);
 
-  /// Uploads a file a message will send; T3 keeps the bytes and the returned id is what it sends.
   Future<BridgeAttachment> uploadAttachment(
     BridgeAttachmentKind kind,
     String name,
@@ -204,14 +203,12 @@ abstract interface class SessionBackend {
   Future<void> openInEditor(String editor);
   Future<BridgeHostResources> hostResources();
 
-  /// Opens the thread's terminal on T3 Code's host, with its shell started if none runs.
   Future<void> terminalOpen(
     String terminal, {
     required int cols,
     required int rows,
   });
 
-  /// Attaches to the terminal and streams its output until the subscription is cancelled.
   Stream<BridgeTerminalEvent> terminalEvents(
     String terminal, {
     required int cols,
@@ -224,7 +221,6 @@ abstract interface class SessionBackend {
     required int rows,
   });
 
-  /// Closes the terminal and deletes its history, as T3 Code's close does.
   Future<void> terminalClose(String terminal);
 
   void close();
@@ -261,7 +257,6 @@ abstract interface class GitBackend {
     required bool public,
   });
 
-  /// The branch's changes against [baseRef], or against T3's automatic base when it is null.
   Future<List<BridgeFileChange>> branchChanges({
     required bool hideWhitespace,
     String? baseRef,

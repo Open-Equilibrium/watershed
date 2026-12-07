@@ -9,8 +9,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-/// The notice for a thread's move to a linked machine, with T3 Code's wording for each state:
-/// waiting for the turn to end, under way, moved, or failed.
 class HandoffNotice extends StatelessWidget {
   const HandoffNotice({
     super.key,

@@ -9,7 +9,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
-/// T3 Code's default snooze options, which T3 uses until the person changes them.
 const defaultSnoozePresets = [
   BridgeSnoozePreset(
     kind: BridgeSnoozeKind.after,
@@ -64,7 +63,6 @@ const _weekdayNames = {
   BridgeSnoozeDay.saturday: 'Saturday',
 };
 
-/// One option as the snooze menu shows it: its label, its wake time and the time's text.
 class SnoozeMenuItem {
   const SnoozeMenuItem({
     required this.label,
@@ -77,7 +75,6 @@ class SnoozeMenuItem {
   final DateTime wake;
 }
 
-/// What a snooze option resolves to at [now], or null when it has already passed for today.
 SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
   final time = DateFormat.jm();
   if (preset.kind == BridgeSnoozeKind.after) {
@@ -99,7 +96,6 @@ SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
   final minute = int.parse(preset.time.substring(3));
   final wake = DateTime(now.year, now.month, now.day + daysAhead, hour, minute);
   if (!wake.isAfter(now)) return null;
-  // The label names the day, except for a Monday that is further off than tomorrow.
   final namesDay = !(daysAhead > 1 && preset.day == BridgeSnoozeDay.monday);
   return SnoozeMenuItem(
     label: _atLabel(preset.day, daysAhead, hour),
@@ -110,8 +106,6 @@ SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
   );
 }
 
-/// The snooze menu at [now]: the resolved options soonest first, one per minute, then
-/// Indefinitely. Labels that repeat name their wake too.
 List<String> snoozeMenuLabels(List<BridgeSnoozePreset> presets, DateTime now) {
   final items = [
     for (final preset in presets) ?resolveSnoozePreset(preset, now),
@@ -133,7 +127,6 @@ List<String> snoozeMenuLabels(List<BridgeSnoozePreset> presets, DateTime now) {
   ];
 }
 
-/// Orders options soonest wake first, options that have no wake right now last.
 List<BridgeSnoozePreset> sortSnoozePresets(
   List<BridgeSnoozePreset> presets,
   DateTime now,
@@ -154,7 +147,6 @@ List<BridgeSnoozePreset> sortSnoozePresets(
   return [for (final index in order) presets[index]];
 }
 
-/// Whether two lists hold the same options, in any order.
 bool sameSnoozePresets(
   List<BridgeSnoozePreset> left,
   List<BridgeSnoozePreset> right,
@@ -201,8 +193,6 @@ int _weekdayDaysAhead(BridgeSnoozeDay day, DateTime now) {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-/// T3 Code's snooze options: the choices every snooze menu offers, edited as rows that save at
-/// once and list soonest first. Each row says what its option resolves to, or why it does not.
 class SnoozeOptionsEditor extends StatefulWidget {
   const SnoozeOptionsEditor({
     super.key,
@@ -289,7 +279,6 @@ class _SnoozeOptionsEditorState extends State<SnoozeOptionsEditor> {
   }
 }
 
-/// Offered in order when adding, skipping any option already in the list.
 BridgeSnoozePreset _nextCandidate(List<BridgeSnoozePreset> presets) {
   final candidates = [
     ...defaultSnoozePresets,

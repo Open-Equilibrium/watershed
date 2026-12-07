@@ -10,7 +10,6 @@ import 'fill_bar.dart';
 import 'session_card_rows.dart';
 import 'session_card_statistics.dart';
 
-/// Machine load: CPU, memory and disk on the host the thread runs on, sampled while it is shown.
 class MachineLoadSection extends StatefulWidget {
   const MachineLoadSection({
     super.key,

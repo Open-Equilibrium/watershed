@@ -10,7 +10,6 @@ import '../theme/theme.dart';
 import 'session_card_rows.dart';
 import 'session_card_settings.dart';
 
-/// T3's editor names, by T3's editor id.
 const _editorLabels = {
   'cursor': 'Cursor',
   'trae': 'Trae',
@@ -38,8 +37,6 @@ const _editorLabels = {
 
 String editorName(String id) => _editorLabels[id] ?? id;
 
-/// Open in editor: the thread's folder opens in the chosen editor on the agent host, as T3's
-/// Open in editor control does. The first installed editor is the default until one is chosen.
 class OpenInEditorRow extends StatefulWidget {
   const OpenInEditorRow({
     super.key,

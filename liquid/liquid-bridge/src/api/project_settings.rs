@@ -1,13 +1,9 @@
-//! A project's own T3 settings on Liquid's Projects page: its actions, automatic pull and the
-//! `t3.json` its checkout declares (ADR-0350).
-
 use meta_harness_core::{
     ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };
 
 use super::session::{AgentHost, run};
 
-/// One of a project's actions, as T3 saves it; an empty `id` is a new action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProjectAction {
     pub id: String,
@@ -15,7 +11,6 @@ pub struct BridgeProjectAction {
     pub command: String,
     pub icon: String,
     pub run_on_worktree_create: bool,
-    /// The agent waits for the action to finish before it starts.
     pub wait_for_setup: bool,
     pub run_on_settle: bool,
     pub stop_on_settle: bool,
@@ -30,7 +25,6 @@ pub enum BridgeProjectFileStatus {
     Valid,
 }
 
-/// The actions a checkout's `t3.json` declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProjectFile {
     pub status: BridgeProjectFileStatus,
@@ -44,7 +38,6 @@ pub struct BridgeProjectSettings {
     pub file: BridgeProjectFile,
 }
 
-/// The settings to change; an unset field keeps T3's value.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BridgeProjectSettingsPatch {
     pub actions: Option<Vec<BridgeProjectAction>>,

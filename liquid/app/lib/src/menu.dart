@@ -127,13 +127,11 @@ class Menu extends StatefulWidget {
   State<Menu> createState() => _MenuState();
 }
 
-/// A row the menu shows: a top-level entry, or a row of its open submenu.
 final class _Shown {
   const _Shown(this.entry, this.top, {this.child = false});
 
   final MenuEntry entry;
 
-  /// The index of the top-level entry this row belongs to.
   final int top;
 
   final bool child;
@@ -145,8 +143,6 @@ class _MenuState extends State<Menu> {
   final _opened = <int>{};
   int? _highlight;
 
-  /// The rows on screen, top-level entries with the rows of each open submenu after
-  /// its entry. Keyboard and highlight indices count these.
   List<_Shown> get _shown => [
     for (final (top, entry) in widget.entries.indexed) ...[
       _Shown(entry, top),

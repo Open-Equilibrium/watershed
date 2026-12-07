@@ -169,7 +169,6 @@ pub fn paste(text: &str, ours: bool) -> Vec<Item> {
         .collect()
 }
 
-/// The pasted items with each table kept whole, for a reply that shows its tables.
 pub fn paste_blocks(text: &str, ours: bool) -> Vec<Item> {
     let reader = Reader {
         pasted: true,

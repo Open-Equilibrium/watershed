@@ -240,7 +240,6 @@ extension SessionLifecycle on SessionState {
     ]);
   }
 
-  /// The repositories the thread changed, read again when a run ends, as their Git state moves.
   Future<void> _readRepositories(int generation, SessionBackend session) =>
       _read(
         generation,

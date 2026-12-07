@@ -1,7 +1,5 @@
 import 'backend.dart';
 
-/// A way to reach another agent host through a linked host, verified by its T3 environment.
-
 abstract interface class HostLink {
   Future<HostBackend> get backend;
 

@@ -6,8 +6,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_card_rows.dart';
 
-/// T3's Repositories: the repositories the thread changed, four at first, each with its branch,
-/// pull request number and changes. Their Git actions are not shown here yet.
 class RepositoriesSection extends StatelessWidget {
   const RepositoriesSection({
     super.key,

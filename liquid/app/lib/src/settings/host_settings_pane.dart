@@ -9,8 +9,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-/// T3 Code's settings after [patch], as the host saves them: a field the patch leaves unset keeps
-/// its value.
 BridgeHostSettings applyHostSettingsPatch(
   BridgeHostSettings settings,
   BridgeHostSettingsPatch patch,
@@ -49,9 +47,6 @@ BridgeHostSettings applyHostSettingsPatch(
   worktreeUnchanged: patch.worktreeUnchanged ?? settings.worktreeUnchanged,
 );
 
-/// Builds one settings page from the T3 Code settings the host holds. Each change is shown at once
-/// and saved in order; a save that fails shows a notice and reads the host's values again, unless
-/// a later change has superseded it.
 class HostSettingsPane extends StatefulWidget {
   const HostSettingsPane({
     super.key,
@@ -152,7 +147,6 @@ class _HostSettingsPaneState extends State<HostSettingsPane> {
   }
 }
 
-/// The title of a group of settings on a page, in the muted style of T3 Code's section titles.
 class SettingsSectionTitle extends StatelessWidget {
   const SettingsSectionTitle(this.title, {super.key});
 
@@ -172,7 +166,6 @@ class SettingsSectionTitle extends StatelessWidget {
   );
 }
 
-/// A setting's T3 Code title and description. A row and the Settings search read the same text.
 class SettingText {
   const SettingText(this.title, this.description);
 
@@ -180,8 +173,6 @@ class SettingText {
   final String description;
 }
 
-/// The setting that [SettingsFocus] names, which the search opened; an [AdvancedFold] holding
-/// it starts expanded.
 class SettingsFocus extends InheritedWidget {
   const SettingsFocus({super.key, required this.setting, required super.child});
 
@@ -194,7 +185,6 @@ class SettingsFocus extends InheritedWidget {
   bool updateShouldNotify(SettingsFocus old) => setting != old.setting;
 }
 
-/// A setting laid out as T3 Code's settings rows are: its title and description, then its control.
 class SettingRow extends StatelessWidget {
   const SettingRow({
     super.key,
@@ -220,10 +210,8 @@ class SettingRow extends StatelessWidget {
   final String description;
   final Widget? control;
 
-  /// The reset button of a setting that differs from T3 Code's default, before its control.
   final Widget? reset;
 
-  /// A control too wide for the row's right side, shown at full width under its text.
   final Widget? below;
 
   @override
@@ -273,7 +261,6 @@ class SettingRow extends StatelessWidget {
   }
 }
 
-/// A setting's reset button, shown only while the setting differs from T3 Code's default.
 class SettingResetIcon extends StatelessWidget {
   const SettingResetIcon({
     super.key,
@@ -292,9 +279,6 @@ class SettingResetIcon extends StatelessWidget {
   );
 }
 
-/// A text field that saves its text when it loses focus or is submitted, as T3 Code's draft
-/// inputs do. Text that [validate] refuses stays in the field with its problem shown, and saves
-/// nothing.
 class CommitTextField extends StatefulWidget {
   const CommitTextField({
     super.key,
@@ -310,7 +294,6 @@ class CommitTextField extends StatefulWidget {
   final ValueChanged<String> onCommit;
   final String? hint;
 
-  /// The problem with [text], or null when it may be saved.
   final String? Function(String text)? validate;
   final int? minLines;
   final int maxLines;
@@ -382,8 +365,6 @@ class _CommitTextFieldState extends State<CommitTextField> {
   );
 }
 
-/// T3 Code's Advanced fold: collapsed until opened, with its title in muted text. It starts open
-/// when the search opened a setting in it.
 class AdvancedFold extends StatelessWidget {
   const AdvancedFold({super.key, required this.children});
 
@@ -412,8 +393,6 @@ class AdvancedFold extends StatelessWidget {
   }
 }
 
-/// The on/off control of a setting: T3 Code's switch, in the accent colour. While [onReset] is set,
-/// the setting differs from T3 Code's default, and its reset button comes before the switch.
 class SettingSwitch extends StatelessWidget {
   const SettingSwitch({
     super.key,

@@ -67,7 +67,6 @@ extension SessionPanels on SessionState {
     }
   }
 
-  /// Compares the branch with another base, or with T3's automatic base for null, and re-reads.
   Future<void> selectBaseRef(String? ref) {
     diff.baseRef.value = ref;
     return readChanges();

@@ -4,14 +4,11 @@ use serde_json::{Value, json};
 use super::Thread;
 use crate::t3::{Failure, Subscription};
 
-/// The most history T3 sends a viewer, as T3 Code's own viewers ask for.
 const HISTORY_BYTES: u64 = 512 * 1024;
 
-/// One event of a thread terminal's output, as Meta-Harness passes T3 Code's stream on.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TerminalEvent {
-    /// The retained history and the shell's state when the stream attached.
     Snapshot {
         status: String,
         history: String,
@@ -38,7 +35,6 @@ pub enum TerminalEvent {
 }
 
 impl TerminalEvent {
-    /// Reads one event of T3's terminal stream. A kind this Meta-Harness does not pass on is skipped.
     fn from_t3(value: &Value) -> Option<Self> {
         Some(match value["type"].as_str()? {
             "snapshot" | "restarted" => snapshot(&value["snapshot"]),
@@ -79,11 +75,9 @@ fn cell(value: &Value) -> Option<u16> {
     value.as_u64().and_then(|cells| u16::try_from(cells).ok())
 }
 
-/// A thread terminal's output stream, read as Meta-Harness's events.
 pub struct TerminalEvents(Subscription);
 
 impl TerminalEvents {
-    /// The next event, or `None` once the stream has ended. A refusal by T3 is an error.
     pub async fn recv(&mut self) -> Result<Option<TerminalEvent>, String> {
         loop {
             match self.0.recv().await {
@@ -104,7 +98,6 @@ impl TerminalEvents {
 }
 
 impl Thread {
-    /// Where T3 opens a terminal of this thread: its folder, with the variables its project scripts see.
     fn terminal_launch(&self, terminal: &str, cols: u16, rows: u16) -> Value {
         let worktree = self
             .worktree()
@@ -131,7 +124,6 @@ impl Thread {
             .map(|_| ())
     }
 
-    /// Attaches to a terminal, opening its shell if T3 has none running, and streams its output.
     pub async fn terminal_events(
         &self,
         terminal: &str,
@@ -181,7 +173,6 @@ impl Thread {
             .map(|_| ())
     }
 
-    /// Closes a terminal and deletes its history, as T3 Code's close does.
     pub async fn terminal_close(&self, terminal: &str) -> Result<(), String> {
         self.client
             .call(

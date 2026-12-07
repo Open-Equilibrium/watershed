@@ -1,9 +1,6 @@
 part of 'session_state.dart';
 
-/// Moves of the open thread, as T3 Code reports them. T3 owns the move; Liquid starts it, cancels
-/// a pending one, and opens the thread where it departed.
 extension SessionHandoff on SessionState {
-  /// The agent host of the linked machine [environment], reached through a verified link.
   Future<HostBackend> targetHost(String environment) async {
     final found = await _linkTo(environment, except: const []);
     return found.link.backend;
@@ -20,7 +17,6 @@ extension SessionHandoff on SessionState {
     }
   }
 
-  /// Opens the thread on the machine its move departed to, once that machine lists it.
   Future<void> openHandoffTarget(BridgeHandoff move) async {
     final threadId = move.threadId;
     if (threadId == null) return;
@@ -40,7 +36,6 @@ extension SessionHandoff on SessionState {
     await open(threadId, address: found.address, root: root);
   }
 
-  /// The listing of the open thread, so that its move can be started again.
   HostThread? get handoffListing {
     final id = _session?.id;
     if (id == null) return null;
@@ -58,8 +53,6 @@ extension SessionHandoff on SessionState {
     try {
       final snapshot = await session.snapshot();
       if (identical(session, _session)) handoff.value = snapshot.handoff;
-    } on Object catch (_) {
-      // The next thread change reads it again.
-    }
+    } on Object catch (_) {}
   }
 }

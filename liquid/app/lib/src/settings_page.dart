@@ -20,7 +20,6 @@ import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 import 'workspace/automations.dart' show DialogHeader;
 
-/// The settings pages. [label] is the name the sidebar and the search show.
 enum SettingsSection {
   general('General'),
   appearance('Appearance'),
@@ -41,8 +40,6 @@ enum SettingsSection {
   final String label;
 }
 
-/// The sidebar groups in T3 Code's order. Each Liquid page sits in the group of T3 Code's page it
-/// corresponds to.
 const _groups = [
   (
     'Preferences',
@@ -70,7 +67,6 @@ const _groups = [
   ('More', [SettingsSection.archive]),
 ];
 
-/// The settings the search finds by their T3 Code title or description, by page.
 const _settingTexts = {
   SettingsSection.providers: providersTexts,
   SettingsSection.threads: threadsTexts,
@@ -161,7 +157,6 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  /// The page for [section], or null where this Liquid has none to show.
   Widget? _page(SettingsSection section) => switch (section) {
     SettingsSection.general => widget.general,
     SettingsSection.appearance => switch (widget.appearance) {
@@ -184,7 +179,6 @@ class _SettingsPageState extends State<SettingsPage> {
     SettingsSection.archive => widget.archive,
   };
 
-  /// The pages and settings whose title or description holds the search text, pages first.
   List<(String, SettingsSection, SettingText?)> _found() => [
     for (final section in SettingsSection.values)
       if (_page(section) != null) ...[
@@ -197,7 +191,6 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
   ];
 
-  /// Opens [section]; a [setting] the search found is shown in its page, with its fold open.
   void _open(SettingsSection section, [SettingText? setting]) {
     _search.clear();
     setState(() {

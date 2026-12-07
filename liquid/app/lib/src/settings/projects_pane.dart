@@ -11,7 +11,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
-/// T3 Code's icons for actions, with the labels the segments show.
 const _actionIcons = [
   ('play', 'Play'),
   ('test', 'Test'),
@@ -21,8 +20,6 @@ const _actionIcons = [
   ('debug', 'Debug'),
 ];
 
-/// T3 Code's Projects page: each project's actions, its t3.json actions to import, and automatic
-/// pull, saved to T3 Code's settings for that project (ADR-0350).
 class ProjectsPane extends StatefulWidget {
   const ProjectsPane({super.key, required this.host});
 
@@ -137,8 +134,6 @@ class _ProjectSettingsState extends State<_ProjectSettings> {
     }
   }
 
-  /// Shows [patch] at once and saves it in order; a save that fails shows a notice and reads the
-  /// project's settings again, unless a later change has superseded it.
   void _save(BridgeProjectSettings current, BridgeProjectSettingsPatch patch) {
     final generation = ++_generation;
     setState(() {
@@ -200,7 +195,6 @@ class _ProjectSettingsState extends State<_ProjectSettings> {
     );
   }
 
-  /// The actions of t3.json that no action of the project already has, by command or name.
   List<BridgeProjectAction> _importable(BridgeProjectSettings current) => [
     for (final action in current.file.actions)
       if (!current.actions.any(
@@ -271,7 +265,6 @@ class _ProjectSettingsState extends State<_ProjectSettings> {
   }
 }
 
-/// The style of a command: monospace, as T3 Code shows commands.
 TextStyle _mono(Color color) => TextStyle(
   fontFamily: WsMetrics.fontMono.first,
   fontFamilyFallback: WsMetrics.fontMono,
@@ -279,7 +272,6 @@ TextStyle _mono(Color color) => TextStyle(
   fontSize: WsMetrics.fsSmall,
 );
 
-/// One of a project's actions, with its command in monospace and a button to edit it.
 class _ActionRow extends StatelessWidget {
   const _ActionRow({required this.action, required this.onEdit});
 
@@ -310,11 +302,8 @@ class _ActionRow extends StatelessWidget {
   );
 }
 
-/// What the editor returns: the saved action, or [delete].
 typedef _ActionEdit = ({bool delete, BridgeProjectAction? action});
 
-/// T3 Code's Add Action and Edit Action dialog. Preview settings are kept as they are, since
-/// Liquid has no preview yet.
 class _ActionDialog extends StatefulWidget {
   const _ActionDialog({required this.original});
 
@@ -445,7 +434,6 @@ class _ActionDialogState extends State<_ActionDialog> {
   );
 }
 
-/// The actions of a checkout's t3.json that the project does not have yet; a pick imports one.
 class _ImportDialog extends StatelessWidget {
   const _ImportDialog({required this.actions});
 
@@ -496,5 +484,4 @@ const automaticallyPullText = SettingText(
   "Keeps this project's default branch current when the checkout has no local changes or commits.",
 );
 
-/// The settings of this page that the Settings search finds.
 const projectsTexts = [actionsText, t3JsonIsInvalidText, automaticallyPullText];

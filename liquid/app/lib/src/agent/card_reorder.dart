@@ -4,8 +4,6 @@ import 'package:flutter/services.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 
-/// A block of the thread details card that moves: drag its handle onto another block to take that
-/// block's place, or focus the handle and press ↑ or ↓ (T3 Code's blocks move the same ways).
 class ReorderableBlock extends StatelessWidget {
   const ReorderableBlock({
     super.key,
@@ -17,7 +15,6 @@ class ReorderableBlock extends StatelessWidget {
 
   final String id;
 
-  /// Moves the block dragged from `dragged` to the place of `target`.
   final void Function(String dragged, String target) onDrop;
 
   final void Function(String id, int step) onStep;

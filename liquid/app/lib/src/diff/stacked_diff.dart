@@ -16,11 +16,8 @@ import 'review_comment_views.dart';
 import 'review_comments.dart';
 import 'diff_settings.dart';
 
-/// One file's parsed patch, or why it could not be shown.
 typedef FilePatch = ({List<DiffLine> lines, String? note});
 
-/// The comment state the stacked diff shows and changes: the comments saved for the next message,
-/// the draft being written and what each gesture does (ADR-0350).
 class DiffComments {
   const DiffComments({
     required this.comments,
@@ -36,20 +33,15 @@ class DiffComments {
   final List<BridgeReviewComment> comments;
   final ReviewDraft? draft;
 
-  /// The shown scope, as T3 Code names the section a comment belongs to.
   final String sectionId;
   final String sectionTitle;
 
-  /// A line's number was pressed: starts a draft there, or with [extend] moves its end to there.
   final void Function(String path, int index, {required bool extend}) onSelect;
   final VoidCallback onCancel;
   final ValueChanged<BridgeReviewComment> onSubmit;
   final ValueChanged<BridgeReviewComment> onDelete;
 }
 
-/// Every changed file stacked, as T3 Code's diff does: a header per file with its chevron, and its
-/// lines under it. A file's patch loads when its section first opens, so a collapsed file costs
-/// nothing; a new [generation] reloads every patch.
 class StackedDiff extends StatelessWidget {
   const StackedDiff({
     super.key,
@@ -71,7 +63,6 @@ class StackedDiff extends StatelessWidget {
   final Set<String> collapsed;
   final ValueChanged<String> onToggle;
 
-  /// Keys by path, so the view can scroll a file into place.
   final Map<String, GlobalKey> keys;
   final ScrollController controller;
   final DiffComments? comments;
@@ -237,7 +228,6 @@ class _Lines extends StatelessWidget {
   final List<DiffLine> lines;
   final DiffSettings settings;
 
-  /// Comments start on a line's number in either layout, and each shows under its last line.
   final DiffComments? comments;
 
   @override
@@ -339,7 +329,6 @@ class _Lines extends StatelessWidget {
     comments!.onSelect(change.path, index, extend: shift);
   }
 
-  /// The saved comments and the draft that end on [index], each under its last line.
   Iterable<Widget> _commentsEndingAt(int? index) sync* {
     final shared = comments;
     if (shared == null || index == null) return;
@@ -388,7 +377,6 @@ class _Lines extends StatelessWidget {
   }
 }
 
-/// A toggle that reads as on or off, drawn as a labelled pill.
 class DiffToggle extends StatelessWidget {
   const DiffToggle({
     super.key,
@@ -402,7 +390,6 @@ class DiffToggle extends StatelessWidget {
   final bool on;
   final VoidCallback onTap;
 
-  /// A button that does something rather than switching a setting.
   final bool action;
 
   @override
