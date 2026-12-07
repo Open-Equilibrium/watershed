@@ -143,6 +143,22 @@ async fn the_host_writes_its_source_control_writing_style_into_t3() {
     );
     let saved = json_file(&home.join("t3/userdata/settings.json"));
     assert_eq!(saved["sourceControlWritingStyle"]["mode"], "custom");
+    let templates_only = HostSettingsPatch {
+        writing: WritingStylePatch {
+            follow_templates: Some(true),
+            ..WritingStylePatch::default()
+        },
+        ..HostSettingsPatch::default()
+    };
+    host.update_host_settings(&templates_only).await.unwrap();
+    assert_eq!(
+        host.host_settings().await.unwrap().writing,
+        WritingStyle {
+            mode: WritingMode::Custom,
+            custom_instructions: "Keep commit subjects under 60 characters.".to_owned(),
+            follow_templates: true,
+        }
+    );
     service.stop().await;
 }
 
