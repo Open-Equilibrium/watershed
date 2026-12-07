@@ -95,6 +95,14 @@ void main() {
       },
     );
 
+    test('files uploaded to another agent host block a send there', () async {
+      final model = attachments();
+      await model.add([file('notes.txt', 3)], 'host-a');
+      await pumpEventQueue();
+      expect(model.elsewhere('host-a'), isFalse);
+      expect(model.elsewhere('host-b'), isTrue);
+    });
+
     test('a message takes at most 100 files, as T3 does', () async {
       final model = attachments();
       final refused = await model.add([

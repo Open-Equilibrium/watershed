@@ -268,6 +268,18 @@ class _ComposerState extends State<Composer> {
 
   Future<void> _pickFiles() async => _addFiles(await MediaPlatform.pickFiles());
 
+  /// Files must be ready, and on the host the message goes to; otherwise the send says why.
+  bool _attachmentsCanSend() {
+    if (_attachments.elsewhere(widget.state.composerAddress)) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'These files are on another agent host. Remove them to send.',
+      );
+      return false;
+    }
+    return _attachments.canSend;
+  }
+
   Future<void> _dropped(DropDoneDetails details) async {
     final sources = [
       for (final item in details.files)
@@ -466,7 +478,7 @@ class _ComposerState extends State<Composer> {
   void _send({required bool steer}) {
     final typed = widget.controller.text.trim();
     final files = _attachments.ready;
-    if ((typed.isEmpty && files.isEmpty) || !_attachments.canSend) return;
+    if ((typed.isEmpty && files.isEmpty) || !_attachmentsCanSend()) return;
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final draft = widget.controller.value;
     widget.onSent();
@@ -512,6 +524,7 @@ class _ComposerState extends State<Composer> {
     final root = state.sessionRoot;
     if ((typed.isEmpty && files.isEmpty) ||
         !_attachments.canSend ||
+        _attachments.elsewhere(state.composerAddress) ||
         state.session == null ||
         root == null) {
       return;

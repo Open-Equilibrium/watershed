@@ -108,6 +108,10 @@ class ComposerAttachments extends ChangeNotifier {
   /// A message may go only when every file is uploaded; a failed one must be retried or removed.
   bool get canSend => !uploading && !failed;
 
+  /// Whether a file was uploaded to an agent host other than [address], which T3 cannot send from.
+  bool elsewhere(String? address) =>
+      _items.any((item) => item.address != address);
+
   /// Adds the files and starts their uploads; returns why each refused file was not added.
   Future<List<String>> add(List<MediaSource> sources, String? address) async {
     final refused = <String>[];
