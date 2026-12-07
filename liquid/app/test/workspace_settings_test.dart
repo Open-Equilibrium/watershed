@@ -32,8 +32,7 @@ void main() {
       findsOneWidget,
       reason: 'the Page stays',
     );
-    expect(inSettings(find.text('App')), findsOneWidget);
-    expect(inSettings(find.text('Workspace')), findsOneWidget);
+    expect(inSettings(find.text('Preferences')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings')), findsNothing);

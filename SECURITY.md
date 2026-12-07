@@ -121,7 +121,7 @@ Git on agent projects is T3 Code's, with its behavior as shipped (ADR-0282): Met
 
 - **Checkpoints:** T3 stores each turn's files as commits under `refs/t3/` in the project's repository and restores files only for a session in its own worktree, which T3 keeps under its data folder.
 - **Writes:** T3 runs the host's `git`, its hooks and the provider login it finds (for GitHub, `gh`'s token); Watershed never reads these credentials. Commit, push, pull request, its Ready and Merge actions, and publish run only on the person's action; T3's background fetch updates remote-tracking branches.
-- **Writer model:** a commit message left blank, a pull request's title and description and a session's title are written by the one writer model the person chose (ADR-0294), so the staged changes, the branch's commits and diff go to that model's provider, whichever provider the session uses.
+- **Text generation model:** a commit message left blank, a pull request's title and description and a session's title are written by T3's source control writer model when the person set one, else by the text generation model the person chose (ADR-0294, ADR-0350), so the staged changes, the branch's commits and diff go to that model's provider, whichever provider the session uses.
 
 ## Enforcement (per flow)
 

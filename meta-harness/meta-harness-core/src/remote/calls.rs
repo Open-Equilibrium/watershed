@@ -6,7 +6,8 @@ use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
 
 use crate::{
-    Attachment, AttachmentKind, HostProject, HostThread, ModelChoice, ModelFavorite, Provider,
+    Attachment, AttachmentKind, HostProject, HostSettings, HostSettingsPatch, HostThread,
+    ModelChoice, ModelFavorite, Provider,
 };
 
 use super::Host;
@@ -77,12 +78,12 @@ impl Host {
             .await
     }
 
-    pub async fn writer_model(&self) -> Result<Option<ModelChoice>, String> {
-        self.call(Call::Host(HostCall::WriterModel)).await
+    pub async fn text_generation_model(&self) -> Result<Option<ModelChoice>, String> {
+        self.call(Call::Host(HostCall::TextGenerationModel)).await
     }
 
-    pub async fn set_writer_model(&self, choice: &ModelChoice) -> Result<(), String> {
-        self.call(Call::Host(HostCall::SetWriterModel(choice.clone())))
+    pub async fn set_text_generation_model(&self, choice: &ModelChoice) -> Result<(), String> {
+        self.call(Call::Host(HostCall::SetTextGenerationModel(choice.clone())))
             .await
     }
 
@@ -100,6 +101,15 @@ impl Host {
 
     pub async fn set_favorites(&self, favorites: &[ModelFavorite]) -> Result<(), String> {
         self.call(Call::Host(HostCall::SetFavorites(favorites.to_vec())))
+            .await
+    }
+
+    pub async fn host_settings(&self) -> Result<HostSettings, String> {
+        self.call(Call::Host(HostCall::HostSettings)).await
+    }
+
+    pub async fn update_host_settings(&self, patch: &HostSettingsPatch) -> Result<(), String> {
+        self.call(Call::Host(HostCall::UpdateHostSettings(patch.clone())))
             .await
     }
 

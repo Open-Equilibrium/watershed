@@ -1,4 +1,5 @@
 use super::*;
+use meta_harness_core::{HostSettings, HostSettingsPatch, SettleAfter};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_stops_the_t3_server_a_dead_host_left_behind() {
@@ -44,7 +45,7 @@ async fn a_stale_server_record_never_stops_another_process() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_host_names_its_machine_kind_and_keeps_one_writer_model() {
+async fn the_host_names_its_machine_kind_and_keeps_one_text_generation_model() {
     let (_dir, _repo, home) = fixture();
     std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
     std::fs::write(
@@ -54,13 +55,18 @@ async fn the_host_names_its_machine_kind_and_keeps_one_writer_model() {
     .unwrap();
     let (service, host) = start_service(&home).await;
     assert_eq!(host.environment_machine().await.unwrap(), "laptop");
-    let writer = ModelChoice {
+    let text_generation = ModelChoice {
         instance: "claudeAgent".to_owned(),
         model: "claude-haiku-5-5".to_owned(),
         options: vec![("effort".to_owned(), "high".to_owned())],
     };
-    host.set_writer_model(&writer).await.unwrap();
-    assert_eq!(host.writer_model().await.unwrap(), Some(writer));
+    host.set_text_generation_model(&text_generation)
+        .await
+        .unwrap();
+    assert_eq!(
+        host.text_generation_model().await.unwrap(),
+        Some(text_generation)
+    );
     assert!(
         host.providers()
             .await
@@ -84,6 +90,44 @@ async fn the_host_keeps_its_model_favorites_in_t3_settings() {
         .await
         .unwrap();
     assert_eq!(host.favorites().await.unwrap(), vec![favorite]);
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
+    let (_dir, _repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    assert_eq!(
+        host.host_settings().await.unwrap(),
+        HostSettings {
+            settle_on_merge: true,
+            settle_after: SettleAfter::Days(7),
+            keep_pull_requests: false,
+            start_from_remote: true,
+        }
+    );
+    let patch = HostSettingsPatch {
+        settle_on_merge: Some(false),
+        settle_after: Some(SettleAfter::Off),
+        keep_pull_requests: Some(true),
+        start_from_remote: Some(false),
+    };
+    host.update_host_settings(&patch).await.unwrap();
+    assert_eq!(
+        host.host_settings().await.unwrap(),
+        HostSettings {
+            settle_on_merge: false,
+            settle_after: SettleAfter::Off,
+            keep_pull_requests: true,
+            start_from_remote: false,
+        }
+    );
+    let saved: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(home.join("t3/userdata/settings.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["sidebarAutoSettleOnMerge"], false);
+    assert_eq!(saved["sidebarAutoSettleAfterDays"], serde_json::Value::Null);
     service.stop().await;
 }
 

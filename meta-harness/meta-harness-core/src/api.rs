@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use crate::config::Change;
 use crate::hosts::{Access, ClientKind};
 use crate::{
-    GitActionRequest, ModelChoice, ModelFavorite, Permissions, StartThread, ThreadChange,
-    ThreadSummary,
+    GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Permissions, StartThread,
+    ThreadChange, ThreadSummary,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -120,10 +120,12 @@ pub(crate) enum HostCall {
     EnvironmentName,
     EnvironmentMachine,
     EnvironmentId,
-    WriterModel,
-    SetWriterModel(ModelChoice),
+    TextGenerationModel,
+    SetTextGenerationModel(ModelChoice),
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
+    HostSettings,
+    UpdateHostSettings(HostSettingsPatch),
     Catalog {
         cwd: String,
         instance: String,

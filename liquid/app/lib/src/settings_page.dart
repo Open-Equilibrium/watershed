@@ -1,15 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'agent/session_card_settings.dart';
-import 'agent/start_page.dart';
 import 'appearance.dart';
 import 'controls.dart';
-import 'rust/api/session.dart';
-import 'session/backend.dart';
-import 'session/model_favorites.dart';
 import 'settings_file.dart';
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_store.dart';
@@ -19,15 +13,54 @@ import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 import 'workspace/automations.dart' show DialogHeader;
 
+/// The settings pages. [label] is the name the sidebar and the search show.
 enum SettingsSection {
-  appearance,
-  shortcuts,
-  writer,
-  agentHosts,
-  archive,
-  general,
-  roles,
+  general('General'),
+  appearance('Appearance'),
+  shortcuts('Shortcuts'),
+  providers('Providers'),
+  threads('Threads'),
+  roles('Roles'),
+  worktrees('Worktrees'),
+  agentHosts('Agent hosts'),
+  archive('Archive');
+
+  const SettingsSection(this.label);
+
+  final String label;
 }
+
+/// The sidebar groups in T3 Code's order. Each Liquid page sits in the group of T3 Code's page it
+/// corresponds to.
+const _groups = [
+  (
+    'Preferences',
+    [
+      SettingsSection.general,
+      SettingsSection.appearance,
+      SettingsSection.shortcuts,
+    ],
+  ),
+  (
+    'Agents',
+    [SettingsSection.providers, SettingsSection.threads, SettingsSection.roles],
+  ),
+  ('Code', [SettingsSection.worktrees]),
+  ('Connections', [SettingsSection.agentHosts]),
+  ('More', [SettingsSection.archive]),
+];
+
+/// The settings the search finds by their T3 Code titles, besides each page's own name.
+const _settingTitles = {
+  SettingsSection.providers: ['Text generation'],
+  SettingsSection.threads: [
+    'Auto-settle merged threads',
+    'Auto-settle inactive threads',
+    'Days of inactivity before auto-settle',
+    'Keep threads with a PR',
+  ],
+  SettingsSection.worktrees: ['Start from remote'],
+};
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -40,10 +73,12 @@ class SettingsPage extends StatefulWidget {
     required this.onDismissSaveFailure,
     this.appearance,
     this.cardSettings,
-    this.writer,
+    this.general,
+    this.providers,
+    this.threads,
+    this.worktrees,
     this.agentHosts,
     this.archive,
-    this.general,
     this.roles,
   });
 
@@ -60,13 +95,12 @@ class SettingsPage extends StatefulWidget {
 
   final SessionCardSettingsController? cardSettings;
 
-  final Widget? writer;
-
+  final Widget? general;
+  final Widget? providers;
+  final Widget? threads;
+  final Widget? worktrees;
   final Widget? agentHosts;
   final Widget? archive;
-
-  final Widget? general;
-
   final Widget? roles;
 
   @override
@@ -75,6 +109,8 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final _focus = FocusNode(debugLabel: 'settings');
+  final _search = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
@@ -85,6 +121,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     _focus.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -94,6 +131,132 @@ class _SettingsPageState extends State<SettingsPage> {
     } else {
       widget.onClose();
     }
+  }
+
+  /// The page for [section], or null where this Liquid has none to show.
+  Widget? _page(SettingsSection section) => switch (section) {
+    SettingsSection.general => widget.general,
+    SettingsSection.appearance => switch (widget.appearance) {
+      final appearance? => AppearancePane(
+        appearance: appearance,
+        cardSettings: widget.cardSettings,
+      ),
+      null => null,
+    },
+    SettingsSection.shortcuts => ShortcutsPane(shortcuts: widget.shortcuts),
+    SettingsSection.providers => widget.providers,
+    SettingsSection.threads => widget.threads,
+    SettingsSection.roles => widget.roles,
+    SettingsSection.worktrees => widget.worktrees,
+    SettingsSection.agentHosts => widget.agentHosts,
+    SettingsSection.archive => widget.archive,
+  };
+
+  /// The pages and settings whose title holds the search text, pages first.
+  List<(String, SettingsSection)> _found() => [
+    for (final section in SettingsSection.values)
+      if (_page(section) != null) ...[
+        if (section.label.toLowerCase().contains(_query))
+          (section.label, section),
+        for (final title in _settingTitles[section] ?? const <String>[])
+          if (title.toLowerCase().contains(_query)) (title, section),
+      ],
+  ];
+
+  void _open(SettingsSection section) {
+    _search.clear();
+    setState(() => _query = '');
+    widget.onSection(section);
+  }
+
+  Widget _navItem(SettingsSection section) {
+    final ws = context.ws;
+    return Semantics(
+      selected: widget.section == section,
+      child: Shortcuts(
+        shortcuts: activateKeys,
+        child: InkWell(
+          onTap: () => _open(section),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          child: Ink(
+            height: WsMetrics.rowNav,
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            decoration: BoxDecoration(
+              color: widget.section == section ? ws.selected : null,
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                section.label,
+                style: const TextStyle(fontWeight: WsMetrics.fwMedium),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _groupList() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (index, (heading, sections)) in _groups.indexed)
+        if (sections.any((section) => _page(section) != null)) ...[
+          Padding(
+            padding: EdgeInsets.only(
+              top: index == 0 ? 0 : WsMetrics.space4,
+              bottom: WsMetrics.space2,
+            ),
+            child: Text(
+              heading,
+              style: TextStyle(
+                color: context.ws.textFaint,
+                fontSize: WsMetrics.fsSmall,
+              ),
+            ),
+          ),
+          for (final section in sections)
+            if (_page(section) != null) _navItem(section),
+        ],
+    ],
+  );
+
+  Widget _results() {
+    final ws = context.ws;
+    final found = _found();
+    if (found.isEmpty) {
+      return Text(
+        'No results',
+        style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (title, section) in found)
+          InkWell(
+            onTap: () => _open(section),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title),
+                  if (title != section.label)
+                    Text(
+                      section.label,
+                      style: TextStyle(
+                        color: ws.textFaint,
+                        fontSize: WsMetrics.fsSmall,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -118,74 +281,22 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final (label, section) in [
-                      ('App', null),
-                      if (widget.appearance != null)
-                        ('Appearance', SettingsSection.appearance),
-                      ('Shortcuts', SettingsSection.shortcuts),
-                      if (widget.writer != null)
-                        ('Writer model', SettingsSection.writer),
-                      if (widget.agentHosts != null)
-                        ('Agent hosts', SettingsSection.agentHosts),
-                      if (widget.archive != null)
-                        ('Archive', SettingsSection.archive),
-                      if (widget.general != null || widget.roles != null)
-                        ('Workspace', null),
-                      if (widget.general != null)
-                        ('General', SettingsSection.general),
-                      if (widget.roles != null)
-                        ('Roles', SettingsSection.roles),
-                    ])
-                      if (section == null)
-                        Padding(
-                          padding: EdgeInsets.only(
-                            top: label == 'App' ? 0 : WsMetrics.space4,
-                            bottom: WsMetrics.space2,
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              color: ws.textFaint,
-                              fontSize: WsMetrics.fsSmall,
-                            ),
-                          ),
-                        )
-                      else
-                        Semantics(
-                          selected: widget.section == section,
-                          child: Shortcuts(
-                            shortcuts: activateKeys,
-                            child: InkWell(
-                              onTap: () => widget.onSection(section),
-                              borderRadius: BorderRadius.circular(
-                                WsMetrics.radiusMd,
-                              ),
-                              child: Ink(
-                                height: WsMetrics.rowNav,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: WsMetrics.space3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: widget.section == section
-                                      ? ws.selected
-                                      : null,
-                                  borderRadius: BorderRadius.circular(
-                                    WsMetrics.radiusMd,
-                                  ),
-                                ),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    label,
-                                    style: const TextStyle(
-                                      fontWeight: WsMetrics.fwMedium,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                    TextField(
+                      key: const Key('settings-search'),
+                      controller: _search,
+                      decoration: const InputDecoration(
+                        hintText: 'Search settings',
+                        isDense: true,
+                      ),
+                      onChanged: (text) =>
+                          setState(() => _query = text.trim().toLowerCase()),
+                    ),
+                    const SizedBox(height: WsMetrics.space3),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: _query.isEmpty ? _groupList() : _results(),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -204,30 +315,9 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                   ),
                   Expanded(
-                    child: switch ((
-                      widget.section,
-                      widget.appearance,
-                      widget.writer,
-                      widget.agentHosts,
-                    )) {
-                      (SettingsSection.appearance, final appearance?, _, _) =>
-                        AppearancePane(
-                          appearance: appearance,
-                          cardSettings: widget.cardSettings,
-                        ),
-                      (SettingsSection.writer, _, final writer?, _) => writer,
-                      (SettingsSection.agentHosts, _, _, final hosts?) => hosts,
-                      (SettingsSection.archive, _, _, _)
-                          when widget.archive != null =>
-                        widget.archive!,
-                      (SettingsSection.general, _, _, _)
-                          when widget.general != null =>
-                        widget.general!,
-                      (SettingsSection.roles, _, _, _)
-                          when widget.roles != null =>
-                        widget.roles!,
-                      _ => ShortcutsPane(shortcuts: widget.shortcuts),
-                    },
+                    child:
+                        _page(widget.section) ??
+                        ShortcutsPane(shortcuts: widget.shortcuts),
                   ),
                 ],
               ),
@@ -313,125 +403,4 @@ class _SaveNotice extends StatelessWidget {
       ],
     ),
   );
-}
-
-class WriterModelPane extends StatefulWidget {
-  const WriterModelPane({super.key, required this.host});
-
-  final HostBackend host;
-
-  @override
-  State<WriterModelPane> createState() => _WriterModelPaneState();
-}
-
-class _WriterModelPaneState extends State<WriterModelPane> {
-  List<BridgeProvider>? _providers;
-  List<BridgeModelFavorite> _favorites = const [];
-  BridgeModelChoice? _choice;
-  String? _problem;
-  int _generation = 0;
-  Future<void> _saves = Future.value();
-
-  Future<void> _star(BridgeModelFavorite model) async {
-    final next = toggleModelFavorite(_favorites, model);
-    setState(() {
-      _favorites = next;
-      _problem = null;
-    });
-    try {
-      await widget.host.setFavorites(next);
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() => _problem = 'Could not save the favorite models: $error');
-      }
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  Future<void> _read() async {
-    try {
-      final providers = await widget.host.providers();
-      final choice = await widget.host.writerModel();
-      final favorites = await widget.host.favorites();
-      if (!mounted) return;
-      setState(() {
-        _providers = providers;
-        _choice = choice;
-        _favorites = favorites;
-      });
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() => _problem = 'Could not read the writer model: $error');
-      }
-    }
-  }
-
-  Future<void> _set(BridgeModelChoice next) async {
-    final generation = ++_generation;
-    setState(() {
-      _choice = next;
-      _problem = null;
-    });
-    final save = _saves.then((_) => widget.host.setWriterModel(next));
-    _saves = save.catchError((_) {});
-    try {
-      await save;
-    } on Object catch (error) {
-      if (mounted && generation == _generation) {
-        setState(() => _problem = 'Could not save the writer model: $error');
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Padding(
-      padding: const EdgeInsets.all(WsMetrics.space6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: WsMetrics.space4,
-        children: [
-          Text(
-            'Writer model',
-            style: TextStyle(
-              fontSize: WsMetrics.fsUi,
-              fontWeight: WsMetrics.fwSemibold,
-              color: ws.text,
-            ),
-          ),
-          Text(
-            'Writes commit messages left blank, pull request titles and descriptions, and thread titles.',
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: ws.textMuted,
-            ),
-          ),
-          if (_providers case final providers?)
-            ModelMenu(
-              providers: providers,
-              favorites: _favorites,
-              choice: _choice,
-              onChanged: (next) => unawaited(_set(next)),
-              onFavorite: (model) => unawaited(_star(model)),
-            )
-          else
-            Text(
-              'Reading the models…',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
-            ),
-          if (_problem case final problem?)
-            WarningNotice(problem, danger: true),
-        ],
-      ),
-    );
-  }
 }

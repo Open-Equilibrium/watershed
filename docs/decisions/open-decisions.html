@@ -136,6 +136,30 @@
         <p><strong>Recommendation:</strong> B, if the cross-area overview is still missing.</p>
       </details>
 
+      <details id="d-120" class="decision wide">
+        <summary><h3>D-120 - Settings For Chat, Diffs And Projects</h3></summary>
+        <p><strong>Status:</strong> Open.</p>
+        <p><strong>Problem:</strong> T3 Code keeps its Chat settings (send key, follow-ups, side chats) and Diffs settings (layout, whitespace, collapsed files) on the device, in the desktop app's <code>client-settings.json</code>, not in the server's <code>settings.json</code>. Meta-Harness reads and writes only the server's file through T3's settings call, so Liquid cannot read or write these the way T3 does. Projects (per-project scripts and auto-pull) has no Liquid page yet. Liquid keeps its diff settings in its own file, and shows no Chat, Diffs or Projects page, until this is decided.</p>
+        <p><strong>Question:</strong> Where should Liquid read and write Chat and Diffs settings, and should Projects be shown?</p>
+        <div class="dia">
+          <div class="opt rec"><h4>A: Ask T3 Code for them <span class="tag">Recommended</span></h4>
+            <div class="b ws">T3's settings call serves the client settings too</div>
+            <div class="a">Meta-Harness reads and writes them through that call, as it does the server settings</div>
+            <ul><li>Pro: one writer, and T3 keeps its own checks; no file races with the desktop app.</li><li>Con: needs a T3 release, and the pin (ADR-0281) moves with it.</li></ul>
+          </div>
+          <div class="opt"><h4>B: Write T3's client-settings.json directly</h4>
+            <div class="b ws">Meta-Harness edits the desktop app's file</div>
+            <ul><li>Pro: works with the pinned T3 today.</li><li>Con: the desktop app keeps its own copy and may overwrite a change; a second writer of a T3 file.</li></ul>
+          </div>
+          <div class="opt"><h4>C: Liquid's own copy</h4>
+            <div class="b ws">Liquid keeps Chat and Diffs settings in its own file</div>
+            <ul><li>Pro: no change to T3 or Meta-Harness.</li><li>Con: values differ from T3 Code on the same machine, against ADR-0295, where T3 wins.</li></ul>
+          </div>
+        </div>
+        <p><strong>Recommendation:</strong> A, and until T3 offers it, C with the difference shown in the settings.</p>
+        <p><strong>Acceptance criterion:</strong> a Chat or Diffs setting changed in Liquid reads the same in T3 Code on that host, and the reverse, checked by a contract test against the pinned T3; Projects is shown or dropped by decision.</p>
+      </details>
+
     </div>
   </section>
 

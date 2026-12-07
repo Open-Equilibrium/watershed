@@ -7,6 +7,7 @@ mod attachments;
 pub(crate) mod projects;
 
 use crate::git::text;
+use crate::host_settings::{HostSettings, HostSettingsPatch};
 use crate::t3::{Client, Server};
 use crate::thread::Thread;
 use crate::thread_placement::{self, Placement};
@@ -215,17 +216,17 @@ impl Host {
             .to_owned())
     }
 
-    pub async fn writer_model(&self) -> Result<Option<ModelChoice>, String> {
+    pub async fn text_generation_model(&self) -> Result<Option<ModelChoice>, String> {
         let config = self.config().await?;
         Ok(ModelChoice::from_t3(
             &config["settings"]["textGenerationModelSelection"],
         ))
     }
 
-    pub async fn set_writer_model(&self, choice: &ModelChoice) -> Result<(), String> {
+    pub async fn set_text_generation_model(&self, choice: &ModelChoice) -> Result<(), String> {
         self.update_settings(json!({
             "textGenerationModelSelection": choice.to_t3(),
-            "sourceControlWriterModelSelection": null,
+            "sourceControlTextGenerationModelSelection": null,
         }))
         .await
     }
@@ -237,6 +238,16 @@ impl Host {
 
     pub async fn set_favorites(&self, favorites: &[ModelFavorite]) -> Result<(), String> {
         self.update_settings(json!({"favorites": favorites})).await
+    }
+
+    /// The T3 settings Liquid shows under Threads and Worktrees.
+    pub async fn host_settings(&self) -> Result<HostSettings, String> {
+        let config = self.config().await?;
+        Ok(HostSettings::from_t3(&config["settings"]))
+    }
+
+    pub async fn update_host_settings(&self, patch: &HostSettingsPatch) -> Result<(), String> {
+        self.update_settings(patch.to_t3()).await
     }
 
     pub(crate) async fn provider_instances(&self) -> Result<Value, String> {

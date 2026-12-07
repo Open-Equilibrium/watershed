@@ -16,7 +16,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -113,15 +113,21 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeHostProject>> hostProjects();
 
+  Future<BridgeHostSettings> hostSettings();
+
   Future<AgentProject> project({required String root});
 
   Future<List<BridgeProvider>> providers();
 
   Future<void> setFavorites({required List<BridgeModelFavorite> favorites});
 
-  Future<void> setWriterModel({required BridgeModelChoice choice});
+  Future<void> setTextGenerationModel({required BridgeModelChoice choice});
+
+  Future<BridgeModelChoice?> textGenerationModel();
 
   Future<List<BridgeHostThread>> threads();
+
+  Future<void> updateHostSettings({required BridgeHostSettingsPatch patch});
 
   /// Uploads a message's file to T3 on this host; the bytes are not kept on the Liquid side.
   Future<BridgeAttachment> uploadAttachment({
@@ -130,8 +136,6 @@ abstract class AgentHost implements RustOpaqueInterface {
     required String mimeType,
     required List<int> bytes,
   });
-
-  Future<BridgeModelChoice?> writerModel();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentProject>>
@@ -336,6 +340,79 @@ class BridgeCatalog {
           runtimeType == other.runtimeType &&
           commands == other.commands &&
           skills == other.skills;
+}
+
+/// T3's settings that Liquid shows under Threads and Worktrees. The days are None when
+/// auto-settling of inactive threads is off.
+class BridgeHostSettings {
+  final bool settleOnMerge;
+  final int? settleAfterDays;
+  final bool keepPullRequests;
+  final bool startFromRemote;
+
+  const BridgeHostSettings({
+    required this.settleOnMerge,
+    this.settleAfterDays,
+    required this.keepPullRequests,
+    required this.startFromRemote,
+  });
+
+  @override
+  int get hashCode =>
+      settleOnMerge.hashCode ^
+      settleAfterDays.hashCode ^
+      keepPullRequests.hashCode ^
+      startFromRemote.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeHostSettings &&
+          runtimeType == other.runtimeType &&
+          settleOnMerge == other.settleOnMerge &&
+          settleAfterDays == other.settleAfterDays &&
+          keepPullRequests == other.keepPullRequests &&
+          startFromRemote == other.startFromRemote;
+}
+
+/// The settings to change; an unset field keeps T3's value. `settle_after_off` turns inactive
+/// settling off, else `settle_after_days` sets its days.
+class BridgeHostSettingsPatch {
+  final bool? settleOnMerge;
+  final int? settleAfterDays;
+  final bool settleAfterOff;
+  final bool? keepPullRequests;
+  final bool? startFromRemote;
+
+  const BridgeHostSettingsPatch({
+    this.settleOnMerge,
+    this.settleAfterDays,
+    required this.settleAfterOff,
+    this.keepPullRequests,
+    this.startFromRemote,
+  });
+
+  static Future<BridgeHostSettingsPatch> default_() =>
+      RustLib.instance.api.crateApiSessionBridgeHostSettingsPatchDefault();
+
+  @override
+  int get hashCode =>
+      settleOnMerge.hashCode ^
+      settleAfterDays.hashCode ^
+      settleAfterOff.hashCode ^
+      keepPullRequests.hashCode ^
+      startFromRemote.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeHostSettingsPatch &&
+          runtimeType == other.runtimeType &&
+          settleOnMerge == other.settleOnMerge &&
+          settleAfterDays == other.settleAfterDays &&
+          settleAfterOff == other.settleAfterOff &&
+          keepPullRequests == other.keepPullRequests &&
+          startFromRemote == other.startFromRemote;
 }
 
 class BridgeHostThread {

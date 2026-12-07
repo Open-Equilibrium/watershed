@@ -21,6 +21,8 @@ import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
+import '../settings/host_pages.dart';
+import '../settings/providers_pane.dart';
 import '../settings_page.dart';
 import '../shortcuts/first_start.dart';
 import '../shortcuts/keymap.dart';
@@ -750,7 +752,9 @@ class _AgentShellState extends State<AgentShell> {
                 onClose: _toggleSettings,
                 saveFailure: _saveFailure,
                 onDismissSaveFailure: () => _saveFailure.value = null,
-                writer: host == null ? null : WriterModelPane(host: host),
+                providers: host == null ? null : ProvidersPane(host: host),
+                threads: host == null ? null : ThreadsPane(host: host),
+                worktrees: host == null ? null : WorktreesPane(host: host),
                 general: switch (widget.workspace) {
                   final workspace? => WorkspaceGeneralPane(
                     state: workspace,

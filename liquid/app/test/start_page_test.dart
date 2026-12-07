@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/settings_page.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -122,15 +121,16 @@ void main() {
     expect(state.model.value?.model, 'claude-sonnet-5-5');
   });
 
-  testWidgets('a starred model leads the menu under Favorites, saved to T3 Code', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, find.byTooltip('Model'));
-    await tap(tester, find.byKey(const Key('favorite claude-sonnet-5-5')));
-    expect(find.text('Favorites'), findsOneWidget);
-    expect(project.favoriteList.map((f) => f.model), ['claude-sonnet-5-5']);
-  });
+  testWidgets(
+    'a starred model leads the menu under Favorites, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Model'));
+      await tap(tester, find.byKey(const Key('favorite claude-sonnet-5-5')));
+      expect(find.text('Favorites'), findsOneWidget);
+      expect(project.favoriteList.map((f) => f.model), ['claude-sonnet-5-5']);
+    },
+  );
 
   testWidgets(
     '→ moves onto the highlighted model’s star, ⏎ stars it, and ← returns to the model',
@@ -270,27 +270,47 @@ void main() {
     expect(project.calls.where((call) => call.startsWith('delete')), isEmpty);
   });
 
-  testWidgets('Settings picks the writer model for the project', (
+  testWidgets('Settings lists its pages in T3 Code\'s groups', (tester) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    final tops = [
+      for (final group in ['Preferences', 'Agents', 'Code', 'More'])
+        tester.getTopLeft(inSettings(find.text(group))).dy,
+    ];
+    expect(tops, orderedEquals(([...tops]..sort())));
+    for (final page in [
+      'Shortcuts',
+      'Providers',
+      'Threads',
+      'Worktrees',
+      'Archive',
+    ]) {
+      expect(inSettings(find.text(page)), findsWidgets);
+    }
+  });
+
+  testWidgets('Providers picks the text generation model, saved to T3 Code', (
     tester,
   ) async {
     await show(tester);
     await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Writer model'));
-    expect(find.byType(WriterModelPane), findsOneWidget);
+    await tap(tester, find.text('Providers'));
+    expect(inSettings(find.text('Text generation')), findsOneWidget);
 
     await tap(tester, find.text('Choose model'));
     await tap(tester, find.text('Claude Sonnet 5.5').last);
-    expect(project.calls, contains('writer claude-sonnet-5-5'));
+    expect(project.calls, contains('text generation claude-sonnet-5-5'));
     expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
   });
 
-  testWidgets('a superseded writer model save that fails shows no notice', (
+  testWidgets('a superseded text generation save that fails shows no notice', (
     tester,
   ) async {
     await show(tester);
     await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Writer model'));
-    final opus = project.writerGates['claude-opus-5-5'] = Completer<void>();
+    await tap(tester, find.text('Providers'));
+    final opus = project.textGenerationGates['claude-opus-5-5'] =
+        Completer<void>();
     await tap(tester, find.text('Choose model'));
     await tap(tester, find.text('Claude Opus 5.5').last);
     await tap(tester, inSettings(find.byTooltip('Model')));
@@ -298,27 +318,113 @@ void main() {
     opus.completeError(StateError('disk full'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Could not save the writer model'),
+      find.textContaining('Could not save the text generation model'),
       findsNothing,
     );
-    expect(project.writer?.model, 'claude-sonnet-5-5');
+    expect(project.textGeneration?.model, 'claude-sonnet-5-5');
   });
 
   testWidgets(
-    'the stored writer model is the latest selection when saves finish late',
+    'the stored text generation model is the latest selection when saves finish late',
     (tester) async {
       await show(tester);
       await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, find.text('Writer model'));
-      final opus = project.writerGates['claude-opus-5-5'] = Completer<void>();
+      await tap(tester, find.text('Providers'));
+      final opus = project.textGenerationGates['claude-opus-5-5'] =
+          Completer<void>();
       await tap(tester, find.text('Choose model'));
       await tap(tester, find.text('Claude Opus 5.5').last);
       await tap(tester, inSettings(find.byTooltip('Model')));
       await tap(tester, find.text('Claude Sonnet 5.5').last);
       opus.complete();
       await tester.pumpAndSettle();
-      expect(project.writer?.model, 'claude-sonnet-5-5');
+      expect(project.textGeneration?.model, 'claude-sonnet-5-5');
       expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
+    },
+  );
+
+  testWidgets('Settings search opens the page of the setting it finds', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tester.enterText(
+      inSettings(find.byKey(const Key('settings-search'))),
+      'start from remote',
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, inSettings(find.text('Start from remote')));
+    expect(inSettings(find.text('No results')), findsNothing);
+    expect(
+      inSettings(find.byKey(const Key('start-from-remote'))),
+      findsOneWidget,
+    );
+    expect(inSettings(find.text('Start from remote')), findsOneWidget);
+  });
+
+  testWidgets(
+    'Threads turns off auto-settle for inactive threads, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Threads')));
+      await tap(
+        tester,
+        inSettings(find.byKey(const Key('auto-settle-inactive'))),
+      );
+      expect(project.calls, contains('host settings'));
+      expect(project.hostSettingsValue.settleAfterDays, isNull);
+      expect(
+        inSettings(find.text('Days of inactivity before auto-settle')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'auto-settle days outside 1 to 90 are refused where they are typed',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Threads')));
+      await tester.enterText(
+        inSettings(find.byKey(const Key('auto-settle-days'))),
+        '120',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(
+        inSettings(find.text('Enter a number from 1 to 90')),
+        findsOneWidget,
+      );
+      expect(project.calls, isNot(contains('host settings')));
+      expect(project.hostSettingsValue.settleAfterDays, 7);
+    },
+  );
+
+  testWidgets('a setting T3 Code refuses shows a notice and keeps its value', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Worktrees')));
+    project.hostSettingsError = StateError('T3 refused it');
+    await tap(tester, inSettings(find.byKey(const Key('start-from-remote'))));
+    expect(
+      find.textContaining('Could not save the Worktrees settings'),
+      findsOneWidget,
+    );
+    expect(project.hostSettingsValue.startFromRemote, isTrue);
+  });
+
+  testWidgets(
+    'Worktrees stop starting new worktrees from the remote, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Worktrees')));
+      await tap(tester, inSettings(find.byKey(const Key('start-from-remote'))));
+      expect(project.hostSettingsValue.startFromRemote, isFalse);
     },
   );
 }

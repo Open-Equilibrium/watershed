@@ -13,6 +13,7 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/settings/host_settings_pane.dart';
 
 const fakeEnvironment = 'env-fake';
 const acmeRoot = '/work/acme-api';
@@ -45,10 +46,17 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeThreadSummary> threadList = [];
   List<BridgeThreadMatch> matchList = [];
   List<BridgeProvider> providerList = [providerOf()];
-  BridgeModelChoice? writer;
+  BridgeModelChoice? textGeneration;
+  BridgeHostSettings hostSettingsValue = const BridgeHostSettings(
+    settleOnMerge: true,
+    settleAfterDays: 7,
+    keepPullRequests: false,
+    startFromRemote: true,
+  );
+  Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
   BridgeCatalog providerCatalog = const BridgeCatalog(commands: [], skills: []);
-  final writerGates = <String, Completer<void>>{};
+  final textGenerationGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
   Object? openError;
   Completer<void>? hold;
@@ -302,7 +310,17 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<BridgeModelChoice?> writerModel() async => writer;
+  Future<BridgeModelChoice?> textGenerationModel() async => textGeneration;
+
+  @override
+  Future<BridgeHostSettings> hostSettings() async => hostSettingsValue;
+
+  @override
+  Future<void> updateHostSettings(BridgeHostSettingsPatch patch) async {
+    calls.add('host settings');
+    if (hostSettingsError case final error?) throw error;
+    hostSettingsValue = applyHostSettingsPatch(hostSettingsValue, patch);
+  }
 
   @override
   Future<List<BridgeModelFavorite>> favorites() async => favoriteList;
@@ -318,10 +336,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<void> setWriterModel(BridgeModelChoice model) async {
-    calls.add('writer ${model.model}');
-    await writerGates[model.model]?.future;
-    writer = model;
+  Future<void> setTextGenerationModel(BridgeModelChoice model) async {
+    calls.add('text generation ${model.model}');
+    await textGenerationGates[model.model]?.future;
+    textGeneration = model;
   }
 
   @override

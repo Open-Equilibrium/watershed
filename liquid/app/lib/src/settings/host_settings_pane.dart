@@ -1,0 +1,192 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../controls.dart';
+import '../rust/api/session.dart';
+import '../session/backend.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+
+/// T3 Code's settings after [patch], as the host saves them: a field the patch leaves unset keeps
+/// its value.
+BridgeHostSettings applyHostSettingsPatch(
+  BridgeHostSettings settings,
+  BridgeHostSettingsPatch patch,
+) => BridgeHostSettings(
+  settleOnMerge: patch.settleOnMerge ?? settings.settleOnMerge,
+  settleAfterDays: patch.settleAfterOff
+      ? null
+      : patch.settleAfterDays ?? settings.settleAfterDays,
+  keepPullRequests: patch.keepPullRequests ?? settings.keepPullRequests,
+  startFromRemote: patch.startFromRemote ?? settings.startFromRemote,
+);
+
+/// Builds one settings page from the T3 Code settings the host holds. Each change is shown at once
+/// and saved in order; a save that fails shows a notice and reads the host's values again, unless
+/// a later change has superseded it.
+class HostSettingsPane extends StatefulWidget {
+  const HostSettingsPane({
+    super.key,
+    required this.host,
+    required this.title,
+    required this.builder,
+  });
+
+  final HostBackend host;
+  final String title;
+  final Widget Function(
+    BuildContext context,
+    BridgeHostSettings settings,
+    ValueChanged<BridgeHostSettingsPatch> save,
+  )
+  builder;
+
+  @override
+  State<HostSettingsPane> createState() => _HostSettingsPaneState();
+}
+
+class _HostSettingsPaneState extends State<HostSettingsPane> {
+  BridgeHostSettings? _settings;
+  String? _problem;
+  int _generation = 0;
+  Future<void> _saves = Future.value();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    try {
+      final settings = await widget.host.hostSettings();
+      if (mounted) setState(() => _settings = settings);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(
+          () =>
+              _problem = 'Could not read the ${widget.title} settings: $error',
+        );
+      }
+    }
+  }
+
+  void _save(BridgeHostSettingsPatch patch) {
+    final current = _settings;
+    if (current == null) return;
+    final generation = ++_generation;
+    setState(() {
+      _settings = applyHostSettingsPatch(current, patch);
+      _problem = null;
+    });
+    final save = _saves.then((_) => widget.host.updateHostSettings(patch));
+    _saves = save.catchError((_) {});
+    unawaited(
+      save.catchError((Object error) {
+        if (!mounted || generation != _generation) return;
+        setState(
+          () =>
+              _problem = 'Could not save the ${widget.title} settings: $error',
+        );
+        unawaited(_read());
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = _settings;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        WsMetrics.space6,
+        WsMetrics.space5,
+        WsMetrics.space6,
+        WsMetrics.space5,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.title,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+          ),
+          const SizedBox(height: WsMetrics.space5),
+          if (settings != null)
+            widget.builder(context, settings, _save)
+          else if (_problem == null)
+            const LoadingRow(),
+          if (_problem case final problem?)
+            WarningNotice(problem, danger: true),
+        ],
+      ),
+    );
+  }
+}
+
+/// A setting laid out as T3 Code's settings rows are: its title and description, then its control.
+class SettingRow extends StatelessWidget {
+  const SettingRow({
+    super.key,
+    required this.title,
+    required this.description,
+    required this.control,
+  });
+
+  final String title;
+  final String description;
+  final Widget control;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WsMetrics.space5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: WsMetrics.fwMedium),
+                ),
+                Text(
+                  description,
+                  style: TextStyle(
+                    color: ws.textMuted,
+                    fontSize: WsMetrics.fsCompact,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: WsMetrics.space5),
+          control,
+        ],
+      ),
+    );
+  }
+}
+
+/// The on/off control of a setting: T3 Code's switch, in the accent colour.
+class SettingSwitch extends StatelessWidget {
+  const SettingSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Switch(
+    value: value,
+    onChanged: onChanged,
+    activeTrackColor: context.ws.accent,
+  );
+}

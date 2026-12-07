@@ -622,10 +622,14 @@ impl Session {
                     .await?)
             }
             HostCall::DiscardAttachment(id) => to(host.discard_attachment(&id).await?),
-            HostCall::WriterModel => to(host.writer_model().await?),
-            HostCall::SetWriterModel(choice) => to(host.set_writer_model(&choice).await?),
+            HostCall::TextGenerationModel => to(host.text_generation_model().await?),
+            HostCall::SetTextGenerationModel(choice) => {
+                to(host.set_text_generation_model(&choice).await?)
+            }
             HostCall::Favorites => to(host.favorites().await?),
             HostCall::SetFavorites(favorites) => to(host.set_favorites(&favorites).await?),
+            HostCall::HostSettings => to(host.host_settings().await?),
+            HostCall::UpdateHostSettings(patch) => to(host.update_host_settings(&patch).await?),
             HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),
         }
     }

@@ -51,8 +51,10 @@ abstract interface class HostBackend {
 
   GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
-  Future<BridgeModelChoice?> writerModel();
-  Future<void> setWriterModel(BridgeModelChoice model);
+  Future<BridgeModelChoice?> textGenerationModel();
+  Future<void> setTextGenerationModel(BridgeModelChoice model);
+  Future<BridgeHostSettings> hostSettings();
+  Future<void> updateHostSettings(BridgeHostSettingsPatch patch);
   Future<List<BridgeModelFavorite>> favorites();
   Future<BridgeCatalog> catalog(String cwd, String instance);
   Future<void> setFavorites(List<BridgeModelFavorite> favorites);
@@ -483,10 +485,18 @@ class RustHostBackend implements HostBackend {
   @override
   Future<List<BridgeProvider>> providers() => _host.providers();
   @override
-  Future<BridgeModelChoice?> writerModel() => _host.writerModel();
+  Future<BridgeModelChoice?> textGenerationModel() =>
+      _host.textGenerationModel();
   @override
-  Future<void> setWriterModel(BridgeModelChoice model) =>
-      _host.setWriterModel(choice: model);
+  Future<void> setTextGenerationModel(BridgeModelChoice model) =>
+      _host.setTextGenerationModel(choice: model);
+  @override
+  Future<BridgeHostSettings> hostSettings() => _host.hostSettings();
+
+  @override
+  Future<void> updateHostSettings(BridgeHostSettingsPatch patch) =>
+      _host.updateHostSettings(patch: patch);
+
   @override
   Future<List<BridgeModelFavorite>> favorites() => _host.favorites();
   @override
