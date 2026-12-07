@@ -317,13 +317,22 @@ impl GitCheckout {
         Ok(file_patch(&diff, &path))
     }
 
-    pub fn branch_files(&self, hide_whitespace: bool) -> Result<Vec<BridgeFileChange>, String> {
-        let diff = run(self.git.branch_diff(hide_whitespace))?;
+    pub fn branch_files(
+        &self,
+        hide_whitespace: bool,
+        base_ref: Option<String>,
+    ) -> Result<Vec<BridgeFileChange>, String> {
+        let diff = run(self.git.branch_diff(hide_whitespace, base_ref.as_deref()))?;
         Ok(changed_files(&diff))
     }
 
-    pub fn branch_patch(&self, path: String, hide_whitespace: bool) -> Result<String, String> {
-        let diff = run(self.git.branch_diff(hide_whitespace))?;
+    pub fn branch_patch(
+        &self,
+        path: String,
+        hide_whitespace: bool,
+        base_ref: Option<String>,
+    ) -> Result<String, String> {
+        let diff = run(self.git.branch_diff(hide_whitespace, base_ref.as_deref()))?;
         Ok(file_patch(&diff, &path))
     }
 

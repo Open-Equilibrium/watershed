@@ -362,30 +362,36 @@ impl Git {
         Ok(receiver)
     }
 
-    pub async fn branch_diff(&self, ignore_whitespace: bool) -> Result<String, String> {
-        self.review_diff("branch-range", ignore_whitespace).await
+    /// The branch's changes against `base_ref`, or against T3's own base when none is given.
+    pub async fn branch_diff(
+        &self,
+        ignore_whitespace: bool,
+        base_ref: Option<&str>,
+    ) -> Result<String, String> {
+        self.review_diff("branch-range", ignore_whitespace, base_ref)
+            .await
     }
 
     pub async fn uncommitted_diff(&self, ignore_whitespace: bool) -> Result<String, String> {
-        self.review_diff("working-tree", ignore_whitespace).await
+        self.review_diff("working-tree", ignore_whitespace, None)
+            .await
     }
 
     async fn review_diff(
         &self,
         source_kind: &str,
         ignore_whitespace: bool,
+        base_ref: Option<&str>,
     ) -> Result<String, String> {
-        let result = self
-            .client
-            .call(
-                "review.getDiffPreview",
-                json!({
-                    "cwd": self.cwd,
-                    "sourceKind": source_kind,
-                    "ignoreWhitespace": ignore_whitespace,
-                }),
-            )
-            .await?;
+        let mut payload = json!({
+            "cwd": self.cwd,
+            "sourceKind": source_kind,
+            "ignoreWhitespace": ignore_whitespace,
+        });
+        if let Some(base) = base_ref {
+            payload["baseRef"] = json!(base);
+        }
+        let result = self.client.call("review.getDiffPreview", payload).await?;
         Ok(result["sources"]
             .as_array()
             .into_iter()

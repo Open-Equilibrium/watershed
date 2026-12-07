@@ -10,6 +10,7 @@ import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'base_ref_picker.dart';
 import 'diff_model.dart';
 import 'diff_settings.dart';
 import 'file_tile.dart';
@@ -235,6 +236,7 @@ class _DiffViewState extends State<DiffView> {
           listenable: Listenable.merge([
             git.status,
             widget.state.diff.changesProblem,
+            widget.state.diff.baseRef,
           ]),
           builder: (context, _) {
             final repository = git.status.value?.repository ?? false;
@@ -247,6 +249,21 @@ class _DiffViewState extends State<DiffView> {
       ),
     ),
   );
+
+  BaseRefPicker _basePicker() {
+    final state = widget.state;
+    final chosen = state.diff.baseRef.value;
+    return BaseRefPicker(
+      head: state.git.value.status.value?.branch ?? '',
+      base: chosen ?? state.git.value.status.value?.branchBase ?? 'Automatic',
+      chosen: chosen,
+      loadRefs: () async => [
+        for (final ref in (await state.git.value.backend.refs('')).refs)
+          ref.shown,
+      ],
+      onChoose: (ref) => unawaited(state.selectBaseRef(ref)),
+    );
+  }
 
   Widget? _header(bool repository) {
     final shown = widget.state.diff.shown.value;
@@ -267,6 +284,7 @@ class _DiffViewState extends State<DiffView> {
             )
           : null,
       repository: repository,
+      baseRef: scope is BranchChanges ? _basePicker() : null,
       onSelect: (scope) => unawaited(widget.state.showTurns(scope)),
       onRevert: switch ((scope, shown)) {
         (OneTurn() || LatestTurn(), final shown?) => () => unawaited(

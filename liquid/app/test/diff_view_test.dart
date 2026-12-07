@@ -299,6 +299,36 @@ void main() {
     expect(find.text('more.txt'), findsWidgets);
   });
 
+  testWidgets(
+    'Changes compares the branch with the base picked in its header',
+    (tester) async {
+      await show(tester, turns: twoTurns);
+      project.session.gitBackend
+        ..refList = [refOf('main', isDefault: true), refOf('develop')]
+        ..branchFiles = [fileOf('feature.txt')]
+        ..change(
+          gitStatusOf(
+            branch: 'feature',
+            defaultBranch: false,
+            branchBase: 'origin/main',
+          ),
+        );
+      await chooseScope(tester, 'Latest turn', 'Changes');
+      await tester.pumpAndSettle();
+      expect(find.text('origin/main'), findsOneWidget);
+
+      await tap(tester, find.text('origin/main'));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('develop'));
+      await tester.pumpAndSettle();
+      expect(
+        project.session.gitBackend.calls,
+        contains('branch changes base=develop'),
+      );
+      expect(find.text('develop'), findsOneWidget);
+    },
+  );
+
   testWidgets('folding, and ↑↓ passing folded files', (tester) async {
     await show(
       tester,

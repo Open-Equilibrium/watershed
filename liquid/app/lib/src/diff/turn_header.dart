@@ -19,7 +19,11 @@ class TurnHeader extends StatelessWidget {
     required this.repository,
     required this.onSelect,
     required this.onRevert,
+    this.baseRef,
   });
+
+  /// The base picker of the Changes scope, shown beside its menu.
+  final Widget? baseRef;
 
   final GlobalKey<MenuButtonState<DiffScope>> menuKey;
   final List<BridgeTurn> turns;
@@ -47,6 +51,7 @@ class TurnHeader extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _menu(context, label),
+        ?baseRef,
         if (onRevert case final revert?)
           SecondaryButton(
             label: 'Revert files to before this turn…',

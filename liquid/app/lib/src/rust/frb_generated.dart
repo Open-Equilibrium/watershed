@@ -595,12 +595,14 @@ abstract class RustLibApi extends BaseApi {
   Future<List<BridgeFileChange>> crateApiGitGitCheckoutBranchFiles({
     required GitCheckout that,
     required bool hideWhitespace,
+    String? baseRef,
   });
 
   Future<String> crateApiGitGitCheckoutBranchPatch({
     required GitCheckout that,
     required String path,
     required bool hideWhitespace,
+    String? baseRef,
   });
 
   Future<BridgeCheckedOut> crateApiGitGitCheckoutCheckOutPullRequest({
@@ -4919,6 +4921,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<List<BridgeFileChange>> crateApiGitGitCheckoutBranchFiles({
     required GitCheckout that,
     required bool hideWhitespace,
+    String? baseRef,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -4929,6 +4932,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(hideWhitespace, serializer);
+          sse_encode_opt_String(baseRef, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -4941,7 +4945,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiGitGitCheckoutBranchFilesConstMeta,
-        argValues: [that, hideWhitespace],
+        argValues: [that, hideWhitespace, baseRef],
         apiImpl: this,
       ),
     );
@@ -4950,7 +4954,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiGitGitCheckoutBranchFilesConstMeta =>
       const TaskConstMeta(
         debugName: "GitCheckout_branch_files",
-        argNames: ["that", "hideWhitespace"],
+        argNames: ["that", "hideWhitespace", "baseRef"],
       );
 
   @override
@@ -4958,6 +4962,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required GitCheckout that,
     required String path,
     required bool hideWhitespace,
+    String? baseRef,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -4969,6 +4974,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(path, serializer);
           sse_encode_bool(hideWhitespace, serializer);
+          sse_encode_opt_String(baseRef, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -4981,7 +4987,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiGitGitCheckoutBranchPatchConstMeta,
-        argValues: [that, path, hideWhitespace],
+        argValues: [that, path, hideWhitespace, baseRef],
         apiImpl: this,
       ),
     );
@@ -4990,7 +4996,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiGitGitCheckoutBranchPatchConstMeta =>
       const TaskConstMeta(
         debugName: "GitCheckout_branch_patch",
-        argNames: ["that", "path", "hideWhitespace"],
+        argNames: ["that", "path", "hideWhitespace", "baseRef"],
       );
 
   @override
@@ -24064,19 +24070,24 @@ class GitCheckoutImpl extends RustOpaque implements GitCheckout {
         RustLib.instance.api.rust_arc_decrement_strong_count_GitCheckoutPtr,
   );
 
-  Future<List<BridgeFileChange>> branchFiles({required bool hideWhitespace}) =>
-      RustLib.instance.api.crateApiGitGitCheckoutBranchFiles(
-        that: this,
-        hideWhitespace: hideWhitespace,
-      );
+  Future<List<BridgeFileChange>> branchFiles({
+    required bool hideWhitespace,
+    String? baseRef,
+  }) => RustLib.instance.api.crateApiGitGitCheckoutBranchFiles(
+    that: this,
+    hideWhitespace: hideWhitespace,
+    baseRef: baseRef,
+  );
 
   Future<String> branchPatch({
     required String path,
     required bool hideWhitespace,
+    String? baseRef,
   }) => RustLib.instance.api.crateApiGitGitCheckoutBranchPatch(
     that: this,
     path: path,
     hideWhitespace: hideWhitespace,
+    baseRef: baseRef,
   );
 
   Future<BridgeCheckedOut> checkOutPullRequest({

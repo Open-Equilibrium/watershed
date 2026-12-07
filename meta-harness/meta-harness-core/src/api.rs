@@ -303,7 +303,8 @@ pub(crate) enum GitCall {
     CreateBranch(String),
     Init,
     Pull,
-    BranchDiff(bool),
+    /// Whitespace-only changes hidden or shown, against a base ref or T3's default base.
+    BranchDiff(bool, Option<String>),
     UncommittedDiff(bool),
     ResolvePullRequest(String),
     CheckOutPullRequest {

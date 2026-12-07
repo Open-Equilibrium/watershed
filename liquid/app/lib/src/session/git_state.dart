@@ -436,11 +436,13 @@ class NoCheckout implements GitBackend {
   @override
   Future<List<BridgeFileChange>> branchChanges({
     required bool hideWhitespace,
+    String? baseRef,
   }) async => _unanswered();
   @override
   Future<String> branchPatch(
     String path, {
     required bool hideWhitespace,
+    String? baseRef,
   }) async => _unanswered();
   @override
   Future<BridgePullRequestDetail> pullRequest(int number) async =>

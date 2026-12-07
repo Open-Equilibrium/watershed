@@ -223,8 +223,16 @@ abstract interface class GitBackend {
     required bool public,
   });
 
-  Future<List<BridgeFileChange>> branchChanges({required bool hideWhitespace});
-  Future<String> branchPatch(String path, {required bool hideWhitespace});
+  /// The branch's changes against [baseRef], or against T3's automatic base when it is null.
+  Future<List<BridgeFileChange>> branchChanges({
+    required bool hideWhitespace,
+    String? baseRef,
+  });
+  Future<String> branchPatch(
+    String path, {
+    required bool hideWhitespace,
+    String? baseRef,
+  });
   Future<BridgePullRequestDetail> pullRequest(int number);
   Future<void> runPullRequestAction(
     int number,
@@ -723,13 +731,21 @@ class RustGitBackend implements GitBackend {
   @override
   Future<List<BridgeFileChange>> branchChanges({
     required bool hideWhitespace,
-  }) async => (await _git).branchFiles(hideWhitespace: hideWhitespace);
+    String? baseRef,
+  }) async => (await _git).branchFiles(
+    hideWhitespace: hideWhitespace,
+    baseRef: baseRef,
+  );
   @override
   Future<String> branchPatch(
     String path, {
     required bool hideWhitespace,
-  }) async =>
-      (await _git).branchPatch(path: path, hideWhitespace: hideWhitespace);
+    String? baseRef,
+  }) async => (await _git).branchPatch(
+    path: path,
+    hideWhitespace: hideWhitespace,
+    baseRef: baseRef,
+  );
   @override
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       (await _git).pullRequest(number: number);

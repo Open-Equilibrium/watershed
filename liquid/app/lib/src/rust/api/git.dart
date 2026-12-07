@@ -14,11 +14,15 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>>
 abstract class GitCheckout implements RustOpaqueInterface {
-  Future<List<BridgeFileChange>> branchFiles({required bool hideWhitespace});
+  Future<List<BridgeFileChange>> branchFiles({
+    required bool hideWhitespace,
+    String? baseRef,
+  });
 
   Future<String> branchPatch({
     required String path,
     required bool hideWhitespace,
+    String? baseRef,
   });
 
   Future<BridgeCheckedOut> checkOutPullRequest({

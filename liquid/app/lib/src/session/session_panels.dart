@@ -19,6 +19,7 @@ extension SessionPanels on SessionState {
         final files = scope is BranchChanges
             ? await checkout.branchChanges(
                 hideWhitespace: diff.hideWhitespace.value,
+                baseRef: diff.baseRef.value,
               )
             : await checkout.uncommittedChanges(
                 hideWhitespace: diff.hideWhitespace.value,
@@ -66,12 +67,19 @@ extension SessionPanels on SessionState {
     }
   }
 
+  /// Compares the branch with another base, or with T3's automatic base for null, and re-reads.
+  Future<void> selectBaseRef(String? ref) {
+    diff.baseRef.value = ref;
+    return readChanges();
+  }
+
   Future<String> patch(String path) {
     final scope = diff.shownScope.value;
     if (scope is BranchChanges) {
       return git.value.backend.branchPatch(
         path,
         hideWhitespace: diff.hideWhitespace.value,
+        baseRef: diff.baseRef.value,
       );
     }
     if (scope is UncommittedChanges) {

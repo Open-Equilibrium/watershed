@@ -105,7 +105,13 @@ async fn git_commits_branches_pushes_and_compares_branches_with_their_base_as_t3
             removed: 0
         }
     );
-    let diff = checkout.branch_diff(false).await.unwrap();
+    let diff = checkout.branch_diff(false, None).await.unwrap();
     assert!(diff.contains("+branch") && diff.contains("+more"), "{diff}");
+    // Against its own tip, the branch shows only what is not committed yet, as T3 compares it.
+    let against_tip = checkout.branch_diff(false, Some("compare")).await.unwrap();
+    assert!(
+        against_tip.contains("+more") && !against_tip.contains("+branch"),
+        "{against_tip}"
+    );
     service.stop().await;
 }

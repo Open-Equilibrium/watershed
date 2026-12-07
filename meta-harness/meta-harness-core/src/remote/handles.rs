@@ -444,8 +444,16 @@ impl Git {
         Ok(stream)
     }
 
-    pub async fn branch_diff(&self, ignore_whitespace: bool) -> Result<String, String> {
-        self.call(GitCall::BranchDiff(ignore_whitespace)).await
+    pub async fn branch_diff(
+        &self,
+        ignore_whitespace: bool,
+        base_ref: Option<&str>,
+    ) -> Result<String, String> {
+        self.call(GitCall::BranchDiff(
+            ignore_whitespace,
+            base_ref.map(str::to_owned),
+        ))
+        .await
     }
 
     pub async fn uncommitted_diff(&self, ignore_whitespace: bool) -> Result<String, String> {

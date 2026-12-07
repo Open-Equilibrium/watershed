@@ -11,5 +11,8 @@ class DiffState {
   final changesProblem = ValueNotifier<({String title, String text})?>(null);
   final hideWhitespace = ValueNotifier(false);
 
+  /// The base the Branch scope compares against; null is T3's automatic base.
+  final baseRef = ValueNotifier<String?>(null);
+
   int requests = 0;
 }

@@ -966,12 +966,17 @@ class FakeGit with CallHooks implements GitBackend {
   @override
   Future<List<BridgeFileChange>> branchChanges({
     required bool hideWhitespace,
-  }) async => branchFiles;
+    String? baseRef,
+  }) async {
+    calls.add('branch changes base=$baseRef');
+    return branchFiles;
+  }
 
   @override
   Future<String> branchPatch(
     String path, {
     required bool hideWhitespace,
+    String? baseRef,
   }) async => patches[path] ?? '';
 
   @override

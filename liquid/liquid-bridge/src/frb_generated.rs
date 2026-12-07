@@ -5300,6 +5300,7 @@ fn wire__crate__api__git__GitCheckout_branch_files_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>,
             >>::sse_decode(&mut deserializer);
             let api_hide_whitespace = <bool>::sse_decode(&mut deserializer);
+            let api_base_ref = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -5320,6 +5321,7 @@ fn wire__crate__api__git__GitCheckout_branch_files_impl(
                     let output_ok = crate::api::git::GitCheckout::branch_files(
                         &*api_that_guard,
                         api_hide_whitespace,
+                        api_base_ref,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -5354,6 +5356,7 @@ fn wire__crate__api__git__GitCheckout_branch_patch_impl(
             >>::sse_decode(&mut deserializer);
             let api_path = <String>::sse_decode(&mut deserializer);
             let api_hide_whitespace = <bool>::sse_decode(&mut deserializer);
+            let api_base_ref = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -5375,6 +5378,7 @@ fn wire__crate__api__git__GitCheckout_branch_patch_impl(
                         &*api_that_guard,
                         api_path,
                         api_hide_whitespace,
+                        api_base_ref,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

@@ -838,7 +838,7 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
         GitCall::CreateBranch(name) => to(git.create_branch(&name).await?),
         GitCall::Init => to(git.init().await?),
         GitCall::Pull => to(git.pull().await?),
-        GitCall::BranchDiff(ignore) => to(git.branch_diff(ignore).await?),
+        GitCall::BranchDiff(ignore, base) => to(git.branch_diff(ignore, base.as_deref()).await?),
         GitCall::UncommittedDiff(ignore) => to(git.uncommitted_diff(ignore).await?),
         GitCall::ResolvePullRequest(reference) => to(git.resolve_pull_request(&reference).await?),
         GitCall::CheckOutPullRequest {
