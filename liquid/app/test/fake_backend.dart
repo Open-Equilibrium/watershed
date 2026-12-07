@@ -47,11 +47,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeThreadMatch> matchList = [];
   List<BridgeProvider> providerList = [providerOf()];
   BridgeModelChoice? textGeneration;
+  BridgeModelChoice? sourceControlWriter;
   BridgeHostSettings hostSettingsValue = const BridgeHostSettings(
     settleOnMerge: true,
     settleAfterDays: 7,
     keepPullRequests: false,
     startFromRemote: true,
+    writingMode: BridgeWritingMode.repoConventions,
+    customInstructions: '',
+    followTemplates: true,
   );
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
@@ -340,6 +344,16 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('text generation ${model.model}');
     await textGenerationGates[model.model]?.future;
     textGeneration = model;
+  }
+
+  @override
+  Future<BridgeModelChoice?> sourceControlWriterModel() async =>
+      sourceControlWriter;
+
+  @override
+  Future<void> setSourceControlWriterModel(BridgeModelChoice? model) async {
+    calls.add('source control writer ${model?.model ?? 'off'}');
+    sourceControlWriter = model;
   }
 
   @override

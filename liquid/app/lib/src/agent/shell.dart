@@ -23,6 +23,7 @@ import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
 import '../settings/providers_pane.dart';
+import '../settings/source_control_pane.dart';
 import '../settings_page.dart';
 import '../shortcuts/first_start.dart';
 import '../shortcuts/keymap.dart';
@@ -754,6 +755,9 @@ class _AgentShellState extends State<AgentShell> {
                 onDismissSaveFailure: () => _saveFailure.value = null,
                 providers: host == null ? null : ProvidersPane(host: host),
                 threads: host == null ? null : ThreadsPane(host: host),
+                sourceControl: host == null
+                    ? null
+                    : SourceControlPane(host: host),
                 worktrees: host == null ? null : WorktreesPane(host: host),
                 general: switch (widget.workspace) {
                   final workspace? => WorkspaceGeneralPane(

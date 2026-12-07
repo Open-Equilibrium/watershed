@@ -53,6 +53,8 @@ abstract interface class HostBackend {
   Future<List<BridgeProvider>> providers();
   Future<BridgeModelChoice?> textGenerationModel();
   Future<void> setTextGenerationModel(BridgeModelChoice model);
+  Future<BridgeModelChoice?> sourceControlWriterModel();
+  Future<void> setSourceControlWriterModel(BridgeModelChoice? model);
   Future<BridgeHostSettings> hostSettings();
   Future<void> updateHostSettings(BridgeHostSettingsPatch patch);
   Future<List<BridgeModelFavorite>> favorites();
@@ -490,6 +492,12 @@ class RustHostBackend implements HostBackend {
   @override
   Future<void> setTextGenerationModel(BridgeModelChoice model) =>
       _host.setTextGenerationModel(choice: model);
+  @override
+  Future<BridgeModelChoice?> sourceControlWriterModel() =>
+      _host.sourceControlWriterModel();
+  @override
+  Future<void> setSourceControlWriterModel(BridgeModelChoice? model) =>
+      _host.setSourceControlWriterModel(choice: model);
   @override
   Future<BridgeHostSettings> hostSettings() => _host.hostSettings();
 

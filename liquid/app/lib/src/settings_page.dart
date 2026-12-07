@@ -21,6 +21,7 @@ enum SettingsSection {
   providers('Providers'),
   threads('Threads'),
   roles('Roles'),
+  sourceControl('Source control & issues'),
   worktrees('Worktrees'),
   agentHosts('Agent hosts'),
   archive('Archive');
@@ -45,7 +46,7 @@ const _groups = [
     'Agents',
     [SettingsSection.providers, SettingsSection.threads, SettingsSection.roles],
   ),
-  ('Code', [SettingsSection.worktrees]),
+  ('Code', [SettingsSection.sourceControl, SettingsSection.worktrees]),
   ('Connections', [SettingsSection.agentHosts]),
   ('More', [SettingsSection.archive]),
 ];
@@ -58,6 +59,11 @@ const _settingTitles = {
     'Auto-settle inactive threads',
     'Days of inactivity before auto-settle',
     'Keep threads with a PR',
+  ],
+  SettingsSection.sourceControl: [
+    'Commit and pull request writing',
+    'Follow pull request templates',
+    'Source control writer model',
   ],
   SettingsSection.worktrees: ['Start from remote'],
 };
@@ -76,6 +82,7 @@ class SettingsPage extends StatefulWidget {
     this.general,
     this.providers,
     this.threads,
+    this.sourceControl,
     this.worktrees,
     this.agentHosts,
     this.archive,
@@ -98,6 +105,7 @@ class SettingsPage extends StatefulWidget {
   final Widget? general;
   final Widget? providers;
   final Widget? threads;
+  final Widget? sourceControl;
   final Widget? worktrees;
   final Widget? agentHosts;
   final Widget? archive;
@@ -147,6 +155,7 @@ class _SettingsPageState extends State<SettingsPage> {
     SettingsSection.providers => widget.providers,
     SettingsSection.threads => widget.threads,
     SettingsSection.roles => widget.roles,
+    SettingsSection.sourceControl => widget.sourceControl,
     SettingsSection.worktrees => widget.worktrees,
     SettingsSection.agentHosts => widget.agentHosts,
     SettingsSection.archive => widget.archive,

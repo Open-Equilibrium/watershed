@@ -427,6 +427,49 @@ void main() {
       expect(project.hostSettingsValue.startFromRemote, isFalse);
     },
   );
+
+  testWidgets(
+    'Source control saves custom commit and pull request instructions when the field loses focus',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Source control & issues')));
+      await tap(tester, inSettings(find.text('Custom instructions')));
+      await tester.enterText(
+        inSettings(find.byKey(const Key('source-control-instructions'))),
+        'Keep commit subjects under 60 characters.',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(project.hostSettingsValue.writingMode, BridgeWritingMode.custom);
+      expect(
+        project.hostSettingsValue.customInstructions,
+        'Keep commit subjects under 60 characters.',
+      );
+    },
+  );
+
+  testWidgets(
+    'Source control uses a separate writer model when switched on, saved to T3 Code',
+    (tester) async {
+      await show(tester);
+      project.textGeneration = choiceOf('claude-opus-5-5');
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Source control & issues')));
+      await tap(
+        tester,
+        inSettings(find.byKey(const Key('source-control-writer-switch'))),
+      );
+      expect(project.sourceControlWriter?.model, 'claude-opus-5-5');
+      await tap(tester, find.text('Claude Opus 5.5').last);
+      await tap(tester, find.text('Claude Sonnet 5.5').last);
+      expect(
+        project.calls,
+        contains('source control writer claude-sonnet-5-5'),
+      );
+      expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
+    },
+  );
 }
 
 Finder inSettings(Finder finder) =>

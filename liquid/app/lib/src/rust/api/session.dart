@@ -16,7 +16,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -121,7 +121,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> setFavorites({required List<BridgeModelFavorite> favorites});
 
+  Future<void> setSourceControlWriterModel({BridgeModelChoice? choice});
+
   Future<void> setTextGenerationModel({required BridgeModelChoice choice});
+
+  Future<BridgeModelChoice?> sourceControlWriterModel();
 
   Future<BridgeModelChoice?> textGenerationModel();
 
@@ -342,19 +346,25 @@ class BridgeCatalog {
           skills == other.skills;
 }
 
-/// T3's settings that Liquid shows under Threads and Worktrees. The days are None when
-/// auto-settling of inactive threads is off.
+/// T3's settings that Liquid shows under Threads, Worktrees and Source control. The days are None
+/// when auto-settling of inactive threads is off.
 class BridgeHostSettings {
   final bool settleOnMerge;
   final int? settleAfterDays;
   final bool keepPullRequests;
   final bool startFromRemote;
+  final BridgeWritingMode writingMode;
+  final String customInstructions;
+  final bool followTemplates;
 
   const BridgeHostSettings({
     required this.settleOnMerge,
     this.settleAfterDays,
     required this.keepPullRequests,
     required this.startFromRemote,
+    required this.writingMode,
+    required this.customInstructions,
+    required this.followTemplates,
   });
 
   @override
@@ -362,7 +372,10 @@ class BridgeHostSettings {
       settleOnMerge.hashCode ^
       settleAfterDays.hashCode ^
       keepPullRequests.hashCode ^
-      startFromRemote.hashCode;
+      startFromRemote.hashCode ^
+      writingMode.hashCode ^
+      customInstructions.hashCode ^
+      followTemplates.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -372,7 +385,10 @@ class BridgeHostSettings {
           settleOnMerge == other.settleOnMerge &&
           settleAfterDays == other.settleAfterDays &&
           keepPullRequests == other.keepPullRequests &&
-          startFromRemote == other.startFromRemote;
+          startFromRemote == other.startFromRemote &&
+          writingMode == other.writingMode &&
+          customInstructions == other.customInstructions &&
+          followTemplates == other.followTemplates;
 }
 
 /// The settings to change; an unset field keeps T3's value. `settle_after_off` turns inactive
@@ -383,6 +399,9 @@ class BridgeHostSettingsPatch {
   final bool settleAfterOff;
   final bool? keepPullRequests;
   final bool? startFromRemote;
+  final BridgeWritingMode? writingMode;
+  final String? customInstructions;
+  final bool? followTemplates;
 
   const BridgeHostSettingsPatch({
     this.settleOnMerge,
@@ -390,6 +409,9 @@ class BridgeHostSettingsPatch {
     required this.settleAfterOff,
     this.keepPullRequests,
     this.startFromRemote,
+    this.writingMode,
+    this.customInstructions,
+    this.followTemplates,
   });
 
   static Future<BridgeHostSettingsPatch> default_() =>
@@ -401,7 +423,10 @@ class BridgeHostSettingsPatch {
       settleAfterDays.hashCode ^
       settleAfterOff.hashCode ^
       keepPullRequests.hashCode ^
-      startFromRemote.hashCode;
+      startFromRemote.hashCode ^
+      writingMode.hashCode ^
+      customInstructions.hashCode ^
+      followTemplates.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -412,7 +437,10 @@ class BridgeHostSettingsPatch {
           settleAfterDays == other.settleAfterDays &&
           settleAfterOff == other.settleAfterOff &&
           keepPullRequests == other.keepPullRequests &&
-          startFromRemote == other.startFromRemote;
+          startFromRemote == other.startFromRemote &&
+          writingMode == other.writingMode &&
+          customInstructions == other.customInstructions &&
+          followTemplates == other.followTemplates;
 }
 
 class BridgeHostThread {
@@ -847,3 +875,6 @@ class BridgeThreadSummary {
           state == other.state &&
           placement == other.placement;
 }
+
+/// T3's source control writing mode.
+enum BridgeWritingMode { repoConventions, conventionalCommits, custom }

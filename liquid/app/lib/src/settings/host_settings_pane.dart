@@ -20,6 +20,9 @@ BridgeHostSettings applyHostSettingsPatch(
       : patch.settleAfterDays ?? settings.settleAfterDays,
   keepPullRequests: patch.keepPullRequests ?? settings.keepPullRequests,
   startFromRemote: patch.startFromRemote ?? settings.startFromRemote,
+  writingMode: patch.writingMode ?? settings.writingMode,
+  customInstructions: patch.customInstructions ?? settings.customInstructions,
+  followTemplates: patch.followTemplates ?? settings.followTemplates,
 );
 
 /// Builds one settings page from the T3 Code settings the host holds. Each change is shown at once
@@ -125,47 +128,80 @@ class _HostSettingsPaneState extends State<HostSettingsPane> {
   }
 }
 
+/// The title of a group of settings on a page, in the muted style of T3 Code's section titles.
+class SettingsSectionTitle extends StatelessWidget {
+  const SettingsSectionTitle(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+    child: Text(
+      title,
+      style: TextStyle(
+        color: context.ws.textMuted,
+        fontSize: WsMetrics.fsSmall,
+        fontWeight: WsMetrics.fwMedium,
+      ),
+    ),
+  );
+}
+
 /// A setting laid out as T3 Code's settings rows are: its title and description, then its control.
 class SettingRow extends StatelessWidget {
   const SettingRow({
     super.key,
     required this.title,
     required this.description,
-    required this.control,
+    this.control,
+    this.below,
   });
 
   final String title;
   final String description;
-  final Widget control;
+  final Widget? control;
+
+  /// A control too wide for the row's right side, shown at full width under its text.
+  final Widget? below;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Padding(
       padding: const EdgeInsets.only(bottom: WsMetrics.space5),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: WsMetrics.space3,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontWeight: WsMetrics.fwMedium),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(fontWeight: WsMetrics.fwMedium),
+                    ),
+                    Text(
+                      description,
+                      style: TextStyle(
+                        color: ws.textMuted,
+                        fontSize: WsMetrics.fsCompact,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  description,
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsCompact,
-                  ),
-                ),
+              ),
+              if (control case final control?) ...[
+                const SizedBox(width: WsMetrics.space5),
+                control,
               ],
-            ),
+            ],
           ),
-          const SizedBox(width: WsMetrics.space5),
-          control,
+          ?below,
         ],
       ),
     );
@@ -181,7 +217,7 @@ class SettingSwitch extends StatelessWidget {
   });
 
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) => Switch(

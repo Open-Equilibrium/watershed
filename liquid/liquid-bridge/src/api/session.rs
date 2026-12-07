@@ -9,7 +9,7 @@ use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, HostSettings, HostSettingsPatch, LineageChanges, LocalServer,
     ModelFavorite, SettleAfter, StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus,
-    Watch, Workspace, default_home, visible_name,
+    Watch, Workspace, WritingMode, WritingStylePatch, default_home, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -107,14 +107,25 @@ pub struct BridgeModelFavorite {
     pub model: String,
 }
 
-/// T3's settings that Liquid shows under Threads and Worktrees. The days are None when
-/// auto-settling of inactive threads is off.
+/// T3's settings that Liquid shows under Threads, Worktrees and Source control. The days are None
+/// when auto-settling of inactive threads is off.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeHostSettings {
     pub settle_on_merge: bool,
     pub settle_after_days: Option<u32>,
     pub keep_pull_requests: bool,
     pub start_from_remote: bool,
+    pub writing_mode: BridgeWritingMode,
+    pub custom_instructions: String,
+    pub follow_templates: bool,
+}
+
+/// T3's source control writing mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeWritingMode {
+    RepoConventions,
+    ConventionalCommits,
+    Custom,
 }
 
 /// The settings to change; an unset field keeps T3's value. `settle_after_off` turns inactive
@@ -126,6 +137,29 @@ pub struct BridgeHostSettingsPatch {
     pub settle_after_off: bool,
     pub keep_pull_requests: Option<bool>,
     pub start_from_remote: Option<bool>,
+    pub writing_mode: Option<BridgeWritingMode>,
+    pub custom_instructions: Option<String>,
+    pub follow_templates: Option<bool>,
+}
+
+impl From<WritingMode> for BridgeWritingMode {
+    fn from(mode: WritingMode) -> Self {
+        match mode {
+            WritingMode::RepoConventions => Self::RepoConventions,
+            WritingMode::ConventionalCommits => Self::ConventionalCommits,
+            WritingMode::Custom => Self::Custom,
+        }
+    }
+}
+
+impl From<BridgeWritingMode> for WritingMode {
+    fn from(mode: BridgeWritingMode) -> Self {
+        match mode {
+            BridgeWritingMode::RepoConventions => Self::RepoConventions,
+            BridgeWritingMode::ConventionalCommits => Self::ConventionalCommits,
+            BridgeWritingMode::Custom => Self::Custom,
+        }
+    }
 }
 
 impl From<HostSettings> for BridgeHostSettings {
@@ -138,6 +172,9 @@ impl From<HostSettings> for BridgeHostSettings {
             },
             keep_pull_requests: settings.keep_pull_requests,
             start_from_remote: settings.start_from_remote,
+            writing_mode: settings.writing.mode.into(),
+            custom_instructions: settings.writing.custom_instructions,
+            follow_templates: settings.writing.follow_templates,
         }
     }
 }
@@ -154,6 +191,11 @@ impl From<BridgeHostSettingsPatch> for HostSettingsPatch {
             settle_after,
             keep_pull_requests: patch.keep_pull_requests,
             start_from_remote: patch.start_from_remote,
+            writing: WritingStylePatch {
+                mode: patch.writing_mode.map(WritingMode::from),
+                custom_instructions: patch.custom_instructions,
+                follow_templates: patch.follow_templates,
+            },
         }
     }
 }
@@ -335,6 +377,18 @@ impl AgentHost {
 
     pub fn discard_attachment(&self, id: String) -> Result<(), String> {
         run(self.host.discard_attachment(&id))
+    }
+
+    pub fn source_control_writer_model(&self) -> Result<Option<BridgeModelChoice>, String> {
+        Ok(run(self.host.source_control_writer_model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn set_source_control_writer_model(
+        &self,
+        choice: Option<BridgeModelChoice>,
+    ) -> Result<(), String> {
+        let choice = choice.map(convert::to_model_choice).transpose()?;
+        run(self.host.set_source_control_writer_model(choice.as_ref()))
     }
 
     pub fn set_text_generation_model(&self, choice: BridgeModelChoice) -> Result<(), String> {

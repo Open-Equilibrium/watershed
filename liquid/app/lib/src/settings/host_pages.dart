@@ -22,7 +22,7 @@ class ThreadsPane extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _SectionTitle('Auto-settle'),
+          const SettingsSectionTitle('Auto-settle'),
           SettingRow(
             title: 'Auto-settle merged threads',
             description: 'Settle a thread when its pull request merges. Closed pull requests still settle automatically.',
@@ -103,7 +103,7 @@ class WorktreesPane extends StatelessWidget {
     builder: (context, settings, save) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('Creation'),
+        const SettingsSectionTitle('Creation'),
         SettingRow(
           title: 'Start from remote',
           description: 'Uses the latest commit of the base branch’s tracked remote branch, even if its name differs. Otherwise uses the same-named branch on origin. Uses your local branch if that remote branch is missing.',
@@ -119,25 +119,6 @@ class WorktreesPane extends StatelessWidget {
           ),
         ),
       ],
-    ),
-  );
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title);
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: WsMetrics.space3),
-    child: Text(
-      title,
-      style: TextStyle(
-        color: context.ws.textMuted,
-        fontSize: WsMetrics.fsSmall,
-        fontWeight: WsMetrics.fwMedium,
-      ),
     ),
   );
 }
