@@ -4,9 +4,9 @@ use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, ChatItem, Context,
     GitStatus, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, Model, ModelChoice,
     ModelOption, ModelUsage, PendingRequest, Placement, Provider, PullRequestCheck,
-    PullRequestDetail, Question, Request, RequestId, Snapshot, Statistics, StepStatus, TaskStep,
-    ThreadEvent, ThreadSummary, ToolCalls, Turn, TurnFile, TurnId, TurnStatistics, TurnStatus,
-    Usage,
+    PullRequestDetail, PullRequestSummary, Question, Request, RequestId, Snapshot, Statistics,
+    StepStatus, TaskStep, ThreadEvent, ThreadSummary, ToolCalls, Turn, TurnFile, TurnId,
+    TurnStatistics, TurnStatus, Usage,
 };
 
 use crate::api::events::{
@@ -14,7 +14,9 @@ use crate::api::events::{
     BridgeFileChange, BridgeItem, BridgeItemKind, BridgeQuestion, BridgeRequest, BridgeStepStatus,
     BridgeTaskStep, BridgeUsage,
 };
-use crate::api::git::{BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck};
+use crate::api::git::{
+    BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestSummary,
+};
 use crate::api::session::{
     BridgeModelChoice, BridgeModelOption, BridgeThreadPlacement, BridgeThreadSummary,
 };
@@ -899,6 +901,40 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
                 draft: true,
                 base: "main".to_owned(),
             }),
+        }
+    );
+}
+
+#[test]
+fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_characters_written_out()
+ {
+    let summary = convert::pull_request_summary(PullRequestSummary {
+        number: 42,
+        title: "Add\u{200b}it".to_owned(),
+        url: "https://example.invalid/42".to_owned(),
+        state: "open".to_owned(),
+        draft: true,
+        base: "main".to_owned(),
+        head: "feature\u{202e}".to_owned(),
+        author: Some("octo\u{200b}".to_owned()),
+        updated: "2026-11-16T10:00:00.000Z".to_owned(),
+        checks_state: Some("failing".to_owned()),
+        review_decision: None,
+    });
+    assert_eq!(
+        summary,
+        BridgePullRequestSummary {
+            number: 42,
+            title: "Add<U+200B>it".to_owned(),
+            url: "https://example.invalid/42".to_owned(),
+            state: "open".to_owned(),
+            draft: true,
+            base: "main".to_owned(),
+            head: "feature<U+202E>".to_owned(),
+            author: Some("octo<U+200B>".to_owned()),
+            updated: "2026-11-16T10:00:00.000Z".to_owned(),
+            checks_state: Some("failing".to_owned()),
+            review_decision: None,
         }
     );
 }

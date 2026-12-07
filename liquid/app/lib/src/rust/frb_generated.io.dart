@@ -357,6 +357,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_box_autoadd_bridge_project_settings_patch(dynamic raw);
 
   @protected
+  BridgePullRequestFilter dco_decode_box_autoadd_bridge_pull_request_filter(
+    dynamic raw,
+  );
+
+  @protected
   BridgeQuery dco_decode_box_autoadd_bridge_query(dynamic raw);
 
   @protected
@@ -898,6 +903,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePullRequestDetail dco_decode_bridge_pull_request_detail(dynamic raw);
 
   @protected
+  BridgePullRequestFilter dco_decode_bridge_pull_request_filter(dynamic raw);
+
+  @protected
+  BridgePullRequestSummary dco_decode_bridge_pull_request_summary(dynamic raw);
+
+  @protected
   BridgeQuery dco_decode_bridge_query(dynamic raw);
 
   @protected
@@ -1354,6 +1365,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePullRequestCheck> dco_decode_list_bridge_pull_request_check(
+    dynamic raw,
+  );
+
+  @protected
+  List<BridgePullRequestSummary> dco_decode_list_bridge_pull_request_summary(
     dynamic raw,
   );
 
@@ -2049,6 +2065,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgePullRequestFilter sse_decode_box_autoadd_bridge_pull_request_filter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeQuery sse_decode_box_autoadd_bridge_query(SseDeserializer deserializer);
 
   @protected
@@ -2722,6 +2743,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgePullRequestFilter sse_decode_bridge_pull_request_filter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgePullRequestSummary sse_decode_bridge_pull_request_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeQuery sse_decode_bridge_query(SseDeserializer deserializer);
 
   @protected
@@ -3324,6 +3355,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePullRequestCheck> sse_decode_list_bridge_pull_request_check(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgePullRequestSummary> sse_decode_list_bridge_pull_request_summary(
     SseDeserializer deserializer,
   );
 
@@ -4206,6 +4242,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_project_settings_patch(
     BridgeProjectSettingsPatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_pull_request_filter(
+    BridgePullRequestFilter self,
     SseSerializer serializer,
   );
 
@@ -5122,6 +5164,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_pull_request_filter(
+    BridgePullRequestFilter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_pull_request_summary(
+    BridgePullRequestSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_query(BridgeQuery self, SseSerializer serializer);
 
   @protected
@@ -5928,6 +5982,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_pull_request_check(
     List<BridgePullRequestCheck> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_pull_request_summary(
+    List<BridgePullRequestSummary> self,
     SseSerializer serializer,
   );
 

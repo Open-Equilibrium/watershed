@@ -9,7 +9,7 @@ import 'events.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `changed_files`, `file_patch`, `new`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `run_with`, `watch_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>>
@@ -45,6 +45,10 @@ abstract class GitCheckout implements RustOpaqueInterface {
   Future<BridgePullRequestDetail> pullRequest({required PlatformInt64 number});
 
   Future<BridgeCheckedOut> pullRequestWorktree({required String url});
+
+  Future<List<BridgePullRequestSummary>> pullRequests({
+    required BridgePullRequestFilter filter,
+  });
 
   Future<BridgeRefs> refs({
     required String query,
@@ -410,6 +414,104 @@ class BridgePullRequestDetail {
           mergeMethod == other.mergeMethod &&
           fixPrompt == other.fixPrompt &&
           resolvePrompt == other.resolvePrompt;
+}
+
+class BridgePullRequestFilter {
+  final String state;
+  final String involvement;
+  final String? draft;
+  final String? review;
+  final String? checks;
+  final String? query;
+
+  const BridgePullRequestFilter({
+    required this.state,
+    required this.involvement,
+    this.draft,
+    this.review,
+    this.checks,
+    this.query,
+  });
+
+  @override
+  int get hashCode =>
+      state.hashCode ^
+      involvement.hashCode ^
+      draft.hashCode ^
+      review.hashCode ^
+      checks.hashCode ^
+      query.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgePullRequestFilter &&
+          runtimeType == other.runtimeType &&
+          state == other.state &&
+          involvement == other.involvement &&
+          draft == other.draft &&
+          review == other.review &&
+          checks == other.checks &&
+          query == other.query;
+}
+
+class BridgePullRequestSummary {
+  final PlatformInt64 number;
+  final String title;
+  final String url;
+  final String state;
+  final bool draft;
+  final String base;
+  final String head;
+  final String? author;
+  final String updated;
+  final String? checksState;
+  final String? reviewDecision;
+
+  const BridgePullRequestSummary({
+    required this.number,
+    required this.title,
+    required this.url,
+    required this.state,
+    required this.draft,
+    required this.base,
+    required this.head,
+    this.author,
+    required this.updated,
+    this.checksState,
+    this.reviewDecision,
+  });
+
+  @override
+  int get hashCode =>
+      number.hashCode ^
+      title.hashCode ^
+      url.hashCode ^
+      state.hashCode ^
+      draft.hashCode ^
+      base.hashCode ^
+      head.hashCode ^
+      author.hashCode ^
+      updated.hashCode ^
+      checksState.hashCode ^
+      reviewDecision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgePullRequestSummary &&
+          runtimeType == other.runtimeType &&
+          number == other.number &&
+          title == other.title &&
+          url == other.url &&
+          state == other.state &&
+          draft == other.draft &&
+          base == other.base &&
+          head == other.head &&
+          author == other.author &&
+          updated == other.updated &&
+          checksState == other.checksState &&
+          reviewDecision == other.reviewDecision;
 }
 
 class BridgeRef {

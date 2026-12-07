@@ -1,5 +1,5 @@
 use meta_harness_core::remote::Git;
-use meta_harness_core::{GitAction, GitActionRequest, GitProgress, visible_name};
+use meta_harness_core::{GitAction, GitActionRequest, GitProgress, PullRequestQuery, visible_name};
 
 use crate::api::events::BridgeFileChange;
 use crate::api::session::{RUNTIME, run};
@@ -15,6 +15,31 @@ pub struct BridgeBranchPullRequest {
     pub state: String,
     pub draft: bool,
     pub base: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestFilter {
+    pub state: String,
+    pub involvement: String,
+    pub draft: Option<String>,
+    pub review: Option<String>,
+    pub checks: Option<String>,
+    pub query: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestSummary {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub state: String,
+    pub draft: bool,
+    pub base: String,
+    pub head: String,
+    pub author: Option<String>,
+    pub updated: String,
+    pub checks_state: Option<String>,
+    pub review_decision: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -337,6 +362,24 @@ impl GitCheckout {
     ) -> Result<String, String> {
         let diff = run(self.git.branch_diff(hide_whitespace, base_ref.as_deref()))?;
         Ok(file_patch(&diff, &path))
+    }
+
+    pub fn pull_requests(
+        &self,
+        filter: BridgePullRequestFilter,
+    ) -> Result<Vec<BridgePullRequestSummary>, String> {
+        let listed = run(self.git.pull_requests(&PullRequestQuery {
+            state: filter.state,
+            involvement: filter.involvement,
+            draft: filter.draft,
+            review: filter.review,
+            checks: filter.checks,
+            query: filter.query,
+        }))?;
+        Ok(listed
+            .into_iter()
+            .map(convert::pull_request_summary)
+            .collect())
     }
 
     pub fn pull_request(&self, number: i64) -> Result<BridgePullRequestDetail, String> {
