@@ -82,6 +82,7 @@ class SessionCardArea extends StatelessWidget {
     required this.viewportWidth,
     required this.onChanges,
     required this.onRunScript,
+    required this.onPullRequest,
     required this.onDismiss,
     required this.child,
     this.workspace,
@@ -100,6 +101,8 @@ class SessionCardArea extends StatelessWidget {
   final ValueChanged<DiffScope> onChanges;
 
   final ValueChanged<BridgeProjectScript> onRunScript;
+
+  final VoidCallback onPullRequest;
 
   final VoidCallback onDismiss;
 
@@ -142,6 +145,7 @@ class SessionCardArea extends StatelessWidget {
         settings: settings,
         onChanges: onChanges,
         onRunScript: onRunScript,
+        onPullRequest: onPullRequest,
         beside: visibility.beside,
         onOutsidePress: visibility.closePopover,
       ),

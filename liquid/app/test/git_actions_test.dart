@@ -7,11 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/checkout_pull_request.dart';
 import 'package:liquid/src/agent/git_actions.dart';
 import 'package:liquid/src/agent/pull_request_rows.dart';
+import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/session_menus.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -83,9 +85,11 @@ BridgePullRequestDetail detailOf({
   String checksState = 'none',
   String checksSummary = '',
   String? action,
+  String body = '',
 }) => BridgePullRequestDetail(
   number: 7,
   title: 'Add a feature',
+  body: body,
   url: 'https://github.com/o/r/pull/7',
   state: state,
   draft: draft,
@@ -151,7 +155,7 @@ Future<SessionState> pumpGit(WidgetTester tester, FakeGit git) => pumpIn(
   (state) => Column(
     children: [
       GitActionsControl(state: state),
-      PullRequestRows(state: state),
+      PullRequestRows(state: state, onOpen: () {}),
     ],
   ),
 );
@@ -185,6 +189,10 @@ Future<SessionState> pumpCheckout(
 }
 
 void main() {
+  setUp(() {
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  });
+
   testWidgets(
     'the Git action options say why an action is unavailable, and run one',
     (tester) async {
@@ -473,18 +481,88 @@ void main() {
   );
 
   testWidgets(
-    'a click opens an https pull request in the browser, and refuses any other link',
+    'a click opens the pull request in the right panel, and a ⌘-click opens an '
+    'https pull request in the browser, and refuses any other link',
     (tester) async {
       final opened = recordOpens();
+      var shown = 0;
       final git = FakeGit(status: gitStatusOf(pullRequest: prOf()));
-      final state = await pumpGit(tester, git);
+      final state = await pumpIn(
+        tester,
+        git,
+        (state) => PullRequestRows(
+          state: state,
+          onOpen: () {
+            shown++;
+          },
+        ),
+      );
       await tap(tester, find.text('#7: Add a feature'));
+      expect(shown, 1);
+      expect(opened, isEmpty);
+      await commandTap(tester, find.text('#7: Add a feature'));
       expect(opened, ['https://github.com/o/r/pull/7']);
       git.change(gitStatusOf(pullRequest: prOf(url: 'http://example.com/7')));
       await tester.pumpAndSettle();
-      await tap(tester, find.text('#7: Add a feature'));
+      await commandTap(tester, find.text('#7: Add a feature'));
+      expect(shown, 1);
       expect(opened, hasLength(1));
       expect(state.notice.value?.text, contains('not an HTTPS page'));
     },
   );
+
+  testWidgets(
+    'the Pull request tab shows the pull request with its state, branch, '
+    'changed files, description and checks, and a check opens its link',
+    (tester) async {
+      final opened = recordOpens();
+      final git = FakeGit(status: gitStatusOf(pullRequest: prOf()))
+        ..detail = detailOf(
+          body: 'Adds the feature.',
+          checks: [checkOf('build', 'failure', url: 'https://ci.example/1')],
+          checksState: 'failing',
+          checksSummary: '1 of 1 failing',
+        );
+      await pumpIn(tester, git, (state) => PullRequestTab(state: state));
+      expect(find.text('#7'), findsOneWidget);
+      expect(find.text('Add a feature'), findsOneWidget);
+      expect(find.text('Open'), findsOneWidget);
+      expect(find.text('main'), findsOneWidget);
+      expect(find.text('feature'), findsOneWidget);
+      expect(find.text('1 changed file'), findsOneWidget);
+      expect(find.text('+1'), findsOneWidget);
+      expect(find.text('−0'), findsOneWidget);
+      expect(
+        tester.widget<MarkdownView>(find.byType(MarkdownView)).text,
+        'Adds the feature.',
+      );
+      expect(find.text('build'), findsOneWidget);
+      expect(find.text('Failed'), findsOneWidget);
+      await tester.ensureVisible(find.text('Details'));
+      await tap(tester, find.text('Details'));
+      expect(opened, ['https://ci.example/1']);
+    },
+  );
+
+  testWidgets(
+    'the Pull request tab says so when the branch has no pull request',
+    (tester) async {
+      await pumpIn(
+        tester,
+        FakeGit(status: gitStatusOf()),
+        (state) => PullRequestTab(state: state),
+      );
+      expect(
+        find.text('This thread’s branch has no pull request yet.'),
+        findsOneWidget,
+      );
+    },
+  );
+}
+
+Future<void> commandTap(WidgetTester tester, Finder finder) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+  await tester.tap(finder);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+  await tester.pumpAndSettle();
 }

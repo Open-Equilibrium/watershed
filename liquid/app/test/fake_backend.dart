@@ -1543,6 +1543,7 @@ BridgePullRequestDetail pullRequestDetailOf({int number = 7}) =>
     BridgePullRequestDetail(
       number: number,
       title: 'Add a feature',
+      body: '',
       url: 'https://github.com/o/r/pull/$number',
       state: 'open',
       draft: false,

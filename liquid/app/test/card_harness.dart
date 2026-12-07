@@ -40,6 +40,7 @@ Future<SessionState> pumpCard(
   bool beside = true,
   ValueChanged<DiffScope>? onChanges,
   VoidCallback? onOutsidePress,
+  VoidCallback? onPullRequest,
   String? address,
 }) async {
   final project = FakeAgentHost(session: session)
@@ -65,6 +66,7 @@ Future<SessionState> pumpCard(
             settings: controller ?? SessionCardSettingsController(settings),
             onChanges: onChanges ?? (_) {},
             onRunScript: (_) {},
+            onPullRequest: onPullRequest ?? () {},
             beside: beside,
             onOutsidePress: onOutsidePress ?? () {},
           ),

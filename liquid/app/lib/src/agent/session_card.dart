@@ -39,6 +39,7 @@ class SessionCard extends StatefulWidget {
     required this.settings,
     required this.onChanges,
     required this.onRunScript,
+    required this.onPullRequest,
     required this.beside,
     required this.onOutsidePress,
     this.workspace,
@@ -51,6 +52,8 @@ class SessionCard extends StatefulWidget {
   final ValueChanged<DiffScope> onChanges;
 
   final ValueChanged<BridgeProjectScript> onRunScript;
+
+  final VoidCallback onPullRequest;
 
   final bool beside;
 
@@ -254,7 +257,8 @@ class _SessionCardState extends State<SessionCard> {
           divided: divided,
           children: [
             BranchRow(state: state),
-            if (hasPull) PullRequestRows(state: state),
+            if (hasPull)
+              PullRequestRows(state: state, onOpen: widget.onPullRequest),
           ],
         ),
       if (showGit)

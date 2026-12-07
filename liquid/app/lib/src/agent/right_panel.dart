@@ -6,7 +6,8 @@ import '../theme/tokens.g.dart';
 enum RightTab {
   terminal('Terminal'),
   files('Files'),
-  diff('Diff');
+  diff('Diff'),
+  pullRequest('Pull request');
 
   const RightTab(this.label);
 

@@ -26,6 +26,7 @@ import '../terminal/thread_terminals.dart';
 import 'file_picker.dart';
 import 'files_panel.dart';
 import 'project_search.dart';
+import 'pull_request_tab.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
@@ -395,6 +396,8 @@ class _AgentShellState extends State<AgentShell> {
       unawaited(terminals.add());
     }
   }
+
+  void _openPullRequest() => _selectRight(RightTab.pullRequest);
 
   final _files = FilesController();
   final _filePicker = ValueNotifier(false);
@@ -970,6 +973,7 @@ class _AgentShellState extends State<AgentShell> {
                       viewportWidth: MediaQuery.sizeOf(context).width,
                       onChanges: _openDiff,
                       onRunScript: _runScript,
+                      onPullRequest: _openPullRequest,
                       onDismiss: _closeCardPopover,
                       diff: tab == null
                           ? null
@@ -989,6 +993,9 @@ class _AgentShellState extends State<AgentShell> {
                                   ),
                                   null => const SizedBox.shrink(),
                                 },
+                                RightTab.pullRequest => PullRequestTab(
+                                  state: state,
+                                ),
                                 RightTab.files => switch (state.session) {
                                   final session? => FilesPanel(
                                     session: session,
