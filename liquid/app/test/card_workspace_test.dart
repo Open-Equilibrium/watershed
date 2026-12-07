@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/card_machine_load.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/menu.dart';
 
@@ -51,6 +54,33 @@ void main() {
     expect(find.text('25%'), findsOneWidget);
     expect(find.text('12.0 GB / 16.0 GB'), findsOneWidget);
     expect(find.text('100 GB free'), findsOneWidget);
+  });
+
+  testWidgets('a poll waits for the read in flight, and a failing read is '
+      'reported once', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    final session = FakeSession()..resourceGate = Completer<void>();
+    final state = await pumpCard(
+      tester,
+      session: session,
+      settings: SessionCardSettings(shown: {CardItem.machineLoad}),
+      height: 1200,
+    );
+    await tester.pump(MachineLoadSection.every);
+    await tester.pump(MachineLoadSection.every);
+    expect(session.resourceReads, 1);
+
+    session.resourceGate!.complete();
+    session.resourceGate = null;
+    session.resourceError = StateError('no sensors');
+    await tester.pump(MachineLoadSection.every);
+    await tester.pump(MachineLoadSection.every);
+    await tester.pump(MachineLoadSection.every);
+    expect(session.resourceReads, greaterThan(1));
+    expect(
+      state.notices.value.where((n) => n.text.contains('machine load')),
+      hasLength(1),
+    );
   });
 
   testWidgets('a block dragged onto another takes its place, and the order is '

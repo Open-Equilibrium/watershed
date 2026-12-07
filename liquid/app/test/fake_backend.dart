@@ -946,7 +946,17 @@ class FakeSession with CallHooks implements SessionBackend {
       calls.add('open in editor $editor');
 
   @override
-  Future<BridgeHostResources> hostResources() async => hostLoad;
+  int resourceReads = 0;
+  Completer<void>? resourceGate;
+  Object? resourceError;
+
+  @override
+  Future<BridgeHostResources> hostResources() async {
+    resourceReads++;
+    await resourceGate?.future;
+    if (resourceError case final error?) throw error;
+    return hostLoad;
+  }
 
   Completer<void>? openGate;
   final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};

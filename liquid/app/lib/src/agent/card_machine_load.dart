@@ -29,6 +29,8 @@ class MachineLoadSection extends StatefulWidget {
 class _MachineLoadSectionState extends State<MachineLoadSection> {
   BridgeHostResources? _load;
   Timer? _timer;
+  bool _reading = false;
+  bool _failing = false;
 
   @override
   void initState() {
@@ -48,15 +50,22 @@ class _MachineLoadSectionState extends State<MachineLoadSection> {
 
   Future<void> _read() async {
     final session = widget.state.session;
-    if (session == null) return;
+    if (session == null || _reading) return;
+    _reading = true;
     try {
       final load = await session.hostResources();
+      _failing = false;
       if (mounted) setState(() => _load = load);
     } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.warning,
-        'Could not read the machine load: $error',
-      );
+      if (!_failing) {
+        _failing = true;
+        widget.state.notify(
+          NoticeLevel.warning,
+          'Could not read the machine load: $error',
+        );
+      }
+    } finally {
+      _reading = false;
     }
   }
 
