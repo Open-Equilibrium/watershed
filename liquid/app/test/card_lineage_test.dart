@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/details.dart';
 
@@ -78,7 +80,8 @@ void main() {
         running: 1,
         sideChatsRunning: 1,
       );
-    final state = await pumpCard(tester, session: session);
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    final state = await pumpCard(tester, session: session, height: 900);
     expect(find.text('Lineage · 1 running'), findsOneWidget);
     expect(find.text('Side chats · 1 running'), findsOneWidget);
     expect(find.text('Planner'), findsOneWidget);

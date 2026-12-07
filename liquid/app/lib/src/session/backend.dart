@@ -169,6 +169,10 @@ abstract interface class SessionBackend {
 
   Future<BridgeUsageLimits?> usageLimits();
 
+  Future<List<String>> editors();
+  Future<void> openInEditor(String editor);
+  Future<BridgeHostResources> hostResources();
+
   void close();
 }
 
@@ -587,6 +591,13 @@ class RustSessionBackend implements SessionBackend {
   Future<void> stopSubagent(String id) => _session.stopSubagent(id: id);
   @override
   Future<BridgeUsageLimits?> usageLimits() => _session.usageLimits();
+  @override
+  Future<List<String>> editors() => _session.editors();
+  @override
+  Future<void> openInEditor(String editor) =>
+      _session.openInEditor(editor: editor);
+  @override
+  Future<BridgeHostResources> hostResources() => _session.hostResources();
   @override
   void close() => _session.dispose();
 }

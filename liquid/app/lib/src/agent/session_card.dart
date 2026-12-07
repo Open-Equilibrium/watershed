@@ -14,6 +14,9 @@ import '../workspace/workspace_state.dart';
 import 'agent_dialogs.dart';
 import 'branch_menu.dart';
 import 'card_agent.dart';
+import 'card_editor.dart';
+import 'card_machine_load.dart';
+import 'card_reorder.dart';
 import 'changes_row.dart';
 import 'card_automations.dart';
 import 'card_environment.dart';
@@ -158,6 +161,9 @@ class _SessionCardState extends State<SessionCard> {
         lineage != null &&
         showsSideChats(lineage);
     final hasStatistics = shown.shows(CardItem.statistics);
+    final hasOpenIn = shown.shows(CardItem.openIn) && state.session != null;
+    final hasMachineLoad =
+        shown.shows(CardItem.machineLoad) && state.session != null;
     final limits = shown.shows(CardItem.usage) ? state.limits.value : null;
     final hasUsage = limits != null && showsLimits(limits);
     final window = shown.shows(CardItem.context)
@@ -177,6 +183,8 @@ class _SessionCardState extends State<SessionCard> {
       hasSideChats,
       hasStatistics,
       hasUsage,
+      hasOpenIn,
+      hasMachineLoad,
       window != null,
     ].join(' ');
     final measured = _measuredFor == signature
@@ -190,14 +198,9 @@ class _SessionCardState extends State<SessionCard> {
     _measure(density, signature);
     final full = density == CardDensity.full;
     final showGit = hasGit && (full || git.running.value != null);
-    final versionControl = [
-      if (hasBranch) BranchRow(state: state),
-      if (hasPull) PullRequestRows(state: state),
-      if (showGit) GitActionsControl(state: state),
-      if (hasChanges) ChangesRow(state: state, onOpen: widget.onChanges),
-    ];
     final anyRow =
         hasWorkspace ||
+        hasOpenIn ||
         hasBranch ||
         hasPull ||
         hasGit ||
@@ -209,41 +212,51 @@ class _SessionCardState extends State<SessionCard> {
         hasSideChats ||
         hasStatistics ||
         hasUsage ||
+        hasMachineLoad ||
         window != null;
 
-    final blocks = <Widget>[];
-    void add(Widget Function(bool divided) section) =>
-        blocks.add(section(blocks.isNotEmpty));
-    if (full && host != null && hasWorkspace) {
-      add(
-        (divided) => CardSection(
+    // Each block builds its section given whether a block comes before it.
+    final builders = <String, Widget Function(bool divided)>{
+      if (full && host != null && hasWorkspace)
+        'workspace': (divided) => CardSection(
           divided: divided,
           children: [EnvironmentRow(state: state, host: host)],
         ),
-      );
-    }
-    if (versionControl.isNotEmpty) {
-      add((divided) => CardSection(divided: divided, children: versionControl));
-    }
-    if (full && servers.isNotEmpty) {
-      add(
-        (divided) =>
+      if (full && hasOpenIn)
+        'openIn': (divided) => CardSection(
+          divided: divided,
+          children: [OpenInEditorRow(state: state, settings: widget.settings)],
+        ),
+      if (hasBranch)
+        'branch': (divided) => CardSection(
+          divided: divided,
+          children: [
+            BranchRow(state: state),
+            if (hasPull) PullRequestRows(state: state),
+          ],
+        ),
+      if (showGit)
+        'gitActions': (divided) => CardSection(
+          divided: divided,
+          children: [GitActionsControl(state: state)],
+        ),
+      if (hasChanges)
+        'changes': (divided) => CardSection(
+          divided: divided,
+          children: [ChangesRow(state: state, onOpen: widget.onChanges)],
+        ),
+      if (full && servers.isNotEmpty)
+        'servers': (divided) =>
             ServersSection(state: state, servers: servers, divided: divided),
-      );
-    }
-    if (agent != null) {
-      add(
-        (divided) => AgentSection(
+      if (agent != null)
+        'agent': (divided) => AgentSection(
           state: state,
           workspace: widget.workspace,
           hosted: agent,
           divided: divided,
         ),
-      );
-    }
-    if (full && showAutomations && (automations.isNotEmpty || agent != null)) {
-      add(
-        (divided) => AutomationsSection(
+      if (full && showAutomations && (automations.isNotEmpty || agent != null))
+        'automations': (divided) => AutomationsSection(
           state: state,
           tasks: automations,
           divided: divided,
@@ -251,38 +264,41 @@ class _SessionCardState extends State<SessionCard> {
               ? null
               : () => unawaited(showAddRoutine(context, state.agents)),
         ),
-      );
-    }
-    if (full && lineage != null && hasLineage) {
-      add(
-        (divided) =>
+      if (full && lineage != null && hasLineage)
+        'lineage': (divided) =>
             LineageSection(state: state, lineage: lineage, divided: divided),
-      );
-    }
-    if (full && lineage != null && hasSideChats) {
-      add(
-        (divided) =>
+      if (full && lineage != null && hasSideChats)
+        'sideChats': (divided) =>
             SideChatsSection(state: state, lineage: lineage, divided: divided),
-      );
-    }
-    if (hasStatistics) {
-      add((divided) => _StatisticsSection(state: state, divided: divided));
-    }
-    if (limits != null && hasUsage) {
-      add((divided) => UsageSection(limits: limits, divided: divided));
-    }
-    if (window != null) {
-      add(
-        (divided) => CardSection(
+      if (hasStatistics)
+        'figures': (divided) =>
+            _StatisticsSection(state: state, divided: divided),
+      if (limits != null && hasUsage)
+        'usage': (divided) => UsageSection(limits: limits, divided: divided),
+      if (window != null)
+        'context': (divided) => CardSection(
           divided: divided,
           children: [ContextRow(window: window)],
         ),
-      );
-    }
-    if (!anyRow) {
-      add(
-        (divided) => CardSection(
-          divided: divided,
+      if (full && hasMachineLoad)
+        'machineLoad': (divided) =>
+            MachineLoadSection(state: state, divided: divided),
+    };
+    final visible = [
+      for (final id in resolveCardOrder(widget.settings.value.order))
+        if (builders.containsKey(id)) id,
+    ];
+    final blocks = <Widget>[
+      for (final (index, id) in visible.indexed)
+        ReorderableBlock(
+          key: ValueKey(id),
+          id: id,
+          onDrop: _drop,
+          onStep: _step,
+          child: builders[id]!(index > 0),
+        ),
+      if (!anyRow)
+        CardSection(
           children: [
             MenuButton<bool>(
               listenable: widget.settings,
@@ -292,8 +308,7 @@ class _SessionCardState extends State<SessionCard> {
             ),
           ],
         ),
-      );
-    }
+    ];
 
     return GestureDetector(
       onSecondaryTapUp: (details) =>
@@ -330,6 +345,28 @@ class _SessionCardState extends State<SessionCard> {
       });
     });
   }
+
+  void _drop(String dragged, String target) {
+    if (dragged == target) return;
+    final order = resolveCardOrder(widget.settings.value.order);
+    order.remove(dragged);
+    order.insert(order.indexOf(target), dragged);
+    _saveOrder(order);
+  }
+
+  void _step(String id, int step) {
+    final order = resolveCardOrder(widget.settings.value.order);
+    final from = order.indexOf(id);
+    final to = from + step;
+    if (to < 0 || to >= order.length) return;
+    order
+      ..removeAt(from)
+      ..insert(to, id);
+    _saveOrder(order);
+  }
+
+  void _saveOrder(List<String> order) =>
+      unawaited(widget.settings.change(widget.settings.value.withOrder(order)));
 
   Future<void> _openMenu(Offset at) => showContextMenu<bool>(
     context,

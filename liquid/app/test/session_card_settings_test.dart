@@ -41,7 +41,7 @@ void main() {
     expect(settings.shows(CardItem.context), isTrue);
     expect(
       CardItem.values.map((item) => item.id).join(' '),
-      'workspace branch gitActions changes servers automations lineage sideChats figures usage context',
+      'workspace openIn branch gitActions changes servers automations lineage sideChats figures usage context machineLoad',
     );
   });
 }

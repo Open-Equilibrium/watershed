@@ -520,6 +520,15 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgeLineage family = lineageOf();
   final lineageUpdates = StreamController<BridgeLineage>.broadcast();
   BridgeUsageLimits? limits;
+  List<String> editorList = const ['cursor', 'vscode'];
+  BridgeHostResources hostLoad = const BridgeHostResources(
+    cpuUtilization: 0.25,
+    cpuCount: 8,
+    availableMemoryBytes: 4294967296,
+    totalMemoryBytes: 17179869184,
+    diskFreeBytes: 107374182400,
+    diskTotalBytes: 214748364800,
+  );
   bool closed = false;
   void emit(BridgeEvent event) => _events.add(event);
   void fail(Object error) => _events.addError(error);
@@ -763,6 +772,16 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   Future<BridgeUsageLimits?> usageLimits() async => limits;
+
+  @override
+  Future<List<String>> editors() async => editorList;
+
+  @override
+  Future<void> openInEditor(String editor) async =>
+      calls.add('open in editor $editor');
+
+  @override
+  Future<BridgeHostResources> hostResources() async => hostLoad;
 }
 
 class FakeGit with CallHooks implements GitBackend {
