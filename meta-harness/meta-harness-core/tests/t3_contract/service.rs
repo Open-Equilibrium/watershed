@@ -264,6 +264,26 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_host_shows_the_worktree_rules_t3_applies_under_its_cleanup_policy() {
+    let (_dir, _repo, home) = fixture();
+    std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
+    std::fs::write(
+        home.join("t3/userdata/settings.json"),
+        r#"{"storageCleanup":{"worktreeAfterDays":30,"worktreeOnMerge":true},
+            "worktreeCleanup":{"mode":"custom","rules":{"worktreeKeepWhen":"any-local-files",
+            "worktreeAfterDays":14,"worktreeSettledAfterDays":null,"worktreeOnMerge":false,
+            "worktreeOnDelete":false,"worktreeUnchanged":false}}}"#,
+    )
+    .unwrap();
+    let (service, host) = start_service(&home).await;
+    let settings = host.host_settings().await.unwrap();
+    assert_eq!(settings.worktree_after, Retention::Days(14));
+    assert!(!settings.worktree_on_merge);
+    assert_eq!(settings.worktree_keep_when, KeepWhen::AnyLocalFiles);
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_host_writes_its_threads_settings_into_t3() {
     let (_dir, _repo, home) = fixture();
     let (service, host) = start_service(&home).await;

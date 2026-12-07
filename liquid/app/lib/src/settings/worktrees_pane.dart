@@ -78,16 +78,12 @@ class WorktreesPane extends StatelessWidget {
                   Segments<BridgeWorktreeSubmodules>(
                     dense: true,
                     options: const [
+                      (BridgeWorktreeSubmodules.inherit, 'Inherit'),
                       (BridgeWorktreeSubmodules.recursive, 'Recursive'),
                       (BridgeWorktreeSubmodules.topLevel, 'Top level only'),
                       (BridgeWorktreeSubmodules.skip, 'Skip'),
                     ],
-                    // Inherit is T3's unset value, which takes t3.json, then recursive.
-                    selected:
-                        settings.worktreeSubmodules ==
-                            BridgeWorktreeSubmodules.inherit
-                        ? BridgeWorktreeSubmodules.recursive
-                        : settings.worktreeSubmodules,
+                    selected: settings.worktreeSubmodules,
                     onSelect: (submodules) => save(
                       BridgeHostSettingsPatch(
                         worktreeSubmodules: submodules,

@@ -536,6 +536,24 @@ void main() {
   );
 
   testWidgets(
+    'Worktrees show Inherit for unset submodules and save it back as unset',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Worktrees')));
+      await tap(tester, inSettings(find.text('Advanced').first));
+      expect(selectedSegment('Inherit'), findsOneWidget);
+      expect(selectedSegment('Recursive'), findsNothing);
+      await tap(tester, inSettings(find.text('Top level only')));
+      await tap(tester, inSettings(find.text('Inherit')));
+      expect(
+        project.hostSettingsValue.worktreeSubmodules,
+        BridgeWorktreeSubmodules.inherit,
+      );
+    },
+  );
+
+  testWidgets(
     'Worktrees saves the naming instructions of custom naming when the field loses focus',
     (tester) async {
       await show(tester);
@@ -641,3 +659,11 @@ void main() {
 
 Finder inSettings(Finder finder) =>
     find.descendant(of: find.byKey(const Key('settings')), matching: finder);
+
+/// The text of a shared segment, when it is the chosen one.
+Finder selectedSegment(String label) => find.ancestor(
+  of: inSettings(find.text(label)),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Semantics && widget.properties.selected == true,
+  ),
+);

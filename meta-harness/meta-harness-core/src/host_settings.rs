@@ -174,7 +174,7 @@ pub struct HostSettingsPatch {
 impl HostSettings {
     /// Reads T3's settings object; a key T3 does not send takes T3's default.
     pub fn from_t3(settings: &Value) -> Self {
-        let cleanup = &settings["storageCleanup"];
+        let cleanup = &effective_cleanup(settings);
         Self {
             settle_on_merge: settings["sidebarAutoSettleOnMerge"]
                 .as_bool()
@@ -240,6 +240,25 @@ impl HostSettings {
             worktree_on_merge: cleanup["worktreeOnMerge"].as_bool().unwrap_or(false),
             worktree_unchanged: cleanup["worktreeUnchanged"].as_bool().unwrap_or(false),
         }
+    }
+}
+
+/// The worktree rules T3 applies, as its `resolveWorktreeCleanup` gives them: a policy in
+/// `worktreeCleanup` replaces the rules in `storageCleanup`, and mode off keeps only the guard.
+fn effective_cleanup(settings: &Value) -> Value {
+    let storage = &settings["storageCleanup"];
+    let policy = &settings["worktreeCleanup"];
+    match policy["mode"].as_str() {
+        Some("custom") => policy["rules"].clone(),
+        Some("off") => json!({
+            "worktreeKeepWhen": storage["worktreeKeepWhen"],
+            "worktreeAfterDays": null,
+            "worktreeSettledAfterDays": null,
+            "worktreeOnMerge": false,
+            "worktreeOnDelete": false,
+            "worktreeUnchanged": false,
+        }),
+        _ => storage.clone(),
     }
 }
 
