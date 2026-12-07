@@ -41,4 +41,31 @@ void main() {
     expect(browserMayShow(Uri.parse('file:///etc/hosts')), isFalse);
     expect(browserMayShow(Uri.parse('mailto:a@example.com')), isFalse);
   });
+
+  test(
+    'every loopback spelling counts as this Mac, and other hosts do not',
+    () {
+      for (final host in [
+        'http://localhost:3000',
+        'http://app.localhost:3000',
+        'http://127.0.0.2:3000',
+        'http://127.1:3000',
+        'http://2130706433:3000',
+        'http://[::1]:3000',
+        'http://[::ffff:127.0.0.1]:3000',
+        'http://0.0.0.0:3000',
+        'http://[::]:3000',
+      ]) {
+        expect(browserIsLoopback(Uri.parse(host)), isTrue, reason: host);
+      }
+      for (final host in [
+        'https://example.com',
+        'http://10.0.0.5:3000',
+        'http://128.0.0.1:3000',
+        'http://[::ffff:10.0.0.1]:3000',
+      ]) {
+        expect(browserIsLoopback(Uri.parse(host)), isFalse, reason: host);
+      }
+    },
+  );
 }

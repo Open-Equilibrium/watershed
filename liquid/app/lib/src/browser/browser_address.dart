@@ -1,3 +1,5 @@
+import 'dart:io';
+
 final _explicitAuthority = RegExp(
   r'^[a-z][a-z\d+.-]*://',
   caseSensitive: false,
@@ -30,12 +32,49 @@ bool browserMayShow(Uri uri) =>
 
 bool browserIsLoopback(Uri uri) {
   final host = uri.host.toLowerCase();
-  return host == 'localhost' ||
-      host.endsWith('.localhost') ||
-      host == '127.0.0.1' ||
-      host == '::1' ||
-      host == '0.0.0.0' ||
-      host == '::';
+  if (host == 'localhost' || host.endsWith('.localhost')) return true;
+  final ipv4 = _ipv4(host);
+  if (ipv4 != null) return ipv4 >> 24 == 127 || ipv4 == 0;
+  final address = InternetAddress.tryParse(host);
+  if (address == null || address.type != InternetAddressType.IPv6) {
+    return false;
+  }
+  final bytes = address.rawAddress;
+  if (bytes.every((byte) => byte == 0)) return true;
+  if (address.isLoopback) return true;
+  final mapped =
+      bytes.take(10).every((byte) => byte == 0) &&
+      bytes[10] == 0xff &&
+      bytes[11] == 0xff;
+  return mapped && (bytes[12] == 127 || bytes.skip(12).every((b) => b == 0));
+}
+
+int? _ipv4(String host) {
+  final parts = host.split('.');
+  if (parts.isEmpty || parts.length > 4) return null;
+  final values = <int>[];
+  for (final part in parts) {
+    final value = _ipv4Part(part);
+    if (value == null || value < 0) return null;
+    values.add(value);
+  }
+  final last = values.removeLast();
+  if (values.any((value) => value > 0xff)) return null;
+  if (last >= 1 << (8 * (4 - values.length))) return null;
+  var address = 0;
+  for (final value in values) {
+    address = (address << 8) | value;
+  }
+  return (address << (8 * (4 - values.length))) | last;
+}
+
+int? _ipv4Part(String part) {
+  if (part.isEmpty) return null;
+  if (part.startsWith('0x')) return int.tryParse(part.substring(2), radix: 16);
+  if (part.length > 1 && part.startsWith('0')) {
+    return int.tryParse(part.substring(1), radix: 8);
+  }
+  return int.tryParse(part);
 }
 
 bool _isWeb(Uri uri) =>
