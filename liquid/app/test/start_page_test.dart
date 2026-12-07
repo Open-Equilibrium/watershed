@@ -673,7 +673,9 @@ void main() {
     },
   );
 
-  testWidgets('Threads reset auto-settle to T3 Code\'s defaults', (tester) async {
+  testWidgets('Threads reset auto-settle to T3 Code\'s defaults', (
+    tester,
+  ) async {
     await show(tester);
     await tap(tester, find.byTooltip('Settings'));
     await tap(tester, inSettings(find.text('Threads')));
@@ -684,9 +686,15 @@ void main() {
       inSettings(find.byTooltip('Reset auto-settle on merge to default')),
     );
     expect(project.hostSettingsValue.settleOnMerge, isTrue);
-    await tap(tester, inSettings(find.byKey(const Key('auto-settle-inactive'))));
+    await tap(
+      tester,
+      inSettings(find.byKey(const Key('auto-settle-inactive'))),
+    );
     expect(project.hostSettingsValue.settleAfterDays, isNull);
-    await tap(tester, inSettings(find.byTooltip('Reset auto-settle to default')));
+    await tap(
+      tester,
+      inSettings(find.byTooltip('Reset auto-settle to default')),
+    );
     expect(project.hostSettingsValue.settleAfterDays, 7);
   });
 
@@ -715,7 +723,10 @@ void main() {
     await tap(tester, inSettings(find.text('Diffs & pull requests')));
     await tap(tester, inSettings(find.text('Split')));
     expect(diff.value.layout, DiffLayout.split);
-    await tap(tester, inSettings(find.byTooltip('Reset diff layout to default')));
+    await tap(
+      tester,
+      inSettings(find.byTooltip('Reset diff layout to default')),
+    );
     expect(diff.value.layout, DiffLayout.stacked);
   });
 
@@ -754,6 +765,22 @@ void main() {
       );
       expect(inSettings(find.text('v2.1.0')), findsOneWidget);
       expect(inSettings(find.text('Disabled')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Providers reset the text generation model to T3 Code\'s default',
+    (tester) async {
+      await show(tester);
+      project.textGeneration = choiceOf('claude-opus-5-5');
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Providers')));
+      await tap(
+        tester,
+        inSettings(find.byTooltip('Reset text generation model to default')),
+      );
+      expect(project.textGeneration?.model, 'gpt-6-luna');
+      expect(project.textGeneration?.instance, 'codex');
     },
   );
 

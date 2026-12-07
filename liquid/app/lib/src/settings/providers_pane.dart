@@ -23,6 +23,14 @@ class ProvidersPane extends StatefulWidget {
 }
 
 class _ProvidersPaneState extends State<ProvidersPane> {
+  /// T3 Code's default text generation model: Codex's `gpt-6-luna`.
+  static const _defaultChoice = BridgeModelChoice(
+    instance: 'codex',
+    model: 'gpt-6-luna',
+    optionIds: [],
+    values: [],
+  );
+
   List<BridgeProvider>? _providers;
   List<BridgeProviderStatus>? _statuses;
   List<BridgeModelFavorite> _favorites = const [];
@@ -114,13 +122,25 @@ class _ProvidersPaneState extends State<ProvidersPane> {
           ),
           for (final status in _statuses ?? const <BridgeProviderStatus>[])
             _ProviderStatusRow(status: status),
-          Text(
-            textGenerationText.title,
-            style: TextStyle(
-              fontSize: WsMetrics.fsUi,
-              fontWeight: WsMetrics.fwSemibold,
-              color: ws.text,
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                textGenerationText.title,
+                style: TextStyle(
+                  fontSize: WsMetrics.fsUi,
+                  fontWeight: WsMetrics.fwSemibold,
+                  color: ws.text,
+                ),
+              ),
+              if (_choice case final choice?
+                  when choice.instance != _defaultChoice.instance ||
+                      choice.model != _defaultChoice.model)
+                SettingResetIcon(
+                  label: 'Reset text generation model to default',
+                  onPressed: () => unawaited(_set(_defaultChoice)),
+                ),
+            ],
           ),
           Text(
             textGenerationText.description,
