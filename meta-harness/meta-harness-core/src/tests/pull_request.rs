@@ -8,6 +8,7 @@ use super::git::checkout_in;
 use crate::git::pull_request::{files_of, timeline_of};
 use crate::git::{
     Git, LineCount, PullRequestCheck, PullRequestDetail, PullRequestQuery, PullRequestSummary,
+    ReviewVerdict,
 };
 
 const CWD: &str = "/repo";
@@ -341,6 +342,49 @@ fn the_timeline_lists_comments_reviews_and_commits_in_the_order_they_happened() 
     assert_eq!(events[0].author.as_deref(), Some("ann"));
     assert_eq!(events[1].state.as_deref(), Some("APPROVED"));
     assert_eq!(events[2].text, "Looks good");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_timeline_a_review_and_a_comment_reach_t3_as_their_calls() {
+    let (fake, git) = checkout_in(
+        |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+            "pullRequests.activity" => vec![ok(
+                id,
+                json!({
+                    "comments": [{"kind": "issue-comment", "author": {"login": "ann"},
+                        "body": "Looks good", "createdAt": "2026-12-01T10:00:00.000Z",
+                        "reviewState": null}],
+                    "commits": [],
+                }),
+            )],
+            "pullRequests.submitReview" | "pullRequests.comment" => vec![ok(id, Value::Null)],
+            other => panic!("the timeline asked T3 for {other}"),
+        },
+        Some("thread-1"),
+    )
+    .await;
+    let events = git.pull_request_timeline(42).await.unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].text, "Looks good");
+    git.submit_review(42, ReviewVerdict::RequestChanges, "Split it")
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.payloads("pullRequests.submitReview"),
+        vec![
+            json!({"projectId": "project-1", "repository": "owner/repo", "number": 42,
+            "verdict": "request-changes", "body": "Split it", "comments": []})
+        ]
+    );
+    git.comment_on_pull_request(42, "Looks good").await.unwrap();
+    assert_eq!(
+        fake.payloads("pullRequests.comment"),
+        vec![
+            json!({"projectId": "project-1", "repository": "owner/repo", "number": 42,
+            "body": "Looks good"})
+        ]
+    );
 }
 
 fn pull_request(checks: Vec<PullRequestCheck>) -> PullRequestDetail {

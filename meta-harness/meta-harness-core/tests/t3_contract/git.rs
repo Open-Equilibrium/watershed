@@ -167,5 +167,12 @@ async fn a_pull_request_diff_and_review_reach_t3_which_fail_at_github_offline() 
         .await
         .unwrap_err();
     assert!(error.contains("\"operation\":\"submitReview\""), "{error}");
+    let error = checkout.pull_request_timeline(42).await.unwrap_err();
+    assert!(error.contains("\"operation\":\"activity\""), "{error}");
+    let error = checkout
+        .comment_on_pull_request(42, "Looks good")
+        .await
+        .unwrap_err();
+    assert!(error.contains("\"operation\":\"comment\""), "{error}");
     service.stop().await;
 }
