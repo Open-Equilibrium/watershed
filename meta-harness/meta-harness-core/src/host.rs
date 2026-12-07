@@ -226,7 +226,7 @@ impl Host {
     pub async fn set_text_generation_model(&self, choice: &ModelChoice) -> Result<(), String> {
         self.update_settings(json!({
             "textGenerationModelSelection": choice.to_t3(),
-            "sourceControlTextGenerationModelSelection": null,
+            "sourceControlWriterModelSelection": null,
         }))
         .await
     }
