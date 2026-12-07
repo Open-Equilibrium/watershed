@@ -18,6 +18,7 @@ pub struct PullRequestCheck {
 pub struct PullRequestDetail {
     pub number: u64,
     pub title: String,
+    pub body: String,
     pub url: String,
     pub state: String,
     pub draft: bool,
@@ -234,6 +235,7 @@ fn detail(pull: &Value, checks: &Value) -> PullRequestDetail {
     PullRequestDetail {
         number: pull["number"].as_u64().unwrap_or_default(),
         title: text(&pull["title"]),
+        body: text(&pull["body"]),
         url: text(&pull["url"]),
         state,
         draft: pull["isDraft"] == true,

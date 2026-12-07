@@ -42,7 +42,7 @@ fn detail(
         "viewerPermissions": {"actions": permitted, "comment": true, "resolve": true,
             "verdicts": ["comment"], "requestReviewers": true},
         "projectId": "project-1", "projectTitle": "repo", "workspaceRoot": CWD,
-        "repository": "owner/repo", "number": 42, "title": "Add it", "body": "", "url": URL,
+        "repository": "owner/repo", "number": 42, "title": "Add it", "body": "Adds it.\n", "url": URL,
         "author": null, "state": state, "isDraft": draft, "mergeability": mergeability,
         "additions": 12, "deletions": 4, "changedFiles": 3,
         "headBranch": "feature", "baseBranch": "main",
@@ -99,6 +99,7 @@ async fn the_card_reads_the_pull_request_its_checks_and_the_action_it_offers() {
         PullRequestDetail {
             number: 42,
             title: "Add it".to_owned(),
+            body: "Adds it.\n".to_owned(),
             url: URL.to_owned(),
             state: "open".to_owned(),
             draft: false,
@@ -248,6 +249,7 @@ fn pull_request(checks: Vec<PullRequestCheck>) -> PullRequestDetail {
     PullRequestDetail {
         number: 42,
         title: "Add  it\n now".to_owned(),
+        body: String::new(),
         url: URL.to_owned(),
         state: "open".to_owned(),
         draft: false,

@@ -114,3 +114,18 @@ async fn git_commits_branches_pushes_and_compares_branches_with_their_base_as_t3
     );
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_request_read_reaches_t3_which_fails_at_github_offline() {
+    let (_dir, repo, home) = fixture();
+    git(
+        &repo,
+        &["remote", "add", "origin", "git@github.com:owner/repo.git"],
+    );
+    let (service, host) = start_service(&home).await;
+    let checkout = host.project(&repo).await.unwrap().git();
+    checkout.status().await.unwrap();
+    let error = checkout.pull_request(42).await.unwrap_err();
+    assert!(error.contains("getChangeRequest"), "{error}");
+    service.stop().await;
+}
