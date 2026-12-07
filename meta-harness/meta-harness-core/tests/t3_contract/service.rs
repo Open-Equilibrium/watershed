@@ -520,7 +520,8 @@ async fn the_service_refuses_a_client_that_names_no_api_version_or_another() {
             Err(other) => panic!("{other}"),
         };
         assert_eq!(refused.status(), StatusCode::UPGRADE_REQUIRED);
-        assert_eq!(refused.headers()["meta-harness-api"], "3");
+        let version = meta_harness_core::api::API_VERSION.to_string();
+        assert_eq!(refused.headers()["meta-harness-api"], version.as_str());
     }
     service.stop().await;
 }
@@ -528,7 +529,12 @@ async fn the_service_refuses_a_client_that_names_no_api_version_or_another() {
 async fn open_client(
     service: &Service,
 ) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
-    let request = upgrade(&service.url, &service.token, &[("meta-harness-api", "3")]);
+    let version = meta_harness_core::api::API_VERSION.to_string();
+    let request = upgrade(
+        &service.url,
+        &service.token,
+        &[("meta-harness-api", version.as_str())],
+    );
     tokio_tungstenite::connect_async(request).await.unwrap().0
 }
 

@@ -304,3 +304,83 @@ async fn a_preview_is_refused_while_a_listener_holds_the_port_on_a_loopback_addr
     }
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_preview_nobody_reads_pauses_its_server_instead_of_truncating() {
+    let (_dir, repo, home) = fixture();
+    let (service, local) = start_service(&home).await;
+    let port = remote_on_free(&local).await;
+    let url = format!("ws://127.0.0.1:{port}");
+    let code = local
+        .invite(ClientKind::Device, Access::Auto)
+        .await
+        .unwrap();
+    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
+    let device = remote::Host::connect_to(&url, &token, "laptop")
+        .await
+        .unwrap();
+    let thread = device
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start(
+            "Preview a large response",
+            worktree(),
+            Permissions::FullAccess,
+        ))
+        .await
+        .unwrap();
+
+    const TOTAL: usize = 96 * 1024 * 1024;
+    let written = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let named_port = server.local_addr().unwrap().port();
+    let counter = written.clone();
+    tokio::spawn(async move {
+        let (mut socket, _) = server.accept().await.unwrap();
+        let mut request = [0u8; 4096];
+        let _ = socket.read(&mut request).await;
+        let head =
+            format!("HTTP/1.1 200 OK\r\ncontent-length: {TOTAL}\r\nconnection: close\r\n\r\n");
+        socket.write_all(head.as_bytes()).await.unwrap();
+        let chunk = vec![b'x'; 64 * 1024];
+        for _ in 0..TOTAL / chunk.len() {
+            if socket.write_all(&chunk).await.is_err() {
+                return;
+            }
+            counter.fetch_add(chunk.len(), std::sync::atomic::Ordering::SeqCst);
+        }
+    });
+
+    let preview = thread.preview(named_port, 0).await.unwrap();
+    let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", preview.local_port()))
+        .await
+        .unwrap();
+    socket
+        .write_all(b"GET / HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    let mut last = 0;
+    let mut still = 0;
+    while still < 4 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let now = written.load(std::sync::atomic::Ordering::SeqCst);
+        still = if now == last { still + 1 } else { 0 };
+        last = now;
+    }
+    assert!(
+        last < TOTAL / 4,
+        "the server kept writing into an unread tunnel: {last} bytes"
+    );
+
+    let mut answer = Vec::new();
+    socket.read_to_end(&mut answer).await.unwrap();
+    let body = answer
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .map(|end| answer.len() - (end + 4))
+        .unwrap_or_default();
+    assert_eq!(body, TOTAL, "the response arrived truncated");
+    drop(preview);
+    service.stop().await;
+}

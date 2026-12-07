@@ -9,7 +9,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, Semaphore, mpsc};
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -337,6 +337,7 @@ async fn converse(
         }
     });
     let mut streams: HashMap<u64, AbortHandle> = HashMap::new();
+    let mut credits: HashMap<u64, Arc<Semaphore>> = HashMap::new();
     let requests = Arc::new(tokio::sync::Semaphore::new(REQUESTS));
     let mut ping = crate::util::pings();
     let mut heard = tokio::time::Instant::now();
@@ -379,6 +380,7 @@ async fn converse(
             }
         };
         streams.retain(|_, task| !task.is_finished());
+        credits.retain(|id, _| streams.contains_key(id));
         match request {
             api::Request::Call { id, call } => {
                 let Ok(permit) = requests.clone().try_acquire_owned() else {
@@ -399,9 +401,11 @@ async fn converse(
                     break;
                 };
                 let (session, out) = (session.clone(), out.clone());
+                let credit = Arc::new(Semaphore::new(api::PREVIEW_QUEUE));
+                credits.insert(id, credit.clone());
                 let task = tasks.spawn(async move {
                     let _permit = permit;
-                    if let Err(error) = session.stream(id, stream, &out).await {
+                    if let Err(error) = session.stream(id, stream, &out, credit).await {
                         let _ = out.send(frame_of(&Reply::Error { id, error })).await;
                     }
                 });
@@ -412,6 +416,11 @@ async fn converse(
             api::Request::Cancel { cancel } => {
                 if let Some(task) = streams.remove(&cancel) {
                     task.abort();
+                }
+            }
+            api::Request::Credit { credit: id } => {
+                if let Some(credit) = credits.get(&id) {
+                    credit.add_permits(1);
                 }
             }
         }
@@ -771,6 +780,7 @@ impl Session {
         id: u64,
         stream: Stream,
         out: &mpsc::Sender<Message>,
+        credit: Arc<Semaphore>,
     ) -> Result<(), String> {
         if !self.caller.streams() {
             return Err(REFUSED_CALL.to_owned());
@@ -830,8 +840,9 @@ impl Session {
                     .await?;
                 let (items, received) = mpsc::channel(preview::QUEUED);
                 let _relay = preview::Relay::start(socket, admitted, items);
-                let received = unfold(received, |mut received| async move {
-                    Some((received.recv().await?, received))
+                let received = unfold((received, credit), |(mut received, credit)| async move {
+                    credit.acquire().await.ok()?.forget();
+                    Some((received.recv().await?, (received, credit)))
                 });
                 answer(out, id, Value::Null, received).await;
             }
