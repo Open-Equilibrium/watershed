@@ -26,6 +26,7 @@ class ThreadTerminal {
   StreamSubscription<BridgeTerminalEvent>? _events;
   final _pending = <Uint8List>[];
   bool _shown = false;
+  bool _disposed = false;
 
   String get label {
     final number = RegExp(r'^term(?:inal)?-(\d+)').firstMatch(id)?.group(1);
@@ -37,6 +38,10 @@ class ThreadTerminal {
       await _session.terminalOpen(id, cols: _cols, rows: _rows);
     } on Object catch (error) {
       onError('$label did not open: $error');
+      return;
+    }
+    if (_disposed) {
+      await _stop();
       return;
     }
     _events = _session
@@ -57,6 +62,10 @@ class ThreadTerminal {
 
   Future<void> close() async {
     dispose();
+    await _stop();
+  }
+
+  Future<void> _stop() async {
     try {
       await _session.terminalClose(id);
     } on Object catch (error) {
@@ -65,6 +74,7 @@ class ThreadTerminal {
   }
 
   void dispose() {
+    _disposed = true;
     unawaited(_events?.cancel());
     _events = null;
     SchedulerBinding.instance.addPostFrameCallback((_) => controller.dispose());
@@ -72,7 +82,10 @@ class ThreadTerminal {
 
   void _show(BridgeTerminalEvent event) {
     switch (event.kind) {
-      case BridgeTerminalKind.snapshot || BridgeTerminalKind.output:
+      case BridgeTerminalKind.snapshot:
+        controller.write(_bytes('\x1b[2J\x1b[3J\x1b[H'));
+        controller.write(_bytes(event.text));
+      case BridgeTerminalKind.output:
         controller.write(_bytes(event.text));
       case BridgeTerminalKind.cleared:
         controller.clear();

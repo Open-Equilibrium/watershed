@@ -948,6 +948,7 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   Future<BridgeHostResources> hostResources() async => hostLoad;
 
+  Completer<void>? openGate;
   final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
 
   StreamController<BridgeTerminalEvent> _terminal(String terminal) =>
@@ -966,7 +967,10 @@ class FakeSession with CallHooks implements SessionBackend {
     String terminal, {
     required int cols,
     required int rows,
-  }) async => calls.add('terminal open $terminal ${cols}x$rows');
+  }) async {
+    calls.add('terminal open $terminal ${cols}x$rows');
+    await openGate?.future;
+  }
 
   @override
   Stream<BridgeTerminalEvent> terminalEvents(

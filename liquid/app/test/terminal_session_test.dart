@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -51,6 +52,42 @@ void main() {
       'terminal write term-1 ${jsonEncode('ls')}',
       'terminal write term-1 ${jsonEncode(' -la\n')}',
     ]);
+  });
+
+  test(
+    'a terminal closed while its shell opens stops that shell too',
+    () async {
+      final session = FakeSession()..openGate = Completer<void>();
+      final terminal = ThreadTerminal('term-1', session, onError: (_) {});
+      final opening = terminal.open();
+      await pumpEventQueue();
+      await terminal.close();
+      session.openGate!.complete();
+      await opening;
+      expect(
+        session.calls.where((call) => call == 'terminal close term-1'),
+        hasLength(2),
+      );
+    },
+  );
+
+  test('a snapshot replaces what the terminal shows', () async {
+    final session = FakeSession();
+    final terminal = ThreadTerminal('term-1', session, onError: (_) {});
+    addTearDown(terminal.close);
+    await terminal.open();
+
+    session.emitTerminal(
+      'term-1',
+      _event(BridgeTerminalKind.snapshot, 'old\r\n'),
+    );
+    session.emitTerminal(
+      'term-1',
+      _event(BridgeTerminalKind.snapshot, 'new\r\n'),
+    );
+    await pumpEventQueue();
+    expect(_screen(terminal), contains('new'));
+    expect(_screen(terminal), isNot(contains('old')));
   });
 
   test('the shell\'s history and output are drawn in the terminal', () async {
