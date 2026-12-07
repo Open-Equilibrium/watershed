@@ -36,6 +36,27 @@ pub(super) fn resume(shared: &Arc<Shared>) {
     detached.push(task.abort_handle());
 }
 
+pub(crate) fn resumable(handoff: &Handoff) -> Option<(String, String)> {
+    match handoff {
+        Handoff::Pending {
+            handoff_id,
+            environment_id,
+            ..
+        }
+        | Handoff::Departing {
+            handoff_id,
+            environment_id,
+            ..
+        }
+        | Handoff::Departed {
+            handoff_id,
+            environment_id,
+            ..
+        } => Some((handoff_id.clone(), environment_id.clone())),
+        Handoff::Failed { .. } => None,
+    }
+}
+
 async fn rearm(shared: Arc<Shared>) {
     let listed = match crate::agents::list(&shared.store.db(), &shared.home) {
         Ok(listed) => listed,
@@ -53,28 +74,14 @@ async fn rearm(shared: Arc<Shared>) {
                 continue;
             }
         };
-        match thread.snapshot().handoff {
-            Some(Handoff::Pending {
-                handoff_id,
-                environment_id,
-                ..
-            })
-            | Some(Handoff::Departing {
-                handoff_id,
-                environment_id,
-                ..
-            })
-            | Some(Handoff::Departed {
-                handoff_id,
-                environment_id,
-                ..
-            }) => once_departed(shared.clone(), thread, environment_id, handoff_id),
-            Some(Handoff::Failed { .. }) | None => {}
+        let resume = thread.snapshot().handoff.as_ref().and_then(resumable);
+        if let Some((handoff_id, environment_id)) = resume {
+            once_departed(shared.clone(), thread, environment_id, handoff_id);
         }
     }
 }
 
-enum Settled {
+pub(crate) enum Settled {
     Departed(String),
     Failed,
     Over,
@@ -101,17 +108,20 @@ async fn depart(
     environment: &str,
     handoff_id: &str,
 ) -> Result<(), String> {
+    match settle(thread, handoff_id).await? {
+        Settled::Departed(departed_as) => carry(shared, thread, environment, &departed_as).await,
+        Settled::Failed | Settled::Over => Ok(()),
+    }
+}
+
+pub(crate) async fn settle(thread: &Thread, handoff_id: &str) -> Result<Settled, String> {
     let mut seen = false;
     loop {
         let (snapshot, mut events) = thread.subscribe();
         let mut current = snapshot.handoff;
         loop {
-            match settled(current.as_ref(), handoff_id, &mut seen) {
-                Some(Settled::Departed(departed_as)) => {
-                    return carry(shared, thread, environment, &departed_as).await;
-                }
-                Some(Settled::Failed | Settled::Over) => return Ok(()),
-                None => {}
+            if let Some(outcome) = settled(current.as_ref(), handoff_id, &mut seen) {
+                return Ok(outcome);
             }
             if events.recv().await.is_none() {
                 break;
@@ -210,5 +220,19 @@ mod tests {
             settled(None, "mine", &mut seen),
             Some(Settled::Over)
         ));
+    }
+
+    #[test]
+    fn a_restart_resumes_a_move_that_is_pending_or_departed_but_not_a_failed_one() {
+        let expected = Some(("mine".to_owned(), "env-b".to_owned()));
+        assert_eq!(resumable(&pending("mine")), expected);
+        assert_eq!(resumable(&departed("mine", "thread:import:1")), expected);
+        let failed = Handoff::Failed {
+            handoff_id: "mine".to_owned(),
+            environment_id: "env-b".to_owned(),
+            label: "B".to_owned(),
+            last_error: "refused".to_owned(),
+        };
+        assert_eq!(resumable(&failed), None);
     }
 }

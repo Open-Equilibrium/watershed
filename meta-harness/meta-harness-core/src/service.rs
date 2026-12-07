@@ -16,7 +16,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 
 mod admit;
 mod agents;
-mod carry;
+pub(crate) mod carry;
 pub(crate) mod listener;
 
 use crate::api::{
@@ -577,6 +577,13 @@ impl Session {
                 to(())
             }
             HostsCall::Revoke(name) => {
+                let label = hosts::t3_label(&shared.store.db(), &name)?;
+                if let Some(label) = label {
+                    shared
+                        .links
+                        .end_link_sessions(&hosts::link_session_label(&label))
+                        .await?;
+                }
                 let had_client = hosts::revoke(&shared.store.db(), &name)?;
                 let _ = shared.revoked.send(name.clone());
                 if had_client {

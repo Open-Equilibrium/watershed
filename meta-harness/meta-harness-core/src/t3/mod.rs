@@ -7,7 +7,7 @@ pub(crate) mod server;
 
 pub use live::Watch;
 
-pub(crate) use cli::{link, links, pairing_code, unlink};
+pub(crate) use cli::{end_session, link, links, pairing_code, sessions, unlink};
 pub(crate) use client::{Client, Failure, Subscription};
 pub(crate) use projection::{Change, Projection, prompt_of};
 pub(crate) use server::Server;

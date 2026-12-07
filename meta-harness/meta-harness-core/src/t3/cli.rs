@@ -129,6 +129,41 @@ pub(crate) async fn link(
     .map(|_| ())
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct Session {
+    #[serde(rename = "sessionId")]
+    pub(crate) id: String,
+    pub(crate) subject: String,
+    pub(crate) client: SessionClient,
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct SessionClient {
+    pub(crate) label: Option<String>,
+}
+
+pub(crate) async fn sessions(binary: &Path, home: &Path) -> Result<Vec<Session>, String> {
+    let text = run(
+        binary,
+        home,
+        "list the sessions",
+        &["auth", "session", "list", "--json"],
+    )
+    .await?;
+    serde_json::from_str(&text).map_err(|e| format!("T3 listed its sessions unexpectedly: {e}"))
+}
+
+pub(crate) async fn end_session(binary: &Path, home: &Path, id: &str) -> Result<(), String> {
+    run(
+        binary,
+        home,
+        "end a session",
+        &["auth", "session", "revoke", id],
+    )
+    .await
+    .map(|_| ())
+}
+
 pub(crate) async fn unlink(binary: &Path, home: &Path, environment_id: &str) -> Result<(), String> {
     run(
         binary,

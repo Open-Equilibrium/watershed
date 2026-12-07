@@ -55,3 +55,31 @@ async fn a_host_links_another_hosts_t3_through_t3s_peer_link_behind_the_switch_a
     assert!(a.hosts().await.unwrap().hosts.is_empty());
     assert!(t3_environments(&home_a).is_empty());
 }
+
+fn link_sessions(home: &Path, label: &str) -> Vec<serde_json::Value> {
+    t3_json(home, &["auth", "session", "list", "--json"])
+        .into_iter()
+        .filter(|session| session["subject"] == "mcp-client" && session["client"]["label"] == label)
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_a_linked_host_ends_the_t3_session_its_link_made() {
+    let dir = tempdir::Dir::new();
+    let (link, _name) = linked(dir.path()).await;
+    let session = format!("T3 Code · {}", link.a.1.environment_name().await.unwrap());
+    let client = link.a.1.hosts().await.unwrap().hosts[0].client.clone();
+    let home_b = dir.path().join("b");
+    assert_eq!(
+        link_sessions(&home_b, &session).len(),
+        1,
+        "the link made a session here"
+    );
+
+    link.b.1.revoke_client(&client).await.unwrap();
+
+    assert!(
+        link_sessions(&home_b, &session).is_empty(),
+        "the linked T3 is refused after revoke"
+    );
+}

@@ -199,6 +199,17 @@ impl Links {
         Ok(host.client)
     }
 
+    pub(crate) async fn end_link_sessions(&self, session_label: &str) -> Result<(), String> {
+        for session in t3::sessions(&self.t3, &self.t3_home).await? {
+            if session.subject == "mcp-client"
+                && session.client.label.as_deref() == Some(session_label)
+            {
+                t3::end_session(&self.t3, &self.t3_home, &session.id).await?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) async fn list(&self, store: &Store) -> Result<HostList, String> {
         let listed = t3::links(&self.t3, &self.t3_home).await?;
         let hosts = linked(&store.db())?
