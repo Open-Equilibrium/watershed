@@ -13,7 +13,7 @@ use crate::hosts::Access;
 use crate::thread::TurnStatus;
 use crate::{AgentEvent, StartThread, Thread, Workspace, handoff};
 
-const RETRY: Duration = Duration::from_secs(10);
+pub(super) const RETRY: Duration = Duration::from_secs(10);
 const MAX_LABEL_CHARS: usize = 200;
 
 type Found = (AgentChangeKind, Option<String>, Option<String>);

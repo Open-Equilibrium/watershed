@@ -1,7 +1,7 @@
 use super::fake_t3::{Fake, chunk, ok};
 use super::thread::{attach, projection};
 use crate::Thread;
-use crate::service::carry::{Settled, settle};
+use crate::service::carry::{Settled, retry_until_resumed, settle};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -61,7 +61,7 @@ async fn a_move_still_pending_across_a_reconnect_settles_with_its_departure() {
     .await;
     let watch = tokio::spawn({
         let thread = thread.clone();
-        async move { settle(&thread, "mine").await }
+        async move { settle(&thread, "mine", false).await }
     });
     until_seen(&thread).await;
     fake.drop_connection();
@@ -86,7 +86,7 @@ async fn a_move_started_after_a_failed_one_is_not_ended_by_that_failure() {
     .await;
     let watch = tokio::spawn({
         let thread = thread.clone();
-        async move { settle(&thread, "retry").await }
+        async move { settle(&thread, "retry", false).await }
     });
     until_seen(&thread).await;
     fake.drop_connection();
@@ -100,4 +100,49 @@ async fn a_move_started_after_a_failed_one_is_not_ended_by_that_failure() {
         matches!(outcome, Settled::Departed(ref id) if id == "thread:import:2"),
         "the failure of the earlier move ended the retry's watch"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_cancelled_before_its_first_sighting_ends_its_watch() {
+    let (_fake, thread) = moving(vec![snapshot(1, Value::Null)]).await;
+    let outcome = tokio::time::timeout(Duration::from_secs(10), settle(&thread, "mine", true))
+        .await
+        .expect("the cancelled move ends its watch")
+        .unwrap();
+    assert!(matches!(outcome, Settled::Over));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resume_that_fails_while_t3_is_not_ready_is_retried_until_it_works() {
+    let (_stop, mut stopping) = tokio::sync::watch::channel(false);
+    let attempts = AtomicUsize::new(0);
+    retry_until_resumed(&mut stopping, Duration::from_millis(1), || {
+        let attempt = attempts.fetch_add(1, Ordering::SeqCst);
+        async move {
+            if attempt < 2 {
+                Err("T3 is not ready".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+    })
+    .await;
+    assert_eq!(attempts.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resume_retry_ends_when_the_service_stops() {
+    let (stop, mut stopping) = tokio::sync::watch::channel(false);
+    stop.send(true).unwrap();
+    let attempts = AtomicUsize::new(0);
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        retry_until_resumed(&mut stopping, Duration::from_secs(3600), || {
+            attempts.fetch_add(1, Ordering::SeqCst);
+            async { Err("T3 is not ready".to_owned()) }
+        }),
+    )
+    .await
+    .expect("the retry ends with the service");
+    assert_eq!(attempts.load(Ordering::SeqCst), 1);
 }

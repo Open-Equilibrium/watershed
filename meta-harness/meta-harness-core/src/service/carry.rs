@@ -1,5 +1,10 @@
+use std::collections::HashSet;
+use std::future::Future;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use tokio::sync::watch;
 
 use super::{Shared, agents};
 use crate::handoff::Handoff;
@@ -58,25 +63,44 @@ pub(crate) fn resumable(handoff: &Handoff) -> Option<(String, String)> {
 }
 
 async fn rearm(shared: Arc<Shared>) {
-    let listed = match crate::agents::list(&shared.store.db(), &shared.home) {
-        Ok(listed) => listed,
-        Err(error) => return eprintln!("meta: the moves of the agents are not resumed: {error}"),
-    };
+    let mut stopping = shared.stopping.clone();
+    let armed = Mutex::new(HashSet::new());
+    retry_until_resumed(&mut stopping, agents::RETRY, || rearm_pass(&shared, &armed)).await;
+}
+
+async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Result<(), String> {
+    let listed = crate::agents::list(&shared.store.db(), &shared.home)?;
     for agent in listed {
-        let opened = match shared.host.project(Path::new(&agent.root)).await {
-            Ok(project) => project.open(&agent.thread).await,
-            Err(error) => Err(error),
-        };
-        let thread = match opened {
-            Ok(thread) => thread,
-            Err(error) => {
-                eprintln!("meta: the agent {} is not resumed: {error}", agent.name);
-                continue;
-            }
-        };
+        if crate::util::lock(armed).contains(&agent.id) {
+            continue;
+        }
+        let project = shared.host.project(Path::new(&agent.root)).await?;
+        let thread = project.open(&agent.thread).await?;
+        crate::util::lock(armed).insert(agent.id.clone());
         let resume = thread.snapshot().handoff.as_ref().and_then(resumable);
         if let Some((handoff_id, environment_id)) = resume {
             once_departed(shared.clone(), thread, environment_id, handoff_id);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn retry_until_resumed<F, Fut>(
+    stopping: &mut watch::Receiver<bool>,
+    every: Duration,
+    mut attempt: F,
+) where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<(), String>>,
+{
+    loop {
+        match attempt().await {
+            Ok(()) => return,
+            Err(error) => eprintln!("meta: the moves of the agents wait to be resumed: {error}"),
+        }
+        tokio::select! {
+            () = tokio::time::sleep(every) => {}
+            _ = stopping.wait_for(|stop| *stop) => return,
         }
     }
 }
@@ -87,7 +111,12 @@ pub(crate) enum Settled {
     Over,
 }
 
-fn settled(handoff: Option<&Handoff>, handoff_id: &str, seen: &mut bool) -> Option<Settled> {
+fn settled(
+    handoff: Option<&Handoff>,
+    handoff_id: &str,
+    seen: &mut bool,
+    started: bool,
+) -> Option<Settled> {
     match handoff {
         Some(handoff) if handoff.handoff_id() == handoff_id => match handoff {
             Handoff::Departed { thread_id, .. } => Some(Settled::Departed(thread_id.clone())),
@@ -97,7 +126,8 @@ fn settled(handoff: Option<&Handoff>, handoff_id: &str, seen: &mut bool) -> Opti
                 None
             }
         },
-        Some(_) | None if *seen => Some(Settled::Over),
+        None if started || *seen => Some(Settled::Over),
+        Some(_) if *seen => Some(Settled::Over),
         Some(_) | None => None,
     }
 }
@@ -108,19 +138,23 @@ async fn depart(
     environment: &str,
     handoff_id: &str,
 ) -> Result<(), String> {
-    match settle(thread, handoff_id).await? {
+    match settle(thread, handoff_id, true).await? {
         Settled::Departed(departed_as) => carry(shared, thread, environment, &departed_as).await,
         Settled::Failed | Settled::Over => Ok(()),
     }
 }
 
-pub(crate) async fn settle(thread: &Thread, handoff_id: &str) -> Result<Settled, String> {
+pub(crate) async fn settle(
+    thread: &Thread,
+    handoff_id: &str,
+    started: bool,
+) -> Result<Settled, String> {
     let mut seen = false;
     loop {
         let (snapshot, mut events) = thread.subscribe();
         let mut current = snapshot.handoff;
         loop {
-            if let Some(outcome) = settled(current.as_ref(), handoff_id, &mut seen) {
+            if let Some(outcome) = settled(current.as_ref(), handoff_id, &mut seen, started) {
                 return Ok(outcome);
             }
             if events.recv().await.is_none() {
@@ -176,10 +210,10 @@ mod tests {
     #[test]
     fn another_moves_outcome_is_ignored_while_this_move_is_pending() {
         let mut seen = false;
-        assert!(settled(Some(&departed("other", "t")), "mine", &mut seen).is_none());
-        assert!(settled(None, "mine", &mut seen).is_none());
+        assert!(settled(Some(&departed("other", "t")), "mine", &mut seen, false).is_none());
+        assert!(settled(None, "mine", &mut seen, false).is_none());
         assert!(!seen);
-        assert!(settled(Some(&pending("mine")), "mine", &mut seen).is_none());
+        assert!(settled(Some(&pending("mine")), "mine", &mut seen, false).is_none());
         assert!(seen);
     }
 
@@ -190,6 +224,7 @@ mod tests {
             Some(&departed("mine", "thread:import:1")),
             "mine",
             &mut seen,
+            false,
         );
         assert!(matches!(outcome, Some(Settled::Departed(thread)) if thread == "thread:import:1"));
     }
@@ -204,7 +239,7 @@ mod tests {
         };
         let mut seen = false;
         assert!(matches!(
-            settled(Some(&failed), "mine", &mut seen),
+            settled(Some(&failed), "mine", &mut seen, false),
             Some(Settled::Failed)
         ));
     }
@@ -213,11 +248,11 @@ mod tests {
     fn a_later_or_cancelled_move_supersedes_this_watch() {
         let mut seen = true;
         assert!(matches!(
-            settled(Some(&pending("retry")), "mine", &mut seen),
+            settled(Some(&pending("retry")), "mine", &mut seen, false),
             Some(Settled::Over)
         ));
         assert!(matches!(
-            settled(None, "mine", &mut seen),
+            settled(None, "mine", &mut seen, false),
             Some(Settled::Over)
         ));
     }
