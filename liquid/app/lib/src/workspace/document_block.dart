@@ -60,7 +60,9 @@ class _DocumentBlockState extends State<DocumentBlock> {
     try {
       final pdf = media.size <= maxShown
           ? await PdfPages.open(
-              await state.workspace.readAttachment(attachment: media.attachment),
+              await state.workspace.readAttachment(
+                attachment: media.attachment,
+              ),
             )
           : await PdfPages.openRanged(
               media.size,

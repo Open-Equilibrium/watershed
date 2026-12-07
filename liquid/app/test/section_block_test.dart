@@ -313,30 +313,37 @@ void main() {
     expect(editorOf(tester, 1).focus.hasFocus, isTrue);
   });
 
-  testWidgets('= in a Section opens a formula whose value stays in the Section', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('Spent ')]);
-    kit.fake.computed['1+2'] = '3';
-    await place(tester, 0, (para: 0, offset: 6));
-    await typeIn(tester, '=');
-    expect(find.byType(FormulaField), findsOneWidget);
-    expect(sections(), [
-      ['Spent '],
-    ], reason: 'the = itself is not typed');
+  testWidgets(
+    '= in a Section opens a formula whose value stays in the Section',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Spent ')]);
+      kit.fake.computed['1+2'] = '3';
+      await place(tester, 0, (para: 0, offset: 6));
+      await typeIn(tester, '=');
+      expect(find.byType(FormulaField), findsOneWidget);
+      expect(sections(), [
+        ['Spent '],
+      ], reason: 'the = itself is not typed');
 
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: '1+2', selection: TextSelection.collapsed(offset: 3)),
-    );
-    await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(sections(), [
-      ['Spent 3'],
-    ]);
-    expect(find.byType(FormulaField), findsNothing);
-    expect(editorOf(tester, 0).caret, (para: 0, offset: 7), reason: 'after the value');
-  });
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '1+2',
+          selection: TextSelection.collapsed(offset: 3),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Spent 3'],
+      ]);
+      expect(find.byType(FormulaField), findsNothing);
+      expect(editorOf(tester, 0).caret, (
+        para: 0,
+        offset: 7,
+      ), reason: 'after the value');
+    },
+  );
 
   testWidgets('a space right after = closes the formula and keeps a plain =', (
     tester,
@@ -373,7 +380,10 @@ void main() {
     await place(tester, 0, (para: 0, offset: 6));
     await typeIn(tester, '=');
     tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: '1+2', selection: TextSelection.collapsed(offset: 3)),
+      const TextEditingValue(
+        text: '1+2',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
     );
     await tester.pumpAndSettle();
     await key(tester, LogicalKeyboardKey.enter);
@@ -385,14 +395,19 @@ void main() {
         .state<ParagraphViewState>(find.byType(ParagraphView).first)
         .renderParagraph!;
     final box = paragraph
-        .getBoxesForSelection(const TextSelection(baseOffset: 6, extentOffset: 7))
+        .getBoxesForSelection(
+          const TextSelection(baseOffset: 6, extentOffset: 7),
+        )
         .single;
     final left = box.toRect().centerLeft + const Offset(2, 0);
     await tester.tapAt(paragraph.localToGlobal(left));
     await tester.pumpAndSettle();
     expect(find.byType(FormulaField), findsOneWidget);
     tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: '1+2*2', selection: TextSelection.collapsed(offset: 5)),
+      const TextEditingValue(
+        text: '1+2*2',
+        selection: TextSelection.collapsed(offset: 5),
+      ),
     );
     await tester.pumpAndSettle();
     await key(tester, LogicalKeyboardKey.enter);

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 
 import '../controls.dart';
+import 'chat_settings.dart';
 import '../diff/review_comment_views.dart';
 import '../text.dart';
 import '../menu.dart';
@@ -41,6 +42,7 @@ class ActionArea extends StatefulWidget {
     required this.composer,
     required this.onSent,
     this.composerFocus,
+    this.chatSettings,
   });
 
   final SessionState state;
@@ -48,6 +50,8 @@ class ActionArea extends StatefulWidget {
   final FocusNode? composerFocus;
 
   final VoidCallback onSent;
+
+  final ChatSettingsController? chatSettings;
 
   @override
   State<ActionArea> createState() => _ActionAreaState();
@@ -125,6 +129,7 @@ class _ActionAreaState extends State<ActionArea> {
                       controller: widget.composer,
                       focusNode: widget.composerFocus,
                       onSent: widget.onSent,
+                      chatSettings: widget.chatSettings,
                     );
             },
           ),
@@ -203,12 +208,15 @@ class Composer extends StatefulWidget {
     required this.controller,
     required this.onSent,
     this.focusNode,
+    this.chatSettings,
   });
 
   final SessionState state;
   final TextEditingController controller;
   final FocusNode? focusNode;
   final VoidCallback onSent;
+
+  final ChatSettingsController? chatSettings;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -228,9 +236,16 @@ class _ComposerState extends State<Composer> {
     discard: (address, id) => widget.state.discardAttachment(address, id),
   );
 
+  /// Whether Enter steers a running agent, as the Chat's follow-up behavior says.
+  bool get steerFirst =>
+      (widget.chatSettings?.value.followUp ?? FollowUp.steer) == FollowUp.steer;
+
+  void _settingsChanged() => setState(() {});
+
   @override
   void initState() {
     super.initState();
+    widget.chatSettings?.addListener(_settingsChanged);
     widget.controller.addListener(_offer);
     widget.state.runningInstances.addListener(_offer);
     widget.state.agents.list.addListener(_offer);
@@ -321,6 +336,7 @@ class _ComposerState extends State<Composer> {
   @override
   void dispose() {
     widget.controller.removeListener(_offer);
+    widget.chatSettings?.removeListener(_settingsChanged);
     widget.state.runningInstances.removeListener(_offer);
     widget.state.agents.list.removeListener(_offer);
     widget.focusNode?.onKeyEvent = null;
@@ -698,8 +714,10 @@ class _ComposerState extends State<Composer> {
                       Expanded(
                         child: CallbackShortcuts(
                           bindings: keys.bind({
-                            Command.send: () => _send(steer: busy),
-                            Command.queue: () => _send(steer: false),
+                            Command.send: () =>
+                                _send(steer: busy && steerFirst),
+                            Command.queue: () =>
+                                _send(steer: busy && !steerFirst),
                             Command.steerQueued: () => _sendQueuedNow(state),
                             Command.sendInNewThread: () =>
                                 _sendInNewThread(state),
@@ -791,17 +809,26 @@ class _ComposerState extends State<Composer> {
                       )
                     else ...[
                       if (busy) ...[
-                        Hint(keys.hint(Command.queue, 'queue')),
+                        Hint(
+                          keys.hint(
+                            Command.queue,
+                            steerFirst ? 'queue' : 'steer',
+                          ),
+                        ),
                         const SizedBox(width: WsMetrics.space3),
                       ],
                       PrimaryButton(
                         label: editing != null
                             ? 'Update queued message'
+                            : busy && !steerFirst
+                            ? 'Queue message'
                             : busy
                             ? 'Steer message'
                             : 'Submit message',
                         shortcut: keys.label(Command.send),
-                        onPressed: sendable ? () => _send(steer: busy) : null,
+                        onPressed: sendable
+                            ? () => _send(steer: busy && steerFirst)
+                            : null,
                         disabledReason: blocked,
                       ),
                     ],

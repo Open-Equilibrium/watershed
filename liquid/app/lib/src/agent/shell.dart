@@ -15,6 +15,7 @@ import '../text.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
+import 'chat_settings.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
 import '../session/projects.dart';
@@ -22,6 +23,7 @@ import '../session/session_state.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
+import '../settings/client_pages.dart';
 import '../settings/providers_pane.dart';
 import '../settings/source_control_pane.dart';
 import '../settings_page.dart';
@@ -69,6 +71,7 @@ class AgentShell extends StatefulWidget {
     this.agentProblem,
     this.shortcuts,
     this.diffSettings,
+    this.chatSettings,
     this.cardSettings,
     this.whiteboardInks,
     this.appearance,
@@ -91,6 +94,8 @@ class AgentShell extends StatefulWidget {
   final ShortcutController? shortcuts;
 
   final DiffSettingsController? diffSettings;
+
+  final ChatSettingsController? chatSettings;
 
   final SessionCardSettingsController? cardSettings;
 
@@ -124,12 +129,14 @@ class _AgentShellState extends State<AgentShell> {
       : AgentCards(state: widget.state!, workspace: widget.workspace!);
   late final _shortcuts = widget.shortcuts ?? ShortcutController.memory();
   late final _diffSettings = widget.diffSettings ?? DiffSettingsController();
+  late final _chatSettings = widget.chatSettings ?? ChatSettingsController();
   late final _cardSettings =
       widget.cardSettings ?? SessionCardSettingsController();
 
   late final _saved = <SavedSettings<Object?>?>[
     _shortcuts,
     _diffSettings,
+    _chatSettings,
     _cardSettings,
     widget.appearance,
     widget.whiteboardInks,
@@ -753,6 +760,8 @@ class _AgentShellState extends State<AgentShell> {
                 onClose: _toggleSettings,
                 saveFailure: _saveFailure,
                 onDismissSaveFailure: () => _saveFailure.value = null,
+                chat: ChatPane(settings: _chatSettings),
+                diffs: DiffsPane(settings: _diffSettings),
                 providers: host == null ? null : ProvidersPane(host: host),
                 threads: host == null ? null : ThreadsPane(host: host),
                 sourceControl: host == null
@@ -886,6 +895,7 @@ class _AgentShellState extends State<AgentShell> {
                         composer: _composer,
                         composerFocus: _composerFocus,
                         onSent: _sent,
+                        chatSettings: _chatSettings,
                       ),
                     );
                     return SessionCardArea(
@@ -913,6 +923,7 @@ class _AgentShellState extends State<AgentShell> {
                         cards: _cards,
                         finding: _finding,
                         onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
+                        chatSettings: _chatSettings,
                       ),
                     );
                   },

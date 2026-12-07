@@ -12,6 +12,7 @@ import 'src/agent_hosts/agent_hosts.dart';
 import 'src/app.dart';
 import 'src/appearance.dart';
 import 'src/diff/diff_settings.dart';
+import 'src/agent/chat_settings.dart';
 import 'src/agent/session_card_settings.dart';
 import 'src/agent/skills_offer.dart';
 import 'src/launch.dart';
@@ -84,6 +85,9 @@ Future<void> main() async {
       shortcuts: await ShortcutController.load(
         ShortcutStore(File('$settings/shortcuts.json')),
         const ChannelLiquidKeyHost(),
+      ),
+      chatSettings: await ChatSettingsController.load(
+        SettingsFile(File('$settings/chat.json')),
       ),
       diffSettings: await DiffSettingsController.load(
         SettingsFile(File('$settings/diff.json')),

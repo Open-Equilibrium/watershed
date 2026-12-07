@@ -13,6 +13,7 @@ class DiffSettings {
     this.wordWrap = true,
     this.fileTree = true,
     this.hideTestFiles = false,
+    this.filesCollapsed = false,
     this.width,
   });
 
@@ -22,6 +23,7 @@ class DiffSettings {
     wordWrap: json['wordWrap'] != false,
     fileTree: json['fileTree'] != false,
     hideTestFiles: json['hideTestFiles'] == true,
+    filesCollapsed: json['filesCollapsed'] == true,
     width: switch (json['width']) {
       final num width when width.isFinite => width.toDouble(),
       _ => null,
@@ -38,6 +40,9 @@ class DiffSettings {
 
   final bool hideTestFiles;
 
+  /// T3 Code's default diff file state: every file starts collapsed when the diff opens.
+  final bool filesCollapsed;
+
   final double? width;
 
   DiffSettings copyWith({
@@ -46,6 +51,7 @@ class DiffSettings {
     bool? wordWrap,
     bool? fileTree,
     bool? hideTestFiles,
+    bool? filesCollapsed,
     double? width,
   }) => DiffSettings(
     layout: layout ?? this.layout,
@@ -53,6 +59,7 @@ class DiffSettings {
     wordWrap: wordWrap ?? this.wordWrap,
     fileTree: fileTree ?? this.fileTree,
     hideTestFiles: hideTestFiles ?? this.hideTestFiles,
+    filesCollapsed: filesCollapsed ?? this.filesCollapsed,
     width: width ?? this.width,
   );
 
@@ -62,6 +69,7 @@ class DiffSettings {
     'wordWrap': wordWrap,
     'fileTree': fileTree,
     'hideTestFiles': hideTestFiles,
+    'filesCollapsed': filesCollapsed,
     'width': ?width,
   };
 }

@@ -59,6 +59,9 @@ class _DiffViewState extends State<DiffView> {
 
   final _folded = <String>{};
   final _collapsed = <String>{};
+
+  /// Whether the first changes have been shown; the default file state applies only then.
+  var _opened = false;
   final _keys = <String, GlobalKey>{};
 
   final _scroll = ScrollController();
@@ -72,10 +75,8 @@ class _DiffViewState extends State<DiffView> {
     final shown = widget.state.diff.shownScope.value;
     final turn = widget.state.diff.shown.value?.to.number;
     final (sectionId, title) = switch (shown) {
-      OneTurn() || LatestTurn() when turn != null => (
-        'turn:$turn',
-        'Turn $turn',
-      ),
+      OneTurn() ||
+      LatestTurn() when turn != null => ('turn:$turn', 'Turn $turn'),
       AllTurns() => ('all-turns', 'All turns'),
       UncommittedChanges() => ('uncommitted', 'Uncommitted changes'),
       BranchChanges() => ('branch', 'Branch changes'),
@@ -137,6 +138,10 @@ class _DiffViewState extends State<DiffView> {
       _changes = changes;
       _loaded = true;
       _generation++;
+      if (!_opened && widget.settings.value.filesCollapsed) {
+        _collapsed.addAll(changes.map((change) => change.path));
+      }
+      _opened = true;
       _selected =
           changes
               .where((change) => change.path == _selected?.path)

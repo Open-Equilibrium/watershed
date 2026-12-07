@@ -40,7 +40,9 @@ BridgeReviewComment reviewCommentOf({
     endIndex: end,
     rangeLabel: range,
     text: text.trim(),
-    diff: selected.map((line) => '${_signOf(line.kind)}${line.text}').join('\n'),
+    diff: selected
+        .map((line) => '${_signOf(line.kind)}${line.text}')
+        .join('\n'),
     fenceLanguage: 'diff',
   );
 }

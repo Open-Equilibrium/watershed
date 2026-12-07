@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -34,6 +35,7 @@ void main() {
     List<BridgeProvider>? providers,
     List<BridgeThreadSummary> threads = const [],
     Size size = const Size(1600, 900),
+    DiffSettingsController? diff,
   }) async {
     await tester.binding.setSurfaceSize(size);
     project = FakeAgentHost()
@@ -51,7 +53,7 @@ void main() {
       ..gitBackend.refList.add(refOf('develop'));
     state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    await pumpApp(tester, AgentShell(state: state));
+    await pumpApp(tester, AgentShell(state: state, diffSettings: diff));
   }
 
   Future<void> sendFirst(WidgetTester tester, String text) async {
@@ -425,6 +427,20 @@ void main() {
       await tap(tester, inSettings(find.text('Worktrees')));
       await tap(tester, inSettings(find.byKey(const Key('start-from-remote'))));
       expect(project.hostSettingsValue.startFromRemote, isFalse);
+    },
+  );
+
+  testWidgets(
+    'Diffs shows the layout and default file state, saved to Liquid',
+    (tester) async {
+      final diff = DiffSettingsController();
+      await show(tester, diff: diff);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, inSettings(find.text('Diffs & pull requests')));
+      await tap(tester, inSettings(find.text('Collapsed')));
+      expect(diff.value.filesCollapsed, isTrue);
+      await tap(tester, inSettings(find.text('Split')));
+      expect(diff.value.layout, DiffLayout.split);
     },
   );
 

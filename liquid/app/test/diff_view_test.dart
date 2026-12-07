@@ -150,6 +150,26 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a diff opens with its files collapsed when the default file state is Collapsed',
+    (tester) async {
+      await show(
+        tester,
+        turns: twoTurns,
+        changes: [fileOf('a.txt'), fileOf('b.txt')],
+        diffSettings: DiffSettingsController(
+          const DiffSettings(filesCollapsed: true),
+        ),
+        patches: {
+          'a.txt': '@@ -1 +1 @@\n-a\n+first file\n',
+          'b.txt': '@@ -1 +1 @@\n-b\n+second file\n',
+        },
+      );
+      expect(containing('first file'), findsNothing);
+      expect(find.text('Expand all files'), findsOneWidget);
+    },
+  );
+
   testWidgets('Hide test files hides test and mock files, and says how many', (
     tester,
   ) async {

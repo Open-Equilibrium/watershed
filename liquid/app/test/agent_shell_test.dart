@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/session_card.dart';
 import 'package:liquid/src/agent/start_page.dart';
@@ -45,6 +46,7 @@ void main() {
     Size size = const Size(1600, 900),
     bool builtIn = false,
     List<BridgeThreadSummary> threads = const [],
+    ChatSettingsController? chat,
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
@@ -61,7 +63,10 @@ void main() {
       ..isBuiltIn = builtIn;
     state = SessionState(project);
     await state.open('thread-1', root: acmeRoot);
-    await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
+    await pumpApp(
+      tester,
+      AgentShell(state: state, parseDiff: parsePatch, chatSettings: chat),
+    );
   }
 
   Future<void> emit(
@@ -1025,6 +1030,66 @@ void main() {
     ]) {
       expectOne(find.descendant(of: row(id), matching: find.text(word)));
     }
+  });
+
+  testWidgets(
+    'Chat queues Enter while the agent runs when its follow-ups queue, and the other key steers',
+    (tester) async {
+      await show(
+        tester,
+        turns: [running(1)],
+        chat: ChatSettingsController(
+          const ChatSettings(followUp: FollowUp.queue),
+        ),
+      );
+      await typeInComposer(tester, 'Add a test');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(actions(), ['send Add a test']);
+
+      await typeInComposer(tester, 'Use the faster API');
+      await chord(tester, LogicalKeyboardKey.enter);
+      expect(actions().last, 'steer Use the faster API');
+    },
+  );
+
+  testWidgets('Hide successful tool calls keeps the failed ones', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      chat: ChatSettingsController(
+        const ChatSettings(toolCalls: ToolCallVisibility.hideSuccessful),
+      ),
+      transcript: [
+        chatItem(
+          item(
+            2,
+            BridgeItemKind.commandExecution,
+            tool: 'Bash',
+            target: 'flutter test',
+            ended: true,
+            durationMs: 1234,
+          ),
+          1,
+          '',
+        ),
+        chatItem(
+          item(
+            3,
+            BridgeItemKind.fileChange,
+            tool: 'Edit',
+            target: 'lib/login.dart',
+            ended: true,
+            failed: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    expect(find.textContaining('flutter test'), findsNothing);
+    expectOne(find.textContaining('lib/login.dart'));
   });
 
   testWidgets('the timeline minimap has a tick per prompt, and a tick scrolls '

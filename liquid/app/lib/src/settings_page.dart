@@ -17,6 +17,8 @@ import 'workspace/automations.dart' show DialogHeader;
 enum SettingsSection {
   general('General'),
   appearance('Appearance'),
+  chat('Chat'),
+  diffs('Diffs & pull requests'),
   shortcuts('Shortcuts'),
   providers('Providers'),
   threads('Threads'),
@@ -39,6 +41,8 @@ const _groups = [
     [
       SettingsSection.general,
       SettingsSection.appearance,
+      SettingsSection.chat,
+      SettingsSection.diffs,
       SettingsSection.shortcuts,
     ],
   ),
@@ -65,6 +69,12 @@ const _settingTitles = {
     'Follow pull request templates',
     'Source control writer model',
   ],
+  SettingsSection.chat: ['Follow-up behavior', 'Tool calls in chat'],
+  SettingsSection.diffs: [
+    'Diff layout',
+    'Hide whitespace changes',
+    'Default diff file state',
+  ],
   SettingsSection.worktrees: ['Start from remote'],
 };
 
@@ -82,6 +92,8 @@ class SettingsPage extends StatefulWidget {
     this.general,
     this.providers,
     this.threads,
+    this.chat,
+    this.diffs,
     this.sourceControl,
     this.worktrees,
     this.agentHosts,
@@ -105,6 +117,8 @@ class SettingsPage extends StatefulWidget {
   final Widget? general;
   final Widget? providers;
   final Widget? threads;
+  final Widget? chat;
+  final Widget? diffs;
   final Widget? sourceControl;
   final Widget? worktrees;
   final Widget? agentHosts;
@@ -155,6 +169,8 @@ class _SettingsPageState extends State<SettingsPage> {
     SettingsSection.providers => widget.providers,
     SettingsSection.threads => widget.threads,
     SettingsSection.roles => widget.roles,
+    SettingsSection.chat => widget.chat,
+    SettingsSection.diffs => widget.diffs,
     SettingsSection.sourceControl => widget.sourceControl,
     SettingsSection.worktrees => widget.worktrees,
     SettingsSection.agentHosts => widget.agentHosts,

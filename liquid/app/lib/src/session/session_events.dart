@@ -166,6 +166,7 @@ extension SessionEvents on SessionState {
               durationMs: event.item!.durationMs,
             )
             ..text.value = event.text ?? view.text.value;
+          items.value = [...items.value];
         }
       case BridgeEventKind.modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);

@@ -48,7 +48,8 @@ TextStyle markedStyle(
     if (base.decoration != null) base.decoration!,
     if (marks.containsKey(BridgeMarkKind.strike)) TextDecoration.lineThrough,
   ]),
-  color: marks.containsKey(BridgeMarkKind.link) ||
+  color:
+      marks.containsKey(BridgeMarkKind.link) ||
           marks.containsKey(BridgeMarkKind.value)
       ? ws.accent
       : null,

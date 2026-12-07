@@ -106,39 +106,46 @@ void main() {
   test('a platform without the renderer throws PdfUnreadable', () async {
     await expectLater(PdfPages.open(pdf), throwsA(isA<PdfUnreadable>()));
   });
-  test('select answers the lines of a page it selects and their text', () async {
-    serve((call) => call.method == 'select'
-        ? {
-            'rects': [
-              [10.0, 20.0, 50.0, 30.0],
-              [10.0, 40.0, 80.0, 52.0],
-            ],
-            'text': 'Lease\nTerm',
-          }
-        : reply(call));
-    final pages = await PdfPages.open(pdf);
-    final text = await pages.select(
-      1,
-      const ui.Offset(1, 2),
-      const ui.Offset(3, 4),
-    );
-    expect(text.rects, [
-      ui.Rect.fromLTRB(10, 20, 50, 30),
-      ui.Rect.fromLTRB(10, 40, 80, 52),
-    ]);
-    expect(text.text, 'Lease\nTerm');
-    expect(calls.last.method, 'select');
-    expect(calls.last.arguments, {
-      'id': 7,
-      'page': 1,
-      'from': [1.0, 2.0],
-      'to': [3.0, 4.0],
-    });
-  });
+  test(
+    'select answers the lines of a page it selects and their text',
+    () async {
+      serve(
+        (call) => call.method == 'select'
+            ? {
+                'rects': [
+                  [10.0, 20.0, 50.0, 30.0],
+                  [10.0, 40.0, 80.0, 52.0],
+                ],
+                'text': 'Lease\nTerm',
+              }
+            : reply(call),
+      );
+      final pages = await PdfPages.open(pdf);
+      final text = await pages.select(
+        1,
+        const ui.Offset(1, 2),
+        const ui.Offset(3, 4),
+      );
+      expect(text.rects, [
+        ui.Rect.fromLTRB(10, 20, 50, 30),
+        ui.Rect.fromLTRB(10, 40, 80, 52),
+      ]);
+      expect(text.text, 'Lease\nTerm');
+      expect(calls.last.method, 'select');
+      expect(calls.last.arguments, {
+        'id': 7,
+        'page': 1,
+        'from': [1.0, 2.0],
+        'to': [3.0, 4.0],
+      });
+    },
+  );
 
   group('a PDF read by range', () {
     const part = attachmentPart;
-    final file = Uint8List.fromList([for (var at = 0; at < 2 * part + 10; at++) at % 251]);
+    final file = Uint8List.fromList([
+      for (var at = 0; at < 2 * part + 10; at++) at % 251,
+    ]);
     final ranges = <(int, int)>[];
     var reader = 0;
 
@@ -163,7 +170,10 @@ void main() {
       _ => null,
     };
 
-    Future<Object?> native(String method, Map<String, Object?> arguments) async {
+    Future<Object?> native(
+      String method,
+      Map<String, Object?> arguments,
+    ) async {
       ByteData? answer;
       await messenger.handlePlatformMessage(
         'liquid/pdf',
@@ -180,14 +190,17 @@ void main() {
       reader = 0;
     });
 
-    test('opens by the size and the reader the document asks through', () async {
-      serve(readerReply);
-      final pages = await PdfPages.openRanged(file.length, read);
-      expect(pages.sizes, [const ui.Size(612, 792)]);
-      expect(pages.pageByPage, isTrue);
-      expect(calls.single.method, 'openRanged');
-      expect(calls.single.arguments, {'reader': reader, 'size': file.length});
-    });
+    test(
+      'opens by the size and the reader the document asks through',
+      () async {
+        serve(readerReply);
+        final pages = await PdfPages.openRanged(file.length, read);
+        expect(pages.sizes, [const ui.Size(612, 792)]);
+        expect(pages.pageByPage, isTrue);
+        expect(calls.single.method, 'openRanged');
+        expect(calls.single.arguments, {'reader': reader, 'size': file.length});
+      },
+    );
 
     test('answers the bytes the renderer asks for, a part at a time', () async {
       serve(readerReply);

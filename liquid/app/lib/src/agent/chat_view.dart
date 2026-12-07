@@ -17,6 +17,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import 'agent_cards.dart';
+import 'chat_settings.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
 import 'plan_card.dart';
@@ -32,9 +33,12 @@ class ChatView extends StatefulWidget {
     this.onOpenDiff,
     this.cards,
     this.finding,
+    this.chatSettings,
   });
 
   final SessionState state;
+
+  final ChatSettingsController? chatSettings;
 
   final ValueChanged<int>? onOpenDiff;
 
@@ -171,9 +175,13 @@ class _ChatViewState extends State<ChatView> {
           state.agents.mentions,
           state.agents.composing,
           ?widget.cards?.changes,
+          ?widget.chatSettings,
         ]),
         builder: (context, _) {
-          final items = state.items.value;
+          final items = _shown(
+            state.items.value,
+            widget.chatSettings?.value.toolCalls ?? ToolCallVisibility.showAll,
+          );
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
             return state.session != null && state.readingChat.value
@@ -423,6 +431,25 @@ List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
   }
   return rows;
 }
+
+/// The items the Chat shows under T3 Code's tool call visibility. Approvals, questions and errors
+/// are not tool calls, so they always show. Zen also hides reasoning, leaving the replies.
+List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
+    switch (visibility) {
+      ToolCallVisibility.showAll => items,
+      ToolCallVisibility.hideSuccessful => [
+        for (final item in items)
+          if (!(_isToolCall(item) && item.outcome.value?.failed == false)) item,
+      ],
+      ToolCallVisibility.hideAll => [
+        for (final item in items)
+          if (!_isToolCall(item)) item,
+      ],
+      ToolCallVisibility.zen => [
+        for (final item in items)
+          if (!_isToolCall(item) && item.kind != BridgeItemKind.reasoning) item,
+      ],
+    };
 
 bool _isToolCall(ItemView item) =>
     item.opening == BridgeOpening.none &&
