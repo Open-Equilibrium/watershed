@@ -250,14 +250,19 @@ class BridgeProjectScript {
   final String name;
   final String icon;
 
+  /// The shell command T3 runs for the script, in the thread's terminal.
+  final String command;
+
   const BridgeProjectScript({
     required this.id,
     required this.name,
     required this.icon,
+    required this.command,
   });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ icon.hashCode;
+  int get hashCode =>
+      id.hashCode ^ name.hashCode ^ icon.hashCode ^ command.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -266,7 +271,8 @@ class BridgeProjectScript {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
-          icon == other.icon;
+          icon == other.icon &&
+          command == other.command;
 }
 
 class BridgeRepository {

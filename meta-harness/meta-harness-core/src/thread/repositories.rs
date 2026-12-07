@@ -28,6 +28,8 @@ pub struct ProjectScript {
     pub id: String,
     pub name: String,
     pub icon: String,
+    /// The shell command T3 runs for the script.
+    pub command: String,
 }
 
 /// A repository scope of the thread's projection, before its Git state is read.
@@ -122,6 +124,7 @@ fn script(value: &Value) -> Option<ProjectScript> {
         id: value["id"].as_str()?.to_owned(),
         name: value["name"].as_str()?.to_owned(),
         icon: value["icon"].as_str().unwrap_or("play").to_owned(),
+        command: value["command"].as_str().unwrap_or_default().to_owned(),
     })
 }
 
@@ -173,5 +176,23 @@ impl Thread {
             .flatten()
             .filter_map(script)
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::script;
+    use serde_json::json;
+
+    #[test]
+    fn a_project_script_keeps_the_command_t3_runs() {
+        let parsed = script(&json!({
+            "id": "dev",
+            "name": "Dev server",
+            "icon": "play",
+            "command": "pnpm dev",
+        }))
+        .expect("a script with an id and a name");
+        assert_eq!(parsed.command, "pnpm dev");
     }
 }

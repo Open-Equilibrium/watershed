@@ -364,6 +364,7 @@ async fn a_thread_lists_its_project_scripts_as_t3_resolves_them() {
             id: "test".to_owned(),
             name: "Test".to_owned(),
             icon: "test".to_owned(),
+            command: "npm test".to_owned(),
         }]
     );
     assert_eq!(

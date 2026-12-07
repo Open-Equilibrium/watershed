@@ -13749,10 +13749,12 @@ impl SseDecode for crate::api::details::BridgeProjectScript {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_icon = <String>::sse_decode(deserializer);
+        let mut var_command = <String>::sse_decode(deserializer);
         return crate::api::details::BridgeProjectScript {
             id: var_id,
             name: var_name,
             icon: var_icon,
+            command: var_command,
         };
     }
 }
@@ -22232,6 +22234,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::details::BridgeProjectScript 
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.icon.into_into_dart().into_dart(),
+            self.command.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -26804,6 +26807,7 @@ impl SseEncode for crate::api::details::BridgeProjectScript {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.icon, serializer);
+        <String>::sse_encode(self.command, serializer);
     }
 }
 

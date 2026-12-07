@@ -631,6 +631,7 @@ pub(crate) fn project_scripts(scripts: Vec<ProjectScript>) -> Vec<BridgeProjectS
             id: script.id,
             name: script.name,
             icon: script.icon,
+            command: script.command,
         })
         .collect()
 }
