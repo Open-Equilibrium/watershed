@@ -30,6 +30,15 @@ ADR-0350, one PR in step commits:
 3. Delete what else T3 now covers.
 4. Halve the test lines across the repository, keep regression tests only, line coverage at least 85% ([TESTING.md](TESTING.md)).
 5. Liquid's agent surface reaches T3's GUI 1:1 in Flutter, including terminal, files, browser preview, pull requests, issues, workflows and usage; new dependencies pass the [supply-chain check](SECURITY.md#supply-chain). Liquid keeps the term "agent host".
+   Open gaps after the first pass:
+   - Pull request: file tree, viewed marks and inline review comments; ready, update and close actions.
+   - Files: Office and notebook previews, editing, context menus, drag to the composer.
+   - Issues: comments, label, assignee and project filters, saved views, close and link actions.
+   - Workflows: questions and answers, queue, resume, cancel, definition editor.
+   - Usage: limits, daily chart, prices.
+   - Browser: stop, find, zoom, viewports, element picking, one Browser per thread; another host's dev servers wait on [D-121](docs/decisions/open-decisions.html#d-121).
+   - Sidebar: custom snooze, regenerate title, move to project, drag to reorder, hover card, badges.
+   - Mermaid diagrams, once a renderer passes the supply-chain check.
 
 ## Milestones
 
