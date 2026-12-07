@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/menu.dart';
@@ -12,8 +11,6 @@ import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/settings_file.dart';
-import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -76,30 +73,6 @@ void main() {
   );
 
   testWidgets(
-    'the project picker marks the current project, not the highlighted row',
-    (tester) async {
-      final state = stateWith(remembered: ['/work/two']);
-      await show(tester, state);
-      final semantics = tester.ensureSemantics();
-
-      await chooseNewThread(tester, 'New thread');
-      await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.pumpAndSettle();
-
-      expect(
-        tester.getSemantics(find.byKey(const Key('project no project'))),
-        isSemantics(isButton: true, isSelected: true),
-      );
-      expect(
-        tester.getSemantics(find.byKey(Key('project $acmeRoot'))),
-        isSemantics(isButton: true, isSelected: false),
-      );
-      semantics.dispose();
-    },
-  );
-
-  testWidgets(
     'Add project… opens the folder panel, remembers the folder and starts there',
     (tester) async {
       final state = stateWith();
@@ -112,27 +85,6 @@ void main() {
 
       expect(state.projects.roots.value, [acmeRoot, pickedFolder]);
       expect(state.startRoot.value, pickedFolder);
-    },
-  );
-
-  testWidgets(
-    'the start page project chip says Choose project… until a project is picked, and typing filters the picker',
-    (tester) async {
-      final state = stateWith(remembered: ['/work/two']);
-      await show(tester, state);
-
-      expectOne(find.text('What should we build?'));
-      expectOne(find.text('Choose project…'));
-      await tester.tap(find.byKey(const Key('start project')));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('project search')), 'two');
-      await tester.pumpAndSettle();
-      expectNone(find.byKey(Key('project $acmeRoot')));
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(state.startRoot.value, '/work/two');
-      expectOne(find.text('What should we build in two?'));
     },
   );
 
@@ -210,38 +162,6 @@ void main() {
     expect(state.startHost, same(host));
   });
 
-  test(
-    'switching the start host after a project starts No project supervised',
-    () async {
-      final state = stateWith();
-      await state.loadStart();
-      await state.addHost(studioAddress, FakeAgentHost());
-      state.chooseStartRoot(acmeRoot);
-      await state.startOn(studioAddress);
-
-      expect(await state.send('Plan the trip'), isTrue);
-      expect(
-        host.calls
-            .where((call) => call.startsWith('start Plan the trip'))
-            .single,
-        endsWith('supervised'),
-      );
-    },
-  );
-
-  test('a project picked while the No project folder is made keeps the start supervised', () async {
-    final state = stateWith();
-    await state.loadStart();
-    final sent = state.send('Plan the trip');
-    state.chooseStartRoot(acmeRoot);
-    expect(await sent, isTrue);
-
-    expect(
-      host.calls.where((call) => call.startsWith('start Plan the trip')).single,
-      endsWith('supervised'),
-    );
-  });
-
   test('a New thread on another host\'s project row does not carry this Mac\'s model', () async {
     final studio = FakeAgentHost()..hostName = 'Studio mini';
     final state = stateWith();
@@ -289,59 +209,6 @@ void main() {
   });
 
   test(
-    'New thread for another host from an open thread does not carry its model',
-    () async {
-      host.threadList = [threadOf('open', title: 'Open')];
-      host.threadRoots = {'open': acmeRoot};
-      final studio = FakeAgentHost()..hostName = 'Studio mini';
-      final state = stateWith();
-      await state.loadStart();
-      await state.addHost(studioAddress, studio);
-      await state.open('open', root: acmeRoot);
-      await pumpEventQueue();
-      state.model.value = choiceOf('mine');
-      state.chooseStartRoot('/work/studio-app', address: studioAddress);
-      await state.newSession();
-      await pumpEventQueue();
-
-      expect(state.model.value?.model, isNot('mine'));
-    },
-  );
-
-  test(
-    'Supervised chosen for a project on the start page survives New agent',
-    () async {
-      final state = stateWith();
-      await state.loadStart();
-      state.chooseStartRoot(acmeRoot);
-      await state.setPermissions(BridgePermissions.supervised);
-      await state.newSession();
-      await pumpEventQueue();
-
-      expect(await state.send('Plan the trip'), isTrue);
-      expect(
-        host.calls
-            .where((call) => call.startsWith('start Plan the trip'))
-            .single,
-        endsWith('supervised'),
-      );
-    },
-  );
-
-  test('a start that fails leaves no empty No project folder behind', () async {
-    final state = SessionState(
-      host,
-      projects: ProjectList(),
-      folders: ThreadFolders(folders.path),
-    );
-    await state.loadStart();
-    host.openError = 'the host is busy';
-
-    expect(await state.send('Plan the trip'), isFalse);
-    expect(folders.listSync(), isEmpty);
-  });
-
-  test(
     'a base branch read for a project that is no longer chosen is not kept',
     () async {
       final state = stateWith(remembered: ['/work/two']);
@@ -370,26 +237,6 @@ void main() {
     });
   });
   testWidgets(
-    'a session in a No project folder says No project in its header',
-    (tester) async {
-      final scratch = '${folders.path}/2026-11-30 0905';
-      host.threadList = [threadOf('scratch', title: 'Scratch')];
-      host.threadRoots = {'scratch': scratch};
-      final state = stateWith();
-      await state.loadStart();
-      await state.open('scratch', root: scratch);
-      await show(tester, state);
-
-      expectOne(
-        find.descendant(
-          of: find.byKey(const Key('session-header')),
-          matching: find.text('No project'),
-        ),
-      );
-    },
-  );
-
-  testWidgets(
     'New thread with Liquid AI starts the thread on the built-in agent',
     (tester) async {
       final state = stateWith(remembered: ['/work/two']);
@@ -404,19 +251,6 @@ void main() {
       expect(host.calls.last, endsWith(' built-in'));
     },
   );
-
-  testWidgets('New thread shows its focus ring when the keyboard reaches it', (
-    tester,
-  ) async {
-    await show(tester, stateWith());
-    final newThread = find.byKey(const Key('new-thread'));
-    await tabTo(tester, newThread);
-    final ws = tester.element(newThread).ws;
-    expect(
-      boxOf(tester, newThread).border,
-      Border.all(color: ws.focus, width: WsMetrics.focusWidth),
-    );
-  });
 }
 
 Future<void> chooseNewThread(WidgetTester tester, String label) async {

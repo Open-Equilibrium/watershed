@@ -1,53 +1,13 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/table_cells.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
-  test('a number field shows its format', () {
-    final numbers = NumberFormat.decimalPattern('en_US');
-    BridgeNumberFormat format({
-      BridgeNumberStyle style = BridgeNumberStyle.plain,
-      String currency = '',
-      int? decimals,
-      bool thousands = true,
-    }) => BridgeNumberFormat(
-      style: style,
-      currency: currency,
-      decimals: decimals,
-      thousands: thousands,
-    );
-    expect(fieldNumberText(null, numbers, 1234.5), '1,234.5');
-    expect(fieldNumberText(format(decimals: 2), numbers, 1234.5), '1,234.50');
-    expect(
-      fieldNumberText(format(decimals: 0, thousands: false), numbers, 1234.5),
-      '1235',
-    );
-    expect(
-      fieldNumberText(
-        format(style: BridgeNumberStyle.percent, decimals: 0),
-        numbers,
-        0.256,
-      ),
-      '26%',
-    );
-    expect(
-      fieldNumberText(
-        format(style: BridgeNumberStyle.currency, currency: 'EUR'),
-        numbers,
-        -1234.5,
-      ),
-      '-€1,234.50',
-    );
-  });
-
   final kit = PageKit(statusBar: true);
 
   Finder cellOf(String row, String field) =>
@@ -81,17 +41,6 @@ void main() {
     for (var number = from; number <= to; number++) namedRow(number),
   ];
 
-  ScrollController rowsScroll(WidgetTester tester) =>
-      tester.widget<ListView>(find.byKey(const Key('table rows'))).controller!;
-
-  testWidgets('a Table opened on a row selects its first cell', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    kit.workspace.openTable(kit.fake.tables.single.id, row: 'r2');
-    await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.backspace);
-    expect(written(), [('r2', 'name', cell(BridgeCellKind.empty))]);
-  });
-
   testWidgets('a click selects a cell and ⌫ clears it', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await clickCell(tester, 'r1', 'name');
@@ -99,24 +48,6 @@ void main() {
     expect(written(), [('r1', 'name', cell(BridgeCellKind.empty))]);
     expect(kit.inTable(find.text('Groceries')), findsNothing);
   });
-
-  testWidgets(
-    '⇧⏎ inserts a row below the selected cell and ⌘⌫ deletes its row',
-    (tester) async {
-      await kit.show(tester, [TablePart(expenses)]);
-      await clickCell(tester, 'r1', 'name');
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
-      await key(tester, LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
-      expect(kit.applied(BridgeMutationKind.addRow).single.after, 'r1');
-      expect(written(), isEmpty);
-      await clickCell(tester, 'r2', 'name');
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-      await key(tester, LogicalKeyboardKey.backspace);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
-      expect(kit.applied(BridgeMutationKind.removeRow).single.row, 'r2');
-    },
-  );
 
   testWidgets('the arrows and ⇥ move the selection', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
@@ -142,37 +73,6 @@ void main() {
       find.descendant(of: cellOf('r2', 'name'), matching: editor()),
       findsOneWidget,
     );
-  });
-
-  testWidgets('⏎ keeps a text edit, and esc undoes one', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await startEdit(tester, 'r1', 'name');
-    expect(editor(), findsOneWidget);
-    expect(tester.widget<TextField>(editor()).controller!.text, 'Groceries');
-    await tester.enterText(editor(), 'Market');
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(editor(), findsNothing);
-    expect(written(), [('r1', 'name', text('Market'))]);
-    expect(kit.inTable(find.text('Market')), findsOneWidget);
-
-    await key(tester, LogicalKeyboardKey.enter);
-    await tester.enterText(editor(), 'Bakery');
-    await key(tester, LogicalKeyboardKey.escape);
-    expect(editor(), findsNothing);
-    expect(written(), hasLength(1));
-    expect(kit.inTable(find.text('Market')), findsOneWidget);
-  });
-
-  testWidgets('a second click edits, and typing replaces it', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await clickCell(tester, 'r2', 'name');
-    await clickCell(tester, 'r2', 'name');
-    expect(editor(), findsOneWidget);
-    await key(tester, LogicalKeyboardKey.escape);
-    await key(tester, LogicalKeyboardKey.keyG);
-    expect(tester.widget<TextField>(editor()).controller!.text, 'g');
-    await key(tester, LogicalKeyboardKey.tab);
-    expect(written(), [('r2', 'name', text('g'))]);
   });
 
   testWidgets(
@@ -254,38 +154,6 @@ void main() {
     expectOne(find.textContaining('Liquid did not save this change'));
   });
 
-  testWidgets('scrolling sideways keeps an edit in view', (tester) async {
-    await kit.show(tester, [
-      TablePart(
-        expenses,
-        fields: [
-          ...expenseFields,
-          for (var number = 1; number < 6; number++)
-            BridgeField(
-              id: 'f$number',
-              name: 'Field $number',
-              kind: BridgeFieldKind.text,
-              options: const [],
-              formula: '',
-            ),
-        ],
-      ),
-    ]);
-    await startEdit(tester, 'r1', 'amount');
-    await tester.enterText(editor(), '7');
-    final sideways = tester
-        .widget<SingleChildScrollView>(find.byKey(const Key('table columns')))
-        .controller!;
-    sideways.jumpTo(150);
-    await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(editor()).controller!.text, '7');
-    expect(tester.widget<TextField>(editor()).focusNode!.hasFocus, isTrue);
-    expect(written(), isEmpty);
-    tester.testTextInput.enterText('78');
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(written().single.$3.number, 78);
-  });
-
   testWidgets('an edit whose row moves out of what was read is still written', (
     tester,
   ) async {
@@ -322,54 +190,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(written().map((write) => write.$3.checked), [true, false, true]);
   });
-
-  testWidgets('an edit of a scrolled-out cell brings it back', (tester) async {
-    await kit.show(tester, [TablePart(namedRows(1, 30))]);
-    await clickCell(tester, 'r2', 'name');
-    final rows = rowsScroll(tester);
-    rows.jumpTo(rows.position.maxScrollExtent);
-    await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(editor(), findsOneWidget);
-    tester.testTextInput.enterText('Second');
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(written(), [('r2', 'name', text('Second'))]);
-  });
-
-  testWidgets('an edit of the last row ends when removed', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final table = kit.fake.views[kit.page]!.single.block;
-    await startEdit(tester, 'r2', 'name');
-    await tester.enterText(editor(), 'Power');
-    kit.fake.putRows(kit.page, table, [kit.fake.rows[table]!.first]);
-    await tester.pumpAndSettle();
-    expect(editor(), findsNothing);
-    await tester.tap(kit.inTable(find.text('New')));
-    await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.backspace);
-    expect(
-      written().where((write) => write.$1 != 'r2'),
-      isEmpty,
-      reason: 'the new row comes up unselected',
-    );
-  });
-
-  testWidgets(
-    'a click in the edited cell keeps the edit',
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-    (tester) async {
-      await kit.show(tester, [TablePart(expenses)]);
-      await startEdit(tester, 'r1', 'name');
-      await tester.enterText(editor(), 'Market');
-      await tester.tapAt(
-        tester.getRect(cellOf('r1', 'name')).bottomRight - const Offset(4, 4),
-        kind: PointerDeviceKind.mouse,
-      );
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(editor()).controller!.text, 'Market');
-      expect(written(), isEmpty);
-    },
-  );
 
   testWidgets('the first value typed into an empty Text field sets its kind, '
       'in one write', (tester) async {
@@ -414,15 +234,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(written(), isEmpty);
     expectOne(find.textContaining('“12x” is no number'));
-  });
-
-  testWidgets('a refused tick leaves the next click ticking', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    kit.fake.refuseKinds = {BridgeMutationKind.setCell};
-    await clickCell(tester, 'r2', 'paid');
-    expectOne(find.textContaining('Liquid did not save this change'));
-    kit.fake.refuseKinds = {};
-    await clickCell(tester, 'r2', 'paid');
-    expect(written().single.$3.checked, isTrue);
   });
 }

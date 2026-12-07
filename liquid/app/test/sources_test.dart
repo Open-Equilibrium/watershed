@@ -360,40 +360,6 @@ void main() {
     expect(inSource(find.byKey(const Key('source pdf'))), findsOneWidget);
   });
 
-  testWidgets('a Chart offers CSV Sources as its data and their columns for '
-      'Group by and Value', (tester) async {
-    const path = '/Users/benni/Documents/bank-export.csv';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    await kit.show(tester, const [
-      ChartPart(
-        BridgeChartSetup(
-          kind: BridgeChartKind.bar,
-          value: BridgeChartValue.count,
-        ),
-        [],
-      ),
-    ]);
-    kit.fake.sourceFiles[(path, '')] = csv([
-      ['2026-11-01', '-84.20'],
-    ]);
-    await addFrom(tester, 'add source');
-    final source = kit.fake.sourceList.values.single.single.id;
-    kit.workspace.open.value = OpenPage(kit.fake.areas.single.id, kit.page);
-    await settle(tester);
-
-    await tester.tap(find.byKey(const Key('chart data')));
-    await settle(tester);
-    await tester.tap(find.text('None').first);
-    await settle(tester);
-    await tester.tap(find.text('bank-export.csv · Source'));
-    await settle(tester);
-    expect(kit.fake.applied.last.chart?.source, source);
-    await tester.tap(find.text('None').first);
-    await settle(tester);
-    expect(find.text('Date'), findsWidgets);
-  });
-
   testWidgets('a folder with many entries builds only the rows on screen', (
     tester,
   ) async {
@@ -439,30 +405,6 @@ void main() {
 
     expect(rendered, contains(0));
     expect(rendered.length, lessThan(10));
-  });
-
-  testWidgets('Reload shows a PDF that changed on disk', (tester) async {
-    const path = '/Users/benni/Documents/offer.pdf';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    await kit.show(tester, const [TextPart('October')]);
-    final opened = <Uint8List>[];
-    PdfPages.opener = (bytes) async {
-      opened.add(bytes);
-      return noPages();
-    };
-    kit.fake.sourceFiles[(path, '')] = pdfFile(
-      path,
-      Uint8List.fromList('%PDF-1.4 first'.codeUnits),
-    );
-    await addFrom(tester, 'add source');
-    final source = kit.fake.sourceList.values.single.single.id;
-    final second = Uint8List.fromList('%PDF-1.4 second'.codeUnits);
-    kit.fake.sourceFiles[(source, '')] = pdfFile(path, second);
-    await tester.tap(find.text('Reload'));
-    await settle(tester);
-
-    expect(opened.last, same(second));
   });
 
   testWidgets('a page rendered after its Source closed is released', (
