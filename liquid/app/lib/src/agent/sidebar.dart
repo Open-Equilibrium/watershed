@@ -124,6 +124,7 @@ class Sidebar extends StatelessWidget {
     this.agentProblem,
     this.onSettings,
     this.onPullRequests,
+    this.onUsage,
     this.onAutomations,
     this.onHistory,
     this.onSearch,
@@ -144,6 +145,7 @@ class Sidebar extends StatelessWidget {
   final VoidCallback? onSettings;
 
   final VoidCallback? onPullRequests;
+  final VoidCallback? onUsage;
 
   final VoidCallback? onAutomations;
 
@@ -332,6 +334,13 @@ class Sidebar extends StatelessWidget {
               icon: LucideIcons.gitPullRequest,
               label: 'Pull requests',
               onTap: onPullRequests,
+            ),
+          if (onUsage case final onUsage?)
+            _FootRow(
+              key: const Key('sidebar usage'),
+              icon: LucideIcons.barChart3,
+              label: 'Usage',
+              onTap: onUsage,
             ),
           if ((workspace, onAutomations) case (
             final workspace?,

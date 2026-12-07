@@ -320,6 +320,12 @@ enum Command {
     Keys(LogicalKeyboardKey.keyJ, meta: true),
     liquid: true,
   ),
+  usage(
+    'Usage',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyU, meta: true),
+    liquid: true,
+  ),
   sessionDetails(
     'Thread details',
     Area.app,
@@ -457,6 +463,7 @@ const _menuCommands = {
   Command.newPage,
   Command.diff,
   Command.terminal,
+  Command.usage,
   Command.sessionDetails,
   Command.focusInput,
 };

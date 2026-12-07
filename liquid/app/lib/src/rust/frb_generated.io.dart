@@ -28,6 +28,7 @@ import 'api/skills.dart';
 import 'api/source.dart';
 import 'api/terminal.dart';
 import 'api/thread.dart';
+import 'api/usage.dart';
 import 'api/workspace.dart';
 
 import 'dart:async';
@@ -1145,6 +1146,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUsageLimits dco_decode_bridge_usage_limits(dynamic raw);
 
   @protected
+  BridgeUsageModel dco_decode_bridge_usage_model(dynamic raw);
+
+  @protected
+  BridgeUsageProvider dco_decode_bridge_usage_provider(dynamic raw);
+
+  @protected
+  BridgeUsageReport dco_decode_bridge_usage_report(dynamic raw);
+
+  @protected
   BridgeUsageWindow dco_decode_bridge_usage_window(dynamic raw);
 
   @protected
@@ -1494,6 +1504,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeTurnStatistics> dco_decode_list_bridge_turn_statistics(
     dynamic raw,
   );
+
+  @protected
+  List<BridgeUsageModel> dco_decode_list_bridge_usage_model(dynamic raw);
+
+  @protected
+  List<BridgeUsageProvider> dco_decode_list_bridge_usage_provider(dynamic raw);
 
   @protected
   List<BridgeUsageWindow> dco_decode_list_bridge_usage_window(dynamic raw);
@@ -3057,6 +3073,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeUsageModel sse_decode_bridge_usage_model(SseDeserializer deserializer);
+
+  @protected
+  BridgeUsageProvider sse_decode_bridge_usage_provider(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeUsageReport sse_decode_bridge_usage_report(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeUsageWindow sse_decode_bridge_usage_window(
     SseDeserializer deserializer,
   );
@@ -3544,6 +3573,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTurnStatistics> sse_decode_list_bridge_turn_statistics(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeUsageModel> sse_decode_list_bridge_usage_model(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeUsageProvider> sse_decode_list_bridge_usage_provider(
     SseDeserializer deserializer,
   );
 
@@ -5620,6 +5659,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_usage_model(
+    BridgeUsageModel self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_usage_provider(
+    BridgeUsageProvider self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_usage_report(
+    BridgeUsageReport self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_usage_window(
     BridgeUsageWindow self,
     SseSerializer serializer,
@@ -6264,6 +6321,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_turn_statistics(
     List<BridgeTurnStatistics> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_usage_model(
+    List<BridgeUsageModel> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_usage_provider(
+    List<BridgeUsageProvider> self,
     SseSerializer serializer,
   );
 

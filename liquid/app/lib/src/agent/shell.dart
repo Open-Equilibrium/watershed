@@ -28,6 +28,7 @@ import 'files_panel.dart';
 import 'project_search.dart';
 import 'pull_request_tab.dart';
 import 'pull_requests_page.dart';
+import 'usage_page.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
@@ -340,6 +341,7 @@ class _AgentShellState extends State<AgentShell> {
     _composerFocus.dispose();
     _rightTab.dispose();
     _pullRequests.dispose();
+    _usage.dispose();
     _terminals?.dispose();
     _finding.dispose();
     _card.dispose();
@@ -373,6 +375,7 @@ class _AgentShellState extends State<AgentShell> {
   void _showSession() {
     _settings.value = null;
     _pullRequests.value = false;
+    _usage.value = false;
     widget.workspace?.open.value = null;
   }
 
@@ -385,6 +388,18 @@ class _AgentShellState extends State<AgentShell> {
 
   void _closePullRequests() {
     _pullRequests.value = false;
+    _focus.requestFocus();
+  }
+
+  final _usage = ValueNotifier(false);
+
+  void _showUsage() {
+    _settings.value = null;
+    _usage.value = true;
+  }
+
+  void _closeUsage() {
+    _usage.value = false;
     _focus.requestFocus();
   }
 
@@ -507,6 +522,7 @@ class _AgentShellState extends State<AgentShell> {
     if (widget.state case final state?) ...{
       Command.diff: () => _toggleRight(RightTab.diff),
       Command.terminal: () => _toggleRight(RightTab.terminal),
+      Command.usage: _showUsage,
       Command.filePicker: () => _filePicker.value = !_filePicker.value,
       Command.projectSearch: () => _projectSearch.value = !_projectSearch.value,
       Command.sessionDetails: _toggleCard,
@@ -601,6 +617,7 @@ class _AgentShellState extends State<AgentShell> {
               members: [
                 item(Command.diff),
                 item(Command.terminal),
+                item(Command.usage),
                 item(Command.sessionDetails),
               ],
             ),
@@ -680,6 +697,7 @@ class _AgentShellState extends State<AgentShell> {
                             onPullRequests: widget.state == null
                                 ? null
                                 : _showPullRequests,
+                            onUsage: widget.state == null ? null : _showUsage,
                             onAutomations: widget.workspace == null
                                 ? null
                                 : () => _automations.value = true,
@@ -1072,6 +1090,7 @@ class _AgentShellState extends State<AgentShell> {
                     _filePicker,
                     _projectSearch,
                     _pullRequests,
+                    _usage,
                   ]),
                   builder: (context, _) => Stack(
                     children: [
@@ -1081,6 +1100,10 @@ class _AgentShellState extends State<AgentShell> {
                             state: state,
                             onClose: _closePullRequests,
                           ),
+                        ),
+                      if (_usage.value)
+                        Positioned.fill(
+                          child: UsagePage(state: state, onClose: _closeUsage),
                         ),
                       if (_filePicker.value)
                         Positioned.fill(

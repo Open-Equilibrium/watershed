@@ -15,6 +15,7 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
@@ -338,6 +339,20 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<List<BridgeProviderStatus>> providerStatuses() async =>
       providerStatusList;
+
+  BridgeUsageReport usageReport = const BridgeUsageReport(
+    costUsd: 0,
+    totalTokens: 0,
+    providers: [],
+    problems: [],
+  );
+
+  @override
+  Future<BridgeUsageReport> usage(int days) async {
+    calls.add('usage $days');
+    await hook('usage');
+    return usageReport;
+  }
 
   @override
   Future<BridgeModelChoice?> textGenerationModel() async => textGeneration;

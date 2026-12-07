@@ -24,4 +24,5 @@ pub mod skills;
 pub mod source;
 pub mod terminal;
 pub mod thread;
+pub mod usage;
 pub mod workspace;

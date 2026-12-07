@@ -28,5 +28,6 @@ mod skills;
 mod source;
 mod stream;
 mod terminal;
+mod usage;
 mod workspace;
 mod workspace_details;

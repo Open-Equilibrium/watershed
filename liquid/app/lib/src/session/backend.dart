@@ -12,6 +12,7 @@ import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/usage.dart';
 import 'project_handles.dart';
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
@@ -54,6 +55,7 @@ abstract interface class HostBackend {
   GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
   Future<List<BridgeProviderStatus>> providerStatuses();
+  Future<BridgeUsageReport> usage(int days);
   Future<BridgeModelChoice?> textGenerationModel();
   Future<void> setTextGenerationModel(BridgeModelChoice model);
   Future<BridgeModelChoice?> sourceControlWriterModel();
@@ -540,6 +542,8 @@ class RustHostBackend implements HostBackend {
   @override
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
+  @override
+  Future<BridgeUsageReport> usage(int days) => _host.usage(days: days);
   @override
   Future<BridgeModelChoice?> textGenerationModel() =>
       _host.textGenerationModel();
