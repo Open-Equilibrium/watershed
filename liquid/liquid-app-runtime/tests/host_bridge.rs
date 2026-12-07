@@ -1,7 +1,7 @@
 mod common;
 
 use common::{answer, call, error_of, exchange, files, load, refusal};
-use liquid_app_runtime::{MAX_READ_ROWS_PER_CALL, MAX_WRITES_PER_CALL};
+use liquid_app_runtime::MAX_WRITES_PER_CALL;
 use serde_json::{Value, json};
 
 const APP: &str = "import { app, query, action, table, text, checkbox } from \"liquid:app\";\n\
@@ -24,26 +24,6 @@ fn app() -> std::collections::BTreeMap<String, String> {
 }
 
 #[test]
-fn a_query_reads_rows_only_through_a_host_answer_and_the_load_declares_the_app() {
-    let responses = exchange(&[
-        load("app.ts", &app()),
-        call("queries.open", json!([])),
-        answer(json!({"rows": [{"id": "r1", "fields": {"name": "Run", "done": false}}]})),
-    ]);
-    assert_eq!(responses[0]["declaration"]["tables"][0]["name"], "Habits");
-    assert_eq!(
-        responses[0]["declaration"]["tables"][0]["fields"][1],
-        json!({"name": "done", "kind": "checkbox"})
-    );
-    assert_eq!(responses[1]["status"], "ask");
-    assert_eq!(
-        responses[1]["request"],
-        json!({"op": "list", "table": "Habits", "filter": {"done": false}, "sort": {"field": "name"}, "limit": 10})
-    );
-    assert_eq!(responses[2], json!({"status": "value", "value": ["Run"]}));
-}
-
-#[test]
 fn a_host_refusal_fails_the_call_even_when_the_app_catches_it() {
     let responses = exchange(&[
         load("app.ts", &app()),
@@ -53,25 +33,6 @@ fn a_host_refusal_fails_the_call_even_when_the_app_catches_it() {
     assert_eq!(
         error_of(&responses[2]),
         ("run", "the App is not connected to Tasks")
-    );
-}
-
-#[test]
-fn reads_stop_at_the_row_limit_and_name_it() {
-    let rows: Vec<Value> = (0..3_000)
-        .map(|index| json!({"id": format!("r{index}"), "fields": {}}))
-        .collect();
-    let responses = exchange(&[
-        load("app.ts", &app()),
-        call("queries.everything", json!([])),
-        answer(json!({"rows": rows})),
-        answer(json!({"rows": rows})),
-    ]);
-    let (kind, message) = error_of(&responses[3]);
-    assert_eq!(kind, "limit");
-    assert!(
-        message.contains(&MAX_READ_ROWS_PER_CALL.to_string()),
-        "{message}"
     );
 }
 

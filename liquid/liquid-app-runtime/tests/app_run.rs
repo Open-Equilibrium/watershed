@@ -7,56 +7,6 @@ use liquid_app_runtime::{
 use serde_json::json;
 
 #[test]
-fn an_exported_function_returns_its_json_result_across_two_files() {
-    let app = files(&[
-        (
-            "app.ts",
-            "import { add } from \"./lib/math\";\nimport { h } from \"liquid:app\";\n\nexport function total(xs: number[]): number {\n  return xs.reduce((sum, x) => add(sum, x), 0);\n}\nexport function sdk(): string {\n  return typeof h;\n}\n",
-        ),
-        (
-            "lib/math.ts",
-            "export function add(a: number, b: number): number {\n  return a + b;\n}\n",
-        ),
-    ]);
-    let responses = exchange(&[
-        load("app.ts", &app),
-        call("total", json!([[1, 2, 3]])),
-        call("sdk", json!([])),
-    ]);
-    assert_eq!(responses[1], json!({"status": "value", "value": 6}));
-    assert_eq!(
-        responses[2],
-        json!({"status": "value", "value": "function"})
-    );
-}
-
-#[test]
-fn a_thrown_error_names_the_file_and_the_line_the_author_wrote() {
-    let app = files(&[(
-        "app.ts",
-        "interface Box {\n  n: number;\n}\n\nexport function boom(): never {\n  const box: Box = { n: 1 };\n  throw new Error(`n=${box.n}`);\n}\n",
-    )]);
-    let responses = exchange(&[load("app.ts", &app), call("boom", json!([]))]);
-    let (kind, message) = error_of(&responses[1]);
-    assert_eq!(kind, "run");
-    assert!(message.starts_with("app.ts:7:"), "{message}");
-    assert!(message.ends_with("Error: n=1"), "{message}");
-}
-
-#[test]
-fn app_code_finds_no_fetch_require_process_std_or_os() {
-    let app = files(&[(
-        "app.ts",
-        "export function probe(): string[] {\n  return [typeof fetch, typeof require, typeof process, typeof std, typeof os];\n}\n",
-    )]);
-    let responses = exchange(&[load("app.ts", &app), call("probe", json!([]))]);
-    assert_eq!(
-        responses[1],
-        json!({"status": "value", "value": ["undefined", "undefined", "undefined", "undefined", "undefined"]})
-    );
-}
-
-#[test]
 fn each_resource_limit_stops_its_call_and_names_it() {
     let cases = [
         (

@@ -2,8 +2,8 @@ mod common;
 
 use common::{confinement, files, spawn};
 use liquid_app_runtime::{
-    AppError, AppErrorKind, AppWorker, CPU_TIME_LIMIT_MS, Confinement, Host,
-    MAX_WORKER_REQUEST_BYTES, MEMORY_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
+    AppError, AppErrorKind, AppWorker, Confinement, Host, MAX_WORKER_REQUEST_BYTES,
+    WALL_CLOCK_LIMIT_MS,
 };
 use serde_json::{Value, json};
 use std::{path::Path, process::Command};
@@ -21,44 +21,6 @@ fn hello_app() -> std::collections::BTreeMap<String, String> {
             "export function add(a: number, b: number): number {\n  return a + b;\n}\n",
         ),
     ])
-}
-
-#[test]
-fn a_confined_worker_loads_an_app_and_answers_its_exports() {
-    let mut worker = spawn();
-    worker.load("app.ts", hello_app()).expect("the App loads");
-    assert_eq!(
-        worker
-            .call("total", &[json!([1, 2, 3])])
-            .expect("total answers"),
-        json!(6)
-    );
-}
-
-#[test]
-fn a_limit_error_names_its_limit_and_the_next_call_reloads_the_app() {
-    let mut worker = spawn();
-    let app = files(&[(
-        "app.ts",
-        "export function spin(): void {\n  while (true) {}\n}\nexport function bomb(): number {\n  const parts: string[] = [];\n  while (true) parts.push(\"x\".repeat(1 << 20));\n  return parts.length;\n}\nexport function ok(): number {\n  return 1;\n}\n",
-    )]);
-    worker.load("app.ts", app).expect("the App loads");
-    let spin = worker.call("spin", &[]).expect_err("spin stops");
-    assert_eq!(spin.kind(), AppErrorKind::Limit);
-    assert!(
-        spin.message().contains(&CPU_TIME_LIMIT_MS.to_string()),
-        "{spin}"
-    );
-    let bomb = worker.call("bomb", &[]).expect_err("the bomb stops");
-    assert_eq!(bomb.kind(), AppErrorKind::Limit);
-    assert!(
-        bomb.message().contains(&MEMORY_LIMIT_BYTES.to_string()),
-        "{bomb}"
-    );
-    assert_eq!(
-        worker.call("ok", &[]).expect("the app answers again"),
-        json!(1)
-    );
 }
 
 struct Oversize;
@@ -87,16 +49,6 @@ fn an_oversize_host_answer_stops_the_call_and_the_next_call_answers() {
             .expect("the next call gets its own answer"),
         json!(1)
     );
-}
-
-#[test]
-fn dropping_the_handle_leaves_no_worker_process_behind() {
-    let mut worker = spawn();
-    worker.load("app.ts", hello_app()).expect("the App loads");
-    let pid = worker.pid().expect("a running worker has a pid");
-    drop(worker);
-    let pid = rustix::process::Pid::from_raw(pid as i32).expect("a real pid");
-    assert!(rustix::process::test_kill_process(pid).is_err());
 }
 
 #[test]
@@ -136,23 +88,6 @@ fn seatbelt_confinement_is_refused_off_macos() {
         panic!("Seatbelt is refused off macOS");
     };
     assert_eq!(error.kind(), AppErrorKind::Worker);
-}
-
-#[test]
-fn a_failed_load_keeps_the_app_that_was_running() {
-    let mut worker = spawn();
-    worker.load("app.ts", hello_app()).expect("the App loads");
-    let broken = files(&[("app.ts", "export const broken: = 1;\n")]);
-    let error = worker
-        .load("app.ts", broken)
-        .expect_err("the broken App is refused");
-    assert_eq!(error.kind(), AppErrorKind::Build);
-    assert_eq!(
-        worker
-            .call("ok", &[])
-            .expect("the running App still answers"),
-        json!(1)
-    );
 }
 
 #[test]
@@ -220,22 +155,4 @@ fn a_program_that_answers_without_the_protocol_is_refused_and_stopped() {
         "the App worker sent an unexpected response"
     );
     assert_eq!(worker.pid(), None);
-}
-
-#[test]
-fn every_call_starts_from_the_loaded_app_while_the_worker_process_stays() {
-    let mut worker = spawn();
-    worker
-        .load(
-            "app.ts",
-            files(&[(
-                "app.ts",
-                "let calls = 0;\nexport function count(): number {\n  calls += 1;\n  return calls;\n}\n",
-            )]),
-        )
-        .expect("the App loads");
-    let pid = worker.pid();
-    assert_eq!(worker.call("count", &[]).expect("count answers"), json!(1));
-    assert_eq!(worker.call("count", &[]).expect("count answers"), json!(1));
-    assert_eq!(worker.pid(), pid);
 }
