@@ -202,6 +202,7 @@ class SessionState {
   final recent = ValueNotifier<List<HostThread>>(const []);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
+  final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
 
   final model = ValueNotifier<BridgeModelChoice?>(null);
   final permissions = ValueNotifier(BridgePermissions.supervised);

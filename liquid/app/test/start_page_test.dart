@@ -356,6 +356,18 @@ void main() {
     expect(project.hostSettingsValue.snoozePresets, hasLength(5));
   });
 
+  testWidgets('a snooze option added in Settings is offered in the Snooze '
+      'menu at once', (tester) async {
+    await show(tester, threads: fixLogin());
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Threads')));
+    await tap(tester, inSettings(find.byKey(const Key('snooze-add'))));
+    await tap(tester, inSettings(find.byTooltip('Close')));
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Snooze'));
+    expect(find.text('In 30 minutes'), findsOneWidget);
+  });
+
   testWidgets('a setting T3 Code refuses shows a notice and keeps its value', (
     tester,
   ) async {

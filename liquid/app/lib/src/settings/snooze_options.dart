@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -106,15 +108,29 @@ SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
   );
 }
 
-List<String> snoozeMenuLabels(List<BridgeSnoozePreset> presets, DateTime now) {
+final indefiniteSnoozeUntil = DateTime.utc(9999, 12, 31, 23, 59, 59);
+
+List<SnoozeMenuItem> snoozeMenu(
+  List<BridgeSnoozePreset> presets,
+  DateTime now,
+) {
   final items = [
     for (final preset in presets) ?resolveSnoozePreset(preset, now),
   ]..sort((a, b) => a.wake.compareTo(b.wake));
   final seen = <int>{};
-  final menu = [
+  return [
     for (final item in items)
       if (seen.add(item.wake.millisecondsSinceEpoch ~/ 60000)) item,
+    SnoozeMenuItem(
+      label: 'Indefinitely',
+      when: '',
+      wake: indefiniteSnoozeUntil,
+    ),
   ];
+}
+
+List<String> snoozeMenuLabels(List<BridgeSnoozePreset> presets, DateTime now) {
+  final menu = snoozeMenu(presets, now);
   final repeated = {
     for (final item in menu)
       if (menu.where((other) => other.label == item.label).length > 1)
@@ -123,8 +139,17 @@ List<String> snoozeMenuLabels(List<BridgeSnoozePreset> presets, DateTime now) {
   return [
     for (final item in menu)
       repeated.contains(item.label) ? '${item.label} ${item.when}' : item.label,
-    'Indefinitely',
   ];
+}
+
+String snoozeWakeLabel(int untilMs, DateTime now) {
+  if (untilMs >= indefiniteSnoozeUntil.millisecondsSinceEpoch) return '∞';
+  final nowMs = now.millisecondsSinceEpoch;
+  if (untilMs <= nowMs) return 'now';
+  final minutes = math.max(1, untilMs ~/ 60000 - nowMs ~/ 60000);
+  if (minutes < 60) return '${minutes}m';
+  if (minutes < 24 * 60) return '${(minutes / 60).ceil()}h';
+  return '${(minutes / (24 * 60)).ceil()}d';
 }
 
 List<BridgeSnoozePreset> sortSnoozePresets(

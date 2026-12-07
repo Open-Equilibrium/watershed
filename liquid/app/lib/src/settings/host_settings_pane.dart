@@ -53,10 +53,12 @@ class HostSettingsPane extends StatefulWidget {
     required this.host,
     required this.title,
     required this.builder,
+    this.onSaved,
   });
 
   final HostBackend host;
   final String title;
+  final VoidCallback? onSaved;
   final Widget Function(
     BuildContext context,
     BridgeHostSettings settings,
@@ -105,7 +107,7 @@ class _HostSettingsPaneState extends State<HostSettingsPane> {
     final save = _saves.then((_) => widget.host.updateHostSettings(patch));
     _saves = save.catchError((_) {});
     unawaited(
-      save.catchError((Object error) {
+      save.then((_) => widget.onSaved?.call()).catchError((Object error) {
         if (!mounted || generation != _generation) return;
         setState(
           () =>

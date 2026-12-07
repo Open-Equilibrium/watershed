@@ -6,15 +6,23 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings/host_settings_pane.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 Future<FakeAgentHost> showThreads(
   WidgetTester tester,
-  List<BridgeThreadSummary> threads,
-) async {
+  List<BridgeThreadSummary> threads, {
+  BridgeHostSettingsPatch? settings,
+}) async {
   final host = FakeAgentHost()..threadList = threads;
+  if (settings case final patch?) {
+    host.hostSettingsValue = applyHostSettingsPatch(
+      host.hostSettingsValue,
+      patch,
+    );
+  }
   final state = SessionState(host);
   await state.loadStart();
   await pumpApp(tester, AgentShell(state: state), size: const Size(1200, 800));
@@ -100,6 +108,32 @@ void main() {
 
     expect(host.calls.last, 'unsnooze two');
     expectNone(find.text('Snoozed'));
+  });
+
+  testWidgets('the Snooze menu offers the options set in T3 Code settings', (
+    tester,
+  ) async {
+    await showThreads(
+      tester,
+      [threadOf('two', title: 'Add tests')],
+      settings: const BridgeHostSettingsPatch(
+        settleAfterOff: false,
+        snoozePresets: [
+          BridgeSnoozePreset(
+            kind: BridgeSnoozeKind.after,
+            minutes: 45,
+            day: BridgeSnoozeDay.today,
+            time: '',
+          ),
+        ],
+      ),
+    );
+
+    await openMenu(tester, 'Add tests');
+    await tap(tester, find.text('Snooze'));
+
+    expectOne(find.text('In 45 minutes'));
+    expectNone(find.text('In 1 hour'));
   });
 
   testWidgets('Mark unread is offered only for a thread whose run finished', (

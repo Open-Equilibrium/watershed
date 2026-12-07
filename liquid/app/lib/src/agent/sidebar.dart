@@ -22,6 +22,7 @@ import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
 import 'session_menus.dart';
+import '../settings/snooze_options.dart';
 import 'thread_list.dart';
 
 class SessionTitle extends StatefulWidget {
@@ -574,6 +575,7 @@ class _ThreadListState extends State<_ThreadList> {
       widget.state.status,
       widget.state.request,
       widget.state.agents.list,
+      widget.state.snoozePresets,
       widget.workspace?.open ?? _noPage,
     ]),
     builder: (context, _) {
@@ -954,7 +956,10 @@ class _ThreadCard extends StatelessWidget {
       unawaited(Clipboard.setData(ClipboardData(text: text)));
 
   List<RowAction?> _actions(BuildContext context) {
-    final presets = snoozePresets(now);
+    final presets = snoozeMenu(
+      state.snoozePresets.value ?? defaultSnoozePresets,
+      now,
+    );
     final waiting = thread.state == BridgeThreadState.pendingApproval;
     return [
       RowAction(
@@ -990,10 +995,10 @@ class _ThreadCard extends StatelessWidget {
                   address: listed.address,
                   root: listed.root,
                   id: thread.id,
-                  until: preset.until,
+                  until: preset.wake,
                 ),
               ),
-              detail: preset.whenLabel.isEmpty ? null : preset.whenLabel,
+              detail: preset.when.isEmpty ? null : preset.when,
             ),
         ]),
       null,

@@ -8,14 +8,16 @@ import 'host_settings_pane.dart';
 import 'snooze_options.dart';
 
 class ThreadsPane extends StatelessWidget {
-  const ThreadsPane({super.key, required this.host});
+  const ThreadsPane({super.key, required this.host, this.onSaved});
 
   final HostBackend host;
+  final VoidCallback? onSaved;
 
   @override
   Widget build(BuildContext context) => HostSettingsPane(
     host: host,
     title: 'Threads',
+    onSaved: onSaved,
     builder: (context, settings, save) {
       final days = settings.settleAfterDays;
       return Column(

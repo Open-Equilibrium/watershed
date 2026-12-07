@@ -875,7 +875,13 @@ class _AgentShellState extends State<AgentShell> {
                 chat: ChatPane(settings: _chatSettings),
                 diffs: DiffsPane(settings: _diffSettings),
                 providers: host == null ? null : ProvidersPane(host: host),
-                threads: host == null ? null : ThreadsPane(host: host),
+                threads: host == null
+                    ? null
+                    : ThreadsPane(
+                        host: host,
+                        onSaved: () =>
+                            unawaited(widget.state?.readSnoozePresets()),
+                      ),
                 projects: host == null ? null : ProjectsPane(host: host),
                 sourceControl: host == null
                     ? null
