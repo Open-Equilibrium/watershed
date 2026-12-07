@@ -1,0 +1,32 @@
+import 'package:flutter/material.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
+
+class FakeBrowserEngine implements BrowserEngine {
+  FakeBrowserEngine(this.report);
+
+  final BrowserReport report;
+  final loads = <Uri>[];
+  var reloads = 0;
+  var backs = 0;
+  var forwards = 0;
+
+  @override
+  Widget get view => const SizedBox(key: Key('browser view'));
+
+  @override
+  Future<void> load(Uri url) async => loads.add(url);
+
+  @override
+  Future<void> reload() async => reloads++;
+
+  @override
+  Future<void> back() async => backs++;
+
+  @override
+  Future<void> forward() async => forwards++;
+
+  @override
+  void dispose() {}
+
+  void navigated(BrowserStatus status) => report(status);
+}

@@ -320,6 +320,11 @@ enum Command {
     Keys(LogicalKeyboardKey.keyJ, meta: true),
     liquid: true,
   ),
+  browser(
+    'Browser',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyJ, meta: true, shift: true),
+  ),
   usage(
     'Usage',
     Area.app,

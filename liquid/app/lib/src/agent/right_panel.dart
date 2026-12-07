@@ -4,6 +4,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 enum RightTab {
+  browser('Browser'),
   terminal('Terminal'),
   files('Files'),
   diff('Diff'),
@@ -38,41 +39,44 @@ class RightPanel extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: ws.border)),
           ),
-          child: Row(
-            children: [
-              for (final value in RightTab.values)
-                Semantics(
-                  selected: value == tab,
-                  inMutuallyExclusiveGroup: true,
-                  child: InkWell(
-                    key: Key('right panel tab ${value.label}'),
-                    onTap: () => onTab(value),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: WsMetrics.space4,
-                      ),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: value == tab
-                                ? ws.accent
-                                : Colors.transparent,
-                            width: 2,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final value in RightTab.values)
+                  Semantics(
+                    selected: value == tab,
+                    inMutuallyExclusiveGroup: true,
+                    child: InkWell(
+                      key: Key('right panel tab ${value.label}'),
+                      onTap: () => onTab(value),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: WsMetrics.space4,
+                        ),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: value == tab
+                                  ? ws.accent
+                                  : Colors.transparent,
+                              width: 2,
+                            ),
                           ),
                         ),
-                      ),
-                      child: Text(
-                        value.label,
-                        style: TextStyle(
-                          color: value == tab ? ws.text : ws.textMuted,
-                          fontWeight: WsMetrics.fwMedium,
+                        child: Text(
+                          value.label,
+                          style: TextStyle(
+                            color: value == tab ? ws.text : ws.textMuted,
+                            fontWeight: WsMetrics.fwMedium,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
         Expanded(child: child),

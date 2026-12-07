@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
+import '../browser/browser_engine.dart';
+import '../browser/browser_webkit.dart';
 import '../controls.dart';
 import '../menu.dart';
 import 'right_panel.dart';
@@ -23,11 +25,13 @@ import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
+import 'browser_tab.dart';
 import 'file_picker.dart';
 import 'files_panel.dart';
 import 'project_search.dart';
 import 'pull_request_tab.dart';
 import 'pull_requests_page.dart';
+import 'session_menus.dart';
 import 'usage_page.dart';
 import 'issues_page.dart';
 import 'workflows_page.dart';
@@ -91,6 +95,7 @@ class AgentShell extends StatefulWidget {
     this.agentHosts,
     this.settings,
     this.parseDiff = parsePatchInBackground,
+    this.browserEngine,
   });
 
   final SessionState? state;
@@ -120,6 +125,8 @@ class AgentShell extends StatefulWidget {
 
   final PatchParser parseDiff;
 
+  final BrowserEngineFactory? browserEngine;
+
   @override
   State<AgentShell> createState() => _AgentShellState();
 }
@@ -132,6 +139,7 @@ class _AgentShellState extends State<AgentShell> {
   final _inputKey = GlobalKey(debugLabel: 'input area');
   final _rightTab = ValueNotifier<RightTab?>(null);
   ThreadTerminals? _terminals;
+  BrowserPage? _browser;
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
   late final _settings =
@@ -347,6 +355,7 @@ class _AgentShellState extends State<AgentShell> {
     _issues.dispose();
     _workflows.dispose();
     _terminals?.dispose();
+    _browser?.dispose();
     _finding.dispose();
     _card.dispose();
     _cardToggleFocus.dispose();
@@ -447,6 +456,9 @@ class _AgentShellState extends State<AgentShell> {
       onError: (text) => widget.state?.notify(NoticeLevel.error, text),
     );
   }
+
+  BrowserPage _browserPage() =>
+      _browser ??= BrowserPage(widget.browserEngine ?? webKitBrowserEngine);
 
   void _selectRight(RightTab tab) {
     _showSession();
@@ -551,6 +563,7 @@ class _AgentShellState extends State<AgentShell> {
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
       Command.diff: () => _toggleRight(RightTab.diff),
+      Command.browser: () => _toggleRight(RightTab.browser),
       Command.terminal: () => _toggleRight(RightTab.terminal),
       Command.usage: _showUsage,
       Command.filePicker: () => _filePicker.value = !_filePicker.value,
@@ -1056,6 +1069,14 @@ class _AgentShellState extends State<AgentShell> {
                                   settings: _diffSettings,
                                   parse: widget.parseDiff,
                                   onClose: () => _toggleRight(RightTab.diff),
+                                ),
+                                RightTab.browser => BrowserTab(
+                                  page: _browserPage(),
+                                  remote: state.sessionAddress != null,
+                                  onError: (text) =>
+                                      state.notify(NoticeLevel.error, text),
+                                  onOpenInBrowser: (url) =>
+                                      openInBrowser(state, url.toString()),
                                 ),
                                 RightTab.terminal => switch (_terminals) {
                                   final terminals? => TerminalPanel(

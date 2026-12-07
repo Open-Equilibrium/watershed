@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/pull_requests_page.dart';
@@ -18,6 +19,7 @@ import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/agent/workflows_page.dart';
 import 'package:liquid/src/diff/diff_model.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -34,6 +36,7 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
+import 'fake_browser.dart';
 import 'focus_kit.dart';
 
 void main() {
@@ -56,6 +59,7 @@ void main() {
     List<BridgeThreadSummary> threads = const [],
     List<BridgeProjectScript> scripts = const [],
     ChatSettingsController? chat,
+    BrowserEngineFactory? browser,
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
@@ -75,7 +79,12 @@ void main() {
     await state.open('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
-      AgentShell(state: state, parseDiff: parsePatch, chatSettings: chat),
+      AgentShell(
+        state: state,
+        parseDiff: parsePatch,
+        chatSettings: chat,
+        browserEngine: browser,
+      ),
     );
   }
 
@@ -1290,6 +1299,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    await tester.ensureVisible(
+      find.byKey(const Key('right panel tab Pull request')),
+    );
     await tap(tester, find.byKey(const Key('right panel tab Pull request')));
     expectOne(find.byType(PullRequestTab));
     expectOne(find.text('Add a feature'));
@@ -1344,6 +1356,23 @@ void main() {
       expectOne(find.byKey(const Key('right panel tab Diff')));
       await chord(tester, LogicalKeyboardKey.keyB, option: true);
       expectNone(find.byType(DiffPanel));
+    },
+  );
+
+  testWidgets(
+    '⇧⌘J opens the right panel on its Browser tab, which lists first, '
+    'and again closes it',
+    (tester) async {
+      await show(tester, browser: FakeBrowserEngine.new);
+      await chord(tester, LogicalKeyboardKey.keyJ, shift: true);
+      expectOne(find.byType(BrowserTab));
+      final lefts = [
+        for (final label in ['Browser', 'Terminal'])
+          tester.getTopLeft(find.byKey(Key('right panel tab $label'))).dx,
+      ];
+      expect(lefts, [...lefts]..sort());
+      await chord(tester, LogicalKeyboardKey.keyJ, shift: true);
+      expectNone(find.byType(BrowserTab));
     },
   );
 
