@@ -440,3 +440,84 @@ async fn a_carry_refused_after_one_of_its_routines_was_saved_leaves_no_routine_a
         "the routine saved before the refusal is removed"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_cannot_be_opened() {
+    let dir = tempdir::Dir::new();
+    let (origin, url) = shared_remote(dir.path());
+    let repo_a = clone_project(dir.path(), &origin, &url, "repo-a");
+    let repo_b = clone_project(dir.path(), &origin, &url, "repo-b");
+    let (link, _name) = linked(dir.path()).await;
+    let model = start("", worktree(), Permissions::FullAccess).model;
+    let profile = |name: &str| NewAgent {
+        name: Some(name.to_owned()),
+        root: repo_a.to_string_lossy().into_owned(),
+        model: model.clone(),
+        permissions: Permissions::FullAccess,
+        instructions: "Keep the news page current.".to_owned(),
+        request: None,
+    };
+    link.a.1.agent_create(profile("broken-bot")).await.unwrap();
+    let moving = link.a.1.agent_create(profile("moving-bot")).await.unwrap();
+    let project_a = link.a.1.project(&repo_a).await.unwrap();
+    let thread = project_a.open(&moving.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    link.b.1.project(&repo_b).await.unwrap();
+    let environment = link.b.1.environment_id().await.unwrap();
+
+    let notes = moving.memory.join("notes.md");
+    std::fs::write(&notes, "Saw 4 items.\n").unwrap();
+    let unreadable = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o000);
+    std::fs::set_permissions(&notes, unreadable).unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    let id = departed(&wait(&thread, |s| departed(s).is_some()).await).unwrap();
+
+    let Hosts {
+        a: (stopped, _), b, ..
+    } = link;
+    stopped.stop().await;
+    let readable = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600);
+    std::fs::set_permissions(&notes, readable).unwrap();
+    rusqlite::Connection::open(dir.path().join("a").join("meta-harness.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE agent_profile SET root = '/nonexistent/repo' WHERE name = 'broken-bot'",
+            [],
+        )
+        .unwrap();
+
+    let (_a_service, a) = start_service(&dir.path().join("a")).await;
+    let arrived = settle(&b.1, "the moving agent arrives", |host| async move {
+        host.agents()
+            .await
+            .ok()
+            .filter(|agents| agents.iter().any(|agent| agent.name == "moving-bot"))
+    })
+    .await;
+    assert_eq!(
+        arrived
+            .iter()
+            .find(|agent| agent.name == "moving-bot")
+            .map(|agent| agent.thread.as_str()),
+        Some(id.as_str())
+    );
+    settle(
+        &a,
+        "the moving agent leaves the first host",
+        |host| async move {
+            host.agents()
+                .await
+                .ok()
+                .filter(|agents| agents.iter().all(|agent| agent.name != "moving-bot"))
+        },
+    )
+    .await;
+    let remaining: Vec<String> = a
+        .agents()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|agent| agent.name)
+        .collect();
+    assert_eq!(remaining, ["broken-bot"]);
+}

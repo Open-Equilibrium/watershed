@@ -48,17 +48,31 @@ async fn rearm(shared: Arc<Shared>) {
 
 async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Result<(), String> {
     let listed = crate::agents::list(&shared.store.db(), &shared.home)?;
+    let mut waiting = Vec::new();
     for agent in listed {
         if crate::util::lock(armed).contains(&agent.id) {
             continue;
         }
-        let project = shared.host.project(Path::new(&agent.root)).await?;
-        let thread = project.open(&agent.thread).await?;
-        crate::util::lock(armed).insert(agent.id.clone());
-        let resume = thread.snapshot().handoff.filter(resumable);
-        if let Some(handoff) = resume {
-            once_departed(shared.clone(), thread, handoff, true);
+        match rearm_agent(shared, &agent).await {
+            Ok(()) => {
+                crate::util::lock(armed).insert(agent.id.clone());
+            }
+            Err(error) => waiting.push(format!("{}: {error}", agent.name)),
         }
+    }
+    if waiting.is_empty() {
+        Ok(())
+    } else {
+        Err(waiting.join("; "))
+    }
+}
+
+async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Result<(), String> {
+    let project = shared.host.project(Path::new(&agent.root)).await?;
+    let thread = project.open(&agent.thread).await?;
+    let resume = thread.snapshot().handoff.filter(resumable);
+    if let Some(handoff) = resume {
+        once_departed(shared.clone(), thread, handoff, true);
     }
     Ok(())
 }
