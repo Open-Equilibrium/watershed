@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -13,9 +14,11 @@ import 'package:liquid/src/agent/start_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
+import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -46,6 +49,7 @@ void main() {
     Size size = const Size(1600, 900),
     bool builtIn = false,
     List<BridgeThreadSummary> threads = const [],
+    List<BridgeProjectScript> scripts = const [],
     ChatSettingsController? chat,
   }) async {
     await tester.binding.setSurfaceSize(size);
@@ -60,7 +64,8 @@ void main() {
       ..turnList = turns
       ..chosen = choiceOf('claude-opus-5-5')
       ..sessionTitle = 'Login work'
-      ..isBuiltIn = builtIn;
+      ..isBuiltIn = builtIn
+      ..scriptList = scripts;
     state = SessionState(project);
     await state.open('thread-1', root: acmeRoot);
     await pumpApp(
@@ -1259,6 +1264,57 @@ void main() {
       expectNone(find.byType(DiffPanel));
     },
   );
+
+  testWidgets(
+    '⌘J opens the right panel on its Terminal tab and starts Terminal '
+    '1, and again closes it',
+    (tester) async {
+      await show(tester);
+      expectNone(find.byKey(const Key('right panel tab Terminal')));
+      await chord(tester, LogicalKeyboardKey.keyJ);
+      expectOne(find.byKey(const Key('right panel tab Terminal')));
+      expectOne(find.text('Terminal 1'));
+      expect(project.session.calls, contains('terminal open term-1 80x24'));
+      await chord(tester, LogicalKeyboardKey.keyJ);
+      expectNone(find.byKey(const Key('right panel tab Terminal')));
+    },
+  );
+
+  testWidgets('Run on a project script types its command into a new terminal '
+      'once the shell has printed', (tester) async {
+    await show(
+      tester,
+      scripts: const [
+        BridgeProjectScript(
+          id: 'dev',
+          name: 'Dev server',
+          icon: 'play',
+          command: 'pnpm dev',
+        ),
+      ],
+    );
+    await tap(tester, find.byKey(const Key('run dev')));
+    expectOne(find.byKey(const Key('right panel tab Terminal')));
+    expect(project.session.calls, contains('terminal open term-1 80x24'));
+    expect(
+      project.session.calls.where((c) => c.startsWith('terminal write')),
+      isEmpty,
+    );
+    project.session.emitTerminal(
+      'term-1',
+      const BridgeTerminalEvent(
+        kind: BridgeTerminalKind.output,
+        text: '% ',
+        status: '',
+        hasRunningSubprocess: false,
+      ),
+    );
+    await tester.pump();
+    expect(
+      project.session.calls,
+      contains('terminal write term-1 ${jsonEncode(' pnpm dev\r')}'),
+    );
+  });
 
   testWidgets('a new thread names the agent host it runs on, and Run on lists '
       'the hosts to choose', (tester) async {

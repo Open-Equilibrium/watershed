@@ -64,6 +64,7 @@ Future<SessionState> pumpCard(
             state: state,
             settings: controller ?? SessionCardSettingsController(settings),
             onChanges: onChanges ?? (_) {},
+            onRunScript: (_) {},
             beside: beside,
             onOutsidePress: onOutsidePress ?? () {},
           ),

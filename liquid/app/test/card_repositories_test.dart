@@ -22,7 +22,12 @@ void main() {
         ),
       ]
       ..scriptList = [
-        BridgeProjectScript(id: 'test', name: 'Test', icon: 'test'),
+        BridgeProjectScript(
+          id: 'test',
+          name: 'Test',
+          icon: 'test',
+          command: 'flutter test',
+        ),
       ];
     await pumpCard(tester, session: session);
 

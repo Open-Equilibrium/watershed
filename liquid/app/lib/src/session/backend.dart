@@ -9,6 +9,7 @@ import '../rust/api/git.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
+import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
 import 'project_handles.dart';
 
@@ -202,6 +203,29 @@ abstract interface class SessionBackend {
   Future<List<String>> editors();
   Future<void> openInEditor(String editor);
   Future<BridgeHostResources> hostResources();
+
+  /// Opens the thread's terminal on T3 Code's host, with its shell started if none runs.
+  Future<void> terminalOpen(
+    String terminal, {
+    required int cols,
+    required int rows,
+  });
+
+  /// Attaches to the terminal and streams its output until the subscription is cancelled.
+  Stream<BridgeTerminalEvent> terminalEvents(
+    String terminal, {
+    required int cols,
+    required int rows,
+  });
+  Future<void> terminalWrite(String terminal, String data);
+  Future<void> terminalResize(
+    String terminal, {
+    required int cols,
+    required int rows,
+  });
+
+  /// Closes the terminal and deletes its history, as T3 Code's close does.
+  Future<void> terminalClose(String terminal);
 
   void close();
 }
@@ -694,6 +718,35 @@ class RustSessionBackend implements SessionBackend {
       _session.openInEditor(editor: editor);
   @override
   Future<BridgeHostResources> hostResources() => _session.hostResources();
+
+  @override
+  Future<void> terminalOpen(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) => _session.terminalOpen(terminal: terminal, cols: cols, rows: rows);
+  @override
+  Stream<BridgeTerminalEvent> terminalEvents(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) => stopOnCancel(
+    _session.terminalEvents(terminal: terminal, cols: cols, rows: rows),
+    () => _session.terminalStop(terminal: terminal),
+  );
+  @override
+  Future<void> terminalWrite(String terminal, String data) =>
+      _session.terminalWrite(terminal: terminal, data: data);
+  @override
+  Future<void> terminalResize(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) => _session.terminalResize(terminal: terminal, cols: cols, rows: rows);
+  @override
+  Future<void> terminalClose(String terminal) =>
+      _session.terminalClose(terminal: terminal);
+
   @override
   void close() => _session.dispose();
 }

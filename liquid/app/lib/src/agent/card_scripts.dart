@@ -5,17 +5,19 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'session_card_rows.dart';
 
-/// T3's Project scripts, by name. T3 runs a script in its own terminal, so Liquid lists them
-/// without a Run action.
+/// T3's Project scripts, by name, each with Run; Run starts the script in a terminal of the thread,
+/// as T3 Code does.
 class ProjectScriptsSection extends StatelessWidget {
   const ProjectScriptsSection({
     super.key,
     required this.scripts,
     required this.divided,
+    required this.onRun,
   });
 
   final List<BridgeProjectScript> scripts;
   final bool divided;
+  final ValueChanged<BridgeProjectScript> onRun;
 
   @override
   Widget build(BuildContext context) => CardSection(
@@ -38,6 +40,18 @@ class ProjectScriptsSection extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
+            ),
+            IconButton(
+              key: Key('run ${script.id}'),
+              tooltip: 'Run ${script.name}',
+              icon: Icon(
+                LucideIcons.play,
+                size: 16,
+                color: context.ws.textMuted,
+              ),
+              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+              padding: EdgeInsets.zero,
+              onPressed: () => onRun(script),
             ),
           ],
         ),

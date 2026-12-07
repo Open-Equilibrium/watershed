@@ -38,6 +38,7 @@ class SessionCard extends StatefulWidget {
     required this.state,
     required this.settings,
     required this.onChanges,
+    required this.onRunScript,
     required this.beside,
     required this.onOutsidePress,
     this.workspace,
@@ -48,6 +49,8 @@ class SessionCard extends StatefulWidget {
   final WorkspaceState? workspace;
 
   final ValueChanged<DiffScope> onChanges;
+
+  final ValueChanged<BridgeProjectScript> onRunScript;
 
   final bool beside;
 
@@ -242,8 +245,11 @@ class _SessionCardState extends State<SessionCard> {
           children: [OpenInEditorRow(state: state, settings: widget.settings)],
         ),
       if (full && scripts.isNotEmpty)
-        'scripts': (divided) =>
-            ProjectScriptsSection(scripts: scripts, divided: divided),
+        'scripts': (divided) => ProjectScriptsSection(
+          scripts: scripts,
+          divided: divided,
+          onRun: widget.onRunScript,
+        ),
       if (hasBranch)
         'branch': (divided) => CardSection(
           divided: divided,

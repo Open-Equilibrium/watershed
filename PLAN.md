@@ -72,7 +72,6 @@ The target product is canonical in [`docs/concept/V-Spec_Liquid.html`](docs/conc
 The macOS Liquid app runs its agent sessions on a pinned T3 Code server through the Meta-Harness service (ADR-0215, ADR-0280). Open:
 
 - Say in the Diff panel exactly what it covers (ADR-0222), copying T3 Code's wording where it has one.
-- Project scripts in the thread details card, once Liquid has a terminal (ADR-0295).
 - Android follows with host links (ADR-0285).
 - A stream from another host says why it ended, and Liquid shows it (ADR-0327).
 

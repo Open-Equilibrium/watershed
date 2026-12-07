@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:liquid/src/rust/api/agents.dart';
@@ -11,6 +12,7 @@ import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
@@ -917,6 +919,49 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   Future<BridgeHostResources> hostResources() async => hostLoad;
+
+  /// Each terminal's output stream, which a test feeds like T3 Code's shell does.
+  final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
+
+  StreamController<BridgeTerminalEvent> _terminal(String terminal) =>
+      terminalOutput.putIfAbsent(
+        terminal,
+        () => StreamController<BridgeTerminalEvent>.broadcast(
+          onCancel: () => calls.add('terminal stop $terminal'),
+        ),
+      );
+
+  void emitTerminal(String terminal, BridgeTerminalEvent event) =>
+      _terminal(terminal).add(event);
+
+  @override
+  Future<void> terminalOpen(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) async => calls.add('terminal open $terminal ${cols}x$rows');
+
+  @override
+  Stream<BridgeTerminalEvent> terminalEvents(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) => _terminal(terminal).stream;
+
+  @override
+  Future<void> terminalWrite(String terminal, String data) async =>
+      calls.add('terminal write $terminal ${jsonEncode(data)}');
+
+  @override
+  Future<void> terminalResize(
+    String terminal, {
+    required int cols,
+    required int rows,
+  }) async => calls.add('terminal resize $terminal ${cols}x$rows');
+
+  @override
+  Future<void> terminalClose(String terminal) async =>
+      calls.add('terminal close $terminal');
 }
 
 class FakeGit with CallHooks implements GitBackend {

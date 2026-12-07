@@ -18,8 +18,11 @@ import '../diff/diff_settings.dart';
 import 'chat_settings.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
+import '../rust/api/details.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../terminal/terminal_panel.dart';
+import '../terminal/thread_terminals.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
@@ -119,7 +122,8 @@ class _AgentShellState extends State<AgentShell> {
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
   final _inputKey = GlobalKey(debugLabel: 'input area');
-  final _diffOpen = ValueNotifier(false);
+  final _rightTab = ValueNotifier<RightTab?>(null);
+  ThreadTerminals? _terminals;
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
   late final _settings =
@@ -322,7 +326,8 @@ class _AgentShellState extends State<AgentShell> {
     widget.state?.skillsOffer.removeListener(_offeredSkills);
     _composer.dispose();
     _composerFocus.dispose();
-    _diffOpen.dispose();
+    _rightTab.dispose();
+    _terminals?.dispose();
     _finding.dispose();
     _card.dispose();
     _cardToggleFocus.dispose();
@@ -360,17 +365,45 @@ class _AgentShellState extends State<AgentShell> {
   void _openDiff(DiffScope scope) {
     unawaited(widget.state!.showTurns(scope));
     _showSession();
-    _diffOpen.value = true;
+    _rightTab.value = RightTab.diff;
   }
 
-  void _toggleDiff() {
+  ThreadTerminals? _threadTerminals() {
+    final session = widget.state?.session;
+    if (session == null) return null;
+    return _terminals ??= ThreadTerminals(
+      session,
+      onError: (text) => widget.state?.notify(NoticeLevel.error, text),
+    );
+  }
+
+  /// Shows [tab] in the right panel; the Terminal tab starts the thread's first terminal.
+  void _selectRight(RightTab tab) {
     _showSession();
-    if (_diffOpen.value) {
-      _diffOpen.value = false;
-      _focus.requestFocus();
-    } else {
-      _diffOpen.value = true;
+    _rightTab.value = tab;
+    final terminals = tab == RightTab.terminal ? _threadTerminals() : null;
+    if (terminals != null && terminals.terminals.isEmpty) {
+      unawaited(terminals.add());
     }
+  }
+
+  /// Runs a project script in a new terminal of the thread, or in the active one when four are open,
+  /// as T3 Code runs a script in a terminal of its own.
+  void _runScript(BridgeProjectScript script) {
+    final terminals = _threadTerminals();
+    if (terminals == null) return;
+    _showSession();
+    _rightTab.value = RightTab.terminal;
+    if (!terminals.full) unawaited(terminals.add());
+    terminals.active?.type(' ${script.command}\r');
+  }
+
+  /// Opens [tab], or closes the right panel when it already shows [tab].
+  void _toggleRight(RightTab tab) {
+    if (_rightTab.value != tab) return _selectRight(tab);
+    _showSession();
+    _rightTab.value = null;
+    _focus.requestFocus();
   }
 
   void _jumpToThread(SessionState state, int index) {
@@ -435,11 +468,12 @@ class _AgentShellState extends State<AgentShell> {
 
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
-      Command.diff: _toggleDiff,
+      Command.diff: () => _toggleRight(RightTab.diff),
+      Command.terminal: () => _toggleRight(RightTab.terminal),
       Command.sessionDetails: _toggleCard,
       Command.pinThread: () => unawaited(state.toggleOpenPin()),
       Command.settleThread: () => unawaited(state.toggleOpenSettle()),
-      Command.rightPanel: _toggleDiff,
+      Command.rightPanel: () => _toggleRight(RightTab.diff),
       Command.findInThread: () {
         if (widget.workspace?.open.value != null) return;
         _showSession();
@@ -525,7 +559,11 @@ class _AgentShellState extends State<AgentShell> {
           label: 'View',
           menus: [
             PlatformMenuItemGroup(
-              members: [item(Command.diff), item(Command.sessionDetails)],
+              members: [
+                item(Command.diff),
+                item(Command.terminal),
+                item(Command.sessionDetails),
+              ],
             ),
             PlatformMenuItemGroup(members: [item(Command.focusInput)]),
             provided(PlatformProvidedMenuItemType.toggleFullScreen),
@@ -713,10 +751,11 @@ class _AgentShellState extends State<AgentShell> {
                                       ),
                                       if (widget.state case final state?)
                                         ListenableBuilder(
-                                          listenable: _diffOpen,
+                                          listenable: _rightTab,
                                           builder: (context, _) => StatusBar(
                                             state: state,
-                                            keys: _diffOpen.value
+                                            keys:
+                                                _rightTab.value == RightTab.diff
                                                 ? diffKeys()
                                                 : '',
                                           ),
@@ -889,8 +928,8 @@ class _AgentShellState extends State<AgentShell> {
             children: [
               Positioned.fill(
                 child: ValueListenableBuilder(
-                  valueListenable: _diffOpen,
-                  builder: (context, diffOpen, _) {
+                  valueListenable: _rightTab,
+                  builder: (context, tab, _) {
                     final input = KeyedSubtree(
                       key: _inputKey,
                       child: ActionArea(
@@ -909,17 +948,28 @@ class _AgentShellState extends State<AgentShell> {
                       diffSettings: _diffSettings,
                       viewportWidth: MediaQuery.sizeOf(context).width,
                       onChanges: _openDiff,
+                      onRunScript: _runScript,
                       onDismiss: _closeCardPopover,
-                      diff: diffOpen
-                          ? RightPanel(
-                              child: DiffPanel(
-                                state: state,
-                                settings: _diffSettings,
-                                parse: widget.parseDiff,
-                                onClose: _toggleDiff,
-                              ),
-                            )
-                          : null,
+                      diff: tab == null
+                          ? null
+                          : RightPanel(
+                              tab: tab,
+                              onTab: _selectRight,
+                              child: switch (tab) {
+                                RightTab.diff => DiffPanel(
+                                  state: state,
+                                  settings: _diffSettings,
+                                  parse: widget.parseDiff,
+                                  onClose: () => _toggleRight(RightTab.diff),
+                                ),
+                                RightTab.terminal => switch (_terminals) {
+                                  final terminals? => TerminalPanel(
+                                    terminals: terminals,
+                                  ),
+                                  null => const SizedBox.shrink(),
+                                },
+                              },
+                            ),
                       child: ChatView(
                         state: state,
                         input: input,
