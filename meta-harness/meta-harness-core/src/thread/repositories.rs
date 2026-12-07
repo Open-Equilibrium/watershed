@@ -170,8 +170,38 @@ impl Thread {
 
 #[cfg(test)]
 mod tests {
-    use super::script;
+    use super::{resolved, script};
     use serde_json::json;
+
+    #[test]
+    fn a_projects_scripts_follow_the_overrides_t3_applies_in_order() {
+        let own = json!([{"id": "own"}]);
+        let defaults = json!([{"id": "default"}]);
+        let chosen = json!([{"id": "chosen"}]);
+        let overridden = json!({
+            "defaultProjectScripts": defaults.clone(),
+            "projectSettingsOverrides": {"p": {"defaultProjectScripts": chosen.clone()}},
+        });
+        assert_eq!(resolved(&overridden, "p", &own), chosen);
+        let folded = json!({
+            "defaultProjectScripts": defaults.clone(),
+            "projectSettingsFolded": true,
+        });
+        assert_eq!(resolved(&folded, "p", &own), defaults);
+        let cleared = json!({
+            "defaultProjectScripts": defaults.clone(),
+            "projectScriptOverrides": {"p": null},
+        });
+        assert_eq!(resolved(&cleared, "p", &own), defaults);
+        let legacy = json!({
+            "defaultProjectScripts": defaults.clone(),
+            "projectScriptOverrides": {"p": [{"id": "legacy"}]},
+        });
+        assert_eq!(resolved(&legacy, "p", &own), json!([{"id": "legacy"}]));
+        let plain = json!({"defaultProjectScripts": defaults.clone()});
+        assert_eq!(resolved(&plain, "p", &own), own);
+        assert_eq!(resolved(&plain, "p", &json!([])), defaults);
+    }
 
     #[test]
     fn a_project_script_keeps_the_command_t3_runs() {

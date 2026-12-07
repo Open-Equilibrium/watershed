@@ -326,7 +326,28 @@ mod tests {
 
 #[cfg(test)]
 mod pin_order_tests {
-    use super::top_of_pinned_run;
+    use super::{key_between, top_of_pinned_run};
+
+    #[test]
+    fn a_key_between_two_neighbours_sorts_between_them_and_a_disordered_pair_has_none() {
+        for (before, after) in [
+            (Some("h"), Some("n")),
+            (None, Some("b")),
+            (Some("n"), None),
+            (Some("0h"), Some("0n")),
+            (Some("0h"), None),
+        ] {
+            let key = key_between(before, after).expect("a key between the neighbours");
+            if let Some(low) = before {
+                assert!(low < key.as_str(), "{low} < {key}");
+            }
+            if let Some(high) = after {
+                assert!(key.as_str() < high, "{key} < {high}");
+            }
+        }
+        assert_eq!(key_between(Some("n"), Some("h")), None);
+        assert_eq!(key_between(Some("a"), None), None);
+    }
 
     #[test]
     fn a_new_pin_goes_above_the_pinned_threads_as_t3_code_places_it() {

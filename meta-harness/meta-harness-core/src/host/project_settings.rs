@@ -274,3 +274,79 @@ impl Host {
             .await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::{ProjectFile, ProjectFileStatus, ProjectScriptConfig, next_script_id, parse_file};
+
+    fn build() -> ProjectScriptConfig {
+        ProjectScriptConfig {
+            id: "build".to_owned(),
+            name: "Build".to_owned(),
+            command: "make".to_owned(),
+            icon: "build".to_owned(),
+            run_on_worktree_create: true,
+            wait_for_setup: true,
+            run_on_settle: true,
+            stop_on_settle: true,
+            preview_url: Some("http://localhost:3000".to_owned()),
+            auto_open_preview: true,
+        }
+    }
+
+    #[test]
+    fn a_project_file_is_missing_invalid_or_valid_by_what_it_holds() {
+        assert_eq!(parse_file(None).status, ProjectFileStatus::Missing);
+        for contents in [
+            "not json",
+            r#"{"scripts":[{"name":"","command":"make"}]}"#,
+            r#"{"scripts":[{"name":"Run","command":"make","icon":"rocket"}]}"#,
+        ] {
+            assert_eq!(
+                parse_file(Some(contents)).status,
+                ProjectFileStatus::Invalid,
+                "{contents}"
+            );
+        }
+        let valid = parse_file(Some(
+            r#"{"scripts":[{"id":"build","name":"Build","command":"make","icon":"build","runOnWorktreeCreate":true,"async":false,"runOnSettle":true,"stopOnSettle":true,"previewUrl":"http://localhost:3000","autoOpenPreview":true}]}"#,
+        ));
+        assert_eq!(
+            valid,
+            ProjectFile {
+                status: ProjectFileStatus::Valid,
+                scripts: vec![build()],
+            }
+        );
+    }
+
+    #[test]
+    fn a_script_survives_its_trip_to_t3_and_back() {
+        assert_eq!(
+            ProjectScriptConfig::from_t3(&build().to_t3()),
+            Some(build())
+        );
+        let plain = ProjectScriptConfig {
+            wait_for_setup: false,
+            run_on_settle: false,
+            stop_on_settle: false,
+            preview_url: None,
+            auto_open_preview: false,
+            ..build()
+        };
+        let stored = plain.to_t3();
+        assert!(stored.get("async").is_none() && stored.get("previewUrl").is_none());
+        assert_eq!(ProjectScriptConfig::from_t3(&stored), Some(plain));
+    }
+
+    #[test]
+    fn a_new_script_id_comes_from_its_name_and_skips_taken_ids() {
+        let none = HashSet::new();
+        assert_eq!(next_script_id("Run Tests!", &none), "run-tests");
+        assert_eq!(next_script_id("  ", &none), "script");
+        let taken = HashSet::from(["run-tests".to_owned()]);
+        assert_eq!(next_script_id("Run Tests!", &taken), "run-tests-2");
+    }
+}
