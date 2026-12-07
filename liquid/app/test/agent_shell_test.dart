@@ -10,6 +10,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
+import 'package:liquid/src/agent/pull_requests_page.dart';
 import 'package:liquid/src/agent/session_card.dart';
 import 'package:liquid/src/agent/start_page.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -1289,6 +1290,13 @@ void main() {
     await tap(tester, find.byKey(const Key('right panel tab Pull request')));
     expectOne(find.byType(PullRequestTab));
     expectOne(find.text('Add a feature'));
+  });
+
+  testWidgets('the sidebar’s Pull requests opens the Pull requests page over '
+      'the thread', (tester) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('sidebar pull requests')));
+    expectOne(find.byType(PullRequestsPage));
   });
 
   testWidgets(

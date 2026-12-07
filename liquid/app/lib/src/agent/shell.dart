@@ -27,6 +27,7 @@ import 'file_picker.dart';
 import 'files_panel.dart';
 import 'project_search.dart';
 import 'pull_request_tab.dart';
+import 'pull_requests_page.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
 import '../settings/host_pages.dart';
@@ -338,6 +339,7 @@ class _AgentShellState extends State<AgentShell> {
     _composer.dispose();
     _composerFocus.dispose();
     _rightTab.dispose();
+    _pullRequests.dispose();
     _terminals?.dispose();
     _finding.dispose();
     _card.dispose();
@@ -370,7 +372,20 @@ class _AgentShellState extends State<AgentShell> {
 
   void _showSession() {
     _settings.value = null;
+    _pullRequests.value = false;
     widget.workspace?.open.value = null;
+  }
+
+  final _pullRequests = ValueNotifier(false);
+
+  void _showPullRequests() {
+    _settings.value = null;
+    _pullRequests.value = true;
+  }
+
+  void _closePullRequests() {
+    _pullRequests.value = false;
+    _focus.requestFocus();
   }
 
   void _openDiff(DiffScope scope) {
@@ -662,6 +677,9 @@ class _AgentShellState extends State<AgentShell> {
                             workspaces: widget.workspaces,
                             agentProblem: widget.agentProblem,
                             onSettings: _toggleSettings,
+                            onPullRequests: widget.state == null
+                                ? null
+                                : _showPullRequests,
                             onAutomations: widget.workspace == null
                                 ? null
                                 : () => _automations.value = true,
@@ -1050,9 +1068,20 @@ class _AgentShellState extends State<AgentShell> {
               ),
               Positioned.fill(
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([_filePicker, _projectSearch]),
+                  listenable: Listenable.merge([
+                    _filePicker,
+                    _projectSearch,
+                    _pullRequests,
+                  ]),
                   builder: (context, _) => Stack(
                     children: [
+                      if (_pullRequests.value)
+                        Positioned.fill(
+                          child: PullRequestsPage(
+                            state: state,
+                            onClose: _closePullRequests,
+                          ),
+                        ),
                       if (_filePicker.value)
                         Positioned.fill(
                           child: FilePicker(

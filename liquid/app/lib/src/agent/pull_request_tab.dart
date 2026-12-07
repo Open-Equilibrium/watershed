@@ -30,7 +30,7 @@ class PullRequestTab extends StatelessWidget {
         return ValueListenableBuilder<BridgePullRequestDetail?>(
           valueListenable: git.pullRequest,
           builder: (context, detail, _) =>
-              _PullRequestView(state: state, pr: pr, detail: detail),
+              PullRequestView(state: state, pr: pr, detail: detail),
         );
       },
     ),
@@ -55,8 +55,9 @@ class _Notice extends StatelessWidget {
   );
 }
 
-class _PullRequestView extends StatelessWidget {
-  const _PullRequestView({
+class PullRequestView extends StatelessWidget {
+  const PullRequestView({
+    super.key,
     required this.state,
     required this.pr,
     required this.detail,

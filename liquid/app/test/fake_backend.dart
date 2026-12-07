@@ -1216,6 +1216,26 @@ class FakeGit with CallHooks implements GitBackend {
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       detail ?? pullRequestDetailOf(number: number);
 
+  List<BridgePullRequestSummary> listed = [];
+
+  @override
+  Future<List<BridgePullRequestSummary>> pullRequests(
+    BridgePullRequestFilter filter,
+  ) async {
+    calls.add(
+      [
+        'list',
+        filter.state,
+        filter.involvement,
+        filter.draft,
+        filter.review,
+        filter.checks,
+        filter.query,
+      ].whereType<String>().join(' '),
+    );
+    return listed;
+  }
+
   @override
   Future<void> runPullRequestAction(
     int number,
