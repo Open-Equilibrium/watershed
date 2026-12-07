@@ -55,7 +55,7 @@ pub use host::project_settings::{
 };
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
-pub use host::usage::{UsageModel, UsageProvider, UsageReport};
+pub use host::usage::{UsageModel, UsageProvider, UsageReport, local_time_zone};
 pub use host::workflows::{WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry};
 pub use host::{
     AcpAgent, Catalog, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite,

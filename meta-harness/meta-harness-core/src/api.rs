@@ -138,6 +138,7 @@ pub(crate) enum HostCall {
     ProviderStatuses,
     Usage {
         days: u32,
+        time_zone: String,
     },
     Workflows,
     WorkflowRun(String),

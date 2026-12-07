@@ -151,8 +151,12 @@ impl Host {
         self.call(Call::Host(HostCall::ProviderStatuses)).await
     }
 
-    pub async fn usage(&self, days: u32) -> Result<UsageReport, String> {
-        self.call(Call::Host(HostCall::Usage { days })).await
+    pub async fn usage(&self, days: u32, time_zone: &str) -> Result<UsageReport, String> {
+        self.call(Call::Host(HostCall::Usage {
+            days,
+            time_zone: time_zone.to_owned(),
+        }))
+        .await
     }
 
     pub async fn workflow_runs(&self) -> Result<Vec<WorkflowRunSummary>, String> {

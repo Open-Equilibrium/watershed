@@ -1,4 +1,4 @@
-use meta_harness_core::{UsageModel, UsageProvider, UsageReport, visible_name};
+use meta_harness_core::{UsageModel, UsageProvider, UsageReport, local_time_zone, visible_name};
 
 use crate::api::session::{AgentHost, run};
 
@@ -29,7 +29,9 @@ pub struct BridgeUsageModel {
 impl AgentHost {
     pub fn usage(&self, days: i64) -> Result<BridgeUsageReport, String> {
         let days = u32::try_from(days).unwrap_or(1);
-        Ok(usage_report(run(self.host.usage(days))?))
+        Ok(usage_report(run(self
+            .host
+            .usage(days, &local_time_zone()))?))
     }
 }
 

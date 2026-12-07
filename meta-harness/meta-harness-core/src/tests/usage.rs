@@ -30,19 +30,37 @@ fn summary() -> serde_json::Value {
 }
 
 #[test]
-fn a_window_covers_whole_utc_days_ending_today_or_the_last_24_hours_by_hour() {
-    let month = window(30, NOW);
+fn a_window_covers_whole_days_or_the_last_24_hours_by_hour_in_the_given_zone() {
+    let month = window(30, NOW, "UTC").unwrap();
     assert_eq!(month["sinceDay"], "2026-11-08");
     assert_eq!(month["untilDay"], "2026-12-07");
     assert_eq!(month["timeZone"], "UTC");
     assert_eq!(month["resolution"], "day");
 
-    let day = window(1, NOW);
+    let day = window(1, NOW, "UTC").unwrap();
     assert_eq!(day["sinceDay"], "2026-12-06");
     assert_eq!(day["untilDay"], "2026-12-07");
     assert_eq!(day["resolution"], "hour");
     assert_eq!(day["sinceTime"], "2026-12-06T12:00:00.000Z");
     assert_eq!(day["untilTime"], "2026-12-07T12:00:00.000Z");
+}
+
+#[test]
+fn a_window_counts_days_in_the_clients_time_zone_as_t3_does() {
+    let month = window(30, NOW, "Pacific/Auckland").unwrap();
+    assert_eq!(month["timeZone"], "Pacific/Auckland");
+    assert_eq!(month["sinceDay"], "2026-11-09");
+    assert_eq!(month["untilDay"], "2026-12-08");
+
+    let day = window(1, NOW, "Pacific/Auckland").unwrap();
+    assert_eq!(day["sinceDay"], "2026-12-07");
+    assert_eq!(day["untilDay"], "2026-12-08");
+    assert_eq!(day["sinceTime"], "2026-12-06T12:00:00.000Z");
+}
+
+#[test]
+fn a_window_in_an_unknown_zone_is_refused() {
+    assert!(window(30, NOW, "Not/AZone").is_err());
 }
 
 #[test]
@@ -73,10 +91,10 @@ async fn reading_usage_asks_t3_for_the_window_and_reports_its_summary() {
         crate::t3::Client::connect(&fake.origin, || Box::pin(async { Ok("token".to_owned()) }))
             .await
             .unwrap();
-    let report = read(&client, 30, NOW).await.unwrap();
+    let report = read(&client, 30, NOW, "Pacific/Auckland").await.unwrap();
     assert_eq!(report.cost_usd, 2.0);
     assert_eq!(
         fake.payloads("server.getUsageSummary"),
-        vec![window(30, NOW)]
+        vec![window(30, NOW, "Pacific/Auckland").unwrap()]
     );
 }
