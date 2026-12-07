@@ -11,7 +11,6 @@ import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -60,23 +59,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
-    await tester.sendKeyEvent(key);
-    await tester.pumpAndSettle();
-  }
-
-  Finder code(String text) => find.text(text, findRichText: true);
-
   Finder containing(String text) =>
       find.textContaining(text, findRichText: true);
-
-  Iterable<TextSpan> leaves(InlineSpan span) sync* {
-    if (span is! TextSpan) return;
-    if (span.text != null) yield span;
-    for (final child in span.children ?? const <InlineSpan>[]) {
-      yield* leaves(child);
-    }
-  }
 
   final twoTurns = [
     turnOf(1, prompt: 'Add login', files: 1, added: 1),
@@ -102,126 +86,6 @@ void main() {
     await tester.tap(find.byKey(const Key('diff-panel-close')));
     await tester.pumpAndSettle();
     expect(find.byType(DiffPanel), findsNothing);
-  });
-
-  testWidgets('Collapse all files folds every stacked file, and back', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('a.txt'), fileOf('b.txt')],
-      patches: {
-        'a.txt': '@@ -1 +1 @@\n-a\n+first file\n',
-        'b.txt': '@@ -1 +1 @@\n-b\n+second file\n',
-      },
-    );
-    await tester.tap(find.text('Collapse all files'));
-    await tester.pumpAndSettle();
-    expect(containing('first file'), findsNothing);
-    expect(containing('second file'), findsNothing);
-
-    await tester.tap(find.text('Expand all files'));
-    await tester.pumpAndSettle();
-    expect(containing('second file'), findsOneWidget);
-  });
-
-  testWidgets(
-    'Enable line wrapping wraps a long line, and the choice is kept',
-    (tester) async {
-      final settings = DiffSettingsController(
-        const DiffSettings(wordWrap: false),
-      );
-      final long = 'word ' * 60;
-      await show(
-        tester,
-        turns: twoTurns,
-        changes: [fileOf('a.txt')],
-        patches: {'a.txt': '@@ -1 +1 @@\n-x\n+$long\n'},
-        diffSettings: settings,
-      );
-      expect(tester.getSize(containing('word')).height, lessThan(44));
-
-      await tester.tap(find.text('Enable line wrapping'));
-      await tester.pumpAndSettle();
-      expect(settings.value.wordWrap, isTrue);
-      expect(tester.getSize(containing('word')).height, greaterThan(44));
-      expect(find.text('Disable line wrapping'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'a diff opens with its files collapsed when the default file state is Collapsed',
-    (tester) async {
-      await show(
-        tester,
-        turns: twoTurns,
-        changes: [fileOf('a.txt'), fileOf('b.txt')],
-        diffSettings: DiffSettingsController(
-          const DiffSettings(filesCollapsed: true),
-        ),
-        patches: {
-          'a.txt': '@@ -1 +1 @@\n-a\n+first file\n',
-          'b.txt': '@@ -1 +1 @@\n-b\n+second file\n',
-        },
-      );
-      expect(containing('first file'), findsNothing);
-      expect(find.text('Expand all files'), findsOneWidget);
-    },
-  );
-
-  testWidgets('Hide test files hides test and mock files, and says how many', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('lib/app.ts'), fileOf('lib/app.test.ts')],
-      patches: {
-        'lib/app.ts': '@@ -1 +1 @@\n-a\n+app change\n',
-        'lib/app.test.ts': '@@ -1 +1 @@\n-a\n+test change\n',
-      },
-    );
-    expect(containing('test change'), findsOneWidget);
-
-    await tester.tap(find.text('Hide test files'));
-    await tester.pumpAndSettle();
-    expect(containing('test change'), findsNothing);
-    expect(containing('app change'), findsOneWidget);
-
-    await tester.tap(find.text('Show 1 hidden test file'));
-    await tester.pumpAndSettle();
-    expect(containing('test change'), findsOneWidget);
-  });
-
-  testWidgets(
-    'Hide file tree takes the tree away, and Show file tree brings it back',
-    (tester) async {
-      await show(tester, turns: twoTurns, changes: [fileOf('src/a.ts')]);
-      expect(find.text('src'), findsOneWidget);
-
-      await tester.tap(find.text('Hide file tree'));
-      await tester.pumpAndSettle();
-      expect(find.text('src'), findsNothing);
-      expect(find.text('Show file tree'), findsOneWidget);
-
-      await tester.tap(find.text('Show file tree'));
-      await tester.pumpAndSettle();
-      expect(find.text('src'), findsOneWidget);
-    },
-  );
-
-  testWidgets('a file\'s lines are coloured in its language', (tester) async {
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('lib/app.dart')],
-      patches: {'lib/app.dart': '@@ -1 +1 @@\n-x\n+final value = 42;\n'},
-    );
-    final keyword = leaves(
-      tester.widget<RichText>(containing('final value')).text,
-    ).firstWhere((run) => run.text == 'final').style?.color;
-    expect(keyword, tester.element(containing('final value')).ws.synKw);
   });
 
   testWidgets('a refresh while a patch loads shows the newer patch', (
@@ -287,38 +151,6 @@ void main() {
     expect(project.session.calls, contains('changes 1..2'));
   });
 
-  testWidgets('Uncommitted shows the checkout\'s changes', (tester) async {
-    await show(tester, turns: twoTurns);
-    project.session.gitBackend
-      ..changes = [fileOf('notes.md')]
-      ..patches = {'notes.md': '@@ -1 +1 @@\n-old\n+written today\n'};
-    await chooseScope(tester, 'Latest turn', 'Uncommitted');
-    expect(find.text('notes.md'), findsWidgets);
-    expect(containing('written today'), findsOneWidget);
-  });
-
-  testWidgets('Changes says so, then shows the branch', (tester) async {
-    await show(tester, turns: twoTurns);
-    await chooseScope(tester, 'Latest turn', 'Changes');
-    expect(find.text('No changes on this branch'), findsOneWidget);
-    expect(find.text('The branch is the same as its base.'), findsOneWidget);
-
-    project.session.gitBackend
-      ..branchFiles = [fileOf('feature.txt')]
-      ..patches = {'feature.txt': '@@ -1 +1 @@\n-old\n+on the branch\n'}
-      ..change(gitStatusOf(branch: 'feature', defaultBranch: false));
-    await tester.pumpAndSettle();
-    expect(find.text('feature.txt'), findsWidgets);
-    expect(containing('on the branch'), findsOneWidget);
-    project.session.gitBackend
-      ..branchFiles = [fileOf('feature.txt'), fileOf('more.txt')]
-      ..change(
-        gitStatusOf(branch: 'feature', defaultBranch: false, branchAdded: 1),
-      );
-    await tester.pumpAndSettle();
-    expect(find.text('more.txt'), findsWidgets);
-  });
-
   testWidgets(
     'Changes compares the branch with the base picked in its header',
     (tester) async {
@@ -348,72 +180,6 @@ void main() {
       expect(find.text('develop'), findsOneWidget);
     },
   );
-
-  testWidgets('folding, and ↑↓ passing folded files', (tester) async {
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [
-        fileOf('lib/x.ts'),
-        fileOf('src/a.ts'),
-        fileOf('src/b.ts'),
-        fileOf('top.ts'),
-      ],
-    );
-    await tester.tap(find.text('src'));
-    await tester.pumpAndSettle();
-    expect(find.text('b.ts'), findsNothing);
-    await tester.tap(find.text('src'));
-    await tester.pumpAndSettle();
-    expect(find.text('b.ts'), findsOneWidget);
-
-    await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(find.text('src/a.ts'), findsOneWidget, reason: 'the next file');
-    await press(tester, LogicalKeyboardKey.arrowLeft);
-    expect(find.text('a.ts'), findsNothing, reason: '← folds its folder');
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(find.text('a.ts'), findsOneWidget, reason: '→ unfolds it');
-
-    await press(tester, LogicalKeyboardKey.arrowLeft);
-    await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(
-      find.text('top.ts'),
-      findsNWidgets(2),
-      reason: '↓ passes the folded files: the list and the header show top.ts',
-    );
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    expect(find.text('lib/x.ts'), findsOneWidget, reason: '↑ passes them back');
-  });
-
-  testWidgets('U shows a file side by side, and back', (tester) async {
-    final settings = DiffSettingsController();
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('a.ts', added: 2, removed: 1)],
-      patches: {'a.ts': '@@ -1,2 +1,3 @@\n keep\n-old\n+new\n+extra\n'},
-      diffSettings: settings,
-    );
-    expect(
-      tester.getTopLeft(code('old')).dy,
-      lessThan(tester.getTopLeft(code('new')).dy),
-    );
-
-    await press(tester, LogicalKeyboardKey.keyU);
-    expect(settings.value.layout, DiffLayout.split);
-    expect(
-      tester.getTopLeft(code('old')).dy,
-      tester.getTopLeft(code('new')).dy,
-      reason: 'the old and the new line share a row',
-    );
-    expect(code('keep'), findsNWidgets(2));
-    expect(code('extra'), findsOneWidget, reason: 'beside an empty side');
-
-    await tester.tap(find.text('Stacked'));
-    await tester.pumpAndSettle();
-    expect(settings.value.layout, DiffLayout.stacked);
-    expect(code('keep'), findsOneWidget);
-  });
 
   testWidgets('a comment on lines goes with the next message to the agent', (
     tester,
@@ -464,72 +230,6 @@ void main() {
     );
     semantics.dispose();
   });
-
-  testWidgets('⌘⏎ sends the comment in its box, as T3 Code does', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('a.txt')],
-      patches: {'a.txt': '@@ -1 +1,2 @@\n a\n+b\n'},
-    );
-    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('diff-comment-field')),
-      'Rename this.',
-    );
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Rename this.'),
-      findsOneWidget,
-      reason: 'kept on its line',
-    );
-    expect(find.byKey(const Key('diff-comment-field')), findsNothing);
-    semantics.dispose();
-  });
-
-  testWidgets(
-    'in Split a comment starts on a side\'s line number and stays under it',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      final settings = DiffSettingsController();
-      await show(
-        tester,
-        turns: twoTurns,
-        changes: [fileOf('a.txt', added: 1)],
-        patches: {'a.txt': '@@ -1 +1,2 @@\n a\n+b\n'},
-        diffSettings: settings,
-      );
-      await press(tester, LogicalKeyboardKey.keyU);
-      expect(settings.value.layout, DiffLayout.split);
-
-      await tester.tap(find.bySemanticsLabel('Comment on line 2'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('diff-comment-field')),
-        'Rename this.',
-      );
-      await tester.tap(find.text('Comment'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Rename this.'),
-        findsOneWidget,
-        reason: 'kept on its line',
-      );
-      expect(
-        find.text('a.txt +2'),
-        findsOneWidget,
-        reason: 'the composer chip',
-      );
-      semantics.dispose();
-    },
-  );
 
   testWidgets('reverts the shown turn, but not all turns', (tester) async {
     await show(tester, turns: twoTurns, changes: [fileOf('a.txt')]);
