@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS client (
 CREATE TABLE IF NOT EXISTS host_link (
     name TEXT PRIMARY KEY, address TEXT NOT NULL UNIQUE, token TEXT NOT NULL, access TEXT NOT NULL,
     environment TEXT NOT NULL, client TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS host_label (client TEXT PRIMARY KEY, label TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 
@@ -85,6 +86,39 @@ impl Access {
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|level| level.as_str() == text)
     }
+
+    pub(crate) fn permissions(self) -> crate::Permissions {
+        match self {
+            Self::ReadOnly | Self::ApprovalRequired => crate::Permissions::Supervised,
+            Self::AutoAcceptEdits => crate::Permissions::AutoAcceptEdits,
+            Self::Auto => crate::Permissions::Auto,
+            Self::FullAccess => crate::Permissions::FullAccess,
+        }
+    }
+}
+
+pub(crate) fn set_t3_label(db: &Connection, client: &str, label: &str) -> Result<(), String> {
+    db.execute(
+        "INSERT INTO host_label (client, label) VALUES (?1, ?2) \
+         ON CONFLICT (client) DO UPDATE SET label = excluded.label",
+        [client, label],
+    )
+    .map(|_| ())
+    .map_err(failed)
+}
+
+pub(crate) fn link_session_label(environment: &str) -> String {
+    format!("T3 Code · {environment}")
+}
+
+pub(crate) fn t3_label(db: &Connection, client: &str) -> Result<Option<String>, String> {
+    db.query_row(
+        "SELECT label FROM host_label WHERE client = ?1",
+        [client],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(failed)
 }
 
 pub(crate) fn random<const N: usize>() -> [u8; N] {

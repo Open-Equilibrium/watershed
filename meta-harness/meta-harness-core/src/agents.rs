@@ -543,6 +543,23 @@ pub(crate) fn set_seen(db: &Connection, id: &str, seen: &Snapshot) -> Result<(),
     )
 }
 
+pub(crate) fn adopted_routine(task: &Value, cap: Permissions) -> Value {
+    let asked = task["runtimeMode"]
+        .as_str()
+        .and_then(Permissions::from_mode)
+        .unwrap_or(Permissions::Supervised);
+    serde_json::json!({
+        "title": task["title"].clone(),
+        "prompt": task["prompt"].clone(),
+        "enabled": task["enabled"].clone(),
+        "schedule": task["schedule"].clone(),
+        "modelSelection": task["modelSelection"].clone(),
+        "runtimeMode": asked.min(cap).mode(),
+        "interactionMode": task["interactionMode"].clone(),
+        "workspaceStrategy": {"type": "root"},
+    })
+}
+
 pub(crate) fn routine_copy(task: &Value) -> Value {
     let mut copy = serde_json::json!({});
     for key in ROUTINE_KEYS {

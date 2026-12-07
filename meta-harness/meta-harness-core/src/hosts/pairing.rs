@@ -184,6 +184,8 @@ pub(crate) fn client(
 }
 
 pub(crate) fn revoke(db: &Connection, name: &str) -> Result<bool, String> {
+    db.execute("DELETE FROM host_label WHERE client = ?1", [name])
+        .map_err(failed)?;
     let removed = db
         .execute("DELETE FROM client WHERE name = ?1", [name])
         .map_err(failed)?;

@@ -216,11 +216,14 @@ impl Host {
         self.call(Call::Invite { kind, access }).await
     }
 
-    pub async fn t3_pairing(&self) -> Result<T3Pairing, String> {
-        self.call(Call::Hosts(HostsCall::T3Pairing)).await
+    pub async fn t3_pairing(&self, label: &str) -> Result<T3Pairing, String> {
+        self.call(Call::Hosts(HostsCall::T3Pairing {
+            label: label.to_owned(),
+        }))
+        .await
     }
 
-    pub(crate) async fn adopt_agent(
+    pub async fn adopt_agent(
         &self,
         thread: &str,
         carry: crate::agents::AgentCarry,

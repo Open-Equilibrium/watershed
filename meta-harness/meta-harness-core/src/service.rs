@@ -186,6 +186,7 @@ impl Service {
             shared.stopping.clone(),
         ));
         agents::start_all(&shared);
+        carry::resume(&shared);
         let retry = tokio::spawn(listener::retry(shared.clone()));
         Ok(Self {
             url,
@@ -537,7 +538,10 @@ impl Session {
     async fn hosts_call(&self, call: HostsCall) -> Result<Value, String> {
         let shared = &self.shared;
         match call {
-            HostsCall::T3Pairing => {
+            HostsCall::T3Pairing { label } => {
+                if let Caller::Host(_) = self.caller {
+                    hosts::set_t3_label(&shared.store.db(), &self.client, &label)?;
+                }
                 let environment = self.host().environment_id().await?;
                 let url = self.host().peer_url().await?;
                 to(shared
@@ -558,7 +562,18 @@ impl Session {
                     .map(|listed| listed.root)
                     .ok_or("The thread moved here is not listed.")?;
                 let handle = self.thread(&root, &thread).await?;
-                agents::adopt(shared, &root, &handle, carry).await?;
+                let paired = hosts::t3_label(&shared.store.db(), &self.client)?;
+                let arrived = paired.is_some_and(|label| {
+                    handle.link_origin_label().as_deref()
+                        == Some(hosts::link_session_label(&label).as_str())
+                });
+                if !arrived {
+                    return Err(
+                        "This thread did not arrive from the linked environment that paired this host."
+                            .to_owned(),
+                    );
+                }
+                agents::adopt(shared, &root, &handle, carry, self.caller.access()).await?;
                 to(())
             }
             HostsCall::Revoke(name) => {
@@ -578,9 +593,10 @@ impl Session {
                 if !shared.host.linked_environments().await? {
                     return Err(LINKS_OFF.to_owned());
                 }
+                let label = shared.host.environment_name().await?;
                 to(shared
                     .links
-                    .add(&shared.store, &address, &code, access)
+                    .add(&shared.store, &address, &code, access, &label)
                     .await?)
             }
             HostsCall::List => to(shared.links.list(&shared.store).await?),
@@ -715,7 +731,8 @@ impl Session {
                 let state = thread
                     .handoff_start(&environment_id, project_id.as_deref())
                     .await?;
-                carry::once_departed(self.shared.clone(), thread, environment_id);
+                let handoff_id = state.handoff_id().to_owned();
+                carry::once_departed(self.shared.clone(), thread, environment_id, handoff_id);
                 to(state)
             }
             call => thread_call(&thread, call).await,

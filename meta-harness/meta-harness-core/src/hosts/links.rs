@@ -138,6 +138,7 @@ impl Links {
         address: &str,
         code: &str,
         access: Option<Access>,
+        environment_label: &str,
     ) -> Result<(String, Access), String> {
         remote::check_address(address)?;
         let _serial = self.serial.lock().await;
@@ -168,7 +169,7 @@ impl Links {
             environment: String::new(),
             client: client.clone(),
         };
-        match self.link_t3(&mut host).await {
+        match self.link_t3(&mut host, environment_label).await {
             Ok(()) => {
                 insert_linked_host(&store.db(), &host)?;
                 Ok((name, access))
@@ -235,10 +236,10 @@ impl Links {
         })
     }
 
-    async fn link_t3(&self, host: &mut LinkedHost) -> Result<(), String> {
+    async fn link_t3(&self, host: &mut LinkedHost, environment_label: &str) -> Result<(), String> {
         let other = tokio::time::timeout(TIMEOUT, async {
             let other = remote::Host::connect_to(&host.address, &host.token, &self.name).await?;
-            other.t3_pairing().await
+            other.t3_pairing(environment_label).await
         })
         .await
         .map_err(|_| format!("{} did not answer in time.", host.name))??;

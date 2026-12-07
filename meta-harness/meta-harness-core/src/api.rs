@@ -175,7 +175,9 @@ pub(crate) enum RemoteCall {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum HostsCall {
-    T3Pairing,
+    T3Pairing {
+        label: String,
+    },
     Carry {
         thread: String,
         carry: crate::agents::AgentCarry,

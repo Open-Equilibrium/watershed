@@ -9,6 +9,7 @@ use tokio::task::JoinHandle;
 use super::{Shared, to};
 use crate::agents::{self, Agent, AgentChangeKind, Snapshot};
 use crate::api::AgentsCall;
+use crate::hosts::Access;
 use crate::thread::TurnStatus;
 use crate::{AgentEvent, StartThread, Thread, Workspace, handoff};
 
@@ -293,36 +294,41 @@ pub(super) async fn adopt(
     root: &str,
     thread: &Thread,
     mut carry: crate::agents::AgentCarry,
+    caller: Access,
 ) -> Result<(), String> {
     let _serial = shared.agents.serial.lock().await;
-    let known = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
-    let name = if carry.named && known.is_none() {
-        let free = agents::free_name(&shared.store.db(), &shared.home, &carry.name)?;
-        Some(free)
+    if agents::of_thread(&shared.store.db(), &shared.home, thread.id())?.is_some() {
+        return Err("This thread already has an agent.".to_owned());
+    }
+    let permissions = carry.permissions.min(caller.permissions());
+    let name = if carry.named {
+        Some(agents::free_name(
+            &shared.store.db(),
+            &shared.home,
+            &carry.name,
+        )?)
     } else {
         None
     };
-    let agent = match known {
-        Some(agent) => agent,
-        None => agents::create(
-            &shared.store.db(),
-            &shared.home,
-            &agents::NewAgent {
-                name,
-                root: root.to_owned(),
-                model: carry.model.clone(),
-                permissions: carry.permissions,
-                instructions: String::new(),
-                request: None,
-            },
-            thread.id(),
-        )?,
-    };
+    let agent = agents::create(
+        &shared.store.db(),
+        &shared.home,
+        &agents::NewAgent {
+            name,
+            root: root.to_owned(),
+            model: carry.model.clone(),
+            permissions,
+            instructions: String::new(),
+            request: None,
+        },
+        thread.id(),
+    )?;
     let (memory, files) = (agent.memory.clone(), std::mem::take(&mut carry.files));
     blocking(move || agents::unpack(&memory, &files)).await?;
     let mut routines = Vec::new();
     for routine in &carry.routines {
-        routines.push(thread.save_routine(routine, false).await?);
+        let copy = agents::adopted_routine(routine, permissions);
+        routines.push(thread.save_routine(&copy, false).await?);
     }
     agents::set_seen(
         &shared.store.db(),

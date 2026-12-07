@@ -148,4 +148,217 @@ async fn a_persistent_agent_carries_its_memory_and_routines_once_its_thread_depa
             .iter()
             .any(|t| t.id == id)
     );
+    assert!(link.a.1.agents().await.unwrap().is_empty());
+    assert!(link.a.1.agent_routines("news-bot").await.is_err());
+}
+
+async fn moved_from_a(link: &Hosts, repo_a: &Path, repo_b: &Path) -> String {
+    let _ = link.b.1.project(repo_b).await.unwrap();
+    let project_a = link.a.1.project(repo_a).await.unwrap();
+    let thread = project_a
+        .start(start("append first", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&thread, completed(1)).await;
+    let environment = link.b.1.environment_id().await.unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    departed(&wait(&thread, |s| departed(s).is_some()).await).unwrap()
+}
+
+async fn carrier(
+    home: &remote::Host,
+    url: &str,
+    access: Access,
+    environment: &str,
+) -> remote::Host {
+    let code = invite(home, ClientKind::Host, access).await;
+    let paired = remote::pair(url, &code, "carrier").await.unwrap();
+    let host = remote::Host::connect_to(url, &paired.token, "carrier")
+        .await
+        .unwrap();
+    host.t3_pairing(environment).await.unwrap();
+    host
+}
+
+fn carried(
+    name: &str,
+    permissions: Permissions,
+    instructions: &str,
+    routines: Vec<serde_json::Value>,
+) -> AgentCarry {
+    AgentCarry {
+        name: name.to_owned(),
+        named: true,
+        model: start("", worktree(), permissions).model,
+        permissions,
+        files: vec![CarriedFile {
+            path: "instructions.md".to_owned(),
+            bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(instructions),
+        }],
+        routines,
+    }
+}
+
+fn routine_copy(id: Option<&str>, title: &str, runtime: &str) -> serde_json::Value {
+    json!({
+        "id": id,
+        "title": title,
+        "prompt": "Check the feeds.",
+        "enabled": true,
+        "schedule": {"type": "interval", "everyMs": 3_600_000},
+        "modelSelection": {"instanceId": AGENT, "model": AGENT, "options": []},
+        "runtimeMode": runtime,
+        "interactionMode": "default",
+        "workspaceStrategy": {"type": "root"},
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_is_refused_unless_the_thread_arrived_from_the_environment_that_paired() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let stranger = carrier(&link.b.1, &link.url_b, Access::Auto, "Another machine").await;
+    assert_refused(
+        stranger
+            .adopt_agent(
+                &id,
+                carried(
+                    "news-bot",
+                    Permissions::Auto,
+                    "Keep the news page current.",
+                    Vec::new(),
+                ),
+            )
+            .await,
+        "did not arrive from",
+    );
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_never_replaces_the_agent_of_a_thread_that_already_has_one() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let created = link
+        .a
+        .1
+        .agent_create(NewAgent {
+            name: Some("news-bot".to_owned()),
+            root: repo_a.to_string_lossy().into_owned(),
+            model: start("", worktree(), Permissions::FullAccess).model,
+            permissions: Permissions::FullAccess,
+            instructions: "Keep the news page current.".to_owned(),
+            request: None,
+        })
+        .await
+        .unwrap();
+    let project_a = link.a.1.project(&repo_a).await.unwrap();
+    let thread = project_a.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let _ = link.b.1.project(&repo_b).await.unwrap();
+    let environment = link.b.1.environment_id().await.unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    let id = departed(&wait(&thread, |s| departed(s).is_some()).await).unwrap();
+    settle(&link.b.1, "the agent arrived", |host| async move {
+        host.agents().await.ok().filter(|agents| !agents.is_empty())
+    })
+    .await;
+
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    assert_refused(
+        carrier
+            .adopt_agent(
+                &id,
+                carried(
+                    "news-bot",
+                    Permissions::Auto,
+                    "Overwritten by the carrier.",
+                    Vec::new(),
+                ),
+            )
+            .await,
+        "already has an agent",
+    );
+    let instructions = link.b.1.agent_instructions("news-bot").await.unwrap();
+    assert!(
+        instructions.contains("Keep the news page current."),
+        "{instructions}"
+    );
+    assert!(!instructions.contains("Overwritten"), "{instructions}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_grants_no_more_than_the_access_its_link_was_invited_at() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let limited = carrier(&link.b.1, &link.url_b, Access::ApprovalRequired, &a_label).await;
+    limited
+        .adopt_agent(
+            &id,
+            carried(
+                "news-bot",
+                Permissions::FullAccess,
+                "Keep the news page current.",
+                vec![routine_copy(None, "Morning", "full-access")],
+            ),
+        )
+        .await
+        .unwrap();
+    let agents = settle(&link.b.1, "the agent arrived", |host| async move {
+        host.agents().await.ok().filter(|agents| !agents.is_empty())
+    })
+    .await;
+    assert_eq!(agents[0].permissions, Permissions::Supervised);
+    let routines = link.b.1.agent_routines("news-bot").await.unwrap();
+    assert_eq!(routines[0].runtime_mode, "approval-required");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carried_routine_cannot_take_over_a_routine_of_this_host() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    link.b
+        .1
+        .agent_create(NewAgent {
+            name: Some("own-bot".to_owned()),
+            root: repo_b.to_string_lossy().into_owned(),
+            model: start("", worktree(), Permissions::FullAccess).model,
+            permissions: Permissions::FullAccess,
+            instructions: "Mine.".to_owned(),
+            request: None,
+        })
+        .await
+        .unwrap();
+    link.b
+        .1
+        .agent_routine_add("own-bot", every_hour("Own", "Check mine."))
+        .await
+        .unwrap();
+    let own = link.b.1.agent_routines("own-bot").await.unwrap().remove(0);
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    carrier
+        .adopt_agent(
+            &id,
+            carried(
+                "news-bot",
+                Permissions::Auto,
+                "Keep the news page current.",
+                vec![routine_copy(Some(&own.id), "Hijacked", "auto")],
+            ),
+        )
+        .await
+        .unwrap();
+    let titles: Vec<String> = link
+        .b
+        .1
+        .agent_routines("own-bot")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|routine| routine.title)
+        .collect();
+    assert_eq!(titles, ["Own"]);
 }

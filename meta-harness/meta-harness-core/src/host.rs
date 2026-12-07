@@ -505,7 +505,9 @@ pub enum Workspace {
     FromOrigin { branch: String },
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(
+    serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord,
+)]
 pub enum Permissions {
     Supervised,
     AutoAcceptEdits,

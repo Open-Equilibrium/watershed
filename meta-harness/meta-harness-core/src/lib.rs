@@ -24,7 +24,8 @@ mod util;
 mod visible;
 
 pub use agents::{
-    AddedRoutine, Agent, AgentChange, AgentChangeKind, Mention, NewAgent, NewRoutine,
+    AddedRoutine, Agent, AgentCarry, AgentChange, AgentChangeKind, CarriedFile, Mention, NewAgent,
+    NewRoutine,
 };
 pub use api::RemoteStatus;
 pub use attachments::{Attachment, AttachmentKind};

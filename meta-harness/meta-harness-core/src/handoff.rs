@@ -37,6 +37,17 @@ pub enum Handoff {
     },
 }
 
+impl Handoff {
+    pub(crate) fn handoff_id(&self) -> &str {
+        match self {
+            Self::Pending { handoff_id, .. }
+            | Self::Departing { handoff_id, .. }
+            | Self::Departed { handoff_id, .. }
+            | Self::Failed { handoff_id, .. } => handoff_id,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HandoffOption {

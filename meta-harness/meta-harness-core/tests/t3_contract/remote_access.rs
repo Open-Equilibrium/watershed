@@ -133,7 +133,14 @@ async fn a_device_pairs_once_keeps_its_access_across_a_restart_and_ends_with_rem
         host.status().await.is_err(),
         "a host asks for a T3 pairing code only"
     );
-    assert!(!host.t3_pairing().await.unwrap().code.is_empty());
+    assert!(
+        !host
+            .t3_pairing("Other machine")
+            .await
+            .unwrap()
+            .code
+            .is_empty()
+    );
     assert!(!connects(&url, &"0".repeat(64), "other").await);
 
     let tablet = remote::Host::connect_to(&url, &tablet_token, "tablet")

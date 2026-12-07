@@ -55,6 +55,7 @@ pub struct Automation {
     pub title: String,
     pub schedule: Schedule,
     pub enabled: bool,
+    pub runtime_mode: String,
     pub next_run_ms: Option<u64>,
     pub last_run: RunStatus,
     pub blocked_by_policy: Option<String>,
@@ -117,6 +118,7 @@ pub(crate) fn routine(t: &Value) -> Option<Automation> {
     Some(Automation {
         id: t["id"].as_str()?.to_owned(),
         title: t["title"].as_str()?.to_owned(),
+        runtime_mode: t["runtimeMode"].as_str().unwrap_or_default().to_owned(),
         schedule: Schedule {
             kind: match schedule["type"].as_str()? {
                 "interval" => ScheduleKind::Interval,
