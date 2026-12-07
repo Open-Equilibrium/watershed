@@ -83,3 +83,131 @@ async fn revoking_a_linked_host_ends_the_t3_session_its_link_made() {
         "the linked T3 is refused after revoke"
     );
 }
+
+async fn receiving(dir: &Path) -> (Service, remote::Host, String) {
+    let (service, b) = start_service(&dir.join("b")).await;
+    let port = remote_on_free(&b).await;
+    b.host_agents(true).await.unwrap();
+    (service, b, format!("ws://127.0.0.1:{port}"))
+}
+
+async fn paired_host(b: &remote::Host, address: &str, client: &str) -> remote::Host {
+    let code = invite(b, ClientKind::Host, Access::Auto).await;
+    let paired = remote::pair(address, &code, client).await.unwrap();
+    remote::Host::connect_to(address, &paired.token, client)
+        .await
+        .unwrap()
+}
+
+fn redeem_as(home: &Path, label: &str, url: &str, code: &str) {
+    std::fs::create_dir_all(home.join("userdata")).unwrap();
+    std::fs::write(
+        home.join("userdata/settings.json"),
+        r#"{"linkedEnvironmentsEnabled":true}"#,
+    )
+    .unwrap();
+    let output = Command::new(t3())
+        .args([
+            "environment",
+            "link",
+            url,
+            "--pairing-code",
+            code,
+            "--access",
+            "auto",
+        ])
+        .env("T3CODE_HOME", home)
+        .env("T3CODE_ENVIRONMENT_LABEL", label)
+        .env("T3CODE_TELEMETRY_ENABLED", "false")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_cannot_pair_under_a_second_t3_label() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let host = paired_host(&b, &address, "linked-host").await;
+    host.t3_pairing("Laptop").await.unwrap();
+    host.t3_pairing("Laptop ").await.unwrap();
+    assert_refused(host.t3_pairing("Desk").await, "\"Laptop\"");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_a_host_ends_its_session_under_the_label_t3_stores_for_a_long_name() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let host = paired_host(&b, &address, "linked-host").await;
+    let name = "N".repeat(120);
+    let pairing = host.t3_pairing(&name).await.unwrap();
+    redeem_as(
+        &dir.path().join("decoy"),
+        &name,
+        &pairing.url,
+        &pairing.code,
+    );
+    let stored: String = format!("T3 Code · {name}").chars().take(100).collect();
+    let home_b = dir.path().join("b");
+    assert_eq!(link_sessions(&home_b, &stored).len(), 1);
+
+    b.revoke_client("linked-host").await.unwrap();
+
+    assert!(link_sessions(&home_b, &stored).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let alpha = paired_host(&b, &address, "alpha-host").await;
+    let other = paired_host(&b, &address, "other-host").await;
+    other.t3_pairing("Beta").await.unwrap();
+    let pairing = alpha.t3_pairing("Alpha").await.unwrap();
+    redeem_as(
+        &dir.path().join("decoy"),
+        "Decoy",
+        &pairing.url,
+        &pairing.code,
+    );
+    let home_b = dir.path().join("b");
+    assert_eq!(link_sessions(&home_b, "T3 Code · Decoy").len(), 1);
+
+    b.revoke_client("other-host").await.unwrap();
+
+    assert!(link_sessions(&home_b, "T3 Code · Decoy").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_a_host_keeps_the_session_of_another_paired_host() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let alpha = paired_host(&b, &address, "alpha-host").await;
+    let beta = paired_host(&b, &address, "beta-host").await;
+    let alpha_pairing = alpha.t3_pairing("Alpha").await.unwrap();
+    let beta_pairing = beta.t3_pairing("Beta").await.unwrap();
+    redeem_as(
+        &dir.path().join("decoy-alpha"),
+        "Alpha",
+        &alpha_pairing.url,
+        &alpha_pairing.code,
+    );
+    redeem_as(
+        &dir.path().join("decoy-beta"),
+        "Beta",
+        &beta_pairing.url,
+        &beta_pairing.code,
+    );
+    let home_b = dir.path().join("b");
+    assert_eq!(link_sessions(&home_b, "T3 Code · Alpha").len(), 1);
+    assert_eq!(link_sessions(&home_b, "T3 Code · Beta").len(), 1);
+
+    b.revoke_client("beta-host").await.unwrap();
+
+    assert!(link_sessions(&home_b, "T3 Code · Beta").is_empty());
+    assert_eq!(link_sessions(&home_b, "T3 Code · Alpha").len(), 1);
+}

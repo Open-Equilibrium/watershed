@@ -199,11 +199,14 @@ impl Links {
         Ok(host.client)
     }
 
-    pub(crate) async fn end_link_sessions(&self, session_label: &str) -> Result<(), String> {
+    pub(crate) async fn end_unkept_sessions(&self, kept: &[String]) -> Result<(), String> {
         for session in t3::sessions(&self.t3, &self.t3_home).await? {
-            if session.subject == "mcp-client"
-                && session.client.label.as_deref() == Some(session_label)
-            {
+            let kept_session = session
+                .client
+                .label
+                .as_deref()
+                .is_some_and(|label| kept.iter().any(|kept| kept == label));
+            if session.subject == "mcp-client" && !kept_session {
                 t3::end_session(&self.t3, &self.t3_home, &session.id).await?;
             }
         }

@@ -540,7 +540,7 @@ impl Session {
         match call {
             HostsCall::T3Pairing { label } => {
                 if let Caller::Host(_) = self.caller {
-                    hosts::set_t3_label(&shared.store.db(), &self.client, &label)?;
+                    hosts::pin_t3_label(&shared.store.db(), &self.client, &label)?;
                 }
                 let environment = self.host().environment_id().await?;
                 let url = self.host().peer_url().await?;
@@ -577,13 +577,8 @@ impl Session {
                 to(())
             }
             HostsCall::Revoke(name) => {
-                let label = hosts::t3_label(&shared.store.db(), &name)?;
-                if let Some(label) = label {
-                    shared
-                        .links
-                        .end_link_sessions(&hosts::link_session_label(&label))
-                        .await?;
-                }
+                let kept = hosts::kept_t3_labels(&shared.store.db(), &name)?;
+                shared.links.end_unkept_sessions(&kept).await?;
                 let had_client = hosts::revoke(&shared.store.db(), &name)?;
                 let _ = shared.revoked.send(name.clone());
                 if had_client {

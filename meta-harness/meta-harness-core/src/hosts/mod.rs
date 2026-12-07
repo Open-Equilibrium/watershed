@@ -15,6 +15,8 @@ pub(crate) use pairing::{client, fitted, invite, pair, printable, revoke};
 
 pub const DEFAULT_REMOTE_PORT: u16 = 3774;
 
+const T3_CLIENT_NAME_UNITS: usize = 100;
+
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS pairing (
     code_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, access TEXT NOT NULL,
@@ -97,18 +99,61 @@ impl Access {
     }
 }
 
-pub(crate) fn set_t3_label(db: &Connection, client: &str, label: &str) -> Result<(), String> {
-    db.execute(
-        "INSERT INTO host_label (client, label) VALUES (?1, ?2) \
-         ON CONFLICT (client) DO UPDATE SET label = excluded.label",
-        [client, label],
-    )
-    .map(|_| ())
-    .map_err(failed)
+pub(crate) fn pin_t3_label(db: &Connection, client: &str, label: &str) -> Result<(), String> {
+    match t3_label(db, client)? {
+        None => db
+            .execute(
+                "INSERT INTO host_label (client, label) VALUES (?1, ?2)",
+                [client, label],
+            )
+            .map(|_| ())
+            .map_err(failed),
+        Some(recorded) if link_session_label(&recorded) == link_session_label(label) => Ok(()),
+        Some(recorded) => Err(format!(
+            "This host paired as \"{}\", so it cannot pair as \"{}\"; revoke it and link it again.",
+            printable(&recorded),
+            printable(label)
+        )),
+    }
 }
 
 pub(crate) fn link_session_label(environment: &str) -> String {
-    format!("T3 Code · {environment}")
+    t3_client_name(&format!("T3 Code · {environment}"))
+}
+
+pub(crate) fn kept_t3_labels(db: &Connection, revoked: &str) -> Result<Vec<String>, String> {
+    let own = t3_label(db, revoked)?.map(|label| link_session_label(&label));
+    let mut statement = db
+        .prepare("SELECT label FROM host_label WHERE client != ?1")
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([revoked], |row| row.get::<_, String>(0))
+        .map_err(failed)?;
+    let mut kept = Vec::new();
+    for row in rows {
+        let label = link_session_label(&row.map_err(failed)?);
+        if own.as_ref() != Some(&label) {
+            kept.push(label);
+        }
+    }
+    Ok(kept)
+}
+
+fn t3_client_name(name: &str) -> String {
+    let units: Vec<u16> = name
+        .trim_matches(is_js_space)
+        .encode_utf16()
+        .take(T3_CLIENT_NAME_UNITS)
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+fn is_js_space(c: char) -> bool {
+    const SPACES: [char; 14] = [
+        '\t', '\n', '\u{b}', '\u{c}', '\r', ' ', '\u{a0}', '\u{1680}', '\u{2028}', '\u{2029}',
+        '\u{202f}', '\u{205f}', '\u{3000}', '\u{feff}',
+    ];
+    SPACES.contains(&c) || ('\u{2000}'..='\u{200a}').contains(&c)
 }
 
 pub(crate) fn t3_label(db: &Connection, client: &str) -> Result<Option<String>, String> {
