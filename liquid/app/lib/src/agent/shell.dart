@@ -78,6 +78,8 @@ import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'agent_cards.dart';
 
+enum AgentPage { pullRequests, issues, usage, workflows }
+
 class AgentShell extends StatefulWidget {
   const AgentShell({
     super.key,
@@ -350,10 +352,7 @@ class _AgentShellState extends State<AgentShell> {
     _composer.dispose();
     _composerFocus.dispose();
     _rightTab.dispose();
-    _pullRequests.dispose();
-    _usage.dispose();
-    _issues.dispose();
-    _workflows.dispose();
+    _page.dispose();
     _terminals?.dispose();
     _browser?.dispose();
     _finding.dispose();
@@ -387,58 +386,19 @@ class _AgentShellState extends State<AgentShell> {
 
   void _showSession() {
     _settings.value = null;
-    _pullRequests.value = false;
-    _issues.value = false;
-    _workflows.value = false;
-    _usage.value = false;
+    _page.value = null;
     widget.workspace?.open.value = null;
   }
 
-  final _workflows = ValueNotifier(false);
+  final _page = ValueNotifier<AgentPage?>(null);
 
-  void _showWorkflows() {
+  void _showPage(AgentPage page) {
     _settings.value = null;
-    _workflows.value = true;
+    _page.value = page;
   }
 
-  void _closeWorkflows() {
-    _workflows.value = false;
-    _focus.requestFocus();
-  }
-
-  final _issues = ValueNotifier(false);
-
-  void _showIssues() {
-    _settings.value = null;
-    _issues.value = true;
-  }
-
-  void _closeIssues() {
-    _issues.value = false;
-    _focus.requestFocus();
-  }
-
-  final _pullRequests = ValueNotifier(false);
-
-  void _showPullRequests() {
-    _settings.value = null;
-    _pullRequests.value = true;
-  }
-
-  void _closePullRequests() {
-    _pullRequests.value = false;
-    _focus.requestFocus();
-  }
-
-  final _usage = ValueNotifier(false);
-
-  void _showUsage() {
-    _settings.value = null;
-    _usage.value = true;
-  }
-
-  void _closeUsage() {
-    _usage.value = false;
+  void _closePage() {
+    _page.value = null;
     _focus.requestFocus();
   }
 
@@ -565,7 +525,7 @@ class _AgentShellState extends State<AgentShell> {
       Command.diff: () => _toggleRight(RightTab.diff),
       Command.browser: () => _toggleRight(RightTab.browser),
       Command.terminal: () => _toggleRight(RightTab.terminal),
-      Command.usage: _showUsage,
+      Command.usage: () => _showPage(AgentPage.usage),
       Command.filePicker: () => _filePicker.value = !_filePicker.value,
       Command.projectSearch: () => _projectSearch.value = !_projectSearch.value,
       Command.sessionDetails: _toggleCard,
@@ -739,12 +699,16 @@ class _AgentShellState extends State<AgentShell> {
                             onSettings: _toggleSettings,
                             onPullRequests: widget.state == null
                                 ? null
-                                : _showPullRequests,
-                            onIssues: widget.state == null ? null : _showIssues,
-                            onUsage: widget.state == null ? null : _showUsage,
+                                : () => _showPage(AgentPage.pullRequests),
+                            onIssues: widget.state == null
+                                ? null
+                                : () => _showPage(AgentPage.issues),
+                            onUsage: widget.state == null
+                                ? null
+                                : () => _showPage(AgentPage.usage),
                             onWorkflows: widget.state == null
                                 ? null
-                                : _showWorkflows,
+                                : () => _showPage(AgentPage.workflows),
                             onAutomations: widget.workspace == null
                                 ? null
                                 : () => _automations.value = true,
@@ -1144,37 +1108,30 @@ class _AgentShellState extends State<AgentShell> {
                   listenable: Listenable.merge([
                     _filePicker,
                     _projectSearch,
-                    _pullRequests,
-                    _issues,
-                    _workflows,
-                    _usage,
+                    _page,
                   ]),
                   builder: (context, _) => Stack(
                     children: [
-                      if (_pullRequests.value)
+                      if (_page.value case final page?)
                         Positioned.fill(
-                          child: PullRequestsPage(
-                            state: state,
-                            onClose: _closePullRequests,
-                          ),
-                        ),
-                      if (_issues.value)
-                        Positioned.fill(
-                          child: IssuesPage(
-                            state: state,
-                            onClose: _closeIssues,
-                          ),
-                        ),
-                      if (_workflows.value)
-                        Positioned.fill(
-                          child: WorkflowsPage(
-                            state: state,
-                            onClose: _closeWorkflows,
-                          ),
-                        ),
-                      if (_usage.value)
-                        Positioned.fill(
-                          child: UsagePage(state: state, onClose: _closeUsage),
+                          child: switch (page) {
+                            AgentPage.pullRequests => PullRequestsPage(
+                              state: state,
+                              onClose: _closePage,
+                            ),
+                            AgentPage.issues => IssuesPage(
+                              state: state,
+                              onClose: _closePage,
+                            ),
+                            AgentPage.workflows => WorkflowsPage(
+                              state: state,
+                              onClose: _closePage,
+                            ),
+                            AgentPage.usage => UsagePage(
+                              state: state,
+                              onClose: _closePage,
+                            ),
+                          },
                         ),
                       if (_filePicker.value)
                         Positioned.fill(

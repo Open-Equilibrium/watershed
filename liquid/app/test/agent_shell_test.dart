@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
+import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -613,5 +615,19 @@ void main() {
     await tap(tester, find.byKey(const Key('right panel tab Pull request')));
     expectOne(find.byType(PullRequestTab));
     expectOne(find.text('Add a feature'));
+  });
+
+  testWidgets('opening a side page closes the one shown before it', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('sidebar usage')));
+    expectOne(find.byType(UsagePage));
+    await tap(tester, find.byKey(const Key('sidebar issues')));
+    expectNone(find.byType(UsagePage));
+    expectOne(find.byType(IssuesPage));
+    await tap(tester, find.byTooltip('Close'));
+    expectNone(find.byType(IssuesPage));
+    expectOne(find.byType(ChatView));
   });
 }
