@@ -42,6 +42,21 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - Copyright notice: `Copyright (c) 2017-2026 Fabrice Bellard`; `Copyright (c) 2017-2024 Charlie Gordon`; `Copyright (c) 2023-2026 Ben Noordhuis`; `Copyright (c) 2023-2026 Saúl Ibarra Corretgé`.
 - Upstream/source: `quickjs-ng/quickjs` v0.18.0, the version `rquickjs-sys` 0.15.0 vendors.
 
+## Ghostty (libghostty-vt)
+
+- Purpose: the terminal engine of Liquid's terminal, compiled from the pinned source with Zig (ADR-0351); the prebuilt library is never used.
+- License: MIT.
+- License text is bundled in `liquid/app/assets/licenses/LICENSE-ghostty` and shipped as an app asset.
+- Copyright notice: `Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors`.
+- Upstream/source: `ghostty-org/ghostty` at the commit `libghostty` pins in its `ghostty.version`.
+
+## libghostty and flterm
+
+- Purpose: Dart bindings and the Flutter terminal widget that draw Liquid's terminal (ADR-0351); pub packages, not vendored.
+- License: MIT; the `LICENSE` file of each package.
+- Copyright notice: `Copyright (c) 2026 Elias Andualem`.
+- Upstream/source: `elias8/libghostty`, packages `libghostty` 0.0.13 and `flterm` 0.0.6.
+
 ## T3 Code
 
 - Purpose: the pinned agent server that the Meta-Harness bundle carries and its service runs (ADR-0281, ADR-0296); its release archive is shipped unchanged.

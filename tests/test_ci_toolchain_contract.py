@@ -344,6 +344,24 @@ class CiWorkflowContractTest(unittest.TestCase):
         )
         self.assertNotIn("lychee@", workflow)
 
+    def test_liquid_terminal_library_builds_from_pinned_ghostty_source(self) -> None:
+        workflow = workflow_text()
+        pubspec = (ROOT / "liquid" / "app" / "pubspec.yaml").read_text(encoding="utf-8")
+        self.assertIn("libghostty: 0.0.13\n", pubspec)
+        self.assertIn("flterm: 0.0.6\n", pubspec)
+        self.assertIn("    libghostty:\n      source: compile\n", pubspec)
+        zig = "\n".join(step_lines(workflow, "Install pinned Zig and Ghostty source"))
+        for pin in ("ZIG_LINUX_X86_64_SHA256", "ZIG_MACOS_ARM64_SHA256"):
+            self.assertRegex(zig, pin + r": [0-9a-f]{64}\n")
+        self.assertRegex(zig, r"GHOSTTY_COMMIT: [0-9a-f]{40}\n")
+        run = step_run(workflow, "Install pinned Zig and Ghostty source")
+        self.assertIn("shasum -a 256 --check --strict", run)
+        self.assertIn('git -C "$cache" fetch --depth 1 https://github.com/ghostty-org/ghostty.git "$GHOSTTY_COMMIT"', run)
+        self.assertIn('cache="liquid/app/.dart_tool/hooks_runner/shared/libghostty/build/ghostty-source-${GHOSTTY_COMMIT:0:12}"', run)
+        self.assertIn('echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"', run)
+        self.assertNotIn("GHOSTTY_SRC=", workflow)
+        self.assertNotIn("ghostty-org/ghostty/archive", workflow)
+
     def test_a_newer_run_supersedes_its_branch_or_pull_request_but_not_main(self) -> None:
         lines = workflow_text().splitlines()
         start = lines.index("concurrency:")
