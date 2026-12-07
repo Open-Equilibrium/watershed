@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -19,6 +20,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
@@ -629,5 +631,51 @@ void main() {
     await tap(tester, find.byTooltip('Close'));
     expectNone(find.byType(IssuesPage));
     expectOne(find.byType(ChatView));
+  });
+
+  testWidgets('the Terminal tab follows the open thread: after a switch its '
+      'terminals and their input belong to the new thread', (tester) async {
+    await show(
+      tester,
+      threads: [
+        threadOf('thread-1', title: 'Fix login'),
+        threadOf('thread-2', title: 'Add tests'),
+      ],
+    );
+    final first = project.session;
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    await tap(tester, find.byKey(const Key('right panel tab Terminal')));
+    expect(first.calls, contains('terminal open term-1 80x24'));
+
+    final second = FakeSession(id: 'thread-2');
+    project.session = second;
+    await tap(tester, find.text('Add tests'));
+    await tap(tester, find.byKey(const Key('new terminal')));
+    expect(second.calls, contains('terminal open term-1 80x24'));
+
+    second.emitTerminal(
+      'term-1',
+      BridgeTerminalEvent(
+        kind: BridgeTerminalKind.output,
+        text: '% ',
+        status: '',
+        hasRunningSubprocess: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .controller
+        .sendText('ls');
+    await tester.pumpAndSettle();
+    expect(second.calls, contains('terminal write term-1 "ls"'));
+    expect(
+      first.calls.where((call) => call.startsWith('terminal open')),
+      hasLength(1),
+    );
+    expect(
+      first.calls.where((call) => call.startsWith('terminal write')),
+      isEmpty,
+    );
   });
 }

@@ -141,6 +141,7 @@ class _AgentShellState extends State<AgentShell> {
   final _inputKey = GlobalKey(debugLabel: 'input area');
   final _rightTab = ValueNotifier<RightTab?>(null);
   ThreadTerminals? _terminals;
+  SessionBackend? _terminalSession;
   BrowserPage? _browser;
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
@@ -411,6 +412,11 @@ class _AgentShellState extends State<AgentShell> {
   ThreadTerminals? _threadTerminals() {
     final session = widget.state?.session;
     if (session == null) return null;
+    if (!identical(session, _terminalSession)) {
+      _terminals?.dispose();
+      _terminals = null;
+      _terminalSession = session;
+    }
     return _terminals ??= ThreadTerminals(
       session,
       onError: (text) => widget.state?.notify(NoticeLevel.error, text),
@@ -1004,9 +1010,10 @@ class _AgentShellState extends State<AgentShell> {
           child: Stack(
             children: [
               Positioned.fill(
-                child: ValueListenableBuilder(
-                  valueListenable: _rightTab,
-                  builder: (context, tab, _) {
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([_rightTab, state.readingChat]),
+                  builder: (context, _) {
+                    final tab = _rightTab.value;
                     final input = KeyedSubtree(
                       key: _inputKey,
                       child: ActionArea(
@@ -1048,12 +1055,13 @@ class _AgentShellState extends State<AgentShell> {
                                   onOpenInBrowser: (url) =>
                                       openInBrowser(state, url.toString()),
                                 ),
-                                RightTab.terminal => switch (_terminals) {
-                                  final terminals? => TerminalPanel(
-                                    terminals: terminals,
-                                  ),
-                                  null => const SizedBox.shrink(),
-                                },
+                                RightTab.terminal =>
+                                  switch (_threadTerminals()) {
+                                    final terminals? => TerminalPanel(
+                                      terminals: terminals,
+                                    ),
+                                    null => const SizedBox.shrink(),
+                                  },
                                 RightTab.pullRequest => PullRequestTab(
                                   state: state,
                                 ),
