@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 
+import 'fake_backend.dart';
 import 'fake_browser.dart';
 import 'focus_kit.dart';
 
@@ -12,7 +13,11 @@ void main() {
   late List<String> errors;
   late List<Uri> opened;
 
-  Future<void> show(WidgetTester tester, {bool remote = false}) async {
+  Future<void> show(
+    WidgetTester tester, {
+    bool remote = false,
+    FakeSession? relay,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(900, 600));
     errors = [];
     opened = [];
@@ -23,6 +28,7 @@ void main() {
         body: BrowserTab(
           page: page,
           remote: remote,
+          relay: relay,
           onError: errors.add,
           onOpenInBrowser: opened.add,
         ),
@@ -57,12 +63,74 @@ void main() {
     expect(errors, hasLength(1));
   });
 
-  testWidgets('a localhost address on another agent host is a notice and '
-      'loads nothing', (tester) async {
+  testWidgets('a localhost address on another agent host opens through the '
+      "thread's relay, then loads the same address", (tester) async {
+    final relay = FakeSession();
+    await show(tester, remote: true, relay: relay);
+    await typeAddress(tester, 'localhost:3000');
+    expect(relay.calls, ['preview open 3000']);
+    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('a relay that cannot open is a notice and loads nothing', (
+    tester,
+  ) async {
+    final relay = FakeSession()
+      ..failures['preview open'] = 'Port 3000 is not free on this computer.';
+    await show(tester, remote: true, relay: relay);
+    await typeAddress(tester, 'localhost:3000');
+    expect(engine.loads, isEmpty);
+    expect(errors.single, contains('not free'));
+  });
+
+  testWidgets('a localhost address on another agent host without its session '
+      'is a notice and loads nothing', (tester) async {
     await show(tester, remote: true);
     await typeAddress(tester, 'localhost:3000');
     expect(engine.loads, isEmpty);
-    expect(errors.single, contains('another agent host'));
+    expect(errors, hasLength(1));
+  });
+
+  testWidgets('other addresses on another agent host load without the relay', (
+    tester,
+  ) async {
+    final relay = FakeSession();
+    await show(tester, remote: true, relay: relay);
+    await typeAddress(tester, 'example.com');
+    expect(relay.calls, isEmpty);
+    expect(engine.loads, [Uri.parse('https://example.com')]);
+  });
+
+  testWidgets('leaving the tab closes the relay it opened', (tester) async {
+    final relay = FakeSession();
+    await show(tester, remote: true, relay: relay);
+    await typeAddress(tester, 'localhost:3000');
+    await tester.pumpWidget(const SizedBox());
+    expect(relay.calls, ['preview open 3000', 'preview close']);
+  });
+
+  testWidgets('switching to another thread closes the relay of the first', (
+    tester,
+  ) async {
+    final first = FakeSession();
+    final second = FakeSession(id: 'thread-2');
+    await show(tester, remote: true, relay: first);
+    await typeAddress(tester, 'localhost:3000');
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: page,
+          remote: true,
+          relay: second,
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+        ),
+      ),
+    );
+    expect(first.calls, ['preview open 3000', 'preview close']);
+    expect(second.calls, isEmpty);
   });
 
   testWidgets('Back and Forward work only with history, and Refresh reloads '

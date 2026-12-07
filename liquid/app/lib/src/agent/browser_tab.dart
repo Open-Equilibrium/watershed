@@ -6,25 +6,31 @@ import 'package:flutter/services.dart';
 import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
 import '../controls.dart';
+import '../session/backend.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-const _remoteLoopback =
-    'A localhost address runs on another agent host, which Liquid cannot open yet.';
+const _noSession =
+    "A localhost address runs on another agent host, which can't open without its thread.";
+
+void _closeOn(SessionBackend relay) =>
+    unawaited(relay.previewClose().catchError((Object _) {}));
 
 class BrowserTab extends StatefulWidget {
   const BrowserTab({
     super.key,
     required this.page,
     required this.remote,
+    this.relay,
     required this.onError,
     required this.onOpenInBrowser,
   });
 
   final BrowserPage page;
   final bool remote;
+  final SessionBackend? relay;
   final ValueChanged<String> onError;
   final ValueChanged<Uri> onOpenInBrowser;
 
@@ -51,14 +57,36 @@ class _BrowserTabState extends State<BrowserTab> {
       old.page.removeListener(_pageChanged);
       widget.page.addListener(_pageChanged);
     }
+    if (!identical(old.relay, widget.relay)) _closeRelay();
   }
 
   @override
   void dispose() {
     widget.page.removeListener(_pageChanged);
+    _closeRelay();
     _address.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  SessionBackend? _relayed;
+
+  void _closeRelay() {
+    final relay = _relayed;
+    _relayed = null;
+    if (relay != null) _closeOn(relay);
+  }
+
+  Future<void> _openRelay(SessionBackend relay, Uri address) async {
+    try {
+      await relay.previewOpen(address.port);
+    } catch (error) {
+      widget.onError('Could not open $address: $error');
+      return;
+    }
+    if (!mounted) return _closeOn(relay);
+    _relayed = relay;
+    await widget.page.load(address);
   }
 
   void _pageChanged() {
@@ -79,11 +107,16 @@ class _BrowserTabState extends State<BrowserTab> {
       return;
     }
     if (address == null) return;
+    _focus.unfocus();
     if (widget.remote && browserIsLoopback(address)) {
-      widget.onError(_remoteLoopback);
+      final relay = widget.relay;
+      if (relay == null) {
+        widget.onError(_noSession);
+        return;
+      }
+      unawaited(_openRelay(relay, address));
       return;
     }
-    _focus.unfocus();
     unawaited(widget.page.load(address));
   }
 

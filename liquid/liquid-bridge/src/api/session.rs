@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use meta_harness_core::ReviewComment;
-use meta_harness_core::remote::{Host, Project, Stream, Thread};
+use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, ProviderStatusKey,
     StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace,
@@ -620,6 +620,7 @@ pub struct AgentSession {
     lineage: Mutex<Option<LineageChanges>>,
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
+    preview: Mutex<Option<(u16, Preview)>>,
 }
 
 impl Drop for AgentSession {
@@ -650,6 +651,33 @@ impl AgentSession {
             lineage: Mutex::default(),
             events_generation: stream::Generation::default(),
             lineage_generation: stream::Generation::default(),
+            preview: Mutex::default(),
+        }
+    }
+
+    pub fn preview_open(&self, port: i64) -> Result<(), String> {
+        let port = u16::try_from(port).map_err(|_| format!("{port} is not a port."))?;
+        let mut current = self.preview.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((named, _)) = current.as_ref()
+            && *named == port
+        {
+            return run(self.thread.preview_open(port));
+        }
+        current.take();
+        let preview = run(self.thread.preview(port, port))?;
+        *current = Some((port, preview));
+        Ok(())
+    }
+
+    pub fn preview_close(&self) -> Result<(), String> {
+        let current = self
+            .preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        match current {
+            Some((_, preview)) => run(preview.close()),
+            None => Ok(()),
         }
     }
 

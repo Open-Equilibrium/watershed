@@ -1102,6 +1102,39 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
 }
 
 #[test]
+fn a_preview_opens_its_port_on_this_computer_and_refuses_a_busy_or_zero_one() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let thread = begin(&project, "append first");
+    follow_turns(&thread, 1);
+
+    let busy = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let port = i64::from(busy.local_addr().expect("its address").port());
+    let refused = thread
+        .preview_open(port)
+        .expect_err("a busy port on this computer is refused");
+    assert!(refused.contains("not free"), "{refused}");
+    assert!(
+        thread.preview_open(0).is_err(),
+        "port 0 is no port to preview"
+    );
+    thread
+        .preview_close()
+        .expect("closing no preview is nothing");
+
+    drop(busy);
+    thread
+        .preview_open(port)
+        .expect("the port opens once it is free");
+    thread
+        .preview_open(port)
+        .expect("the same port reopens in place");
+    thread.preview_close().expect("the preview closes");
+    stop(service);
+}
+
+#[test]
 fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
