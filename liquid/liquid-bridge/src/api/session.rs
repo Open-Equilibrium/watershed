@@ -12,7 +12,9 @@ use meta_harness_core::{
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::permissions_of;
-use crate::api::details::{BridgeAutomation, BridgeLineage, BridgeLocalServer, BridgeUsageLimits};
+use crate::api::details::{
+    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeUsageLimits,
+};
 use crate::api::events::{BridgeEvent, BridgeFileChange};
 use crate::api::git::GitCheckout;
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
@@ -969,6 +971,18 @@ impl AgentSession {
 
     pub fn usage_limits(&self) -> Result<Option<BridgeUsageLimits>, String> {
         Ok(run(self.thread.usage_limits())?.map(convert::usage_limits))
+    }
+
+    pub fn editors(&self) -> Result<Vec<String>, String> {
+        run(self.thread.editors())
+    }
+
+    pub fn open_in_editor(&self, editor: String) -> Result<(), String> {
+        run(self.thread.open_in_editor(&editor))
+    }
+
+    pub fn host_resources(&self) -> Result<BridgeHostResources, String> {
+        Ok(convert::host_resources(run(self.thread.host_resources())?))
     }
 
     pub fn export_record(&self, host: String, day: String) -> Result<String, String> {

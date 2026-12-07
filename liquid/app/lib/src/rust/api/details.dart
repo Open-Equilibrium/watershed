@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAutomation {
   final String id;
@@ -50,6 +50,45 @@ class BridgeAutomation {
           nextRunMs == other.nextRunMs &&
           lastRun == other.lastRun &&
           blockedByPolicy == other.blockedByPolicy;
+}
+
+class BridgeHostResources {
+  final double? cpuUtilization;
+  final PlatformInt64 cpuCount;
+  final PlatformInt64 availableMemoryBytes;
+  final PlatformInt64 totalMemoryBytes;
+  final PlatformInt64? diskFreeBytes;
+  final PlatformInt64? diskTotalBytes;
+
+  const BridgeHostResources({
+    this.cpuUtilization,
+    required this.cpuCount,
+    required this.availableMemoryBytes,
+    required this.totalMemoryBytes,
+    this.diskFreeBytes,
+    this.diskTotalBytes,
+  });
+
+  @override
+  int get hashCode =>
+      cpuUtilization.hashCode ^
+      cpuCount.hashCode ^
+      availableMemoryBytes.hashCode ^
+      totalMemoryBytes.hashCode ^
+      diskFreeBytes.hashCode ^
+      diskTotalBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeHostResources &&
+          runtimeType == other.runtimeType &&
+          cpuUtilization == other.cpuUtilization &&
+          cpuCount == other.cpuCount &&
+          availableMemoryBytes == other.availableMemoryBytes &&
+          totalMemoryBytes == other.totalMemoryBytes &&
+          diskFreeBytes == other.diskFreeBytes &&
+          diskTotalBytes == other.diskTotalBytes;
 }
 
 class BridgeLineage {

@@ -193,6 +193,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> editQueued({required PlatformInt64 turn, required String text});
 
+  Future<List<String>> editors();
+
   Stream<BridgeEvent> events({required PlatformInt64 id});
 
   Future<void> eventsStop();
@@ -215,6 +217,8 @@ abstract class AgentSession implements RustOpaqueInterface {
     String? projectId,
   });
 
+  Future<BridgeHostResources> hostResources();
+
   Future<String> id();
 
   Stream<BridgeLineage> lineageEvents();
@@ -226,6 +230,8 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> mergeBack();
 
   Future<BridgeModelChoice?> model();
+
+  Future<void> openInEditor({required String editor});
 
   Future<void> respond({required String request, required String decision});
 

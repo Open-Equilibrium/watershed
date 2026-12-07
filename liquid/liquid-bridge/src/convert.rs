@@ -1,15 +1,16 @@
 use meta_harness_core::{
-    AgentEvent, Automation, ChatItem, Context, GitStatus, Group, ItemDetail, ItemKind, ItemStatus,
-    Lineage, LineageRow, LocalServer, ModelChoice, Pace, PendingRequest, Placement, Provider,
-    PullRequestCheck, PullRequestDetail, Question, Relation, Request, RunStatus, ScheduleKind,
-    Snapshot, Statistics, StepStatus, ThreadChange, ThreadEvent, ThreadState, ThreadSummary, Turn,
-    TurnStatus, Usage, UsageLimits, visible, visible_lines, visible_name,
+    AgentEvent, Automation, ChatItem, Context, GitStatus, Group, HostResources, ItemDetail,
+    ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, Pace, PendingRequest,
+    Placement, Provider, PullRequestCheck, PullRequestDetail, Question, Relation, Request,
+    RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange, ThreadEvent,
+    ThreadState, ThreadSummary, Turn, TurnStatus, Usage, UsageLimits, visible, visible_lines,
+    visible_name,
 };
 
 use crate::api::details::{
-    BridgeAutomation, BridgeLineage, BridgeLineageGroup, BridgeLineageRelation, BridgeLineageRow,
-    BridgeLocalServer, BridgePace, BridgeRunStatus, BridgeSchedule, BridgeScheduleKind,
-    BridgeUsageLimits, BridgeUsageWindow,
+    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLineageGroup,
+    BridgeLineageRelation, BridgeLineageRow, BridgeLocalServer, BridgePace, BridgeRunStatus,
+    BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits, BridgeUsageWindow,
 };
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeEvent, BridgeEventKind,
@@ -693,6 +694,17 @@ pub(crate) fn usage_limits(limits: UsageLimits) -> BridgeUsageLimits {
                 }),
             })
             .collect(),
+    }
+}
+
+pub(crate) fn host_resources(load: HostResources) -> BridgeHostResources {
+    BridgeHostResources {
+        cpu_utilization: load.cpu_utilization,
+        cpu_count: int(load.cpu_count),
+        available_memory_bytes: int(load.available_memory_bytes),
+        total_memory_bytes: int(load.total_memory_bytes),
+        disk_free_bytes: load.disk_free_bytes.map(int),
+        disk_total_bytes: load.disk_total_bytes.map(int),
     }
 }
 

@@ -108,3 +108,13 @@ pub struct BridgeUsageLimits {
     pub notice: Option<String>,
     pub windows: Vec<BridgeUsageWindow>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BridgeHostResources {
+    pub cpu_utilization: Option<f64>,
+    pub cpu_count: i64,
+    pub available_memory_bytes: i64,
+    pub total_memory_bytes: i64,
+    pub disk_free_bytes: Option<i64>,
+    pub disk_total_bytes: Option<i64>,
+}
