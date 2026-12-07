@@ -821,9 +821,9 @@ class _ComposerState extends State<Composer> {
                         label: editing != null
                             ? 'Update queued message'
                             : busy && !steerFirst
-                            ? 'Queue message'
+                            ? 'Queue'
                             : busy
-                            ? 'Steer message'
+                            ? 'Steer'
                             : 'Submit message',
                         shortcut: keys.label(Command.send),
                         onPressed: sendable

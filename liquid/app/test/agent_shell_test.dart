@@ -260,6 +260,29 @@ void main() {
     expect(actions(), ['steer Use the faster API', 'send Add a test', 'stop']);
   });
 
+  testWidgets('the running Chat names its send button Steer, as T3 Code does', (
+    tester,
+  ) async {
+    await show(tester, turns: [running(1)]);
+    await typeInComposer(tester, 'Use the faster API');
+    expectOne(find.text('Steer'));
+  });
+
+  testWidgets(
+    'the running Chat names its send button Queue when Enter queues',
+    (tester) async {
+      await show(
+        tester,
+        turns: [running(1)],
+        chat: ChatSettingsController(
+          const ChatSettings(followUp: FollowUp.queue),
+        ),
+      );
+      await typeInComposer(tester, 'Add a test');
+      expectOne(find.text('Queue'));
+    },
+  );
+
   testWidgets('a queued message shows its place, Edit moves it to the '
       'composer, and it can be sent now or removed', (tester) async {
     await show(
