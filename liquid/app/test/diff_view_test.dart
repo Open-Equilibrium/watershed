@@ -97,15 +97,99 @@ void main() {
     expect(find.text('Latest turn'), findsWidgets);
     expect(find.text('2 files · +2 −0'), findsOneWidget);
     expect(containing('first file'), findsOneWidget);
-
-    await tester.tap(find.text('b.txt'));
-    await tester.pumpAndSettle();
     expect(containing('second file'), findsOneWidget);
-    expect(containing('first file'), findsNothing);
+
     await tester.tap(find.byKey(const Key('diff-panel-close')));
     await tester.pumpAndSettle();
     expect(find.byType(DiffPanel), findsNothing);
   });
+
+  testWidgets('Collapse all files folds every stacked file, and back', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('a.txt'), fileOf('b.txt')],
+      patches: {
+        'a.txt': '@@ -1 +1 @@\n-a\n+first file\n',
+        'b.txt': '@@ -1 +1 @@\n-b\n+second file\n',
+      },
+    );
+    await tester.tap(find.text('Collapse all files'));
+    await tester.pumpAndSettle();
+    expect(containing('first file'), findsNothing);
+    expect(containing('second file'), findsNothing);
+
+    await tester.tap(find.text('Expand all files'));
+    await tester.pumpAndSettle();
+    expect(containing('second file'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Enable line wrapping wraps a long line, and the choice is kept',
+    (tester) async {
+      final settings = DiffSettingsController(
+        const DiffSettings(wordWrap: false),
+      );
+      final long = 'word ' * 60;
+      await show(
+        tester,
+        turns: twoTurns,
+        changes: [fileOf('a.txt')],
+        patches: {'a.txt': '@@ -1 +1 @@\n-x\n+$long\n'},
+        diffSettings: settings,
+      );
+      expect(tester.getSize(containing('word')).height, lessThan(44));
+
+      await tester.tap(find.text('Enable line wrapping'));
+      await tester.pumpAndSettle();
+      expect(settings.value.wordWrap, isTrue);
+      expect(tester.getSize(containing('word')).height, greaterThan(44));
+      expect(find.text('Disable line wrapping'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Hide test files hides test and mock files, and says how many', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('lib/app.ts'), fileOf('lib/app.test.ts')],
+      patches: {
+        'lib/app.ts': '@@ -1 +1 @@\n-a\n+app change\n',
+        'lib/app.test.ts': '@@ -1 +1 @@\n-a\n+test change\n',
+      },
+    );
+    expect(containing('test change'), findsOneWidget);
+
+    await tester.tap(find.text('Hide test files'));
+    await tester.pumpAndSettle();
+    expect(containing('test change'), findsNothing);
+    expect(containing('app change'), findsOneWidget);
+
+    await tester.tap(find.text('Show 1 hidden test file'));
+    await tester.pumpAndSettle();
+    expect(containing('test change'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Hide file tree takes the tree away, and Show file tree brings it back',
+    (tester) async {
+      await show(tester, turns: twoTurns, changes: [fileOf('src/a.ts')]);
+      expect(find.text('src'), findsOneWidget);
+
+      await tester.tap(find.text('Hide file tree'));
+      await tester.pumpAndSettle();
+      expect(find.text('src'), findsNothing);
+      expect(find.text('Show file tree'), findsOneWidget);
+
+      await tester.tap(find.text('Show file tree'));
+      await tester.pumpAndSettle();
+      expect(find.text('src'), findsOneWidget);
+    },
+  );
 
   testWidgets('a file\'s lines are coloured in its language', (tester) async {
     await show(
@@ -275,9 +359,9 @@ void main() {
     expect(code('keep'), findsNWidgets(2));
     expect(code('extra'), findsOneWidget, reason: 'beside an empty side');
 
-    await tester.tap(find.text('Unified'));
+    await tester.tap(find.text('Stacked'));
     await tester.pumpAndSettle();
-    expect(settings.value.layout, DiffLayout.unified);
+    expect(settings.value.layout, DiffLayout.stacked);
     expect(code('keep'), findsOneWidget);
   });
 

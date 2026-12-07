@@ -48,7 +48,12 @@ import 'diff_model.dart';
   );
 }
 
-Widget _code(BuildContext context, DiffLine line, {String language = ''}) {
+Widget _code(
+  BuildContext context,
+  DiffLine line, {
+  String language = '',
+  bool wrap = false,
+}) {
   final faint = context.ws.textFaint;
   if (line.kind == DiffKind.hunk) {
     return Text(
@@ -84,14 +89,19 @@ Widget _code(BuildContext context, DiffLine line, {String language = ''}) {
               ),
             ],
           ),
-    maxLines: 1,
+    maxLines: wrap ? null : 1,
     overflow: TextOverflow.clip,
-    softWrap: false,
+    softWrap: wrap,
   );
 }
 
 class UnifiedLineRow extends StatelessWidget {
-  const UnifiedLineRow({super.key, required this.line, this.language = ''});
+  const UnifiedLineRow({
+    super.key,
+    required this.line,
+    this.language = '',
+    this.wrap = false,
+  });
 
   static const height = 22.0;
 
@@ -106,6 +116,7 @@ class UnifiedLineRow extends StatelessWidget {
 
   final DiffLine line;
   final String language;
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -118,7 +129,9 @@ class UnifiedLineRow extends StatelessWidget {
           old.number,
           now.number,
           old.sign,
-          Expanded(child: _code(context, line, language: language)),
+          Expanded(
+            child: _code(context, line, language: language, wrap: wrap),
+          ),
         ],
       ),
     );
@@ -126,10 +139,16 @@ class UnifiedLineRow extends StatelessWidget {
 }
 
 class SplitLineRow extends StatelessWidget {
-  const SplitLineRow({super.key, required this.row, this.language = ''});
+  const SplitLineRow({
+    super.key,
+    required this.row,
+    this.language = '',
+    this.wrap = false,
+  });
 
   final SplitRow row;
   final String language;
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -156,14 +175,16 @@ class SplitLineRow extends StatelessWidget {
             children: [
               parts.number,
               parts.sign,
-              Expanded(child: _code(context, line, language: language)),
+              Expanded(
+                child: _code(context, line, language: language, wrap: wrap),
+              ),
             ],
           ),
         ),
       );
     }
 
-    return Row(
+    final sides = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         side(row.left, before: true),
@@ -171,5 +192,7 @@ class SplitLineRow extends StatelessWidget {
         side(row.right, before: false),
       ],
     );
+    // A wrapped line has no fixed height, so the sides take the taller of the two.
+    return wrap ? IntrinsicHeight(child: sides) : sides;
   }
 }
