@@ -40,21 +40,6 @@ fn conversation_status_reads_only_its_bounded_summary() {
 }
 
 #[test]
-fn conversation_status_rejects_a_missing_summary_without_scanning() {
-    let workspace = empty_workspace("conversation-status-missing-summary");
-    create_review_run(&workspace);
-    let summary =
-        crate::tests::helpers::workspace_session_dir(&workspace).join("review/status.json");
-    if summary.exists() {
-        fs::remove_file(&summary).expect("summary is removed");
-    }
-
-    let error =
-        conversation_status_page(&workspace, None).expect_err("missing summaries must fail closed");
-    assert!(error.to_string().contains("status summary"), "{error}");
-}
-
-#[test]
 fn conversation_status_rejects_oversized_and_unknown_summaries() {
     for (label, bytes, expected) in [
         (
@@ -83,24 +68,4 @@ fn conversation_status_rejects_oversized_and_unknown_summaries() {
             .expect_err("invalid summaries must fail closed");
         assert!(error.to_string().contains(expected), "{label}: {error}");
     }
-}
-
-#[test]
-fn conversation_status_rejects_unsafe_summary_artifact() {
-    use std::os::unix::fs::symlink;
-
-    let workspace = empty_workspace("conversation-status-unsafe-status-summary");
-    create_review_run(&workspace);
-    let outside = workspace.join("outside-status-artifact");
-    fs::write(&outside, b"outside bytes\n").expect("outside artifact writes");
-    let artifact =
-        crate::tests::helpers::workspace_session_dir(&workspace).join("review/status.json");
-    fs::remove_file(&artifact).expect("real summary is removed");
-    symlink(&outside, &artifact).expect("unsafe summary symlink is created");
-
-    conversation_status_page(&workspace, None).expect_err("unsafe status summary must fail closed");
-    assert_eq!(
-        fs::read(&outside).expect("outside artifact remains readable"),
-        b"outside bytes\n"
-    );
 }

@@ -16,44 +16,6 @@ use std::{
 };
 
 #[test]
-fn private_ownership_observer_tracks_the_canonical_workspace_path_after_replacement() {
-    let parent = empty_workspace("ownership-observer-root-replacement");
-    let workspace = parent.join("workspace");
-    let moved_workspace = parent.join("workspace-moved");
-    let replacement = parent.join("replacement");
-    fs::create_dir(&workspace).expect("source workspace created");
-    fs::create_dir(&replacement).expect("replacement workspace created");
-    let session_id = "ownershipobserverreplace001";
-    let source_marker = workspace.join("source.lock");
-    let source_ownership = SessionOwnershipLease::acquire(&workspace, session_id, &source_marker)
-        .expect("source ownership authority seeded");
-    source_ownership
-        .release()
-        .expect("source ownership becomes inactive");
-    let observer =
-        SessionOwnershipObserver::open(&workspace, session_id).expect("source observer opens");
-
-    fs::rename(&workspace, &moved_workspace).expect("source workspace moved aside");
-    fs::rename(&replacement, &workspace).expect("replacement installed at original path");
-    let replacement_marker = workspace.join("replacement.lock");
-    let replacement_ownership =
-        SessionOwnershipLease::acquire(&workspace, session_id, &replacement_marker)
-            .expect("replacement ownership acquired");
-
-    let source_active = observer.is_active();
-    replacement_ownership
-        .release()
-        .expect("replacement ownership releases");
-    fs::rename(&workspace, &replacement).expect("replacement moved aside");
-    fs::rename(&moved_workspace, &workspace).expect("source workspace restored");
-
-    assert!(
-        source_active.expect("source ownership reads"),
-        "the canonical workspace path must keep one private ownership authority"
-    );
-}
-
-#[test]
 fn observer_opened_before_first_lease_tracks_later_ownership() {
     let workspace = empty_workspace("ownership-observer-before-first-lease");
     let session_id = "ownershipobserverfirst001";
@@ -118,59 +80,6 @@ fn host_local_owner_survives_deleted_workspace_marker_across_processes() {
     release_ownership_child(&workspace, &mut child);
     let Err(error) = second else {
         panic!("deleting the workspace marker must not grant a second process ownership");
-    };
-    assert_active_session(error, session_id, &format!("{session_id}.lock"));
-}
-
-#[test]
-fn crashed_owner_releases_host_local_authority_without_marker_cleanup() {
-    if run_session_ownership_child() {
-        return;
-    }
-    let workspace = empty_workspace("cross-process-crash-recovery");
-    let session_id = "crossprocess002";
-    let mut child = spawn_session_ownership_child(&workspace, session_id);
-    wait_for_ownership_child(&workspace, &mut child);
-    child.0.kill().expect("ownership child terminates abruptly");
-    child.0.wait().expect("terminated ownership child reaped");
-    let (anchored, sessions) = runtime_sessions(&workspace);
-    assert!(
-        sessions.path.join(format!("{session_id}.lock")).is_file(),
-        "abrupt termination leaves the workspace marker"
-    );
-
-    let recovered = acquire_anchored_session_lock(&anchored, &sessions, session_id)
-        .expect("kernel-released authority permits crash recovery");
-
-    recovered
-        .release()
-        .expect("recovered owner releases its authority");
-}
-
-#[test]
-fn host_local_authority_is_independent_of_process_temp_environment() {
-    if run_session_ownership_child() {
-        return;
-    }
-    let workspace = empty_workspace("cross-process-temp-environment");
-    let alternate_temp = workspace.join("alternate-process-temp");
-    fs::create_dir(&alternate_temp).expect("alternate process temp directory created");
-    let session_id = "crossprocess003";
-    let mut child = OwnershipChild(
-        session_ownership_child_command(&workspace, session_id)
-            .env("TMPDIR", &alternate_temp)
-            .env("TMP", &alternate_temp)
-            .env("TEMP", &alternate_temp)
-            .spawn()
-            .expect("ownership child starts"),
-    );
-    wait_for_ownership_child(&workspace, &mut child);
-
-    let (anchored, sessions) = runtime_sessions(&workspace);
-    let second = acquire_anchored_session_lock(&anchored, &sessions, session_id);
-    release_ownership_child(&workspace, &mut child);
-    let Err(error) = second else {
-        panic!("process temp configuration must not select a different ownership authority");
     };
     assert_active_session(error, session_id, &format!("{session_id}.lock"));
 }

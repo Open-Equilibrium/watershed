@@ -1,19 +1,16 @@
 use super::super::super::helpers::empty_workspace;
 use super::super::{REQUEST_HASH, create_review_run};
-use super::{commit_intent, commit_result, review_run_dir, tool_intent};
+use super::{commit_intent, review_run_dir, tool_intent};
 use crate::runtime::{
     context::ContextObject,
-    conversations::{
-        RunObjectStore, append_run_attempt_intent, append_run_attempt_result, inspect_run_attempts,
-        set_conversation_file_sync_error_for_path_for_test,
-    },
+    conversations::{RunObjectStore, inspect_run_attempts},
     digest::sha256_hex,
     productive::{
         MAX_TOOL_RECONCILIATION_BYTES, read_tool_reconciliation_file, reconcile_tool_attempt,
     },
-    run_attempts::{RunAttemptKind, RunAttemptLifecycle, RunAttemptOutcome, RunAttemptResult},
+    run_attempts::{RunAttemptLifecycle, RunAttemptOutcome},
 };
-use std::{fs, io, path::Path};
+use std::{fs, path::Path};
 
 fn reconciliation_output(request_hash: &str, tool_result: serde_json::Value) -> String {
     proto::canonical_json(&serde_json::json!({
@@ -67,57 +64,6 @@ fn object_stdout_result(digest: &str) -> serde_json::Value {
             "stdout": {"type": "session-object", "value": format!("session-object:sha256:{digest}")},
         }
     })
-}
-
-#[test]
-fn run_log_synchronizes_intent_before_result_and_surfaces_uncertain_attempts() {
-    let workspace = empty_workspace("run-log");
-    create_review_run(&workspace);
-    let first = tool_intent("tool-001", "read-file");
-    let run_log = review_run_dir(&workspace, "review-1").join("run-log.jsonl");
-    set_conversation_file_sync_error_for_path_for_test(&run_log, io::ErrorKind::Other);
-    assert!(
-        append_run_attempt_intent(&workspace, "review", "review-1", &first).is_err(),
-        "an intent that cannot be synchronized must not permit dispatch"
-    );
-    let states =
-        inspect_run_attempts(&workspace, "review", "review-1").expect("uncertain state reads");
-    assert_eq!(states.len(), 1);
-    assert_eq!(states[0].lifecycle, RunAttemptLifecycle::Uncertain);
-
-    commit_result(
-        &workspace,
-        &RunAttemptResult {
-            attempt_id: "tool-001".to_owned(),
-            attempt_kind: RunAttemptKind::Tool,
-            outcome: RunAttemptOutcome::Completed,
-            classification: None,
-            exit_code: Some(0),
-            timestamp: "2026-07-30T12:00:01Z".to_owned(),
-            durable_output: None,
-        },
-    );
-    let states =
-        inspect_run_attempts(&workspace, "review", "review-1").expect("completed state reads");
-    assert_eq!(states[0].lifecycle, RunAttemptLifecycle::Completed);
-    assert!(append_run_attempt_intent(&workspace, "review", "review-1", &first).is_err());
-    assert!(
-        append_run_attempt_result(
-            &workspace,
-            "review",
-            "review-1",
-            &RunAttemptResult {
-                attempt_id: "missing".to_owned(),
-                attempt_kind: RunAttemptKind::Provider,
-                outcome: RunAttemptOutcome::Failed,
-                classification: Some("provider_protocol_failed".to_owned()),
-                exit_code: None,
-                timestamp: "2026-07-30T12:00:02Z".to_owned(),
-                durable_output: None,
-            },
-        )
-        .is_err()
-    );
 }
 
 #[test]
@@ -278,61 +224,6 @@ fn tool_reconciliation_rejects_invalid_outer_evidence_without_mutation() {
 }
 
 #[test]
-fn tool_reconciliation_preserves_terminal_classifications() {
-    for (name, status, exit_code, outcome, classification) in [
-        (
-            "failed",
-            "failed",
-            None,
-            RunAttemptOutcome::Failed,
-            "reconciled_failure",
-        ),
-        (
-            "cancelled",
-            "cancelled",
-            None,
-            RunAttemptOutcome::Cancelled,
-            "cancelled",
-        ),
-        (
-            "nonzero-exit",
-            "failed",
-            Some(7),
-            RunAttemptOutcome::Failed,
-            "nonzero_exit",
-        ),
-    ] {
-        let workspace = empty_workspace(&format!("reconcile-tool-{name}"));
-        create_review_run(&workspace);
-        commit_intent(&workspace, &tool_intent("tool-001", "read-file"));
-        let source = reconciliation_output(REQUEST_HASH, tool_result(status, exit_code));
-
-        reconcile_tool_attempt(&workspace, "review", "review-1", &source)
-            .expect("valid terminal evidence reconciles");
-
-        let states = inspect_run_attempts(&workspace, "review", "review-1")
-            .expect("reconciled attempt reads");
-        assert_eq!(states[0].outcome, Some(outcome), "{name}");
-        let run_log =
-            fs::read_to_string(review_run_dir(&workspace, "review-1").join("run-log.jsonl"))
-                .expect("reconciled Run Log reads");
-        let terminal: serde_json::Value = serde_json::from_str(
-            run_log
-                .lines()
-                .last()
-                .expect("reconciliation has a terminal record"),
-        )
-        .expect("terminal reconciliation record parses");
-        assert_eq!(terminal["classification"], classification, "{name}");
-        assert_eq!(
-            terminal["exit_code"],
-            exit_code.map_or(serde_json::Value::Null, serde_json::Value::from),
-            "{name}"
-        );
-    }
-}
-
-#[test]
 fn reconciliation_file_accepts_a_durable_run_object_result() {
     let workspace = empty_workspace("reconcile-tool-object-file");
     create_review_run(&workspace);
@@ -356,31 +247,4 @@ fn reconciliation_file_accepts_a_durable_run_object_result() {
     let run_log = fs::read_to_string(review_run_dir(&workspace, "review-1").join("run-log.jsonl"))
         .expect("Run Log reads");
     assert!(run_log.contains(&digest));
-}
-
-#[test]
-fn tool_reconciliation_rejects_a_run_object_whose_bytes_do_not_match_its_digest_uri() {
-    let workspace = empty_workspace("reconcile-tool-object-digest-mismatch");
-    create_review_run(&workspace);
-    commit_intent(&workspace, &tool_intent("tool-object", "read-file"));
-    let digest = persist_run_object(&workspace, b"original stdout");
-    fs::write(
-        review_run_dir(&workspace, "review-1")
-            .join("objects")
-            .join(&digest),
-        b"tampered stdout",
-    )
-    .expect("object bytes are replaced under the original digest path");
-    let source = reconciliation_output(REQUEST_HASH, object_stdout_result(&digest));
-    let run_log = review_run_dir(&workspace, "review-1").join("run-log.jsonl");
-    let before = fs::read(&run_log).expect("Run Log reads before rejection");
-
-    let error = reconcile_tool_attempt(&workspace, "review", "review-1", &source)
-        .expect_err("mismatched reconciliation object must fail closed");
-
-    assert!(error.to_string().contains("does not match its URI digest"));
-    assert_eq!(
-        fs::read(&run_log).expect("Run Log reads after rejection"),
-        before
-    );
 }

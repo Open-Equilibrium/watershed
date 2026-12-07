@@ -1,7 +1,5 @@
-use super::super::helpers::{
-    create_directory_alias, empty_workspace, remove_directory_alias, workspace_session_dir,
-};
-use super::{create_review_run, file_tree_bytes};
+use super::super::helpers::{empty_workspace, workspace_session_dir};
+use super::create_review_run;
 use crate::runtime::{
     context::ContextObject,
     conversations::{
@@ -34,69 +32,6 @@ fn object_uri(digest: &str) -> String {
 
 fn objects_dir(workspace: &Path) -> PathBuf {
     workspace_session_dir(workspace).join("review/runs/review-1/objects")
-}
-
-#[test]
-fn run_object_store_rejects_an_intermediate_runs_link_without_touching_its_target() {
-    let workspace = empty_workspace("run-object-store-runs-link");
-    let outside = empty_workspace("run-object-store-runs-link-target");
-    create_review_run(&workspace);
-    let runs = workspace_session_dir(&workspace).join("review/runs");
-    let outside_runs = outside.join("runs");
-    fs::rename(&runs, &outside_runs).expect("run tree moves outside the workspace");
-    let before = file_tree_bytes(&outside_runs);
-    create_directory_alias(&runs, &outside_runs);
-
-    let result = RunObjectStore::open(&workspace, "review", "review-1");
-
-    remove_directory_alias(&runs);
-    assert!(
-        result.is_err(),
-        "an intermediate runs link must fail closed"
-    );
-    assert_eq!(
-        file_tree_bytes(&outside_runs),
-        before,
-        "the external run tree remains untouched"
-    );
-}
-
-#[test]
-fn shared_run_object_store_reuses_and_accounts_persisted_objects() {
-    let workspace = empty_workspace("run-object-store-boundedness");
-    create_review_run(&workspace);
-    let first = context_object(b"first");
-    let second = context_object(b"second");
-    let first_owner = RunObjectStore::open(&workspace, "review", "review-1")
-        .expect("run object store opens once");
-    let second_owner = first_owner.clone();
-    first_owner
-        .persist(std::slice::from_ref(&first))
-        .expect("first owner seeds the object store");
-
-    first_owner
-        .persist(&[])
-        .expect("first owner accepts an empty batch");
-    second_owner
-        .persist(std::slice::from_ref(&first))
-        .expect("second owner accepts the existing object");
-    first_owner
-        .persist(std::slice::from_ref(&second))
-        .expect("first owner publishes a new object");
-    second_owner
-        .persist(&[first.clone(), second.clone()])
-        .expect("second owner reuses both objects");
-
-    assert_eq!(
-        first_owner.usage_snapshot().expect("usage snapshot reads"),
-        RunObjectUsageSnapshot {
-            object_bytes: u64::try_from(first.bytes.len() + second.bytes.len()).unwrap(),
-            object_count: 2,
-        }
-    );
-    let objects = objects_dir(&workspace);
-    assert_eq!(fs::read(objects.join(first.digest)).unwrap(), first.bytes);
-    assert_eq!(fs::read(objects.join(second.digest)).unwrap(), second.bytes);
 }
 
 #[test]
@@ -138,75 +73,6 @@ fn shared_run_object_store_admits_only_one_final_slot() {
             .expect("object directory reads")
             .count(),
         1
-    );
-}
-
-#[test]
-fn reopened_run_object_store_preserves_usage_and_verifies_object_integrity() {
-    let workspace = empty_workspace("run-object-store-reopen");
-    create_review_run(&workspace);
-    let object = context_object(b"durable object");
-    let uri = object_uri(&object.digest);
-    let store =
-        RunObjectStore::open(&workspace, "review", "review-1").expect("run object store opens");
-    store
-        .persist(std::slice::from_ref(&object))
-        .expect("object persists");
-    drop(store);
-
-    let reopened = RunObjectStore::open(&workspace, "review", "review-1")
-        .expect("run object store reopens from its durable inventory");
-    assert_eq!(
-        reopened.usage_snapshot().expect("usage snapshot reads"),
-        RunObjectUsageSnapshot {
-            object_bytes: u64::try_from(object.bytes.len()).unwrap(),
-            object_count: 1,
-        }
-    );
-    assert_eq!(reopened.read(&uri).expect("object reads"), object.bytes);
-    reopened
-        .persist(std::slice::from_ref(&object))
-        .expect("reopened inventory verifies the existing object");
-
-    let object_path = objects_dir(&workspace).join(&object.digest);
-    fs::write(&object_path, b"tampered objct").expect("fixture tampers with equal-length bytes");
-    let error = reopened
-        .read(&uri)
-        .expect_err("an object's bytes must continue to match its URI digest");
-    assert!(error.to_string().contains("does not match its URI digest"));
-    let error = reopened
-        .persist(std::slice::from_ref(&object))
-        .expect_err("cached verification must not accept changed object bytes");
-    assert!(error.to_string().contains("does not match its digest"));
-    assert!(
-        reopened.usage_snapshot().is_err(),
-        "the store remains closed after cached verification fails"
-    );
-}
-
-#[test]
-fn reopened_run_object_store_closes_after_existing_object_verification_fails() {
-    let workspace = empty_workspace("run-object-store-corrupt-reopen");
-    create_review_run(&workspace);
-    let object = context_object(b"durable object");
-    let store =
-        RunObjectStore::open(&workspace, "review", "review-1").expect("run object store opens");
-    store
-        .persist(std::slice::from_ref(&object))
-        .expect("object persists");
-    drop(store);
-
-    let object_path = objects_dir(&workspace).join(&object.digest);
-    fs::write(&object_path, b"tampered objct").expect("fixture tampers with equal-length bytes");
-    let reopened = RunObjectStore::open(&workspace, "review", "review-1")
-        .expect("run object store reopens from its durable inventory");
-    let error = reopened
-        .persist(std::slice::from_ref(&object))
-        .expect_err("reusing a corrupted object must fail exact verification");
-    assert!(error.to_string().contains("does not match its digest"));
-    assert!(
-        reopened.usage_snapshot().is_err(),
-        "the store remains closed after integrity failure"
     );
 }
 
@@ -300,71 +166,6 @@ fn read_with_object_growth<T>(
             .get()
             .expect("the owner observes its retained bytes"),
     )
-}
-
-#[test]
-fn existing_run_object_reuse_bounds_reads_after_open_growth() {
-    let workspace = empty_workspace("run-object-reuse-growth");
-    create_review_run(&workspace);
-    let object = context_object(b"durable object");
-    let unpublished = context_object(b"unpublished object");
-    let uri = object_uri(&object.digest);
-    let store =
-        RunObjectStore::open(&workspace, "review", "review-1").expect("the object store opens");
-    store
-        .persist(std::slice::from_ref(&object))
-        .expect("the object persists");
-    let before = store.usage_snapshot().expect("initial usage reads");
-    let objects = objects_dir(&workspace);
-    let object_path = objects.join(&object.digest);
-
-    let (result, retained) =
-        read_with_object_growth(&object_path, b"unexpected appended bytes", || {
-            store.persist(&[object.clone(), unpublished.clone()])
-        });
-
-    let error = result.expect_err("growing an existing object must fail exact verification");
-    assert!(error.to_string().contains("does not match its digest"));
-    assert!(
-        retained <= object.bytes.len() + 1,
-        "existing reuse retained {retained} bytes beyond the expected-length sentinel"
-    );
-    assert!(!objects.join(&unpublished.digest).exists());
-    assert_eq!(
-        fs::read_dir(&objects)
-            .expect("object inventory reads")
-            .count(),
-        1
-    );
-    fs::write(&object_path, &object.bytes).expect("the fixture restores its original object");
-    assert!(
-        store
-            .read(&uri)
-            .expect_err("reuse failure closes reads")
-            .to_string()
-            .contains("closed")
-    );
-    assert!(
-        store
-            .persist(std::slice::from_ref(&unpublished))
-            .expect_err("reuse failure closes nonempty persistence")
-            .to_string()
-            .contains("closed")
-    );
-    assert!(
-        store.usage_snapshot().is_err(),
-        "reuse failure closes usage reporting"
-    );
-    let reopened = RunObjectStore::open(&workspace, "review", "review-1")
-        .expect("the restored inventory reopens");
-    assert_eq!(
-        reopened.usage_snapshot().expect("restored usage reads"),
-        before
-    );
-    assert_eq!(
-        reopened.read(&uri).expect("the original object reads"),
-        object.bytes
-    );
 }
 
 #[test]

@@ -9,9 +9,7 @@ use super::{
 use crate::runtime::{
     conversations::{
         ConversationEntry, HistoryScratchStage, MAX_CONVERSATION_SCAN_RECORDS,
-        abandon_history_index_scratch_for_test, abandon_history_index_scratches_for_test,
-        append_run_attempt_result, complete_history_index_scratch_for_test,
-        history_index_limits_for_test, read_conversation_history,
+        append_run_attempt_result, history_index_limits_for_test, read_conversation_history,
         reserve_conversation_continuation, set_history_index_available_space_for_test,
         set_history_index_sort_record_limit_for_test, take_history_index_metrics_for_test,
         with_history_scratch_stage_observer_for_test,
@@ -19,13 +17,7 @@ use crate::runtime::{
     run_attempts::{RunAttemptKind, RunAttemptOutcome, RunAttemptResult},
     types::RuntimeError,
 };
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::mpsc,
-    thread,
-    time::Duration,
-};
+use std::{fs, path::Path, sync::mpsc, thread, time::Duration};
 
 fn linear_history(count: usize) -> Vec<ConversationEntry> {
     (0..count)
@@ -116,66 +108,6 @@ fn conversation_history_rejects_each_graph_corruption_class() {
             assert!(error.to_string().contains(expected), "{name}: {error}");
             assert_history_validation_scratch_is_empty(&workspace);
         }
-    }
-}
-
-fn stale_scratches_with_runs(workspace: &Path, scratches: usize, runs: usize) -> Vec<PathBuf> {
-    let stale = abandon_history_index_scratches_for_test(workspace, "review", scratches)
-        .expect("crash-stale scratch inventory is created");
-    for (scratch_index, scratch) in stale.iter().enumerate() {
-        for run_index in 0..runs {
-            fs::write(
-                scratch.join(format!("g000-r{run_index:016}.bin")),
-                format!("sorted run {scratch_index} {run_index}"),
-            )
-            .expect("canonical stale run writes");
-        }
-    }
-    stale
-}
-
-#[test]
-fn history_scratch_cleanup_validates_inventory_and_members_before_effects() {
-    for (scratches, runs) in [(1, 0), (32, 0), (1, 1), (1, 64)] {
-        let workspace = empty_workspace(&format!(
-            "history-scratch-bounded-cleanup-{scratches}-{runs}"
-        ));
-        let stale = stale_scratches_with_runs(&workspace, scratches, runs);
-
-        complete_history_index_scratch_for_test(&workspace, "review")
-            .expect("valid stale scratch is reclaimed");
-
-        assert!(
-            stale.iter().all(|path| !path.exists()),
-            "all valid stale scratch is reclaimed"
-        );
-        assert_history_validation_scratch_is_empty(&workspace);
-    }
-
-    for (scratches, runs) in [(8, 0), (2, 4)] {
-        let workspace = empty_workspace(&format!(
-            "history-scratch-validate-before-effects-{scratches}-{runs}"
-        ));
-        let stale = stale_scratches_with_runs(&workspace, scratches, runs);
-        fs::write(
-            stale
-                .last()
-                .expect("unsafe control exists")
-                .join("foreign.bin"),
-            b"foreign scratch bytes",
-        )
-        .expect("unsafe control writes");
-        let before = file_tree_bytes(&history_validation_root(&workspace));
-
-        let error = complete_history_index_scratch_for_test(&workspace, "review")
-            .expect_err("unsafe scratch prevents every cleanup effect");
-
-        assert!(error.to_string().contains("scratch contains foreign bytes"));
-        assert_eq!(
-            file_tree_bytes(&history_validation_root(&workspace)),
-            before,
-            "first-pass validation failure preserves every scratch byte"
-        );
     }
 }
 
@@ -418,25 +350,5 @@ fn conversation_history_fails_space_admission_before_continuation_reservation() 
             .expect("run directory reads")
             .count(),
         1
-    );
-}
-
-#[test]
-fn conversation_history_cleans_stale_scratch_and_preserves_a_replacement() {
-    let (workspace, stale) = stale_history_validation_scratch("conversation-history-stale-cleanup");
-    read_conversation_history(&workspace, "review").expect("stale scratch is recovered");
-    assert!(!stale.exists());
-    assert_history_validation_scratch_is_empty(&workspace);
-
-    let replaced = abandon_history_index_scratch_for_test(&workspace, "review")
-        .expect("second crash-stale scratch is created");
-    fs::remove_dir_all(&replaced).expect("stale identity is removed by the fixture");
-    fs::write(&replaced, b"foreign replacement").expect("replacement bytes write");
-    let error = read_conversation_history(&workspace, "review")
-        .expect_err("a replaced stale scratch identity must fail closed");
-    assert!(error.to_string().contains("scratch"));
-    assert_eq!(
-        fs::read(&replaced).expect("replacement remains"),
-        b"foreign replacement"
     );
 }

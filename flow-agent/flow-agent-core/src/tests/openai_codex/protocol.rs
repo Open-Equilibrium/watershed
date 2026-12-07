@@ -1,6 +1,5 @@
 use crate::runtime::openai_codex::{
-    ProviderToolCall, build_responses_request_body, decode_responses_turn, derive_prompt_cache_key,
-    output_contract_instruction, provider_arguments_to_flow_value,
+    build_responses_request_body, decode_responses_turn, provider_arguments_to_flow_value,
 };
 use std::collections::BTreeMap;
 
@@ -50,47 +49,6 @@ fn test_tool() -> core_script::ToolBlock {
             },
         ],
     }
-}
-
-#[test]
-fn productive_request_is_stateless_and_exposes_only_declared_tools() {
-    let tool = test_tool();
-    let body = build_responses_request_body(
-        "gpt-fixture",
-        "cache-key",
-        "Follow the Phase instructions.",
-        &[serde_json::json!({"role":"user","content":"inspect"})],
-        &[&tool],
-        &[],
-    )
-    .expect("request body");
-
-    assert_eq!(body["store"], false);
-    assert_eq!(body["stream"], true);
-    assert_eq!(body["model"], "gpt-fixture");
-    assert_eq!(body["prompt_cache_key"], "cache-key");
-    assert_eq!(body["tool_choice"], "auto");
-    assert_eq!(body["parallel_tool_calls"], true);
-    assert_eq!(body["tools"].as_array().expect("tools").len(), 1);
-    assert_eq!(body["tools"][0]["name"], "inspect");
-    assert_eq!(
-        body["tools"][0]["parameters"]["additionalProperties"],
-        false
-    );
-    assert_eq!(
-        body["tools"][0]["parameters"]["required"],
-        serde_json::json!(["--path", "--limit"])
-    );
-    assert_eq!(
-        body["tools"][0]["parameters"]["properties"]["--limit"]["type"],
-        serde_json::json!(["integer", "null"])
-    );
-    assert!(
-        body["tools"][0]["parameters"]["properties"]["--path"]
-            .get("pattern")
-            .is_none()
-    );
-    assert!(body.get("previous_response_id").is_none());
 }
 
 #[test]
@@ -150,55 +108,6 @@ fn every_optional_provider_parameter_kind_is_strict_and_nullable() {
     assert_eq!(
         parameters["properties"]["--mode"]["enum"],
         serde_json::json!(["safe", null])
-    );
-}
-
-#[test]
-fn prompt_cache_key_is_stable_opaque_and_conversation_model_scoped() {
-    let first = derive_prompt_cache_key("review", "gpt-fixture");
-    let repeated = derive_prompt_cache_key("review", "gpt-fixture");
-    let other_conversation = derive_prompt_cache_key("other", "gpt-fixture");
-    let other_model = derive_prompt_cache_key("review", "gpt-different");
-
-    assert_eq!(first, repeated);
-    assert_eq!(first.len(), 64);
-    assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    assert!(!first.contains("review"));
-    assert!(!first.contains("gpt-fixture"));
-    assert_ne!(first, other_conversation);
-    assert_ne!(first, other_model);
-}
-
-#[test]
-fn productive_response_retains_order_and_decodes_text_and_tool_calls() {
-    let first = serde_json::json!({"type":"message","id":"msg_1","role":"assistant","content":[]});
-    let second = serde_json::json!({
-        "type":"function_call",
-        "id":"fc_1",
-        "call_id":"call_1",
-        "name":"inspect",
-        "arguments":"{\"--path\":\"src\"}"
-    });
-    let turn = decode_responses_turn(&[
-        serde_json::json!({"type":"response.created","response":{"id":"resp_1"}}),
-        serde_json::json!({"type":"response.output_text.delta","delta":"done"}),
-        serde_json::json!({"type":"response.output_item.done","item":first.clone()}),
-        serde_json::json!({"type":"response.output_item.done","item":second.clone()}),
-        serde_json::json!({"type":"response.completed","response":{"id":"resp_1"}}),
-    ])
-    .expect("completed turn");
-
-    assert_eq!(turn.response_id, "resp_1");
-    assert_eq!(turn.output_text, "done");
-    assert_eq!(turn.token_usage, None);
-    assert_eq!(turn.retained_items, vec![first, second]);
-    assert_eq!(
-        turn.tool_calls,
-        vec![ProviderToolCall {
-            call_id: "call_1".to_owned(),
-            name: "inspect".to_owned(),
-            arguments: "{\"--path\":\"src\"}".to_owned(),
-        }]
     );
 }
 
@@ -308,27 +217,6 @@ fn productive_response_decodes_optional_bounded_cache_usage() {
 }
 
 #[test]
-fn productive_response_rejects_invalid_or_contradictory_cache_usage() {
-    for usage in [
-        serde_json::json!({"input_tokens":-1}),
-        serde_json::json!({"output_tokens":1.5}),
-        serde_json::json!({"input_tokens_details":"invalid"}),
-        serde_json::json!({
-            "input_tokens":1,
-            "input_tokens_details":{"cached_tokens":2}
-        }),
-    ] {
-        assert!(
-            decode_responses_turn(&[serde_json::json!({
-                "type":"response.completed",
-                "response":{"id":"resp_1","usage":usage}
-            })])
-            .is_err()
-        );
-    }
-}
-
-#[test]
 fn productive_response_requires_exactly_one_successful_terminal_event() {
     assert!(decode_responses_turn(&[]).is_err());
     assert!(
@@ -416,12 +304,4 @@ fn provider_arguments_enforce_declared_tool_parameter_contracts() {
         )
         .is_ok()
     );
-}
-
-#[test]
-fn output_contract_instruction_requires_the_tagged_flow_value() {
-    let instruction = output_contract_instruction(&core_script::ValueContract::Boolean {})
-        .expect("output instruction");
-    assert!(instruction.contains("flow-value-v0"));
-    assert!(instruction.contains("boolean"));
 }

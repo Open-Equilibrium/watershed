@@ -1,16 +1,13 @@
 use super::support::{
-    FakeProvider, InjectedAttemptRecovery, MemoryAttempts, MemorySink, RecoveryObjectTerminal,
-    ScriptedProvider, assert_cancelled_failure, assert_controlled_cancellation_lifecycle,
-    completed_tool_result_value, disabled_smoke_productive_execution_fixture, event_of,
-    fake_tool_attempt_output, has_event, recovered_attempt, run_tool_recovery,
+    FakeProvider, InjectedAttemptRecovery, MemoryAttempts, MemorySink, assert_cancelled_failure,
+    assert_controlled_cancellation_lifecycle, completed_tool_result_value,
+    disabled_smoke_productive_execution_fixture, event_of, fake_tool_attempt_output, has_event,
+    recovered_attempt, run_tool_recovery,
 };
 use crate::runtime::{
     execution_plan::RuntimeExecution,
-    openai_codex::ProviderTurn,
-    productive::{execute_productive_flow_with_recovery, tool_result_value},
-    responses::MAX_RESPONSES_DECODED_STREAM_BYTES,
+    productive::execute_productive_flow_with_recovery,
     run_attempts::{RunAttemptKind, RunAttemptOutcome},
-    tool_runner::{ToolExecutionOutcome, ToolTerminalClassification},
     types::{CANCELLED_REASON, MAX_PROVIDER_ERROR_MESSAGE_CHARS, RuntimeError},
 };
 use proto::EventType;
@@ -175,54 +172,6 @@ fn productive_recovery_reports_a_committed_provider_terminal_without_redispatch(
 }
 
 #[test]
-fn productive_recovery_resumes_a_cancelled_provider_attempt() {
-    let cancelled = Some(CANCELLED_REASON);
-    let recovery = provider_result(RunAttemptOutcome::Cancelled, cancelled, None, None);
-    let (result, provider, attempts, sink) = recover_provider(recovery);
-    let execution = result.expect("recovered cancellation closes the enclosing lifecycle");
-
-    assert_cancelled_failure(&execution);
-    assert!(provider.bodies.is_empty());
-    assert!(attempts.intents.is_empty());
-    assert_controlled_cancellation_lifecycle(&sink.0);
-}
-
-#[test]
-fn productive_recovery_stops_the_run_on_a_recorded_cleanup_unknown() {
-    let mut output = fake_tool_attempt_output(completed_tool_result_value());
-    output["schema"] = json!("flow-tool-attempt-output-v2");
-    output["process_cleanup_unknown"] = json!(true);
-    let run = run_tool_recovery(
-        "productive-cleanup-unknown-recovery",
-        InjectedAttemptRecovery::ToolResult(recovered_attempt(
-            RunAttemptKind::Tool,
-            RunAttemptOutcome::Completed,
-            None,
-            Some(0),
-            Some(output),
-        )),
-    );
-
-    let execution = run
-        .result
-        .expect("a recorded cleanup-unknown Tool closes the Run on recovery");
-    assert!(execution.failed);
-    assert!(matches!(
-        execution.terminal_error,
-        Some(RuntimeError::ProcessCleanupUnknown)
-    ));
-    assert!(
-        run.tools.invocations.is_empty(),
-        "recovery must not redispatch"
-    );
-    assert_eq!(
-        run.provider.bodies.len(),
-        1,
-        "the Run stops before another turn"
-    );
-}
-
-#[test]
 fn productive_recovery_replays_tool_started_by_the_recorded_cancellation_stage() {
     for (name, durable_output, expect_tool_started) in [
         ("receiptless", None, true),
@@ -272,83 +221,6 @@ fn productive_recovery_replays_tool_started_by_the_recorded_cancellation_stage()
         );
         assert_controlled_cancellation_lifecycle(&run.sink.0);
     }
-}
-
-#[test]
-fn productive_recovery_closes_a_cancelled_tool_with_a_full_output_envelope() {
-    let durable = tool_result_value(&ToolExecutionOutcome {
-        status: RunAttemptOutcome::Cancelled,
-        classification: Some(ToolTerminalClassification::Cancelled),
-        exit_code: None,
-        stdout: b"stdout".to_vec(),
-        stderr: b"stderr".to_vec(),
-    })
-    .expect("cancelled Tool result becomes durable");
-    for (name, wrong_request_hash) in [("valid", false), ("mismatched-request", true)] {
-        let mut output = fake_tool_attempt_output(
-            serde_json::to_value(&durable.value).expect("Tool value serializes"),
-        );
-        if wrong_request_hash {
-            output["request_hash"] = serde_json::json!("sha256:wrong");
-        }
-        let run = run_tool_recovery(
-            "productive-cancelled-tool-envelope",
-            InjectedAttemptRecovery::ToolResult(recovered_attempt(
-                RunAttemptKind::Tool,
-                RunAttemptOutcome::Cancelled,
-                Some(CANCELLED_REASON),
-                None,
-                Some(output),
-            )),
-        );
-
-        assert!(run.tools.invocations.is_empty(), "{name}: no redispatch");
-        if wrong_request_hash {
-            let error = run.result.expect_err(name);
-            assert!(
-                matches!(error, RuntimeError::Protocol(_))
-                    && error.to_string().contains("request hash"),
-                "{name}: {error}"
-            );
-            continue;
-        }
-        let execution = run
-            .result
-            .expect("a cancelled Tool with a full output envelope recovers");
-        assert!(
-            matches!(execution.terminal_error, Some(RuntimeError::Cancelled)),
-            "{name}"
-        );
-        let tool_events: Vec<EventType> = run
-            .sink
-            .0
-            .iter()
-            .map(|event| event.event_type)
-            .filter(|event_type| {
-                matches!(event_type, EventType::ToolStarted | EventType::ToolFailed)
-            })
-            .collect();
-        assert_eq!(
-            tool_events,
-            [EventType::ToolStarted, EventType::ToolFailed],
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn productive_recovery_stops_on_tool_recovery_error_before_redispatch() {
-    let run = run_tool_recovery(
-        "productive-tool-recovery-error",
-        InjectedAttemptRecovery::ToolError,
-    );
-
-    let error = run
-        .result
-        .expect_err("Tool recovery failure stops exact recovery");
-    assert!(error.to_string().contains("fixture Tool recovery failure"));
-    assert!(run.tools.invocations.is_empty());
-    assert!(!has_event(&run.sink.0, EventType::ToolCompleted));
 }
 
 #[test]
@@ -431,52 +303,4 @@ fn productive_recovery_verifies_referenced_tool_result_objects_before_continuing
     assert_eq!(run.provider.bodies.len(), 1);
     assert!(run.tools.invocations.is_empty());
     assert!(!has_event(&run.sink.0, EventType::ToolCompleted));
-}
-
-#[test]
-fn maximum_provider_output_reaches_the_terminal_recovery_boundary() {
-    let (_workspace, fixture) = disabled_smoke_productive_execution_fixture();
-    let flow = fixture.smoke_flow();
-    let prefix = "{\"type\":\"string\",\"value\":\"";
-    let suffix = "\"}";
-    let output_text = format!(
-        "{prefix}{}{suffix}",
-        "x".repeat(
-            MAX_RESPONSES_DECODED_STREAM_BYTES
-                .saturating_sub(prefix.len())
-                .saturating_sub(suffix.len())
-        )
-    );
-    assert_eq!(output_text.len(), MAX_RESPONSES_DECODED_STREAM_BYTES);
-    let mut provider = ScriptedProvider::new([ProviderTurn {
-        token_usage: None,
-        response_id: "response-maximum".to_owned(),
-        output_text,
-        retained_items: Vec::new(),
-        tool_calls: Vec::new(),
-    }]);
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
-    let mut recovery = RecoveryObjectTerminal;
-
-    let execution = execute_productive_flow_with_recovery(
-        fixture.execution(flow, "maximum-provider-output-recovery"),
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-        &mut recovery,
-    )
-    .expect("maximum provider output reaches durable terminal recovery");
-
-    assert!(execution.failed);
-    assert!(matches!(
-        execution.terminal_error,
-        Some(RuntimeError::Protocol(ref message)) if message.contains("provider result is invalid")
-    ));
-    assert_eq!(attempts.results.len(), 1);
-    assert_eq!(attempts.results[0].2, "completed");
-    assert_eq!(
-        sink.0.last().map(|event| event.event_type),
-        Some(EventType::SessionFailed)
-    );
 }

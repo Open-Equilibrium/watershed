@@ -1,6 +1,6 @@
 use crate::runtime::context::{
     ContextManifestCheckpoint, ContextModelProfile, ContextOmissionCounts, ContextSource,
-    compile_context, context_source, context_source_bytes,
+    compile_context, context_source,
 };
 
 pub(super) fn compiled_context_checkpoint(turn: &str, ordinal: usize) -> ContextManifestCheckpoint {
@@ -16,26 +16,6 @@ pub(super) fn compiled_context_checkpoint(turn: &str, ordinal: usize) -> Context
         objects: compiled.objects,
         ordinal,
     }
-}
-
-pub(super) fn test_profile(input_budget: usize) -> ContextModelProfile {
-    ContextModelProfile {
-        context_limit: input_budget + 20,
-        id: "test-model-v0",
-        output_reserve: 10,
-        safety_margin: 10,
-    }
-}
-
-pub(super) fn total_source_bytes(sources: &[ContextSource]) -> usize {
-    sources
-        .iter()
-        .map(|source| {
-            context_source_bytes(source)
-                .expect("mandatory source serializes")
-                .len()
-        })
-        .sum()
 }
 
 pub(super) fn tier_zero(turn_value: &str) -> [ContextSource; 8] {

@@ -5,19 +5,6 @@ use crate::runtime::{
     types::RuntimeError,
 };
 use std::{cell::Cell, collections::BTreeMap};
-pub(in super::super) struct RecoveryObjectTerminal;
-
-impl ProductiveRecovery for RecoveryObjectTerminal {
-    fn terminal_boundary(
-        &mut self,
-        history: &ContextHistory,
-        _failed: bool,
-        run_event_count: u64,
-    ) -> Result<(), RuntimeError> {
-        let object = history.recovery_object()?;
-        ContextHistory::from_recovery_bytes(&object.bytes, run_event_count).map(|_| ())
-    }
-}
 
 #[derive(Default)]
 pub(in super::super) struct ObjectRecovery(pub(in super::super) BTreeMap<String, Vec<u8>>);
@@ -108,7 +95,6 @@ impl ProductiveRecovery for CompletionBoundaryRecordingRecovery {
 pub(in super::super) enum InjectedAttemptRecovery {
     ProviderError,
     ProviderResult(RunAttemptResult),
-    ToolError,
     ToolResult(RunAttemptResult),
 }
 
@@ -127,9 +113,6 @@ impl ProductiveRecovery for InjectedAttemptRecovery {
             Self::ProviderResult(result) if kind == RunAttemptKind::Provider => {
                 Ok(Some(result.clone()))
             }
-            Self::ToolError if kind == RunAttemptKind::Tool => Err(RuntimeError::Protocol(
-                "fixture Tool recovery failure".to_owned(),
-            )),
             Self::ToolResult(result) if kind == RunAttemptKind::Tool => Ok(Some(result.clone())),
             _ => Ok(None),
         }

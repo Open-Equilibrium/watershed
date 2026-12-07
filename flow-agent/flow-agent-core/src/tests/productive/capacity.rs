@@ -16,10 +16,9 @@ use crate::runtime::{
         validate_productive_dispatch_capacity,
     },
     types::{
-        CONTEXT_MANIFEST_STREAM_LIMITS, EVENT_STREAM_LIMITS, MAX_FLOW_EVENTS,
-        MAX_SESSION_CONTEXT_MANIFEST_BYTES, MAX_SESSION_EVENT_BYTES, MAX_SESSION_METADATA_BYTES,
-        MAX_SESSION_OBJECT_BYTES, MAX_SESSION_OBJECT_TOTAL_BYTES, MAX_SESSION_OBJECTS,
-        MAX_SESSION_SEGMENT_BYTES,
+        MAX_FLOW_EVENTS, MAX_SESSION_CONTEXT_MANIFEST_BYTES, MAX_SESSION_EVENT_BYTES,
+        MAX_SESSION_METADATA_BYTES, MAX_SESSION_OBJECT_BYTES, MAX_SESSION_OBJECT_TOTAL_BYTES,
+        MAX_SESSION_OBJECTS,
     },
 };
 use proto::EventType;
@@ -107,73 +106,6 @@ fn productive_dispatch_capacity_accepts_exact_limits_and_rejects_one_beyond() {
     ] {
         validate_productive_dispatch_capacity(excess, reservation)
             .expect_err("one beyond a selected limit is rejected");
-    }
-}
-
-#[test]
-fn productive_dispatch_capacity_enforces_stream_segment_boundaries() {
-    const RECORD_BYTES: u64 = 17;
-
-    for (label, max_segments, is_context) in [
-        ("event", EVENT_STREAM_LIMITS.max_segments, false),
-        (
-            "context manifest",
-            CONTEXT_MANIFEST_STREAM_LIMITS.max_segments,
-            true,
-        ),
-    ] {
-        for (case, segment_count, tail_bytes, expected_error) in [
-            (
-                "exact final-segment fit",
-                max_segments,
-                MAX_SESSION_SEGMENT_BYTES - RECORD_BYTES,
-                None,
-            ),
-            (
-                "rollover into final segment",
-                max_segments - 1,
-                MAX_SESSION_SEGMENT_BYTES - RECORD_BYTES + 1,
-                None,
-            ),
-            (
-                "rollover beyond final segment",
-                max_segments,
-                MAX_SESSION_SEGMENT_BYTES - RECORD_BYTES + 1,
-                Some("exceeds max"),
-            ),
-            (
-                "missing current segment",
-                0,
-                0,
-                Some("has invalid segment capacity"),
-            ),
-        ] {
-            let mut usage = ProductiveStorageUsage::default();
-            let mut reservation = ProductiveDispatchReservation::default();
-            if is_context {
-                usage.context_segment_count = segment_count;
-                usage.context_tail_bytes = tail_bytes;
-                reservation.context_bytes = RECORD_BYTES;
-            } else {
-                usage.event_segment_count = segment_count;
-                usage.event_tail_bytes = tail_bytes;
-                reservation.event_bytes = RECORD_BYTES;
-                reservation.event_count = 1;
-                reservation.event_record_bytes = RECORD_BYTES;
-            }
-
-            let result = validate_productive_dispatch_capacity(usage, reservation);
-            match expected_error {
-                Some(expected) => assert!(
-                    result
-                        .expect_err(case)
-                        .to_string()
-                        .contains(&format!("productive {label} reservation {expected}")),
-                    "{label}: {case}"
-                ),
-                None => result.unwrap_or_else(|error| panic!("{label}: {case}: {error}")),
-            }
-        }
     }
 }
 

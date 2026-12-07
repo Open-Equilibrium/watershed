@@ -11,21 +11,6 @@ std::thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-#[cfg(test)]
-pub fn reset_fixture_tool_apply_count() {
-    FIXTURE_TOOL_APPLIED_IDS.with_borrow_mut(Vec::clear);
-}
-
-#[cfg(test)]
-pub fn fixture_tool_apply_count() -> usize {
-    FIXTURE_TOOL_APPLIED_IDS.with_borrow(Vec::len)
-}
-
-#[cfg(test)]
-pub fn fixture_tool_applied_ids() -> Vec<String> {
-    FIXTURE_TOOL_APPLIED_IDS.with_borrow(Clone::clone)
-}
-
 pub fn compile_fixture_tool_effect(
     tool: &core_script::ToolBlock,
     policy: &core_policy::CommandPolicy,

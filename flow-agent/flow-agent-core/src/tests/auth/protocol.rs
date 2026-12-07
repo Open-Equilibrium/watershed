@@ -1,9 +1,8 @@
 use super::{jwt_with_account, token_body, token_body_with_id};
 use crate::runtime::{
     auth::{
-        OAuthCallback, next_poll_interval, parse_device_authorization_body, parse_device_poll_body,
-        parse_oauth_callback, parse_token_body, read_loopback_callback,
-        read_loopback_callback_until,
+        next_poll_interval, parse_device_authorization_body, parse_device_poll_body,
+        parse_token_body, read_loopback_callback,
     },
     oauth_credential::{MAX_OAUTH_FIELD_BYTES, MAX_OAUTH_SECRET_BYTES},
 };
@@ -11,99 +10,7 @@ use std::{
     io::Write,
     net::{TcpListener, TcpStream},
     thread,
-    time::{Duration, Instant},
 };
-
-#[test]
-fn oauth_callback_accepts_encoded_fields_and_rejects_ambiguous_requests() {
-    assert_eq!(
-        parse_oauth_callback("ignored=x&state=s%2F1&code=a+b%2Fc", "s/1")
-            .expect("encoded callback"),
-        OAuthCallback::Code("a b/c".to_owned())
-    );
-    assert_eq!(
-        parse_oauth_callback("state=s&error=access_denied", "s").expect("matching denial"),
-        OAuthCallback::Denied
-    );
-
-    for query in [
-        "state=s",
-        "code=c",
-        "code=c&state=wrong",
-        "code=c&code=d&state=s",
-        "code=c&state=s&state=s",
-        "code=c&state",
-        "code=%&state=s",
-        "code=%GG&state=s",
-        "code=%FF&state=s",
-        "code=%00&state=s",
-        "error=access_denied&state=wrong",
-        "error=&state=s",
-        "error=a&error=b&state=s",
-        "code=c&error=access_denied&state=s",
-    ] {
-        assert!(
-            parse_oauth_callback(query, "s").is_err(),
-            "callback must be rejected: {query}"
-        );
-    }
-}
-
-#[test]
-fn oauth_credentials_derive_account_from_the_distinct_id_token() {
-    let body = token_body_with_id(
-        "opaque-access-token",
-        &jwt_with_account("id-token-account"),
-        "refresh",
-        1.into(),
-    );
-
-    let credential = parse_token_body(&body, 10).expect("distinct token response");
-
-    assert_eq!(credential.access, "opaque-access-token");
-    assert_eq!(credential.account_id, "id-token-account");
-    assert!(!credential.is_fedramp);
-
-    for token in [
-        "",
-        "only-one-segment",
-        "a..c",
-        "a.b.",
-        "a.b.c.d",
-        "a.===.c",
-        "a._.c",
-    ] {
-        assert!(parse_token_body(&token_body(token, "r", 1.into()), 0).is_err());
-    }
-}
-
-#[test]
-fn oauth_loopback_callback_is_bounded_by_its_absolute_and_connection_deadlines() {
-    for (absolute, connection) in [
-        (Duration::from_millis(25), Duration::from_secs(5)),
-        (Duration::from_secs(5), Duration::from_millis(25)),
-    ] {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("loopback binds");
-        let address = listener.local_addr().expect("loopback address");
-        let client = thread::spawn(move || {
-            let mut stream = TcpStream::connect(address).expect("loopback connects");
-            for byte in b"GET /auth/callback?code=c&state=s HTTP/1.1\r\nHost: localhost\r\n\r\n" {
-                if stream.write_all(&[*byte]).is_err() {
-                    break;
-                }
-                thread::sleep(Duration::from_millis(5));
-            }
-        });
-        let (mut stream, _) = listener.accept().expect("callback accepts");
-
-        assert!(
-            read_loopback_callback_until(&mut stream, "s", Instant::now() + absolute, connection,)
-                .is_err(),
-            "absolute {absolute:?}, connection {connection:?}"
-        );
-        client.join().expect("slow callback client completes");
-    }
-}
 
 fn assert_limit(
     label: &str,

@@ -12,8 +12,7 @@ use std::{thread, time::Instant};
 
 #[cfg(test)]
 pub(crate) use browser::{
-    read_loopback_callback, read_loopback_callback_until, run_browser_login_with_components,
-    system_browser_launcher,
+    read_loopback_callback, run_browser_login_with_components, system_browser_launcher,
 };
 #[cfg(test)]
 pub(crate) use device::{
@@ -23,8 +22,8 @@ pub(crate) use device::{
 };
 #[cfg(test)]
 pub(crate) use protocol::{
-    OAuthCallback, base64url_encode, next_poll_interval, parse_device_authorization_body,
-    parse_device_poll_body, parse_oauth_callback, parse_token_body,
+    base64url_encode, next_poll_interval, parse_device_authorization_body, parse_device_poll_body,
+    parse_token_body,
 };
 #[cfg(test)]
 pub(crate) use transport::{

@@ -518,11 +518,6 @@ std::thread_local! {
 }
 
 #[cfg(test)]
-pub fn set_private_directory_create_observer(observer: impl FnOnce() + 'static) {
-    PRIVATE_DIRECTORY_CREATE_OBSERVER.with_borrow_mut(|slot| *slot = Some(Box::new(observer)));
-}
-
-#[cfg(test)]
 fn observe_private_directory_create() {
     let observer = PRIVATE_DIRECTORY_CREATE_OBSERVER.with_borrow_mut(Option::take);
     if let Some(observer) = observer {

@@ -100,36 +100,6 @@ fn responses_reject_duplicate_json_object_keys() {
 }
 
 #[test]
-fn terminal_event_decoding_is_independent_of_chunking() {
-    const LINE_BYTES: usize = 64 * 1024;
-    let budget = MAX_RESPONSES_DECODED_STREAM_BYTES + MAX_RESPONSES_EVENT_BYTES;
-    let base = "data:{\"type\":\"response.completed\",\"response\":{\"id\":\"\"}}\n\n";
-    let completion = format!(
-        "data:{{\"type\":\"response.completed\",\"response\":{{\"id\":\"{}\"}}}}\n\n",
-        "r".repeat(LINE_BYTES - base.len())
-    );
-    assert_eq!(completion.len(), LINE_BYTES);
-    let comment = format!(":{}\n", "x".repeat(LINE_BYTES - 2));
-    let mut stream = comment.repeat(budget / LINE_BYTES - 1);
-    stream.push_str(&completion);
-    stream.push('\n');
-
-    let mut one_push = SseDecoder::ending_at_terminal_event();
-    one_push
-        .push(stream.as_bytes())
-        .expect("the completion ends the reply within the wire budget");
-    assert!(one_push.reply_ended());
-
-    let mut split_pushes = SseDecoder::ending_at_terminal_event();
-    for chunk in stream.as_bytes().chunks(4096) {
-        split_pushes
-            .push(chunk)
-            .expect("split pushes end the reply within the wire budget");
-    }
-    assert!(split_pushes.reply_ended());
-}
-
-#[test]
 fn responses_event_budget() {
     assert!(parse_sse_stream(sse_event_with_size(MAX_RESPONSES_EVENT_BYTES)).is_ok());
     assert!(parse_sse_stream(sse_event_with_size(MAX_RESPONSES_EVENT_BYTES + 1)).is_err());

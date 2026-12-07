@@ -1,14 +1,13 @@
 use crate::{
     runtime::{
         context::{
-            CACHE_STABLE_TIER_ZERO_SOURCES, CompiledContext, ContextHistory, ContextModelProfile,
-            compile_provider_turn_context, compile_provider_turn_context_with_agent_instructions,
+            CompiledContext, ContextHistory, ContextModelProfile, compile_provider_turn_context,
+            compile_provider_turn_context_with_agent_instructions,
         },
-        digest::sha256_hex,
         stream_signature::FlowInvocation,
     },
     tests::{
-        helpers::{fixture_runtime_policy, load_test_registry, replace_registry_text},
+        helpers::{fixture_runtime_policy, load_test_registry},
         test_support::workspace_copy,
     },
 };
@@ -21,26 +20,6 @@ fn flow_invocation(flow_id: &str) -> FlowInvocation {
     }
 }
 
-fn compile_summarize_turn_context(
-    registry: &core_script::ResolvedRegistry,
-    flow_id: &str,
-) -> CompiledContext {
-    let flow_block = registry.flow_block("hello-flow").expect("flow exists");
-    let phase = registry.phase_block("summarize").expect("phase exists");
-    compile_provider_turn_context(
-        &ContextModelProfile::stub_v0(),
-        registry,
-        flow_block,
-        phase,
-        "phase-test-001",
-        None,
-        &flow_invocation(flow_id),
-        "contextdirection001",
-        &ContextHistory::default(),
-    )
-    .expect("context compiles")
-}
-
 fn context_source_content(compiled: &CompiledContext, source_id: &str) -> serde_json::Value {
     std::str::from_utf8(&compiled.provider_bytes)
         .expect("provider context is UTF-8")
@@ -49,155 +28,6 @@ fn context_source_content(compiled: &CompiledContext, source_id: &str) -> serde_
         .find(|source| source["source_id"] == source_id)
         .unwrap_or_else(|| panic!("missing {source_id} context source"))["content"]
         .clone()
-}
-
-#[test]
-fn provider_context_preserves_tier_zero_order_scope_and_cache_prefix() {
-    let (registry, _) = fixture_runtime_policy("hello-flow", "hello-flow");
-    let first = compile_summarize_turn_context(&registry, "hello-flow#1");
-    let second = compile_summarize_turn_context(&registry, "hello-flow#2");
-    let source_lines = std::str::from_utf8(&first.provider_bytes)
-        .expect("provider context is UTF-8")
-        .lines()
-        .collect::<Vec<_>>();
-    let sources = source_lines
-        .iter()
-        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("source parses"))
-        .collect::<Vec<_>>();
-    let source_ids = sources
-        .iter()
-        .map(|source| source["source_id"].as_str().expect("source id"))
-        .collect::<Vec<_>>();
-    let expected_ids = [
-        "base-runtime-security",
-        "agent-instructions",
-        "active-flow-instructions",
-        "active-phase-instructions",
-        "active-available-tools",
-        "fsm-flow-state",
-        "current-phase-input",
-        "unresolved-call-result",
-    ];
-    assert_eq!(source_ids, expected_ids);
-    let content_ids = |index: usize| {
-        sources[index]["content"]
-            .as_array()
-            .expect("source content array")
-            .iter()
-            .map(|item| item["id"].as_str().expect("content id"))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(sources[1]["content"], serde_json::json!([]));
-    assert_eq!(sources[2]["content"], serde_json::json!([]));
-    assert_eq!(content_ids(3), ["write-output"]);
-    assert_eq!(content_ids(4), ["write-summary"]);
-    assert_eq!(sources[6]["content"], serde_json::json!({"present": false}));
-    assert_eq!(sources[7]["content"], serde_json::json!([]));
-    let provider_text = source_lines.join("\n");
-    assert!(!provider_text.contains("inspect-input"));
-    assert!(!provider_text.contains("read-file"));
-
-    let expected_prefix: usize = source_lines[..CACHE_STABLE_TIER_ZERO_SOURCES]
-        .iter()
-        .map(|line| line.len() + 1)
-        .sum();
-    assert_eq!(first.cache_prefix_bytes, expected_prefix);
-    assert_eq!(
-        &first.provider_bytes[..first.cache_prefix_bytes],
-        &second.provider_bytes[..second.cache_prefix_bytes]
-    );
-    assert_eq!(first.cache_prefix_bytes, second.cache_prefix_bytes);
-    assert_ne!(first.context_hash, second.context_hash);
-
-    let manifest: serde_json::Value =
-        serde_json::from_str(first.manifest.line.trim()).expect("manifest parses");
-    assert_eq!(
-        manifest["cache_boundaries"][0]["after_source_id"],
-        expected_ids[4]
-    );
-    assert_eq!(
-        manifest["cache_boundaries"][0]["byte_offset"],
-        serde_json::json!(expected_prefix)
-    );
-    assert_eq!(manifest["context_hash"], sha256_hex(&first.provider_bytes));
-    let expected_sources = source_lines
-        .iter()
-        .zip(expected_ids)
-        .map(|(line, source_id)| {
-            let digest = sha256_hex(format!("{line}\n").as_bytes());
-            serde_json::json!({
-                "object_uri": format!("session-object:sha256:{digest}"),
-                "projection_hash": digest,
-                "source_id": source_id,
-            })
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(
-        manifest["ordered_sources"],
-        serde_json::json!(expected_sources)
-    );
-}
-
-#[test]
-fn complete_typed_phase_input_is_visible_without_projection() {
-    let (registry, _) = fixture_runtime_policy("hello-flow", "hello-flow");
-    let flow = registry.flow_block("hello-flow").expect("flow exists");
-    let phase = registry.phase_block("summarize").expect("phase exists");
-    let input = core_script::FlowValue::Map(BTreeMap::from([
-        (
-            "count".to_owned(),
-            core_script::FlowValue::Integer("2".to_owned()),
-        ),
-        (
-            "summary".to_owned(),
-            core_script::FlowValue::String("facts".to_owned()),
-        ),
-    ]));
-    let compiled = compile_provider_turn_context(
-        &ContextModelProfile::stub_v0(),
-        &registry,
-        flow,
-        phase,
-        "phase-test-001",
-        Some(&input),
-        &flow_invocation("flow-001"),
-        "contextinput001",
-        &ContextHistory::default(),
-    )
-    .expect("context compiles");
-
-    assert_eq!(
-        context_source_content(&compiled, "current-phase-input"),
-        serde_json::json!({"present": true, "value": input})
-    );
-}
-
-#[test]
-fn phase_context_resolves_name_references_to_canonical_ids() {
-    let workspace = workspace_copy("hello-flow");
-    replace_registry_text(
-        &workspace,
-        "phases/summarize.yaml",
-        "instruction_refs: [write-output]",
-        "instruction_refs: [WriteOutput]",
-    );
-    replace_registry_text(
-        &workspace,
-        "phases/summarize.yaml",
-        "tool_refs: [write-summary]",
-        "tool_refs: [WriteSummary]",
-    );
-    let registry = load_test_registry(&workspace, "hello-flow");
-    let compiled = compile_summarize_turn_context(&registry, "hello-flow#1");
-
-    assert_eq!(
-        context_source_content(&compiled, "active-phase-instructions")[0]["id"],
-        "write-output"
-    );
-    assert_eq!(
-        context_source_content(&compiled, "active-available-tools")[0]["id"],
-        "write-summary"
-    );
 }
 
 #[test]

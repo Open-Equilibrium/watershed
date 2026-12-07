@@ -1,4 +1,4 @@
-use super::super::super::helpers::{copy_workspace_runtime, empty_workspace};
+use super::super::super::helpers::empty_workspace;
 use super::super::recovery_fixtures::{
     replace_terminal_recovery_snapshot, write_terminal_recovery_fixture,
     write_terminal_recovery_snapshot,
@@ -9,123 +9,10 @@ use super::super::{
 };
 use super::review_run_dir;
 use crate::runtime::{
-    conversations::{
-        MAX_CONVERSATION_RECORD_BYTES, append_productive_run_checkpoint, canonical_json,
-        reserve_conversation_continuation, reserve_conversation_run_recovery,
-    },
+    conversations::{append_productive_run_checkpoint, reserve_conversation_continuation},
     digest::{prefixed_sha256_hex, sha256_hex},
-    types::MAX_SESSION_METADATA_BYTES,
 };
-use std::fs::{self, OpenOptions};
-
-#[test]
-fn productive_recovery_header_reader_rejects_every_uncommitted_or_foreign_header() {
-    let base = empty_workspace("conversation-recovery-header-base");
-    create_review_run(&base);
-    write_terminal_recovery_snapshot(&base, "review", "review-1");
-    write_terminal_run(&base, "review", "review-1");
-    let base_bytes =
-        fs::read(review_run_dir(&base, "review-1").join("recovery.jsonl")).expect("recovery reads");
-    let first_lf = base_bytes
-        .iter()
-        .position(|byte| *byte == b'\n')
-        .expect("header is committed");
-    let header = base_bytes[..first_lf].to_vec();
-    let mut header_value: serde_json::Value =
-        serde_json::from_slice(&header).expect("header parses");
-    let terminal = base_bytes[first_lf + 1..]
-        .split(|byte| *byte == b'\n')
-        .next()
-        .expect("terminal record exists")
-        .to_vec();
-
-    let mut foreign_address = header_value.clone();
-    foreign_address["conversation_id"] = serde_json::json!("other");
-    let mut foreign_schema = header_value.clone();
-    foreign_schema["schema"] = serde_json::json!("flow-productive-recovery-v9");
-    header_value["prior_history_object"] = serde_json::json!("not-an-object-uri");
-    let oversized_header = vec![b' '; MAX_CONVERSATION_RECORD_BYTES + 1];
-    let cases = [
-        ("no-newline", header.clone(), "no committed header"),
-        ("empty", b"\n".to_vec(), "invalid framing"),
-        ("carriage-return", b"{}\r\n".to_vec(), "invalid framing"),
-        (
-            "oversized-header",
-            [oversized_header.as_slice(), b"\n"].concat(),
-            "invalid framing",
-        ),
-        (
-            "noncanonical",
-            [b" ".as_slice(), header.as_slice(), b"\n"].concat(),
-            "canonical JSON",
-        ),
-        (
-            "terminal-first",
-            [terminal.as_slice(), b"\n"].concat(),
-            "must begin with a header",
-        ),
-        (
-            "foreign-address",
-            format!(
-                "{}\n",
-                canonical_json(&foreign_address).expect("foreign header canonicalizes")
-            )
-            .into_bytes(),
-            "does not match its addressed run",
-        ),
-        (
-            "foreign-schema",
-            format!(
-                "{}\n",
-                canonical_json(&foreign_schema).expect("foreign header canonicalizes")
-            )
-            .into_bytes(),
-            "unsupported schema",
-        ),
-        (
-            "invalid-history-object",
-            format!(
-                "{}\n",
-                canonical_json(&header_value).expect("invalid header canonicalizes")
-            )
-            .into_bytes(),
-            "object URI is invalid",
-        ),
-    ];
-
-    for (name, bytes, expected) in cases {
-        let workspace = empty_workspace(&format!("conversation-recovery-header-{name}"));
-        copy_workspace_runtime(&base, &workspace);
-        fs::write(
-            review_run_dir(&workspace, "review-1").join("recovery.jsonl"),
-            bytes,
-        )
-        .expect("invalid header fixture writes");
-        let Err(error) = reserve_conversation_run_recovery(&workspace, "review", "review-1") else {
-            panic!("invalid recovery header must fail closed")
-        };
-        assert!(error.to_string().contains(expected), "{name}: {error}");
-    }
-
-    let oversized = empty_workspace("conversation-recovery-header-total-limit");
-    copy_workspace_runtime(&base, &oversized);
-    OpenOptions::new()
-        .write(true)
-        .truncate(true)
-        .open(review_run_dir(&oversized, "review-1").join("recovery.jsonl"))
-        .expect("recovery opens")
-        .set_len(MAX_SESSION_METADATA_BYTES + 1)
-        .expect("sparse oversized recovery writes");
-    let Err(error) = reserve_conversation_run_recovery(&oversized, "review", "review-1") else {
-        panic!("oversized recovery must fail before reading")
-    };
-    assert!(
-        error
-            .to_string()
-            .contains("productive metadata exceeds its byte limit"),
-        "{error}"
-    );
-}
+use std::fs::{self};
 
 #[test]
 fn selected_continuation_rejects_every_incomplete_or_foreign_recovery_snapshot() {

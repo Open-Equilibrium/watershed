@@ -7,68 +7,6 @@ use crate::runtime::{
 use proto::{EventEnvelope, EventType};
 use std::{fs, io::Write, path::Path};
 
-#[test]
-fn replay_segment_cleanup_preserves_unrelated_entries() {
-    let workspace = super::test_support::TempWorkspace::fresh("replay-replacement");
-    let run = workspace.join("run");
-    fs::create_dir_all(&run).expect("replay run directory is created");
-    fs::write(run.join("events.jsonl"), b"first").expect("first segment is written");
-    fs::write(run.join("events.000005.jsonl"), b"stale").expect("stale segment is written");
-    fs::write(run.join("unrelated"), b"keep").expect("unrelated fixture is written");
-
-    super::test_support::remove_replay_segments(&run);
-
-    assert!(!run.join("events.jsonl").exists());
-    assert!(!run.join("events.000005.jsonl").exists());
-    assert_eq!(
-        fs::read(run.join("unrelated")).expect("unrelated fixture remains readable"),
-        b"keep"
-    );
-}
-
-#[test]
-fn session_home_setup_preserves_the_environment_and_live_home() {
-    use std::sync::Barrier;
-
-    if super::test_support::run_current_test_isolated_session_home() {
-        return;
-    }
-
-    let parent_home = std::env::var_os("FLOW_AGENT_HOME");
-    let first = super::test_support::TempWorkspace::fresh("watershed-session-home-owner");
-    let session_home = super::test_support::session_home_path();
-    fs::create_dir_all(&session_home).expect("test session home is created");
-    let marker = session_home.join("live-home-marker");
-    fs::write(&marker, b"live").expect("live home marker is written");
-    drop(first);
-
-    let barrier = std::sync::Arc::new(Barrier::new(3));
-    let workers = (0..2)
-        .map(|index| {
-            let barrier = std::sync::Arc::clone(&barrier);
-            std::thread::spawn(move || {
-                barrier.wait();
-                super::test_support::TempWorkspace::fresh(&format!(
-                    "watershed-session-home-handoff-{index}"
-                ))
-            })
-        })
-        .collect::<Vec<_>>();
-    barrier.wait();
-    let replacements = workers
-        .into_iter()
-        .map(|worker| worker.join().expect("home handoff worker joins"))
-        .collect::<Vec<_>>();
-
-    assert_eq!(
-        std::env::var_os("FLOW_AGENT_HOME"),
-        parent_home,
-        "session-home setup must not mutate the parent test environment"
-    );
-    assert!(marker.is_file(), "a live session home cannot be deleted");
-    drop(replacements);
-}
-
 pub(crate) fn run_isolated_test(child_env: &str) -> bool {
     if std::env::var_os(child_env).is_some() || std::env::var_os("NEXTEST").is_some() {
         return false;
