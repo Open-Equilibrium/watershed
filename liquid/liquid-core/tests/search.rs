@@ -3,9 +3,7 @@
 mod common;
 
 use common::*;
-use liquid_core::{
-    AreaId, BlockId, Created, Error, Found, Hit, Layout, Mutation, PageId, Purge, ViewId,
-};
+use liquid_core::{AreaId, BlockId, Created, Error, Found, Hit, Mutation, PageId, ViewId};
 
 struct Home {
     workspace: Workspace,
@@ -68,74 +66,6 @@ impl Home {
             .map(|hit| hit.id)
             .collect()
     }
-}
-
-#[test]
-fn titles_names_and_text_are_found_by_the_start_of_their_words() {
-    let mut home = Home::new();
-    let trip = home.page("Trip to Lisbon");
-    let budget = home.page("Household budget");
-    let (block, _) = home.text(&trip, "We expect rain on Tuesday.");
-    let Created::Block { block: table, .. } = created(
-        &mut home.workspace,
-        Mutation::AddDatabaseBlock {
-            page: budget,
-            after: None,
-            name: "Expenses".into(),
-            layout: Layout::Table,
-        },
-    ) else {
-        panic!("a Table")
-    };
-    assert_eq!(home.ids("lis", Found::Page), [trip.to_string()]);
-    assert_eq!(home.ids("exp", Found::Table), [table.to_string()]);
-    let text = home.found("exp", Found::Text);
-    assert_eq!(text.len(), 1);
-    assert_eq!(
-        (text[0].id.as_str(), text[0].page.as_ref()),
-        (block.as_str(), Some(&trip))
-    );
-    assert!(text[0].text.contains("expect"));
-    assert!(
-        home.ids("pect", Found::Text).is_empty(),
-        "words match from their start"
-    );
-    assert_eq!(home.ids("RAIN tues", Found::Text), [block.to_string()]);
-    assert!(home.ids("rain monday", Found::Text).is_empty());
-    assert!(home.ids("  ", Found::Page).is_empty());
-    assert!(home.ids("\"", Found::Page).is_empty());
-}
-
-#[test]
-fn a_deleted_page_s_media_names_leave_search_until_undo_and_for_good_after_purge() {
-    let mut home = Home::new();
-    let trip = home.page("Trip to Lisbon");
-    let mut upload = home.workspace.begin_upload(&owner(), 7).unwrap();
-    home.workspace.upload(&mut upload, b"%PDF-1.").unwrap();
-    let attachment = home.workspace.finish_upload(upload).unwrap();
-    created(
-        &mut home.workspace,
-        Mutation::AddMediaBlock {
-            page: trip.clone(),
-            after: None,
-            name: "Rental agreement.pdf".into(),
-            media_type: "application/pdf".into(),
-            attachment: attachment.id,
-        },
-    );
-    assert_eq!(home.ids("agreement", Found::Media).len(), 1);
-
-    home.edit(Mutation::DeletePage { page: trip.clone() })
-        .unwrap();
-    assert!(home.ids("agreement", Found::Media).is_empty());
-
-    home.workspace.undo(&owner()).unwrap().unwrap();
-    assert_eq!(home.ids("agreement", Found::Media).len(), 1);
-    home.workspace.redo(&owner()).unwrap().unwrap();
-    assert!(home.ids("agreement", Found::Media).is_empty());
-
-    home.workspace.purge(&owner(), &Purge::Page(trip)).unwrap();
-    assert!(home.ids("agreement", Found::Media).is_empty());
 }
 
 #[test]

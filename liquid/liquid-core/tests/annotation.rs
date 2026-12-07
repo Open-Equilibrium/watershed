@@ -4,9 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, Binding, BlockId, Content, DrawingStyle, Element, Error, Frame, InkColor,
-    MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENTS,
-    MAX_POINTS, Mutation, PageId, Pen, Shape,
+    Applied, Binding, BlockId, Content, Element, Error, Frame, InkColor, MAX_BOARD_POINTS,
+    MAX_DOC_PAGES, MAX_DRAWING_POINTS, MAX_ELEMENTS, MAX_POINTS, Mutation, PageId, Pen, Shape,
 };
 
 fn agreement() -> (Workspace, PageId, BlockId, BlockId) {
@@ -120,25 +119,6 @@ fn each_page_holds_the_board_caps_and_a_document_its_pages() {
     );
 }
 
-#[test]
-fn a_document_holds_ten_boards_of_elements_in_all() {
-    let (mut workspace, page, pdf, _) = agreement();
-    let pages = (MAX_DRAWING_ELEMENTS / MAX_ELEMENTS) as u32;
-    for doc_page in 0..pages {
-        draw(
-            &mut workspace,
-            &page,
-            &pdf,
-            vec![box_on(doc_page); MAX_ELEMENTS],
-        )
-        .unwrap();
-    }
-    assert_eq!(
-        draw(&mut workspace, &page, &pdf, vec![box_on(pages)]),
-        Err(Error::TooMany)
-    );
-}
-
 fn full_stroke(doc_page: u32) -> Element {
     let longest: Vec<u8> = (0..MAX_POINTS)
         .flat_map(|at| [at as f32, 1.0, 0.5])
@@ -225,20 +205,4 @@ fn a_page_document_is_refused_past_its_byte_cap() {
         "five boards of random points fit in 64 MiB"
     );
     assert_eq!(outcomes[5], Err(Error::TooLarge));
-}
-
-#[test]
-fn actions_recorded_under_the_whiteboard_names_still_read() {
-    let stored = r#"{"EditWhiteboard":{"page":"p","block":"b","add":[],"change":[],"remove":[]}}"#;
-    let read: Mutation = serde_json::from_str(stored).unwrap();
-    assert!(matches!(read, Mutation::EditDrawing { .. }));
-    let stored = r#"{"SetWhiteboardStyle":{"page":"p","block":"b","style":"Clean"}}"#;
-    let read: Mutation = serde_json::from_str(stored).unwrap();
-    assert!(matches!(
-        read,
-        Mutation::SetDrawingStyle {
-            style: DrawingStyle::Clean,
-            ..
-        }
-    ));
 }

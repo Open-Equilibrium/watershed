@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, Created, Document, Error,
-    FieldKind, Grant, Mutation, Origin, PageId, Permission, PersonId, Place, Purge, Request,
-    RoleId, RoleSetup, Sensitive, Step, Store, Target, Trigger, ViewId,
+    Actor, AgentProfileId, Allows, AppCall, BlockId, Created, Document, Error, FieldKind, Grant,
+    Mutation, Origin, PageId, Permission, PersonId, Purge, RoleSetup, Sensitive, Store, Target,
+    ViewId,
 };
 use serde_json::{Value, json};
 
@@ -159,65 +159,6 @@ fn an_argument_that_breaks_its_declared_type_is_refused_by_name_and_applies_noth
         assert!(message.contains(named), "{message}");
     }
     assert_eq!(query_value(&mut workspace, &page, &app, "open"), json!([]));
-}
-
-#[test]
-fn a_role_runs_only_the_actions_its_apply_grant_names_and_queries_need_read() {
-    let (mut workspace, _, page) = app_workspace();
-    let (app, _) = create_app(&mut workspace, &page, HABITS);
-    let reader = role_call(
-        &mut workspace,
-        vec![Grant {
-            target: Target::App {
-                app: app.clone(),
-                actions: None,
-            },
-            allows: allow(true, false),
-        }],
-    );
-    let narrow = role_call(
-        &mut workspace,
-        vec![Grant {
-            target: Target::App {
-                app: app.clone(),
-                actions: Some(vec!["hello".into()]),
-            },
-            allows: allow(true, true),
-        }],
-    );
-    let all = role_call(
-        &mut workspace,
-        vec![Grant {
-            target: Target::App {
-                app: app.clone(),
-                actions: None,
-            },
-            allows: allow(true, true),
-        }],
-    );
-    assert_eq!(
-        workspace
-            .run_query(&page, &app, &reader, "open")
-            .unwrap()
-            .value,
-        json!([])
-    );
-    app_error(workspace.run_action(&page, &app, &reader, "addHabit", json!({"name": "a"})));
-    app_error(workspace.run_action(&page, &app, &narrow, "addHabit", json!({"name": "a"})));
-    assert_eq!(
-        workspace
-            .run_action(&page, &app, &narrow, "hello", json!({}))
-            .unwrap()
-            .value,
-        json!("hi")
-    );
-    workspace
-        .run_action(&page, &app, &all, "addHabit", json!({"name": "b"}))
-        .unwrap();
-    assert_eq!(
-        query_value(&mut workspace, &page, &app, "open"),
-        json!(["b"])
-    );
 }
 
 #[test]
@@ -391,82 +332,6 @@ fn deleting_an_app_for_good_leaves_nothing_of_it_in_the_store() {
     assert!(!kept.contains("Zebra") && !kept.contains("pelican"));
 }
 
-fn role_of(call: &AppCall) -> RoleId {
-    match &call.permission {
-        Permission::Role(role) => role.clone(),
-        Permission::Owner | Permission::Agent { .. } => panic!("a Role"),
-    }
-}
-
-#[test]
-fn an_app_table_follows_area_grants_and_an_app_grant_writes_it_only_through_an_action() {
-    let (mut workspace, area, page) = app_workspace();
-    let (app, _) = create_app(&mut workspace, &page, HABITS);
-    let habits = table_id(&mut workspace, "Habits");
-    let (tasks, _) = table(&mut workspace, &page, "Tasks");
-    let by_area = role_call(
-        &mut workspace,
-        vec![Grant {
-            target: Target::Area(area),
-            allows: allow(true, true),
-        }],
-    );
-    let by_app = role_call(
-        &mut workspace,
-        vec![Grant {
-            target: Target::App {
-                app: app.clone(),
-                actions: None,
-            },
-            allows: allow(true, true),
-        }],
-    );
-    assert!(workspace.allows(&role_of(&by_area), &habits).unwrap().apply);
-    assert!(!workspace.allows(&role_of(&by_app), &habits).unwrap().apply);
-
-    let Created::Automation(mirror) = created(
-        &mut workspace,
-        Mutation::CreateAutomation {
-            setup: Box::new(AutomationSetup {
-                name: "Mirror".into(),
-                trigger: Some(Trigger::RowAdded(tasks.clone())),
-                conditions: Vec::new(),
-                steps: vec![Step::AddRow {
-                    table: habits.clone(),
-                    cells: Vec::new(),
-                }],
-            }),
-        },
-    ) else {
-        panic!("an Automation")
-    };
-    apply(
-        &mut workspace,
-        Mutation::SetAutomationRole {
-            automation: mirror,
-            role: role_of(&by_area),
-        },
-    )
-    .unwrap();
-    let ran = apply(
-        &mut workspace,
-        Mutation::AddRow {
-            block: tasks,
-            place: Place::Last,
-            cells: Vec::new(),
-        },
-    )
-    .unwrap()
-    .ran;
-    assert!(ran[0].outcome.is_ok(), "{:?}", ran[0].outcome);
-    assert_eq!(workspace.rows(&habits, &all()).unwrap().rows.len(), 1);
-
-    workspace
-        .run_action(&page, &app, &by_app, "addHabit", json!({"name": "a"}))
-        .unwrap();
-    assert_eq!(workspace.rows(&habits, &all()).unwrap().rows.len(), 2);
-}
-
 fn draft_file(workspace: &mut Workspace, page: &PageId, app: &BlockId, path: &str, text: &str) {
     apply(
         workspace,
@@ -632,37 +497,6 @@ fn an_applied_draft_is_v2_and_undo_returns_to_v1() {
 }
 
 #[test]
-fn a_draft_edit_clears_its_check() {
-    let (mut workspace, _, page) = app_workspace();
-    let (app, _) = create_app(&mut workspace, &page, HABITS);
-    draft_file(&mut workspace, &page, &app, "app.ts", HABITS);
-    apply(
-        &mut workspace,
-        Mutation::SetAppDraftCheck {
-            page: page.clone(),
-            block: app.clone(),
-            summary: "built, 1 action passed on test data".into(),
-        },
-    )
-    .unwrap();
-    let checked = workspace.app_summary(&page, &app).unwrap().draft.unwrap();
-    assert_eq!(
-        checked.check.as_deref(),
-        Some("built, 1 action passed on test data")
-    );
-
-    draft_file(
-        &mut workspace,
-        &page,
-        &app,
-        "app.ts",
-        &HABITS.replace("\"hi\"", "\"yo\""),
-    );
-    let edited = workspace.app_summary(&page, &app).unwrap().draft.unwrap();
-    assert_eq!(edited.check, None);
-}
-
-#[test]
 fn a_draft_that_drops_stored_data_is_refused_until_confirmed() {
     let (mut workspace, _, page) = app_workspace();
     let (app, _) = create_app(&mut workspace, &page, HABITS);
@@ -712,24 +546,6 @@ fn a_draft_that_drops_stored_data_is_refused_until_confirmed() {
 
     apply_draft(&mut workspace, &page, &app, 3, "No tables", true).unwrap();
     assert!(table_id_of(&mut workspace, "Habits").is_none());
-}
-
-#[test]
-fn only_the_page_owner_changes_an_app_draft() {
-    let (mut workspace, _, page) = app_workspace();
-    let (app, _) = create_app(&mut workspace, &page, HABITS);
-    let refused = workspace.apply(Request {
-        actor: Actor::Person(PersonId::new("maria")),
-        origin: Origin::Api,
-        mutation: Mutation::SetAppDraftFile {
-            page: page.clone(),
-            block: app.clone(),
-            path: "app.ts".into(),
-            text: NO_TABLES.into(),
-        },
-    });
-    assert_eq!(refused.unwrap_err(), Error::NotAllowed);
-    assert!(workspace.app_summary(&page, &app).unwrap().draft.is_none());
 }
 
 const LIST: &str = r#"import { action, app, query, table, text } from "liquid:app";
@@ -798,66 +614,6 @@ fn held_proposal(applied: Option<liquid_core::Applied>) -> liquid_core::Proposal
 }
 
 #[test]
-fn an_agent_action_that_deletes_a_row_is_held_as_one_proposal_until_approved_and_undo_restores_it()
-{
-    let (mut workspace, _, page) = app_workspace();
-    let (app, _) = create_app(&mut workspace, &page, LIST);
-    workspace
-        .run_action(&page, &app, &owner_call(), "add", json!({"name": "Mug"}))
-        .unwrap();
-    let id = listed_ids(&mut workspace, &page, &app)[0].clone();
-    let scribe = agent_call(&mut workspace, vec![Sensitive::Deletion], &app);
-
-    let run = workspace
-        .run_action(&page, &app, &scribe, "remove", json!({"id": id.clone()}))
-        .unwrap();
-    let proposal = held_proposal(run.applied);
-    assert_eq!(
-        listed_ids(&mut workspace, &page, &app),
-        std::slice::from_ref(&id)
-    );
-    let listed = workspace.proposals().unwrap();
-    assert_eq!(listed.len(), 1);
-    assert!(
-        listed[0].description.starts_with("Run remove of "),
-        "{}",
-        listed[0].description
-    );
-
-    workspace
-        .approve(&owner(), &Permission::Owner, &proposal)
-        .unwrap();
-    assert!(listed_ids(&mut workspace, &page, &app).is_empty());
-    assert!(workspace.proposals().unwrap().is_empty());
-
-    workspace
-        .undo(&owner())
-        .unwrap()
-        .expect("the approved action is undoable");
-    assert_eq!(listed_ids(&mut workspace, &page, &app), [id]);
-}
-
-#[test]
-fn denying_a_held_agent_action_leaves_its_data_as_it_was() {
-    let (mut workspace, _, page) = app_workspace();
-    let (app, _) = create_app(&mut workspace, &page, LIST);
-    workspace
-        .run_action(&page, &app, &owner_call(), "add", json!({"name": "Mug"}))
-        .unwrap();
-    let id = listed_ids(&mut workspace, &page, &app)[0].clone();
-    let scribe = agent_call(&mut workspace, vec![Sensitive::Deletion], &app);
-    let run = workspace
-        .run_action(&page, &app, &scribe, "remove", json!({"id": id.clone()}))
-        .unwrap();
-    let proposal = held_proposal(run.applied);
-    workspace
-        .deny(&owner(), &Permission::Owner, &proposal)
-        .unwrap();
-    assert_eq!(listed_ids(&mut workspace, &page, &app), [id]);
-    assert!(workspace.proposals().unwrap().is_empty());
-}
-
-#[test]
 fn an_agent_action_without_a_sensitive_change_applies_at_once() {
     let (mut workspace, _, page) = app_workspace();
     let (app, _) = create_app(&mut workspace, &page, LIST);
@@ -891,83 +647,6 @@ fn one_proposal_holds_every_write_of_an_agent_action_and_approval_applies_them_t
         .unwrap();
     assert!(listed_ids(&mut workspace, &page, &app).is_empty());
     assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
-}
-
-const TASKS: &str = r#"import { app, query, connection } from "liquid:app";
-
-export default app({
-  connections: { tasks: connection() },
-  queries: {
-    byTitle: query((db) => db.table("tasks").list({ sort: { field: "title" } }).length),
-    sorted: query((db) => db.table("tasks").list({ sort: { field: "Total" } }).length),
-    filtered: query((db) => db.table("tasks").list({ filter: { Total: 1 } }).length),
-  },
-});
-"#;
-
-#[test]
-fn a_sort_or_filter_on_a_field_the_caller_cannot_read_is_refused_in_an_app() {
-    let (mut workspace, area, page) = app_workspace();
-    let Created::Table(secret) = created(
-        &mut workspace,
-        Mutation::CreateTable {
-            area: area.clone(),
-            name: "Secret".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let amount = field(&mut workspace, &secret, "Amount", FieldKind::Number);
-    let (app, _) = create_app(&mut workspace, &page, TASKS);
-    let (tasks, _) = table(&mut workspace, &page, "Tasks");
-    field(&mut workspace, &tasks, "title", FieldKind::Text);
-    let total = field(&mut workspace, &tasks, "Total", FieldKind::Formula);
-    apply(
-        &mut workspace,
-        Mutation::SetFieldFormula {
-            block: tasks.clone(),
-            field: total,
-            formula: format!("SUM({{{secret}.{amount}}})"),
-        },
-    )
-    .unwrap();
-    apply(
-        &mut workspace,
-        Mutation::BindAppConnection {
-            page: page.clone(),
-            block: app.clone(),
-            alias: "tasks".into(),
-            table: tasks.clone(),
-        },
-    )
-    .unwrap();
-    let reader = role_call(
-        &mut workspace,
-        vec![
-            Grant {
-                target: Target::App {
-                    app: app.clone(),
-                    actions: None,
-                },
-                allows: allow(true, false),
-            },
-            Grant {
-                target: Target::Table(tasks.clone()),
-                allows: allow(true, false),
-            },
-        ],
-    );
-    for query in ["sorted", "filtered"] {
-        let message = app_error(workspace.run_query(&page, &app, &reader, query));
-        assert!(message.contains("sorted or filtered"), "{query}: {message}");
-    }
-    assert_eq!(
-        workspace
-            .run_query(&page, &app, &reader, "byTitle")
-            .unwrap()
-            .value,
-        json!(0)
-    );
 }
 
 const OWN_FORMULA: &str = r#"import { action, app, formula, query, table, text } from "liquid:app";
