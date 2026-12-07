@@ -8,10 +8,11 @@ use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
 use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeItemKind};
 use crate::api::git::{BridgeGitAction, BridgeGitProgressKind};
+use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
 use crate::api::session::RUNTIME;
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeHostSettingsPatch, BridgeModelChoice,
-    BridgeModelFavorite, BridgePermissions, BridgeThreadSummary,
+    BridgeModelFavorite, BridgePermissions, BridgeThreadChange, BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 
@@ -1201,5 +1202,147 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     thread
         .terminal_close("main".to_owned())
         .expect("the terminal closes");
+    stop(service);
+}
+
+#[test]
+fn a_project_renames_pins_and_snoozes_its_threads_through_the_bridge() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let thread = begin(&project, "append first");
+    follow_turns(&thread, 1);
+    let id = thread.id();
+
+    project
+        .rename(id.clone(), "Renamed thread".to_owned())
+        .expect("renamed");
+    assert!(
+        listed_in(&host, &fixture.repo())
+            .iter()
+            .any(|listed| listed.id == id && listed.title == "Renamed thread")
+    );
+
+    project
+        .change_thread(id.clone(), BridgeThreadChange::Pin)
+        .expect("pinned");
+    assert!(
+        listed_in(&host, &fixture.repo())
+            .iter()
+            .any(|listed| listed.id == id && listed.placement.pinned)
+    );
+    project
+        .change_thread(id.clone(), BridgeThreadChange::Unpin)
+        .expect("unpinned");
+
+    project
+        .snooze_thread(id.clone(), 4_102_444_800_000)
+        .expect("snoozed");
+    assert!(
+        listed_in(&host, &fixture.repo())
+            .iter()
+            .any(|listed| listed.id == id
+                && listed.placement.snoozed_until_ms == Some(4_102_444_800_000))
+    );
+    project
+        .change_thread(id.clone(), BridgeThreadChange::Unsnooze)
+        .expect("woken");
+
+    thread.visit().expect("visited");
+    thread.editors().expect("the editors");
+    thread.host_resources().expect("the host load");
+    stop(service);
+}
+
+#[test]
+fn a_session_lists_its_servers_automations_lineage_and_usage_through_the_bridge() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let thread = begin(&project, "append first");
+    follow_turns(&thread, 1);
+
+    assert!(
+        thread
+            .servers_subscribe()
+            .expect("the local servers")
+            .is_empty()
+    );
+    assert!(
+        thread
+            .automations_subscribe()
+            .expect("the automations")
+            .is_empty()
+    );
+    thread.lineage_subscribe().expect("the lineage");
+    thread.usage_limits().expect("the usage limits");
+    assert!(
+        thread.stop_subagent("no-such-subagent".to_owned()).is_err(),
+        "a subagent that no longer exists is refused"
+    );
+    stop(service);
+}
+
+#[test]
+fn a_host_adds_clones_compares_and_configures_its_projects_through_the_bridge() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let repo = fixture.repo().to_string_lossy().into_owned();
+
+    let added = host
+        .add_host_project(repo.clone())
+        .expect("the project is added");
+    assert_eq!(added.root, repo);
+    assert!(
+        host.host_projects()
+            .expect("projects")
+            .iter()
+            .any(|project| project.root == repo)
+    );
+
+    fixture.push_to_origin();
+    let clone = fixture.0.join("clone");
+    host.clone_host_project(
+        fixture.0.join("remote.git").to_string_lossy().into_owned(),
+        clone.to_string_lossy().into_owned(),
+    )
+    .expect("the project is cloned");
+    assert!(clone.join("README.md").is_file());
+
+    let changes = host.configuration_changes(&host).expect("the comparison");
+    assert!(changes.changes().is_empty());
+    host.bring_configuration(&host, &changes)
+        .expect("nothing to bring");
+
+    assert!(
+        host.project_settings(repo.clone())
+            .expect("the project's settings")
+            .actions
+            .is_empty()
+    );
+    host.update_project_settings(
+        repo.clone(),
+        BridgeProjectSettingsPatch {
+            actions: Some(vec![BridgeProjectAction {
+                id: "lint".to_owned(),
+                name: "Lint".to_owned(),
+                command: "make lint".to_owned(),
+                icon: "lint".to_owned(),
+                run_on_worktree_create: false,
+                wait_for_setup: false,
+                run_on_settle: false,
+                stop_on_settle: false,
+                preview_url: None,
+                auto_open_preview: false,
+            }]),
+            auto_pull: Some(true),
+        },
+    )
+    .expect("the project settings are saved");
+    let saved = host
+        .project_settings(repo)
+        .expect("the saved project settings");
+    assert!(saved.auto_pull);
+    assert_eq!(saved.actions[0].command, "make lint");
     stop(service);
 }

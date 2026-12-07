@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use super::workspace::{lisbon, mutation, open, query, resource};
 use crate::api::automation::{
-    BridgeAttentionKind, BridgeAutomationSetup, BridgeStep, BridgeStepKind, BridgeTrigger,
-    BridgeTriggerKind,
+    BridgeAttentionKind, BridgeAutomationSetup, BridgeStep, BridgeStepCell, BridgeStepKind,
+    BridgeTrigger, BridgeTriggerKind,
 };
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeMatch,
@@ -219,4 +219,72 @@ fn automations_cross_the_bridge_and_report_their_runs() {
         })
         .unwrap();
     assert!(read().is_empty());
+}
+
+#[test]
+fn an_automation_keeps_each_kind_of_step_it_is_made_with() {
+    let (_folder, workspace) = open("automation-steps");
+    let (_, page, _, view) = lisbon(&workspace);
+    let table = workspace
+        .apply(BridgeMutation {
+            page: Some(page.clone()),
+            after: Some(view.clone()),
+            text: Some("Expenses".into()),
+            ..mutation(BridgeMutationKind::AddDatabaseBlock)
+        })
+        .unwrap()
+        .block
+        .unwrap();
+    let amount = workspace
+        .apply(BridgeMutation {
+            block: Some(table.clone()),
+            last: true,
+            text: Some("Amount".into()),
+            field_kind: Some(BridgeFieldKind::Number),
+            ..mutation(BridgeMutationKind::AddField)
+        })
+        .unwrap()
+        .field
+        .unwrap();
+    let setup = BridgeAutomationSetup {
+        name: "Record spending".into(),
+        trigger: Some(BridgeTrigger {
+            kind: BridgeTriggerKind::RowAdded,
+            table: table.clone(),
+            field: None,
+        }),
+        conditions: Vec::new(),
+        steps: vec![
+            BridgeStep {
+                field: Some(amount.clone()),
+                value: Some(number(0.0)),
+                ..step(BridgeStepKind::Set)
+            },
+            BridgeStep {
+                table: Some(table.clone()),
+                cells: vec![BridgeStepCell {
+                    field: amount.clone(),
+                    value: Some(number(1.0)),
+                    from: None,
+                }],
+                ..step(BridgeStepKind::AddRow)
+            },
+        ],
+    };
+    assert!(
+        workspace
+            .apply(BridgeMutation {
+                automation_setup: Some(setup.clone()),
+                ..mutation(BridgeMutationKind::CreateAutomation)
+            })
+            .unwrap()
+            .automation
+            .is_some()
+    );
+    let listed = workspace
+        .query(query(BridgeQueryKind::Automations))
+        .unwrap()
+        .automations;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].setup, setup);
 }

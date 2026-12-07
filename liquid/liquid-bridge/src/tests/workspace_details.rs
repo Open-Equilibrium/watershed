@@ -1,0 +1,162 @@
+use meta_harness_core::{
+    ChatItem, HostResources, ItemDetail, ItemId, ItemKind, Placement, ProjectScript, Repository,
+    ThreadChange, ThreadState, ThreadSummary, TurnId,
+};
+
+use crate::api::events::{BridgeChangeStatus, BridgeItemKind};
+use crate::api::session::{BridgeThreadChange, BridgeThreadState};
+use crate::convert;
+
+#[test]
+fn repositories_scripts_and_the_host_load_cross_with_their_counts_and_paths() {
+    let repositories = convert::repositories(vec![Repository {
+        name: "app".to_owned(),
+        repository_path: "/work/app".to_owned(),
+        cwd: "/work/app/src".to_owned(),
+        branch: Some("main".to_owned()),
+        is_repository: true,
+        changed_files: 3,
+        insertions: 10,
+        deletions: 2,
+        pull_request: Some(42),
+    }]);
+    assert_eq!(repositories[0].cwd, "/work/app/src");
+    assert_eq!(
+        (
+            repositories[0].changed_files,
+            repositories[0].insertions,
+            repositories[0].deletions,
+            repositories[0].pull_request,
+        ),
+        (3, 10, 2, Some(42))
+    );
+
+    let scripts = convert::project_scripts(vec![ProjectScript {
+        id: "dev".to_owned(),
+        name: "Dev".to_owned(),
+        icon: "play".to_owned(),
+        command: "npm run dev".to_owned(),
+    }]);
+    assert_eq!(scripts[0].command, "npm run dev");
+
+    let load = convert::host_resources(HostResources {
+        cpu_utilization: Some(0.5),
+        cpu_count: 8,
+        available_memory_bytes: 1024,
+        total_memory_bytes: 4096,
+        disk_free_bytes: None,
+        disk_total_bytes: Some(9),
+    });
+    assert_eq!(
+        (
+            load.cpu_count,
+            load.available_memory_bytes,
+            load.total_memory_bytes,
+            load.disk_free_bytes,
+            load.disk_total_bytes,
+        ),
+        (8, 1024, 4096, None, Some(9))
+    );
+}
+
+#[test]
+fn each_thread_change_the_bridge_names_is_the_change_the_host_makes() {
+    for (change, expected) in [
+        (BridgeThreadChange::Pin, ThreadChange::Pin),
+        (BridgeThreadChange::Unpin, ThreadChange::Unpin),
+        (BridgeThreadChange::Settle, ThreadChange::Settle),
+        (BridgeThreadChange::Unsettle, ThreadChange::Unsettle),
+        (BridgeThreadChange::Unsnooze, ThreadChange::Unsnooze),
+        (BridgeThreadChange::MarkUnread, ThreadChange::MarkUnread),
+    ] {
+        assert_eq!(convert::thread_change(change), expected);
+    }
+}
+
+#[test]
+fn a_diff_path_in_quotes_is_read_with_its_escapes_undone() {
+    let diff = r#"diff --git "a/tab\tname.txt" "b/tab\tname.txt"
+new file mode 100644
+--- /dev/null
++++ "b/tab\tname.txt"
+@@ -0,0 +1 @@
++one
+"#;
+    assert_eq!(
+        convert::diff_files(diff)
+            .iter()
+            .map(|(file, _)| (file.path.clone(), file.status))
+            .collect::<Vec<_>>(),
+        [("tab\tname.txt".to_owned(), BridgeChangeStatus::Added)]
+    );
+}
+
+#[test]
+fn a_diff_path_with_octal_and_quote_escapes_is_read_as_its_text() {
+    let diff = r#"diff --git "a/caf\303\251 \"q\".txt" "b/caf\303\251 \"q\".txt"
+new file mode 100644
+--- /dev/null
++++ "b/caf\303\251 \"q\".txt"
+@@ -0,0 +1 @@
++one
+"#;
+    assert_eq!(
+        convert::diff_files(diff)
+            .iter()
+            .map(|(file, _)| file.path.clone())
+            .collect::<Vec<_>>(),
+        ["café \"q\".txt".to_owned()]
+    );
+}
+
+#[test]
+fn every_thread_state_and_transcript_kind_keeps_its_own_name_across_the_bridge() {
+    for (state, expected) in [
+        (
+            ThreadState::PendingApproval,
+            BridgeThreadState::PendingApproval,
+        ),
+        (ThreadState::AwaitingInput, BridgeThreadState::AwaitingInput),
+        (ThreadState::Working, BridgeThreadState::Working),
+        (ThreadState::Connecting, BridgeThreadState::Connecting),
+        (ThreadState::Waiting, BridgeThreadState::Waiting),
+        (ThreadState::Failed, BridgeThreadState::Failed),
+        (ThreadState::Completed, BridgeThreadState::Completed),
+    ] {
+        let summary = convert::thread_summary(ThreadSummary {
+            id: "t".to_owned(),
+            title: "Title".to_owned(),
+            updated_ms: None,
+            branch: None,
+            worktree: None,
+            running: false,
+            archived: false,
+            visited_ms: None,
+            state: Some(state),
+            placement: Placement::default(),
+        });
+        assert_eq!(summary.state, Some(expected));
+    }
+    for (kind, expected) in [
+        (ItemKind::UserMessage, BridgeItemKind::UserMessage),
+        (ItemKind::AssistantMessage, BridgeItemKind::AssistantMessage),
+        (ItemKind::Reasoning, BridgeItemKind::Reasoning),
+        (ItemKind::CommandExecution, BridgeItemKind::CommandExecution),
+        (ItemKind::FileChange, BridgeItemKind::FileChange),
+        (ItemKind::DynamicToolCall, BridgeItemKind::DynamicToolCall),
+        (ItemKind::Error, BridgeItemKind::Error),
+        (ItemKind::TaskList, BridgeItemKind::TaskList),
+        (ItemKind::ProposedPlan, BridgeItemKind::ProposedPlan),
+    ] {
+        let transcript = convert::transcript_item(ChatItem {
+            id: ItemId(1),
+            turn: TurnId(1),
+            kind,
+            detail: ItemDetail::None,
+            text: String::new(),
+            status: None,
+            duration_ms: None,
+        });
+        assert_eq!(transcript.item.kind, expected);
+    }
+}

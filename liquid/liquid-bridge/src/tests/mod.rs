@@ -29,3 +29,4 @@ mod source;
 mod stream;
 mod terminal;
 mod workspace;
+mod workspace_details;
